@@ -93,11 +93,21 @@ export interface OfflineDownloadItem {
   updated_at?: number;
 }
 
+export interface JamGuest {
+  id?: string;
+  name?: string;
+  displayName?: string;
+  username?: string;
+  image_url?: string | null;
+  is_host?: boolean;
+}
+
 export interface JamSessionStatus {
   active: boolean;
   join_url?: string | null;
   guest_count?: number;
   is_host?: boolean;
+  guests?: JamGuest[];
   error?: string | null;
 }
 

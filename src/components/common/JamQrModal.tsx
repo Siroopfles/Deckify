@@ -1,8 +1,9 @@
 import { FC, useEffect, useRef } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
-import { FaQrcode, FaSignOutAlt, FaStopCircle, FaTimes, FaUsers } from "react-icons/fa";
-import { AudioBackend, JamSessionStatus } from "../../types";
+import { FaQrcode, FaSignOutAlt, FaStopCircle, FaTimes, FaUser, FaUsers } from "react-icons/fa";
+import { AudioBackend, JamGuest, JamSessionStatus } from "../../types";
+import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
 
 const SPOTIFY_URI_RE = /^spotify:(track|playlist|album|episode|show):([A-Za-z0-9]+)$/;
@@ -84,7 +85,12 @@ function renderQrBody(qrUrl: string, loading: boolean, compact: boolean, errorMs
 
 function renderGuestBadge(jamSession: JamSessionStatus | null) {
   if (!jamSession?.active) return null;
-  const count = typeof jamSession.guest_count === "number" ? jamSession.guest_count : null;
+  const count =
+    typeof jamSession.guest_count === "number"
+      ? jamSession.guest_count
+      : Array.isArray(jamSession.guests)
+        ? jamSession.guests.length
+        : null;
   return (
     <div
       style={{
@@ -188,6 +194,112 @@ export const JamQrCard: FC<JamQrCardProps> = ({
     </div>
   );
 };
+
+function getParticipantLabel(guest: JamGuest): string {
+  return guest.name || guest.displayName || guest.username || guest.id || "Listener";
+}
+
+function renderParticipantsSection(jamSession: JamSessionStatus | null) {
+  if (!jamSession?.active) return null;
+  const guests = Array.isArray(jamSession.guests) ? jamSession.guests : [];
+  return (
+    <div
+      data-testid="jam-participants-section"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        width: "100%",
+        paddingTop: 6,
+        borderTop: "1px solid rgba(255,255,255,0.1)",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}>
+        <span>Listening Together</span>
+        <span
+          data-testid="jam-participants-count"
+          style={{
+            padding: "2px 8px",
+            borderRadius: 999,
+            background: "rgba(255,255,255,0.1)",
+            fontSize: 11,
+            fontWeight: 700,
+          }}
+        >
+          {guests.length}
+        </span>
+      </div>
+      {guests.length === 0 ? (
+        <div style={{ fontSize: 12, opacity: 0.65, padding: "4px 0" }}>Waiting for others to join...</div>
+      ) : (
+        <Focusable
+          flow-children="column"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+            maxHeight: 140,
+            overflowY: "auto",
+            paddingRight: 2,
+          }}
+        >
+          {guests.map((guest, idx) => {
+            const label = getParticipantLabel(guest);
+            const rowKey = guest.id || guest.username || `${label}-${idx}`;
+            return (
+              <InteractiveRow
+                key={rowKey}
+                tabIndex={0}
+                onClick={() => {}}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "6px 8px",
+                  minWidth: 0,
+                }}
+              >
+                <DeckifyImage
+                  src={guest.image_url}
+                  width={24}
+                  height={24}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    flexShrink: 0,
+                    background: "rgba(255,255,255,0.08)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                  fallback={<FaUser size={11} />}
+                />
+                <span style={{ flex: 1, fontSize: 12, fontWeight: 600, ...ELLIPSIS_TEXT_STYLE }}>{label}</span>
+                {guest.is_host && (
+                  <span
+                    style={{
+                      padding: "2px 6px",
+                      borderRadius: 999,
+                      background: "rgba(29, 185, 84, 0.2)",
+                      color: "var(--deckify-accent, #1DB954)",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      flexShrink: 0,
+                    }}
+                  >
+                    Host
+                  </span>
+                )}
+              </InteractiveRow>
+            );
+          })}
+        </Focusable>
+      )}
+    </div>
+  );
+}
 
 function renderModalActions({
   isActive,
@@ -301,6 +413,8 @@ export const JamQrModal: FC<JamQrModalProps> = ({
           onSwitchAndStartJam={onSwitchAndStartJam}
           onRetryJam={onRetryJam}
         />
+
+        {isActive && renderParticipantsSection(jamSession)}
 
         {renderModalActions({ isActive, isHost, onClose, onEndJam, onLeaveJam })}
       </Focusable>

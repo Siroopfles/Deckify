@@ -8,6 +8,7 @@ import {
   ArtistItem,
   EpisodeItem,
   FolderItem,
+  JamGuest,
   JamSessionStatus,
   NavHistoryEntry,
   OfflineDownloadItem,
@@ -129,7 +130,8 @@ const backendSetTravelMode = callable<
   [boolean, boolean?, boolean?],
   { ok: boolean; travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
 >("set_travel_mode");
-const backendStartSpotifyJam = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; error?: string }>("start_spotify_jam");
+const backendStartSpotifyJam = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; guests?: JamGuest[]; error?: string }>("start_spotify_jam");
+const backendGetJamStatus = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; guests?: JamGuest[]; error?: string }>("get_jam_status");
 const backendEndSpotifyJam = callable<[], { ok: boolean; error?: string }>("end_spotify_jam");
 const backendSwitchAudioBackend = callable<[string], { ok: boolean; error?: string }>("switch_audio_backend");
 
@@ -878,6 +880,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
           join_url: res.join_url,
           guest_count: res.guest_count,
           is_host: res.is_host,
+          guests: res.guests,
           error: res.error,
         });
       } else if (res?.error) {
@@ -921,6 +924,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
           join_url: jamRes.join_url,
           guest_count: jamRes.guest_count,
           is_host: jamRes.is_host,
+          guests: jamRes.guests,
           error: jamRes.error,
         });
       } else if (jamRes?.error) {
@@ -1976,6 +1980,32 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, []);
 
   const audioBackend = status?.audio_backend || status?.settings?.audio_backend || "librespot";
+
+  useEffect(() => {
+    if (!jamModalOpen || audioBackend !== "spotify_client") return;
+    let cancelled = false;
+    const pollJamStatus = async () => {
+      try {
+        const res = await backendGetJamStatus();
+        if (cancelled || !res?.ok) return;
+        setJamSession({
+          active: Boolean(res.join_url && (res.active ?? true)),
+          join_url: res.join_url,
+          guest_count: res.guest_count,
+          is_host: res.is_host,
+          guests: res.guests,
+          error: res.error,
+        });
+      } catch {
+        // Ignore transient polling errors while modal is open
+      }
+    };
+    const intervalId = setInterval(pollJamStatus, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [jamModalOpen, audioBackend]);
   const { accent, animationsSuspended } = useAccentTheme();
   const artwork = track?.artwork_url || track?.image_url;
   const showHints = (status?.settings as any)?.show_controller_hints !== false;
