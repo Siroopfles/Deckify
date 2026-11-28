@@ -18,6 +18,13 @@ vi.mock("./InteractiveRow", () => ({
   }),
 }));
 
+vi.mock("./DeckifyImage", () => ({
+  DeckifyImage: (props: Record<string, unknown>) => ({
+    type: "DeckifyImage",
+    props,
+  }),
+}));
+
 vi.mock("qrcode.react", () => ({
   QRCodeSVG: (props: Record<string, unknown>) => ({
     type: "QRCodeSVG",
@@ -29,6 +36,7 @@ vi.mock("react-icons/fa", () => {
   const Icon = () => ({ type: "Icon", props: {} });
   return {
     FaUsers: Icon,
+    FaUser: Icon,
     FaSignOutAlt: Icon,
     FaStopCircle: Icon,
     FaTimes: Icon,
@@ -77,6 +85,7 @@ vi.mock("react", () => ({
 
 import { DialogButton, Focusable } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
+import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
 import {
   buildSpotifyDeepLink,
@@ -363,6 +372,86 @@ describe("JamQrModal focus & controls", () => {
     const leaveRow = guestRows.find((r) => collectText(r).includes("Leave Jam"))!;
     (leaveRow.props.onClick as () => void)();
     expect(onLeaveJam).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Listening Together participants list with DeckifyImage avatar, FaUser fallback, and Host badge", () => {
+    const tree = JamQrModal(
+      makeModalProps({
+        jamSession: {
+          active: true,
+          join_url: "https://spotify.link/jam123",
+          is_host: true,
+          guests: [
+            { id: "u1", name: "Alice", image_url: "https://i.scdn.co/image/alice", is_host: true },
+            { id: "u2", displayName: "Bob", image_url: null, is_host: false },
+          ],
+        },
+      }),
+    );
+
+    const text = collectText(tree);
+    expect(text).toContain("Listening Together");
+    expect(text).toContain("Alice");
+    expect(text).toContain("Bob");
+
+    const countBadges = findNodes(
+      tree,
+      (n) => n.props["data-testid"] === "jam-participants-count",
+    );
+    expect(countBadges).toHaveLength(1);
+    expect(collectText(countBadges[0])).toBe("2");
+
+    const images = findNodes(tree, (n) => n.type === DeckifyImage);
+    expect(images).toHaveLength(2);
+    expect(images[0].props.src).toBe("https://i.scdn.co/image/alice");
+    expect(images[1].props.src).toBeNull();
+    expect(images[0].props.fallback).toBeTruthy();
+
+    const hostRows = findNodes(
+      tree,
+      (n) => n.type === InteractiveRow && collectText(n).includes("Alice"),
+    );
+    const guestRows = findNodes(
+      tree,
+      (n) => n.type === InteractiveRow && collectText(n).includes("Bob"),
+    );
+    expect(hostRows).toHaveLength(1);
+    expect(collectText(hostRows[0])).toContain("Host");
+    expect(guestRows).toHaveLength(1);
+    expect(collectText(guestRows[0])).not.toContain("Host");
+  });
+
+  it("renders Listening Together empty state with count 0 when guests is empty or omitted", () => {
+    const emptyTree = JamQrModal(
+      makeModalProps({
+        jamSession: {
+          active: true,
+          join_url: "https://spotify.link/jam123",
+          is_host: true,
+          guests: [],
+        },
+      }),
+    );
+
+    expect(collectText(emptyTree)).toContain("Listening Together");
+    expect(collectText(emptyTree)).toContain("Waiting for others to join...");
+    const countBadge = findNodes(
+      emptyTree,
+      (n) => n.props["data-testid"] === "jam-participants-count",
+    );
+    expect(countBadge).toHaveLength(1);
+    expect(collectText(countBadge[0])).toBe("0");
+
+    const omittedTree = JamQrModal(
+      makeModalProps({
+        jamSession: {
+          active: true,
+          join_url: "https://spotify.link/jam123",
+          is_host: true,
+        },
+      }),
+    );
+    expect(collectText(omittedTree)).toContain("Waiting for others to join...");
   });
 });
 
