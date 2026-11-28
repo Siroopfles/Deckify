@@ -852,3 +852,199 @@ async function withPersistentRefs(fn: () => Promise<void>) {
     });
   });
 });
+
+describe("SearchTab useBrowseCategories bounded retry (G-26-2)", () => {
+  async function withHookRuntime(
+    fn: (ctl: {
+      render: (props: Partial<SearchTabProps>) => VNode;
+      unmount: () => void;
+    }) => Promise<void>,
+  ) {
+    const refs: Array<{ current: unknown }> = [];
+    const states: unknown[] = [];
+    const effects: Array<{ deps?: unknown[]; cleanup?: (() => void) | void }> = [];
+    let mounted = true;
+    let lastProps: Partial<SearchTabProps> = {};
+    let renderScheduled = false;
+
+    const reactMod = await import("react");
+    const origUseRef = reactMod.useRef;
+    const origUseState = reactMod.useState;
+    const origUseEffect = reactMod.useEffect;
+
+    const doRender = (): VNode => {
+      stateIdx = 0;
+      let refIdx = 0;
+      let effIdx = 0;
+      (reactMod as unknown as { useRef: unknown }).useRef = <T,>(init: T) => {
+        const i = refIdx++;
+        if (!refs[i]) refs[i] = { current: init };
+        return refs[i];
+      };
+      (reactMod as unknown as { useState: unknown }).useState = (init: unknown) => {
+        const i = stateIdx++;
+        if (!(i in states)) {
+          states[i] = typeof init === "function" ? (init as () => unknown)() : init;
+        }
+        const setState = (val: unknown) => {
+          states[i] =
+            typeof val === "function" ? (val as (prev: unknown) => unknown)(states[i]) : val;
+          if (mounted && !renderScheduled) {
+            renderScheduled = true;
+            queueMicrotask(() => {
+              renderScheduled = false;
+              if (mounted) doRender();
+            });
+          }
+        };
+        return [states[i], setState];
+      };
+      const pendingEffects: Array<() => void> = [];
+      (reactMod as unknown as { useEffect: unknown }).useEffect = (
+        effectFn: () => (() => void) | void,
+        deps?: unknown[],
+      ) => {
+        const i = effIdx++;
+        const prev = effects[i];
+        const changed =
+          !prev ||
+          !deps ||
+          !prev.deps ||
+          deps.length !== prev.deps.length ||
+          deps.some((d, idx) => !Object.is(d, prev.deps![idx]));
+        if (changed) {
+          pendingEffects.push(() => {
+            if (prev?.cleanup) prev.cleanup();
+            effects[i] = { deps, cleanup: effectFn() };
+          });
+        }
+      };
+
+      const tree = renderSearchTab(lastProps);
+      for (const run of pendingEffects) run();
+      return tree;
+    };
+
+    try {
+      await fn({
+        render: (props: Partial<SearchTabProps>) => {
+          lastProps = props;
+          return doRender();
+        },
+        unmount: () => {
+          mounted = false;
+          for (const eff of effects) {
+            if (eff?.cleanup) eff.cleanup();
+          }
+        },
+      });
+    } finally {
+      mounted = false;
+      (reactMod as unknown as { useRef: typeof origUseRef }).useRef = origUseRef;
+      (reactMod as unknown as { useState: typeof origUseState }).useState = origUseState;
+      (reactMod as unknown as { useEffect: typeof origUseEffect }).useEffect = origUseEffect;
+    }
+  }
+
+  it("Test A: empty response retries at 5s, 15s, 30s and stops after 3 retries", async () => {
+    vi.useFakeTimers();
+    mockGetSearchBrowseCategories.mockReset();
+    mockGetSearchBrowseCategories.mockResolvedValue({ ok: true, categories: [] });
+
+    try {
+      await withHookRuntime(async ({ render, unmount }) => {
+        render({ searchQuery: "", audioBackend: "spotify_client" });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(14999);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(3);
+
+        await vi.advanceTimersByTimeAsync(29999);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(4);
+
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(4);
+        unmount();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Test B: retryable true triggers bounded retry; non-empty response without retryable triggers none", async () => {
+    vi.useFakeTimers();
+    mockGetSearchBrowseCategories.mockReset();
+
+    try {
+      await withHookRuntime(async ({ render, unmount }) => {
+        mockGetSearchBrowseCategories
+          .mockResolvedValueOnce({ ok: true, categories: [], retryable: true })
+          .mockResolvedValueOnce({
+            ok: true,
+            categories: [{ id: "pop", name: "Pop", image_url: "data:x" }],
+            retryable: false,
+          });
+
+        render({ searchQuery: "", audioBackend: "spotify_client" });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(2);
+        unmount();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Test C: unmount or hasQuery becoming true clears the pending retry timer", async () => {
+    vi.useFakeTimers();
+    mockGetSearchBrowseCategories.mockReset();
+    mockGetSearchBrowseCategories.mockResolvedValue({ ok: true, categories: [], retryable: true });
+
+    try {
+      await withHookRuntime(async ({ render }) => {
+        render({ searchQuery: "", audioBackend: "spotify_client" });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+
+        // hasQuery becomes true before 5s timer fires
+        render({ searchQuery: "lofi", audioBackend: "spotify_client" });
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+      });
+
+      mockGetSearchBrowseCategories.mockClear();
+      await withHookRuntime(async ({ render, unmount }) => {
+        render({ searchQuery: "", audioBackend: "spotify_client" });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+
+        // unmount before 5s timer fires
+        unmount();
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockGetSearchBrowseCategories).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -1084,50 +1084,96 @@ const BrowseCategoriesSection: FC<{
   );
 };
 
+const BROWSE_RETRY_DELAYS_MS = [5000, 15000, 30000];
+
 function useBrowseCategories(
   hasQuery: boolean,
   travelModeEnabled: boolean | undefined,
   audioBackend?: string,
 ) {
   const [browseCategories, setBrowseCategories] = useState<SearchBrowseCategory[]>([]);
+  const [retryTick, setRetryTick] = useState(0);
   const fetchedBrowseRef = useRef(false);
+  const retryAttemptRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevBackendRef = useRef(audioBackend);
+
+  const clearRetryTimer = () => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  };
+
   if (prevBackendRef.current !== audioBackend) {
     prevBackendRef.current = audioBackend;
     fetchedBrowseRef.current = false;
+    retryAttemptRef.current = 0;
+    clearRetryTimer();
   }
 
   useEffect(() => {
-    if (hasQuery || fetchedBrowseRef.current || travelModeEnabled) return;
+    if (hasQuery || travelModeEnabled) {
+      clearRetryTimer();
+      return;
+    }
+    if (fetchedBrowseRef.current) return;
     fetchedBrowseRef.current = true;
     let cancelled = false;
     let populated = false;
+
+    const scheduleRetry = () => {
+      if (
+        cancelled ||
+        travelModeEnabled ||
+        audioBackend !== "spotify_client" ||
+        retryAttemptRef.current >= BROWSE_RETRY_DELAYS_MS.length
+      ) {
+        return;
+      }
+      clearRetryTimer();
+      const delay = BROWSE_RETRY_DELAYS_MS[retryAttemptRef.current];
+      retryAttemptRef.current += 1;
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        fetchedBrowseRef.current = false;
+        setRetryTick((t) => t + 1);
+      }, delay);
+    };
+
     (async () => {
       try {
         const res = await getSearchBrowseCategories?.();
         if (cancelled) return;
-        if (res?.ok && Array.isArray(res.categories) && res.categories.length > 0) {
+        const hasCategories =
+          Boolean(res?.ok) && Array.isArray(res?.categories) && res.categories.length > 0;
+        if (hasCategories && !res?.retryable) {
           populated = true;
           fetchedBrowseRef.current = true;
-          setBrowseCategories(res.categories);
+          retryAttemptRef.current = 0;
+          clearRetryTimer();
+          setBrowseCategories(res!.categories!);
         } else {
           fetchedBrowseRef.current = false;
-          setBrowseCategories([]);
+          setBrowseCategories(hasCategories ? res!.categories! : []);
+          scheduleRetry();
         }
       } catch {
         if (!cancelled) {
           fetchedBrowseRef.current = false;
           setBrowseCategories([]);
+          scheduleRetry();
         }
       }
     })();
     return () => {
       cancelled = true;
+      clearRetryTimer();
       if (!populated) {
         fetchedBrowseRef.current = false;
       }
     };
-  }, [hasQuery, travelModeEnabled, audioBackend]);
+  }, [hasQuery, travelModeEnabled, audioBackend, retryTick]);
 
   return browseCategories;
 }

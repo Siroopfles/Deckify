@@ -571,5 +571,6 @@ export interface SearchBrowseCategory {
 export interface SearchBrowseCategoriesResponse {
   ok: boolean;
   categories?: SearchBrowseCategory[];
+  retryable?: boolean;
   error?: string;
 }
