@@ -2,6 +2,7 @@ import { FC, ReactNode, useState, useEffect, useRef, useCallback } from "react";
 import { Focusable, TextField } from "@decky/ui";
 import { callable } from "@decky/api";
 import {
+  FaArrowLeft,
   FaBolt,
   FaCompactDisc,
   FaCoffee,
@@ -20,6 +21,7 @@ import {
 import {
   AlbumItem,
   ArtistItem,
+  BrowseCategoryPlaylistsResponse,
   EpisodeItem,
   OfflineDownloadItem,
   PlaylistItem,
@@ -53,6 +55,11 @@ const backendSearchSpotify = callable<
 const getSearchBrowseCategories = callable<[], SearchBrowseCategoriesResponse>(
   "get_search_browse_categories",
 );
+
+const backendGetBrowseCategoryPlaylists = callable<
+  [string, string?],
+  BrowseCategoryPlaylistsResponse
+>("get_browse_category_playlists");
 
 const SEARCH_TYPES = "track,artist,album,playlist,show,episode";
 const SEARCH_PAGE_LIMIT = 10;
@@ -1020,69 +1027,299 @@ function useSearchController(props: SearchTabProps) {
   };
 }
 
+const BROWSE_CATEGORY_PALETTE = [
+  "#1e3264",
+  "#8d67ab",
+  "#e8115b",
+  "#148a08",
+  "#bc5900",
+  "#e13300",
+  "#006450",
+  "#477d95",
+  "#af2896",
+  "#503750",
+] as const;
+
+function getCategoryAccent(cat: SearchBrowseCategory, index: number): string {
+  const key = cat.id || cat.name || "";
+  let hash = index;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return BROWSE_CATEGORY_PALETTE[hash % BROWSE_CATEGORY_PALETTE.length];
+}
+
 const BrowseCategoriesSection: FC<{
   categories: SearchBrowseCategory[];
   onSelectCategory: (cat: SearchBrowseCategory) => void;
 }> = ({ categories, onSelectCategory }) => {
   if (categories.length === 0) return null;
   const rows: SearchBrowseCategory[][] = [];
-  for (let i = 0; i < categories.length; i += 4) {
-    rows.push(categories.slice(i, i + 4));
+  for (let i = 0; i < categories.length; i += 3) {
+    rows.push(categories.slice(i, i + 3));
   }
   return (
     <div style={{ marginTop: 24 }}>
-      <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, marginTop: 0 }}>
+      <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 10, marginTop: 0 }}>
         Browse Categories
       </h3>
       {rows.map((row, rowIdx) => (
         <Focusable
           key={rowIdx}
           flow-children="horizontal"
-          style={{ display: "flex", gap: 8, marginBottom: 8 }}
+          style={{ display: "flex", gap: 10, marginBottom: 10 }}
         >
-          {row.map((cat) => (
-            <InteractiveRow
-              key={cat.id || cat.name}
-              data-deckify-list-item="true"
-              data-deckify-label={cat.name}
-              onClick={() => onSelectCategory(cat)}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: 64,
-                padding: "8px 16px",
-                borderRadius: 10,
-                background: "rgba(255,255,255,0.08)",
-                gap: 10,
-              }}
-            >
-              {cat.image_url && (
-                <DeckifyImage
-                  src={cat.image_url}
-                  width={40}
-                  height={40}
-                  style={{ borderRadius: 6, flexShrink: 0 }}
-                />
-              )}
-              <span
+          {row.map((cat, colIdx) => {
+            const accent = getCategoryAccent(cat, rowIdx * 3 + colIdx);
+            return (
+              <InteractiveRow
+                key={cat.id || cat.name}
+                data-deckify-list-item="true"
+                data-deckify-label={cat.name}
+                onClick={() => onSelectCategory(cat)}
                 style={{
-                  fontSize: 14,
-                  fontWeight: 700,
+                  flex: 1,
                   minWidth: 0,
+                  minHeight: 76,
+                  padding: "10px 14px",
+                  borderRadius: 10,
                   overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
+                  background: `linear-gradient(135deg, ${accent}dd 0%, ${accent}88 65%, rgba(18,18,18,0.92) 100%)`,
+                  gap: 10,
+                  justifyContent: "space-between",
                 }}
               >
-                {cat.name}
-              </span>
-            </InteractiveRow>
-          ))}
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: "#ffffff",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {cat.name}
+                </span>
+                {cat.image_url && (
+                  <DeckifyImage
+                    src={cat.image_url}
+                    width={52}
+                    height={52}
+                    style={{
+                      borderRadius: 6,
+                      flexShrink: 0,
+                      transform: "rotate(12deg) translateY(4px)",
+                      boxShadow: "0 4px 12px rgba(0,0,0,0.45)",
+                    }}
+                  />
+                )}
+              </InteractiveRow>
+            );
+          })}
         </Focusable>
       ))}
     </div>
   );
 };
+
+function useCategoryDrillDown(hasQuery: boolean) {
+  const [selectedCategory, setSelectedCategory] = useState<SearchBrowseCategory | null>(null);
+  const [categoryPlaylists, setCategoryPlaylists] = useState<PlaylistItem[]>([]);
+  const [loadingCategory, setLoadingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    if (hasQuery && selectedCategory) {
+      reqIdRef.current += 1;
+      setSelectedCategory(null);
+      setCategoryPlaylists([]);
+      setLoadingCategory(false);
+      setCategoryError(null);
+    }
+  }, [hasQuery, selectedCategory]);
+
+  const handleOpenCategory = useCallback(async (cat: SearchBrowseCategory) => {
+    const reqId = ++reqIdRef.current;
+    setSelectedCategory(cat);
+    setCategoryPlaylists([]);
+    setLoadingCategory(true);
+    setCategoryError(null);
+    try {
+      const res = await backendGetBrowseCategoryPlaylists(cat.id, cat.name);
+      if (reqId !== reqIdRef.current) return;
+      if (res?.ok && Array.isArray(res.playlists)) {
+        setCategoryPlaylists(res.playlists);
+      } else {
+        setCategoryPlaylists([]);
+        setCategoryError(res?.error || "No playlists found for this category.");
+      }
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setCategoryPlaylists([]);
+      setCategoryError(err instanceof Error ? err.message : "Failed to load category playlists.");
+    } finally {
+      if (reqId === reqIdRef.current) {
+        setLoadingCategory(false);
+      }
+    }
+  }, []);
+
+  const handleCloseCategory = useCallback(() => {
+    reqIdRef.current += 1;
+    setSelectedCategory(null);
+    setCategoryPlaylists([]);
+    setLoadingCategory(false);
+    setCategoryError(null);
+  }, []);
+
+  return {
+    selectedCategory,
+    categoryPlaylists,
+    loadingCategory,
+    categoryError,
+    handleOpenCategory,
+    handleCloseCategory,
+  };
+}
+
+const CategoryDrillDownView: FC<{
+  category: SearchBrowseCategory;
+  playlists: PlaylistItem[];
+  loading: boolean;
+  error: string | null;
+  onBack: () => void;
+  onOpenPlaylist: (playlist: PlaylistItem) => void;
+  onSearchFallback: (category: SearchBrowseCategory) => void;
+}> = ({ category, playlists, loading, error, onBack, onOpenPlaylist, onSearchFallback }) => (
+  <div style={{ marginTop: 16 }}>
+    <Focusable
+      flow-children="horizontal"
+      style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}
+    >
+      <InteractiveRow
+        data-deckify-list-item="true"
+        data-deckify-label="Back to Browse"
+        onClick={onBack}
+        style={{
+          width: "auto",
+          minHeight: 38,
+          padding: "6px 14px",
+          borderRadius: 8,
+          background: "rgba(255,255,255,0.1)",
+          gap: 8,
+        }}
+      >
+        <FaArrowLeft size={13} />
+        <span style={{ fontSize: 13, fontWeight: 700 }}>Back to Browse</span>
+      </InteractiveRow>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+        {category.image_url && (
+          <DeckifyImage
+            src={category.image_url}
+            width={34}
+            height={34}
+            style={{ borderRadius: 6, flexShrink: 0 }}
+          />
+        )}
+        <h3
+          style={{
+            fontSize: 18,
+            fontWeight: 800,
+            margin: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {category.name}
+        </h3>
+      </div>
+    </Focusable>
+
+    {loading && (
+      <div style={{ padding: "16px 4px", fontSize: 13, opacity: 0.75 }}>
+        Loading {category.name} playlists...
+      </div>
+    )}
+
+    {!loading && playlists.length > 0 && (
+      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {playlists.map((pl) => (
+          <InteractiveRow
+            key={pl.id || pl.uri}
+            data-deckify-list-item="true"
+            data-deckify-label={pl.name || ""}
+            onClick={() => onOpenPlaylist(pl)}
+            style={{ gap: 12, padding: "8px 12px", borderRadius: 8 }}
+          >
+            {pl.image_url ? (
+              <DeckifyImage
+                src={pl.image_url}
+                width={42}
+                height={42}
+                style={{ borderRadius: 6, flexShrink: 0 }}
+              />
+            ) : (
+              <FaFolder size={18} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
+            )}
+            <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {pl.name}
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  opacity: 0.65,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {pl.subtitle || `${pl.track_count || 0} tracks`}
+              </div>
+            </div>
+          </InteractiveRow>
+        ))}
+      </Focusable>
+    )}
+
+    {!loading && playlists.length === 0 && (
+      <div style={{ padding: "12px 4px" }}>
+        <div style={{ fontSize: 13, opacity: 0.75, marginBottom: 12 }}>
+          {error || `No playlists found for ${category.name}.`}
+        </div>
+        <InteractiveRow
+          data-deckify-list-item="true"
+          data-deckify-label={`Search ${category.name} instead`}
+          onClick={() => onSearchFallback(category)}
+          style={{
+            width: "auto",
+            minHeight: 40,
+            padding: "8px 16px",
+            borderRadius: 8,
+            background: "rgba(255,255,255,0.1)",
+            fontSize: 13,
+            fontWeight: 700,
+          }}
+        >
+          {`Search "${category.name}" instead`}
+        </InteractiveRow>
+      </div>
+    )}
+  </div>
+);
 
 const BROWSE_RETRY_DELAYS_MS = [5000, 15000, 30000];
 
@@ -1194,9 +1431,10 @@ function renderIdleSearchView(params: {
   ctrl: ReturnType<typeof useSearchController>;
   props: SearchTabProps;
   browseCategories: SearchBrowseCategory[];
+  categoryDrillDown: ReturnType<typeof useCategoryDrillDown>;
   handlers: SearchHandlers;
 }) {
-  const { ctrl, props, browseCategories, handlers } = params;
+  const { ctrl, props, browseCategories, categoryDrillDown, handlers } = params;
   if (props.travelModeEnabled) {
     return (
       <div style={{ marginTop: 16 }}>
@@ -1216,6 +1454,27 @@ function renderIdleSearchView(params: {
       </div>
     );
   }
+  if (categoryDrillDown.selectedCategory) {
+    return (
+      <CategoryDrillDownView
+        category={categoryDrillDown.selectedCategory}
+        playlists={categoryDrillDown.categoryPlaylists}
+        loading={categoryDrillDown.loadingCategory}
+        error={categoryDrillDown.categoryError}
+        onBack={categoryDrillDown.handleCloseCategory}
+        onOpenPlaylist={props.onOpenPlaylist}
+        onSearchFallback={(cat) => {
+          categoryDrillDown.handleCloseCategory();
+          ctrl.handleSelectTile({
+            id: cat.id,
+            label: cat.name,
+            query: cat.name,
+            tint: "rgba(255,255,255,0.08)",
+          });
+        }}
+      />
+    );
+  }
   return (
     <div style={{ marginTop: 16 }}>
       <RecentSearchesSection
@@ -1228,14 +1487,7 @@ function renderIdleSearchView(params: {
       <GamingMoodGrid onSelectTile={ctrl.handleSelectTile} />
       <BrowseCategoriesSection
         categories={browseCategories}
-        onSelectCategory={(cat) =>
-          ctrl.handleSelectTile({
-            id: cat.id,
-            label: cat.name,
-            query: cat.name,
-            tint: "rgba(255,255,255,0.08)",
-          })
-        }
+        onSelectCategory={categoryDrillDown.handleOpenCategory}
       />
     </div>
   );
@@ -1246,6 +1498,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
   const { onFocusHistoryPill } = props;
   const hasQuery = Boolean(ctrl.searchQuery.trim());
   const browseCategories = useBrowseCategories(hasQuery, props.travelModeEnabled, props.audioBackend);
+  const categoryDrillDown = useCategoryDrillDown(hasQuery);
 
   useEffect(() => {
     if (hasQuery) {
@@ -1276,7 +1529,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
         }}
       />
       {!ctrl.searchQuery.trim() ? (
-        renderIdleSearchView({ ctrl, props, browseCategories, handlers })
+        renderIdleSearchView({ ctrl, props, browseCategories, categoryDrillDown, handlers })
       ) : (
         <SearchResultsView
           searchQuery={ctrl.searchQuery}

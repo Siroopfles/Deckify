@@ -111,6 +111,7 @@ export interface PlaylistItem {
   is_mixed?: boolean;
   owner_id?: string;
   description?: string;
+  subtitle?: string;
   is_editable?: boolean;
   collaborative?: boolean;
   offline_state?: OfflineState;
@@ -572,5 +573,13 @@ export interface SearchBrowseCategoriesResponse {
   ok: boolean;
   categories?: SearchBrowseCategory[];
   retryable?: boolean;
+  error?: string;
+}
+
+export interface BrowseCategoryPlaylistsResponse {
+  ok: boolean;
+  category_id?: string;
+  category_name?: string;
+  playlists?: PlaylistItem[];
   error?: string;
 }

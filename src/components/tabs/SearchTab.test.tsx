@@ -9,9 +9,14 @@ interface VNode {
 
 const stateSlots: unknown[] = [];
 let stateIdx = 0;
-const { mockSearchSpotify, mockGetSearchBrowseCategories } = vi.hoisted(() => ({
+const {
+  mockSearchSpotify,
+  mockGetSearchBrowseCategories,
+  mockGetBrowseCategoryPlaylists,
+} = vi.hoisted(() => ({
   mockSearchSpotify: vi.fn(),
   mockGetSearchBrowseCategories: vi.fn(),
+  mockGetBrowseCategoryPlaylists: vi.fn(),
 }));
 
 function makeNode(type: unknown, props: Record<string, unknown>, key?: unknown): VNode {
@@ -56,6 +61,7 @@ vi.mock("@decky/api", () => ({
   callable: (name: string) => {
     if (name === "search_spotify") return mockSearchSpotify;
     if (name === "get_search_browse_categories") return mockGetSearchBrowseCategories;
+    if (name === "get_browse_category_playlists") return mockGetBrowseCategoryPlaylists;
     return vi.fn();
   },
 }));
@@ -587,9 +593,10 @@ describe("SearchTab per-section Load More paging (G-26-2)", () => {
     const images = findNodes(populatedTree, (n) => n.type === "DeckifyImage");
     expect(images.length).toBeGreaterThanOrEqual(2);
 
+    mockGetBrowseCategoryPlaylists.mockResolvedValue({ ok: true, playlists: [] });
     const catTile = findNodes(populatedTree, (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Electronic")[0];
     (catTile.props?.onClick as () => void)();
-    expect(onSearchQueryChange).toHaveBeenCalledWith("Electronic");
+    expect(mockGetBrowseCategoryPlaylists).toHaveBeenCalledWith("cat-2", "Electronic");
 
     // 2. Empty categories -> silently omitted, 12 Gaming & Mood tiles still rendered
     stateSlots.length = 0;
@@ -1046,5 +1053,239 @@ describe("SearchTab useBrowseCategories bounded retry (G-26-2)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("SearchTab Browse Categories & Category Drill-Down (G-26-3)", () => {
+  async function withInteractiveHookRuntime(
+    fn: (ctx: {
+      render: (props?: Partial<SearchTabProps>) => VNode;
+      flush: () => Promise<void>;
+    }) => Promise<void>,
+  ) {
+    const reactMod = await import("react");
+    const origUseRef = reactMod.useRef;
+    const origUseState = reactMod.useState;
+    const origUseEffect = reactMod.useEffect;
+
+    const refs: Array<{ current: unknown }> = [];
+    const states: unknown[] = [];
+    const effects: Array<{ deps?: unknown[]; cleanup?: (() => void) | void }> = [];
+    let refCursor = 0;
+    let stateCursor = 0;
+    let effectCursor = 0;
+    let lastProps: Partial<SearchTabProps> = {};
+    let lastTree: VNode | null = null;
+    const pendingEffects: Array<() => void> = [];
+
+    (reactMod as unknown as { useRef: (v: unknown) => { current: unknown } }).useRef = (init: unknown) => {
+      const idx = refCursor++;
+      if (!(idx in refs)) refs[idx] = { current: init };
+      return refs[idx];
+    };
+    (reactMod as unknown as { useState: (v: unknown) => [unknown, (n: unknown) => void] }).useState = (
+      init: unknown,
+    ) => {
+      const idx = stateCursor++;
+      if (!(idx in states)) {
+        states[idx] = typeof init === "function" ? (init as () => unknown)() : init;
+      }
+      const setter = (val: unknown) => {
+        states[idx] = typeof val === "function" ? (val as (p: unknown) => unknown)(states[idx]) : val;
+      };
+      return [states[idx], setter];
+    };
+    (reactMod as unknown as { useEffect: (cb: () => void | (() => void), deps?: unknown[]) => void }).useEffect = (
+      cb: () => void | (() => void),
+      deps?: unknown[],
+    ) => {
+      const idx = effectCursor++;
+      const prev = effects[idx];
+      const changed =
+        !prev || !deps || !prev.deps || deps.some((d, i) => !Object.is(d, prev.deps![i]));
+      if (changed) {
+        pendingEffects.push(() => {
+          if (prev?.cleanup) prev.cleanup();
+          const cleanup = cb();
+          effects[idx] = { deps, cleanup };
+        });
+      }
+    };
+
+    const render = (props: Partial<SearchTabProps> = {}) => {
+      lastProps = { ...lastProps, ...props };
+      refCursor = 0;
+      stateCursor = 0;
+      effectCursor = 0;
+      lastTree = expandTree(
+        SearchTab({
+          onPlayTrack: vi.fn(),
+          onToggleLike: vi.fn(),
+          onOpenActions: vi.fn(),
+          onOpenPlaylist: vi.fn(),
+          onOpenArtist: vi.fn(),
+          onOpenAlbum: vi.fn(),
+          onOpenShow: vi.fn(),
+          showToast: vi.fn(),
+          ...lastProps,
+        }),
+      ) as VNode;
+      while (pendingEffects.length > 0) {
+        pendingEffects.shift()!();
+      }
+      return lastTree;
+    };
+
+    const flush = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      render();
+    };
+
+    try {
+      await fn({ render, flush });
+    } finally {
+      (reactMod as unknown as { useRef: typeof origUseRef }).useRef = origUseRef;
+      (reactMod as unknown as { useState: typeof origUseState }).useState = origUseState;
+      (reactMod as unknown as { useEffect: typeof origUseEffect }).useEffect = origUseEffect;
+    }
+  }
+
+  it("renders sleek colorful category tiles with gradient and tilted cover artwork", async () => {
+    mockGetSearchBrowseCategories.mockReset();
+    mockGetSearchBrowseCategories.mockResolvedValue({
+      ok: true,
+      categories: [
+        { id: "pop", name: "Pop", image_url: "https://i.scdn.co/image/pop" },
+        { id: "gaming", name: "Gaming", image_url: "https://i.scdn.co/image/gaming" },
+      ],
+    });
+
+    await withInteractiveHookRuntime(async ({ render, flush }) => {
+      render({ searchQuery: "", audioBackend: "spotify_client" });
+      await flush();
+      const tree = render({ searchQuery: "", audioBackend: "spotify_client" });
+      const text = cleanText(tree);
+      expect(text).toContain("Browse Categories");
+      expect(text).toContain("Pop");
+      expect(text).toContain("Gaming");
+
+      const popTile = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Pop",
+      )[0];
+      expect(String((popTile.props?.style as Record<string, unknown>)?.background || "")).toContain(
+        "linear-gradient(",
+      );
+      const imgs = findNodes(popTile, (n) => n.type === "DeckifyImage");
+      expect(imgs).toHaveLength(1);
+      expect(String((imgs[0].props?.style as Record<string, unknown>)?.transform || "")).toContain(
+        "rotate(12deg)",
+      );
+    });
+  });
+
+  it("opens Category Drill-Down on tile click, opens playlist, and returns on Back", async () => {
+    mockGetSearchBrowseCategories.mockReset();
+    mockGetSearchBrowseCategories.mockResolvedValue({
+      ok: true,
+      categories: [{ id: "pop", name: "Pop", image_url: "https://i.scdn.co/image/pop" }],
+    });
+    mockGetBrowseCategoryPlaylists.mockReset();
+    mockGetBrowseCategoryPlaylists.mockResolvedValue({
+      ok: true,
+      category_id: "pop",
+      category_name: "Pop",
+      playlists: [
+        {
+          id: "pl_pop_1",
+          name: "Today's Top Hits",
+          image_url: "https://i.scdn.co/image/tth",
+          subtitle: "The hottest 50.",
+          uri: "spotify:playlist:pl_pop_1",
+          track_count: 50,
+        },
+      ],
+    });
+
+    const onOpenPlaylist = vi.fn();
+    await withInteractiveHookRuntime(async ({ render, flush }) => {
+      render({ searchQuery: "", audioBackend: "spotify_client", onOpenPlaylist });
+      await flush();
+      let tree = render({ searchQuery: "", audioBackend: "spotify_client", onOpenPlaylist });
+
+      const popTile = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Pop",
+      )[0];
+      (popTile.props?.onClick as () => void)();
+      await flush();
+      tree = render();
+
+      expect(mockGetBrowseCategoryPlaylists).toHaveBeenCalledWith("pop", "Pop");
+      const drillText = cleanText(tree);
+      expect(drillText).toContain("Back to Browse");
+      expect(drillText).toContain("Today's Top Hits");
+      expect(drillText).toContain("The hottest 50.");
+
+      const plRow = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Today's Top Hits",
+      )[0];
+      (plRow.props?.onClick as () => void)();
+      expect(onOpenPlaylist).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "pl_pop_1", name: "Today's Top Hits" }),
+      );
+
+      const backBtn = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Back to Browse",
+      )[0];
+      (backBtn.props?.onClick as () => void)();
+      tree = render();
+      expect(cleanText(tree)).toContain("Browse Gaming & Mood");
+      expect(cleanText(tree)).not.toContain("Back to Browse");
+    });
+  });
+
+  it("renders empty/error fallback with 'Search instead' action when category has no playlists", async () => {
+    mockGetSearchBrowseCategories.mockReset();
+    mockGetSearchBrowseCategories.mockResolvedValue({
+      ok: true,
+      categories: [{ id: "indie", name: "Indie", image_url: "" }],
+    });
+    mockGetBrowseCategoryPlaylists.mockReset();
+    mockGetBrowseCategoryPlaylists.mockResolvedValue({
+      ok: true,
+      category_id: "indie",
+      category_name: "Indie",
+      playlists: [],
+    });
+
+    const onSearchQueryChange = vi.fn();
+    await withInteractiveHookRuntime(async ({ render, flush }) => {
+      render({ searchQuery: "", audioBackend: "spotify_client", onSearchQueryChange });
+      await flush();
+      let tree = render();
+
+      const indieTile = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Indie",
+      )[0];
+      (indieTile.props?.onClick as () => void)();
+      await flush();
+      tree = render();
+
+      const text = cleanText(tree);
+      expect(text).toContain('Search "Indie" instead');
+
+      const fallbackBtn = findNodes(
+        tree,
+        (n) => n.type === "Focusable" && n.props?.["data-deckify-label"] === "Search Indie instead",
+      )[0];
+      (fallbackBtn.props?.onClick as () => void)();
+      expect(onSearchQueryChange).toHaveBeenCalledWith("Indie");
+    });
   });
 });
