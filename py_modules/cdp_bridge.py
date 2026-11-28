@@ -852,6 +852,104 @@ def cdp_play_context(
     return {"ok": False, "error": res.get("error") or "CDP PlayerAPI.play failed"}
 
 
+_HOME_MIX_NAME_RE = re.compile(r"daily mix\s*\d+|on repeat|repeat rewind", re.IGNORECASE)
+_HOME_MIX_ID_RE = re.compile(r"^[A-Za-z0-9]+$")
+_HOME_MIX_CAP = 12
+
+_HOME_MIXES_DOM_JS = """
+    /* __DOM_HOME_MIXES__ */
+    const mixRe = /daily mix [0-9]+|on repeat|repeat rewind/i;
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const origPath = (hist && hist.location && hist.location.pathname) || null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const collect = () => {
+      const found = [];
+      const seenIds = new Set();
+      for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/[/]playlist[/]([A-Za-z0-9]+)/);
+        if (!m) continue;
+        const text = String(a.getAttribute('aria-label') || a.textContent || '').replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        if (!mixRe.test(text)) continue;
+        if (seenIds.has(m[1])) continue;
+        seenIds.add(m[1]);
+        const img = a.querySelector('img') || (a.parentElement && a.parentElement.querySelector('img'));
+        found.push({
+          id: m[1],
+          uri: 'spotify:playlist:' + m[1],
+          name: text,
+          image_url: (img && img.src) || null,
+          owner: 'Spotify',
+          subtitle: 'Made for you'
+        });
+      }
+      return found;
+    };
+    const waitFor = async () => {
+      for (let i = 0; i < 10; i++) {
+        const f = collect();
+        if (f.length) return f;
+        await sleep(250);
+      }
+      return collect();
+    };
+    let items = [];
+    try {
+      if (hist && typeof hist.push === 'function' && origPath !== '/') hist.push('/');
+      items = await waitFor();
+      const hasRepeat = items.some((i) => /on repeat/i.test(i.name));
+      if (!hasRepeat && hist && typeof hist.push === 'function') {
+        hist.push('/genre/made-for-you');
+        const more = await waitFor();
+        const ids = new Set(items.map((i) => i.id));
+        for (const i of more) if (!ids.has(i.id)) items.push(i);
+      }
+    } finally {
+      try {
+        if (hist && origPath && hist.location && hist.location.pathname !== origPath) hist.push(origPath);
+      } catch (e) {}
+    }
+    return { ok: true, items };
+"""
+
+
+def _cdp_scrape_home_mixes_dom(
+    port: int = SPOTIFY_CDP_PORT,
+    timeout: float = 8.0,
+    eval_fn=None,
+) -> list[dict]:
+    """Scrape Daily Mix / On Repeat / Repeat Rewind playlist links from the Spotify home DOM (G-26-1)."""
+    res = evaluate_with_registry(_HOME_MIXES_DOM_JS, port=port, timeout=timeout, eval_fn=eval_fn)
+    if not isinstance(res, dict) or not res.get("ok"):
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for item in res.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get("id") or "").strip()
+        if not _HOME_MIX_ID_RE.match(pid) or pid in seen:
+            continue
+        name = _strip_html(item.get("name") or "").strip()
+        if not name or not _HOME_MIX_NAME_RE.search(name):
+            continue
+        seen.add(pid)
+        out.append(
+            {
+                "id": pid,
+                "name": name,
+                "uri": f"spotify:playlist:{pid}",
+                "image_url": item.get("image_url"),
+                "subtitle": "Made for you",
+                "type": "playlist",
+                "owner": "Spotify",
+            }
+        )
+        if len(out) >= _HOME_MIX_CAP:
+            break
+    return out
+
+
 def cdp_fetch_discovery_mixes(
     port: int = SPOTIFY_CDP_PORT,
     timeout: float = 8.0,
@@ -1230,6 +1328,21 @@ def cdp_fetch_discovery_mixes(
                 "kind": kind,
             }
         )
+    if not any(_HOME_MIX_NAME_RE.search(str(n.get("name") or "")) for n in normalized):
+        try:
+            have = {n["id"] for n in normalized}
+            for scraped in _cdp_scrape_home_mixes_dom(port=port, timeout=timeout, eval_fn=eval_fn):
+                if scraped["id"] in have:
+                    continue
+                have.add(scraped["id"])
+                scraped["kind"] = _classify_discovery_kind(
+                    scraped["id"], scraped["uri"], scraped["name"], scraped["owner"], scraped["subtitle"]
+                )
+                if scraped["kind"] == "editorial":
+                    scraped["kind"] = "core"
+                normalized.append(scraped)
+        except Exception as e:
+            decky.logger.warning("cdp_fetch_discovery_mixes DOM fallback failed: %s", e)
     if warnings:
         if len(normalized) <= 2:
             decky.logger.warning("cdp_fetch_discovery_mixes warnings (items=%d): %s", len(normalized), warnings)

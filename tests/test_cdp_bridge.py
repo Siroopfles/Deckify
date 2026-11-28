@@ -246,7 +246,7 @@ class TestCdpBridge(unittest.TestCase):
         captured_mixes_js = {}
 
         def fake_mixes_eval(expr, port=9229, timeout=4.0):
-            captured_mixes_js["expr"] = expr
+            captured_mixes_js.setdefault("expr", expr)
             return payload
 
         res = cdp_bridge.cdp_fetch_discovery_mixes(eval_fn=fake_mixes_eval)
@@ -288,7 +288,7 @@ class TestCdpBridge(unittest.TestCase):
         captured = {}
 
         def fake_eval(expr, port=9229, timeout=4.0):
-            captured["expr"] = expr
+            captured.setdefault("expr", expr)
             return {"ok": True, "items": [], "warnings": []}
 
         res = cdp_bridge.cdp_fetch_discovery_mixes(eval_fn=fake_eval)
@@ -386,7 +386,7 @@ class TestCdpBridge(unittest.TestCase):
         captured = {}
 
         def fake_eval(expr, port=9229, timeout=5.0):
-            captured["expr"] = expr
+            captured.setdefault("expr", expr)
             return {
                 "ok": True,
                 "items": [
@@ -532,7 +532,7 @@ class TestCdpBridge(unittest.TestCase):
         captured_mixes = {}
 
         def fake_mixes_eval(expr, port=9229, timeout=4.0):
-            captured_mixes["expr"] = expr
+            captured_mixes.setdefault("expr", expr)
             return {
                 "ok": True,
                 "warnings": [],
