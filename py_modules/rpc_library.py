@@ -2563,7 +2563,11 @@ async def get_search_browse_categories(plugin) -> dict:
             if isinstance(cdp_cats, list):
                 categories = cdp_cats
         except Exception as e:
-            decky.logger.debug("get_search_browse_categories CDP failed: %s", e)
+            decky.logger.warning(
+                "get_search_browse_categories CDP failed (%s): %s",
+                type(e).__name__,
+                e,
+            )
 
     if not categories:
         try:
@@ -2590,6 +2594,13 @@ async def get_search_browse_categories(plugin) -> dict:
                         "uri": f"spotify:genre:{cid}",
                     })
         except (SpotifyRateLimitError, Exception) as e:
-            decky.logger.debug("get_search_browse_categories Web API fallback failed: %s", e)
+            decky.logger.warning(
+                "get_search_browse_categories Web API fallback failed (%s): %s",
+                type(e).__name__,
+                e,
+            )
 
-    return {"ok": True, "categories": categories}
+    if not categories:
+        decky.logger.info("get_search_browse_categories returned empty categories (retryable=True)")
+
+    return {"ok": True, "categories": categories, "retryable": not categories}

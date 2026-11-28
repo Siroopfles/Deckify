@@ -1,11 +1,13 @@
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge
+from py_modules import cdp_bridge, rpc_library
+from py_modules.spotify import SpotifyRateLimitError
 
 
 def _cat(cid, name, image_url="https://i.scdn.co/image/abc"):
@@ -88,6 +90,47 @@ class TestBrowseCategoriesDomFallback(unittest.TestCase):
         self.assertEqual(res, [])
         self.assertEqual(calls["api"], 1)
         self.assertEqual(calls["dom"], 0)
+
+
+class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
+    async def test_5_empty_cdp_and_rate_limited_web_api_returns_retryable_and_logs_warning(self):
+        plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))
+
+        async def fake_exec(fn, *args, **kwargs):
+            if fn is rpc_library.cdp_fetch_browse_categories:
+                return []
+            raise SpotifyRateLimitError(retry_after=30)
+
+        with (
+            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
+            patch.object(rpc_library, "_exec", side_effect=fake_exec),
+            patch.object(rpc_library.decky.logger, "warning") as mock_warn,
+        ):
+            res = await rpc_library.get_search_browse_categories(plugin)
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["categories"], [])
+        self.assertTrue(res.get("retryable"))
+        self.assertTrue(mock_warn.called)
+
+    async def test_6_cdp_returns_categories_not_retryable(self):
+        plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))
+        cats = [_cat("pop", "Pop")]
+
+        async def fake_exec(fn, *args, **kwargs):
+            if fn is rpc_library.cdp_fetch_browse_categories:
+                return cats
+            return {}
+
+        with (
+            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
+            patch.object(rpc_library, "_exec", side_effect=fake_exec),
+        ):
+            res = await rpc_library.get_search_browse_categories(plugin)
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["categories"], cats)
+        self.assertFalse(res.get("retryable", False))
 
 
 if __name__ == "__main__":

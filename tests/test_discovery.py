@@ -561,7 +561,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.plugin._settings["audio_backend"] = "librespot"
         with patch.object(rpc_library, "cdp_fetch_browse_categories") as mock_cats:
             res_lib = await rpc_library.get_search_browse_categories(self.plugin)
-        self.assertEqual(res_lib, {"ok": True, "categories": []})
+        self.assertEqual(res_lib, {"ok": True, "categories": [], "retryable": True})
         mock_cats.assert_not_called()
 
         # spotify_client -> returns CDP categories
@@ -570,7 +570,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         cats = [{"id": "gaming", "name": "Gaming", "image_url": "https://img/g", "uri": "spotify:genre:gaming"}]
         with patch.object(rpc_library, "cdp_fetch_browse_categories", return_value=cats):
             res_cdp = await rpc_library.get_search_browse_categories(self.plugin)
-        self.assertEqual(res_cdp, {"ok": True, "categories": cats})
+        self.assertEqual(res_cdp, {"ok": True, "categories": cats, "retryable": False})
 
     async def test_get_playlist_tracks_serves_cached_mix_on_403_404_librespot(self):
         seeded_tracks = [{"id": "t1", "uri": "spotify:track:t1", "name": "Cached Song"}]
