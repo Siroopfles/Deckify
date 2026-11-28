@@ -2661,7 +2661,36 @@ def cdp_get_offline_status(
       return {{ ok: false, error: 'OfflineAPI status method not found' }};
     }}
     const list = Array.isArray(raw) ? raw : (raw?.items || raw?.downloads || []);
-    return {{ ok: true, items: Array.isArray(list) ? list : [] }};
+    const rawItems = Array.isArray(list) ? list : [];
+    const enriched = [];
+    for (const entry of rawItems) {{
+      if (!entry || typeof entry !== 'object') continue;
+      const copy = {{ ...entry }};
+      const hasState = copy.offline_state != null || copy.status != null || copy.state != null;
+      const hasProg = copy.progress != null || copy.percent != null;
+      if (!hasState && !hasProg && copy.uri) {{
+        try {{
+          let avail = null;
+          if (typeof offlineApi.getAvailabilitySync === 'function') {{
+            avail = offlineApi.getAvailabilitySync(copy.uri);
+          }} else if (typeof offlineApi.getAvailability === 'function') {{
+            avail = await offlineApi.getAvailability(copy.uri);
+          }}
+          if (avail && typeof avail === 'object') {{
+            const availState = avail.offline_state ?? avail.status ?? avail.state;
+            if (availState != null) copy.offline_state = availState;
+            const availProg = avail.progress ?? avail.percent;
+            if (availProg != null) copy.progress = availProg;
+            const availFlag = avail.availability ?? avail.available ?? avail.isOffline;
+            if (availFlag != null) copy.availability = availFlag;
+          }} else if (avail != null) {{
+            copy.availability = avail;
+          }}
+        }} catch (_e) {{}}
+      }}
+      enriched.push(copy);
+    }}
+    return {{ ok: true, items: enriched }};
     """
     cached = load_offline_downloads_cache(cache_file=cache_file)
     merged: dict[str, dict] = {}
@@ -2681,12 +2710,32 @@ def cdp_get_offline_status(
             item_uri = str(item.get("uri") or "").strip()
             if not item_uri:
                 continue
-            prog = _normalize_offline_progress(item.get("progress", item.get("percent", 0)))
-            st = _normalize_offline_state(
-                item.get("offline_state") or item.get("status") or item.get("state"),
-                prog,
-            )
             prev = merged.get(item_uri, {})
+            raw_state = item.get("offline_state") or item.get("status") or item.get("state")
+            has_explicit_state = raw_state is not None and str(raw_state).strip() != ""
+            has_explicit_prog = item.get("progress") is not None or item.get("percent") is not None
+            if has_explicit_state or has_explicit_prog:
+                prog = _normalize_offline_progress(item.get("progress", item.get("percent", 0)))
+                st = _normalize_offline_state(raw_state, prog)
+            else:
+                avail = item.get("availability")
+                if avail is None:
+                    avail = item.get("available")
+                if avail is None:
+                    avail = item.get("isOffline")
+                avail_str = str(avail or "").strip().lower()
+                if avail is True or avail_str in ("available", "offline", "downloaded", "complete", "completed", "synced", "yes", "true"):
+                    st = "downloaded"
+                    prog = 100
+                elif avail_str in ("downloading", "syncing", "pending", "in_progress", "queued", "waiting"):
+                    st = "downloading"
+                    prog = _normalize_offline_progress(prev.get("progress", 0)) if prev else 0
+                elif prev and prev.get("offline_state") and prev.get("offline_state") != "not_downloaded":
+                    prog = _normalize_offline_progress(prev.get("progress", 0))
+                    st = _normalize_offline_state(prev.get("offline_state"), prog)
+                else:
+                    st = "downloaded"
+                    prog = 100
             merged[item_uri] = {
                 **prev,
                 **item,
@@ -2809,22 +2858,96 @@ def _normalize_jam_response(res: dict, default_error: str) -> dict:
 _EXTRACT_JAM_JOIN_URL_JS = """
 const extractJoinUrl = (sess) => {
   const val = (
+    sess?.joinSessionShortLinkQR ||
+    sess?.joinSessionShortLink ||
     sess?.joinUrl ||
     sess?.shareUrl ||
+    sess?.shortLink ||
+    sess?.joinLink ||
     sess?.url ||
     sess?.join_url ||
     sess?.inviteUrl ||
     sess?.invite_url ||
     sess?.link ||
+    sess?.joinSessionUri ||
+    sess?.session?.joinSessionShortLinkQR ||
+    sess?.session?.joinSessionShortLink ||
     sess?.session?.joinUrl ||
     sess?.session?.shareUrl ||
+    sess?.session?.shortLink ||
+    sess?.session?.joinLink ||
     sess?.session?.url ||
     sess?.session?.inviteUrl ||
+    sess?.session?.joinSessionUri ||
+    sess?.data?.joinSessionShortLinkQR ||
+    sess?.data?.joinSessionShortLink ||
     sess?.data?.joinUrl ||
     sess?.data?.shareUrl ||
+    sess?.data?.shortLink ||
+    sess?.data?.joinLink ||
+    sess?.data?.joinSessionUri ||
     null
   );
   return (typeof val === 'string' && val.trim()) ? val.trim() : null;
+};
+const resolveSocialJoinUrl = async (social, jamDevices, sess) => {
+  let url = extractJoinUrl(sess);
+  if (url) return url;
+  const sid = sess?.sessionId || sess?.session?.sessionId || sess?.token || undefined;
+  const juri = sess?.joinSessionUri || sess?.session?.joinSessionUri || undefined;
+  const tryFn = async (fn, ...args) => {
+    if (typeof fn !== 'function') return null;
+    try {
+      const res = await fn(...args);
+      if (typeof res === 'string' && res.trim()) return res.trim();
+      if (Array.isArray(res)) {
+        for (const item of res) {
+          const u = (typeof item === 'string' && item.trim()) ? item.trim() : extractJoinUrl(item);
+          if (u) return u;
+        }
+      }
+      return extractJoinUrl(res);
+    } catch (_e) {
+      return null;
+    }
+  };
+  if (social) {
+    url = (
+      await tryFn(social.getShortInviteLink?.bind(social), sid, juri) ||
+      await tryFn(social.getShortInviteLink?.bind(social), juri || sid) ||
+      await tryFn(social.getCachedShortInviteLink?.bind(social), sid, juri) ||
+      await tryFn(social.getCachedShortInviteLink?.bind(social), juri || sid) ||
+      await tryFn(social.getShortInviteLinks?.bind(social), sid) ||
+      await tryFn(social.getShareUrl?.bind(social)) ||
+      await tryFn(social.getJoinUrl?.bind(social))
+    );
+    if (url) return url;
+  }
+  if (jamDevices) {
+    url = await tryFn(jamDevices.getShareUrl?.bind(jamDevices));
+    if (url) return url;
+  }
+  return null;
+};
+const fetchCurrentJamSession = async (social, jamDevices) => {
+  if (social) {
+    if (typeof social.getSession === 'function') {
+      try { const s = await social.getSession(); if (s) return s; } catch (_e) {}
+    }
+    if (typeof social.getCurrentSession === 'function') {
+      try { const s = await social.getCurrentSession(); if (s) return s; } catch (_e) {}
+    }
+    if (typeof social.fetchCurrentSession === 'function') {
+      try { const s = await social.fetchCurrentSession(); if (s) return s; } catch (_e) {}
+    }
+    if (social.currentSession && typeof social.currentSession === 'object') {
+      return social.currentSession;
+    }
+  }
+  if (jamDevices && typeof jamDevices.getSession === 'function') {
+    try { const s = await jamDevices.getSession(); if (s) return s; } catch (_e) {}
+  }
+  return null;
 };
 """
 
@@ -2852,32 +2975,13 @@ def cdp_start_spotify_jam(
     }} else {{
       return {{ ok: false, error: 'SocialConnectAPI Jam start method not found' }};
     }}
-    let joinUrl = extractJoinUrl(sess);
-    if (!joinUrl && social && typeof social.getShareUrl === 'function') {{
-      const shared = await social.getShareUrl();
-      joinUrl = (typeof shared === 'string' && shared.trim()) ? shared.trim() : extractJoinUrl(shared);
-    }}
-    if (!joinUrl && social && typeof social.getJoinUrl === 'function') {{
-      const joined = await social.getJoinUrl();
-      joinUrl = (typeof joined === 'string' && joined.trim()) ? joined.trim() : extractJoinUrl(joined);
-    }}
-    if (!joinUrl && jamDevices && typeof jamDevices.getShareUrl === 'function') {{
-      const shared = await jamDevices.getShareUrl();
-      joinUrl = (typeof shared === 'string' && shared.trim()) ? shared.trim() : extractJoinUrl(shared);
-    }}
+    let joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
     for (let attempt = 0; !joinUrl && attempt < 6; attempt++) {{
       await new Promise((r) => setTimeout(r, 400));
-      let polled = null;
-      if (social && typeof social.getSession === 'function') {{
-        polled = await social.getSession();
-      }} else if (social && typeof social.getCurrentSession === 'function') {{
-        polled = await social.getCurrentSession();
-      }} else if (jamDevices && typeof jamDevices.getSession === 'function') {{
-        polled = await jamDevices.getSession();
-      }}
+      const polled = await fetchCurrentJamSession(social, jamDevices);
       if (polled) {{
         sess = polled;
-        joinUrl = extractJoinUrl(sess);
+        joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
       }}
     }}
     const guests = Array.isArray(sess?.guests) ? sess.guests : (Array.isArray(sess?.participants) ? sess.participants : []);
@@ -2915,20 +3019,23 @@ def cdp_get_jam_status(
     {_EXTRACT_JAM_JOIN_URL_JS}
     const social = getService('SocialConnectAPI');
     const jamDevices = getService('JamDevicesAPI');
-    let sess = null;
-    if (social && typeof social.getSession === 'function') {{
-      sess = await social.getSession();
-    }} else if (social && typeof social.getCurrentSession === 'function') {{
-      sess = await social.getCurrentSession();
-    }} else if (jamDevices && typeof jamDevices.getSession === 'function') {{
-      sess = await jamDevices.getSession();
-    }} else {{
+    const hasStatusApi = Boolean(
+      (social && (
+        typeof social.getSession === 'function' ||
+        typeof social.getCurrentSession === 'function' ||
+        typeof social.fetchCurrentSession === 'function' ||
+        'currentSession' in social
+      )) ||
+      (jamDevices && typeof jamDevices.getSession === 'function')
+    );
+    if (!hasStatusApi) {{
       return {{ ok: false, error: 'SocialConnectAPI Jam status method not found' }};
     }}
+    const sess = await fetchCurrentJamSession(social, jamDevices);
     if (!sess) {{
       return {{ ok: true, active: false, join_url: null, guest_count: 0, is_host: false, guests: [] }};
     }}
-    const joinUrl = extractJoinUrl(sess);
+    const joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
     const guests = Array.isArray(sess?.guests) ? sess.guests : (Array.isArray(sess?.participants) ? sess.participants : []);
     return {{
       ok: true,

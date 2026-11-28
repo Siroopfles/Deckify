@@ -489,6 +489,113 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(status_missing["active"])
         self.assertIsNone(status_missing["join_url"])
 
+    def test_cdp_get_offline_status_preserves_cache_and_checks_availability_when_fields_omitted(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_file = os.path.join(tmpdir, "offline_downloads.json")
+            cdp_bridge.save_offline_downloads_cache(
+                {
+                    "spotify:playlist:downloading": {
+                        "uri": "spotify:playlist:downloading",
+                        "name": "Roadtrip",
+                        "type": "playlist",
+                        "offline_state": "downloading",
+                        "progress": 42,
+                    },
+                    "spotify:playlist:done": {
+                        "uri": "spotify:playlist:done",
+                        "name": "Chill",
+                        "type": "playlist",
+                        "offline_state": "downloaded",
+                        "progress": 100,
+                    },
+                },
+                cache_file=cache_file,
+            )
+
+            captured_exprs = []
+
+            def fake_eval(expr, port=9229, timeout=4.0):
+                captured_exprs.append(expr)
+                return {
+                    "ok": True,
+                    "items": [
+                        {"uri": "spotify:playlist:downloading", "name": "Roadtrip", "type": "playlist"},
+                        {"uri": "spotify:playlist:done", "name": "Chill", "type": "playlist"},
+                        {"uri": "spotify:album:avail", "name": "Avail Album", "type": "album", "availability": "available"},
+                        {"uri": "spotify:album:new", "name": "New Album", "type": "album"},
+                    ],
+                }
+
+            status = cdp_bridge.cdp_get_offline_status(eval_fn=fake_eval, cache_file=cache_file)
+            self.assertTrue(status["ok"])
+            self.assertIn("getAvailabilitySync", captured_exprs[0])
+            self.assertEqual(status["items"]["spotify:playlist:downloading"]["offline_state"], "downloading")
+            self.assertEqual(status["items"]["spotify:playlist:downloading"]["progress"], 42)
+            self.assertEqual(status["items"]["spotify:playlist:done"]["offline_state"], "downloaded")
+            self.assertEqual(status["items"]["spotify:playlist:done"]["progress"], 100)
+            self.assertEqual(status["items"]["spotify:album:avail"]["offline_state"], "downloaded")
+            self.assertEqual(status["items"]["spotify:album:avail"]["progress"], 100)
+            self.assertEqual(status["items"]["spotify:album:new"]["offline_state"], "downloaded")
+            self.assertEqual(status["items"]["spotify:album:new"]["progress"], 100)
+
+    def test_cdp_jam_probes_short_links_and_current_session_schemas(self):
+        start_exprs = []
+        status_exprs = []
+
+        res_start = cdp_bridge.cdp_start_spotify_jam(
+            eval_fn=lambda expr, **kw: (
+                start_exprs.append(expr)
+                or {
+                    "ok": True,
+                    "active": True,
+                    "join_url": "https://spotify.link/live-short-qr",
+                    "guests": [],
+                    "is_host": True,
+                }
+            )
+        )
+        self.assertTrue(res_start["ok"])
+        self.assertTrue(res_start["active"])
+        self.assertEqual(res_start["join_url"], "https://spotify.link/live-short-qr")
+        for token in (
+            "joinSessionShortLinkQR",
+            "joinSessionShortLink",
+            "joinSessionUri",
+            "getShortInviteLink",
+            "getCachedShortInviteLink",
+            "getShortInviteLinks",
+            "fetchCurrentSession",
+            "currentSession",
+        ):
+            self.assertIn(token, start_exprs[0])
+
+        res_status = cdp_bridge.cdp_get_jam_status(
+            eval_fn=lambda expr, **kw: (
+                status_exprs.append(expr)
+                or {
+                    "ok": True,
+                    "active": True,
+                    "join_url": "https://spotify.link/polled-short",
+                    "guests": [],
+                    "is_host": False,
+                }
+            )
+        )
+        self.assertTrue(res_status["ok"])
+        self.assertTrue(res_status["active"])
+        self.assertEqual(res_status["join_url"], "https://spotify.link/polled-short")
+        for token in (
+            "joinSessionShortLinkQR",
+            "joinSessionShortLink",
+            "joinSessionUri",
+            "getShortInviteLink",
+            "getCachedShortInviteLink",
+            "getShortInviteLinks",
+            "fetchCurrentSession",
+            "currentSession",
+        ):
+            self.assertIn(token, status_exprs[0])
+
 
 if __name__ == "__main__":
     unittest.main()
