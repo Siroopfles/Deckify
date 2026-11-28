@@ -2811,15 +2811,41 @@ def cdp_remove_all_offline_downloads(
     }
 
 
-def _normalize_jam_guests(raw_guests) -> list[dict]:
+def _normalize_jam_guests(raw_guests, session_owner_id: str | None = None) -> list[dict]:
     if not isinstance(raw_guests, list):
         return []
-    cleaned = [g for g in raw_guests if isinstance(g, dict)]
+    owner_id = str(session_owner_id).strip() if session_owner_id else ""
+    normalized: list[dict] = []
+    for g in raw_guests:
+        if not isinstance(g, dict):
+            continue
+        member_id = g.get("id")
+        username = g.get("username")
+        display_name = g.get("displayName") or g.get("name") or username or None
+        name = g.get("name") or g.get("displayName") or username or None
+        image_url = g.get("image_url") or g.get("imageUrl") or g.get("largeImageUrl") or None
+        if "is_host" in g:
+            is_host = bool(g.get("is_host"))
+        elif "isHost" in g:
+            is_host = bool(g.get("isHost"))
+        else:
+            is_host = bool(owner_id and member_id is not None and str(member_id) == owner_id)
+        normalized.append(
+            {
+                "id": member_id,
+                "username": username,
+                "name": name,
+                "displayName": display_name,
+                "image_url": image_url,
+                "is_host": is_host,
+            }
+        )
     return sorted(
-        cleaned,
-        key=lambda g: (
-            str(g.get("displayName") or g.get("username") or g.get("id") or "").lower(),
-            str(g.get("id") or ""),
+        normalized,
+        key=lambda item: (
+            not item["is_host"],
+            str(item.get("name") or item.get("username") or item.get("id") or "").lower(),
+            str(item.get("id") or ""),
         ),
     )
 
@@ -2835,7 +2861,13 @@ def _normalize_jam_response(res: dict, default_error: str) -> dict:
             "guests": [],
             "error": (res.get("error") if isinstance(res, dict) else None) or default_error,
         }
-    guests = _normalize_jam_guests(res.get("guests"))
+    session_owner_id = res.get("session_owner_id") or res.get("sessionOwnerId")
+    raw_guests = res.get("guests")
+    if raw_guests is None:
+        raw_guests = res.get("sessionMembers")
+    if raw_guests is None:
+        raw_guests = res.get("participants")
+    guests = _normalize_jam_guests(raw_guests, session_owner_id=session_owner_id)
     guest_count = res.get("guest_count")
     if not isinstance(guest_count, int) or guest_count < 0:
         guest_count = len(guests)
@@ -2949,6 +2981,22 @@ const fetchCurrentJamSession = async (social, jamDevices) => {
   }
   return null;
 };
+const extractJamMembers = (sess) => {
+  const raw = (
+    (Array.isArray(sess?.sessionMembers) && sess.sessionMembers) ||
+    (Array.isArray(sess?.session?.sessionMembers) && sess.session.sessionMembers) ||
+    (Array.isArray(sess?.guests) && sess.guests) ||
+    (Array.isArray(sess?.participants) && sess.participants) ||
+    []
+  );
+  return raw;
+};
+const extractJamOwnerId = (sess) => (
+  sess?.sessionOwnerId ?? sess?.session?.sessionOwnerId ?? sess?.session_owner_id ?? null
+);
+const extractJamIsHost = (sess, defaultHost) => Boolean(
+  sess?.isSessionOwner ?? sess?.session?.isSessionOwner ?? sess?.isHost ?? sess?.is_host ?? defaultHost
+);
 """
 
 
@@ -2984,13 +3032,14 @@ def cdp_start_spotify_jam(
         joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
       }}
     }}
-    const guests = Array.isArray(sess?.guests) ? sess.guests : (Array.isArray(sess?.participants) ? sess.participants : []);
+    const guests = extractJamMembers(sess);
     return {{
       ok: true,
       active: Boolean(joinUrl && (sess?.active ?? true)),
       join_url: joinUrl,
       guest_count: typeof sess?.guestCount === 'number' ? sess.guestCount : guests.length,
-      is_host: Boolean(sess?.isHost ?? sess?.is_host ?? true),
+      is_host: extractJamIsHost(sess, true),
+      session_owner_id: extractJamOwnerId(sess),
       guests,
     }};
     """
@@ -3036,13 +3085,14 @@ def cdp_get_jam_status(
       return {{ ok: true, active: false, join_url: null, guest_count: 0, is_host: false, guests: [] }};
     }}
     const joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
-    const guests = Array.isArray(sess?.guests) ? sess.guests : (Array.isArray(sess?.participants) ? sess.participants : []);
+    const guests = extractJamMembers(sess);
     return {{
       ok: true,
       active: Boolean(joinUrl && (sess?.active ?? true)),
       join_url: joinUrl,
       guest_count: typeof sess?.guestCount === 'number' ? sess.guestCount : guests.length,
-      is_host: Boolean(sess?.isHost ?? sess?.is_host ?? false),
+      is_host: extractJamIsHost(sess, false),
+      session_owner_id: extractJamOwnerId(sess),
       guests,
     }};
     """

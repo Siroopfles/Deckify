@@ -593,8 +593,73 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
             "getShortInviteLinks",
             "fetchCurrentSession",
             "currentSession",
+            "sessionMembers",
+            "isSessionOwner",
+            "sessionOwnerId",
         ):
             self.assertIn(token, status_exprs[0])
+
+    def test_normalize_jam_guests_and_session_members_extraction(self):
+        members = [
+            {
+                "id": "guest-2",
+                "username": "zoe_u",
+                "displayName": "Zoe",
+                "imageUrl": "https://i.scdn.co/image/zoe",
+            },
+            {
+                "id": "host-1",
+                "username": "alice_u",
+                "displayName": "Alice",
+                "largeImageUrl": "https://i.scdn.co/image/alice-lg",
+            },
+            {
+                "id": "guest-1",
+                "username": "bob_u",
+                "name": "Bob",
+                "image_url": "https://i.scdn.co/image/bob",
+            },
+        ]
+        normalized = cdp_bridge._normalize_jam_guests(members, session_owner_id="host-1")
+        self.assertEqual([m["id"] for m in normalized], ["host-1", "guest-1", "guest-2"])
+        self.assertTrue(normalized[0]["is_host"])
+        self.assertFalse(normalized[1]["is_host"])
+        self.assertEqual(normalized[0]["name"], "Alice")
+        self.assertEqual(normalized[0]["image_url"], "https://i.scdn.co/image/alice-lg")
+        self.assertEqual(normalized[1]["displayName"], "Bob")
+        self.assertEqual(normalized[2]["image_url"], "https://i.scdn.co/image/zoe")
+
+        res_start = cdp_bridge.cdp_start_spotify_jam(
+            eval_fn=lambda expr, **kw: {
+                "ok": True,
+                "active": True,
+                "join_url": "https://spotify.link/jam-members",
+                "sessionMembers": members,
+                "sessionOwnerId": "host-1",
+                "is_host": True,
+            }
+        )
+        self.assertEqual(res_start["guest_count"], 3)
+        self.assertTrue(res_start["is_host"])
+        self.assertEqual(res_start["guests"][0]["id"], "host-1")
+        self.assertTrue(res_start["guests"][0]["is_host"])
+
+        res_compat = cdp_bridge.cdp_get_jam_status(
+            eval_fn=lambda expr, **kw: {
+                "ok": True,
+                "active": True,
+                "join_url": "https://spotify.link/jam-compat",
+                "participants": [
+                    {"id": "p1", "displayName": "Charlie", "isHost": True},
+                    {"id": "p2", "username": "dave", "isHost": False},
+                ],
+                "is_host": False,
+            }
+        )
+        self.assertEqual(res_compat["guest_count"], 2)
+        self.assertEqual([g["id"] for g in res_compat["guests"]], ["p1", "p2"])
+        self.assertTrue(res_compat["guests"][0]["is_host"])
+        self.assertEqual(res_compat["guests"][1]["name"], "dave")
 
 
 if __name__ == "__main__":
