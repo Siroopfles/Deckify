@@ -61,12 +61,12 @@
     {
       "number": "27",
       "name": "Interactive Queue Studio & Controller Playlist Management",
-      "status": "complete"
+      "status": "in_progress"
     },
     {
       "number": "28",
       "name": "CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "29",
@@ -81,8 +81,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 8 of 12 · 67% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 8 of 12 · 67% · executing"
   },
-  "updated_at": "2026-11-26T08:14:42.915Z"
+  "updated_at": "2026-11-28T11:38:21.169Z"
 }

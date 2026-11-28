@@ -4,7 +4,7 @@
 
 ## `OfflineAPI` / `PlaylistAPI` (CDP-01)
 
-| Capability / Method | Disposition | Reason |
+| Capability | Decision | Reason |
 |---------------------|-------------|--------|
 | `OfflineAPI.addDownload` / `sync` / `PlaylistAPI.setOffline(uri, true)` | `INTEGRATE` | Toggles offline download for playlists, albums, and podcast episodes (`toggle_offline_download`). |
 | `OfflineAPI.removeDownload` / `PlaylistAPI.setOffline(uri, false)` | `INTEGRATE` | Removes single or bulk offline downloads (`toggle_offline_download`, `remove_all_offline_downloads`). |
@@ -15,7 +15,7 @@
 
 ## `SocialConnectAPI` / `JamDevicesAPI` (JAM-01)
 
-| Capability / Method | Disposition | Reason |
+| Capability | Decision | Reason |
 |---------------------|-------------|--------|
 | `SocialConnectAPI.createSession` / `startJam` / `JamDevicesAPI.startSession` | `INTEGRATE` | Starts a live Spotify Jam host session and retrieves `joinUrl` (`start_spotify_jam`). |
 | `SocialConnectAPI.getSession` / `getCurrentSession` / `JamDevicesAPI.getSession` | `INTEGRATE` | Reads active Jam status, `joinUrl`, and connected guest count (`get_jam_status`). |
