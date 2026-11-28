@@ -62,7 +62,7 @@
 - [x] **Phase 23: Lyrics 2.0 — Offline .lrc Cache, Per-Track Sync Nudge & CJK Romanization** - Cache `.lrc` lyrics locally for instant/offline loads, persist per-track `-0.5s`/`+0.5s` sync offset nudges synced live with `DeckifyOverlay`, and render dual-line Romaji/Pinyin/Korean romanization. (completed 2026-11-22)
 - [x] **Phase 24: Podcast & Audiobook Power Suite** - Expose `0.75x`–`2.0x` episode playback speed (auto-resetting to `1.0x` on music), `-15s`/`+15s` smart-skip transport & trigger controls, episode resume progress bars, and *Unplayed*/*In Progress* filters. (completed 2026-11-23)
 - [x] **Phase 25: Universal Artist/Album Drill-Down, Instant Radio & Search 2.0** - Navigate to full Artist/Album views from any track with `B`-button backstack restoration, launch 3-tier Song/Artist Radio, and browse Search 2.0 with history pills, gaming/mood tiles, and podcast filters. (completed 2026-11-24)
-- [ ] **Phase 26: Unified CDP Platform Bridge & Deep Discovery 2.0** - Build the unified `py_modules/cdp_bridge.py` `Platform.Registry` evaluator and unlock personalized Spotify algorithmic mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) in `DiscoveryTab` across both engines.
+- [x] **Phase 26: Unified CDP Platform Bridge & Deep Discovery 2.0** - Build the unified `py_modules/cdp_bridge.py` `Platform.Registry` evaluator and unlock personalized Spotify algorithmic mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) in `DiscoveryTab` across both engines. (completed 2026-11-28)
 - [x] **Phase 27: Interactive Queue Studio & Controller Playlist Management** - Reorder, remove, and clear upcoming tracks via controller Grab/Move Mode in `QueueTab` (with CDP `PlayerAPI` + `librespot` URI-slice fallback) and perform full controller playlist CRUD in `PlaylistsTab`. (completed 2026-11-25)
 - [ ] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes.
 - [ ] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz).
@@ -258,7 +258,7 @@ Plans:
   2. `DiscoveryTab` populates the *Made For You* section with the user's personalized algorithmic mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mix 1–6*) via the CDP Pathfinder/Rootlist bridge, bypassing Spotify Web API Development Mode `HTTP 403/404` blocks.
   3. Resolved algorithmic mix metadata and track URI lists are cached locally on disk so users can browse and play those mixes even after switching their active playback engine to `librespot`.
   4. `py_modules/rpc_playback.py:_try_cdp_station_radio` (Phase 25 Tier 1 hook) is wired to `cdp_bridge.py` to start native Spotify `spotify:station:...` radio when `spotify_client` is active (falling back silently to Tier 2/3), `SearchTab` optionally enriches its Browse Categories / Gaming & Mood tiles via CDP with the 12 static tiles as automatic fallback on `librespot` or when CDP is unavailable, and pressing `B` while viewing search results in `SearchTab` (when `searchQuery` is non-empty) clears the search query/results and returns to the main Search idle view instead of closing the modal.
-**Plans:** 17/20 plans executed (14 executed, 6 gap-closure planned)
+**Plans:** 23/23 plans complete (14 executed, 6 gap-closure planned)
 
 Plans:
 **Wave 1**
@@ -305,11 +305,11 @@ Plans:
 - [x] 26-17-PLAN.md — Close UAT gaps G-26-11 & G-26-12: broaden `cdp_get_player_state` & `_poll_playback` for later AI DJ interludes, extract & emit `duration_ms`/`position_ms` during interludes, and subscribe to `ai_dj_state` in `usePlaybackStatus.ts`
 
 **Wave 1 (Gap Closure - UAT Round 4)**
-- [ ] 26-18-PLAN.md — Close UAT gaps G-26-15, G-26-16, G-26-17 (backend): fix Daily Mixes/On Repeat CDP discovery, `librespot` `' · Cached'` subtitles & Daylist `uris[]` playback, and `cardRepresentation` / Web API Browse Categories fallback
+- [x] 26-18-PLAN.md — Close UAT gaps G-26-15, G-26-16, G-26-17 (backend): fix Daily Mixes/On Repeat CDP discovery, `librespot` `' · Cached'` subtitles & Daylist `uris[]` playback, and `cardRepresentation` / Web API Browse Categories fallback
 
 **Wave 2 (Gap Closure - UAT Round 4)** *(blocked on 26-18)*
-- [ ] 26-19-PLAN.md — Close UAT gap G-26-18: gate `cdp_get_player_state` `isDjInterlude` on `!isRealTrack` + DOM clock fallback, sync `_poll_playback` `ai_dj_state` on track return, and render advancing DJ X progress bar across NowPlayingTab, QAM, and DeckifyOverlay
-- [ ] 26-20-PLAN.md — Close UAT gap G-26-17 (frontend): wire `audioBackend` prop and retry-on-idle/backend-switch into `SearchTab` `useBrowseCategories`
+- [x] 26-19-PLAN.md — Close UAT gap G-26-18: gate `cdp_get_player_state` `isDjInterlude` on `!isRealTrack` + DOM clock fallback, sync `_poll_playback` `ai_dj_state` on track return, and render advancing DJ X progress bar across NowPlayingTab, QAM, and DeckifyOverlay
+- [x] 26-20-PLAN.md — Close UAT gap G-26-17 (frontend): wire `audioBackend` prop and retry-on-idle/backend-switch into `SearchTab` `useBrowseCategories`
 **UI hint**: yes
 
 ### Phase 27: Interactive Queue Studio & Controller Playlist Management
@@ -454,7 +454,7 @@ Phases execute in numeric order: 19 → 20 → 21 → 22 → 23 → 24 → 25 �
 | 23. Lyrics 2.0 — Offline .lrc Cache, Per-Track Sync Nudge & CJK Romanization | v0.7 | 5/5 | Complete    | 2026-11-22 |
 | 24. Podcast & Audiobook Power Suite | v0.7 | 8/8 | Complete    | 2026-11-23 |
 | 25. Universal Artist/Album Drill-Down, Instant Radio & Search 2.0 | v0.7 | 5/5 | Complete    | 2026-11-24 |
-| 26. Unified CDP Platform Bridge & Deep Discovery 2.0 | v0.7 | 17/17 | In Progress | - |
+| 26. Unified CDP Platform Bridge & Deep Discovery 2.0 | v0.7 | 23/23 | Complete    | 2026-11-28 |
 | 27. Interactive Queue Studio & Controller Playlist Management | v0.7 | 12/13 | In Progress |  |
 | 28. CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam | v0.7 | 10/10 | In Progress | - |
 | 29. 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer | v0.7 | 0/TBD | Not started | - |
