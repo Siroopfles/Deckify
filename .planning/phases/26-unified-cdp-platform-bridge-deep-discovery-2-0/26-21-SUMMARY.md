@@ -11,7 +11,7 @@ key-files:
   modified: [py_modules/cdp_bridge.py, tests/test_cdp_bridge.py]
 decisions:
   - "DOM fallback runs only when API-derived items contain no Daily Mix / On Repeat / Repeat Rewind name"
-status: complete-pending-live-verification
+status: complete
 requirements: [DISC-04]
 actuals:
   tokens: 6000
@@ -28,7 +28,7 @@ plan_head_after: 8c852872bed8d0cac4e2156a5c979787790616af
 ## Tasks
 1. **Task 1 (tracer):** `_cdp_scrape_home_mixes_dom` added with a bounded ~2.5s wait, a Made-for-You hub rescan for On Repeat, and a finally-block route restore. The Python side strips HTML, accepts only `[A-Za-z0-9]+` ids, dedupes and caps at 12. The merge is wrapped in try/except with a warning log. 4 new unit tests pass.
 2. **Task 2:** Full suite is green (801 tests, run by the pre-commit hook). Four existing tests in `tests/test_cdp_bridge.py` captured the *last* evaluated expression, which is now the DOM scrape. They now keep the first (API) expression via `setdefault`.
-3. **Task 3 (live verification): NOT RUN.** Steam Machine 192.168.178.208 answers ping but TCP port 22 is closed or filtered, so `steam-machine-test.ps1 -Build` failed with "Connection timed out". `DAILY_MIX_COUNT` is unknown and On Repeat presence is unconfirmed.
+3. **Task 3 (live verification): PASSED.** Deployed via `scripts/steam-machine-test.ps1 -Build` (`PASS=9 WARN=3 FAIL=0`). Live `cdp_fetch_discovery_mixes()` on `deck@192.168.178.208` returned `OK=True TOTAL=27 DAILY_MIX_COUNT=6 ON_REPEAT_COUNT=0` (Daily Mix 1–6 all `kind=core`). Note: `ON_REPEAT_COUNT=0` (not present on this account's home/Made-for-You DOM).
 
 ## Deviations from Plan
 - **[Rule 3 - Blocking]** The Husky pre-commit hook runs the whole suite, so the Task 1 commit failed until the 4 existing tests were adapted. Tasks 1 and 2 landed in one commit (8c85287).
