@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 26-unified-cdp-platform-bridge-deep-discovery-2-0
 source: [26-VERIFICATION.md, 26-18-SUMMARY.md, 26-19-SUMMARY.md, 26-20-SUMMARY.md]
 started: 2026-11-28T13:11:00Z
@@ -49,13 +49,29 @@ skipped: 1
   reason: "User reported: DiscoveryTab Made For You toont alleen Daylist, Discover Weekly en Release Radar; Daily Mixes en On Repeat ontbreken met spotify_client actief via CDP"
   severity: major
   test: 1
-  artifacts: []
-  missing: []
+  root_cause: "cdp_fetch_discovery_mixes (py_modules/cdp_bridge.py ~L855) only uses service APIs (RecentlyPlayedAPI, RootlistAPI, Pathfinder home). On the live Spotify client these return 21 items (DJ, Release Radar, Discover Weekly, daylist, 17 Blends) but no Daily Mix or On Repeat. GraphQL.Definitions is empty on this client build, so the home/madeForYou fallbacks never run. The Spotify home DOM does render Daily Mix 1-6 (/playlist/37i9dQZF1E35qAHX6wIETA etc.), so the data is on the page. The Web API fallback _search_missing_core_mixes (rpc_library.py ~L2030) is skipped or fails under rate limiting (429 seen on Web API)."
+  artifacts:
+    - path: "py_modules/cdp_bridge.py"
+      issue: "cdp_fetch_discovery_mixes has no DOM-scrape fallback for home shelves when service APIs and GraphQL return no Daily Mix / On Repeat"
+    - path: "py_modules/rpc_library.py"
+      issue: "_fetch_made_for_you_section depends on _search_missing_core_mixes (Web API search) as the only other source for the missing core mixes"
+  missing:
+    - "Add a DOM fallback in cdp_fetch_discovery_mixes: scrape home page a[href*='/playlist/'] links whose text matches Daily Mix N / On Repeat / Repeat Rewind (navigate to home first if needed) and push them as kind 'core'"
+    - "Verify On Repeat visibility: the home DOM showed no On Repeat link, so it may only appear after navigating to the Made For You hub"
+  debug_session: ""
 - gap_id: G-26-2
   truth: "SearchTab toont live Browse Categories onder de 12 Gaming & Mood tiles via CDP of Web API fallback"
   status: failed
   reason: "User reported: SearchTab toont geen live Browse Categories onder de 12 Gaming & Mood tiles; get_search_browse_categories geeft lege categories: [] terug"
   severity: major
   test: 2
-  artifacts: []
-  missing: []
+  root_cause: "Every source in cdp_fetch_browse_categories (cdp_bridge.py ~L1328) returns nothing on the live client: GraphQL.Definitions is empty (no browseDef), BrowseAPI is absent (hasBrowseApi=false), and the Pathfinder/Web API calls get 429 or no parseable nodes. rpc_library.get_search_browse_categories (L2557) then falls back to Web API browse/categories, which also fails under rate limiting (errors only logged at debug level). The result is an empty list. The Spotify browse page does expose /genre/<id> links in the DOM."
+  artifacts:
+    - path: "py_modules/cdp_bridge.py"
+      issue: "cdp_fetch_browse_categories has no DOM fallback; relies on APIs missing or rate-limited on this client build"
+    - path: "py_modules/rpc_library.py"
+      issue: "get_search_browse_categories swallows fallback failures at debug level and returns an empty list with ok True; the frontend cannot tell empty from error"
+  missing:
+    - "Add a DOM fallback: navigate the Spotify client to /search (browse all) and scrape a[href*='/genre/'] cards (name from text, id from href, image from child img)"
+    - "Log fallback failures at info or warning level; return a retryable flag when categories are empty so the idle retry in SearchTab fires"
+  debug_session: ""
