@@ -75,6 +75,31 @@ class TestDiscoveryDomFallback(unittest.TestCase):
         self.assertEqual(names, ["Daily Mix 1", "On Repeat", "Repeat Rewind"])
         self.assertTrue(all(i["kind"] == "core" for i in res["items"]))
 
+    def test_home_mixes_dom_js_has_card_walk_and_metadata_enrichment(self):
+        js = cdp_bridge._HOME_MIXES_DOM_JS
+        self.assertIn("closest(", js)
+        self.assertIn("parentElement", js)
+        self.assertIn("getService('PlaylistAPI')", js)
+        self.assertIn("playlistApi.getMetadata", js)
+
+    def test_scrape_home_mixes_dom_preserves_and_normalizes_image_url(self):
+        dom = {
+            "ok": True,
+            "items": [
+                {"id": "mix1", "name": "Daily Mix 1", "image_url": "https://i.scdn.co/image/mix1"},
+                {"id": "mix2", "name": "Daily Mix 2", "image_url": ""},
+                {"id": "mix3", "name": "Daily Mix 3", "image_url": "javascript:alert(1)"},
+                {"id": "mix4", "name": "Daily Mix 4", "image_url": None},
+            ],
+        }
+        fn, _ = _make_eval([], dom)
+        items = cdp_bridge._cdp_scrape_home_mixes_dom(eval_fn=fn)
+        by_id = {i["id"]: i for i in items}
+        self.assertEqual(by_id["mix1"]["image_url"], "https://i.scdn.co/image/mix1")
+        self.assertIsNone(by_id["mix2"]["image_url"])
+        self.assertIsNone(by_id["mix3"]["image_url"])
+        self.assertIsNone(by_id["mix4"]["image_url"])
+
 
 if __name__ == "__main__":
     unittest.main()

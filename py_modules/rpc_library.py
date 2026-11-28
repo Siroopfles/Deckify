@@ -27,6 +27,7 @@ from py_modules import cdp_bridge
 from py_modules.cdp_bridge import (
     _classify_discovery_kind,
     cdp_fetch_browse_categories,
+    cdp_fetch_category_playlists,
     cdp_fetch_discovery_mixes,
     cdp_get_playlist_tracks,
     cdp_search,
@@ -2604,3 +2605,86 @@ async def get_search_browse_categories(plugin) -> dict:
         decky.logger.info("get_search_browse_categories returned empty categories (retryable=True)")
 
     return {"ok": True, "categories": categories, "retryable": not categories}
+
+
+_BROWSE_CAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_BROWSE_JUNK_IDS = {"track_id", "here", "undefined", "null"}
+
+
+async def get_browse_category_playlists(
+    plugin, category_id: str, category_name: str = ""
+) -> dict:
+    """Fetch playlists for a Spotify browse category via CDP /genre/<id> with Web API fallback."""
+    cid = str(category_id or "").strip()
+    if not cid or not _BROWSE_CAT_ID_RE.match(cid) or cid.lower() in _BROWSE_JUNK_IDS:
+        return {"ok": False, "error": "Invalid category_id", "playlists": []}
+
+    playlists: list[dict] = []
+    if is_spotify_client_running(plugin):
+        try:
+            cdp_pls = await _exec(cdp_fetch_category_playlists, cid)
+            if isinstance(cdp_pls, list):
+                playlists = cdp_pls
+        except Exception as e:
+            decky.logger.warning(
+                "get_browse_category_playlists CDP failed for %s (%s): %s",
+                cid,
+                type(e).__name__,
+                e,
+            )
+
+    if not playlists:
+        try:
+            token = await plugin._ensure_token()
+            if token:
+                data = await _exec(
+                    _spotify_api_request,
+                    f"browse/categories/{cid}/playlists",
+                    token,
+                    "GET",
+                    {"limit": 30},
+                )
+                for item in (data or {}).get("playlists", {}).get("items", []) or []:
+                    if not isinstance(item, dict):
+                        continue
+                    pid = str(item.get("id") or "").strip()
+                    name = _strip_html(item.get("name") or "").strip()
+                    if not pid or not name:
+                        continue
+                    images = item.get("images") or []
+                    img_url = (
+                        images[0].get("url")
+                        if (isinstance(images, list) and images and isinstance(images[0], dict))
+                        else ""
+                    )
+                    desc = _strip_html(item.get("description") or "").strip()
+                    tracks_info = item.get("tracks") or {}
+                    track_count = (
+                        int(tracks_info.get("total") or 0)
+                        if isinstance(tracks_info, dict)
+                        else 0
+                    )
+                    playlists.append(
+                        {
+                            "id": pid,
+                            "name": name,
+                            "image_url": img_url or "",
+                            "subtitle": desc if desc and desc != name else "",
+                            "uri": str(item.get("uri") or f"spotify:playlist:{pid}"),
+                            "track_count": track_count,
+                        }
+                    )
+        except (SpotifyRateLimitError, Exception) as e:
+            decky.logger.warning(
+                "get_browse_category_playlists Web API fallback failed for %s (%s): %s",
+                cid,
+                type(e).__name__,
+                e,
+            )
+
+    return {
+        "ok": True,
+        "category_id": cid,
+        "category_name": _strip_html(category_name or "").strip(),
+        "playlists": playlists,
+    }

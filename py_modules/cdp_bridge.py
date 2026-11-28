@@ -28,6 +28,14 @@ def _strip_html(text: str | None) -> str:
     cleaned = html.unescape(cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
+
+def _safe_image_url(url: str | None) -> str:
+    """Validate image URL scheme (https:// or data:) before returning to frontend."""
+    raw = str(url or "").strip()
+    if raw.startswith(("https://", "data:")):
+        return raw
+    return ""
+
 _REGISTRY_PREAMBLE_JS = """
 const parseImg = (images) => {
   const raw = images?.[0]?.url || (typeof images?.[0] === 'string' ? images[0] : '') || '';
@@ -862,6 +870,30 @@ _HOME_MIXES_DOM_JS = """
     const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
     const origPath = (hist && hist.location && hist.location.pathname) || null;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const findCardImg = (el) => {
+      const pickImg = (root) => {
+        if (!root || !root.querySelectorAll) return null;
+        for (const img of root.querySelectorAll('img[src]')) {
+          const src = String(img.getAttribute('src') || img.src || '').trim();
+          if (src.startsWith('http') || src.startsWith('data:')) return src;
+        }
+        return null;
+      };
+      let foundSrc = pickImg(el);
+      if (foundSrc) return foundSrc;
+      const card = el && el.closest ? el.closest('[data-testid*="card"], [role="group"], article, li') : null;
+      if (card) {
+        foundSrc = pickImg(card);
+        if (foundSrc) return foundSrc;
+      }
+      let cur = el ? el.parentElement : null;
+      for (let depth = 0; depth < 4 && cur; depth++) {
+        foundSrc = pickImg(cur);
+        if (foundSrc) return foundSrc;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
     const collect = () => {
       const found = [];
       const seenIds = new Set();
@@ -873,12 +905,11 @@ _HOME_MIXES_DOM_JS = """
         if (!mixRe.test(text)) continue;
         if (seenIds.has(m[1])) continue;
         seenIds.add(m[1]);
-        const img = a.querySelector('img') || (a.parentElement && a.parentElement.querySelector('img'));
         found.push({
           id: m[1],
           uri: 'spotify:playlist:' + m[1],
           name: text,
-          image_url: (img && img.src) || null,
+          image_url: findCardImg(a),
           owner: 'Spotify',
           subtitle: 'Made for you'
         });
@@ -903,6 +934,17 @@ _HOME_MIXES_DOM_JS = """
         const more = await waitFor();
         const ids = new Set(items.map((i) => i.id));
         for (const i of more) if (!ids.has(i.id)) items.push(i);
+      }
+      const playlistApi = getService('PlaylistAPI');
+      if (playlistApi && typeof playlistApi.getMetadata === 'function') {
+        for (const item of items) {
+          if (item.image_url) continue;
+          try {
+            const meta = await playlistApi.getMetadata(item.uri);
+            const url = meta?.images?.[0]?.url || meta?.albumOfTrack?.coverArt?.sources?.[0]?.url || meta?.image_url || '';
+            if (url) item.image_url = url;
+          } catch (e) {}
+        }
       }
     } finally {
       try {
@@ -934,12 +976,13 @@ def _cdp_scrape_home_mixes_dom(
         if not name or not _HOME_MIX_NAME_RE.search(name):
             continue
         seen.add(pid)
+        img_url = _safe_image_url(item.get("image_url")) or None
         out.append(
             {
                 "id": pid,
                 "name": name,
                 "uri": f"spotify:playlist:{pid}",
-                "image_url": item.get("image_url"),
+                "image_url": img_url,
                 "subtitle": "Made for you",
                 "type": "playlist",
                 "owner": "Spotify",
@@ -1439,12 +1482,37 @@ def cdp_fetch_station_radio_uris(
 
 
 _BROWSE_CAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_BROWSE_JUNK_IDS = {"track_id", "here", "undefined", "null"}
 
 _BROWSE_CATEGORIES_DOM_JS = """
     /* __DOM_BROWSE_CATEGORIES__ */
     const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
     const origPath = (hist && hist.location && hist.location.pathname) || null;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const findCardImg = (el) => {
+      const pickImg = (root) => {
+        if (!root || !root.querySelectorAll) return '';
+        for (const img of root.querySelectorAll('img[src]')) {
+          const src = String(img.getAttribute('src') || img.src || '').trim();
+          if (src.startsWith('http') || src.startsWith('data:')) return src;
+        }
+        return '';
+      };
+      let foundSrc = pickImg(el);
+      if (foundSrc) return foundSrc;
+      const card = el && el.closest ? el.closest('[data-testid*="card"], [role="group"], article, li') : null;
+      if (card) {
+        foundSrc = pickImg(card);
+        if (foundSrc) return foundSrc;
+      }
+      let cur = el ? el.parentElement : null;
+      for (let depth = 0; depth < 3 && cur; depth++) {
+        foundSrc = pickImg(cur);
+        if (foundSrc) return foundSrc;
+        cur = cur.parentElement;
+      }
+      return '';
+    };
     const collect = () => {
       const categories = [];
       const seen = new Set();
@@ -1454,15 +1522,14 @@ _BROWSE_CATEGORIES_DOM_JS = """
         if (!m) continue;
         let id = '';
         try { id = decodeURIComponent(m[1]); } catch (e) { id = m[1]; }
-        if (!/^[A-Za-z0-9_-]+$/.test(id) || seen.has(id)) continue;
+        if (!/^[A-Za-z0-9_-]+$/.test(id) || id === 'track_id' || id === 'here' || id === 'undefined' || id === 'null' || seen.has(id)) continue;
         seen.add(id);
         const name = String(a.textContent || a.getAttribute('aria-label') || '').replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
         if (!name) continue;
-        const img = a.querySelector('img');
         categories.push({
           id,
           name,
-          image_url: (img && img.src) || '',
+          image_url: findCardImg(a),
           uri: 'spotify:genre:' + id
         });
       }
@@ -1471,9 +1538,19 @@ _BROWSE_CATEGORIES_DOM_JS = """
     let categories = [];
     try {
       if (hist && typeof hist.push === 'function' && origPath !== '/search') hist.push('/search');
-      for (let i = 0; i < 12; i++) {
+      let prevCount = -1;
+      let stableTicks = 0;
+      for (let i = 0; i < 16; i++) {
+        const onSearch = !hist?.location?.pathname || hist.location.pathname === '/search';
         categories = collect();
-        if (categories.length) break;
+        if (onSearch && categories.length >= 6) break;
+        if (onSearch && categories.length > 0 && i >= 4 && categories.length === prevCount) {
+          stableTicks++;
+          if (stableTicks >= 2) break;
+        } else {
+          stableTicks = 0;
+        }
+        prevCount = categories.length;
         await sleep(250);
       }
     } finally {
@@ -1502,7 +1579,7 @@ def _cdp_scrape_browse_categories_dom(
         if not isinstance(c, dict):
             continue
         cid = str(c.get("id") or "").strip()
-        if not _BROWSE_CAT_ID_RE.match(cid) or cid in seen:
+        if not _BROWSE_CAT_ID_RE.match(cid) or cid.lower() in _BROWSE_JUNK_IDS or cid in seen:
             continue
         name = _strip_html(c.get("name") or "").strip()
         if not name:
@@ -1512,10 +1589,134 @@ def _cdp_scrape_browse_categories_dom(
             {
                 "id": cid,
                 "name": name,
-                "image_url": c.get("image_url") or "",
+                "image_url": _safe_image_url(c.get("image_url")),
                 "uri": f"spotify:genre:{cid}",
             }
         )
+    return out
+
+
+_CATEGORY_PLAYLISTS_DOM_JS = """
+    /* __DOM_CATEGORY_PLAYLISTS__ */
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const origPath = (hist && hist.location && hist.location.pathname) || null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const findCardImg = (el) => {
+      const pickImg = (root) => {
+        if (!root || !root.querySelectorAll) return '';
+        for (const img of root.querySelectorAll('img[src]')) {
+          const src = String(img.getAttribute('src') || img.src || '').trim();
+          if (src.startsWith('http') || src.startsWith('data:')) return src;
+        }
+        return '';
+      };
+      let foundSrc = pickImg(el);
+      if (foundSrc) return foundSrc;
+      const card = el && el.closest ? el.closest('[data-testid*="card"], [role="group"], article, li') : null;
+      if (card) {
+        foundSrc = pickImg(card);
+        if (foundSrc) return foundSrc;
+      }
+      let cur = el ? el.parentElement : null;
+      for (let depth = 0; depth < 4 && cur; depth++) {
+        foundSrc = pickImg(cur);
+        if (foundSrc) return foundSrc;
+        cur = cur.parentElement;
+      }
+      return '';
+    };
+    const collect = () => {
+      const playlists = [];
+      const seen = new Set();
+      for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/[/]playlist[/]([A-Za-z0-9]+)/);
+        if (!m) continue;
+        const pid = m[1];
+        if (seen.has(pid)) continue;
+        seen.add(pid);
+        const card = a.closest ? a.closest('[data-testid*="card"], [role="group"], article, li') : null;
+        const titleEl = (card && card.querySelector('[data-testid*="title"], [class*="Title"], h2, h3')) || null;
+        const rawName = (titleEl && titleEl.textContent) || a.getAttribute('aria-label') || a.textContent || '';
+        const name = String(rawName).replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        if (!name) continue;
+        const descEl = (card && card.querySelector('[data-testid*="subtitle"], [data-testid*="description"], p')) || null;
+        const rawSub = (descEl && descEl.textContent) || '';
+        const sub = String(rawSub).replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        playlists.push({
+          id: pid,
+          name,
+          image_url: findCardImg(a),
+          subtitle: (sub && sub !== name) ? sub : '',
+          uri: 'spotify:playlist:' + pid
+        });
+        if (playlists.length >= 40) break;
+      }
+      return playlists;
+    };
+    let playlists = [];
+    const targetPath = '/genre/' + categoryId;
+    try {
+      if (hist && typeof hist.push === 'function' && (!hist.location || hist.location.pathname !== targetPath)) {
+        hist.push(targetPath);
+      }
+      for (let i = 0; i < 14; i++) {
+        const onGenre = !hist?.location?.pathname || hist.location.pathname.includes('/genre/');
+        if (onGenre && document.querySelectorAll('a[href*="/playlist/"]').length > 0) {
+          playlists = collect();
+          if (playlists.length > 0) break;
+        }
+        await sleep(250);
+      }
+    } finally {
+      try {
+        if (hist && origPath && hist.location && hist.location.pathname !== origPath) hist.push(origPath);
+      } catch (e) {}
+    }
+    return { ok: true, playlists };
+"""
+
+
+def cdp_fetch_category_playlists(
+    category_id: str,
+    port: int = SPOTIFY_CDP_PORT,
+    timeout: float = 8.0,
+    eval_fn=None,
+) -> list[dict]:
+    """Navigate Spotify client to /genre/<category_id> and scrape playlist cards (G-26-3)."""
+    cid = str(category_id or "").strip()
+    if not _BROWSE_CAT_ID_RE.match(cid) or cid.lower() in _BROWSE_JUNK_IDS:
+        return []
+    body_js = f"const categoryId = {json.dumps(cid)};\n" + _CATEGORY_PLAYLISTS_DOM_JS
+    res = evaluate_with_registry(body_js, port=port, timeout=timeout, eval_fn=eval_fn)
+    if not isinstance(res, dict) or not res.get("ok"):
+        err = res.get("error") if isinstance(res, dict) else res
+        decky.logger.warning("cdp_fetch_category_playlists failed for %s: %s", cid, err)
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for p in res.get("playlists") or []:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or "").strip()
+        if not pid or pid in seen:
+            continue
+        name = _strip_html(p.get("name") or "").strip()
+        if not name:
+            continue
+        seen.add(pid)
+        out.append(
+            {
+                "id": pid,
+                "name": name,
+                "image_url": _safe_image_url(p.get("image_url")),
+                "subtitle": _strip_html(p.get("subtitle") or "").strip(),
+                "uri": f"spotify:playlist:{pid}",
+                "track_count": 0,
+            }
+        )
+        if len(out) >= 40:
+            break
     return out
 
 

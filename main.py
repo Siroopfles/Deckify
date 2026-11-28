@@ -1549,6 +1549,13 @@ class Plugin:
     async def get_search_browse_categories(self) -> dict:
         return await rpc_library.get_search_browse_categories(self)
 
+    async def get_browse_category_playlists(
+        self, category_id: str, category_name: str = ""
+    ) -> dict:
+        return await rpc_library.get_browse_category_playlists(
+            self, category_id, category_name
+        )
+
     async def search_spotify(
         self,
         query: str,
