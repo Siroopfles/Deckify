@@ -308,6 +308,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261128-hwu | Maak een workflow om zelf te testen op de steam machine in de woonkamer op basis van deploy.sh en verwerk deze in GSD | 2026-11-28 | cc48460 | [261128-hwu-maak-een-workflow-om-zelf-te-testen-op-d](./quick/261128-hwu-maak-een-workflow-om-zelf-te-testen-op-d/) |
+| 261129-04w | Voeg Jam-deelnemerslijst toe vanuit sessionMembers in JamQrModal | 2026-11-29 | d11fe9c | [261129-04w-voeg-jam-deelnemerslijst-toe-vanuit-sess](./quick/261129-04w-voeg-jam-deelnemerslijst-toe-vanuit-sess/) |
 
 ### Roadmap Evolution
 
