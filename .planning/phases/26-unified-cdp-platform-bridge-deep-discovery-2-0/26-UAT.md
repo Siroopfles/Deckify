@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 26-unified-cdp-platform-bridge-deep-discovery-2-0
 source: [26-VERIFICATION.md, 26-18-SUMMARY.md, 26-19-SUMMARY.md, 26-20-SUMMARY.md]
 started: 2026-11-28T13:11:00Z
-updated: 2026-11-28T12:25:17.335Z
+updated: 2026-11-28T22:29:43.146Z
 ---
 
 ## Current Test
@@ -81,7 +81,9 @@ skipped: 1
   debug_session: ""
 - gap_id: G-26-3
   truth: "SearchTab toont alle live Spotify Browse Categories in een strakke UI en opent bij klikken de echte categorie-playlists (i.p.v. slechts 3 home-links en een tekstzoekopdracht)"
-  status: failed
+  status: resolved
+  resolved_by: 26-23-PLAN.md
+  resolved_at: 2026-11-28
   reason: "User reported: Ik kan nu al zeggen dat catogories werken maar dat ik er maar 3 zie dus niet alles en ik open niet echt de catogorie als ik er op druk kunnen we zorgen dat het allemaal wat sleeker en mooier en echt functioneel word"
   severity: major
   test: 2
@@ -101,7 +103,9 @@ skipped: 1
     - "Upgrade BrowseCategoriesSection to sleek Spotify-style category tiles and open a real Category Drill-Down view in SearchTab with Back navigation and playable/openable playlists"
 - gap_id: G-26-4
   truth: "Daily Mixes in DiscoveryTab tonen ook hun cover artwork (image_url) net als Daylist, Discover Weekly en Release Radar"
-  status: failed
+  status: resolved
+  resolved_by: 26-23-PLAN.md
+  resolved_at: 2026-11-28
   reason: "User reported: Ohja en daily mixes laden nu maar zonder image"
   severity: minor
   test: 1
