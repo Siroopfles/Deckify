@@ -1438,6 +1438,87 @@ def cdp_fetch_station_radio_uris(
     return out
 
 
+_BROWSE_CAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+_BROWSE_CATEGORIES_DOM_JS = """
+    /* __DOM_BROWSE_CATEGORIES__ */
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const origPath = (hist && hist.location && hist.location.pathname) || null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const collect = () => {
+      const categories = [];
+      const seen = new Set();
+      for (const a of document.querySelectorAll('a[href*="/genre/"]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/[/]genre[/]([^/?#]+)/);
+        if (!m) continue;
+        let id = '';
+        try { id = decodeURIComponent(m[1]); } catch (e) { id = m[1]; }
+        if (!/^[A-Za-z0-9_-]+$/.test(id) || seen.has(id)) continue;
+        seen.add(id);
+        const name = String(a.textContent || a.getAttribute('aria-label') || '').replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        if (!name) continue;
+        const img = a.querySelector('img');
+        categories.push({
+          id,
+          name,
+          image_url: (img && img.src) || '',
+          uri: 'spotify:genre:' + id
+        });
+      }
+      return categories;
+    };
+    let categories = [];
+    try {
+      if (hist && typeof hist.push === 'function' && origPath !== '/search') hist.push('/search');
+      for (let i = 0; i < 12; i++) {
+        categories = collect();
+        if (categories.length) break;
+        await sleep(250);
+      }
+    } finally {
+      try {
+        if (hist && origPath && hist.location && hist.location.pathname !== origPath) hist.push(origPath);
+      } catch (e) {}
+    }
+    return { ok: true, categories };
+"""
+
+
+def _cdp_scrape_browse_categories_dom(
+    port: int = SPOTIFY_CDP_PORT,
+    timeout: float = 8.0,
+    eval_fn=None,
+) -> list[dict]:
+    """Scrape /genre/ category cards from the Spotify /search DOM when API sources are empty (G-26-2)."""
+    res = evaluate_with_registry(_BROWSE_CATEGORIES_DOM_JS, port=port, timeout=timeout, eval_fn=eval_fn)
+    if not isinstance(res, dict) or not res.get("ok"):
+        err = res.get("error") if isinstance(res, dict) else res
+        decky.logger.warning("cdp_fetch_browse_categories DOM fallback failed: %s", err)
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for c in res.get("categories") or []:
+        if not isinstance(c, dict):
+            continue
+        cid = str(c.get("id") or "").strip()
+        if not _BROWSE_CAT_ID_RE.match(cid) or cid in seen:
+            continue
+        name = _strip_html(c.get("name") or "").strip()
+        if not name:
+            continue
+        seen.add(cid)
+        out.append(
+            {
+                "id": cid,
+                "name": name,
+                "image_url": c.get("image_url") or "",
+                "uri": f"spotify:genre:{cid}",
+            }
+        )
+    return out
+
+
 def cdp_fetch_browse_categories(
     port: int = SPOTIFY_CDP_PORT,
     timeout: float = 6.0,
@@ -1643,6 +1724,16 @@ def cdp_fetch_browse_categories(
                 "uri": str(c.get("uri") or f"spotify:genre:{cid}"),
             }
         )
+    if not out:
+        try:
+            out = _cdp_scrape_browse_categories_dom(
+                port=port,
+                timeout=max(timeout, 8.0),
+                eval_fn=eval_fn,
+            )
+        except Exception as e:
+            decky.logger.warning("cdp_fetch_browse_categories DOM fallback error: %s", e)
+            return []
     return out
 
 
