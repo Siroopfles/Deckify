@@ -31,7 +31,7 @@ result: pass
 ### 4. Steam Machine Boot / Wake Remote Phone Playback Guardrail
 expected: Speel Spotify af op je telefoon en boot of wake de Steam Machine met Deckify actief; telefoon-playback loopt ongestoord door zonder pauze of ongewenste overname.
 result: skipped
-reason: "Skipped per user request — requires physical phone playback + boot/wake"
+reason: "Deferred follow-up: Skipped per user request — requires physical phone playback + boot/wake"
 
 ## Summary
 
@@ -116,3 +116,9 @@ skipped: 1
   missing:
     - "Walk up to the card container (e.g. closest('[data-testid], [role=\"group\"], article, li') or 2-3 parent levels) for img[src] and/or enrich missing image_url via PlaylistAPI.getMetadata in _HOME_MIXES_DOM_JS"
   debug_session: ""
+
+## Deferred Follow-Ups
+
+- test: 4
+  idea: "Steam Machine boot/wake with active phone playback guardrail check (deferred per user request)"
+  deferred_at: 2026-11-28
