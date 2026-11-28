@@ -1626,9 +1626,10 @@ _CATEGORY_PLAYLISTS_DOM_JS = """
       return '';
     };
     const collect = () => {
+      const root = document.querySelector('main') || document;
       const playlists = [];
       const seen = new Set();
-      for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
+      for (const a of root.querySelectorAll('a[href*="/playlist/"]')) {
         const href = a.getAttribute('href') || '';
         const m = href.match(/[/]playlist[/]([A-Za-z0-9]+)/);
         if (!m) continue;
@@ -1656,15 +1657,22 @@ _CATEGORY_PLAYLISTS_DOM_JS = """
     };
     let playlists = [];
     const targetPath = '/genre/' + categoryId;
+    const prevFirstHref = (document.querySelector('main a[href*="/playlist/"]')?.getAttribute('href')) || '';
+    const prevFirstMatch = prevFirstHref.match(/[/]playlist[/]([A-Za-z0-9]+)/);
+    const prevFirstId = prevFirstMatch ? prevFirstMatch[1] : '';
     try {
       if (hist && typeof hist.push === 'function' && (!hist.location || hist.location.pathname !== targetPath)) {
         hist.push(targetPath);
       }
-      for (let i = 0; i < 14; i++) {
-        const onGenre = !hist?.location?.pathname || hist.location.pathname.includes('/genre/');
-        if (onGenre && document.querySelectorAll('a[href*="/playlist/"]').length > 0) {
-          playlists = collect();
-          if (playlists.length > 0) break;
+      for (let i = 0; i < 16; i++) {
+        const curPath = hist && hist.location ? hist.location.pathname : targetPath;
+        if (curPath === targetPath || curPath.includes('/genre/')) {
+          const cur = collect();
+          if (cur.length > 0 && ((prevFirstId && cur[0].id !== prevFirstId) || i >= 4)) {
+            await sleep(300);
+            playlists = collect();
+            break;
+          }
         }
         await sleep(250);
       }
