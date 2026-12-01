@@ -10,7 +10,8 @@ param(
     [string]$Target = "deck@192.168.178.208",
     [int]$LocalPort = 18080,
     [int]$RemotePort = 8080,
-    [string]$Command = ""
+    [string]$Command = "",
+    [switch]$VerifyHealth
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,5 +60,9 @@ try {
     if ($proc -and -not $proc.HasExited) {
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
         Write-Output "[CLEANUP] Closed SSH CDP tunnel (PID $($proc.Id))"
+    }
+    if ($VerifyHealth) {
+        $healthOut = ssh -o BatchMode=yes -o ConnectTimeout=5 $Target 'echo "plugin_loader=$(systemctl is-active plugin_loader)"; pgrep -af "[p]arec" || echo NO_PAREC'
+        Write-Output "[HEALTH] $($healthOut -join ' | ')"
     }
 }
