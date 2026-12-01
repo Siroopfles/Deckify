@@ -36,6 +36,17 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
       "@typescript-eslint/no-explicit-any": "warn",
+
+      // Controller focus guard: prefer DeckifyPillButton or explicit onGamepadFocus when styling DialogButton
+      "no-restricted-syntax": [
+        "warn",
+        {
+          selector:
+            "JSXOpeningElement[name.name='DialogButton']:has(JSXAttribute[name.name='style']):not(:has(JSXAttribute[name.name='onGamepadFocus']))",
+          message:
+            "Styled <DialogButton> without onGamepadFocus can hide SteamOS controller focus highlights. Use DeckifyPillButton or add onGamepadFocus/onGamepadBlur.",
+        },
+      ],
     },
   },
 );
