@@ -92,6 +92,7 @@ vi.mock("react-icons/fa", () => ({
   FaTrashAlt: () => ({ type: "FaTrashAlt" }),
   FaWifi: () => ({ type: "FaWifi" }),
   FaHdd: () => ({ type: "FaHdd" }),
+  FaTv: () => ({ type: "FaTv" }),
 }));
 
 vi.mock("react/jsx-dev-runtime", () => ({
@@ -1959,5 +1960,55 @@ describe("SettingsTab - Offline Travel Mode & Storage Downloads Manager (Phase 2
     expect(confirmBtn.props.style.flexShrink).toBe(0);
     confirmBtn.props.onClick();
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SettingsTab TvSettingsCard (TV-01 / TV-02)", () => {
+  it("renders TvSettingsCard with tv_auto_activate_mode, tv_visualizer_enabled, tv_visualizer_style, and tv_burnin_guard_enabled controls", () => {
+    const tree = SettingsTab({
+      status: {
+        settings: {
+          tv_auto_activate_mode: "on_open",
+          tv_visualizer_enabled: true,
+          tv_visualizer_style: "mirrored_bars",
+          tv_burnin_guard_enabled: true,
+        },
+        tv_context: {
+          is_steam_machine: true,
+          is_tv_connected: true,
+          hardware_label: "Steam Machine (HDMI)",
+        },
+      } as any,
+      refreshStatus: vi.fn(),
+      showToast: vi.fn(),
+    }) as any;
+
+    const cardNode = findNodes(
+      tree,
+      (n) => typeof n.type === "function" && n.props?.autoActivateMode === "on_open"
+    )[0];
+    expect(cardNode).toBeDefined();
+    expect(cardNode.props.visualizerEnabled).toBe(true);
+    expect(cardNode.props.visualizerStyle).toBe("mirrored_bars");
+    expect(cardNode.props.burnInGuardEnabled).toBe(true);
+    expect(cardNode.props.tvConnected).toBe(true);
+
+    const renderedCard = (cardNode.type as (p: any) => any)(cardNode.props);
+    expect(JSON.stringify(renderedCard)).toContain("TV Split-View");
+    expect(JSON.stringify(renderedCard)).toContain("Steam Machine (HDMI)");
+
+    const hotplugBtn = findNodes(renderedCard, (n) => n.props?.["data-testid"] === "tv-auto-hotplug-btn")[0];
+    expect(hotplugBtn).toBeDefined();
+    hotplugBtn.props.onClick();
+    expect(mockSetSetting).toHaveBeenCalledWith("tv_auto_activate_mode", "live_hotplug");
+
+    const stripBtn = findNodes(renderedCard, (n) => n.props?.["data-testid"] === "tv-style-bottom-strip-btn")[0];
+    expect(stripBtn).toBeDefined();
+    stripBtn.props.onClick();
+    expect(mockSetSetting).toHaveBeenCalledWith("tv_visualizer_style", "bottom_strip");
+
+    const toggles = findNodes(renderedCard, (n) => n.type === ToggleField || n.type === "ToggleField");
+    expect(toggles.some((t) => t.props.label === "Enable 16-Band Spectrum Visualizer")).toBe(true);
+    expect(toggles.some((t) => t.props.label === "Ambient / Burn-in Guard")).toBe(true);
   });
 });

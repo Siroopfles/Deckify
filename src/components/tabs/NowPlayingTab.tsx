@@ -15,6 +15,7 @@ import {
   FaVolumeUp,
   FaPlus,
   FaQrcode,
+  FaTv,
 } from "react-icons/fa";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../types";
 import { DeckifyImage } from "../common/DeckifyImage";
@@ -41,6 +42,7 @@ export interface NowPlayingTabProps {
   jamSession?: JamSessionStatus | null;
   onOpenJamModal?: () => void;
   onEndJam?: () => void;
+  onEnterTvMode?: () => void;
 }
 
 const TrackArtwork: FC<{ artwork?: string | null; isLossless?: boolean }> = ({
@@ -618,10 +620,12 @@ function renderJamActionBar({
   jamSession,
   onOpenJamModal,
   onEndJam,
+  onEnterTvMode,
 }: {
   jamSession?: JamSessionStatus | null;
   onOpenJamModal?: () => void;
   onEndJam?: () => void;
+  onEnterTvMode?: () => void;
 }) {
   const isActive = Boolean(jamSession?.active);
   const guestCount = typeof jamSession?.guest_count === "number" ? jamSession.guest_count : 0;
@@ -632,6 +636,14 @@ function renderJamActionBar({
       flow-children="horizontal"
       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}
     >
+      <DialogButton
+        data-testid="now-playing-tv-mode-btn"
+        onClick={() => onEnterTvMode?.()}
+        style={JAM_PILL_STYLE}
+      >
+        <FaTv size={12} />
+        <span>TV Mode</span>
+      </DialogButton>
       {isActive && (
         <DialogButton
           data-testid="now-playing-jam-pill"
@@ -699,6 +711,7 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
   jamSession,
   onOpenJamModal,
   onEndJam,
+  onEnterTvMode,
 }) => {
   const meta = resolveNowPlayingMeta(status, playbackSpeed);
   const { track, artwork, isPlaying, isLossless, isSpoken, isSpotifyClient, resolvedSpeed, volume } = meta;
@@ -741,7 +754,7 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
         handlePrev, handleToggleRepeat, handleToggleLike, handleSeekDelta, onSetShuffle, onOpenActions,
       })}
       {renderAiDjButton({ aiDjActive, isSpotifyClient, onPlayAiDj })}
-      {renderJamActionBar({ jamSession, onOpenJamModal, onEndJam })}
+      {renderJamActionBar({ jamSession, onOpenJamModal, onEndJam, onEnterTvMode })}
       {isSpoken && renderSpokenSpeedDropdown({
         playbackSpeed: resolvedSpeed,
         disabled: !isSpotifyClient,

@@ -1,7 +1,7 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
 import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { callable, addEventListener, removeEventListener } from "@decky/api";
-import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd } from "react-icons/fa";
+import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd, FaTv } from "react-icons/fa";
 import {
   AccentThemeMode,
   ActiveGameOverrideInfo,
@@ -15,6 +15,8 @@ import {
   ResilienceStatusInfo,
   StatusResponse,
   SleepTimerStatus,
+  TvAutoActivateMode,
+  TvVisualizerStyle,
 } from "../../types";
 import { syncThemeFromState } from "../../utils/themeBus";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../chords";
@@ -253,6 +255,126 @@ function renderEcoModeCard({
     </div>
   );
 }
+
+interface TvSettingsCardProps {
+  autoActivateMode: TvAutoActivateMode;
+  visualizerEnabled: boolean;
+  visualizerStyle: TvVisualizerStyle;
+  burnInGuardEnabled: boolean;
+  tvConnected: boolean;
+  hardwareLabel?: string | null;
+  onUpdateSetting: (key: string, value: unknown) => void;
+}
+
+const TV_AUTO_ACTIVATE_OPTIONS: Array<{ id: TvAutoActivateMode; label: string; testId: string }> = [
+  { id: "off", label: "Manual Only", testId: "tv-auto-off-btn" },
+  { id: "on_open", label: "Auto on Docked Open", testId: "tv-auto-on-open-btn" },
+  { id: "live_hotplug", label: "Live Dock Hotplug", testId: "tv-auto-hotplug-btn" },
+];
+
+const TV_VISUALIZER_STYLE_OPTIONS: Array<{ id: TvVisualizerStyle; label: string; testId: string }> = [
+  { id: "left_bars", label: "Left Bars", testId: "tv-style-left-bars-btn" },
+  { id: "bottom_strip", label: "Bottom Strip", testId: "tv-style-bottom-strip-btn" },
+  { id: "mirrored_bars", label: "Mirrored Bars", testId: "tv-style-mirrored-bars-btn" },
+];
+
+const TvSettingsCard: FC<TvSettingsCardProps> = ({
+  autoActivateMode,
+  visualizerEnabled,
+  visualizerStyle,
+  burnInGuardEnabled,
+  tvConnected,
+  hardwareLabel,
+  onUpdateSetting,
+}) => {
+  const pillStyle = (active: boolean) => ({
+    ...COMPACT_BTN_STYLE,
+    padding: "6px 12px",
+    borderRadius: 8,
+    fontSize: 12,
+    fontWeight: 700,
+    background: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.08)",
+    color: active ? "#000000" : "#FFFFFF",
+  });
+
+  return (
+    <div
+      data-testid="tv-settings-card"
+      style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
+          <FaTv /> TV Split-View &amp; Spectrum Visualizer
+        </h3>
+        <span
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            padding: "4px 8px",
+            borderRadius: 6,
+            background: tvConnected ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255,255,255,0.08)",
+            border: tvConnected ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.45)" : "1px solid rgba(255,255,255,0.12)",
+            color: tvConnected ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.7)",
+            flexShrink: 0,
+          }}
+        >
+          {tvConnected ? (hardwareLabel || "TV / Dock Connected") : "Handheld / Internal"}
+        </span>
+      </div>
+      <p style={{ fontSize: 14, opacity: 0.72, margin: "0 0 12px 0", lineHeight: 1.5 }}>
+        Configure 10-foot living-room Split-View auto-activation, PipeWire 16-band spectrum visualizer, and OLED burn-in protection.
+      </p>
+      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>TV Auto-Activation</div>
+          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {TV_AUTO_ACTIVATE_OPTIONS.map((opt) => (
+              <DialogButton
+                key={opt.id}
+                data-testid={opt.testId}
+                onClick={() => onUpdateSetting("tv_auto_activate_mode", opt.id)}
+                style={pillStyle(autoActivateMode === opt.id)}
+              >
+                {opt.label}
+              </DialogButton>
+            ))}
+          </Focusable>
+        </div>
+
+        <ToggleField
+          label="Enable 16-Band Spectrum Visualizer"
+          description="Stream real-time PipeWire audio spectrum bars in TV Split-View."
+          checked={visualizerEnabled}
+          onChange={(v: boolean) => onUpdateSetting("tv_visualizer_enabled", v)}
+        />
+
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Visualizer Style</div>
+          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {TV_VISUALIZER_STYLE_OPTIONS.map((opt) => (
+              <DialogButton
+                key={opt.id}
+                data-testid={opt.testId}
+                disabled={!visualizerEnabled}
+                onClick={() => onUpdateSetting("tv_visualizer_style", opt.id)}
+                style={pillStyle(visualizerStyle === opt.id)}
+              >
+                {opt.label}
+              </DialogButton>
+            ))}
+          </Focusable>
+        </div>
+
+        <ToggleField
+          label="Ambient / Burn-in Guard"
+          description="Slightly dims static UI chrome after 5 minutes of no controller input to protect OLED panels."
+          checked={burnInGuardEnabled}
+          onChange={(v: boolean) => onUpdateSetting("tv_burnin_guard_enabled", v)}
+        />
+      </Focusable>
+    </div>
+  );
+};
 
 export interface SettingsTabProps {
   status: StatusResponse | null;
@@ -2046,6 +2168,31 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           void handlePhase21Setting(key, val);
         },
       })}
+
+      {/* TV Split-View & PipeWire Spectrum Visualizer (TV-01 / TV-02) */}
+      <TvSettingsCard
+        autoActivateMode={
+          ((localSettings.tv_auto_activate_mode ??
+            status?.settings?.tv_auto_activate_mode ??
+            "off") as TvAutoActivateMode)
+        }
+        visualizerEnabled={Boolean(
+          localSettings.tv_visualizer_enabled ?? status?.settings?.tv_visualizer_enabled ?? true
+        )}
+        visualizerStyle={
+          ((localSettings.tv_visualizer_style ??
+            status?.settings?.tv_visualizer_style ??
+            "left_bars") as TvVisualizerStyle)
+        }
+        burnInGuardEnabled={Boolean(
+          localSettings.tv_burnin_guard_enabled ?? status?.settings?.tv_burnin_guard_enabled ?? false
+        )}
+        tvConnected={Boolean(status?.tv_context?.is_tv_connected)}
+        hardwareLabel={status?.tv_context?.hardware_label}
+        onUpdateSetting={(key, val) => {
+          void handlePhase21Setting(key, val);
+        }}
+      />
 
       {/* In-Game Mini Overlay HUD */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>

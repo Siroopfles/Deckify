@@ -59,6 +59,7 @@ vi.mock("./tabs/QueueTab", () => ({ QueueTab: () => ({ type: "QueueTab", props: 
 vi.mock("./tabs/LyricsTab", () => ({ LyricsTab: () => ({ type: "LyricsTab", props: {} }) }));
 vi.mock("./tabs/SoundtracksTab", () => ({ SoundtracksTab: () => ({ type: "SoundtracksTab", props: {} }) }));
 vi.mock("./tabs/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
+vi.mock("./TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
 vi.mock("../hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({ positionMs: 25000, notifySeek: vi.fn(), scrubTo: mockScrubTo, scrubDelta: vi.fn() }),
 }));
@@ -1739,5 +1740,47 @@ describe("Phase 26: Search stepwise B-button clear-search & hintText (26-04)", (
     )[0];
     expect(playlistsNode.props.activePlaylist.name).toBe("hyperpop thursday morning");
     expect(playlistsNode.props.activePlaylist.description).toBe("Your Thursday morning mix");
+  });
+
+  it("enters TvSplitView via NowPlayingTab onEnterTvMode and exits back to NowPlayingTab on vgp_oncancel B (D-01, D-02)", () => {
+    const closeModal = vi.fn();
+    const initialTree = DeckifyExpandedModal({ closeModal });
+    const nowPlayingNode = findNodes(
+      initialTree,
+      (n) => typeof n.props?.onEnterTvMode === "function"
+    )[0];
+    expect(nowPlayingNode).toBeDefined();
+
+    nowPlayingNode.props.onEnterTvMode();
+    stateIdx = 0;
+    refIdx = 0;
+    const tvTree = DeckifyExpandedModal({ closeModal });
+    const tvNodes = findNodes(tvTree, (n) => typeof n.props?.onExitTvMode === "function");
+    expect(tvNodes).toHaveLength(1);
+
+    const navDiv = findNodes(tvTree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
+    const listeners: Record<string, (e: any) => void> = {};
+    navDiv.props.ref({
+      addEventListener: (ev: string, fn: (e: any) => void) => {
+        listeners[ev] = fn;
+      },
+    });
+
+    const ev = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    listeners["vgp_oncancel"](ev);
+
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+    expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(closeModal).not.toHaveBeenCalled();
+
+    stateIdx = 0;
+    refIdx = 0;
+    const afterExitTree = DeckifyExpandedModal({ closeModal });
+    expect(findNodes(afterExitTree, (n) => typeof n.props?.onExitTvMode === "function")).toHaveLength(0);
+    expect(stateValues[0]).toBe("now_playing");
   });
 });

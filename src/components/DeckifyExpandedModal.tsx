@@ -21,6 +21,8 @@ import {
   TrackItem,
   TrackMeta,
   StatusResponse,
+  TvAutoActivateMode,
+  TvVisualizerStyle,
   ViewMode,
   ALL_MODES,
 } from "../types";
@@ -35,6 +37,7 @@ import { TrackActionModal, recordPlaylistAddCount } from "./common/TrackActionMo
 import { CollectionActionItem, CollectionActionModal } from "./common/CollectionActionModal";
 import { JamQrModal } from "./common/JamQrModal";
 import { OfflineTogglePayload } from "./common/OfflineStatusUI";
+import { TvSplitView } from "./TvSplitView";
 
 // Modular tab components
 import { NowPlayingTab } from "./tabs/NowPlayingTab";
@@ -134,6 +137,7 @@ const backendStartSpotifyJam = callable<[], { ok: boolean; active?: boolean; joi
 const backendGetJamStatus = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; guests?: JamGuest[]; error?: string }>("get_jam_status");
 const backendEndSpotifyJam = callable<[], { ok: boolean; error?: string }>("end_spotify_jam");
 const backendSwitchAudioBackend = callable<[string], { ok: boolean; error?: string }>("switch_audio_backend");
+const backendSetTvModeActive = callable<[boolean], { ok: boolean }>("set_tv_mode_active");
 
 function escapeCssAttr(val: string): string {
   if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
@@ -290,6 +294,11 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     image_url?: string | null;
   } | null>(null);
   const [travelPillFocused, setTravelPillFocused] = useState<boolean>(false);
+  const [tvModeActive, setTvModeActive] = useState<boolean>(false);
+  const tvModeActiveRef = useRef(tvModeActive);
+  tvModeActiveRef.current = tvModeActive;
+  const tvAutoActivatedRef = useRef(false);
+  const hasAutoActivatedTvRef = useRef(false);
   const jamModalOpenRef = useRef(jamModalOpen);
   jamModalOpenRef.current = jamModalOpen;
   const pendingEngineSwitchDownloadRef = useRef(pendingEngineSwitchDownload);
@@ -516,12 +525,12 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [mode, loadLikedTracks, loadAlbums, loadArtists, loadRecent, loadEpisodes]);
 
   useEffect(() => {
-    if (mode !== "queue") return undefined;
+    if (mode !== "queue" && !tvModeActive) return undefined;
     loadQueue();
     if (!status?.is_playing) return undefined;
     const interval = setInterval(loadQueue, 30000);
     return () => clearInterval(interval);
-  }, [mode, loadQueue, status?.is_playing]);
+  }, [mode, tvModeActive, loadQueue, status?.is_playing]);
 
   // Drill-down open handlers
   const handleOpenPlaylist = useCallback(async (pl: PlaylistItem) => {
@@ -1025,10 +1034,10 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [trackName, artistName, durationSec, activeTrackId, showToast]);
 
   useEffect(() => {
-    if (mode !== "lyrics") return;
+    if (mode !== "lyrics" && !tvModeActive) return;
     setLyricsOffset(0);
     fetchLyrics(0, false);
-  }, [mode, trackName, artistName, durationSec, romanizeEnabled, fetchLyrics]);
+  }, [mode, tvModeActive, trackName, artistName, durationSec, romanizeEnabled, fetchLyrics]);
 
   useEffect(() => {
     if (!activeTrackId) {
@@ -1097,6 +1106,86 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       showToast("Failed to update romanization setting.");
     }
   }, [romanizeEnabled, refreshStatus, showToast]);
+
+  const tvAutoActivateMode: TvAutoActivateMode =
+    (status?.settings?.tv_auto_activate_mode as TvAutoActivateMode | undefined) ?? "off";
+  const tvVisualizerEnabled = status?.settings?.tv_visualizer_enabled ?? true;
+  const tvVisualizerStyle: TvVisualizerStyle =
+    (status?.settings?.tv_visualizer_style as TvVisualizerStyle | undefined) ?? "left_bars";
+  const tvBurnInGuardEnabled = Boolean(status?.settings?.tv_burnin_guard_enabled ?? false);
+  const tvAutoActivateModeRef = useRef<TvAutoActivateMode>("off");
+  tvAutoActivateModeRef.current = tvAutoActivateMode;
+
+  useEffect(() => {
+    if (hasAutoActivatedTvRef.current || !status) return;
+    hasAutoActivatedTvRef.current = true;
+    if (
+      (tvAutoActivateMode === "on_open" || tvAutoActivateMode === "live_hotplug") &&
+      status.tv_context?.is_tv_connected
+    ) {
+      tvAutoActivatedRef.current = true;
+      setTvModeActive(true);
+    }
+  }, [status, tvAutoActivateMode]);
+
+  useEffect(() => {
+    const handler = (payload: { action?: string }) => {
+      const action = payload?.action;
+      if (action === "docked" && tvAutoActivateModeRef.current === "live_hotplug") {
+        tvAutoActivatedRef.current = true;
+        setTvModeActive(true);
+      } else if (action === "undocked" && tvAutoActivatedRef.current) {
+        tvAutoActivatedRef.current = false;
+        setTvModeActive(false);
+        setMode("now_playing");
+      }
+    };
+    const listener = addEventListener<[any]>("dock_audio_switched", handler);
+    return () => {
+      removeEventListener("dock_audio_switched", listener);
+    };
+  }, []);
+
+  useEffect(() => {
+    backendSetTvModeActive(tvModeActive).catch(() => {});
+  }, [tvModeActive]);
+
+  useEffect(() => {
+    return () => {
+      backendSetTvModeActive(false).catch(() => {});
+    };
+  }, []);
+
+  const handleEnterTvMode = useCallback(() => {
+    tvAutoActivatedRef.current = false;
+    setTvModeActive(true);
+  }, []);
+
+  const handleExitTvMode = useCallback(() => {
+    tvAutoActivatedRef.current = false;
+    setTvModeActive(false);
+    setMode("now_playing");
+  }, []);
+
+  const handleToggleTvVisualizer = useCallback(async () => {
+    try {
+      await backendSetSetting("tv_visualizer_enabled", !tvVisualizerEnabled);
+      refreshStatus();
+    } catch {
+      showToast("Failed to toggle visualizer");
+    }
+  }, [tvVisualizerEnabled, refreshStatus, showToast]);
+
+  const handleCycleTvVisualizerStyle = useCallback(async () => {
+    const order: TvVisualizerStyle[] = ["left_bars", "bottom_strip", "mirrored_bars"];
+    const next = order[(order.indexOf(tvVisualizerStyle) + 1) % order.length];
+    try {
+      await backendSetSetting("tv_visualizer_style", next);
+      refreshStatus();
+    } catch {
+      showToast("Failed to update visualizer style");
+    }
+  }, [tvVisualizerStyle, refreshStatus, showToast]);
 
   const handleNextLyricsSource = useCallback(() => {
     const nextOffset = (lyricsOffset + 1) % 5;
@@ -1168,6 +1257,15 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     await backendControlPlayback("previous", "");
     refreshStatus();
   }, [refreshStatus]);
+
+  const handleTvControl = useCallback(
+    (action: "play_pause" | "next" | "previous") => {
+      if (action === "play_pause") handlePlayPause();
+      else if (action === "next") handleNext();
+      else if (action === "previous") handlePrev();
+    },
+    [handlePlayPause, handleNext, handlePrev]
+  );
 
   const handleToggleLike = useCallback(async (trackId?: string) => {
     const tid = trackId || (status?.track_meta || status?.track)?.track_id || (status?.track_meta || status?.track)?.id;
@@ -1926,6 +2024,15 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         setActionCollection(null);
         return;
       }
+      if (tvModeActiveRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
+        tvAutoActivatedRef.current = false;
+        setTvModeActive(false);
+        setMode("now_playing");
+        return;
+      }
       if (Array.isArray(navigationHistoryRef.current) && navigationHistoryRef.current.length > 0) {
         e.preventDefault();
         e.stopPropagation();
@@ -2078,19 +2185,49 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
           )}
 
           {/* Main Body */}
-          <Focusable
-            flow-children="horizontal"
-            tabIndex={actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? -1 : undefined}
-            style={{
-              display: "flex",
-              flex: 1,
-              minHeight: 0,
-              overflow: "hidden",
-              position: "relative",
-              zIndex: 1,
-              pointerEvents: actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? "none" : "auto",
-            }}
-          >
+          {tvModeActive ? (
+            <div style={{ flex: 1, minHeight: 0, position: "relative", zIndex: 1, display: "flex" }}>
+              <TvSplitView
+                status={status}
+                currentPositionMs={currentPositionMs}
+                queueTracks={queueTracks}
+                syncedLyrics={syncedLyrics}
+                plainLyrics={plainLyrics}
+                plainRomanizedLines={plainRomanizedLines}
+                loadingLyrics={loadingLyrics}
+                currentLineIndex={currentLineIndex}
+                romanizeEnabled={romanizeEnabled}
+                romanizeDisplayStyle={romanizeDisplayStyle}
+                visualizerEnabled={tvVisualizerEnabled}
+                visualizerStyle={tvVisualizerStyle}
+                burnInGuardEnabled={tvBurnInGuardEnabled}
+                jamSession={jamSession}
+                onControl={handleTvControl}
+                onToggleLike={handleToggleLike}
+                onSeek={handleSeekPlayback}
+                onSeekDelta={handleSeekDelta}
+                onPlayQueueItem={handlePlayQueueTrack}
+                onToggleRomanize={handleToggleRomanize}
+                onToggleVisualizer={handleToggleTvVisualizer}
+                onCycleVisualizerStyle={handleCycleTvVisualizerStyle}
+                onOpenJamModal={handleOpenJamModal}
+                onExitTvMode={handleExitTvMode}
+              />
+            </div>
+          ) : (
+            <Focusable
+              flow-children="horizontal"
+              tabIndex={actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? -1 : undefined}
+              style={{
+                display: "flex",
+                flex: 1,
+                minHeight: 0,
+                overflow: "hidden",
+                position: "relative",
+                zIndex: 1,
+                pointerEvents: actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? "none" : "auto",
+              }}
+            >
             {/* Left Sidebar */}
             <Sidebar
               mode={mode}
@@ -2195,6 +2332,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   jamSession={jamSession}
                   onOpenJamModal={handleOpenJamModal}
                   onEndJam={handleEndJam}
+                  onEnterTvMode={handleEnterTvMode}
                 />
               )}
 
@@ -2475,6 +2613,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
               </Focusable>
             </div>
           </Focusable>
+          )}
 
           {/* Context-Aware Controller Hint Bar */}
           {showHints && (

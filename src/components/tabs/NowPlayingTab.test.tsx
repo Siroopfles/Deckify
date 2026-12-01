@@ -95,6 +95,7 @@ vi.mock("react-icons/fa", () => {
     FaVolumeUp: icon("FaVolumeUp"),
     FaPlus: icon("FaPlus"),
     FaQrcode: icon("FaQrcode"),
+    FaTv: icon("FaTv"),
   };
 });
 
@@ -711,5 +712,22 @@ describe("NowPlayingTab DJ X interlude progress bar (G-26-18)", () => {
     expect(djBar).toHaveLength(0);
     const scrubBars = findNodes(tree, (n) => n.type === ProgressScrubBar);
     expect(scrubBars).toHaveLength(1);
+  });
+});
+
+describe("NowPlayingTab TV Mode button (TV-01 / D-01)", () => {
+  it("renders 'TV Mode' pill button and invokes onEnterTvMode on click", () => {
+    const onEnterTvMode = vi.fn();
+    const tree = NowPlayingTab({
+      ...makeProps(),
+      onEnterTvMode,
+      status: makeStatus(),
+    }) as unknown as MockNode;
+
+    const tvBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "now-playing-tv-mode-btn");
+    expect(tvBtn).toHaveLength(1);
+    expect(collectText(tvBtn[0])).toContain("TV Mode");
+    (tvBtn[0].props?.onClick as () => void)();
+    expect(onEnterTvMode).toHaveBeenCalledTimes(1);
   });
 });
