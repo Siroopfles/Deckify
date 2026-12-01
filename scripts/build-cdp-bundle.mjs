@@ -47,22 +47,32 @@ ${suiteBlocks.join("\n\n")}
 
   const ctx = await connectAndBootstrap(page);
   const results = [];
+  const failureScreenshots = [];
   try {
     for (const runSuite of suites) {
+      let res;
       try {
-        results.push(await runSuite(ctx));
+        res = await runSuite(ctx);
       } catch (err) {
-        results.push({ suite: "unknown", ok: false, error: String(err) });
+        res = { suite: "unknown", ok: false, error: String(err) };
       }
+      if (!res.ok) {
+        const safeName = String(res.suite || "unknown").replace(/[^a-z0-9_-]/gi, "-");
+        const shotPath = `steam-cdp-failure-${safeName}.png`;
+        const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
+        if (saved) {
+          res.screenshot = saved;
+          failureScreenshots.push(saved);
+        }
+      }
+      results.push(res);
     }
 
     const anyFailure = ctx.pageErrors.length > 0 || results.some((r) => !r.ok);
-    let failureScreenshot = null;
-    if (anyFailure) {
-      failureScreenshot = "steam-cdp-failure.png";
-      await ctx.bpm.screenshot({ path: failureScreenshot }).catch(() => {
-        failureScreenshot = null;
-      });
+    if (ctx.pageErrors.length > 0 && failureScreenshots.length === 0) {
+      const shotPath = "steam-cdp-failure-pageerror.png";
+      const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
+      if (saved) failureScreenshots.push(saved);
     }
 
     const summaryReport = results.map(
@@ -71,7 +81,8 @@ ${suiteBlocks.join("\n\n")}
         r.suite +
         (r.passed !== undefined ? " (" + r.passed + "/" + r.total + ")" : "") +
         (r.trackCount !== undefined ? " [tracks=" + r.trackCount + ", items=" + r.itemCount + "]" : "") +
-        (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "")
+        (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "") +
+        (r.screenshot ? " -> " + r.screenshot : "")
     );
 
     return {
@@ -81,7 +92,7 @@ ${suiteBlocks.join("\n\n")}
       pageErrors: ctx.pageErrors,
       summaryReport,
       results,
-      failureScreenshot,
+      failureScreenshots,
     };
   } finally {
     await ctx.cleanup();
