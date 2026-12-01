@@ -20,7 +20,12 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, spectrum
+    from py_modules import common, dock, spectrum
+
+try:
+    from test_token_refresh import main
+except ImportError:
+    from tests.test_token_refresh import main
 
 
 def _make_sine_pcm(freq_hz: float, amplitude: float = 0.8) -> bytes:
@@ -252,6 +257,101 @@ Sink Input #77
         fake_proc.terminate.assert_called_once()
         fake_proc.kill.assert_called_once()
         self.assertLess(elapsed, 0.10)
+
+
+class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
+    def test_classify_sink_displayport_returns_hdmi(self):
+        self.assertEqual(dock.classify_sink("alsa_output.pci-0000_0c_00.1.displayport-stereo"), "hdmi")
+        self.assertEqual(dock.classify_sink("alsa_output.pci-0000_0c_00.1.dp-stereo"), "hdmi")
+        self.assertEqual(dock.classify_sink("alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__Speaker__sink"), "internal")
+
+    def test_build_tv_hardware_context_variants(self):
+        # 1. Steam Machine: no battery, no acp5x, DP/HDMI sink
+        sm_ctx = dock.build_tv_hardware_context(
+            [{"name": "alsa_output.pci-0000_0c_00.1.displayport-stereo", "kind": "hdmi"}],
+            dock_status="idle",
+            power_state={"has_battery": False},
+            hardware_label="Steam Machine",
+        )
+        self.assertTrue(sm_ctx["is_steam_machine"])
+        self.assertTrue(sm_ctx["is_tv_connected"])
+        self.assertTrue(sm_ctx["has_external_tv_sink"])
+        self.assertEqual(sm_ctx["hardware_label"], "Steam Machine")
+
+        # 2. Docked Steam Deck: has battery, acp5x + HDMI sink
+        docked_ctx = dock.build_tv_hardware_context(
+            [
+                {"name": "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__Speaker__sink", "kind": "internal"},
+                {"name": "alsa_output.pci-0000_04_00.1.hdmi-stereo", "kind": "hdmi"},
+            ],
+            dock_status="docked",
+            power_state={"has_battery": True},
+            hardware_label="Steam Deck",
+        )
+        self.assertFalse(docked_ctx["is_steam_machine"])
+        self.assertTrue(docked_ctx["is_tv_connected"])
+        self.assertTrue(docked_ctx["has_external_tv_sink"])
+
+        # 3. Handheld Steam Deck: has battery, acp5x only
+        handheld_ctx = dock.build_tv_hardware_context(
+            [{"name": "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__Speaker__sink", "kind": "internal"}],
+            dock_status="idle",
+            power_state={"has_battery": True},
+            hardware_label="Steam Deck",
+        )
+        self.assertFalse(handheld_ctx["is_steam_machine"])
+        self.assertFalse(handheld_ctx["is_tv_connected"])
+        self.assertFalse(handheld_ctx["has_external_tv_sink"])
+
+    def test_default_settings_contain_tv_keys(self):
+        self.assertEqual(common.DEFAULT_SETTINGS["tv_auto_activate_mode"], "off")
+        self.assertIs(common.DEFAULT_SETTINGS["tv_visualizer_enabled"], True)
+        self.assertEqual(common.DEFAULT_SETTINGS["tv_visualizer_style"], "left_bars")
+        self.assertIs(common.DEFAULT_SETTINGS["tv_burnin_guard_enabled"], False)
+
+    async def test_plugin_set_setting_validation_and_tv_rpcs(self):
+        plugin = main.Plugin()
+        plugin._settings = dict(common.DEFAULT_SETTINGS)
+        plugin._spectrum_analyzer = MagicMock()
+        plugin._spectrum_analyzer.evaluate_state = AsyncMock()
+        plugin._spectrum_analyzer.set_tv_open = AsyncMock()
+
+        with patch.object(main, "_save_settings"):
+            bad_mode = await plugin.set_setting("tv_auto_activate_mode", "always")
+            self.assertFalse(bad_mode["ok"])
+
+            ok_mode = await plugin.set_setting("tv_auto_activate_mode", "live_hotplug")
+            self.assertTrue(ok_mode["ok"])
+            self.assertEqual(plugin._settings["tv_auto_activate_mode"], "live_hotplug")
+
+            bad_style = await plugin.set_setting("tv_visualizer_style", "rainbow")
+            self.assertFalse(bad_style["ok"])
+
+            ok_style = await plugin.set_setting("tv_visualizer_style", "mirrored_bars")
+            self.assertTrue(ok_style["ok"])
+            self.assertEqual(plugin._settings["tv_visualizer_style"], "mirrored_bars")
+
+            ok_vis = await plugin.set_setting("tv_visualizer_enabled", False)
+            self.assertTrue(ok_vis["ok"])
+            self.assertIs(plugin._settings["tv_visualizer_enabled"], False)
+            plugin._spectrum_analyzer.evaluate_state.assert_awaited_once()
+
+            ok_burnin = await plugin.set_setting("tv_burnin_guard_enabled", True)
+            self.assertTrue(ok_burnin["ok"])
+            self.assertIs(plugin._settings["tv_burnin_guard_enabled"], True)
+
+        tv_res = await plugin.set_tv_mode_active(True)
+        self.assertEqual(tv_res, {"ok": True, "active": True})
+        plugin._spectrum_analyzer.set_tv_open.assert_awaited_once_with(True)
+
+        with patch.object(
+            dock,
+            "get_tv_hardware_context",
+            AsyncMock(return_value={"is_steam_machine": True, "is_tv_connected": True, "has_external_tv_sink": True, "hardware_label": "Steam Machine"}),
+        ):
+            ctx_res = await plugin.get_tv_context()
+            self.assertTrue(ctx_res["ok"])
+            self.assertTrue(ctx_res["is_steam_machine"])
 
 
 if __name__ == "__main__":

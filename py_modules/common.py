@@ -181,6 +181,10 @@ DEFAULT_SETTINGS = {
     "travel_mode_show_when_online": False,
     "offline_min_free_gb": 3.0,
     "offline_storage_path": SPOTIFY_CLIENT_CACHE_DIR,
+    "tv_auto_activate_mode": "off",
+    "tv_visualizer_enabled": True,
+    "tv_visualizer_style": "left_bars",
+    "tv_burnin_guard_enabled": False,
 }
 
 ALLOWED_PLAYBACK_SPEEDS = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)

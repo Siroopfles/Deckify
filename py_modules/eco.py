@@ -205,11 +205,20 @@ class PowerGovernor:
                         except Exception as err:
                             decky.logger.warning("PowerGovernor stop_librespot failed: %s", err)
 
+            prev_anim_suspended = self._animations_suspended
             self._has_battery = has_battery
             self._on_battery = on_battery
             self._is_docked = is_docked
             self._is_game_running = is_game_running
             self._animations_suspended = animations_suspended
+
+            if prev_anim_suspended != self._animations_suspended:
+                analyzer = getattr(self._plugin, "_spectrum_analyzer", None)
+                if analyzer is not None and callable(getattr(analyzer, "evaluate_state", None)):
+                    try:
+                        await analyzer.evaluate_state()
+                    except Exception:
+                        pass
 
             status_dict = self.get_status_dict()
             self._emit_if_changed(status_dict)

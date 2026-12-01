@@ -25,7 +25,7 @@ def classify_sink(name: str) -> str:
     low = name.lower()
     if name.startswith("alsa_output.usb-") or ".usb-" in low:
         return "usb"
-    if name.startswith("alsa_output.pci-") and "hdmi" in low:
+    if name.startswith("alsa_output.pci-") and ("hdmi" in low or "displayport" in low or "dp-" in low):
         return "hdmi"
     return "internal"
 
@@ -142,6 +142,7 @@ class DockAudioSwitcher:
         self._dock_session_sink: str | None = None
         self._pre_dock_sink: str | None = None
         self._manual_override: bool = False
+        self._last_sinks: list[dict] = []
         self._eval_lock = asyncio.Lock()
         self._running: bool = False
         self._monitor_task: asyncio.Task | None = None
@@ -248,6 +249,7 @@ class DockAudioSwitcher:
             async with self._eval_lock:
                 if self._docked_sink is not None:
                     sinks, default_sink = await _exec(get_detailed_sinks, timeout=4)
+                    self._last_sinks = list(sinks or [])
                     await self._restore_pre_dock(sinks, default_sink, skip_pause=True)
                 else:
                     self._dock_session_sink = None
@@ -357,6 +359,7 @@ class DockAudioSwitcher:
                 return
 
             sinks, default_sink = await _exec(get_detailed_sinks, timeout=4)
+            self._last_sinks = list(sinks or [])
             target_setting = str(settings.get("dock_target_sink", "auto") or "auto")
             target = select_dock_target(sinks, target_setting)
             toast_enabled = bool(settings.get("dock_toast_enabled", True))
@@ -432,3 +435,58 @@ class DockAudioSwitcher:
                 self._manual_override = False
                 self._pre_dock_sink = None
                 self._status = "idle"
+
+
+def build_tv_hardware_context(
+    sinks: list[dict],
+    dock_status: str = "idle",
+    power_state: dict | tuple | None = None,
+    hardware_label: str = "Local Device",
+) -> dict:
+    """Compute unified TV/Dock hardware context for both docked Steam Decks and Steam Machines."""
+    if isinstance(power_state, dict):
+        has_battery = bool(power_state.get("has_battery", True))
+    elif isinstance(power_state, (tuple, list)) and len(power_state) >= 1:
+        has_battery = bool(power_state[0])
+    else:
+        has_battery = True
+
+    sink_list = sinks if isinstance(sinks, list) else []
+    has_internal_acp5x = any("acp5x" in str(s.get("name", "")).lower() for s in sink_list)
+    is_steam_machine = (hardware_label == "Steam Machine") or (not has_battery and not has_internal_acp5x)
+    has_external_tv_sink = any(s.get("kind") in ("hdmi", "usb") for s in sink_list) or (
+        dock_status in ("docked", "bluetooth_held", "manual_override")
+    )
+    is_tv_connected = bool(has_external_tv_sink or (is_steam_machine and len(sink_list) > 0))
+    return {
+        "is_steam_machine": is_steam_machine,
+        "is_tv_connected": is_tv_connected,
+        "has_external_tv_sink": has_external_tv_sink,
+        "hardware_label": hardware_label,
+    }
+
+
+async def get_tv_hardware_context(plugin) -> dict:
+    """Query live sinks, hardware label, and power supply state to build TV context."""
+    from py_modules.eco import read_power_supply_state
+    from py_modules.rpc_playback import detect_host_hardware_label
+
+    sinks, _ = await _exec(get_detailed_sinks, timeout=4)
+    sink_list = list(sinks or [])
+    dock_switcher = getattr(plugin, "_dock_switcher", None)
+    if dock_switcher is not None:
+        dock_switcher._last_sinks = sink_list
+    dock_status = getattr(dock_switcher, "_status", "idle") if dock_switcher is not None else "idle"
+
+    hardware_label = detect_host_hardware_label()
+    try:
+        has_battery, on_battery = read_power_supply_state()
+    except OSError:
+        has_battery, on_battery = True, False
+
+    return build_tv_hardware_context(
+        sink_list,
+        dock_status=dock_status,
+        power_state={"has_battery": has_battery, "on_battery": on_battery},
+        hardware_label=hardware_label,
+    )

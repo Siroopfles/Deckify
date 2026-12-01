@@ -65,6 +65,7 @@ from py_modules import vdf_parser
 from py_modules import input_watch
 from py_modules import cdp_bridge
 from py_modules import engine
+from py_modules import spectrum
 
 common._MAIN_MODULE = sys.modules.get(__name__)
 
@@ -240,6 +241,7 @@ class Plugin:
         self._dock_switcher.start()
         self._power_governor = eco.PowerGovernor(self)
         self._power_governor.start()
+        self._spectrum_analyzer = spectrum.SpectrumAnalyzer(self)
         self._bookmark_manager = self._create_bookmark_manager()
         self._bookmark_manager.load_bookmark()
         self._event_server = resilience.LibrespotEventServer(self)
@@ -295,6 +297,9 @@ class Plugin:
         if getattr(self, "_power_governor", None):
             await self._power_governor.stop()
             self._power_governor = None
+        if getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.stop(reason="closed")
+            self._spectrum_analyzer = None
         if getattr(self, "_soundtrack_manager", None):
             self._soundtrack_manager.cancel_all()
         if getattr(self, "_equalizer_manager", None):
@@ -727,6 +732,8 @@ class Plugin:
         return {"ok": True, "pid": self._process.pid, "audio_backend": "librespot"}
 
     async def stop_librespot(self) -> dict:
+        if getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.stop(reason="closed")
         await self._stop_monitor()
         await self._kill_librespot()
         await self._kill_spotify_client()
@@ -774,6 +781,8 @@ class Plugin:
             "preferred_podcast_speed", "search_history",
             "travel_mode_enabled", "travel_mode_manual", "travel_mode_auto_enabled",
             "offline_min_free_gb", "offline_storage_path",
+            "tv_auto_activate_mode", "tv_visualizer_enabled",
+            "tv_visualizer_style", "tv_burnin_guard_enabled",
         )
         bm = getattr(self, "_bookmark_manager", None)
         travel_state = (
@@ -887,7 +896,28 @@ class Plugin:
                     "status": "bypassed",
                 }
             ),
+            "tv_context": dock.build_tv_hardware_context(
+                getattr(getattr(self, "_dock_switcher", None), "_last_sinks", []) or [],
+                dock_status=getattr(getattr(self, "_dock_switcher", None), "_status", "idle"),
+                power_state={
+                    "has_battery": getattr(getattr(self, "_power_governor", None), "_has_battery", True)
+                },
+                hardware_label=getattr(self, "_host_hardware_label", None)
+                or rpc_playback.detect_host_hardware_label(),
+            ),
         }
+
+    async def set_tv_mode_active(self, active: bool) -> dict:
+        """Notify SpectrumAnalyzer when TvSplitView opens or closes."""
+        analyzer = getattr(self, "_spectrum_analyzer", None)
+        if analyzer is not None:
+            await analyzer.set_tv_open(bool(active))
+        return {"ok": True, "active": bool(active)}
+
+    async def get_tv_context(self) -> dict:
+        """Return live TV/Dock hardware context for Steam Deck and Steam Machine."""
+        ctx = await dock.get_tv_hardware_context(self)
+        return {"ok": True, **ctx}
 
     async def get_settings(self) -> dict:
         return dict(self._settings)
@@ -944,7 +974,7 @@ class Plugin:
             value = bool(value)
             if not value and hasattr(self, "_volume_fader") and self._volume_fader:
                 asyncio.create_task(self._volume_fader.set_ducking(False, reason="game"))
-        elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client"):
+        elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled"):
             value = bool(value)
             if key == "gamepad_chords_enabled" and getattr(self, "_input_watcher", None):
                 self._input_watcher.set_enabled(value)
@@ -961,6 +991,20 @@ class Plugin:
             val = value.strip().lower()
             if val not in ("spotify_green", "dynamic_album", "steamos_blue"):
                 return {"ok": False, "error": f"Invalid accent_theme: {value}"}
+            value = val
+        elif key == "tv_auto_activate_mode":
+            if not isinstance(value, str):
+                return {"ok": False, "error": "tv_auto_activate_mode must be a string"}
+            val = value.strip().lower()
+            if val not in ("off", "on_open", "live_hotplug"):
+                return {"ok": False, "error": f"Invalid tv_auto_activate_mode: {value}"}
+            value = val
+        elif key == "tv_visualizer_style":
+            if not isinstance(value, str):
+                return {"ok": False, "error": "tv_visualizer_style must be a string"}
+            val = value.strip().lower()
+            if val not in ("left_bars", "bottom_strip", "mirrored_bars"):
+                return {"ok": False, "error": f"Invalid tv_visualizer_style: {value}"}
             value = val
         elif key == "eco_timeout_minutes":
             if isinstance(value, bool):
@@ -1129,7 +1173,12 @@ class Plugin:
         if key.startswith("eco_") and getattr(self, "_power_governor", None):
             asyncio.create_task(self._power_governor.evaluate_now())
 
+        if key == "tv_visualizer_enabled" and getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.evaluate_state()
+
         if backend_changed:
+            if getattr(self, "_spectrum_analyzer", None):
+                await self._spectrum_analyzer.stop(reason="closed")
             if getattr(self, "_poll_wake_event", None):
                 self._poll_wake_event.set()
             # Cleanly stop the old backend and start the new one
@@ -2424,7 +2473,10 @@ class Plugin:
             prev_speaking = bool(getattr(self, "_ai_dj_speaking", False))
             self._ai_dj_active = True
             self._ai_dj_speaking = True
+            prev_play_state = self._poll_play_state
             self._poll_play_state = "playing" if is_playing else "paused"
+            if prev_play_state != self._poll_play_state and getattr(self, "_spectrum_analyzer", None):
+                await self._spectrum_analyzer.evaluate_state()
             self._poll_progress_ms = cdp_position_ms
             self._poll_duration_ms = cdp_duration_ms
             self._poll_updated_at = time.time()
@@ -2613,7 +2665,10 @@ class Plugin:
             }
             self._last_event = event
             await decky.emit("librespot_event", event)
+        prev_play_state = self._poll_play_state
         self._poll_play_state = new_state
+        if prev_play_state != self._poll_play_state and getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.evaluate_state()
 
         await self._maybe_trigger_local_crossfade(
             track_id, bool(is_playing), int(progress_ms or 0), int(duration_ms or 0)
