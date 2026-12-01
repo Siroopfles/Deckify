@@ -58,7 +58,7 @@ ${suiteBlocks.join("\n\n")}
       }
       if (!res.ok) {
         const safeName = String(res.suite || "unknown").replace(/[^a-z0-9_-]/gi, "-");
-        const shotPath = `steam-cdp-failure-${safeName}.png`;
+        const shotPath = "steam-cdp-failure-" + safeName + ".png";
         const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
         if (saved) {
           res.screenshot = saved;
