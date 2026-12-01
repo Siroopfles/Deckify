@@ -32,6 +32,12 @@ vi.mock("./common/DeckifyImage", () => ({
 }));
 
 vi.mock("./common/InteractiveRow", () => ({
+  focusHalo: (focused: boolean) => ({
+    boxShadow: focused
+      ? "0 0 0 2px #fff, 0 0 12px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.7)"
+      : "none",
+    transform: focused ? "scale(1.02)" : "scale(1)",
+  }),
   InteractiveRow: ({ children, ...props }: Record<string, unknown>) => ({
     type: "InteractiveRow",
     props: { children, ...props },
@@ -446,5 +452,24 @@ describe("TvSplitView", () => {
     const restoredTree = renderView(props);
     const rootRestored = findNodes(restoredTree, (n) => n.props["data-testid"] === "tv-split-view")[0];
     expect((rootRestored.props.style as Record<string, unknown>).opacity).toBe(1);
+  });
+
+  it("applies visible focusHalo highlight to top-bar pills on controller focus and clears on blur", () => {
+    const props = makeProps();
+    const tree = renderView(props);
+
+    const romanizeBtn = findNodes(tree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
+    expect((romanizeBtn.props.style as Record<string, unknown>).boxShadow).toBe("none");
+
+    (romanizeBtn.props.onGamepadFocus as () => void)();
+    const focusedTree = renderView(props);
+    const focusedBtn = findNodes(focusedTree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
+    expect(String((focusedBtn.props.style as Record<string, unknown>).boxShadow)).toContain("0 0 0 2px #fff");
+    expect((focusedBtn.props.style as Record<string, unknown>).transform).toBe("scale(1.02)");
+
+    (focusedBtn.props.onGamepadBlur as () => void)();
+    const blurredTree = renderView(props);
+    const blurredBtn = findNodes(blurredTree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
+    expect((blurredBtn.props.style as Record<string, unknown>).boxShadow).toBe("none");
   });
 });
