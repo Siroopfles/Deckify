@@ -33,7 +33,7 @@ Declared values (multiples of 4 only):
 | Token | Value | Usage |
 |-------|-------|-------|
 | xs | 4px | Gap between the 16 spectrum visualizer bars, inline icon-to-label gap, primary lyric to romanization line gap |
-| sm | 8px | TV top-bar pill spacing, status pill internal padding (`4px 10px` / `8px 12px`), transport icon gaps |
+| sm | 8px | TV top-bar pill spacing, status pill internal padding (`4px 8px` / `8px 16px`), transport icon gaps |
 | md | 16px | Up Next row padding, pane card internal spacing, progress bar vertical margin |
 | lg | 24px | `TvSplitView` outer modal padding, vertical section spacing between cover art / metadata / transport |
 | xl | 32px | Split-grid column gap between Left Pane and Right Pane |
@@ -100,7 +100,7 @@ Accent reserved for:
   - Large 1:1 `<DeckifyImage>` cover art (CSP-safe Base64 proxy) with `var(--deckify-accent-rgb)` radial glow behind artwork.
   - Track title (`32px`, `700`) and artist (`18px`, `400`, `0.75` opacity), clamped to 2 lines with ellipsis.
   - `ProgressScrubBar` + elapsed/total timestamps (`14px`).
-  - Horizontal transport bar (`<Focusable flow-children="horizontal">`): `Prev`, `Play/Pause`, `Next`, `Like`.
+  - Horizontal transport bar (`<Focusable flow-children="horizontal">`): `Prev`, `Play/Pause`, `Next`, `Like` (with explicit `aria-label` attributes: `"Previous track"`, `"Play"` / `"Pause"`, `"Next track"`, `"Like track"` / `"Unlike track"`).
 - **Right Pane (50%)**:
   - **Top 60% (when lyrics available)**: 10-foot dual-line karaoke lyrics reusing `LyricsTab` `.lrc` sync and `romanized_lines` logic (`24px` active line, `18px` inactive/romanization lines, auto-scrolled to center).
   - **Bottom 40% (or 100% when no lyrics — `D-07`)**: Interactive **Up Next** queue preview (`InteractiveRow` rows; pressing `A` jumps playback to that upcoming track).
