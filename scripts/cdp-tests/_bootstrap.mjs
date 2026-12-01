@@ -37,20 +37,10 @@ export async function connectAndBootstrap(page) {
     );
     if (qamOpen) return;
 
-    const qamVisible = await qam.evaluate(
-      () => document.body.getBoundingClientRect().width > 0 && document.body.innerText.trim().length > 0
-    );
-    if (!qamVisible) {
+    const hasDeckifyRoot = await qam.evaluate(() => document.body.innerText.includes("DECKIFY"));
+    if (!hasDeckifyRoot) {
       await bpm.keyboard.press("Control+2");
-      await sleep(800);
-    }
-
-    const inDeckify = await qam.evaluate(
-      () =>
-        document.body.innerText.includes("Controls & Settings") ||
-        document.body.innerText.includes("Open Deckify (Full Screen)")
-    );
-    if (!inDeckify) {
+      await sleep(900);
       await qam.evaluate(() => {
         const tabs = Array.from(document.querySelectorAll('[class*="Tab_"], [role="tab"], button')).filter((el) => {
           const r = el.getBoundingClientRect();
@@ -59,22 +49,27 @@ export async function connectAndBootstrap(page) {
         if (tabs.length > 0) tabs[tabs.length - 1].click();
       });
       await sleep(700);
-      const hasDeckifyItem = await qam.evaluate(() => document.body.innerText.includes("Deckify"));
-      if (hasDeckifyItem && !(await qam.evaluate(() => document.body.innerText.includes("Controls & Settings")))) {
+      const inPluginList = await qam.evaluate(
+        () => document.body.innerText.includes("Deckify") && !document.body.innerText.includes("DECKIFY")
+      );
+      if (inPluginList) {
         await qam.getByText("Deckify", { exact: true }).last().click({ timeout: 3000 });
-        await sleep(800);
+        await sleep(900);
       }
     }
 
-    await qam.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll("button")).find((b) =>
-        b.innerText.includes("Controls & Settings")
-      );
-      if (!btn) return;
-      const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-      if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-    });
-    await sleep(500);
+    const hasOpenBtn = await qam.evaluate(() => document.body.innerText.includes("Open Deckify (Full Screen)"));
+    if (!hasOpenBtn) {
+      await qam.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll("button")).find((b) =>
+          b.innerText.includes("Controls & Settings")
+        );
+        if (!btn) return;
+        const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
+        if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+      });
+      await sleep(600);
+    }
   };
 
   const ensureModalOpen = async () => {
@@ -137,5 +132,57 @@ export async function connectAndBootstrap(page) {
     }
   };
 
-  return { steam, qam, bpm, shared, pageErrors, ensureQamDeckifyOpen, ensureModalOpen, clickSidebarTab, cleanup };
+  const getContentPaneMetrics = async () => {
+    return bpm.evaluate(() => {
+      const contentItems = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
+        const r = el.getBoundingClientRect();
+        const t = el.innerText?.trim() || "";
+        return (
+          r.left > 260 &&
+          r.top > 40 &&
+          r.width > 80 &&
+          r.height >= 32 &&
+          t.length > 0 &&
+          !t.includes("Back to Steam") &&
+          !t.includes("View more in your Library")
+        );
+      });
+      const trackRows = contentItems.filter((el) => /\d+:\d{2}/.test(el.innerText || ""));
+      const contentImgs = Array.from(document.querySelectorAll("img")).filter((img) => {
+        const r = img.getBoundingClientRect();
+        return r.left > 240 && r.width > 0;
+      });
+      const brokenImgs = contentImgs.filter((img) => img.complete && img.naturalWidth === 0).length;
+      const loadedImgs = contentImgs.filter((img) => img.complete && img.naturalWidth > 0).length;
+      const rightText = Array.from(document.querySelectorAll("div, p, h1, h2, h3, span"))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return el.children.length === 0 && r.left > 260 && r.top > 40 && el.innerText?.trim().length > 0;
+        })
+        .map((el) => el.innerText.trim());
+      const joined = rightText.join(" ");
+      return {
+        itemCount: contentItems.length,
+        trackCount: trackRows.length,
+        loadedImgs,
+        brokenImgs,
+        contentTextLen: joined.length,
+        isLoadingOnly: rightText.length > 0 && rightText.every((t) => /^loading/i.test(t)),
+        noHorizOverflow: document.documentElement.scrollWidth <= window.innerWidth + 2,
+      };
+    });
+  };
+
+  return {
+    steam,
+    qam,
+    bpm,
+    shared,
+    pageErrors,
+    ensureQamDeckifyOpen,
+    ensureModalOpen,
+    clickSidebarTab,
+    getContentPaneMetrics,
+    cleanup,
+  };
 }

@@ -5,47 +5,48 @@ export const name = "06-playlists-drilldown";
 export async function run(ctx) {
   await ctx.ensureModalOpen();
   await ctx.clickSidebarTab("Playlists");
-  await sleep(1000);
+  await sleep(1200);
 
-  // Scope inside the Deckify modal (exclude Steam BPM background like "View more in your Library")
+  // Pick a real playlist row/card (prefer Liked Songs or a row mentioning "tracks" / containing an image)
   const clickedPlaylist = await ctx.bpm.evaluate(() => {
     const items = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
       const r = el.getBoundingClientRect();
-      const t = el.innerText.trim();
+      const t = el.innerText?.trim() || "";
       return (
         r.left > 280 &&
         r.top > 80 &&
         r.width > 120 &&
-        r.height >= 36 &&
+        r.height >= 40 &&
         t.length > 0 &&
         t.length < 180 &&
         !t.includes("Back to Steam") &&
         !t.includes("View more in your Library") &&
-        !t.includes("Recent Games")
+        !t.includes("Recent Games") &&
+        !t.includes("Refresh")
       );
     });
     if (items.length === 0) return null;
-    const target = items[0];
-    const pk = Object.keys(target).find((k) => k.startsWith("__reactProps"));
-    if (pk && target[pk]?.onClick) target[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-    else target.click();
-    return target.innerText.trim().split("\n")[0].slice(0, 40);
+    const preferred =
+      items.find((el) => el.querySelector("img") && /track|song|nummer/i.test(el.innerText)) ||
+      items.find((el) => el.querySelector("img")) ||
+      items[0];
+    const pk = Object.keys(preferred).find((k) => k.startsWith("__reactProps"));
+    if (pk && preferred[pk]?.onClick) preferred[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+    else preferred.click();
+    return preferred.innerText.trim().split("\n")[0].slice(0, 40);
   });
 
   if (!clickedPlaylist) {
     return { ok: false, reason: "no_playlist_item_found" };
   }
 
-  await sleep(1400);
-  const drillState = await ctx.bpm.evaluate(() => {
-    const txt = document.body.innerText;
-    const hasBack = txt.includes("Back") || !!document.querySelector('button[aria-label*="Back"]');
-    const trackCount = Array.from(document.querySelectorAll('div[tabindex], [data-testid*="track"]')).filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.left > 240 && r.height >= 32 && /\d+:\d{2}/.test(el.innerText);
-    }).length;
-    return { hasBack, trackCount };
-  });
+  await sleep(1800);
+  const metrics = await ctx.getContentPaneMetrics();
+  const hasBack = await ctx.bpm.evaluate(
+    () =>
+      document.body.innerText.includes("Back") ||
+      !!document.querySelector('button[aria-label*="Back"]')
+  );
 
   // Navigate back to Playlists root
   await ctx.bpm.evaluate(() => {
@@ -62,8 +63,11 @@ export async function run(ctx) {
   await sleep(500);
 
   return {
-    ok: drillState.hasBack || drillState.trackCount > 0,
+    ok: hasBack && (metrics.trackCount > 0 || metrics.itemCount > 0),
     clickedPlaylist,
-    ...drillState,
+    hasBack,
+    trackCount: metrics.trackCount,
+    itemCount: metrics.itemCount,
+    loadedImgs: metrics.loadedImgs,
   };
 }

@@ -43,20 +43,10 @@ async (page) => {
       );
       if (qamOpen) return;
   
-      const qamVisible = await qam.evaluate(
-        () => document.body.getBoundingClientRect().width > 0 && document.body.innerText.trim().length > 0
-      );
-      if (!qamVisible) {
+      const hasDeckifyRoot = await qam.evaluate(() => document.body.innerText.includes("DECKIFY"));
+      if (!hasDeckifyRoot) {
         await bpm.keyboard.press("Control+2");
-        await sleep(800);
-      }
-  
-      const inDeckify = await qam.evaluate(
-        () =>
-          document.body.innerText.includes("Controls & Settings") ||
-          document.body.innerText.includes("Open Deckify (Full Screen)")
-      );
-      if (!inDeckify) {
+        await sleep(900);
         await qam.evaluate(() => {
           const tabs = Array.from(document.querySelectorAll('[class*="Tab_"], [role="tab"], button')).filter((el) => {
             const r = el.getBoundingClientRect();
@@ -65,22 +55,27 @@ async (page) => {
           if (tabs.length > 0) tabs[tabs.length - 1].click();
         });
         await sleep(700);
-        const hasDeckifyItem = await qam.evaluate(() => document.body.innerText.includes("Deckify"));
-        if (hasDeckifyItem && !(await qam.evaluate(() => document.body.innerText.includes("Controls & Settings")))) {
+        const inPluginList = await qam.evaluate(
+          () => document.body.innerText.includes("Deckify") && !document.body.innerText.includes("DECKIFY")
+        );
+        if (inPluginList) {
           await qam.getByText("Deckify", { exact: true }).last().click({ timeout: 3000 });
-          await sleep(800);
+          await sleep(900);
         }
       }
   
-      await qam.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll("button")).find((b) =>
-          b.innerText.includes("Controls & Settings")
-        );
-        if (!btn) return;
-        const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-        if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-      });
-      await sleep(500);
+      const hasOpenBtn = await qam.evaluate(() => document.body.innerText.includes("Open Deckify (Full Screen)"));
+      if (!hasOpenBtn) {
+        await qam.evaluate(() => {
+          const btn = Array.from(document.querySelectorAll("button")).find((b) =>
+            b.innerText.includes("Controls & Settings")
+          );
+          if (!btn) return;
+          const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
+          if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        });
+        await sleep(600);
+      }
     };
   
     const ensureModalOpen = async () => {
@@ -143,7 +138,59 @@ async (page) => {
       }
     };
   
-    return { steam, qam, bpm, shared, pageErrors, ensureQamDeckifyOpen, ensureModalOpen, clickSidebarTab, cleanup };
+    const getContentPaneMetrics = async () => {
+      return bpm.evaluate(() => {
+        const contentItems = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
+          const r = el.getBoundingClientRect();
+          const t = el.innerText?.trim() || "";
+          return (
+            r.left > 260 &&
+            r.top > 40 &&
+            r.width > 80 &&
+            r.height >= 32 &&
+            t.length > 0 &&
+            !t.includes("Back to Steam") &&
+            !t.includes("View more in your Library")
+          );
+        });
+        const trackRows = contentItems.filter((el) => /\d+:\d{2}/.test(el.innerText || ""));
+        const contentImgs = Array.from(document.querySelectorAll("img")).filter((img) => {
+          const r = img.getBoundingClientRect();
+          return r.left > 240 && r.width > 0;
+        });
+        const brokenImgs = contentImgs.filter((img) => img.complete && img.naturalWidth === 0).length;
+        const loadedImgs = contentImgs.filter((img) => img.complete && img.naturalWidth > 0).length;
+        const rightText = Array.from(document.querySelectorAll("div, p, h1, h2, h3, span"))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return el.children.length === 0 && r.left > 260 && r.top > 40 && el.innerText?.trim().length > 0;
+          })
+          .map((el) => el.innerText.trim());
+        const joined = rightText.join(" ");
+        return {
+          itemCount: contentItems.length,
+          trackCount: trackRows.length,
+          loadedImgs,
+          brokenImgs,
+          contentTextLen: joined.length,
+          isLoadingOnly: rightText.length > 0 && rightText.every((t) => /^loading/i.test(t)),
+          noHorizOverflow: document.documentElement.scrollWidth <= window.innerWidth + 2,
+        };
+      });
+    };
+  
+    return {
+      steam,
+      qam,
+      bpm,
+      shared,
+      pageErrors,
+      ensureQamDeckifyOpen,
+      ensureModalOpen,
+      clickSidebarTab,
+      getContentPaneMetrics,
+      cleanup,
+    };
   }
 
   const suites = [];
@@ -181,6 +228,18 @@ async (page) => {
   suites.push(async (ctx) => {
     const name = "02-tabs-and-dpad";
     
+    const DATA_TABS = new Set([
+      "Discovery",
+      "Playlists",
+      "Liked Songs",
+      "Albums",
+      "Artists",
+      "Recently Played",
+      "Podcasts",
+      "Devices",
+      "Settings",
+    ]);
+    
     const ALL_TABS = [
       "Now Playing",
       "Lyrics",
@@ -201,38 +260,52 @@ async (page) => {
     async function run(ctx) {
       await ctx.ensureModalOpen();
       const tabResults = [];
+    
       for (const tabName of ALL_TABS) {
         const switched = await ctx.clickSidebarTab(tabName);
+        // Give network-backed tabs time to finish loading real items
+        await sleep(DATA_TABS.has(tabName) ? 750 : 350);
+    
         await ctx.bpm.evaluate(() => {
           const target = Array.from(document.querySelectorAll('button, [tabindex="0"]')).find((el) => {
             const r = el.getBoundingClientRect();
-            return r.left > 240 && r.width > 20 && r.height > 20;
+            return r.left > 260 && r.width > 20 && r.height > 20;
           });
           if (target) target.focus();
         });
         await ctx.bpm.keyboard.press("ArrowDown");
         await sleep(120);
     
-        const check = await ctx.bpm.evaluate((tab) => {
-          const brokenImgs = Array.from(document.querySelectorAll("img")).filter(
-            (img) => img.getBoundingClientRect().width > 0 && img.complete && img.naturalWidth === 0
-          ).length;
-          const activeTag = document.activeElement?.tagName || null;
-          return {
-            tab,
-            noHorizOverflow: document.documentElement.scrollWidth <= window.innerWidth + 2,
-            brokenImgs,
-            hasContent: document.body.innerText.trim().length > 40,
-            focusRetained: activeTag !== null && activeTag !== "BODY",
-          };
-        }, tabName);
-        tabResults.push({ switched, ...check });
+        const metrics = await ctx.getContentPaneMetrics();
+        const activeTag = await ctx.bpm.evaluate(() => document.activeElement?.tagName || null);
+        const focusRetained = activeTag !== null && activeTag !== "BODY";
+        const needsItems = DATA_TABS.has(tabName);
+        const dataLoaded = needsItems ? metrics.itemCount > 0 && !metrics.isLoadingOnly : metrics.contentTextLen > 10;
+    
+        tabResults.push({
+          tab: tabName,
+          switched,
+          ...metrics,
+          focusRetained,
+          dataLoaded,
+          ok: switched && metrics.noHorizOverflow && metrics.brokenImgs === 0 && focusRetained && dataLoaded,
+        });
       }
     
-      const failures = tabResults.filter(
-        (t) => !t.switched || !t.noHorizOverflow || t.brokenImgs > 0 || !t.hasContent || !t.focusRetained
-      );
-      return { ok: failures.length === 0, passed: tabResults.length - failures.length, total: tabResults.length, failures };
+      const failures = tabResults.filter((t) => !t.ok);
+      return {
+        ok: failures.length === 0,
+        passed: tabResults.length - failures.length,
+        total: tabResults.length,
+        tabSummary: tabResults.map((t) => ({
+          tab: t.tab,
+          ok: t.ok,
+          items: t.itemCount,
+          tracks: t.trackCount,
+          imgs: t.loadedImgs,
+        })),
+        failures,
+      };
     }
     return { suite: name || "02-tabs-and-dpad.mjs", ...(await run(ctx)) };
   });
@@ -429,47 +502,48 @@ async (page) => {
     async function run(ctx) {
       await ctx.ensureModalOpen();
       await ctx.clickSidebarTab("Playlists");
-      await sleep(1000);
+      await sleep(1200);
     
-      // Scope inside the Deckify modal (exclude Steam BPM background like "View more in your Library")
+      // Pick a real playlist row/card (prefer Liked Songs or a row mentioning "tracks" / containing an image)
       const clickedPlaylist = await ctx.bpm.evaluate(() => {
         const items = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
           const r = el.getBoundingClientRect();
-          const t = el.innerText.trim();
+          const t = el.innerText?.trim() || "";
           return (
             r.left > 280 &&
             r.top > 80 &&
             r.width > 120 &&
-            r.height >= 36 &&
+            r.height >= 40 &&
             t.length > 0 &&
             t.length < 180 &&
             !t.includes("Back to Steam") &&
             !t.includes("View more in your Library") &&
-            !t.includes("Recent Games")
+            !t.includes("Recent Games") &&
+            !t.includes("Refresh")
           );
         });
         if (items.length === 0) return null;
-        const target = items[0];
-        const pk = Object.keys(target).find((k) => k.startsWith("__reactProps"));
-        if (pk && target[pk]?.onClick) target[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        else target.click();
-        return target.innerText.trim().split("\n")[0].slice(0, 40);
+        const preferred =
+          items.find((el) => el.querySelector("img") && /track|song|nummer/i.test(el.innerText)) ||
+          items.find((el) => el.querySelector("img")) ||
+          items[0];
+        const pk = Object.keys(preferred).find((k) => k.startsWith("__reactProps"));
+        if (pk && preferred[pk]?.onClick) preferred[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        else preferred.click();
+        return preferred.innerText.trim().split("\n")[0].slice(0, 40);
       });
     
       if (!clickedPlaylist) {
         return { ok: false, reason: "no_playlist_item_found" };
       }
     
-      await sleep(1400);
-      const drillState = await ctx.bpm.evaluate(() => {
-        const txt = document.body.innerText;
-        const hasBack = txt.includes("Back") || !!document.querySelector('button[aria-label*="Back"]');
-        const trackCount = Array.from(document.querySelectorAll('div[tabindex], [data-testid*="track"]')).filter((el) => {
-          const r = el.getBoundingClientRect();
-          return r.left > 240 && r.height >= 32 && /\d+:\d{2}/.test(el.innerText);
-        }).length;
-        return { hasBack, trackCount };
-      });
+      await sleep(1800);
+      const metrics = await ctx.getContentPaneMetrics();
+      const hasBack = await ctx.bpm.evaluate(
+        () =>
+          document.body.innerText.includes("Back") ||
+          !!document.querySelector('button[aria-label*="Back"]')
+      );
     
       // Navigate back to Playlists root
       await ctx.bpm.evaluate(() => {
@@ -486,9 +560,12 @@ async (page) => {
       await sleep(500);
     
       return {
-        ok: drillState.hasBack || drillState.trackCount > 0,
+        ok: hasBack && (metrics.trackCount > 0 || metrics.itemCount > 0),
         clickedPlaylist,
-        ...drillState,
+        hasBack,
+        trackCount: metrics.trackCount,
+        itemCount: metrics.itemCount,
+        loadedImgs: metrics.loadedImgs,
       };
     }
     return { suite: name || "06-playlists-drilldown.mjs", ...(await run(ctx)) };
@@ -732,11 +809,21 @@ async (page) => {
       });
     }
 
+    const summaryReport = results.map(
+      (r) =>
+        (r.ok ? "PASS " : "FAIL ") +
+        r.suite +
+        (r.passed !== undefined ? " (" + r.passed + "/" + r.total + ")" : "") +
+        (r.trackCount !== undefined ? " [tracks=" + r.trackCount + ", items=" + r.itemCount + "]" : "") +
+        (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "")
+    );
+
     return {
       ok: !anyFailure,
       suitesPassed: results.filter((r) => r.ok).length,
       suitesTotal: results.length,
       pageErrors: ctx.pageErrors,
+      summaryReport,
       results,
       failureScreenshot,
     };

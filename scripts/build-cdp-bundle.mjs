@@ -65,11 +65,21 @@ ${suiteBlocks.join("\n\n")}
       });
     }
 
+    const summaryReport = results.map(
+      (r) =>
+        (r.ok ? "PASS " : "FAIL ") +
+        r.suite +
+        (r.passed !== undefined ? " (" + r.passed + "/" + r.total + ")" : "") +
+        (r.trackCount !== undefined ? " [tracks=" + r.trackCount + ", items=" + r.itemCount + "]" : "") +
+        (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "")
+    );
+
     return {
       ok: !anyFailure,
       suitesPassed: results.filter((r) => r.ok).length,
       suitesTotal: results.length,
       pageErrors: ctx.pageErrors,
+      summaryReport,
       results,
       failureScreenshot,
     };
