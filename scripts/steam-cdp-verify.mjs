@@ -504,18 +504,18 @@ async (page) => {
       await ctx.clickSidebarTab("Playlists");
       await sleep(1200);
     
-      // Pick a real playlist row/card (prefer Liked Songs or a row mentioning "tracks" / containing an image)
+      // Pick a real playlist row/card (prefer a clickable item with a cover <img> in the content pane)
       const clickedPlaylist = await ctx.bpm.evaluate(() => {
         const items = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
           const r = el.getBoundingClientRect();
           const t = el.innerText?.trim() || "";
           return (
-            r.left > 280 &&
-            r.top > 80 &&
-            r.width > 120 &&
-            r.height >= 40 &&
+            r.left > 260 &&
+            r.top > 40 &&
+            r.width > 80 &&
+            r.height >= 32 &&
             t.length > 0 &&
-            t.length < 180 &&
+            t.length < 300 &&
             !t.includes("Back to Steam") &&
             !t.includes("View more in your Library") &&
             !t.includes("Recent Games") &&
