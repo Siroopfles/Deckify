@@ -802,7 +802,7 @@ async (page) => {
       }
       if (!res.ok) {
         const safeName = String(res.suite || "unknown").replace(/[^a-z0-9_-]/gi, "-");
-        const shotPath = "steam-cdp-failure-" + safeName + ".png";
+        const shotPath = "test-results/cdp/steam-cdp-failure-" + safeName + ".png";
         const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
         if (saved) {
           res.screenshot = saved;
@@ -814,7 +814,7 @@ async (page) => {
 
     const anyFailure = ctx.pageErrors.length > 0 || results.some((r) => !r.ok);
     if (ctx.pageErrors.length > 0 && failureScreenshots.length === 0) {
-      const shotPath = "steam-cdp-failure-pageerror.png";
+      const shotPath = "test-results/cdp/steam-cdp-failure-pageerror.png";
       const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
       if (saved) failureScreenshots.push(saved);
     }

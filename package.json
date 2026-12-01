@@ -9,6 +9,7 @@
     "lint": "eslint src/",
     "lint:fix": "eslint --fix src/",
     "typecheck": "tsc --noEmit",
+    "cdp:bundle": "node scripts/build-cdp-bundle.mjs",
     "prepare": "husky",
     "test": "vitest run",
     "test:python": "python3 -m unittest discover -s tests -p \"test_*.py\"",
@@ -49,7 +50,11 @@
     "tslib": "^2.8.1"
   },
   "lint-staged": {
-    "src/**/*.{ts,tsx}": "eslint"
+    "src/**/*.{ts,tsx}": "eslint",
+    "scripts/cdp-tests/*.mjs": [
+      "node scripts/build-cdp-bundle.mjs",
+      "git add scripts/steam-cdp-verify.mjs"
+    ]
   },
   "pnpm": {
     "peerDependencyRules": {
