@@ -99,6 +99,12 @@ export async function connectAndBootstrap(page) {
       await bpm.evaluate(() => document.querySelector('[data-testid="tv-exit-btn"]')?.click());
       await sleep(600);
     }
+    // Dismiss QAM overlay if still visible over the right side of the modal
+    const qamOverlayOpen = await qam.evaluate(() => document.body.getBoundingClientRect().width > 0 && document.body.innerText.includes("Open Deckify (Full Screen)"));
+    if (qamOverlayOpen) {
+      await bpm.keyboard.press("Control+2");
+      await sleep(400);
+    }
   };
 
   const clickSidebarTab = async (name) => {

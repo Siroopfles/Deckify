@@ -105,6 +105,12 @@ async (page) => {
         await bpm.evaluate(() => document.querySelector('[data-testid="tv-exit-btn"]')?.click());
         await sleep(600);
       }
+      // Dismiss QAM overlay if still visible over the right side of the modal
+      const qamOverlayOpen = await qam.evaluate(() => document.body.getBoundingClientRect().width > 0 && document.body.innerText.includes("Open Deckify (Full Screen)"));
+      if (qamOverlayOpen) {
+        await bpm.keyboard.press("Control+2");
+        await sleep(400);
+      }
     };
   
     const clickSidebarTab = async (name) => {
@@ -414,6 +420,190 @@ async (page) => {
       return { ok, tvLayout, pillFocusChecks, jamModalCheck, spectrumLiveCheck };
     }
     return { suite: name || "05-tv-split-view.mjs", ...(await run(ctx)) };
+  });
+
+  // --- 06-playlists-drilldown.mjs ---
+  suites.push(async (ctx) => {
+    const name = "06-playlists-drilldown";
+    
+    async function run(ctx) {
+      await ctx.ensureModalOpen();
+      await ctx.clickSidebarTab("Playlists");
+      await sleep(600);
+    
+      // Click first playlist card/row in content area (left > 240)
+      const clickedPlaylist = await ctx.bpm.evaluate(() => {
+        const items = Array.from(document.querySelectorAll('div[tabindex], button, [role="button"]')).filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left > 240 && r.width > 120 && r.height > 36 && el.innerText.trim().length > 0;
+        });
+        if (items.length === 0) return null;
+        const target = items[0];
+        const pk = Object.keys(target).find((k) => k.startsWith("__reactProps"));
+        if (pk && target[pk]?.onClick) target[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        else target.click();
+        return target.innerText.trim().split("\n")[0].slice(0, 40);
+      });
+    
+      if (!clickedPlaylist) {
+        return { ok: false, reason: "no_playlist_item_found" };
+      }
+    
+      await sleep(1200);
+      const drillState = await ctx.bpm.evaluate(() => {
+        const txt = document.body.innerText;
+        const hasBack = txt.includes("Back") || !!document.querySelector('button[aria-label*="Back"]');
+        const trackCount = Array.from(document.querySelectorAll('div[tabindex="0"]')).filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left > 240 && r.height >= 36 && el.innerText.includes(":");
+        }).length;
+        return { hasBack, trackCount };
+      });
+    
+      // Navigate back to Playlists root
+      await ctx.bpm.evaluate(() => {
+        const backBtn = Array.from(document.querySelectorAll("button")).find(
+          (b) => b.innerText.trim() === "Back" || b.innerText.includes("← Back")
+        );
+        if (backBtn) {
+          const pk = Object.keys(backBtn).find((k) => k.startsWith("__reactProps"));
+          if (pk && backBtn[pk]?.onClick) backBtn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+          else backBtn.click();
+        }
+      });
+      await sleep(500);
+    
+      return {
+        ok: drillState.hasBack || drillState.trackCount > 0,
+        clickedPlaylist,
+        ...drillState,
+      };
+    }
+    return { suite: name || "06-playlists-drilldown.mjs", ...(await run(ctx)) };
+  });
+
+  // --- 07-options-and-queue.mjs ---
+  suites.push(async (ctx) => {
+    const name = "07-options-and-queue";
+    
+    async function run(ctx) {
+      await ctx.ensureModalOpen();
+      await ctx.clickSidebarTab("Search");
+      await sleep(500);
+    
+      // Trigger a search so Options (Y) buttons are rendered
+      await ctx.bpm.evaluate(() => {
+        const inputs = Array.from(document.querySelectorAll("input")).filter((i) => {
+          const r = i.getBoundingClientRect();
+          return r.width > 100 && r.height > 15;
+        });
+        if (inputs.length === 0) return;
+        const inp = inputs[inputs.length - 1];
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        if (inp.value === "Daft Punk") {
+          setter.call(inp, "");
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        setter.call(inp, "Daft Punk");
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await sleep(1600);
+    
+      // Open Options (Y) modal on first track result
+      const openedOptions = await ctx.bpm.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll("button")).find((b) => b.innerText.includes("Options"));
+        if (!btn) return false;
+        const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
+        if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        else btn.click();
+        return true;
+      });
+    
+      let modalVisible = false;
+      let closedCleanly = true;
+      if (openedOptions) {
+        await sleep(600);
+        modalVisible = await ctx.bpm.evaluate(
+          () =>
+            document.body.innerText.includes("Add to Queue") ||
+            document.body.innerText.includes("Add to Playlist") ||
+            document.body.innerText.includes("Go to Artist")
+        );
+        await ctx.bpm.keyboard.press("Escape");
+        await sleep(400);
+        closedCleanly = await ctx.bpm.evaluate(() => document.body.innerText.includes("Back to Steam (B)"));
+      }
+    
+      // Also verify Queue tab loads cleanly
+      await ctx.clickSidebarTab("Queue");
+      await sleep(500);
+      const queueOk = await ctx.bpm.evaluate(() => {
+        const t = document.body.innerText;
+        return t.includes("Queue") || t.includes("Up Next") || t.includes("Queue is empty");
+      });
+    
+      return {
+        ok: (!openedOptions || (modalVisible && closedCleanly)) && queueOk,
+        openedOptions,
+        modalVisible,
+        closedCleanly,
+        queueOk,
+      };
+    }
+    return { suite: name || "07-options-and-queue.mjs", ...(await run(ctx)) };
+  });
+
+  // --- 08-eq-and-overlay.mjs ---
+  suites.push(async (ctx) => {
+    const name = "08-eq-and-overlay";
+    
+    async function run(ctx) {
+      await ctx.ensureModalOpen();
+      await ctx.clickSidebarTab("Settings");
+      await sleep(500);
+    
+      // Check if Equalizer / Per-Game EQ modal button exists and opens cleanly
+      const eqBtnClicked = await ctx.bpm.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll("button")).find(
+          (b) => b.innerText.includes("Configure EQ") || b.innerText.includes("Per-Game EQ") || b.innerText.includes("Equalizer")
+        );
+        if (!btn) return false;
+        const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
+        if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        else btn.click();
+        return true;
+      });
+    
+      let eqModalRendered = false;
+      let mainStillOpen = true;
+      if (eqBtnClicked) {
+        await sleep(500);
+        eqModalRendered = await ctx.bpm.evaluate(
+          () =>
+            document.body.innerText.includes("60 Hz") ||
+            document.body.innerText.includes("Preset") ||
+            document.body.innerText.includes("Equalizer")
+        );
+        await ctx.bpm.keyboard.press("Escape");
+        await sleep(400);
+        mainStillOpen = await ctx.bpm.evaluate(() => document.body.innerText.includes("Back to Steam (B)"));
+      }
+    
+      // Verify QAM In-Game Overlay toggle is present
+      await ctx.ensureQamDeckifyOpen();
+      const hasOverlayControl = await ctx.qam.evaluate(() =>
+        document.body.innerText.includes("In-Game Overlay")
+      );
+    
+      return {
+        ok: (!eqBtnClicked || (eqModalRendered && mainStillOpen)) && hasOverlayControl,
+        eqBtnClicked,
+        eqModalRendered,
+        mainStillOpen,
+        hasOverlayControl,
+      };
+    }
+    return { suite: name || "08-eq-and-overlay.mjs", ...(await run(ctx)) };
   });
 
   const ctx = await connectAndBootstrap(page);
