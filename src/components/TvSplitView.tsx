@@ -1,5 +1,5 @@
-import { CSSProperties, FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { DialogButton, Focusable } from "@decky/ui";
+import { CSSProperties, FC, useCallback, useEffect, useRef, useState } from "react";
+import { Focusable } from "@decky/ui";
 import { addEventListener, removeEventListener } from "@decky/api";
 import {
   FaHeart,
@@ -21,35 +21,12 @@ import {
 } from "../types";
 import { useAccentTheme } from "../utils/themeBus";
 import { DeckifyImage } from "./common/DeckifyImage";
-import { focusHalo, InteractiveRow, RoundBtn } from "./common/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow, RoundBtn } from "./common/InteractiveRow";
 import { ProgressScrubBar } from "./tabs/NowPlayingTab";
 
 const BAND_COUNT = 16;
 const IDLE_SCALE = 0.04;
 const BURNIN_GUARD_IDLE_MS = 5 * 60 * 1000;
-
-const TV_PILL_STYLE: CSSProperties = {
-  width: "auto",
-  minWidth: "auto",
-  flexShrink: 0,
-  minHeight: 36,
-  padding: "6px 14px",
-  borderRadius: 999,
-  fontSize: 14,
-  fontWeight: 700,
-  lineHeight: 1.2,
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  background: "#1C1C1C",
-  color: "#FFFFFF",
-};
-
-const ACTIVE_PILL_STYLE: CSSProperties = {
-  ...TV_PILL_STYLE,
-  background: "var(--deckify-accent, #1DB954)",
-  color: "#000000",
-};
 
 const CLAMP_2_LINES: CSSProperties = {
   display: "-webkit-box",
@@ -297,37 +274,6 @@ interface TvTopBarProps {
   onExitTvMode: () => void;
 }
 
-interface TvTopPillProps {
-  "data-testid": string;
-  active?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-const TvTopPill: FC<TvTopPillProps> = ({ "data-testid": testId, active = false, onClick, children }) => {
-  const [focused, setFocused] = useState(false);
-  const baseStyle = active ? ACTIVE_PILL_STYLE : TV_PILL_STYLE;
-  return (
-    <DialogButton
-      data-testid={testId}
-      onClick={onClick}
-      onGamepadFocus={() => setFocused(true)}
-      onGamepadBlur={() => setFocused(false)}
-      style={{
-        ...baseStyle,
-        ...focusHalo(focused),
-        background: active
-          ? "var(--deckify-accent, #1DB954)"
-          : focused
-          ? "rgba(255, 255, 255, 0.18)"
-          : "#1C1C1C",
-      }}
-    >
-      {children}
-    </DialogButton>
-  );
-};
-
 const TvTopBar: FC<TvTopBarProps> = ({
   romanizeEnabled,
   visualizerEnabled,
@@ -350,25 +296,25 @@ const TvTopBar: FC<TvTopBarProps> = ({
       style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", flexShrink: 0 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <TvTopPill data-testid="tv-romanize-btn" active={romanizeEnabled} onClick={onToggleRomanize}>
+        <DeckifyPillButton data-testid="tv-romanize-btn" active={romanizeEnabled} onClick={onToggleRomanize}>
           Romanize
-        </TvTopPill>
-        <TvTopPill data-testid="tv-visualizer-btn" active={visualizerEnabled} onClick={onToggleVisualizer}>
+        </DeckifyPillButton>
+        <DeckifyPillButton data-testid="tv-visualizer-btn" active={visualizerEnabled} onClick={onToggleVisualizer}>
           Visualizer
-        </TvTopPill>
-        <TvTopPill data-testid="tv-style-btn" onClick={onCycleVisualizerStyle}>
+        </DeckifyPillButton>
+        <DeckifyPillButton data-testid="tv-style-btn" onClick={onCycleVisualizerStyle}>
           {getVisualizerStyleLabel(visualizerStyle)}
-        </TvTopPill>
+        </DeckifyPillButton>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <TvTopPill data-testid="tv-jam-btn" active={jamActive} onClick={onOpenJamModal}>
+        <DeckifyPillButton data-testid="tv-jam-btn" active={jamActive} onClick={onOpenJamModal}>
           <FaQrcode size={13} />
           <span>{jamLabel}</span>
-        </TvTopPill>
-        <TvTopPill data-testid="tv-exit-btn" onClick={onExitTvMode}>
+        </DeckifyPillButton>
+        <DeckifyPillButton data-testid="tv-exit-btn" onClick={onExitTvMode}>
           <FaSignOutAlt size={13} />
           <span>Exit TV Mode</span>
-        </TvTopPill>
+        </DeckifyPillButton>
       </div>
     </Focusable>
   );

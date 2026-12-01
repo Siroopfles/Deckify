@@ -31,22 +31,20 @@ vi.mock("./common/DeckifyImage", () => ({
   }),
 }));
 
-vi.mock("./common/InteractiveRow", () => ({
-  focusHalo: (focused: boolean) => ({
-    boxShadow: focused
-      ? "0 0 0 2px #fff, 0 0 12px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.7)"
-      : "none",
-    transform: focused ? "scale(1.02)" : "scale(1)",
-  }),
-  InteractiveRow: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "InteractiveRow",
-    props: { children, ...props },
-  }),
-  RoundBtn: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "RoundBtn",
-    props: { children, ...props },
-  }),
-}));
+vi.mock("./common/InteractiveRow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./common/InteractiveRow")>();
+  return {
+    ...actual,
+    InteractiveRow: ({ children, ...props }: Record<string, unknown>) => ({
+      type: "InteractiveRow",
+      props: { children, ...props },
+    }),
+    RoundBtn: ({ children, ...props }: Record<string, unknown>) => ({
+      type: "RoundBtn",
+      props: { children, ...props },
+    }),
+  };
+});
 
 vi.mock("./tabs/NowPlayingTab", () => ({
   ProgressScrubBar: (props: Record<string, unknown>) => ({
@@ -454,22 +452,25 @@ describe("TvSplitView", () => {
     expect((rootRestored.props.style as Record<string, unknown>).opacity).toBe(1);
   });
 
-  it("applies visible focusHalo highlight to top-bar pills on controller focus and clears on blur", () => {
+  it("applies visible focusHalo highlight to all 5 top-bar pills on controller focus and clears on blur", () => {
     const props = makeProps();
-    const tree = renderView(props);
+    const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
 
-    const romanizeBtn = findNodes(tree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
-    expect((romanizeBtn.props.style as Record<string, unknown>).boxShadow).toBe("none");
+    for (const id of pillIds) {
+      const tree = renderView(props);
+      const pill = findNodes(tree, (n) => n.props["data-testid"] === id)[0];
+      expect((pill.props.style as Record<string, unknown>).boxShadow).toBe("none");
 
-    (romanizeBtn.props.onGamepadFocus as () => void)();
-    const focusedTree = renderView(props);
-    const focusedBtn = findNodes(focusedTree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
-    expect(String((focusedBtn.props.style as Record<string, unknown>).boxShadow)).toContain("0 0 0 2px #fff");
-    expect((focusedBtn.props.style as Record<string, unknown>).transform).toBe("scale(1.02)");
+      (pill.props.onGamepadFocus as () => void)();
+      const focusedTree = renderView(props);
+      const focusedPill = findNodes(focusedTree, (n) => n.props["data-testid"] === id)[0];
+      expect(String((focusedPill.props.style as Record<string, unknown>).boxShadow)).toContain("0 0 0 2px #fff");
+      expect((focusedPill.props.style as Record<string, unknown>).transform).toBe("scale(1.02)");
 
-    (focusedBtn.props.onGamepadBlur as () => void)();
-    const blurredTree = renderView(props);
-    const blurredBtn = findNodes(blurredTree, (n) => n.props["data-testid"] === "tv-romanize-btn")[0];
-    expect((blurredBtn.props.style as Record<string, unknown>).boxShadow).toBe("none");
+      (focusedPill.props.onGamepadBlur as () => void)();
+      const blurredTree = renderView(props);
+      const blurredPill = findNodes(blurredTree, (n) => n.props["data-testid"] === id)[0];
+      expect((blurredPill.props.style as Record<string, unknown>).boxShadow).toBe("none");
+    }
   });
 });

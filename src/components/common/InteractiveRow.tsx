@@ -1,5 +1,5 @@
-import { ReactNode, useState } from "react";
-import { Focusable } from "@decky/ui";
+import { CSSProperties, ReactNode, useState } from "react";
+import { DialogButton, Focusable } from "@decky/ui";
 
 export function focusHalo(focused: boolean) {
   return {
@@ -168,5 +168,59 @@ export function InteractiveRow({
     >
       {children}
     </Focusable>
+  );
+}
+
+export interface DeckifyPillButtonProps {
+  children: ReactNode;
+  onClick: () => void;
+  active?: boolean;
+  style?: CSSProperties;
+  "data-testid"?: string;
+}
+
+/**
+ * Compact pill button wrapping DialogButton with guaranteed controller focusHalo
+ * so inline backgrounds never suppress GamepadUI focus highlights.
+ */
+export function DeckifyPillButton({
+  children,
+  onClick,
+  active = false,
+  style,
+  "data-testid": testId,
+}: DeckifyPillButtonProps) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <DialogButton
+      data-testid={testId}
+      onClick={onClick}
+      onGamepadFocus={() => setFocused(true)}
+      onGamepadBlur={() => setFocused(false)}
+      style={{
+        width: "auto",
+        minWidth: "auto",
+        flexShrink: 0,
+        minHeight: 36,
+        padding: "6px 14px",
+        borderRadius: 999,
+        fontSize: 14,
+        fontWeight: 700,
+        lineHeight: 1.2,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
+        color: active ? "#000000" : "#FFFFFF",
+        ...style,
+        ...focusHalo(focused),
+        background: active
+          ? "var(--deckify-accent, #1DB954)"
+          : focused
+          ? "rgba(255, 255, 255, 0.18)"
+          : (style?.background ?? "#1C1C1C"),
+      }}
+    >
+      {children}
+    </DialogButton>
   );
 }
