@@ -380,6 +380,26 @@ export interface EngineSettings {
   travel_mode_show_when_online?: boolean;
   offline_min_free_gb?: number;
   offline_storage_path?: string;
+  tv_auto_activate_mode?: TvAutoActivateMode;
+  tv_visualizer_enabled?: boolean;
+  tv_visualizer_style?: TvVisualizerStyle;
+  tv_burnin_guard_enabled?: boolean;
+}
+
+export type TvAutoActivateMode = "off" | "on_open" | "live_hotplug";
+export type TvVisualizerStyle = "left_bars" | "bottom_strip" | "mirrored_bars";
+
+export interface SpectrumBandsEvent {
+  bands: number[];
+  active: boolean;
+  reason?: "playing" | "paused" | "remote_device" | "eco_mode" | "parec_unavailable" | "closed";
+}
+
+export interface TvContextInfo {
+  is_steam_machine: boolean;
+  is_tv_connected: boolean;
+  has_external_tv_sink?: boolean;
+  hardware_label: string;
 }
 
 export type DuckingMode = "proportional" | "fixed";
@@ -466,6 +486,7 @@ export interface StatusResponse {
   offline_min_free_gb?: number;
   offline_storage_path?: string;
   jam_session?: JamSessionStatus | null;
+  tv_context?: TvContextInfo | null;
 }
 
 export interface GameAudioProfile {
