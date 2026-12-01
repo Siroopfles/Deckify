@@ -1211,7 +1211,10 @@ class Plugin:
         manager = getattr(self, "_soundtrack_manager", None)
         if manager and (action == "pause" or (action == "play_pause" and self._poll_play_state == "playing")):
             manager.record_manual_pause()
-        return await rpc_playback.control_playback(self, action, device_id)
+        res = await rpc_playback.control_playback(self, action, device_id)
+        if getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.evaluate_state()
+        return res
 
     async def set_playback_speed(self, speed: float) -> dict:
         return await rpc_playback.set_playback_speed(self, speed)

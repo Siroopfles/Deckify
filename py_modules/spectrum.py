@@ -219,7 +219,11 @@ class SpectrumAnalyzer:
             while self._active:
                 stdout = await _get_pactl_sink_inputs_stdout()
                 pids = self._collect_spotify_pids()
-                ids = resolve_spotify_sink_input_ids(stdout, pids=pids)
+                using_eq_fallback = False
+                ids = resolve_spotify_sink_input_ids(stdout, pids=pids, include_eq_output=False)
+                if not ids:
+                    using_eq_fallback = True
+                    ids = resolve_spotify_sink_input_ids(stdout, pids=pids, include_eq_output=True)
                 numeric_ids = [sid for sid in ids if isinstance(sid, str) and sid.isdigit()]
 
                 if not numeric_ids:
@@ -249,7 +253,16 @@ class SpectrumAnalyzer:
                     stderr=asyncio.subprocess.DEVNULL,
                 )
 
+                last_recheck_ts = time.monotonic()
                 while self._active and self._proc is not None and self._proc.stdout is not None:
+                    if using_eq_fallback and (time.monotonic() - last_recheck_ts) >= 1.5:
+                        last_recheck_ts = time.monotonic()
+                        recheck_stdout = await _get_pactl_sink_inputs_stdout()
+                        direct_ids = resolve_spotify_sink_input_ids(
+                            recheck_stdout, pids=self._collect_spotify_pids(), include_eq_output=False
+                        )
+                        if any(isinstance(sid, str) and sid.isdigit() for sid in direct_ids):
+                            break
                     try:
                         pcm_bytes = await asyncio.wait_for(
                             self._proc.stdout.readexactly(frame_bytes),

@@ -353,6 +353,16 @@ class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(ctx_res["ok"])
             self.assertTrue(ctx_res["is_steam_machine"])
 
+        plugin._spectrum_analyzer.evaluate_state.reset_mock()
+        with patch.object(
+            main.rpc_playback,
+            "control_playback",
+            AsyncMock(return_value={"ok": True}),
+        ):
+            ctrl_res = await plugin.control_playback("play_pause")
+            self.assertEqual(ctrl_res, {"ok": True})
+            plugin._spectrum_analyzer.evaluate_state.assert_awaited_once()
+
 
 if __name__ == "__main__":
     unittest.main()
