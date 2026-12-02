@@ -5,8 +5,8 @@
  */
 async (page) => {
   /**
-   * Shared Steam Machine CDP Startup & Teardown Helpers.
-   * Guarantees consistent QAM/Modal opening, error tracking, and clean teardown.
+   * Shared Steam Machine CDP Startup, Interaction & Teardown Helpers.
+   * Guarantees consistent QAM/Modal opening, React-props clicking, error tracking, and clean teardown.
    */
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   
@@ -37,6 +37,36 @@ async (page) => {
     qam.on("pageerror", onQamErr);
     if (shared) shared.on("pageerror", onSharedErr);
   
+    const clickQamButtonByText = async (text) => {
+      return qam.evaluate((targetText) => {
+        const btn = Array.from(document.querySelectorAll("button")).find((b) =>
+          (b.innerText || "").includes(targetText)
+        );
+        if (!btn) return false;
+        const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
+        if (pk && btn[pk]?.onClick) {
+          btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        } else {
+          btn.click();
+        }
+        return true;
+      }, text);
+    };
+  
+    const dismissQamOverlay = async () => {
+      const qamOverlayOpen = await qam.evaluate(
+        () =>
+          document.body.getBoundingClientRect().width > 0 &&
+          document.body.innerText.includes("Open Deckify (Full Screen)")
+      );
+      if (qamOverlayOpen) {
+        await bpm.keyboard.press("Control+2");
+        await sleep(400);
+        return true;
+      }
+      return false;
+    };
+  
     const ensureQamDeckifyOpen = async () => {
       const qamOpen = await qam.evaluate(() =>
         document.body.innerText.includes("Open Deckify (Full Screen)")
@@ -64,16 +94,11 @@ async (page) => {
         }
       }
   
-      const hasOpenBtn = await qam.evaluate(() => document.body.innerText.includes("Open Deckify (Full Screen)"));
+      const hasOpenBtn = await qam.evaluate(() =>
+        document.body.innerText.includes("Open Deckify (Full Screen)")
+      );
       if (!hasOpenBtn) {
-        await qam.evaluate(() => {
-          const btn = Array.from(document.querySelectorAll("button")).find((b) =>
-            b.innerText.includes("Controls & Settings")
-          );
-          if (!btn) return;
-          const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-          if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        });
+        await clickQamButtonByText("Controls & Settings");
         await sleep(600);
       }
     };
@@ -86,29 +111,17 @@ async (page) => {
           !!document.querySelector('[data-testid="tv-split-view"]')
       );
       if (!modalAlreadyOpen) {
-        await qam.evaluate(() => {
-          const btn = Array.from(document.querySelectorAll("button")).find((b) =>
-            b.innerText.includes("Open Deckify (Full Screen)")
-          );
-          if (!btn) return;
-          const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-          if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        });
+        await clickQamButtonByText("Open Deckify (Full Screen)");
         await sleep(1200);
       }
       if (await bpm.evaluate(() => !!document.querySelector('[data-testid="tv-split-view"]'))) {
         await bpm.evaluate(() => document.querySelector('[data-testid="tv-exit-btn"]')?.click());
         await sleep(600);
       }
-      // Dismiss QAM overlay if still visible over the right side of the modal
-      const qamOverlayOpen = await qam.evaluate(() => document.body.getBoundingClientRect().width > 0 && document.body.innerText.includes("Open Deckify (Full Screen)"));
-      if (qamOverlayOpen) {
-        await bpm.keyboard.press("Control+2");
-        await sleep(400);
-      }
+      await dismissQamOverlay();
     };
   
-    const clickSidebarTab = async (name) => {
+    const clickSidebarTab = async (name, waitMs = 450) => {
       const ok = await bpm.evaluate((tabName) => {
         const els = Array.from(document.querySelectorAll("div, button")).filter(
           (e) => e.textContent?.trim() === tabName
@@ -116,12 +129,250 @@ async (page) => {
         const el = els[els.length - 1];
         if (!el) return false;
         const pk = Object.keys(el).find((k) => k.startsWith("__reactProps"));
-        if (pk && el[pk]?.onClick) el[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        else el.click();
+        if (pk && el[pk]?.onClick) {
+          el[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        } else {
+          el.click();
+        }
         return true;
       }, name);
-      await sleep(450);
+      if (waitMs > 0) await sleep(waitMs);
       return ok;
+    };
+  
+    const openModalTab = async (tabName, waitMs = 450) => {
+      await ensureModalOpen();
+      return clickSidebarTab(tabName, waitMs);
+    };
+  
+    const clickButtonByText = async (text, options = {}) => {
+      const {
+        selector = "button, div[tabindex]",
+        matchMode = "exact",
+        leafSelector = null,
+        waitMs = 350,
+      } = options;
+      const targets = Array.isArray(text) ? text : [text];
+      const ok = await bpm.evaluate(
+        ({ targets: tList, selector: sel, matchMode: mode, leafSelector: leafSel }) => {
+          const reactClick = (el) => {
+            const pk = Object.keys(el).find((k) => k.startsWith("__reactProps"));
+            if (pk && el[pk]?.onClick) {
+              el[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+            } else {
+              el.click();
+            }
+          };
+          const matchesText = (raw) => {
+            const val = (raw || "").trim();
+            return tList.some((target) => (mode === "includes" ? val.includes(target) : val === target));
+          };
+          let targetEl = null;
+          if (leafSel) {
+            const leaf = Array.from(document.querySelectorAll(leafSel)).find(
+              (b) => b.children.length === 0 && matchesText(b.textContent)
+            );
+            if (leaf) targetEl = leaf.closest("button, [tabindex]") || leaf;
+          } else {
+            targetEl = Array.from(document.querySelectorAll(sel)).find((b) =>
+              matchesText(b.innerText)
+            );
+          }
+          if (!targetEl) return false;
+          reactClick(targetEl);
+          return true;
+        },
+        { targets, selector, matchMode, leafSelector }
+      );
+      if (ok && waitMs > 0) await sleep(waitMs);
+      return ok;
+    };
+  
+    const clickAllByText = async (labels, waitMs = 350) => {
+      const results = [];
+      for (const label of labels) {
+        const clicked = await clickButtonByText(label, { waitMs });
+        results.push({ label, clicked });
+      }
+      return results;
+    };
+  
+    const hasButtonByText = async (text, selector = "button, div[tabindex]") => {
+      return bpm.evaluate(
+        ({ targetText, sel }) =>
+          Array.from(document.querySelectorAll(sel)).some(
+            (b) => (b.innerText || "").trim() === targetText
+          ),
+        { targetText: text, sel: selector }
+      );
+    };
+  
+    const clickBySelector = async (selector, waitMs = 0) => {
+      const ok = await bpm.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const pk = Object.keys(el).find((k) => k.startsWith("__reactProps"));
+        if (pk && el[pk]?.onClick) {
+          el[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        } else {
+          el.click();
+        }
+        return true;
+      }, selector);
+      if (ok && waitMs > 0) await sleep(waitMs);
+      return ok;
+    };
+  
+    const clickByBounds = async (rootSelector, minWidth, maxWidth, waitMs = 0) => {
+      const ok = await bpm.evaluate(
+        ({ rootSel, minW, maxW }) => {
+          const root = rootSel ? document.querySelector(rootSel) : document;
+          if (!root) return false;
+          const el = Array.from(root.querySelectorAll("div[tabindex], button")).find((node) => {
+            const r = node.getBoundingClientRect();
+            return r.width >= minW && r.width <= maxW;
+          });
+          if (!el) return false;
+          const pk = Object.keys(el).find((k) => k.startsWith("__reactProps"));
+          if (pk && el[pk]?.onClick) {
+            el[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+          } else {
+            el.click();
+          }
+          return true;
+        },
+        { rootSel: rootSelector, minW: minWidth, maxW: maxWidth }
+      );
+      if (ok && waitMs > 0) await sleep(waitMs);
+      return ok;
+    };
+  
+    const clickFirstContentItem = async (options = {}) => {
+      const { excludeTexts = [], preferRegexSource = null } = options;
+      return bpm.evaluate(
+        ({ excludes, regexSrc }) => {
+          const items = Array.from(
+            document.querySelectorAll("div[tabindex], [data-deckify-list-item], button")
+          ).filter((el) => {
+            const r = el.getBoundingClientRect();
+            const t = el.innerText?.trim() || "";
+            return (
+              r.left > 260 &&
+              r.top > 40 &&
+              r.width > 80 &&
+              r.height >= 32 &&
+              t.length > 0 &&
+              t.length < 300 &&
+              !t.includes("Back to Steam") &&
+              !t.includes("View more in your Library") &&
+              !excludes.some((ex) => t.includes(ex))
+            );
+          });
+          if (items.length === 0) return null;
+          const preferRe = regexSrc ? new RegExp(regexSrc, "i") : null;
+          const preferred =
+            (preferRe && items.find((el) => el.querySelector("img") && preferRe.test(el.innerText))) ||
+            items.find((el) => el.querySelector("img")) ||
+            items[0];
+          const pk = Object.keys(preferred).find((k) => k.startsWith("__reactProps"));
+          if (pk && preferred[pk]?.onClick) {
+            preferred[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+          } else {
+            preferred.click();
+          }
+          return preferred.innerText.trim().split("\n")[0].slice(0, 40);
+        },
+        { excludes: excludeTexts, regexSrc: preferRegexSource }
+      );
+    };
+  
+    const fillSearchInput = async (query, waitMs = 1800) => {
+      const ok = await bpm.evaluate((q) => {
+        const inputs = Array.from(document.querySelectorAll("input")).filter((i) => {
+          const r = i.getBoundingClientRect();
+          return r.width > 100 && r.height > 15;
+        });
+        if (inputs.length === 0) return false;
+        const inp = inputs[inputs.length - 1];
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        if (inp.value === q) {
+          setter.call(inp, "");
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        setter.call(inp, q);
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }, query);
+      if (ok && waitMs > 0) await sleep(waitMs);
+      return ok;
+    };
+  
+    const checkBodyText = async (targetName = "bpm", snippets = []) => {
+      const target = targetName === "qam" ? qam : bpm;
+      return target.evaluate((spec) => {
+        const txt = document.body.innerText || "";
+        const hasSnippet = (entry) =>
+          Array.isArray(entry) ? entry.some((s) => txt.includes(s)) : txt.includes(entry);
+        if (Array.isArray(spec)) {
+          const matches = spec.map(hasSnippet);
+          return {
+            allPresent: matches.every(Boolean),
+            anyPresent: matches.some(Boolean),
+            matches,
+          };
+        }
+        const matches = {};
+        const vals = [];
+        for (const [k, v] of Object.entries(spec || {})) {
+          const hit = hasSnippet(v);
+          matches[k] = hit;
+          vals.push(hit);
+        }
+        return {
+          allPresent: vals.every(Boolean),
+          anyPresent: vals.some(Boolean),
+          matches,
+        };
+      }, snippets);
+    };
+  
+    const countBrokenImages = async (targetName = "qam") => {
+      const target = targetName === "qam" ? qam : bpm;
+      return target.evaluate(
+        () =>
+          Array.from(document.querySelectorAll("img")).filter(
+            (img) => img.getBoundingClientRect().width > 0 && img.complete && img.naturalWidth === 0
+          ).length
+      );
+    };
+  
+    const enterTvSplitView = async (waitMs = 950) => {
+      await openModalTab("Now Playing", 350);
+      return clickBySelector('[data-testid="now-playing-tv-mode-btn"]', waitMs);
+    };
+  
+    const auditTestIdFocus = async (testIds, options = {}) => {
+      const { waitMs = 120, requireScale = false } = options;
+      const results = [];
+      for (const id of testIds) {
+        await bpm.locator(`[data-testid="${id}"]`).focus({ timeout: 3000 });
+        if (waitMs > 0) await sleep(waitMs);
+        const check = await bpm.evaluate(
+          ({ pillId, needScale }) => {
+            const el = document.querySelector(`[data-testid="${pillId}"]`);
+            if (!el) return { id: pillId, found: false };
+            const cs = window.getComputedStyle(el);
+            const hasFocusHalo = cs.boxShadow.includes("2px") && cs.transform.includes("1.02");
+            const hasVisualFocus = needScale
+              ? cs.boxShadow !== "none" && cs.transform.includes("1.02")
+              : el.classList.contains("gpfocus") || cs.boxShadow !== "none" || cs.outlineStyle !== "none";
+            return { id: pillId, found: true, hasFocusHalo, hasVisualFocus };
+          },
+          { pillId: id, needScale: requireScale }
+        );
+        results.push(check);
+      }
+      return results;
     };
   
     const cleanup = async () => {
@@ -140,7 +391,7 @@ async (page) => {
   
     const getContentPaneMetrics = async () => {
       return bpm.evaluate(() => {
-        const contentItems = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
+        const contentItems = Array.from(document.querySelectorAll("div[tabindex], [data-deckify-list-item], button")).filter((el) => {
           const r = el.getBoundingClientRect();
           const t = el.innerText?.trim() || "";
           return (
@@ -187,7 +438,20 @@ async (page) => {
       pageErrors,
       ensureQamDeckifyOpen,
       ensureModalOpen,
+      dismissQamOverlay,
       clickSidebarTab,
+      openModalTab,
+      clickButtonByText,
+      clickAllByText,
+      hasButtonByText,
+      clickBySelector,
+      clickByBounds,
+      clickFirstContentItem,
+      fillSearchInput,
+      checkBodyText,
+      countBrokenImages,
+      enterTvSplitView,
+      auditTestIdFocus,
       getContentPaneMetrics,
       cleanup,
     };
@@ -200,26 +464,15 @@ async (page) => {
     
     async function run(ctx) {
       await ctx.ensureQamDeckifyOpen();
-      const qamCheck = await ctx.qam.evaluate(() => {
-        const txt = document.body.innerText;
-        const brokenImgs = Array.from(document.querySelectorAll("img")).filter(
-          (img) => img.getBoundingClientRect().width > 0 && img.complete && img.naturalWidth === 0
-        ).length;
-        return {
-          hasFullScreenBtn: txt.includes("Open Deckify (Full Screen)"),
-          hasVolume: txt.includes("Volume"),
-          hasTravelMode: txt.includes("Offline / Travel Mode"),
-          hasOverlayToggle: txt.includes("In-Game Overlay"),
-          brokenImgs,
-        };
+      const { allPresent, matches } = await ctx.checkBodyText("qam", {
+        hasFullScreenBtn: "Open Deckify (Full Screen)",
+        hasVolume: "Volume",
+        hasTravelMode: "Offline / Travel Mode",
+        hasOverlayToggle: "In-Game Overlay",
       });
-      const ok =
-        qamCheck.hasFullScreenBtn &&
-        qamCheck.hasVolume &&
-        qamCheck.hasTravelMode &&
-        qamCheck.hasOverlayToggle &&
-        qamCheck.brokenImgs === 0;
-      return { ok, ...qamCheck };
+      const brokenImgs = await ctx.countBrokenImages("qam");
+      const ok = allPresent && brokenImgs === 0;
+      return { ok, ...matches, brokenImgs };
     }
     return { suite: name || "01-qam.mjs", ...(await run(ctx)) };
   });
@@ -263,9 +516,8 @@ async (page) => {
       const tabResults = [];
     
       for (const tabName of ALL_TABS) {
-        const switched = await ctx.clickSidebarTab(tabName);
         // Give network-backed tabs time to finish loading real items
-        await sleep(DATA_TABS.has(tabName) ? 750 : 350);
+        const switched = await ctx.clickSidebarTab(tabName, DATA_TABS.has(tabName) ? 750 : 350);
     
         await ctx.bpm.evaluate(() => {
           const target = Array.from(document.querySelectorAll('button, [tabindex="0"]')).find((el) => {
@@ -316,26 +568,9 @@ async (page) => {
     const name = "03-search-and-options";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Search");
+      await ctx.openModalTab("Search");
     
-      const hasInput = await ctx.bpm.evaluate(() => {
-        const inputs = Array.from(document.querySelectorAll("input")).filter((i) => {
-          const r = i.getBoundingClientRect();
-          return r.width > 100 && r.height > 15;
-        });
-        if (inputs.length === 0) return false;
-        const inp = inputs[inputs.length - 1];
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-        if (inp.value === "Daft Punk") {
-          setter.call(inp, "");
-          inp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        setter.call(inp, "Daft Punk");
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-        return true;
-      });
-      await sleep(1800);
+      const hasInput = await ctx.fillSearchInput("Daft Punk", 1800);
     
       const resultCount = await ctx.bpm.evaluate(
         () =>
@@ -354,27 +589,17 @@ async (page) => {
     const name = "04-settings-and-tv-card";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Settings");
+      await ctx.openModalTab("Settings");
     
-      const settings = await ctx.bpm.evaluate(() => {
-        const t = document.body.innerText;
-        return {
-          hasAutoActivate: t.includes("Auto-Activate"),
-          hasVisualizer: t.includes("Spectrum Visualizer"),
-          hasStyle: t.includes("Visualizer Style"),
-          hasBurnIn: t.includes("Burn-in Guard") || t.includes("Burn-In"),
-          hasEqSection: t.includes("Equalizer") || t.includes("EQ"),
-        };
+      const { allPresent, matches } = await ctx.checkBodyText("bpm", {
+        hasAutoActivate: "Auto-Activate",
+        hasVisualizer: "Spectrum Visualizer",
+        hasStyle: "Visualizer Style",
+        hasBurnIn: ["Burn-in Guard", "Burn-In"],
+        hasEqSection: ["Equalizer", "EQ"],
       });
     
-      const ok =
-        settings.hasAutoActivate &&
-        settings.hasVisualizer &&
-        settings.hasStyle &&
-        settings.hasBurnIn &&
-        settings.hasEqSection;
-      return { ok, ...settings };
+      return { ok: allPresent, ...matches };
     }
     return { suite: name || "04-settings-and-tv-card.mjs", ...(await run(ctx)) };
   });
@@ -384,11 +609,7 @@ async (page) => {
     const name = "05-tv-split-view";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Now Playing");
-      await sleep(300);
-      await ctx.bpm.evaluate(() => document.querySelector('[data-testid="now-playing-tv-mode-btn"]')?.click());
-      await sleep(1000);
+      await ctx.enterTvSplitView(1000);
     
       const tvLayout = await ctx.bpm.evaluate(() => {
         const root = document.querySelector('[data-testid="tv-split-view"]');
@@ -404,32 +625,14 @@ async (page) => {
       });
     
       const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
-      const pillFocusChecks = [];
-      if (tvLayout.mounted) {
-        for (const id of pillIds) {
-          await ctx.bpm.locator(`[data-testid="${id}"]`).focus({ timeout: 3000 });
-          await sleep(120);
-          const check = await ctx.bpm.evaluate((pillId) => {
-            const el = document.querySelector(`[data-testid="${pillId}"]`);
-            if (!el) return { id: pillId, found: false };
-            const cs = window.getComputedStyle(el);
-            return {
-              id: pillId,
-              found: true,
-              hasFocusHalo: cs.boxShadow.includes("2px") && cs.transform.includes("1.02"),
-            };
-          }, id);
-          pillFocusChecks.push(check);
-        }
-      }
+      const pillFocusChecks = tvLayout.mounted
+        ? await ctx.auditTestIdFocus(pillIds, { waitMs: 120 })
+        : [];
     
       let jamModalCheck = { tested: false };
       if (tvLayout.mounted) {
-        await ctx.bpm.evaluate(() => document.querySelector('[data-testid="tv-jam-btn"]')?.click());
-        await sleep(500);
-        const jamOpened = await ctx.bpm.evaluate(
-          () => document.body.innerText.includes("Spotify Jam") || document.body.innerText.includes("QR")
-        );
+        await ctx.clickBySelector('[data-testid="tv-jam-btn"]', 500);
+        const { anyPresent: jamOpened } = await ctx.checkBodyText("bpm", ["Spotify Jam", "QR"]);
         await ctx.bpm.keyboard.press("Escape");
         await sleep(400);
         const stayedInTv = await ctx.bpm.evaluate(() => !!document.querySelector('[data-testid="tv-split-view"]'));
@@ -438,20 +641,7 @@ async (page) => {
     
       let spectrumLiveCheck = { tested: false };
       if (tvLayout.mounted) {
-        const togglePlay = () =>
-          ctx.bpm.evaluate(() => {
-            const root = document.querySelector('[data-testid="tv-split-view"]');
-            if (!root) return false;
-            const playEl = Array.from(root.querySelectorAll("div[tabindex], button")).find((el) => {
-              const r = el.getBoundingClientRect();
-              return r.width >= 52 && r.width <= 62;
-            });
-            if (!playEl) return false;
-            const pk = Object.keys(playEl).find((k) => k.startsWith("__reactProps"));
-            if (pk && playEl[pk]?.onClick) playEl[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-            else playEl.click();
-            return true;
-          });
+        const togglePlay = () => ctx.clickByBounds('[data-testid="tv-split-view"]', 52, 62);
     
         const getNonIdle = () =>
           ctx.bpm.evaluate(() => {
@@ -501,37 +691,12 @@ async (page) => {
     const name = "06-playlists-drilldown";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Playlists");
-      await sleep(1200);
+      await ctx.openModalTab("Playlists", 1200);
     
       // Pick a real playlist row/card (prefer a clickable item with a cover <img> in the content pane)
-      const clickedPlaylist = await ctx.bpm.evaluate(() => {
-        const items = Array.from(document.querySelectorAll('div[tabindex], [data-deckify-list-item], button')).filter((el) => {
-          const r = el.getBoundingClientRect();
-          const t = el.innerText?.trim() || "";
-          return (
-            r.left > 260 &&
-            r.top > 40 &&
-            r.width > 80 &&
-            r.height >= 32 &&
-            t.length > 0 &&
-            t.length < 300 &&
-            !t.includes("Back to Steam") &&
-            !t.includes("View more in your Library") &&
-            !t.includes("Recent Games") &&
-            !t.includes("Refresh")
-          );
-        });
-        if (items.length === 0) return null;
-        const preferred =
-          items.find((el) => el.querySelector("img") && /track|song|nummer/i.test(el.innerText)) ||
-          items.find((el) => el.querySelector("img")) ||
-          items[0];
-        const pk = Object.keys(preferred).find((k) => k.startsWith("__reactProps"));
-        if (pk && preferred[pk]?.onClick) preferred[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        else preferred.click();
-        return preferred.innerText.trim().split("\n")[0].slice(0, 40);
+      const clickedPlaylist = await ctx.clickFirstContentItem({
+        excludeTexts: ["Recent Games", "Refresh"],
+        preferRegexSource: "track|song|nummer",
       });
     
       if (!clickedPlaylist) {
@@ -547,18 +712,8 @@ async (page) => {
       );
     
       // Navigate back to Playlists root
-      await ctx.bpm.evaluate(() => {
-        const backBtn = Array.from(document.querySelectorAll("button, div[tabindex]")).find((b) => {
-          const t = b.innerText.trim();
-          return t === "Back" || t.includes("← Back") || t.includes("Back to Playlists");
-        });
-        if (backBtn) {
-          const pk = Object.keys(backBtn).find((k) => k.startsWith("__reactProps"));
-          if (pk && backBtn[pk]?.onClick) backBtn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-          else backBtn.click();
-        }
-      });
-      await sleep(500);
+      (await ctx.clickButtonByText("Back", { waitMs: 500 })) ||
+        (await ctx.clickButtonByText(["← Back", "Back to Playlists"], { matchMode: "includes", waitMs: 500 }));
     
       return {
         ok: hasBack && (metrics.trackCount > 0 || metrics.itemCount > 0),
@@ -577,61 +732,36 @@ async (page) => {
     const name = "07-options-and-queue";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Search");
-      await sleep(500);
-    
-      await ctx.bpm.evaluate(() => {
-        const inputs = Array.from(document.querySelectorAll("input")).filter((i) => {
-          const r = i.getBoundingClientRect();
-          return r.width > 100 && r.height > 15;
-        });
-        if (inputs.length === 0) return;
-        const inp = inputs[inputs.length - 1];
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-        if (inp.value === "Daft Punk") {
-          setter.call(inp, "");
-          inp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        setter.call(inp, "Daft Punk");
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      await sleep(1800);
+      await ctx.openModalTab("Search", 500);
+      await ctx.fillSearchInput("Daft Punk", 1800);
     
       // Open Options (Y) modal on first track result (SearchTab renders Options (Y) inside span/div/button)
-      const openedOptions = await ctx.bpm.evaluate(() => {
-        const el = Array.from(document.querySelectorAll("button, div, span")).find(
-          (b) => b.children.length === 0 && b.textContent?.trim() === "Options (Y)"
-        );
-        if (!el) return false;
-        const clickable = el.closest("button, [tabindex]") || el;
-        const pk = Object.keys(clickable).find((k) => k.startsWith("__reactProps"));
-        if (pk && clickable[pk]?.onClick) clickable[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        else clickable.click();
-        return true;
+      const openedOptions = await ctx.clickButtonByText("Options (Y)", {
+        leafSelector: "button, div, span",
+        waitMs: 600,
       });
     
       let modalVisible = false;
       let closedCleanly = true;
       if (openedOptions) {
-        await sleep(600);
-        modalVisible = await ctx.bpm.evaluate(
-          () =>
-            document.body.innerText.includes("Add to Queue") ||
-            document.body.innerText.includes("Add to Playlist") ||
-            document.body.innerText.includes("Go to Artist")
-        );
+        const { anyPresent } = await ctx.checkBodyText("bpm", [
+          "Add to Queue",
+          "Add to Playlist",
+          "Go to Artist",
+        ]);
+        modalVisible = anyPresent;
         await ctx.bpm.keyboard.press("Escape");
         await sleep(400);
-        closedCleanly = await ctx.bpm.evaluate(() => document.body.innerText.includes("Back to Steam (B)"));
+        const { allPresent } = await ctx.checkBodyText("bpm", ["Back to Steam (B)"]);
+        closedCleanly = allPresent;
       }
     
-      await ctx.clickSidebarTab("Queue");
-      await sleep(500);
-      const queueOk = await ctx.bpm.evaluate(() => {
-        const t = document.body.innerText;
-        return t.includes("Queue") || t.includes("Up Next") || t.includes("Queue is empty");
-      });
+      await ctx.clickSidebarTab("Queue", 500);
+      const { anyPresent: queueOk } = await ctx.checkBodyText("bpm", [
+        "Queue",
+        "Up Next",
+        "Queue is empty",
+      ]);
     
       return {
         ok: openedOptions && modalVisible && closedCleanly && queueOk,
@@ -649,36 +779,28 @@ async (page) => {
     const name = "08-eq-and-overlay";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Settings");
-      await sleep(600);
+      await ctx.openModalTab("Settings", 600);
     
       // Verify Settings EQ section & preset pills exist
-      const eqCheck = await ctx.bpm.evaluate(() => {
-        const t = document.body.innerText;
-        const hasEqHeader = t.includes("Equalizer") || t.includes("EQ");
-        const hasPresets = t.includes("Flat") && (t.includes("Bass Boost") || t.includes("Rock"));
-        return { hasEqHeader, hasPresets };
+      const { matches: eqMatches } = await ctx.checkBodyText("bpm", {
+        hasEqHeader: ["Equalizer", "EQ"],
+        hasFlat: "Flat",
+        hasAltPreset: ["Bass Boost", "Rock"],
       });
+      const hasEqHeader = eqMatches.hasEqHeader;
+      const hasPresets = eqMatches.hasFlat && eqMatches.hasAltPreset;
     
       // Verify QAM In-Game Overlay toggle is present
       await ctx.ensureQamDeckifyOpen();
-      const hasOverlayControl = await ctx.qam.evaluate(() =>
-        document.body.innerText.includes("In-Game Overlay")
-      );
+      const { allPresent: hasOverlayControl } = await ctx.checkBodyText("qam", ["In-Game Overlay"]);
+    
       // Dismiss QAM overlay again so subsequent tests have an unobstructed modal
-      if (
-        await ctx.qam.evaluate(
-          () => document.body.getBoundingClientRect().width > 0 && document.body.innerText.includes("Open Deckify (Full Screen)")
-        )
-      ) {
-        await ctx.bpm.keyboard.press("Control+2");
-        await sleep(400);
-      }
+      await ctx.dismissQamOverlay();
     
       return {
-        ok: eqCheck.hasEqHeader && eqCheck.hasPresets && hasOverlayControl,
-        ...eqCheck,
+        ok: hasEqHeader && hasPresets && hasOverlayControl,
+        hasEqHeader,
+        hasPresets,
         hasOverlayControl,
       };
     }
@@ -690,34 +812,17 @@ async (page) => {
     const name = "09-discovery-and-library";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-      await ctx.clickSidebarTab("Discovery");
-      await sleep(800);
+      await ctx.openModalTab("Discovery", 800);
     
       // Cycle timeframe pills in Discovery (4 Weeks -> 6 Months -> All Time)
-      const timeframes = ["4 Weeks", "6 Months", "All Time"];
-      const timeframeClicks = [];
-      for (const tf of timeframes) {
-        const clicked = await ctx.bpm.evaluate((label) => {
-          const btn = Array.from(document.querySelectorAll("button, div[tabindex]")).find(
-            (b) => b.innerText?.trim() === label
-          );
-          if (!btn) return false;
-          const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-          if (pk && btn[pk]?.onClick) btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-          else btn.click();
-          return true;
-        }, tf);
-        await sleep(300);
-        timeframeClicks.push({ tf, clicked });
-      }
+      const rawClicks = await ctx.clickAllByText(["4 Weeks", "6 Months", "All Time"], 300);
+      const timeframeClicks = rawClicks.map((r) => ({ tf: r.label, clicked: r.clicked }));
     
       // Verify library & soundtrack tabs render substantive content
       const libraryTabs = ["Albums", "Artists", "Recently Played", "Podcasts", "Soundtracks"];
       const tabContentChecks = [];
       for (const tab of libraryTabs) {
-        await ctx.clickSidebarTab(tab);
-        await sleep(500);
+        await ctx.clickSidebarTab(tab, 500);
         const nonEmpty = await ctx.bpm.evaluate(() => document.body.innerText.trim().length > 60);
         tabContentChecks.push({ tab, nonEmpty });
       }
@@ -736,49 +841,16 @@ async (page) => {
     const name = "10-controller-focus-audit";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
+      await ctx.openModalTab("Now Playing", 400);
     
       // Audit visible focus highlight on Now Playing TV Mode button & Settings controls
-      await ctx.clickSidebarTab("Now Playing");
-      await sleep(400);
-    
-      const nowPlayingBtn = ctx.bpm.locator('[data-testid="now-playing-tv-mode-btn"]');
-      await nowPlayingBtn.focus({ timeout: 3000 });
-      await sleep(150);
-      const tvBtnFocus = await ctx.bpm.evaluate(() => {
-        const el = document.querySelector('[data-testid="now-playing-tv-mode-btn"]');
-        if (!el) return { found: false };
-        const cs = window.getComputedStyle(el);
-        return {
-          found: true,
-          hasVisualFocus:
-            el.classList.contains("gpfocus") ||
-            cs.boxShadow !== "none" ||
-            cs.outlineStyle !== "none",
-        };
-      });
+      const [tvBtnFocus] = await ctx.auditTestIdFocus(["now-playing-tv-mode-btn"], { waitMs: 150 });
     
       // Audit TvSplitView top-bar pills focusHalo
-      await ctx.bpm.evaluate(() => document.querySelector('[data-testid="now-playing-tv-mode-btn"]')?.click());
-      await sleep(900);
+      await ctx.enterTvSplitView(900);
     
       const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
-      const tvPills = [];
-      for (const id of pillIds) {
-        await ctx.bpm.locator(`[data-testid="${id}"]`).focus({ timeout: 3000 });
-        await sleep(120);
-        const res = await ctx.bpm.evaluate((pillId) => {
-          const el = document.querySelector(`[data-testid="${pillId}"]`);
-          if (!el) return { id: pillId, found: false };
-          const cs = window.getComputedStyle(el);
-          return {
-            id: pillId,
-            found: true,
-            hasVisualFocus: cs.boxShadow !== "none" && cs.transform.includes("1.02"),
-          };
-        }, id);
-        tvPills.push(res);
-      }
+      const tvPills = await ctx.auditTestIdFocus(pillIds, { requireScale: true, waitMs: 120 });
     
       const ok =
         tvBtnFocus.found &&
@@ -795,57 +867,26 @@ async (page) => {
     const name = "11-stats-and-backup";
     
     async function run(ctx) {
-      await ctx.ensureModalOpen();
-    
       // 1. Navigate to Deck Wrapped tab
-      const switchedToStats = await ctx.clickSidebarTab("Deck Wrapped");
-      await sleep(600);
+      const switchedToStats = await ctx.openModalTab("Deck Wrapped", 600);
+      const rangeClicks = await ctx.clickAllByText(["Week", "Month", "All Time"], 350);
     
-      const ranges = ["Week", "Month", "All Time"];
-      const rangeClicks = [];
-      for (const label of ranges) {
-        const clicked = await ctx.bpm.evaluate((targetLabel) => {
-          const btn = Array.from(document.querySelectorAll("button, div[tabindex]")).find(
-            (b) => b.innerText?.trim() === targetLabel
-          );
-          if (!btn) return false;
-          const pk = Object.keys(btn).find((k) => k.startsWith("__reactProps"));
-          if (pk && btn[pk]?.onClick) {
-            btn[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-          } else {
-            btn.click();
-          }
-          return true;
-        }, label);
-        await sleep(350);
-        rangeClicks.push({ label, clicked });
-      }
-    
-      const statsCheck = await ctx.bpm.evaluate(() => {
-        const text = document.body.innerText || "";
-        const hasResetBtn = Array.from(document.querySelectorAll("button, div[tabindex]")).some(
-          (b) => b.innerText?.trim() === "Reset Stats"
-        );
-        const hasContentOrEmpty =
-          text.includes("Total Listening Time") ||
-          text.includes("No Listening Stats Yet") ||
-          text.includes("Music vs Podcasts");
-        return { hasResetBtn, hasContentOrEmpty };
-      });
+      const hasResetBtn = await ctx.hasButtonByText("Reset Stats");
+      const { anyPresent: hasContentOrEmpty } = await ctx.checkBodyText("bpm", [
+        "Total Listening Time",
+        "No Listening Stats Yet",
+        "Music vs Podcasts",
+      ]);
+      const statsCheck = { hasResetBtn, hasContentOrEmpty };
     
       // 2. Navigate to Settings tab and verify Deck Wrapped opt-out + Profile Backup & Restore card
-      const switchedToSettings = await ctx.clickSidebarTab("Settings");
-      await sleep(600);
-    
-      const settingsCheck = await ctx.bpm.evaluate(() => {
-        const text = document.body.innerText || "";
-        const hasTrackingToggle = text.includes("Track Deck Wrapped Listening Stats");
-        const hasBackupHeading = text.includes("Profile Backup & Restore");
-        const hasCreateBackupBtn = Array.from(document.querySelectorAll("button, div[tabindex]")).some(
-          (b) => b.innerText?.trim() === "Create Backup"
-        );
-        return { hasTrackingToggle, hasBackupHeading, hasCreateBackupBtn };
+      const switchedToSettings = await ctx.clickSidebarTab("Settings", 600);
+      const { matches: settingsMatches } = await ctx.checkBodyText("bpm", {
+        hasTrackingToggle: "Track Deck Wrapped Listening Stats",
+        hasBackupHeading: "Profile Backup & Restore",
       });
+      const hasCreateBackupBtn = await ctx.hasButtonByText("Create Backup");
+      const settingsCheck = { ...settingsMatches, hasCreateBackupBtn };
     
       const ok =
         switchedToStats &&
