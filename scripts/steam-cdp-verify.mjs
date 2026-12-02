@@ -430,6 +430,54 @@ async (page) => {
       });
     };
   
+    const ensurePlaybackStarted = async () => {
+      await ensureModalOpen();
+  
+      const isTimeAdvancing = async () => {
+        const readTime = () =>
+          bpm.evaluate(() => {
+            const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
+            return m ? m[0] : "";
+          });
+        const t1 = await readTime();
+        if (!t1) return false;
+        await sleep(1200);
+        const t2 = await readTime();
+        return t2 !== "" && t1 !== t2;
+      };
+  
+      await clickSidebarTab("Now Playing", 600);
+      if (await isTimeAdvancing()) {
+        await bpm.keyboard.press("Escape");
+        await sleep(500);
+        return { started: true, alreadyPlaying: true };
+      }
+  
+      const tryPlayFromTab = async (tabName) => {
+        await clickSidebarTab(tabName, 900);
+        const clicked = await clickFirstContentItem();
+        if (!clicked) return false;
+        await sleep(2500);
+        await clickSidebarTab("Now Playing", 600);
+        return isTimeAdvancing();
+      };
+  
+      let playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+  
+      if (!playing) {
+        await clickSidebarTab("Devices", 1000);
+        const pickedDevice = await clickFirstContentItem();
+        if (pickedDevice) {
+          await sleep(1200);
+          playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+        }
+      }
+  
+      await bpm.keyboard.press("Escape");
+      await sleep(500);
+      return { started: playing, alreadyPlaying: false };
+    };
+  
     return {
       steam,
       qam,
@@ -438,6 +486,7 @@ async (page) => {
       pageErrors,
       ensureQamDeckifyOpen,
       ensureModalOpen,
+      ensurePlaybackStarted,
       dismissQamOverlay,
       clickSidebarTab,
       openModalTab,
@@ -463,6 +512,7 @@ async (page) => {
     const name = "01-qam";
     
     async function run(ctx) {
+      const playback = await ctx.ensurePlaybackStarted();
       await ctx.ensureQamDeckifyOpen();
       const { allPresent, matches } = await ctx.checkBodyText("qam", {
         hasFullScreenBtn: "Open Deckify (Full Screen)",
@@ -471,8 +521,8 @@ async (page) => {
         hasOverlayToggle: "In-Game Overlay",
       });
       const brokenImgs = await ctx.countBrokenImages("qam");
-      const ok = allPresent && brokenImgs === 0;
-      return { ok, ...matches, brokenImgs };
+      const ok = playback.started && allPresent && brokenImgs === 0;
+      return { ok, playbackStarted: playback.started, ...matches, brokenImgs };
     }
     return { suite: name || "01-qam.mjs", ...(await run(ctx)) };
   });
@@ -662,6 +712,13 @@ async (page) => {
         if (!alreadyPlaying) {
           await togglePlay();
           await sleep(2500);
+          const tRetry1 = await getTimeText();
+          await sleep(1200);
+          const tRetry2 = await getTimeText();
+          if (!tRetry1 || tRetry1 === tRetry2) {
+            await ctx.ensurePlaybackStarted();
+            await ctx.enterTvSplitView(1000);
+          }
         }
         const playingNonIdle = await getNonIdle();
     

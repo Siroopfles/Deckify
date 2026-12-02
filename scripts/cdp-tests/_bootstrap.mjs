@@ -424,6 +424,54 @@ export async function connectAndBootstrap(page) {
     });
   };
 
+  const ensurePlaybackStarted = async () => {
+    await ensureModalOpen();
+
+    const isTimeAdvancing = async () => {
+      const readTime = () =>
+        bpm.evaluate(() => {
+          const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
+          return m ? m[0] : "";
+        });
+      const t1 = await readTime();
+      if (!t1) return false;
+      await sleep(1200);
+      const t2 = await readTime();
+      return t2 !== "" && t1 !== t2;
+    };
+
+    await clickSidebarTab("Now Playing", 600);
+    if (await isTimeAdvancing()) {
+      await bpm.keyboard.press("Escape");
+      await sleep(500);
+      return { started: true, alreadyPlaying: true };
+    }
+
+    const tryPlayFromTab = async (tabName) => {
+      await clickSidebarTab(tabName, 900);
+      const clicked = await clickFirstContentItem();
+      if (!clicked) return false;
+      await sleep(2500);
+      await clickSidebarTab("Now Playing", 600);
+      return isTimeAdvancing();
+    };
+
+    let playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+
+    if (!playing) {
+      await clickSidebarTab("Devices", 1000);
+      const pickedDevice = await clickFirstContentItem();
+      if (pickedDevice) {
+        await sleep(1200);
+        playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+      }
+    }
+
+    await bpm.keyboard.press("Escape");
+    await sleep(500);
+    return { started: playing, alreadyPlaying: false };
+  };
+
   return {
     steam,
     qam,
@@ -432,6 +480,7 @@ export async function connectAndBootstrap(page) {
     pageErrors,
     ensureQamDeckifyOpen,
     ensureModalOpen,
+    ensurePlaybackStarted,
     dismissQamOverlay,
     clickSidebarTab,
     openModalTab,

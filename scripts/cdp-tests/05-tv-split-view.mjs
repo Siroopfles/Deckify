@@ -56,6 +56,13 @@ export async function run(ctx) {
     if (!alreadyPlaying) {
       await togglePlay();
       await sleep(2500);
+      const tRetry1 = await getTimeText();
+      await sleep(1200);
+      const tRetry2 = await getTimeText();
+      if (!tRetry1 || tRetry1 === tRetry2) {
+        await ctx.ensurePlaybackStarted();
+        await ctx.enterTvSplitView(1000);
+      }
     }
     const playingNonIdle = await getNonIdle();
 
