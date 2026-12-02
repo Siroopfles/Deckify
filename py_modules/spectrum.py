@@ -121,6 +121,7 @@ class SpectrumAnalyzer:
         self._last_bands: list[float] = [0.0] * NUM_BANDS
         self._active: bool = False
         self._last_emit_ts: float = 0.0
+        self._state_lock = asyncio.Lock()
 
     def _emit(self, bands: list[float], active: bool, reason: str) -> None:
         payload = {
@@ -144,27 +145,32 @@ class SpectrumAnalyzer:
         return pids
 
     async def set_tv_open(self, open_flag: bool) -> None:
-        self._tv_open = bool(open_flag)
-        await self.evaluate_state()
+        async with self._state_lock:
+            self._tv_open = bool(open_flag)
+            await self._evaluate_state_locked()
 
     async def evaluate_state(self) -> None:
         """Start or stop capture strictly based on TV open, visualizer setting, Eco-Mode, and play state."""
+        async with self._state_lock:
+            await self._evaluate_state_locked()
+
+    async def _evaluate_state_locked(self) -> None:
         if not self._tv_open:
-            await self.stop(reason="closed")
+            await self._stop_locked(reason="closed")
             return
 
         settings = getattr(self._plugin, "_settings", {}) or {}
         if not bool(settings.get("tv_visualizer_enabled", True)):
-            await self.stop(reason="closed")
+            await self._stop_locked(reason="closed")
             return
 
         gov = getattr(self._plugin, "_power_governor", None)
         if bool(getattr(gov, "_animations_suspended", False)):
-            await self.stop(reason="eco_mode")
+            await self._stop_locked(reason="eco_mode")
             return
 
         if getattr(self._plugin, "_poll_play_state", "stopped") != "playing":
-            await self.stop(reason="paused")
+            await self._stop_locked(reason="paused")
             return
 
         if self._task is None or self._task.done():
@@ -191,6 +197,10 @@ class SpectrumAnalyzer:
 
     async def stop(self, reason: str = "closed") -> None:
         """Cancel capture loop, terminate parec in <100ms, and emit idle baseline."""
+        async with self._state_lock:
+            await self._stop_locked(reason=reason)
+
+    async def _stop_locked(self, reason: str = "closed") -> None:
         self._active = False
         task = self._task
         self._task = None
