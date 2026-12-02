@@ -423,13 +423,13 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 29-01-PLAN.md — PipeWire 16-band `SpectrumAnalyzer` (`py_modules/spectrum.py`), Dock/Steam Machine TV context (`py_modules/dock.py`), `tv_*` settings (`py_modules/common.py`), `main.py` RPCs & `<100ms` lifecycle, & Wave 0 `tests/test_spectrum.py`
+- [ ] 30-01-PLAN.md — Backend Deck Wrapped `StatsTracker` (`py_modules/stats.py`), Secret-Redacted `ProfileBackupManager` (`py_modules/backup.py`), `common.py` `stats_tracking_enabled`, `main.py` hooks & RPCs, and `tests/test_stats.py` + `tests/test_backup.py`
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 29-02-PLAN.md — TypeScript contracts (`src/types.ts`), `TvSplitView.tsx` (50/50 split, 10-foot romanized karaoke, interactive Up Next, Jam QR, 16-band `scaleY` visualizer, Burn-in Guard), & Wave 0 `src/components/TvSplitView.test.tsx`
+- [ ] 30-02-PLAN.md — Frontend Type Contracts (`src/types.ts`), `"Deck Wrapped"` Sidebar entry (`Sidebar.tsx`), interactive `StatsTab.tsx` (Week/Month/All Time, Music vs Podcasts, SteamOS / No Game, Reset modal), `DeckifyExpandedModal.tsx` routing, & `StatsTab.test.tsx`
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 29-03-PLAN.md — `NowPlayingTab.tsx`, `SettingsTab.tsx` (`TvSettingsCard`), `DeckifyExpandedModal.tsx` (`B`-exit, dock/Steam Machine auto-activation, hook-slot preservation), full suite verification, & live Steam Machine check
+- [ ] 30-03-PLAN.md — `BackupManagerCard.tsx` (Create, Restore Replace/Merge, Delete), `SettingsTab.tsx` (`stats_tracking_enabled` + Backup Manager), `SettingsTab.test.tsx`, CDP suite (`11-stats-and-backup.mjs`), & full build / live Steam Machine verification
 **UI hint**: yes
 
 ## Progress
