@@ -805,6 +805,7 @@ class Plugin:
             "offline_min_free_gb", "offline_storage_path",
             "tv_auto_activate_mode", "tv_visualizer_enabled",
             "tv_visualizer_style", "tv_burnin_guard_enabled",
+            "stats_tracking_enabled",
         )
         bm = getattr(self, "_bookmark_manager", None)
         travel_state = (
@@ -862,6 +863,7 @@ class Plugin:
             "travel_mode_auto_enabled": bool(travel_state.get("travel_mode_auto_enabled", True)),
             "offline_min_free_gb": self._get_offline_min_free_gb(),
             "offline_storage_path": self._get_offline_storage_path(),
+            "stats_tracking_enabled": bool(self._settings.get("stats_tracking_enabled", True)),
             "jam_session": dict(getattr(self, "_jam_session", None) or {"active": False}),
             "sleep_timer": self.get_sleep_timer_status(),
             "dock_status": (
