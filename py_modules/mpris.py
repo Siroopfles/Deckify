@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import posixpath
 import re
 import shutil
 import struct
@@ -1245,7 +1246,7 @@ class MprisBridge:
         if (
             auto_proxy
             and isinstance(mpris_proxy_bin, str)
-            and os.path.isabs(mpris_proxy_bin)
+            and (os.path.isabs(mpris_proxy_bin) or posixpath.isabs(mpris_proxy_bin))
             and "\x00" not in mpris_proxy_bin
         ):
             try:

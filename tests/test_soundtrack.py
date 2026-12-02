@@ -1,18 +1,22 @@
 import asyncio
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-with patch.dict("sys.modules", {"decky": SimpleNamespace(
-    DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-    logger=MagicMock(),
-    emit=AsyncMock(),
-)}):
-    from py_modules import common, soundtrack
-    from py_modules.soundtrack import SoundtrackManager
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=MagicMock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import common, soundtrack
+from py_modules.soundtrack import SoundtrackManager
 
 PL_A = "spotify:playlist:aaa"
 PL_B = "spotify:playlist:bbb"

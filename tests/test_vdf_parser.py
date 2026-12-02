@@ -1,19 +1,23 @@
 import os
 import struct
+import sys
 import tempfile
 import unittest
 import zlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-with patch.dict("sys.modules", {"decky": SimpleNamespace(
-    DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-    logger=MagicMock(),
-    emit=AsyncMock(),
-)}):
-    from py_modules import vdf_parser
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=MagicMock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import vdf_parser
 
 
 def _s(key, val):

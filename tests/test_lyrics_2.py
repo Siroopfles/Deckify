@@ -1,19 +1,23 @@
 import json
 import os
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
-with patch.dict("sys.modules", {"decky": SimpleNamespace(
-    DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-    logger=Mock(),
-    emit=AsyncMock(),
-)}):
-    from py_modules import common, lyrics_offsets, spotify
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=Mock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import common, lyrics_offsets, spotify
 
 
 class Lyrics2CacheAndOffsetsTests(unittest.TestCase):

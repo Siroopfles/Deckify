@@ -2,20 +2,24 @@ import asyncio
 from datetime import datetime, timedelta
 import json
 import os
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-with patch.dict("sys.modules", {"decky": SimpleNamespace(
-    DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-    logger=Mock(),
-    emit=AsyncMock(),
-)}):
-    from py_modules import common, stats
-    import main
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=Mock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import common, stats
+import main
 
 
 class StatsTrackerTests(unittest.TestCase):

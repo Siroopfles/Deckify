@@ -625,7 +625,10 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             self.plugin,
             "_auto_transfer_and_play",
             AsyncMock(return_value={"ok": True, "device_id": "dev-1"}),
-        ) as mock_transfer, patch.object(rpc_playback.asyncio, "sleep", AsyncMock()):
+        ) as mock_transfer, patch(
+            "py_modules.rpc_library.get_playlist_tracks",
+            AsyncMock(return_value={"tracks": []}),
+        ), patch.object(rpc_playback.asyncio, "sleep", AsyncMock()):
             res = await rpc_playback.play_tracks(
                 self.plugin, context_uri="spotify:playlist:daylist123"
             )

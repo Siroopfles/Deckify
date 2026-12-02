@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unittest
@@ -25,22 +26,20 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
 # Ensure decky environment is mocked for imports outside Decky Loader daemon
-with patch.dict(
-    "sys.modules",
-    {
-        "decky": SimpleNamespace(
-            DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-            DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-            DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-            logger=Mock(),
-            emit=AsyncMock(),
-        )
-    },
-):
-    import main
-    import py_modules.common as common
-    import py_modules.engine as engine
-    import py_modules.spotify as spotify
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=Mock(),
+        emit=AsyncMock(),
+    ),
+)
+import main
+import py_modules.common as common
+import py_modules.engine as engine
+import py_modules.spotify as spotify
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 

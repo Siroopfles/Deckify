@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -8,14 +9,17 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-with patch.dict("sys.modules", {"decky": SimpleNamespace(
-    DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-    DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-    logger=MagicMock(),
-    emit=AsyncMock(),
-)}):
-    from py_modules import cdp_bridge, common, rpc_library, rpc_playback, spotify
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=MagicMock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import cdp_bridge, common, rpc_library, rpc_playback, spotify
 
 
 def make_plugin():
