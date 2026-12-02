@@ -257,8 +257,6 @@ class SpectrumAnalyzer:
                     continue
 
                 sink_input_id = numeric_ids[0]
-                if not sink_input_id.isdigit():
-                    continue
 
                 cmd, env = _build_deck_command([
                     "parec",
