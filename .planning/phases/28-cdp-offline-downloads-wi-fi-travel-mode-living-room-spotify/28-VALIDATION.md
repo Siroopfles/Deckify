@@ -1,10 +1,11 @@
 ---
 phase: "28"
 slug: "cdp-offline-downloads-wi-fi-travel-mode-living-room-spotify"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-26"
+updated: "2026-12-02"
 ---
 
 # Phase 28 — Validation Strategy
@@ -38,10 +39,10 @@ created: "2026-11-26"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 28-01-01 | 01 | 1 | CDP-01 | T-28-01 | `os.statvfs` disk guardrail + path validation (`flatpak override`) | unit | `py -3 -m unittest tests/test_offline_downloads.py -q` | ❌ W0 | ⬜ pending |
-| 28-02-01 | 02 | 1 | CDP-02 | — | 10s wake-from-suspend grace window + sticky manual vs auto Travel Mode | unit | `py -3 -m unittest tests/test_travel_mode.py -q` | ❌ W0 | ⬜ pending |
-| 28-03-01 | 03 | 1 | JAM-01 | — | `SocialConnectAPI` Jam CDP start/status/end + deep-link fallback | unit | `py -3 -m unittest tests/test_cdp_bridge.py -q` | ✅ | ⬜ pending |
-| 28-04-01 | 04 | 2 | JAM-01 | — | `<JamQrModal>` / `<JamQrCard>` white quiet-zone QR + `vgp_oncancel` restore | unit | `pnpm test -- --run src/components/common/JamQrModal.test.tsx` | ❌ W0 | ⬜ pending |
+| 28-01-01 | 01 | 1 | CDP-01 | T-28-01 | `os.statvfs` disk guardrail + path validation (`flatpak override`) + `OfflineStatusUI` & `CollectionActionModal` | unit | `py -3 -m unittest tests/test_offline_downloads.py -q && pnpm test -- --run src/components/common/OfflineStatusUI.test.tsx src/components/common/CollectionActionModal.test.tsx` | ✅ | ✅ green |
+| 28-02-01 | 02 | 1 | CDP-02 | — | 10s wake-from-suspend grace window + sticky manual vs auto Travel Mode + QAM toggle & tab filtering | unit | `py -3 -m unittest tests/test_travel_mode.py -q && pnpm test -- --run src/index.test.tsx src/components/DeckifyExpandedModal.test.tsx src/components/tabs/DiscoveryTab.test.tsx src/components/tabs/PlaylistsTab.test.tsx src/components/tabs/PodcastsTab.test.tsx src/components/tabs/SearchTab.test.tsx src/components/tabs/LyricsTab.test.tsx` | ✅ | ✅ green |
+| 28-03-01 | 03 | 1 | JAM-01 | — | `SocialConnectAPI` Jam CDP start/status/end + deep-link fallback | unit | `py -3 -m unittest tests/test_cdp_bridge.py -q` | ✅ | ✅ green |
+| 28-04-01 | 04 | 2 | JAM-01 | — | `<JamQrModal>` / `<JamQrCard>` white quiet-zone QR + `vgp_oncancel` restore + `onRetryJam` | unit | `pnpm test -- --run src/components/common/JamQrModal.test.tsx src/components/DeckifyExpandedModal.test.tsx` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -49,9 +50,9 @@ created: "2026-11-26"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_offline_downloads.py` — covers `CDP-01` (`OfflineAPI` probes, `os.statvfs` guardrail, storage path override)
-- [ ] `tests/test_travel_mode.py` — covers `CDP-02` (10s wake grace window, sticky manual vs auto exit, offline filtering)
-- [ ] `src/components/common/JamQrModal.test.tsx` — covers `JAM-01` (`JamQrCard`/`JamQrModal` rendering, `librespot` deep-link fallback, `vgp_oncancel` focus restore)
+- [x] `tests/test_offline_downloads.py` — covers `CDP-01` (`OfflineAPI` probes, `os.statvfs` guardrail, storage path override)
+- [x] `tests/test_travel_mode.py` — covers `CDP-02` (10s wake grace window, sticky manual vs auto exit, offline filtering)
+- [x] `src/components/common/JamQrModal.test.tsx` — covers `JAM-01` (`JamQrCard`/`JamQrModal` rendering, `librespot` deep-link fallback, `vgp_oncancel` focus restore)
 
 ---
 
@@ -65,11 +66,19 @@ created: "2026-11-26"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-02
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 4 |
+| Resolved | 4 |
+| Escalated | 0 |

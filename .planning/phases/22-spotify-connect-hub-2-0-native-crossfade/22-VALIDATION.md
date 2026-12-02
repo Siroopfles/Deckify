@@ -1,10 +1,11 @@
 ---
 phase: "22"
 slug: "spotify-connect-hub-2-0-native-crossfade"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-22"
+updated: "2026-12-02"
 ---
 
 # Phase 22 — Validation Strategy
@@ -38,10 +39,10 @@ created: "2026-11-22"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 22-01-01 | 01 | 1 | CONNECT-01 | T-22-01 | Sanitize `device_id` via `urlencode` and clamp `volume_percent` (`0..100`) | unit | `py -3 -m unittest tests/test_connect_hub.py` | ❌ W0 | ⬜ pending |
-| 22-01-02 | 01 | 1 | CONNECT-01 | — | Render device icons, engine badge, auto-wake Pull button, 300ms debounced volume slider, Fixed Volume, empty state | unit | `pnpm test -- --run src/components/tabs/DevicesTab.test.tsx` | ❌ W0 | ⬜ pending |
-| 22-02-01 | 02 | 1 | RADIO-02 | T-22-02 | Clamp `crossfade_seconds` (`0..12`, reject `bool`); respect `_sleep_locked` & ducking | unit | `py -3 -m unittest tests/test_crossfade.py` | ❌ W0 | ⬜ pending |
-| 22-02-02 | 02 | 1 | RADIO-02 | — | Render Crossfade `SliderField` (`0–12s`, `0s = Off`) in `SettingsTab` | unit | `pnpm test -- --run src/components/tabs/SettingsTab.test.tsx` | ✅ | ⬜ pending |
+| 22-01-01 | 01 | 1 | CONNECT-01 | T-22-01 | Sanitize `device_id` via `urlencode` and clamp `volume_percent` (`0..100`) | unit | `py -3 -m unittest tests/test_connect_hub.py` | ✅ | ✅ green |
+| 22-01-02 | 01 | 1 | CONNECT-01 | — | Render device icons, engine badge, auto-wake Pull button, 300ms debounced volume slider, Fixed Volume, empty state | unit | `pnpm test -- --run src/components/tabs/DevicesTab.test.tsx` | ✅ | ✅ green |
+| 22-02-01 | 02 | 1 | RADIO-02 | T-22-02 | Clamp `crossfade_seconds` (`0..12`, reject `bool`); respect `_sleep_locked` & ducking | unit | `py -3 -m unittest tests/test_crossfade.py` | ✅ | ✅ green |
+| 22-02-02 | 02 | 1 | RADIO-02 | — | Render Crossfade `SliderField` (`0–12s`, `0s = Off`) in `SettingsTab` | unit | `pnpm test -- --run src/components/tabs/SettingsTab.test.tsx` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -49,9 +50,9 @@ created: "2026-11-22"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_connect_hub.py` — stubs for `CONNECT-01` backend (`get_devices` enrichment, `pull_playback_to_deck`, `set_device_volume`)
-- [ ] `tests/test_crossfade.py` — stubs for `RADIO-02` backend (`crossfade_seconds` persistence, `prefs` update, CDP sync, `VolumeFader` boundary fade)
-- [ ] `src/components/tabs/DevicesTab.test.tsx` — stubs for `CONNECT-01` frontend (`DevicesTab` icons, badges, pull button, debounced slider, fixed volume, empty state)
+- [x] `tests/test_connect_hub.py` — stubs for `CONNECT-01` backend (`get_devices` enrichment, `pull_playback_to_deck`, `set_device_volume`)
+- [x] `tests/test_crossfade.py` — stubs for `RADIO-02` backend (`crossfade_seconds` persistence, `prefs` update, CDP sync, `VolumeFader` boundary fade)
+- [x] `src/components/tabs/DevicesTab.test.tsx` — stubs for `CONNECT-01` frontend (`DevicesTab` icons, badges, pull button, debounced slider, fixed volume, empty state)
 
 ---
 
@@ -66,11 +67,19 @@ created: "2026-11-22"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-02
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

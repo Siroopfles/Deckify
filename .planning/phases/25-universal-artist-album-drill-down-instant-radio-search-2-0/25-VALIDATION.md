@@ -1,10 +1,11 @@
 ---
 phase: "25"
 slug: "universal-artist-album-drill-down-instant-radio-search-2-0"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-23"
+updated: "2026-12-02"
 ---
 
 # Phase 25 — Validation Strategy
@@ -38,11 +39,11 @@ created: "2026-11-23"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 25-01-01 | 01 | 1 | RADIO-01 | T-25-01 / — | `start_radio` 3-tier waterfall (CDP stub -> Web API recs -> Top-Tracks/Search synthesis), `play_tracks` queue replacement, URL-encoded `seed_id`/`artist_id` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ❌ W0 | ⬜ pending |
-| 25-01-02 | 01 | 1 | RADIO-01 | T-25-01 / — | `get_artist_all_tracks` discography pagination & `get_artist_info` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ❌ W0 | ⬜ pending |
-| 25-01-03 | 01 | 1 | SEARCH-01, SEARCH-02 | T-25-02 / — | `search_history` persistence in `DEFAULT_SETTINGS`/`set_setting` (max 10, length-capped) & `search_spotify` `show`/`episode` parsing with `market="from_token"` and `resume_point` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ❌ W0 | ⬜ pending |
-| 25-02-01 | 02 | 2 | RADIO-01 | — | `navigationHistoryRef` push/pop on `B`, cap at 10, `scrollTop` & focus restoration, `TrackActionModal` / `NowPlayingTab` / `QueueTab` / `SearchTab` actions | unit (Vitest) | `pnpm test -- --run src/components/DeckifyExpandedModal.test.tsx` | ✅ (extend) | ⬜ pending |
-| 25-03-01 | 03 | 2 | SEARCH-01, SEARCH-02 | — | `SearchTab` idle screen (10 history pills + 12 Gaming & Mood tiles, Playlists-first), 7 filter chips (`All`, `Tracks`, `Artists`, `Albums`, `Playlists`, `Podcasts`, `Episodes`), `EpisodeRow` progress/Played badges, `onOpenShow` | unit (Vitest) | `pnpm test -- --run src/components/tabs/SearchTab.test.tsx` | ❌ W0 | ⬜ pending |
+| 25-01-01 | 01 | 1 | RADIO-01 | T-25-01 / — | `start_radio` 3-tier waterfall (CDP stub -> Web API recs -> Top-Tracks/Search synthesis), `play_tracks` queue replacement, URL-encoded `seed_id`/`artist_id` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ✅ | ✅ green |
+| 25-01-02 | 01 | 1 | RADIO-01 | T-25-01 / — | `get_artist_all_tracks` discography pagination & `get_artist_info` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ✅ | ✅ green |
+| 25-01-03 | 01 | 1 | SEARCH-01, SEARCH-02 | T-25-02 / — | `search_history` persistence in `DEFAULT_SETTINGS`/`set_setting` (max 10, length-capped) & `search_spotify` `show`/`episode` parsing with `market="from_token"` and `resume_point` | unit (Python) | `py -3 -m unittest tests.test_phase25_radio_search -v` | ✅ | ✅ green |
+| 25-02-01 | 02 | 2 | RADIO-01 | — | `navigationHistoryRef` push/pop on `B`, cap at 10, `scrollTop` & focus restoration, `TrackActionModal` / `NowPlayingTab` / `QueueTab` / `ArtistsTab` / `AlbumsTab` actions | unit (Vitest) | `pnpm test -- --run src/components/DeckifyExpandedModal.test.tsx src/components/tabs/ArtistsTab.test.tsx src/components/tabs/AlbumsTab.test.tsx src/components/tabs/QueueTab.test.tsx src/components/tabs/NowPlayingTab.test.tsx` | ✅ | ✅ green |
+| 25-03-01 | 03 | 2 | SEARCH-01, SEARCH-02 | — | `SearchTab` idle screen (10 history pills + 12 Gaming & Mood tiles, Playlists-first), 7 filter chips (`All`, `Tracks`, `Artists`, `Albums`, `Playlists`, `Podcasts`, `Episodes`), `EpisodeRow` progress/Played badges, `onOpenShow` | unit (Vitest) | `pnpm test -- --run src/components/tabs/SearchTab.test.tsx` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -50,8 +51,8 @@ created: "2026-11-23"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_phase25_radio_search.py` — covers `start_radio` 3-tier waterfall, `get_artist_all_tracks`, `search_spotify` (`show`/`episode`), and `search_history` settings validation (`RADIO-01`, `SEARCH-01`, `SEARCH-02`).
-- [ ] `src/components/tabs/SearchTab.test.tsx` — covers Search 2.0 idle screen (history pills + 12 Gaming & Mood tiles), Playlists-first tile results, 7 filter chips, `EpisodeRow` rendering, and `onOpenShow` (`SEARCH-01`, `SEARCH-02`).
+- [x] `tests/test_phase25_radio_search.py` — covers `start_radio` 3-tier waterfall, `get_artist_all_tracks`, `search_spotify` (`show`/`episode`), and `search_history` settings validation (`RADIO-01`, `SEARCH-01`, `SEARCH-02`).
+- [x] `src/components/tabs/SearchTab.test.tsx` — covers Search 2.0 idle screen (history pills + 12 Gaming & Mood tiles), Playlists-first tile results, 7 filter chips, `EpisodeRow` rendering, and `onOpenShow` (`SEARCH-01`, `SEARCH-02`).
 
 ---
 
@@ -66,11 +67,19 @@ created: "2026-11-23"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-02
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 2 |
+| Resolved | 2 |
+| Escalated | 0 |

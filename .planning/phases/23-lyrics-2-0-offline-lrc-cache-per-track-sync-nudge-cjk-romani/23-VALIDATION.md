@@ -1,10 +1,11 @@
 ---
 phase: "23"
 slug: "lyrics-2-0-offline-lrc-cache-per-track-sync-nudge-cjk-romani"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-22"
+updated: "2026-12-02"
 ---
 
 # Phase 23 — Validation Strategy
@@ -38,9 +39,9 @@ created: "2026-11-22"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 23-01-01 | 01 | 1 | LYRICS-01 | T-23-01 | Path-safe `.lrc` filename sanitization & `track_id` traversal guard; `[-10000, 10000]` offset clamping | unit | `py -3 -m unittest tests/test_lyrics_2.py -v` | ❌ W0 | ⬜ pending |
-| 23-02-01 | 02 | 1 | LYRICS-02 | T-23-02 | Pure-Python CJK romanization + `romalrc` preservation without C-extensions | unit | `py -3 -m unittest tests/test_romanize.py -v` | ❌ W0 | ⬜ pending |
-| 23-03-01 | 03 | 2 | LYRICS-01 / LYRICS-02 | — | `LyricsTab` nudge toolbar, `Romanize` toggle, `(Cached)` badge, `DeckifyOverlay` `trackLyricsOffsetMs` subtraction | unit | `pnpm test -- --run src/components/DeckifyOverlay.test.tsx src/components/tabs/LyricsTab.test.tsx` | ❌ W0 | ⬜ pending |
+| 23-01-01 | 01 | 1 | LYRICS-01 | T-23-01 | Path-safe `.lrc` filename sanitization & `track_id` traversal guard; `[-10000, 10000]` offset clamping | unit | `py -3 -m unittest tests/test_lyrics_2.py -v` | ✅ | ✅ green |
+| 23-02-01 | 02 | 1 | LYRICS-02 | T-23-02 | Pure-Python CJK romanization + `romalrc` preservation without C-extensions | unit | `py -3 -m unittest tests/test_romanize.py -v` | ✅ | ✅ green |
+| 23-03-01 | 03 | 2 | LYRICS-01 / LYRICS-02 | — | `LyricsTab` nudge/romanize toolbar, `DeckifyOverlay` & `DeckifyOverlayWrapper` `trackLyricsOffsetMs`, `DeckifyExpandedModal` `X`/`Y` nudge & offline fallback, `SettingsTab` romanization & cache clear | unit | `pnpm test -- --run src/components/DeckifyOverlay.test.tsx src/components/tabs/LyricsTab.test.tsx src/index.test.tsx src/components/DeckifyExpandedModal.test.tsx src/components/tabs/SettingsTab.test.tsx` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -48,9 +49,9 @@ created: "2026-11-22"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_lyrics_2.py` — covers `.lrc` cache, `lyrics_offsets.json`, `clear_lyrics_cache` RPC, and `get_lyrics` backward compatibility
-- [ ] `tests/test_romanize.py` — covers Hangul RR, Japanese Kana/Kanji Romaji, Chinese Pinyin, song-level script detection, and NetEase `romalrc` alignment
-- [ ] `src/components/tabs/LyricsTab.test.tsx` — covers nudge controls, `Romanize` toggle, dual-line/romanized-only styles, and `(Cached)` source badge
+- [x] `tests/test_lyrics_2.py` — covers `.lrc` cache, `lyrics_offsets.json`, `clear_lyrics_cache` RPC, and `get_lyrics` backward compatibility
+- [x] `tests/test_romanize.py` — covers Hangul RR, Japanese Kana/Kanji Romaji, Chinese Pinyin, song-level script detection, and NetEase `romalrc` alignment
+- [x] `src/components/tabs/LyricsTab.test.tsx` — covers nudge controls, `Romanize` toggle, dual-line/romanized-only styles, and `(Cached)` source badge
 
 ---
 
@@ -64,11 +65,19 @@ created: "2026-11-22"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-02
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 3 |
+| Resolved | 3 |
+| Escalated | 0 |

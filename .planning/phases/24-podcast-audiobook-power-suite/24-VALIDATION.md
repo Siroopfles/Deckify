@@ -1,10 +1,11 @@
 ---
 phase: "24"
 slug: "podcast-audiobook-power-suite"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-22"
+updated: "2026-12-02"
 ---
 
 # Phase 24 — Validation Strategy
@@ -38,10 +39,10 @@ created: "2026-11-22"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 24-01-01 | 01 | 1 | POD-01, POD-02 | T-24-01 / — | `set_playback_speed` validates whitelist `{0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0}`, `spotify_client` CDP `setSpeed`, `librespot` fallback, music auto-reset & podcast speed restore, `get_show_episodes`, `SPOTIFY_SCOPES` | unit (Python) | `py -3 -m unittest discover -s tests -p "test_podcast_suite.py" -q` | ❌ W0 | ⬜ pending |
-| 24-02-01 | 02 | 1 | POD-01 | — | `usePlaybackClock` `playbackSpeed` scaling & re-anchor on speed change | unit (TS) | `pnpm test -- --run src/hooks/usePlaybackClock.test.ts` | ✅ | ⬜ pending |
-| 24-03-01 | 03 | 2 | POD-01 | — | `NowPlayingTab` speed `Dropdown` (`0.5x`–`2.0x`) & `-15s`/`+15s` transport replacement, `DeckifyExpandedModal` L2/R2 15s smart-skip, QAM cycle pill | unit (TS) | `pnpm test -- --run src/components/tabs/NowPlayingTab.test.tsx src/components/DeckifyExpandedModal.test.tsx src/index.test.tsx` | ❌ W0 (`NowPlayingTab.test.tsx`) | ⬜ pending |
-| 24-04-01 | 04 | 2 | POD-02 | — | `PodcastsTab` show drill-down, bottom green progress bar, `"Played"` / `"Xm left"` badges, *All*/*Unplayed*/*In Progress* filter pills | unit (TS) | `pnpm test -- --run src/components/tabs/PodcastsTab.test.tsx` | ❌ W0 | ⬜ pending |
+| 24-01-01 | 01 | 1 | POD-01, POD-02 | T-24-01 / — | `set_playback_speed` validates whitelist `{0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0}`, `spotify_client` CDP `setSpeed`, `librespot` fallback, music auto-reset & podcast speed restore, `get_show_episodes`, `SPOTIFY_SCOPES` | unit (Python) | `py -3 -m unittest discover -s tests -p "test_podcast_suite.py" -q` | ✅ | ✅ green |
+| 24-02-01 | 02 | 1 | POD-01 | — | `usePlaybackClock` `playbackSpeed` scaling & re-anchor on speed change | unit (TS) | `pnpm test -- --run src/hooks/usePlaybackClock.test.ts` | ✅ | ✅ green |
+| 24-03-01 | 03 | 2 | POD-01 | — | `NowPlayingTab` speed `Dropdown` (`0.5x`–`2.0x`) & `-15s`/`+15s` transport replacement, `DeckifyExpandedModal` L2/R2 15s smart-skip, QAM cycle pill & `playback_speed_changed` | unit (TS) | `pnpm test -- --run src/components/tabs/NowPlayingTab.test.tsx src/components/DeckifyExpandedModal.test.tsx src/index.test.tsx` | ✅ | ✅ green |
+| 24-04-01 | 04 | 2 | POD-02 | — | `PodcastsTab` show drill-down, bottom green progress bar, `"Played"` / `"Xm left"` badges, *All*/*Unplayed*/*In Progress* filter pills | unit (TS) | `pnpm test -- --run src/components/tabs/PodcastsTab.test.tsx` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -49,9 +50,9 @@ created: "2026-11-22"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_podcast_suite.py` — stubs for `POD-01` & `POD-02` backend (`set_playback_speed`, CDP `PlayerAPI.setSpeed`, `librespot` fallback, music auto-reset/restore, `get_show_episodes`, `SPOTIFY_SCOPES`)
-- [ ] `src/components/tabs/NowPlayingTab.test.tsx` — covers speed `Dropdown` (`0.5x`–`2.0x`) and `-15s`/`+15s` transport replacement
-- [ ] `src/components/tabs/PodcastsTab.test.tsx` — covers show drill-down, bottom green progress bars, `"Played"` / `"Xm left"` badges, and *All*/*Unplayed*/*In Progress* filter pills
+- [x] `tests/test_podcast_suite.py` — stubs for `POD-01` & `POD-02` backend (`set_playback_speed`, CDP `PlayerAPI.setSpeed`, `librespot` fallback, music auto-reset/restore, `get_show_episodes`, `SPOTIFY_SCOPES`)
+- [x] `src/components/tabs/NowPlayingTab.test.tsx` — covers speed `Dropdown` (`0.5x`–`2.0x`) and `-15s`/`+15s` transport replacement
+- [x] `src/components/tabs/PodcastsTab.test.tsx` — covers show drill-down, bottom green progress bars, `"Played"` / `"Xm left"` badges, and *All*/*Unplayed*/*In Progress* filter pills
 
 ---
 
@@ -66,11 +67,19 @@ created: "2026-11-22"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-02
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 2 |
+| Resolved | 2 |
+| Escalated | 0 |

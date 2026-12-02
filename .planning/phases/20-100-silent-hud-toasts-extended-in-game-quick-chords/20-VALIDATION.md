@@ -1,11 +1,11 @@
 ---
 phase: "20"
 slug: "100-silent-hud-toasts-extended-in-game-quick-chords"
-status: draft
+status: validated
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-19"
-updated: "2026-11-21"
+updated: "2026-12-02"
 ---
 
 # Phase 20 — Validation Strategy
@@ -39,13 +39,13 @@ updated: "2026-11-21"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 20-01-01 | 01 | 1 | TOAST-01 | T-20-01, T-20-02, T-20-03 | Text-node rendering (no raw HTML injection), CSP-safe `data:`/`127.0.0.1` cover only, `pointerEvents: "none"` non-focusable, `<SilentBanner>` gated on `silent_banner_enabled` while `track_metadata` gates on `toast_enabled` and bypasses `toaster.toast` | unit/integration | `pnpm test -- --run src/index.test.tsx && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/types.ts src/bannerBus.ts src/components/SilentBanner.tsx` | ✅ / ❌ W0 (`SilentBanner.tsx`, `bannerBus.ts`) | ⬜ pending |
-| 20-01-02 | 01 | 1 | TOAST-01 | T-20-01, T-20-02, T-20-03 | 3500ms auto-dismiss, latest-wins replacement, 4-corner + `>=136px` (140px) HUD offset, external URL rejection | unit | `pnpm test -- --run src/components/SilentBanner.test.tsx && pnpm exec eslint --max-warnings=0 src/components/SilentBanner.tsx src/bannerBus.ts` | ❌ W0 (`src/components/SilentBanner.test.tsx`) | ⬜ pending |
-| 20-01-03 | 01 | 1 | TOAST-01, CHORD-01 | T-20-04 | ASVS V5 `gamepad_chord_bindings` sanitization & validation (reject bools, out-of-range, >4 buttons, Valve reserved, duplicates) + `silent_banner_enabled` bool coercion + deep-copied `_load_settings()` defaults | unittest | `py -3 -m unittest discover -s tests -p "test_chord_settings.py" && py -3 -m unittest discover -s tests -p "test_features.py" && py -3 -m unittest discover -s tests -p "test_pinned_playlists.py"` | ❌ W0 (`tests/test_chord_settings.py`) | ⬜ pending |
-| 20-02-01 | 02 | 2 | CHORD-01 | T-20-05, T-20-06 | Rejects Valve reserved `STEAM/QAM + X/R1/L1`, 4000ms `guideHeld` expiry, single-fire idempotency, release re-arm, longest-match wins | unit (TDD) | `pnpm test -- --run src/chords.test.ts && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/chords.ts src/chords.test.ts` | ❌ W0 (`src/chords.test.ts`) | ⬜ pending |
-| 20-02-02 | 02 | 2 | CHORD-01 | T-20-06, T-20-07 | Suppresses chords when `bigOpen` or recording active; monotonic sequence guards for Like rollback & Pinned cycle; same-track `track_metadata` like sync; deterministic module-state reset + clean `onDismount` unregistration | integration | `pnpm test -- --run src/index.test.tsx src/chords.test.ts && pnpm run typecheck && pnpm run lint` | ✅ (`src/index.test.tsx`) | ⬜ pending |
-| 20-03-01 | 03 | 3 | TOAST-01, CHORD-01 | T-20-08 | Clears `setChordRecordingActive(false)`, timers, and gamepad listeners on unmount/cancel/B/timeout; rejects invalid captures before save; submits full 8-action maps | unit | `pnpm test -- --run src/components/tabs/ChordBindingsCard.test.tsx && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/components/tabs/ChordBindingsCard.tsx src/components/tabs/ChordBindingsCard.test.tsx` | ❌ W0 (`src/components/tabs/ChordBindingsCard.test.tsx`) | ⬜ pending |
-| 20-03-02 | 03 | 3 | TOAST-01, CHORD-01 | T-20-08, T-20-SC | `<ChordBindingsCard />` JSX composition; settings persistence + failure rollback toast; full suite, strict new-file lint, and Rollup build green | integration + build | `py -3 -m unittest discover -s tests -p "test_*.py" && pnpm test -- --run && pnpm run typecheck && pnpm run lint && pnpm exec eslint --max-warnings=0 src/bannerBus.ts src/chords.ts src/chords.test.ts src/components/SilentBanner.tsx src/components/tabs/ChordBindingsCard.tsx && pnpm run build` | ✅ (`src/components/tabs/SettingsTab.test.tsx`) | ⬜ pending |
+| 20-01-01 | 01 | 1 | TOAST-01 | T-20-01, T-20-02, T-20-03 | Text-node rendering (no raw HTML injection), CSP-safe `data:`/`127.0.0.1` cover only, `pointerEvents: "none"` non-focusable, `<SilentBanner>` gated on `silent_banner_enabled` while `track_metadata` gates on `toast_enabled` and bypasses `toaster.toast` | unit/integration | `pnpm test -- --run src/index.test.tsx && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/types.ts src/bannerBus.ts src/components/SilentBanner.tsx` | ✅ | ✅ green |
+| 20-01-02 | 01 | 1 | TOAST-01 | T-20-01, T-20-02, T-20-03 | 3500ms auto-dismiss, latest-wins replacement, 4-corner + `>=136px` (140px) HUD offset, external URL rejection | unit | `pnpm test -- --run src/components/SilentBanner.test.tsx && pnpm exec eslint --max-warnings=0 src/components/SilentBanner.tsx src/bannerBus.ts` | ✅ | ✅ green |
+| 20-01-03 | 01 | 1 | TOAST-01, CHORD-01 | T-20-04 | ASVS V5 `gamepad_chord_bindings` sanitization & validation (reject bools, out-of-range, >4 buttons, Valve reserved, duplicates) + `silent_banner_enabled` bool coercion + deep-copied `_load_settings()` defaults | unittest | `py -3 -m unittest discover -s tests -p "test_chord_settings.py" && py -3 -m unittest discover -s tests -p "test_features.py" && py -3 -m unittest discover -s tests -p "test_pinned_playlists.py"` | ✅ | ✅ green |
+| 20-02-01 | 02 | 2 | CHORD-01 | T-20-05, T-20-06 | Rejects Valve reserved `STEAM/QAM + X/R1/L1`, 4000ms `guideHeld` expiry, single-fire idempotency, release re-arm, longest-match wins | unit (TDD) | `pnpm test -- --run src/chords.test.ts && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/chords.ts src/chords.test.ts` | ✅ | ✅ green |
+| 20-02-02 | 02 | 2 | CHORD-01 | T-20-06, T-20-07 | Suppresses chords when `bigOpen` or recording active; monotonic sequence guards for Like rollback & Pinned cycle; same-track `track_metadata` like sync; deterministic module-state reset + clean `onDismount` unregistration | integration | `pnpm test -- --run src/index.test.tsx src/chords.test.ts && pnpm run typecheck && pnpm run lint` | ✅ | ✅ green |
+| 20-03-01 | 03 | 3 | TOAST-01, CHORD-01 | T-20-08 | Clears `setChordRecordingActive(false)`, timers, and gamepad listeners on unmount/cancel/B/timeout; rejects invalid captures before save; submits full 8-action maps | unit | `pnpm test -- --run src/components/tabs/ChordBindingsCard.test.tsx && pnpm run typecheck && pnpm exec eslint --max-warnings=0 src/components/tabs/ChordBindingsCard.tsx src/components/tabs/ChordBindingsCard.test.tsx` | ✅ | ✅ green |
+| 20-03-02 | 03 | 3 | TOAST-01, CHORD-01 | T-20-08, T-20-SC | `<ChordBindingsCard />` JSX composition; settings persistence + failure rollback toast; full suite, strict new-file lint, and Rollup build green | integration + build | `py -3 -m unittest discover -s tests -p "test_*.py" && pnpm test -- --run && pnpm run typecheck && pnpm run lint && pnpm exec eslint --max-warnings=0 src/bannerBus.ts src/chords.ts src/chords.test.ts src/components/SilentBanner.tsx src/components/tabs/ChordBindingsCard.tsx && pnpm run build` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -53,10 +53,10 @@ updated: "2026-11-21"
 
 ## Wave 0 Requirements
 
-- [ ] `src/components/SilentBanner.test.tsx` — created in Plan `20-01` Task 2 (fake-timer, latest-wins, 4-corner/HUD-offset, CSP cover, `pointerEvents: "none"` tests for `TOAST-01`)
-- [ ] `tests/test_chord_settings.py` — created in Plan `20-01` Task 3 (`unittest` suite for `silent_banner_enabled`, `gamepad_chord_bindings` validation, and `_load_settings()` disk sanitization)
-- [ ] `src/chords.test.ts` — created in Plan `20-02` Task 1 (TDD tests for normalization, Valve reserved/duplicate validation, longest-match, idempotency, and 4s `guideHeld` expiry for `CHORD-01`)
-- [ ] `src/components/tabs/ChordBindingsCard.test.tsx` — created in Plan `20-03` Task 1 (stateful hook harness tests for press-to-record 5s capture, cancellation, rejection messages, Clear/Reset, and two-step Reset All Chords)
+- [x] `src/components/SilentBanner.test.tsx` — created in Plan `20-01` Task 2 (fake-timer, latest-wins, 4-corner/HUD-offset, CSP cover, `pointerEvents: "none"` tests for `TOAST-01`)
+- [x] `tests/test_chord_settings.py` — created in Plan `20-01` Task 3 (`unittest` suite for `silent_banner_enabled`, `gamepad_chord_bindings` validation, and `_load_settings()` disk sanitization)
+- [x] `src/chords.test.ts` — created in Plan `20-02` Task 1 (TDD tests for normalization, Valve reserved/duplicate validation, longest-match, idempotency, and 4s `guideHeld` expiry for `CHORD-01`)
+- [x] `src/components/tabs/ChordBindingsCard.test.tsx` — created in Plan `20-03` Task 1 (stateful hook harness tests for press-to-record 5s capture, cancellation, rejection messages, Clear/Reset, and two-step Reset All Chords)
 
 ---
 
@@ -79,3 +79,11 @@ updated: "2026-11-21"
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** approved 2026-11-21
+
+## Validation Audit 2026-12-02
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
