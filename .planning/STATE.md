@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.7
 milestone_name: Studio, Living Room TV, Offline Travel & Ultimate Immersion (In Progress)
-current_phase: 29
-current_phase_name: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer
-status: executing
-stopped_at: Phase 26 complete, ready to verify Phase 28
-last_updated: "2026-12-01T17:55:06.988Z"
-last_activity: 2026-11-28
-last_activity_desc: Phase 26 complete, transitioned to Phase 28
-state_head: cc7ebf5fe87a0e3490f3064e656ac4bb2ca821a7
+current_phase: 28
+current_phase_name: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam
+status: verifying
+stopped_at: Phase 29 complete, ready to verify Phase 28
+last_updated: "2026-12-02T17:26:44.943Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 29 complete, transitioned to Phase 28
+state_head: ab296fac55c6c2775391188fb68ae77ba41f95ba
 progress:
   total_phases: 12
-  completed_phases: 8
+  completed_phases: 9
   total_plans: 91
-  completed_plans: 88
-  percent: 67
+  completed_plans: 91
+  percent: 75
 ---
 
 # Project State
@@ -29,16 +29,16 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 29 (10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer) — READY TO EXECUTE
-Plan: 10
-Status: Ready to execute
-Last activity: 2026-11-28 — Phase 26 complete, transitioned to Phase 28
+Phase: 28 — CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam
+Plan: 11
+Status: Phase complete — ready for verification
+Last activity: 2026-12-02 — Phase 29 complete, transitioned to Phase 28
 
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 112 (7 in v0.4, 22 in v0.5, 14 in v0.6)
+- Total plans completed: 115 (7 in v0.4, 22 in v0.5, 14 in v0.6)
 - Average duration: ~14.7 min
 - Total execution time: ~2.2 hours
 
@@ -70,6 +70,7 @@ Last activity: 2026-11-28 — Phase 26 complete, transitioned to Phase 28
 | 25 | 5 | - | - |
 | 27 | 11 | - | - |
 | 26 | 23 | - | - |
+| 29 | 3 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: 18m, 14m, 16m, 14m, 12m
@@ -333,7 +334,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-26T20:21:03.878Z
-Stopped at: Phase 26 complete, ready to verify Phase 28
+Stopped at: Phase 29 complete, ready to verify Phase 28
 Resume file: None
 
 ## Operator Next Steps

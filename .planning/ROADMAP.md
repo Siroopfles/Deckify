@@ -65,7 +65,7 @@
 - [x] **Phase 26: Unified CDP Platform Bridge & Deep Discovery 2.0** - Build the unified `py_modules/cdp_bridge.py` `Platform.Registry` evaluator and unlock personalized Spotify algorithmic mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) in `DiscoveryTab` across both engines. (completed 2026-11-28)
 - [x] **Phase 27: Interactive Queue Studio & Controller Playlist Management** - Reorder, remove, and clear upcoming tracks via controller Grab/Move Mode in `QueueTab` (with CDP `PlayerAPI` + `librespot` URI-slice fallback) and perform full controller playlist CRUD in `PlaylistsTab`. (completed 2026-11-25)
 - [ ] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes.
-- [ ] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz).
+- [x] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz). (completed 2026-12-02)
 - [ ] **Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup** - Browse local "Deck Wrapped" listening analytics (including *Top Game + Soundtrack Pairings*), scrobble to Last.fm and ListenBrainz with an offline retry queue, and export/import 1-click JSON profile backups.
 
 ## Phase Details
@@ -398,17 +398,17 @@ Plans:
   1. User can manually toggle the **10-Foot Docked TV Split-View Mode** (`TvSplitView.tsx` — large cover art + dynamic accent glow on the left, 10-foot dual-line romanized karaoke lyrics + Up Next queue preview + optional Jam QR badge on the right) or have it auto-activate when `DockAudioSwitcher` detects an external HDMI/USB-DAC dock.
   2. When `TvSplitView` is open and actively playing, an optional 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` tapped strictly to Deckify's audio stream at 15 Hz via `resolve_spotify_sink_input_ids()` with zero game or voice bleed) animates smoothly via GPU-composited CSS `scaleY` transforms.
   3. Closing `TvSplitView`, pausing playback, or activating Handheld Battery Eco-Mode terminates the `parec` spectrum subprocess within `<100ms` so zero background DSP overhead runs during gameplay.
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 
 Plans:
 **Wave 1**
-- [ ] 29-01-PLAN.md — PipeWire 16-band `SpectrumAnalyzer` (`py_modules/spectrum.py`), Dock/Steam Machine TV context (`py_modules/dock.py`), `tv_*` settings (`py_modules/common.py`), `main.py` RPCs & `<100ms` lifecycle, & Wave 0 `tests/test_spectrum.py`
+- [x] 29-01-PLAN.md — PipeWire 16-band `SpectrumAnalyzer` (`py_modules/spectrum.py`), Dock/Steam Machine TV context (`py_modules/dock.py`), `tv_*` settings (`py_modules/common.py`), `main.py` RPCs & `<100ms` lifecycle, & Wave 0 `tests/test_spectrum.py`
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 29-02-PLAN.md — TypeScript contracts (`src/types.ts`), `TvSplitView.tsx` (50/50 split, 10-foot romanized karaoke, interactive Up Next, Jam QR, 16-band `scaleY` visualizer, Burn-in Guard), & Wave 0 `src/components/TvSplitView.test.tsx`
+- [x] 29-02-PLAN.md — TypeScript contracts (`src/types.ts`), `TvSplitView.tsx` (50/50 split, 10-foot romanized karaoke, interactive Up Next, Jam QR, 16-band `scaleY` visualizer, Burn-in Guard), & Wave 0 `src/components/TvSplitView.test.tsx`
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 29-03-PLAN.md — `NowPlayingTab.tsx`, `SettingsTab.tsx` (`TvSettingsCard`), `DeckifyExpandedModal.tsx` (`B`-exit, dock/Steam Machine auto-activation, hook-slot preservation), full suite verification, & live Steam Machine check
+- [x] 29-03-PLAN.md — `NowPlayingTab.tsx`, `SettingsTab.tsx` (`TvSettingsCard`), `DeckifyExpandedModal.tsx` (`B`-exit, dock/Steam Machine auto-activation, hook-slot preservation), full suite verification, & live Steam Machine check
 **UI hint**: yes
 
 ### Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup
@@ -452,7 +452,7 @@ Phases execute in numeric order: 19 → 20 → 21 → 22 → 23 → 24 → 25 �
 | 26. Unified CDP Platform Bridge & Deep Discovery 2.0 | v0.7 | 23/23 | Complete    | 2026-11-28 |
 | 27. Interactive Queue Studio & Controller Playlist Management | v0.7 | 12/13 | In Progress |  |
 | 28. CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam | v0.7 | 10/10 | In Progress | - |
-| 29. 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer | v0.7 | 0/TBD | Not started | - |
+| 29. 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer | v0.7 | 3/3 | Complete    | 2026-12-02 |
 | 30. "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup | v0.7 | 0/TBD | Not started | - |
 
 ---
