@@ -38,6 +38,7 @@ PRESERVED_LOCAL_SETTING_KEYS = (
     "refresh_token",
     "token_expires_at",
     "spotify_client_id",
+    "scopes_version",
     "active_game_override_snapshot",
 )
 

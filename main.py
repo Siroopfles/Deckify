@@ -1733,6 +1733,30 @@ class Plugin:
             except Exception as e:
                 decky.logger.warning("Re-apply EQ after backup restore failed: %s", e)
 
+        try:
+            if getattr(self, "_input_watcher", None):
+                self._input_watcher.set_enabled(bool(self._settings.get("gamepad_chords_enabled", True)))
+            if getattr(self, "_bookmark_manager", None):
+                self._bookmark_manager.set_auto_travel_mode_enabled(
+                    bool(self._settings.get("travel_mode_auto_enabled", True))
+                )
+            if getattr(self, "_dock_switcher", None):
+                await self._dock_switcher.on_settings_changed(
+                    "dock_auto_switch_enabled",
+                    self._settings.get("dock_auto_switch_enabled"),
+                )
+            if getattr(self, "_mpris_bridge", None):
+                await self._mpris_bridge.on_settings_changed(
+                    "mpris_enabled",
+                    self._settings.get("mpris_enabled"),
+                )
+            if getattr(self, "_power_governor", None):
+                asyncio.create_task(self._power_governor.evaluate_now())
+            if getattr(self, "_spectrum_analyzer", None):
+                await self._spectrum_analyzer.evaluate_state()
+        except Exception as e:
+            decky.logger.warning("Re-sync runtime managers after backup restore failed: %s", e)
+
         public_settings = self._public_settings_payload()
         try:
             await decky.emit("settings_changed", public_settings)
