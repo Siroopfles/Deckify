@@ -37,10 +37,10 @@ echo "Stopping plugin_loader and librespot..."
 sudo systemctl stop plugin_loader 2>/dev/null || true
 sudo killall -9 librespot 2>/dev/null || true
 
-# Install
+# Install (keep root ownership so unprivileged users cannot modify root-executed plugin code)
 sudo rm -rf "$INSTALL_DIR"
 sudo tar -xzf "$TMPDIR/Deckify.tar.gz" -C "$PLUGIN_DIR"
-sudo chown -R "$CURRENT_USER:$CURRENT_GROUP" "$INSTALL_DIR"
+sudo chown -R root:root "$INSTALL_DIR"
 if [ -f "$INSTALL_DIR/bin/librespot" ]; then
   sudo chmod +x "$INSTALL_DIR/bin/librespot"
 fi

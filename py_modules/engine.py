@@ -241,6 +241,8 @@ def _set_pactl_sink_input(
     if not isinstance(target_sink, str) or not target_sink.strip() or target_sink.strip().startswith("-"):
         return False
     target = target_sink.strip()
+    if not re.fullmatch(r"[A-Za-z0-9._:@/+=-]+", target):
+        return False
     try:
         cmd, env = _build_deck_command(["pactl", "list", "sink-inputs"])
         proc = subprocess.run(

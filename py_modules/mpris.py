@@ -1176,7 +1176,14 @@ class MprisBridge:
         sock_path = _parse_unix_bus_socket(
             os.environ.get("DBUS_SESSION_BUS_ADDRESS", DBUS_SESSION_BUS_ADDRESS)
         )
-        if not sock_path or not os.path.exists(sock_path) or not hasattr(asyncio, "open_unix_connection"):
+        if (
+            not sock_path
+            or not os.path.isabs(sock_path)
+            or "\x00" in sock_path
+            or os.path.islink(sock_path)
+            or not os.path.exists(sock_path)
+            or not hasattr(asyncio, "open_unix_connection")
+        ):
             self._bus_registered = False
             return
         try:
@@ -1237,7 +1244,12 @@ class MprisBridge:
             pass
 
         auto_proxy = bool(getattr(self._plugin, "_settings", {}).get("mpris_auto_proxy", True))
-        if auto_proxy and mpris_proxy_bin:
+        if (
+            auto_proxy
+            and isinstance(mpris_proxy_bin, str)
+            and os.path.isabs(mpris_proxy_bin)
+            and "\x00" not in mpris_proxy_bin
+        ):
             try:
                 cmd, env = _build_deck_command([mpris_proxy_bin])
                 env.pop("LD_LIBRARY_PATH", None)

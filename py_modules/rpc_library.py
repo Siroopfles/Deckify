@@ -1855,7 +1855,7 @@ def _strip_html(text: str) -> str:
     """Remove HTML tags, unescape HTML entities, and collapse whitespace."""
     if not text:
         return ""
-    cleaned = re.sub(r"<[^>]+>", "", str(text))
+    cleaned = re.sub(r"<[^<>]+>", "", str(text))
     cleaned = html.unescape(cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 

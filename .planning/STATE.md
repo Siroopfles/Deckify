@@ -309,6 +309,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261128-hwu | Maak een workflow om zelf te testen op de steam machine in de woonkamer op basis van deploy.sh en verwerk deze in GSD | 2026-11-28 | cc48460 | [261128-hwu-maak-een-workflow-om-zelf-te-testen-op-d](./quick/261128-hwu-maak-een-workflow-om-zelf-te-testen-op-d/) |
 | 261129-04w | Voeg Jam-deelnemerslijst toe vanuit sessionMembers in JamQrModal | 2026-11-29 | d11fe9c | [261129-04w-voeg-jam-deelnemerslijst-toe-vanuit-sess](./quick/261129-04w-voeg-jam-deelnemerslijst-toe-vanuit-sess/) |
+| 261202-dng | Fix GitHub Code Scanning security alerts and handle Dependabot PR #3 | 2026-12-02 | pending | [261202-dng-fix-github-code-scanning-security-alerts](./quick/261202-dng-fix-github-code-scanning-security-alerts/) |
 
 ### Roadmap Evolution
 

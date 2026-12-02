@@ -104,13 +104,6 @@ def _validate_eq_bands(bands: list[float]) -> tuple[list[float] | None, str | No
     return validated, None
 
 
-if hasattr(os, "geteuid") and os.geteuid() == 0:  # pragma: no cover
-    try:
-        os.chown(os.path.dirname(__file__), DECK_UID, DECK_UID)
-    except Exception:
-        pass
-
-
 class Plugin:
     _process: subprocess.Popen | None = None
     _kwin_process: subprocess.Popen | None = None
@@ -124,6 +117,7 @@ class Plugin:
     # OAuth / Spotify API state
     _oauth_server = None
     _pkce_verifier: str | None = None
+    _oauth_state: str | None = None
     _oauth_redirect_uri: str | None = None
     _access_token: str | None = None
     _refresh_token: str | None = None
@@ -413,6 +407,9 @@ class Plugin:
     def _write_spotify_client_prefs(self) -> None:
         """Write audio quality and playback settings to the Official Spotify Client prefs files."""
         try:
+            if os.path.islink(SPOTIFY_CLIENT_CONFIG_DIR):
+                decky.logger.warning("Refusing to write Spotify prefs through symlinked config dir")
+                return
             os.makedirs(SPOTIFY_CLIENT_CONFIG_DIR, exist_ok=True)
             quality = str(self._settings.get("audio_quality", "320")).lower()
             gapless = bool(self._settings.get("gapless", True))
@@ -421,30 +418,42 @@ class Plugin:
 
             target_files = [os.path.join(SPOTIFY_CLIENT_CONFIG_DIR, "prefs")]
             users_dir = os.path.join(SPOTIFY_CLIENT_CONFIG_DIR, "Users")
-            if os.path.isdir(users_dir):
+            if os.path.isdir(users_dir) and not os.path.islink(users_dir):
                 for user_sub in os.listdir(users_dir):
                     sub_path = os.path.join(users_dir, user_sub)
-                    if os.path.isdir(sub_path):
+                    if os.path.isdir(sub_path) and not os.path.islink(sub_path):
                         target_files.append(os.path.join(sub_path, "prefs"))
 
+            nofollow = getattr(os, "O_NOFOLLOW", 0)
+            is_root = hasattr(os, "geteuid") and os.geteuid() == 0
             for pfile in target_files:
+                if os.path.islink(pfile):
+                    decky.logger.warning("Skipping symlinked Spotify prefs file: %s", pfile)
+                    continue
                 existing = ""
                 if os.path.isfile(pfile):
                     try:
-                        with open(pfile, "r", encoding="utf-8", errors="ignore") as f:
+                        rfd = os.open(pfile, os.O_RDONLY | nofollow)
+                        with os.fdopen(rfd, "r", encoding="utf-8", errors="ignore") as f:
                             existing = f.read()
                     except Exception:
                         pass
                 updated = _update_spotify_prefs_content(
                     existing, quality, gapless, normalisation, crossfade_seconds=crossfade_seconds
                 )
-                with open(pfile, "w", encoding="utf-8") as f:
-                    f.write(updated)
-                if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
-                    try:
-                        os.chown(pfile, DECK_UID, DECK_UID)
-                    except Exception:
-                        pass
+                wfd = os.open(pfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o600)
+                try:
+                    if is_root and hasattr(os, "chown"):
+                        try:
+                            os.chown(wfd, DECK_UID, DECK_UID)
+                        except Exception:
+                            pass
+                    with os.fdopen(wfd, "w", encoding="utf-8") as f:
+                        wfd = -1
+                        f.write(updated)
+                finally:
+                    if wfd >= 0:
+                        os.close(wfd)
         except Exception as e:
             decky.logger.warning("Failed to write Spotify client prefs: %s", e)
 
@@ -597,8 +606,12 @@ class Plugin:
                 after_x = set(glob.glob("/tmp/.X11-unix/X*"))
                 new_x = sorted(after_x - before_x)
                 if new_x:
-                    disp = ":" + new_x[0].split("X")[-1]
+                    candidate = ":" + new_x[0].split("X")[-1]
+                    if re.fullmatch(r":[0-9]+", candidate):
+                        disp = candidate
                     break
+            if not re.fullmatch(r":[0-9]+", disp):
+                disp = ":2"
             self._virtual_display = disp
 
             sp_cmd, sp_env = _build_deck_command(
@@ -2143,6 +2156,12 @@ class Plugin:
             if not code:
                 await self._send_http_response(writer, 400, "Missing code parameter.")
                 return
+            if self._oauth_state is not None:
+                req_state = qs.get("state", [""])[0]
+                if not req_state or not secrets.compare_digest(req_state, self._oauth_state):
+                    await self._send_http_response(writer, 400, "Invalid OAuth state parameter.")
+                    return
+                self._oauth_state = None
 
             client_id = self._settings.get("spotify_client_id", "").strip()
             token_data = await _exec(_spotify_token_request, {
@@ -2215,8 +2234,11 @@ class Plugin:
     async def _handle_auth_redirect(self, query: str, writer: asyncio.StreamWriter):
         qs = urllib.parse.parse_qs(query)
         client_id = (qs.get("client_id", [""])[0]).strip()
-        if not client_id:
+        if not client_id or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", client_id):
             await self._send_http_response(writer, 400, "Missing client_id")
+            return
+        if self._oauth_state is not None:
+            await self._send_http_response(writer, 409, "OAuth flow already in progress")
             return
         self._settings["spotify_client_id"] = client_id
         _save_settings(self._settings)
@@ -2225,7 +2247,9 @@ class Plugin:
 
     async def _redirect_to_spotify(self, client_id: str, writer: asyncio.StreamWriter):
         verifier, challenge = _generate_pkce_pair()
+        state = secrets.token_urlsafe(24)
         self._pkce_verifier = verifier
+        self._oauth_state = state
         params = urllib.parse.urlencode({
             "client_id": client_id,
             "response_type": "code",
@@ -2233,6 +2257,7 @@ class Plugin:
             "scope": SPOTIFY_SCOPES,
             "code_challenge_method": "S256",
             "code_challenge": challenge,
+            "state": state,
         })
         auth_url = f"{SPOTIFY_AUTH_URL}?{params}"
         header = f"HTTP/1.1 302 Found\r\nLocation: {auth_url}\r\nConnection: close\r\n\r\n"

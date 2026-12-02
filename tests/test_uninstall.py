@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 
-SHELL = shutil.which("sh")
+SHELL = "/bin/sh" if os.path.isfile("/bin/sh") else None
 if not SHELL and os.name == "nt":
-    git_shell = Path(os.environ.get("ProgramFiles", "C:/Program Files"), "Git/bin/sh.exe")
+    git_shell = Path("C:/Program Files/Git/bin/sh.exe")
     if git_shell.is_file():
         SHELL = str(git_shell)
 

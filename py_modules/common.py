@@ -3,6 +3,7 @@ import copy
 import json
 import math
 import os
+import re
 import shutil
 import ssl
 
@@ -60,13 +61,24 @@ SPOTIFY_FLATPAK_ID = "com.spotify.Client"
 SPOTIFY_CDP_PORT = 9229
 
 # Dynamic Linux user and UID resolution
-DECK_USER = getattr(decky, "DECKY_USER", None) or os.environ.get("USER", "deck")
+_VALID_USERNAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+_raw_deck_user = getattr(decky, "DECKY_USER", None) or os.environ.get("USER", "deck")
+DECK_USER = (
+    _raw_deck_user
+    if isinstance(_raw_deck_user, str) and _VALID_USERNAME_RE.fullmatch(_raw_deck_user)
+    else "deck"
+)
 DECK_UID = 1000
-DECK_HOME = getattr(decky, "DECKY_USER_HOME", f"/home/{DECK_USER}")
+_raw_deck_home = getattr(decky, "DECKY_USER_HOME", None)
+DECK_HOME = (
+    _raw_deck_home
+    if isinstance(_raw_deck_home, str) and os.path.isabs(_raw_deck_home) and "\x00" not in _raw_deck_home
+    else f"/home/{DECK_USER}"
+)
 if pwd:
     try:
         _pw = pwd.getpwnam(DECK_USER)
-        DECK_UID = _pw.pw_uid
+        DECK_UID = max(0, int(_pw.pw_uid))
         DECK_HOME = _pw.pw_dir
     except Exception:
         pass
@@ -540,8 +552,13 @@ def _get_main_attr(name):
 def _save_settings_impl(settings: dict, settings_file: str | None = None) -> None:
     target_file = settings_file or SETTINGS_FILE
     os.makedirs(os.path.dirname(target_file), exist_ok=True)
-    with open(target_file, "w") as f:
+    fd = os.open(target_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(settings, f, indent=2)
+    try:
+        os.chmod(target_file, 0o600)
+    except OSError:
+        pass
 
 
 def _save_settings(settings: dict, settings_file: str | None = None) -> None:
@@ -576,15 +593,25 @@ async def _exec(fn, *args, **kwargs):
     return await _exec_impl(fn, *args, **kwargs)
 
 
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[list[str], dict]:
     """Ensure user-level graphical/audio processes run as user `DECK_USER` (dynamic UID) even when Decky runs as root."""
+    safe_cmd = [str(arg) for arg in cmd if isinstance(arg, str) and "\x00" not in arg]
+    if not safe_cmd or len(safe_cmd) != len(cmd):
+        raise ValueError("Invalid command arguments")
+    safe_user = DECK_USER if _VALID_USERNAME_RE.fullmatch(DECK_USER) else "deck"
+
     env = os.environ.copy()
     env["XDG_RUNTIME_DIR"] = XDG_RUNTIME_DIR
     env["DBUS_SESSION_BUS_ADDRESS"] = DBUS_SESSION_BUS_ADDRESS
     env["PULSE_SERVER"] = PULSE_SERVER
     env["HOME"] = DECK_HOME
     if extra_env:
-        env.update(extra_env)
+        for k, v in extra_env.items():
+            if isinstance(k, str) and _ENV_KEY_RE.fullmatch(k) and isinstance(v, str) and "\x00" not in v:
+                env[k] = v
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         env_args = [
             f"XDG_RUNTIME_DIR={XDG_RUNTIME_DIR}",
@@ -594,9 +621,10 @@ def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[
         ]
         if extra_env:
             for k, v in extra_env.items():
-                env_args.append(f"{k}={v}")
-        return ["runuser", "-u", DECK_USER, "--", "env", *env_args, *cmd], env
-    return cmd, env
+                if isinstance(k, str) and _ENV_KEY_RE.fullmatch(k) and isinstance(v, str) and "\x00" not in v:
+                    env_args.append(f"{k}={v}")
+        return ["runuser", "-u", safe_user, "--", "env", *env_args, *safe_cmd], env
+    return safe_cmd, env
 
 
 def clamp_offline_min_free_gb(value) -> float:

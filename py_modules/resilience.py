@@ -88,14 +88,14 @@ def normalize_spotify_id(raw_id: str | None) -> str:
 
 
 def write_onevent_emitter(script_path: str | None = None) -> str:
-    """Write the <5ms POSIX sh --onevent socket emitter script and mark it executable (0o755)."""
+    """Write the <5ms POSIX sh --onevent socket emitter script and mark it executable (0o750)."""
     target_path = script_path or common.ONEVENT_EMITTER_SCRIPT or ONEVENT_EMITTER_SCRIPT
     parent = os.path.dirname(target_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
     with open(target_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(_EMITTER_SCRIPT_CONTENT)
-    os.chmod(target_path, 0o755)
+    os.chmod(target_path, 0o750)
     return target_path
 
 

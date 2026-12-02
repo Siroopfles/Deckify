@@ -81,7 +81,7 @@ def compute_non_steam_appid(exe: str, app_name: str, raw_appid: int | None = Non
     return (crc | 0x80000000) & 0xFFFFFFFF
 
 
-_TOKEN_RE = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
+_TOKEN_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"|([{}])')
 
 
 def parse_text_vdf(content: str) -> dict:
@@ -185,19 +185,32 @@ _GRID_EXTENSIONS_MIME = (
 
 
 def _read_image_data_uri(file_path: str) -> str:
-    if not file_path or not os.path.isfile(file_path):
+    if not file_path or os.path.islink(file_path) or not os.path.isfile(file_path):
         return ""
     lower_path = file_path.lower()
     mime = next((m for ext, m in _GRID_EXTENSIONS_MIME if lower_path.endswith(ext)), "")
     if not mime:
         return ""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     try:
-        if os.path.getsize(file_path) > MAX_IMAGE_BYTES:
+        fd = os.open(file_path, flags)
+    except OSError:
+        return ""
+    try:
+        st = os.fstat(fd)
+        if st.st_size > MAX_IMAGE_BYTES:
             return ""
-        with open(file_path, "rb") as f:
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
             raw = f.read(MAX_IMAGE_BYTES + 1)
     except OSError:
         return ""
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     if not raw or len(raw) > MAX_IMAGE_BYTES:
         return ""
     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"

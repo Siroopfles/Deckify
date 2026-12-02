@@ -36,15 +36,24 @@ export function getGreetingForHour(hour: number): string {
   return "Good evening";
 }
 
+const HTML_ENTITY_MAP: Record<string, string> = {
+  "&amp;": "&",
+  "&#39;": "'",
+  "&quot;": '"',
+  "&lt;": "<",
+  "&gt;": ">",
+};
+
 export function stripHtmlTags(text: string): string {
   if (!text) return "";
-  return text
-    .replace(/<[^>]*>/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
+  let stripped = text;
+  let prev: string;
+  do {
+    prev = stripped;
+    stripped = stripped.replace(/<[^>]*>/g, "");
+  } while (stripped !== prev);
+  return stripped
+    .replace(/&(amp|#39|quot|lt|gt);/g, (entity) => HTML_ENTITY_MAP[entity] ?? entity)
     .replace(/\s+/g, " ")
     .trim();
 }

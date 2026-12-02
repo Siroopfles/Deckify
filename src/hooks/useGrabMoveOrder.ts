@@ -21,7 +21,7 @@ function queryRowElement(rowKey: string): HTMLElement | null {
   if (typeof document === "undefined") return null;
   const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(rowKey)
-    : rowKey.replace(/"/g, '\\"');
+    : rowKey.replace(/[\\"]/g, (ch) => "\\" + ch);
   return document.querySelector(`[data-row-key="${escaped}"]`) as HTMLElement | null;
 }
 

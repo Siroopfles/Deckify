@@ -616,10 +616,10 @@ def _fetch_spotify_cdp_lyrics() -> dict | None:
 def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
     try:
         query = urllib.parse.quote(f"{clean_title} {artist}".strip())
-        search_url = f"http://music.163.com/api/search/get/web?s={query}&type=1&offset=0&total=true&limit=5"
+        search_url = f"https://music.163.com/api/search/get/web?s={query}&type=1&offset=0&total=true&limit=5"
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Referer": "http://music.163.com",
+            "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
         with urllib.request.urlopen(req, timeout=3.5) as resp:
@@ -632,7 +632,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
         if not song_id:
             return None
 
-        lyric_url = f"http://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
+        lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
         l_req = urllib.request.Request(lyric_url, headers=headers)
         with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:
             l_data = json.loads(l_resp.read().decode("utf-8", errors="ignore"))
