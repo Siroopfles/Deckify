@@ -66,6 +66,7 @@ from py_modules import input_watch
 from py_modules import cdp_bridge
 from py_modules import engine
 from py_modules import spectrum
+from py_modules import stats
 
 common._MAIN_MODULE = sys.modules.get(__name__)
 
@@ -236,6 +237,7 @@ class Plugin:
         self._power_governor = eco.PowerGovernor(self)
         self._power_governor.start()
         self._spectrum_analyzer = spectrum.SpectrumAnalyzer(self)
+        self._stats_tracker = stats.StatsTracker()
         self._bookmark_manager = self._create_bookmark_manager()
         self._bookmark_manager.load_bookmark()
         self._event_server = resilience.LibrespotEventServer(self)
@@ -294,6 +296,11 @@ class Plugin:
         if getattr(self, "_spectrum_analyzer", None):
             await self._spectrum_analyzer.stop(reason="closed")
             self._spectrum_analyzer = None
+        if getattr(self, "_stats_tracker", None):
+            try:
+                await _exec(self._stats_tracker.flush)
+            except Exception as e:
+                decky.logger.warning("Stats flush on unload failed: %s", e)
         if getattr(self, "_soundtrack_manager", None):
             self._soundtrack_manager.cancel_all()
         if getattr(self, "_equalizer_manager", None):
@@ -1621,6 +1628,36 @@ class Plugin:
             self, category_id, category_name
         )
 
+    async def get_listening_stats(self, time_range: str = "all_time") -> dict:
+        tracker = getattr(self, "_stats_tracker", None)
+        if tracker is None:
+            return {"ok": False, "error": "Stats tracker not initialized"}
+
+        def _run():
+            games = vdf_parser.get_installed_games()
+            catalog = {
+                str(g["app_id"]): g
+                for g in (games or [])
+                if isinstance(g, dict) and g.get("app_id") is not None
+            }
+            return tracker.get_stats(time_range=time_range, game_catalog=catalog)
+
+        try:
+            return await _exec(_run)
+        except Exception as e:
+            decky.logger.error("get_listening_stats failed: %s", e)
+            return {"ok": False, "error": str(e)}
+
+    async def reset_listening_stats(self) -> dict:
+        tracker = getattr(self, "_stats_tracker", None)
+        if tracker is None:
+            return {"ok": False, "error": "Stats tracker not initialized"}
+        try:
+            return await _exec(tracker.reset)
+        except Exception as e:
+            decky.logger.error("reset_listening_stats failed: %s", e)
+            return {"ok": False, "error": str(e)}
+
     async def search_spotify(
         self,
         query: str,
@@ -2371,6 +2408,8 @@ class Plugin:
                 prefetched_cdp_state = await _exec(_cdp_get_player_state)
                 if isinstance(prefetched_cdp_state, dict) and prefetched_cdp_state.get("ok"):
                     if not prefetched_cdp_state.get("is_playing") and not prefetched_cdp_state.get("is_dj_interlude"):
+                        if getattr(self, "_stats_tracker", None):
+                            await _exec(self._stats_tracker.on_playback_stopped)
                         return True
             except Exception as e:
                 decky.logger.debug("cdp_get_player_state failed during idle poll: %s", e)
@@ -2420,6 +2459,8 @@ class Plugin:
             if self._poll_play_state is not None:
                 self._poll_play_state = None
                 self._poll_track_id = None
+                if getattr(self, "_stats_tracker", None):
+                    await _exec(self._stats_tracker.on_playback_stopped)
                 event = {"event": "stopped"}
                 self._last_event = event
                 await decky.emit("librespot_event", event)
@@ -2697,6 +2738,26 @@ class Plugin:
         self._poll_play_state = new_state
         if prev_play_state != self._poll_play_state and getattr(self, "_spectrum_analyzer", None):
             await self._spectrum_analyzer.evaluate_state()
+
+        if getattr(self, "_stats_tracker", None):
+            sm = getattr(self, "_soundtrack_manager", None)
+            active_app_id = getattr(sm, "_active_game_app_id", None) if sm else None
+            game_name = ""
+            if sm and active_app_id:
+                try:
+                    game_name = sm._resolve_known_app_name(active_app_id)
+                except Exception:
+                    game_name = ""
+            await _exec(
+                lambda: self._stats_tracker.record_tick(
+                    is_playing=bool(is_playing),
+                    track_id=str(track_id or ""),
+                    track_meta=self._track_meta,
+                    active_game_app_id=active_app_id,
+                    game_name=game_name,
+                    enabled=bool(self._settings.get("stats_tracking_enabled", True)),
+                )
+            )
 
         await self._maybe_trigger_local_crossfade(
             track_id, bool(is_playing), int(progress_ms or 0), int(duration_ms or 0)

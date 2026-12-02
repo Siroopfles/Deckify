@@ -201,6 +201,7 @@ DEFAULT_SETTINGS = {
     "tv_visualizer_enabled": True,
     "tv_visualizer_style": "left_bars",
     "tv_burnin_guard_enabled": False,
+    "stats_tracking_enabled": True,
 }
 
 ALLOWED_PLAYBACK_SPEEDS = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
@@ -502,6 +503,7 @@ def _load_settings(settings_file: str | None = None) -> dict:
             ("mpris_enabled", True),
             ("mpris_auto_proxy", True),
             ("travel_mode_show_when_online", False),
+            ("stats_tracking_enabled", True),
         ):
             if not isinstance(merged.get(_rbool), bool):
                 merged[_rbool] = bool(merged.get(_rbool, _rdef))
