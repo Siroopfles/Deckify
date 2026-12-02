@@ -2186,7 +2186,18 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
           {/* Main Body */}
           {tvModeActive ? (
-            <div style={{ flex: 1, minHeight: 0, position: "relative", zIndex: 1, display: "flex" }}>
+            <div
+              tabIndex={actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? -1 : undefined}
+              inert={Boolean(actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload)}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                position: "relative",
+                zIndex: 1,
+                display: "flex",
+                pointerEvents: actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? "none" : "auto",
+              }}
+            >
               <TvSplitView
                 status={status}
                 currentPositionMs={currentPositionMs}
