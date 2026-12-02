@@ -71,7 +71,7 @@
     {
       "number": "29",
       "name": "10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "30",
@@ -82,7 +82,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 11 of 12 · 67% · executing"
+    "reason": "Phase 12 of 12 · 75% · executing"
   },
-  "updated_at": "2026-12-01T17:55:07.068Z"
+  "updated_at": "2026-12-02T18:26:12.175Z"
 }

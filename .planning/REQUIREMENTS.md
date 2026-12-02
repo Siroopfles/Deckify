@@ -46,12 +46,12 @@
 - [x] **CDP-02**: User can toggle **Offline / Travel Mode** (or have it activate automatically on sustained Wi-Fi disconnect after the 10-second wake-from-suspend grace window) to filter library views strictly to locally downloaded content.
 - [x] **JAM-01**: User can start or share a Spotify Jam / group session from `NowPlayingTab`, `DevicesTab`, or `TvSplitView`, rendering a high-contrast scannable `QRCodeSVG` modal/card for living-room guests (with a shareable track/playlist deep-link QR fallback on `librespot`).
 
-### 10-Foot Docked TV Split-View, Spectrum Visualizer & Listening Analytics / Scrobbling
+### 10-Foot Docked TV Split-View, Spectrum Visualizer & Listening Analytics / Backup
 
 - [x] **TV-01**: User can toggle a **10-Foot Docked TV Split-View Mode** (`TvSplitView.tsx` — large cover art + dynamic glow on the left, 10-foot dual-line karaoke lyrics + queue preview + optional Jam QR badge on the right) manually or have it auto-activate when `DockAudioSwitcher` detects an external HDMI/USB-DAC dock.
 - [x] **TV-02**: When `TvSplitView` is open and actively playing, an optional 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` tapped strictly to Deckify's audio stream at 15 Hz, zero game/voice bleed) animates smoothly via GPU-composited CSS `scaleY` transforms and terminates within `<100ms` on modal close, pause, or Eco-Mode activation.
-- [ ] **STATS-01**: User can browse a dedicated *"Deck Wrapped" / Listening Stats* view (`StatsTab.tsx`) displaying total listening time, top tracks/artists on Steam Deck, and **Top Game + Soundtrack Pairings** tracked via monotonic wall-clock playback duration (`accumulated_play_ms`) correlated with `active_game_app_id`.
-- [ ] **STATS-02**: User can enable built-in **Last.fm** and/or **ListenBrainz** scrobbling (following the standard 50% / 4-minute or 240s actual-play-time rule with an offline persistent retry queue) and export or import a secret-redacted 1-click JSON backup of all Deckify settings, game soundtrack profiles, custom EQ presets, and pinned playlists.
+- [x] **STATS-01**: User can browse a dedicated *"Deck Wrapped" / Listening Stats* view (`StatsTab.tsx`) displaying total listening time, top tracks/artists on Steam Deck, and **Top Game + Soundtrack Pairings** tracked via monotonic wall-clock playback duration (`accumulated_play_ms`) correlated with `active_game_app_id`.
+- [x] **STATS-02**: User can export or import (Replace or Merge) a secret-redacted 1-click JSON backup of all Deckify settings, game soundtrack profiles, custom EQ presets, pinned playlists, and listening stats.
 
 ---
 
@@ -60,6 +60,7 @@
 - **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music`) integrated alongside Spotify library tabs.
 - **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
+- **SCROBBLE-01**: Built-in **Last.fm** and **ListenBrainz** scrobbling (50% / 4-minute rule with offline persistent retry queue — deferred from v0.7 Phase 30 per `30-CONTEXT.md` D-08).
 
 ---
 
@@ -100,8 +101,8 @@
 | JAM-01 | Phase 28 | Complete |
 | TV-01 | Phase 29 | Complete |
 | TV-02 | Phase 29 | Complete |
-| STATS-01 | Phase 30 | Pending |
-| STATS-02 | Phase 30 | Pending |
+| STATS-01 | Phase 30 | Complete |
+| STATS-02 | Phase 30 | Complete |
 
 **Coverage:**
 - v0.7 requirements: 24 total

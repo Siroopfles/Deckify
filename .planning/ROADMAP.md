@@ -419,7 +419,7 @@ Plans:
   1. User can open the dedicated *"Deck Wrapped" / Listening Stats* view (`StatsTab.tsx`) to inspect total listening time, top tracks and artists on Steam Deck, and **Top Game + Soundtrack Pairings** recorded via monotonic wall-clock playback duration (`accumulated_play_ms`) correlated with `active_game_app_id`.
   2. User can enable built-in **Last.fm** and/or **ListenBrainz** scrobbling that enforces the standard 50% / 240-second actual-play-time rule (immune to seek-bar scrubbing) and persists scrobbles in an offline retry queue when disconnected from Wi-Fi.
   3. User can export or import a secret-redacted 1-click JSON profile backup (`~/.config/deckify/backups/`) containing all Deckify settings, game soundtrack & per-game EQ profiles, custom 10-band EQ presets, per-track lyric offsets, and pinned playlists without exposing OAuth or scrobbler tokens.
-**Plans:** 3 plans
+**Plans:** 4 plans
 
 Plans:
 **Wave 1**
@@ -430,6 +430,9 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2)*
 - [ ] 30-03-PLAN.md — `BackupManagerCard.tsx` (Create, Restore Replace/Merge, Delete), `SettingsTab.tsx` (`stats_tracking_enabled` + Backup Manager), `SettingsTab.test.tsx`, CDP suite (`11-stats-and-backup.mjs`), & full build / live Steam Machine verification
+
+**Wave 4** *(blocked on Wave 3)*
+- [ ] 30-04-PLAN.md — Deduplicate CDP test suite (`scripts/cdp-tests/_bootstrap.mjs` + `01-qam.mjs`–`11-stats-and-backup.mjs`), regenerate `scripts/steam-cdp-verify.mjs`, & verify bundle/lint/typecheck/tests (+ live CDP if reachable)
 **UI hint**: yes
 
 ## Progress
