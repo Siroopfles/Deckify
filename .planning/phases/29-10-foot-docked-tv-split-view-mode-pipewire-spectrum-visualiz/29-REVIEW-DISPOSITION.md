@@ -1,19 +1,48 @@
 ---
-phase: 29-10-foot-docked-tv-split-view-mode-pipewire-spectrum-visualiz
-source: 29-REVIEW.md
-updated: 2026-12-02T18:25:00Z
-critical_count: 0
-warning_count: 3
-info_count: 3
+phase: 29
+review: 29-REVIEW.md
+titles: json
+findings:
+  - id: WR-01
+    severity: warning
+    disposition: fixed
+    title: "Unsynchronized concurrent `evaluate_state()` and `stop()` calls in `SpectrumAnalyzer`"
+  - id: WR-02
+    severity: warning
+    disposition: fixed
+    title: "`tv_context.is_tv_connected` stays `false` in `get_status()` when `dock_auto_switch_enabled` is disabled or before first dock poll"
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "`TvSplitView` wrapper omits modal-overlay pointer and focus blocking"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "Impossible-state guard — redundant `.isdigit()` check after numeric filtering"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "`TvLeftPane` ignores `status?.track_meta` fallback"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "Unawaited coroutine / unlogged task in `SpectrumAnalyzer._emit()`"
+open: 3
+total: 6
+recorded: 2026-12-02T17:38:33.018Z
 ---
 
 # Phase 29: Code Review Disposition
 
-| ID | Severity | File | Summary | Disposition |
-|----|----------|------|---------|-------------|
-| WR-01 | warning | `py_modules/spectrum.py:150-208` | Unsynchronized concurrent `evaluate_state()` and `stop()` calls in `SpectrumAnalyzer` | open |
-| WR-02 | warning | `py_modules/dock.py:357-362` | `tv_context.is_tv_connected` depends on `dock_auto_switch_enabled` poll cache; `get_tv_context` RPC unused | open |
-| WR-03 | warning | `src/components/DeckifyExpandedModal.tsx:2188-2218` | `TvSplitView` wrapper omits modal-overlay `pointerEvents` / `tabIndex` guard when `jamModalOpen` is true | open |
-| IN-01 | info | `py_modules/spectrum.py:227-237` | Redundant `.isdigit()` check after `numeric_ids` filter | open |
-| IN-02 | info | `src/components/TvSplitView.tsx:406` | `TvLeftPane` checks `status?.track` without `status?.track_meta` fallback | open |
-| IN-03 | info | `py_modules/spectrum.py:131-136` | `_emit()` does not close unawaited coroutine on `create_task` failure or attach done callback | open |
+| Finding | Severity | Disposition | Source |
+|---------|----------|-------------|--------|
+| WR-01 | warning | fixed | 29-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 29-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 29-REVIEW-FIX.md |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| IN-03 | info | open | - |
+
+Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
+Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
+Re-running the gate keeps every row it can. A row the current review no longer reports is kept and its Source cell flagged, so a finding does not leave this record silently. ONE exception: when a finding id is REUSED by a different finding, the earlier decision cannot keep a row — the id is taken — and it is dropped. A RECORDED decision (anything but `open`) is named on the console when that happens; a row still at `open` is replaced silently, because `open` records no decision to lose.
