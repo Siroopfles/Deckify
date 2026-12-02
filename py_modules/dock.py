@@ -353,13 +353,12 @@ class DockAudioSwitcher:
     async def evaluate_now(self) -> None:
         """Evaluate connected sinks and dock/undock Deckify's audio stream as needed."""
         async with self._eval_lock:
+            sinks, default_sink = await _exec(get_detailed_sinks, timeout=4)
+            self._last_sinks = list(sinks or [])
             settings = getattr(self._plugin, "_settings", {}) or {}
             if not bool(settings.get("dock_auto_switch_enabled", False)):
                 self._status = "disabled"
                 return
-
-            sinks, default_sink = await _exec(get_detailed_sinks, timeout=4)
-            self._last_sinks = list(sinks or [])
             target_setting = str(settings.get("dock_target_sink", "auto") or "auto")
             target = select_dock_target(sinks, target_setting)
             toast_enabled = bool(settings.get("dock_toast_enabled", True))
