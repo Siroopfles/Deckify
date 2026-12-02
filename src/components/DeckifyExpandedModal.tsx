@@ -49,6 +49,7 @@ import { AlbumsTab } from "./tabs/AlbumsTab";
 import { ArtistsTab } from "./tabs/ArtistsTab";
 import { RecentTab } from "./tabs/RecentTab";
 import { PodcastsTab } from "./tabs/PodcastsTab";
+import { StatsTab } from "./tabs/StatsTab";
 import { SearchTab } from "./tabs/SearchTab";
 import { QueueTab } from "./tabs/QueueTab";
 import { DevicesTab } from "./tabs/DevicesTab";
@@ -2536,6 +2537,19 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   onExitTravelMode={handleExitTravelMode}
                   offlineDownloads={offlineDownloads}
                   onToggleOfflineDownload={handleToggleOfflineDownload}
+                />
+              )}
+
+              {mode === "stats" && (
+                <StatsTab
+                  statsTrackingEnabled={status?.stats_tracking_enabled !== false}
+                  onPlayTrack={handlePlayTrack}
+                  onToggleLike={handleToggleLike}
+                  onOpenActions={(t) => setActionTrack(t)}
+                  onFocusTrack={(t) => { focusedTrackRef.current = t; }}
+                  onOpenArtist={handleOpenArtist}
+                  onOpenShow={handleOpenShow}
+                  showToast={showToast}
                 />
               )}
 
