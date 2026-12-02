@@ -82,7 +82,7 @@ Accent reserved for:
 
 | Element | Copy |
 |---------|------|
-| Primary CTA | `Create Backup` (in `BackupManagerCard.tsx`); `Play` / `Reset Stats` (in `StatsTab.tsx`) |
+| Primary CTA | `Create Backup` (in `BackupManagerCard.tsx`); `Play Track` / `Reset Stats` (in `StatsTab.tsx`) |
 | Empty state heading | `No Listening Stats Yet` (`StatsTab.tsx`); `No Backups Saved` (`BackupManagerCard.tsx`) |
 | Empty state body | `Play music or podcasts on your Steam Deck to start building your Deck Wrapped stats.` (`StatsTab.tsx`); `Select Create Backup above to save a secret-redacted JSON snapshot of your settings, game profiles, and stats.` (`BackupManagerCard.tsx`) |
 | Error state | `Failed to load listening stats. Check that the Deckify backend is running and select Retry.` (`StatsTab.tsx`); `Backup action failed. Verify the backup file is valid JSON and try again.` (`BackupManagerCard.tsx`) |
@@ -99,7 +99,7 @@ Accent reserved for:
 
 ### 2. Deck Wrapped (`src/components/tabs/StatsTab.tsx`)
 - **Header & Time-Range Filter Bar:**
-  - Title `"Deck Wrapped"` (`16px` / `700`) with a horizontal `<Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexShrink: 0 }}>` bar containing `Week`, `Month`, `All Time` `DialogButton` pills (`width: "auto"`, `minWidth: "auto"`, `padding: "6px 14px"`).
+  - Title `"Deck Wrapped"` (`16px` / `700`) with a horizontal `<Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexShrink: 0 }}>` bar containing `Week`, `Month`, `All Time` `DialogButton` pills (`width: "auto"`, `minWidth: "auto"`, `padding: "8px 16px"`).
   - `"Reset Stats"` destructive `DialogButton` (`width: "auto"`, `minWidth: "auto"`) aligned at the right end of the header bar.
 - **Tracking-Paused Banner (conditional):**
   - When `stats_tracking_enabled === false`, render a non-blocking secondary banner (`#1C1C1C`, `1px solid rgba(255,255,255,0.12)`): `"Listening stats tracking is paused in Settings. Existing stats are preserved."`
