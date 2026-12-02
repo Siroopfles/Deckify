@@ -11,6 +11,7 @@ export type ViewMode =
   | "artists"
   | "recent"
   | "episodes"
+  | "stats"
   | "search"
   | "queue"
   | "devices"
@@ -27,6 +28,7 @@ export const ALL_MODES: ViewMode[] = [
   "artists",
   "recent",
   "episodes",
+  "stats",
   "search",
   "queue",
   "devices",
@@ -384,6 +386,7 @@ export interface EngineSettings {
   tv_visualizer_enabled?: boolean;
   tv_visualizer_style?: TvVisualizerStyle;
   tv_burnin_guard_enabled?: boolean;
+  stats_tracking_enabled?: boolean;
 }
 
 export type TvAutoActivateMode = "off" | "on_open" | "live_hotplug";
@@ -487,6 +490,7 @@ export interface StatusResponse {
   offline_storage_path?: string;
   jam_session?: JamSessionStatus | null;
   tv_context?: TvContextInfo | null;
+  stats_tracking_enabled?: boolean;
 }
 
 export interface GameAudioProfile {
@@ -612,5 +616,88 @@ export interface BrowseCategoryPlaylistsResponse {
   category_id?: string;
   category_name?: string;
   playlists?: PlaylistItem[];
+  error?: string;
+}
+
+export type StatsTimeRange = "week" | "month" | "all_time";
+
+export interface StatsTrackEntry {
+  id: string;
+  name: string;
+  artist?: string;
+  artist_id?: string;
+  album?: string;
+  show_name?: string;
+  show_id?: string;
+  image_url?: string | null;
+  uri?: string;
+  ms: number;
+  play_count: number;
+  last_played_at?: string;
+  is_spoken?: boolean;
+}
+
+export interface StatsArtistEntry {
+  id: string;
+  name: string;
+  image_url?: string | null;
+  ms: number;
+  play_count: number;
+  last_played_at?: string;
+}
+
+export interface StatsPodcastShowEntry {
+  id: string;
+  name: string;
+  image_url?: string | null;
+  ms: number;
+  play_count: number;
+  last_played_at?: string;
+}
+
+export interface StatsGamePairingEntry {
+  app_id: number;
+  name: string;
+  icon_url?: string | null;
+  total_ms: number;
+  top_tracks: StatsTrackEntry[];
+}
+
+export interface ListeningStatsResponse {
+  ok: boolean;
+  time_range?: StatsTimeRange;
+  total_ms?: number;
+  music_ms?: number;
+  podcast_ms?: number;
+  top_tracks?: StatsTrackEntry[];
+  top_artists?: StatsArtistEntry[];
+  top_episodes?: StatsTrackEntry[];
+  top_shows?: StatsPodcastShowEntry[];
+  game_pairings?: StatsGamePairingEntry[];
+  days_tracked?: number;
+  error?: string;
+}
+
+export interface ProfileBackupSummary {
+  game_profiles?: number;
+  pinned_playlists?: number;
+  lyric_offsets?: number;
+  listening_hours?: number;
+}
+
+export interface ProfileBackupEntry {
+  filename: string;
+  created_at: string;
+  size_bytes: number;
+  deckify_version?: string;
+  summary: ProfileBackupSummary;
+}
+
+export interface ProfileBackupRestoreResult {
+  ok: boolean;
+  mode?: "replace" | "merge";
+  settings?: EngineSettings;
+  lyrics_offsets?: Record<string, number>;
+  warnings?: string[];
   error?: string;
 }

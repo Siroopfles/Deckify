@@ -16,6 +16,7 @@ import {
   FaMusic,
   FaGamepad,
   FaCompass,
+  FaChartBar,
 } from "react-icons/fa";
 import { ViewMode, StatusResponse, TrackItem } from "../../types";
 import { DeckifyImage } from "./DeckifyImage";
@@ -128,6 +129,7 @@ export const Sidebar: FC<SidebarProps> = ({
           <SidebarBtn id="artists" label="Artists" icon={<FaUser size={12} />} active={mode === "artists"} onSelect={onSelectMode} />
           <SidebarBtn id="recent" label="Recently Played" icon={<FaHistory size={12} />} active={mode === "recent"} onSelect={onSelectMode} />
           <SidebarBtn id="episodes" label="Podcasts" icon={<FaPodcast size={12} />} active={mode === "episodes"} onSelect={onSelectMode} />
+          <SidebarBtn id="stats" label="Deck Wrapped" icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
 
           <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>Control</div>
           <SidebarBtn id="search" label="Search" icon={<FaSearch size={12} />} active={mode === "search"} onSelect={onSelectMode} />

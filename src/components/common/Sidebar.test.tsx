@@ -41,6 +41,7 @@ vi.mock("react-icons/fa", () => {
     FaMusic: Icon,
     FaGamepad: Icon,
     FaCompass: Icon,
+    FaChartBar: Icon,
   };
 });
 
@@ -195,5 +196,23 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
 
     npRows[0].props.onClick();
     expect(onOpenActions).toHaveBeenCalledWith(track);
+  });
+
+  it("renders Deck Wrapped under Library and invokes onSelectMode('stats') on click", () => {
+    const onSelectMode = vi.fn();
+    const tree: any = Sidebar({
+      mode: "stats",
+      onSelectMode,
+      status: null,
+    });
+
+    const statsBtns = findNodes(
+      tree,
+      (n) => typeof n.type === "function" && n.props?.id === "stats" && n.props?.label === "Deck Wrapped"
+    );
+    expect(statsBtns.length).toBe(1);
+    expect(statsBtns[0].props.active).toBe(true);
+    statsBtns[0].props.onSelect("stats");
+    expect(onSelectMode).toHaveBeenCalledWith("stats");
   });
 });
