@@ -403,7 +403,7 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
   onSeek,
   onSeekDelta,
 }) => {
-  const track = status?.track ?? null;
+  const track = status?.track_meta ?? status?.track ?? null;
   if (!track) return <TvEmptyLeftPane />;
 
   const isPlaying = Boolean(status?.is_playing);
