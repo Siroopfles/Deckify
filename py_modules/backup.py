@@ -10,17 +10,17 @@ import re
 
 from py_modules.common import (
     CHORD_ACTION_IDS,
-    DECK_HOME,
     DEFAULT_SETTINGS,
     SPOTIFY_CLIENT_CACHE_DIR,
     _load_settings,
     _sanitize_chord_bindings,
     _sanitize_pinned_playlists,
+    decky,
 )
 from py_modules.soundtrack import SoundtrackManager, validate_app_id
 from py_modules.stats import StatsTracker
 
-BACKUPS_DIR = os.path.join(DECK_HOME, ".config", "deckify", "backups")
+BACKUPS_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "backups")
 BACKUP_FILENAME_RE = re.compile(
     r"^deckify-backup-\d{8}-\d{6}(?:-[A-Za-z0-9_-]+)?\.json$"
 )

@@ -9,9 +9,9 @@ import re
 import threading
 import time
 
-from py_modules.common import DECK_HOME
+from py_modules.common import decky
 
-STATS_FILE = os.path.join(DECK_HOME, ".config", "deckify", "listening_stats.json")
+STATS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "listening_stats.json")
 MAX_TICK_DELTA_MS = 60_000
 PLAY_COUNT_THRESHOLD_MS = 10_000
 FLUSH_INTERVAL_S = 30.0
