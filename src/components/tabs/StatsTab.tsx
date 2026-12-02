@@ -566,13 +566,15 @@ export const StatsTab: FC<StatsTabProps> = ({
                   <InteractiveRow
                     key={artist.id || artist.name || idx}
                     data-testid={`stats-artist-row-${idx}`}
-                    onClick={() =>
-                      onOpenArtist({
-                        id: artist.id,
-                        name: artist.name,
-                        image_url: artist.image_url || undefined,
-                      })
-                    }
+                    onClick={() => {
+                      if (artist.id) {
+                        onOpenArtist({
+                          id: artist.id,
+                          name: artist.name,
+                          image_url: artist.image_url || undefined,
+                        });
+                      }
+                    }}
                     style={{
                       display: "flex",
                       alignItems: "center",
