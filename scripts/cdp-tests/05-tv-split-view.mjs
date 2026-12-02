@@ -3,11 +3,7 @@ import { sleep } from "./_bootstrap.mjs";
 export const name = "05-tv-split-view";
 
 export async function run(ctx) {
-  await ctx.ensureModalOpen();
-  await ctx.clickSidebarTab("Now Playing");
-  await sleep(300);
-  await ctx.bpm.evaluate(() => document.querySelector('[data-testid="now-playing-tv-mode-btn"]')?.click());
-  await sleep(1000);
+  await ctx.enterTvSplitView(1000);
 
   const tvLayout = await ctx.bpm.evaluate(() => {
     const root = document.querySelector('[data-testid="tv-split-view"]');
@@ -23,32 +19,14 @@ export async function run(ctx) {
   });
 
   const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
-  const pillFocusChecks = [];
-  if (tvLayout.mounted) {
-    for (const id of pillIds) {
-      await ctx.bpm.locator(`[data-testid="${id}"]`).focus({ timeout: 3000 });
-      await sleep(120);
-      const check = await ctx.bpm.evaluate((pillId) => {
-        const el = document.querySelector(`[data-testid="${pillId}"]`);
-        if (!el) return { id: pillId, found: false };
-        const cs = window.getComputedStyle(el);
-        return {
-          id: pillId,
-          found: true,
-          hasFocusHalo: cs.boxShadow.includes("2px") && cs.transform.includes("1.02"),
-        };
-      }, id);
-      pillFocusChecks.push(check);
-    }
-  }
+  const pillFocusChecks = tvLayout.mounted
+    ? await ctx.auditTestIdFocus(pillIds, { waitMs: 120 })
+    : [];
 
   let jamModalCheck = { tested: false };
   if (tvLayout.mounted) {
-    await ctx.bpm.evaluate(() => document.querySelector('[data-testid="tv-jam-btn"]')?.click());
-    await sleep(500);
-    const jamOpened = await ctx.bpm.evaluate(
-      () => document.body.innerText.includes("Spotify Jam") || document.body.innerText.includes("QR")
-    );
+    await ctx.clickBySelector('[data-testid="tv-jam-btn"]', 500);
+    const { anyPresent: jamOpened } = await ctx.checkBodyText("bpm", ["Spotify Jam", "QR"]);
     await ctx.bpm.keyboard.press("Escape");
     await sleep(400);
     const stayedInTv = await ctx.bpm.evaluate(() => !!document.querySelector('[data-testid="tv-split-view"]'));
@@ -57,20 +35,7 @@ export async function run(ctx) {
 
   let spectrumLiveCheck = { tested: false };
   if (tvLayout.mounted) {
-    const togglePlay = () =>
-      ctx.bpm.evaluate(() => {
-        const root = document.querySelector('[data-testid="tv-split-view"]');
-        if (!root) return false;
-        const playEl = Array.from(root.querySelectorAll("div[tabindex], button")).find((el) => {
-          const r = el.getBoundingClientRect();
-          return r.width >= 52 && r.width <= 62;
-        });
-        if (!playEl) return false;
-        const pk = Object.keys(playEl).find((k) => k.startsWith("__reactProps"));
-        if (pk && playEl[pk]?.onClick) playEl[pk].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
-        else playEl.click();
-        return true;
-      });
+    const togglePlay = () => ctx.clickByBounds('[data-testid="tv-split-view"]', 52, 62);
 
     const getNonIdle = () =>
       ctx.bpm.evaluate(() => {

@@ -37,9 +37,8 @@ export async function run(ctx) {
   const tabResults = [];
 
   for (const tabName of ALL_TABS) {
-    const switched = await ctx.clickSidebarTab(tabName);
     // Give network-backed tabs time to finish loading real items
-    await sleep(DATA_TABS.has(tabName) ? 750 : 350);
+    const switched = await ctx.clickSidebarTab(tabName, DATA_TABS.has(tabName) ? 750 : 350);
 
     await ctx.bpm.evaluate(() => {
       const target = Array.from(document.querySelectorAll('button, [tabindex="0"]')).find((el) => {
