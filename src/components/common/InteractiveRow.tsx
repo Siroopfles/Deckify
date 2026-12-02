@@ -173,10 +173,12 @@ export function InteractiveRow({
 
 export interface DeckifyPillButtonProps {
   children: ReactNode;
-  onClick: () => void;
+  onClick: (e?: any) => void;
   active?: boolean;
+  disabled?: boolean;
   style?: CSSProperties;
   "data-testid"?: string;
+  "aria-label"?: string;
 }
 
 /**
@@ -187,16 +189,24 @@ export function DeckifyPillButton({
   children,
   onClick,
   active = false,
+  disabled = false,
   style,
   "data-testid": testId,
+  "aria-label": ariaLabel,
 }: DeckifyPillButtonProps) {
   const [focused, setFocused] = useState(false);
   return (
     <DialogButton
       data-testid={testId}
+      aria-label={ariaLabel}
+      disabled={disabled}
       onClick={onClick}
       onGamepadFocus={() => setFocused(true)}
       onGamepadBlur={() => setFocused(false)}
+      {...({
+        onFocus: () => setFocused(true),
+        onBlur: () => setFocused(false),
+      } as Record<string, unknown>)}
       style={{
         width: "auto",
         minWidth: "auto",
@@ -209,7 +219,9 @@ export function DeckifyPillButton({
         lineHeight: 1.2,
         display: "inline-flex",
         alignItems: "center",
+        justifyContent: "center",
         gap: 6,
+        opacity: disabled ? 0.55 : 1,
         color: active ? "#000000" : "#FFFFFF",
         ...style,
         ...focusHalo(focused),

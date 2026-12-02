@@ -2,6 +2,7 @@ import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 import { callable } from "@decky/api";
 import { FaHdd, FaTrashAlt, FaUndo } from "react-icons/fa";
+import { DeckifyPillButton } from "../common/InteractiveRow";
 import {
   ProfileBackupEntry,
   ProfileBackupRestoreResult,
@@ -147,38 +148,30 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
         </p>
         <Focusable
           flow-children="horizontal"
-          style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}
+          style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
         >
-          <DialogButton
-            ref={cancelBtnRef as any}
+          <DeckifyPillButton
             data-testid="cancel-restore-backup-btn"
             disabled={isBusy}
             onClick={() => onCancel()}
-            style={COMPACT_BTN_STYLE}
           >
             Cancel
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="merge-restore-backup-btn"
             disabled={isBusy}
             onClick={() => onConfirm("merge")}
-            style={COMPACT_BTN_STYLE}
           >
             {isBusy ? "Restoring..." : "Merge"}
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="replace-restore-backup-btn"
+            active
             disabled={isBusy}
             onClick={() => onConfirm("replace")}
-            style={{
-              ...COMPACT_BTN_STYLE,
-              background: "var(--deckify-accent, #1DB954)",
-              color: "#000000",
-              fontWeight: 700,
-            }}
           >
             {isBusy ? "Restoring..." : "Replace"}
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </Focusable>
     </div>
@@ -276,28 +269,25 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
           flow-children="horizontal"
           style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
         >
-          <DialogButton
-            ref={cancelBtnRef as any}
+          <DeckifyPillButton
             data-testid="cancel-delete-backup-btn"
             disabled={isBusy}
             onClick={() => onCancel()}
-            style={COMPACT_BTN_STYLE}
           >
             Cancel
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="confirm-delete-backup-btn"
             disabled={isBusy}
             onClick={() => onConfirm()}
             style={{
-              ...COMPACT_BTN_STYLE,
               background: "rgba(255, 85, 85, 0.2)",
               color: "#FF5555",
               border: "1px solid rgba(255, 85, 85, 0.5)",
             }}
           >
             {isBusy ? "Deleting..." : "Delete Backup"}
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </Focusable>
     </div>
@@ -576,37 +566,28 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
                 flow-children="horizontal"
                 style={{ display: "flex", gap: 8, flexShrink: 0 }}
               >
-                <DialogButton
+                <DeckifyPillButton
                   data-testid={`restore-backup-btn-${entry.filename}`}
                   disabled={busyAction !== null || creating}
                   onClick={() => setPendingRestore(entry)}
-                  style={{
-                    ...COMPACT_BTN_STYLE,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "6px 12px",
-                  }}
+                  style={{ padding: "6px 12px", fontSize: 12 }}
                 >
                   <FaUndo size={11} /> Restore
-                </DialogButton>
-                <DialogButton
+                </DeckifyPillButton>
+                <DeckifyPillButton
                   data-testid={`delete-backup-btn-${entry.filename}`}
                   disabled={busyAction !== null || creating}
                   onClick={() => setPendingDelete(entry)}
                   style={{
-                    ...COMPACT_BTN_STYLE,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
                     padding: "6px 12px",
+                    fontSize: 12,
                     background: "rgba(255, 85, 85, 0.16)",
                     color: "#FF5555",
                     border: "1px solid rgba(255, 85, 85, 0.4)",
                   }}
                 >
                   <FaTrashAlt size={11} /> Delete
-                </DialogButton>
+                </DeckifyPillButton>
               </Focusable>
             </div>
           ))}

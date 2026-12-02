@@ -37,6 +37,7 @@ vi.mock("../common/DeckifyImage", () => ({
 
 vi.mock("../common/InteractiveRow", () => ({
   InteractiveRow: InteractiveRowMock,
+  DeckifyPillButton: DialogButtonMock,
 }));
 
 vi.mock("react-icons/fa", () => {

@@ -23,7 +23,7 @@ import {
   TrackItem,
 } from "../../types";
 import { DeckifyImage } from "../common/DeckifyImage";
-import { InteractiveRow } from "../common/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow } from "../common/InteractiveRow";
 
 const backendGetListeningStats = callable<[StatsTimeRange], ListeningStatsResponse>(
   "get_listening_stats"
@@ -161,27 +161,25 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
           game pairings. Your Spotify account history is not affected.
         </p>
         <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <DialogButton
+          <DeckifyPillButton
             data-testid="cancel-reset-stats-btn"
             disabled={isBusy}
             onClick={() => onCancel()}
-            style={COMPACT_BTN_STYLE}
           >
             Cancel
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="confirm-reset-stats-btn"
             disabled={isBusy}
             onClick={() => onConfirm()}
             style={{
-              ...COMPACT_BTN_STYLE,
               background: "rgba(255, 85, 85, 0.2)",
               color: "#FF5555",
               border: "1px solid rgba(255, 85, 85, 0.5)",
             }}
           >
             {isBusy ? "Resetting..." : "Reset Stats"}
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </Focusable>
     </div>
@@ -338,37 +336,35 @@ export const StatsTab: FC<StatsTabProps> = ({
           {TIME_RANGES.map((r) => {
             const active = timeRange === r.id;
             return (
-              <DialogButton
+              <DeckifyPillButton
                 key={r.id}
                 data-testid={`stats-range-${r.id}`}
+                active={active}
                 onClick={() => setTimeRange(r.id)}
                 style={{
-                  ...COMPACT_BTN_STYLE,
-                  background: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.08)",
-                  color: active ? "#000" : "#fff",
+                  padding: "8px 16px",
+                  fontSize: 12,
                   fontWeight: active ? 700 : 500,
                 }}
               >
                 {r.label}
-              </DialogButton>
+              </DeckifyPillButton>
             );
           })}
-          <DialogButton
+          <DeckifyPillButton
             data-testid="open-reset-stats-btn"
             onClick={() => setShowResetModal(true)}
             style={{
-              ...COMPACT_BTN_STYLE,
+              padding: "8px 16px",
+              fontSize: 12,
               background: "rgba(255, 85, 85, 0.2)",
               color: "#FF5555",
               border: "1px solid rgba(255, 85, 85, 0.5)",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
             }}
           >
             <FaTrash size={11} />
             <span>Reset Stats</span>
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </div>
 
@@ -523,66 +519,68 @@ export const StatsTab: FC<StatsTabProps> = ({
                 {topTracks.map((track, idx) => {
                   const trackItem = toTrackItem(track);
                   return (
-                    <InteractiveRow
+                    <Focusable
                       key={track.id || track.uri || idx}
-                      data-testid={`stats-track-row-${idx}`}
-                      onClick={() => {
-                        if (trackItem.uri) onPlayTrack(trackItem.uri);
-                      }}
-                      onFocus={() => onFocusTrack?.(trackItem)}
-                      onBlur={() => onFocusTrack?.(null)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "8px 12px",
-                        borderRadius: 8,
-                        background: "rgba(255,255,255,0.06)",
-                        minHeight: 44,
-                      }}
+                      flow-children="horizontal"
+                      style={{ display: "flex", alignItems: "center", gap: 8 }}
                     >
-                      <DeckifyImage
-                        src={track.image_url}
-                        width={40}
-                        height={40}
-                        style={{ borderRadius: 4, flexShrink: 0 }}
-                      />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 500,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {track.name}
+                      <InteractiveRow
+                        data-testid={`stats-track-row-${idx}`}
+                        onClick={() => {
+                          if (trackItem.uri) onPlayTrack(trackItem.uri);
+                        }}
+                        onFocus={() => onFocusTrack?.(trackItem)}
+                        onBlur={() => onFocusTrack?.(null)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          gap: 12,
+                          minHeight: 44,
+                        }}
+                      >
+                        <DeckifyImage
+                          src={track.image_url}
+                          width={40}
+                          height={40}
+                          style={{ borderRadius: 4, flexShrink: 0 }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 500,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {track.name}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              opacity: 0.65,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {`${track.artist || "Unknown"} · ${formatListeningDuration(track.ms)} · ${track.play_count} plays`}
+                          </div>
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            opacity: 0.65,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {`${track.artist || "Unknown"} · ${formatListeningDuration(track.ms)} · ${track.play_count} plays`}
-                        </div>
-                      </div>
-                      <DialogButton
+                      </InteractiveRow>
+                      <DeckifyPillButton
                         data-testid={`stats-track-actions-${idx}`}
                         aria-label={`Actions for ${track.name}`}
                         onClick={(e: any) => {
                           e?.stopPropagation?.();
                           onOpenActions(trackItem);
                         }}
-                        style={{ ...COMPACT_BTN_STYLE, padding: "6px 10px" }}
+                        style={{ padding: "8px 12px" }}
                       >
                         <FaEllipsisH size={12} />
-                      </DialogButton>
-                    </InteractiveRow>
+                      </DeckifyPillButton>
+                    </Focusable>
                   );
                 })}
               </Focusable>
@@ -608,9 +606,6 @@ export const StatsTab: FC<StatsTabProps> = ({
                       display: "flex",
                       alignItems: "center",
                       gap: 12,
-                      padding: "8px 12px",
-                      borderRadius: 8,
-                      background: "rgba(255,255,255,0.06)",
                       minHeight: 44,
                     }}
                   >
@@ -670,9 +665,6 @@ export const StatsTab: FC<StatsTabProps> = ({
                       display: "flex",
                       alignItems: "center",
                       gap: 12,
-                      padding: "8px 12px",
-                      borderRadius: 8,
-                      background: "rgba(255,255,255,0.06)",
                       minHeight: 44,
                     }}
                   >
@@ -774,65 +766,67 @@ export const StatsTab: FC<StatsTabProps> = ({
                   const topTrack = pairing.top_tracks?.[0];
                   const topTrackItem = topTrack ? toTrackItem(topTrack) : null;
                   return (
-                    <InteractiveRow
+                    <Focusable
                       key={`game-${pairing.app_id}-${idx}`}
-                      data-testid={`stats-game-row-${pairing.app_id}`}
-                      onClick={() => {
-                        if (topTrackItem?.uri) onPlayTrack(topTrackItem.uri);
-                      }}
-                      onFocus={() => onFocusTrack?.(topTrackItem)}
-                      onBlur={() => onFocusTrack?.(null)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "8px 12px",
-                        borderRadius: 8,
-                        background: "rgba(255,255,255,0.06)",
-                        minHeight: 44,
-                      }}
+                      flow-children="horizontal"
+                      style={{ display: "flex", alignItems: "center", gap: 8 }}
                     >
-                      {renderGameArtwork(pairing)}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 500,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {pairing.name}
+                      <InteractiveRow
+                        data-testid={`stats-game-row-${pairing.app_id}`}
+                        onClick={() => {
+                          if (topTrackItem?.uri) onPlayTrack(topTrackItem.uri);
+                        }}
+                        onFocus={() => onFocusTrack?.(topTrackItem)}
+                        onBlur={() => onFocusTrack?.(null)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          gap: 12,
+                          minHeight: 44,
+                        }}
+                      >
+                        {renderGameArtwork(pairing)}
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 500,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {pairing.name}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              opacity: 0.65,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {topTrack
+                              ? `${formatListeningDuration(pairing.total_ms)} · Top track: ${topTrack.name}`
+                              : formatListeningDuration(pairing.total_ms)}
+                          </div>
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            opacity: 0.65,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {topTrack
-                            ? `${formatListeningDuration(pairing.total_ms)} · Top track: ${topTrack.name}`
-                            : formatListeningDuration(pairing.total_ms)}
-                        </div>
-                      </div>
+                      </InteractiveRow>
                       {topTrackItem && (
-                        <DialogButton
+                        <DeckifyPillButton
                           data-testid={`stats-game-actions-${pairing.app_id}`}
                           aria-label={`Actions for ${topTrack?.name || pairing.name}`}
                           onClick={(e: any) => {
                             e?.stopPropagation?.();
                             onOpenActions(topTrackItem);
                           }}
-                          style={{ ...COMPACT_BTN_STYLE, padding: "6px 10px" }}
+                          style={{ padding: "8px 12px" }}
                         >
                           <FaEllipsisH size={12} />
-                        </DialogButton>
+                        </DeckifyPillButton>
                       )}
-                    </InteractiveRow>
+                    </Focusable>
                   );
                 })}
               </Focusable>
