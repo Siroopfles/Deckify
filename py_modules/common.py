@@ -62,12 +62,16 @@ SPOTIFY_CDP_PORT = 9229
 
 # Dynamic Linux user and UID resolution
 _VALID_USERNAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
-_raw_deck_user = getattr(decky, "DECKY_USER", None) or os.environ.get("USER", "deck")
-DECK_USER = (
-    _raw_deck_user
-    if isinstance(_raw_deck_user, str) and _VALID_USERNAME_RE.fullmatch(_raw_deck_user)
-    else "deck"
-)
+_raw_deck_user = getattr(decky, "DECKY_USER", None)
+if isinstance(_raw_deck_user, str) and _VALID_USERNAME_RE.fullmatch(_raw_deck_user):
+    DECK_USER = _raw_deck_user
+elif pwd:
+    try:
+        DECK_USER = pwd.getpwuid(1000).pw_name
+    except Exception:
+        DECK_USER = "deck"
+else:
+    DECK_USER = "deck"
 DECK_UID = 1000
 _raw_deck_home = getattr(decky, "DECKY_USER_HOME", None)
 DECK_HOME = (

@@ -81,7 +81,35 @@ def compute_non_steam_appid(exe: str, app_name: str, raw_appid: int | None = Non
     return (crc | 0x80000000) & 0xFFFFFFFF
 
 
-_TOKEN_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"|([{}])')
+def _iter_vdf_tokens(content: str):
+    """Yield (quoted_string, brace) tokens from text VDF in linear O(n) time."""
+    n = len(content)
+    i = 0
+    while i < n:
+        ch = content[i]
+        if ch == "{" or ch == "}":
+            yield None, ch
+            i += 1
+        elif ch == '"':
+            i += 1
+            chars: list[str] = []
+            while i < n:
+                c = content[i]
+                if c == "\\":
+                    if i + 1 < n:
+                        chars.append(content[i + 1])
+                        i += 2
+                    else:
+                        i += 1
+                elif c == '"':
+                    i += 1
+                    yield "".join(chars), None
+                    break
+                else:
+                    chars.append(c)
+                    i += 1
+        else:
+            i += 1
 
 
 def parse_text_vdf(content: str) -> dict:
@@ -89,8 +117,8 @@ def parse_text_vdf(content: str) -> dict:
     root: dict = {}
     stack = [root]
     pending_key: str | None = None
-    for m in _TOKEN_RE.finditer(content):
-        if m.group(2) == "{":
+    for text, brace in _iter_vdf_tokens(content):
+        if brace == "{":
             child: dict = {}
             if pending_key is not None:
                 stack[-1][pending_key] = child
@@ -98,12 +126,11 @@ def parse_text_vdf(content: str) -> dict:
             stack.append(child)
             if len(stack) > _MAX_DEPTH:
                 break
-        elif m.group(2) == "}":
+        elif brace == "}":
             if len(stack) > 1:
                 stack.pop()
             pending_key = None
         else:
-            text = m.group(1).replace("\\\\", "\\").replace('\\"', '"')
             if pending_key is None:
                 pending_key = text
             else:

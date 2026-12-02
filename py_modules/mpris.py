@@ -1173,9 +1173,7 @@ class MprisBridge:
             self._bus_registered = False
 
     async def _start_inprocess_session(self) -> None:
-        sock_path = _parse_unix_bus_socket(
-            os.environ.get("DBUS_SESSION_BUS_ADDRESS", DBUS_SESSION_BUS_ADDRESS)
-        )
+        sock_path = _parse_unix_bus_socket(DBUS_SESSION_BUS_ADDRESS)
         if (
             not sock_path
             or not os.path.isabs(sock_path)
