@@ -24,6 +24,7 @@ const ALL_TABS = [
   "Artists",
   "Recently Played",
   "Podcasts",
+  "Deck Wrapped",
   "Search",
   "Queue",
   "Devices",
