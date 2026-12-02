@@ -6,11 +6,10 @@ source:
   - 29-02-SUMMARY.md
   - 29-03-SUMMARY.md
 started: 2026-12-01T20:12:30+01:00
-updated: 2026-12-01T20:38:20+01:00
+updated: 2026-12-02T17:21:17.018Z
 ---
 
 ## Current Test
-<!-- OVERWRITE each test - shows where we are -->
 
 [testing complete]
 
@@ -38,16 +37,15 @@ result: pass
 
 ### 6. Burn-in Guard Idle Dimming
 expected: With Burn-in Guard enabled, leaving TV Split-View idle without controller, keyboard, or mouse input for 5 minutes gently dims static UI chrome while keeping album art and lyrics clear; any input immediately restores full brightness.
-result: skipped
-reason: "Burn-in Guard toggle verified live in Settings; 5-minute real-time idle wait skipped (covered by TvSplitView.test.tsx 300,000ms fake-timer test)."
+result: pass
 
 ## Summary
 
 total: 6
-passed: 5
+passed: 6
 issues: 0
 pending: 0
-skipped: 1
+skipped: 0
 
 ## Gaps
 
