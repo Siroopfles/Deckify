@@ -89,6 +89,7 @@ vi.mock("react", () => ({
 
 import { DeckifyOverlay, DeckifyOverlayProps } from "./DeckifyOverlay";
 import { DeckifyImage } from "./common/DeckifyImage";
+import { syncThemeFromState, resetThemeBusForTest } from "../utils/themeBus";
 
 function resetHooks() {
   for (const entry of effectSlots) {
@@ -190,6 +191,7 @@ describe("DeckifyOverlay Component", () => {
 
   afterEach(() => {
     resetHooks();
+    resetThemeBusForTest();
     vi.useRealTimers();
   });
 
@@ -817,6 +819,86 @@ describe("DeckifyOverlay Component", () => {
       )[0];
       expect(row.props.style.height).toBe(18);
       expect(row.props.children.props.children).toBe("Hello");
+    });
+  });
+
+  describe("Theme Animation Suspension (THEME-01)", () => {
+    it("disables fade, lyric, and progress bar transitions when animationsSuspended is true", async () => {
+      await syncThemeFromState({ accentTheme: "spotify_green", animationsSuspended: true });
+
+      const { getTree } = render({
+        track: { track_id: "t-anim", name: "Eco Track", artist: "Eco Artist" },
+        isPlaying: true,
+        visible: true,
+        showProgress: true,
+        positionMs: 5000,
+        durationMs: 20000,
+        lyricsEnabled: true,
+        lyricsLoaded: true,
+        syncedLyrics: [{ timeMs: 1000, text: "Suspended line" }],
+      });
+
+      const tree = getTree();
+      expect(tree.props.style.transition).toBe("none");
+      expect(tree.props.style["--deckify-accent-transition"]).toBe("none");
+
+      const styleTags = findNodes(tree, (n) => n.type === "style");
+      expect(styleTags.length).toBe(0);
+
+      const lyricRow = findNodes(
+        tree,
+        (n) => n.props && n.props["data-testid"] === "overlay-lyric-row"
+      )[0];
+      expect(lyricRow.props.style.transition).toBe("none");
+      expect(lyricRow.props.children.props.style.animation).toBe("none");
+
+      const progressBar = findNodes(
+        tree,
+        (n) => n.props && n.props["data-testid"] === "overlay-progress-bar"
+      )[0];
+      expect(progressBar.props.children.props.style.transition).toBe("none");
+    });
+  });
+
+  describe("DJ Interlude Progress Bar (DISC-04)", () => {
+    it("renders overlay-progress-bar for dj_interlude even when durationMs <= 0, and hides for regular tracks with durationMs <= 0", () => {
+      const regular = render({
+        track: { track_id: "reg1", name: "Unknown Duration", media_type: "track" },
+        isPlaying: true,
+        visible: true,
+        showProgress: true,
+        positionMs: 5000,
+        durationMs: 0,
+      });
+      expect(
+        findNodes(
+          regular.getTree(),
+          (n) => n.props && n.props["data-testid"] === "overlay-progress-bar"
+        ).length
+      ).toBe(0);
+
+      const dj = render({
+        track: { track_id: "dj1", name: "DJ X Commentary", media_type: "dj_interlude" },
+        isPlaying: true,
+        visible: true,
+        showProgress: true,
+        positionMs: 12500,
+        durationMs: 0,
+      });
+      const bars = findNodes(
+        dj.getTree(),
+        (n) => n.props && n.props["data-testid"] === "overlay-progress-bar"
+      );
+      expect(bars.length).toBe(1);
+      expect(bars[0].props.children.props.style.width).toBe("50%");
+
+      // Clamps to minimum 8% at positionMs=0
+      dj.rerender({ positionMs: 0 });
+      const barsStart = findNodes(
+        dj.getTree(),
+        (n) => n.props && n.props["data-testid"] === "overlay-progress-bar"
+      );
+      expect(barsStart[0].props.children.props.style.width).toBe("8%");
     });
   });
 });

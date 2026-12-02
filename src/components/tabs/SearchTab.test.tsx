@@ -1288,4 +1288,41 @@ describe("SearchTab Browse Categories & Category Drill-Down (G-26-3)", () => {
       expect(onSearchQueryChange).toHaveBeenCalledWith("Indie");
     });
   });
+
+  it("renders TravelModeBanner and filters local offlineDownloads without calling search_spotify in Travel Mode (CDP-02)", () => {
+    const onExitTravelMode = vi.fn();
+    const offlineDownloads = {
+      "spotify:playlist:dl1": {
+        uri: "spotify:playlist:dl1",
+        name: "Offline Synthwave",
+        type: "playlist" as const,
+        offline_state: "downloaded" as const,
+        offline_progress: 100,
+      },
+      "spotify:album:dl2": {
+        uri: "spotify:album:dl2",
+        name: "Pending Album",
+        type: "album" as const,
+        offline_state: "downloading" as const,
+        offline_progress: 50,
+      },
+    };
+
+    const tree = renderSearchTab({
+      searchQuery: "",
+      travelModeEnabled: true,
+      onExitTravelMode,
+      offlineDownloads,
+    });
+
+    expect(mockSearchSpotify).not.toHaveBeenCalled();
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")).toHaveLength(1);
+    const searchField = findNodes(tree, (n) => n.type === "TextField")[0];
+    expect(searchField.props?.label).toBe("Filter downloaded items...");
+
+    const text = cleanText(tree);
+    expect(text).toContain("Offline Synthwave");
+    expect(text).not.toContain("Pending Album");
+    expect(text).not.toContain("Browse Gaming & Mood");
+  });
 });

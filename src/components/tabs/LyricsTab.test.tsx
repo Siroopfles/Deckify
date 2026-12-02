@@ -214,4 +214,18 @@ describe("LyricsTab", () => {
     expect(text).toContain("No Lyrics Available");
     expect(text).toContain("Press Try Next Source to search another provider.");
   });
+
+  it("renders Offline Mode · Cached .lrc pill only when travelModeEnabled is true (CDP-02)", () => {
+    const offlineTree = expandTree(
+      LyricsTab(makeBaseProps({ travelModeEnabled: true })),
+    );
+    const pill = findNodes(offlineTree, (n) => n.props?.["data-testid"] === "lyrics-offline-pill")[0];
+    expect(pill).toBeDefined();
+    expect(findText(pill)).toBe("Offline Mode · Cached .lrc");
+
+    const onlineTree = expandTree(
+      LyricsTab(makeBaseProps({ travelModeEnabled: false })),
+    );
+    expect(findNodes(onlineTree, (n) => n.props?.["data-testid"] === "lyrics-offline-pill")).toHaveLength(0);
+  });
 });

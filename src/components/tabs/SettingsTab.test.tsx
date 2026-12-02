@@ -13,6 +13,7 @@ const mockCreateProfileBackup = vi.fn().mockResolvedValue({ ok: true, filename: 
 const mockListProfileBackups = vi.fn().mockResolvedValue({ ok: true, backups: [] });
 const mockRestoreProfileBackup = vi.fn().mockResolvedValue({ ok: true, mode: "merge", warnings: [] });
 const mockDeleteProfileBackup = vi.fn().mockResolvedValue({ ok: true });
+const mockClearLyricsCache = vi.fn().mockResolvedValue({ ok: true, deleted: 4 });
 const mockAddEventListener = vi.fn(() => "listener-token");
 const mockRemoveEventListener = vi.fn();
 
@@ -56,6 +57,9 @@ vi.mock("@decky/api", () => ({
     }
     if (name === "delete_profile_backup") {
       return (...args: any[]) => mockDeleteProfileBackup(...args);
+    }
+    if (name === "clear_lyrics_cache") {
+      return (...args: any[]) => mockClearLyricsCache(...args);
     }
     return vi.fn().mockResolvedValue({ ok: true });
   },
@@ -2178,5 +2182,77 @@ describe("SettingsTab Deck Wrapped & BackupManagerCard (STATS-01 / STATS-02)", (
     const confirmBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "confirm-delete-backup-btn")[0];
     confirmBtn.props.onClick();
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SettingsTab - CJK Romanization & Clear Lyrics Cache (Phase 23, LYRICS-01 & LYRICS-02)", () => {
+  const refreshStatus = vi.fn();
+  const showToast = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAudioSinksState = null;
+    mockClearLyricsCache.mockResolvedValue({ ok: true, deleted: 4 });
+  });
+
+  it("toggles Romanize CJK Lyrics, switches Romanization Display (Dual-Line / Romanized Only), and toggles Romanize In-Game Overlay", async () => {
+    const tree = SettingsTab({
+      status: {
+        ...mockStatus,
+        settings: {
+          ...mockStatus.settings!,
+          romanize_lyrics_enabled: false,
+          romanize_display_style: "dual",
+          romanize_overlay_enabled: false,
+        },
+      },
+      refreshStatus,
+      showToast,
+    });
+
+    const rows = findNodes(tree, (n) => n.type === InteractiveRow);
+    const romanizeRow = rows.find((r) => findText(r).includes("Romanize CJK Lyrics"));
+    expect(romanizeRow).toBeDefined();
+    expect(findText(romanizeRow)).toContain("OFF");
+    await romanizeRow.props.onClick();
+    expect(mockSetSetting).toHaveBeenCalledWith("romanize_lyrics_enabled", true);
+    expect(showToast).toHaveBeenCalledWith("CJK lyric romanization enabled");
+
+    const dualBtn = rows.find((r) => findText(r).trim() === "Dual-Line");
+    const romOnlyBtn = rows.find((r) => findText(r).trim() === "Romanized Only");
+    expect(dualBtn).toBeDefined();
+    expect(romOnlyBtn).toBeDefined();
+    expect(dualBtn.props.active).toBe(true);
+    expect(romOnlyBtn.props.active).toBe(false);
+
+    await romOnlyBtn.props.onClick();
+    expect(mockSetSetting).toHaveBeenCalledWith("romanize_display_style", "romanized_only");
+
+    const overlayRow = rows.find((r) => findText(r).includes("Romanize In-Game Overlay"));
+    expect(overlayRow).toBeDefined();
+    expect(findText(overlayRow)).toContain("OFF");
+    await overlayRow.props.onClick();
+    expect(mockSetSetting).toHaveBeenCalledWith("romanize_overlay_enabled", true);
+    expect(showToast).toHaveBeenCalledWith("Overlay romanization enabled");
+  });
+
+  it("invokes clear_lyrics_cache RPC on Clear Lyrics Cache button click and handles failure", async () => {
+    const tree = SettingsTab({
+      status: mockStatus,
+      refreshStatus,
+      showToast,
+    });
+
+    const buttons = findNodes(tree, (n) => n.type === DialogButton || n.type === "DialogButton");
+    const clearBtn = buttons.find((b) => findText(b).includes("Clear Lyrics Cache"));
+    expect(clearBtn).toBeDefined();
+
+    await clearBtn.props.onClick();
+    expect(mockClearLyricsCache).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith("Lyrics cache cleared.");
+
+    mockClearLyricsCache.mockResolvedValueOnce({ ok: false, error: "Permission denied" });
+    await clearBtn.props.onClick();
+    expect(showToast).toHaveBeenCalledWith("Failed to clear lyrics cache — check filesystem permissions.");
   });
 });

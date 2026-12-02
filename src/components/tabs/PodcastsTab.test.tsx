@@ -372,3 +372,50 @@ describe("PodcastsTab episode filtering", () => {
     expect(findNodes(treeEmpty, (n) => n.type === "DialogButton")).toHaveLength(3);
   });
 });
+
+describe("PodcastsTab Travel Mode filtering & offline badges (CDP-02)", () => {
+  beforeEach(() => {
+    stateSlots.length = 0;
+    stateIdx = 0;
+  });
+
+  it("filters shows and episodes to downloaded items in Travel Mode, renders OfflineBadge, and shows travel-mode-empty when empty", () => {
+    const offlineDownloads = {
+      "spotify:episode:ep_progress": {
+        uri: "spotify:episode:ep_progress",
+        name: "In Progress Episode",
+        type: "episode" as const,
+        offline_state: "downloaded" as const,
+        offline_progress: 100,
+      },
+    };
+    const onExitTravelMode = vi.fn();
+
+    const tree = renderPodcastsTab({
+      savedShows: mockShows,
+      savedEpisodes: mockEpisodes,
+      onPlayTrack: vi.fn(),
+      travelModeEnabled: true,
+      onExitTravelMode,
+      offlineDownloads,
+      onToggleOfflineDownload: vi.fn(),
+    });
+
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")).toHaveLength(1);
+    const text = cleanText(tree);
+    expect(text).toContain("In Progress Episode");
+    expect(text).not.toContain("Finished Episode");
+    expect(text).not.toContain("Brand New Episode");
+    expect(text).not.toContain("Followed Podcasts");
+    expect(findNodes(tree, (n) => n.props?.["aria-label"] === "Downloaded for offline")).toHaveLength(1);
+
+    const emptyTree = renderPodcastsTab({
+      savedShows: mockShows,
+      savedEpisodes: mockEpisodes,
+      onPlayTrack: vi.fn(),
+      travelModeEnabled: true,
+      offlineDownloads: {},
+    });
+    expect(findNodes(emptyTree, (n) => n.props?.["data-testid"] === "travel-mode-empty")).toHaveLength(1);
+  });
+});

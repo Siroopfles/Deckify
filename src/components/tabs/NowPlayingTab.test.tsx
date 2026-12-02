@@ -731,3 +731,31 @@ describe("NowPlayingTab TV Mode button (TV-01 / D-01)", () => {
     expect(onEnterTvMode).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("NowPlayingTab onOpenActions (Phase 25 RADIO-01)", () => {
+  it("invokes onOpenActions with the current track when the track action button is clicked", () => {
+    const onOpenActions = vi.fn();
+    const status = makeStatus({
+      track_meta: {
+        id: "np-1",
+        name: "Current Song",
+        artist: "Current Artist",
+        album: "Current Album",
+        uri: "spotify:track:np-1",
+        duration_ms: 210000,
+        media_type: "track",
+      },
+    });
+    const tree = NowPlayingTab({
+      ...makeProps({ onOpenActions }),
+      status,
+    }) as unknown as MockNode;
+
+    const actionBtn = findNodes(tree, (n) => n.props?.["aria-label"] === "Add to Playlist");
+    expect(actionBtn).toHaveLength(1);
+    (actionBtn[0].props?.onClick as () => void)();
+
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
+    expect(onOpenActions).toHaveBeenCalledWith(status.track_meta);
+  });
+});

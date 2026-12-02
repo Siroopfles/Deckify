@@ -17,6 +17,11 @@ const mockDismissBookmark = vi.fn().mockResolvedValue({ ok: true });
 const mockControlPlayback = vi.fn().mockResolvedValue({ ok: true });
 const mockSetVolume = vi.fn().mockResolvedValue({ ok: true });
 const mockToggleLike = vi.fn().mockResolvedValue({ ok: true, is_liked: true });
+const mockGetTrackLyricsOffset = vi.fn().mockResolvedValue({ ok: true, offset_ms: 0 });
+const mockSetPlaybackSpeed = vi.fn().mockResolvedValue({ ok: true, speed: 1.25 });
+const mockSetTravelMode = vi.fn().mockResolvedValue({ ok: true, travel_mode_enabled: true });
+const mockScrubDelta = vi.fn();
+const mockScrubTo = vi.fn();
 const mockToasterToast = vi.fn();
 
 let capturedPluginFactory: (() => any) | null = null;
@@ -39,6 +44,9 @@ vi.mock("@decky/api", () => ({
     if (name === "control_playback") return (...args: any[]) => mockControlPlayback(...args);
     if (name === "set_volume") return (...args: any[]) => mockSetVolume(...args);
     if (name === "toggle_like_track") return (...args: any[]) => mockToggleLike(...args);
+    if (name === "get_track_lyrics_offset") return (...args: any[]) => mockGetTrackLyricsOffset(...args);
+    if (name === "set_playback_speed") return (...args: any[]) => mockSetPlaybackSpeed(...args);
+    if (name === "set_travel_mode") return (...args: any[]) => mockSetTravelMode(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
   addEventListener: vi.fn(() => vi.fn()),
@@ -75,7 +83,14 @@ vi.mock("@decky/ui", () => ({
 vi.mock("./steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
 vi.mock("./components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
 vi.mock("./components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
-vi.mock("./hooks/usePlaybackClock", () => ({ usePlaybackClock: () => ({ positionMs: 0, notifySeek: vi.fn() }) }));
+vi.mock("./hooks/usePlaybackClock", () => ({
+  usePlaybackClock: () => ({
+    positionMs: 0,
+    notifySeek: vi.fn(),
+    scrubDelta: (...args: any[]) => mockScrubDelta(...args),
+    scrubTo: (...args: any[]) => mockScrubTo(...args),
+  }),
+}));
 vi.mock("./components/common/InteractiveRow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./components/common/InteractiveRow")>();
   return {
@@ -2477,6 +2492,264 @@ describe("Phase 21: QAM Accent Theme CSS Vars (G-21-1, G-21-2)", () => {
       "--deckify-accent-rgb": "29, 185, 84",
       "--deckify-accent-transition": "none",
     });
+
+    plugin.onDismount?.();
+  });
+});
+
+describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-01, LYRICS-02)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetHooks();
+    resetBannerBusForTests();
+    mockGetTrackLyricsOffset.mockResolvedValue({ ok: true, offset_ms: 450 });
+    mockGetLyrics.mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00]こんにちは" });
+  });
+
+  afterEach(() => {
+    while (effectCleanups.length > 0) {
+      const cleanup = effectCleanups.pop();
+      try {
+        cleanup?.();
+      } catch {}
+    }
+    resetBannerBusForTests();
+  });
+
+  it("subscribes to lyrics_offset_changed, fetches get_track_lyrics_offset, passes trackId to get_lyrics, and forwards romanization props", async () => {
+    await import("./index");
+    const { routerHook, addEventListener, removeEventListener } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
+    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
+
+    const renderWrapper = () => {
+      hookIdx = 0;
+      const el = wrapperFactory();
+      return el.type(el.props || {});
+    };
+
+    mockGetStatus.mockResolvedValue({
+      track: { track_id: "trk-cjk", name: "Yoru ni Kakeru", artist: "YOASOBI", duration_ms: 258000 },
+      is_playing: true,
+      position_ms: 1000,
+      duration_ms: 258000,
+      settings: {
+        overlay_enabled: true,
+        overlay_lyrics_enabled: true,
+        romanize_overlay_enabled: true,
+        romanize_display_style: "romanized_only",
+      },
+    });
+
+    renderWrapper();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    renderWrapper();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    expect(mockGetTrackLyricsOffset).toHaveBeenCalledWith("trk-cjk");
+    expect(mockGetLyrics).toHaveBeenCalledWith("Yoru ni Kakeru", "YOASOBI", 258000, 0, "trk-cjk");
+
+    let overlay = findWrapperChild(renderWrapper(), "Overlay");
+    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
+    expect(overlay.props.romanizeOverlayEnabled).toBe(true);
+    expect(overlay.props.romanizeDisplayStyle).toBe("romanized_only");
+
+    const offsetCalls = (addEventListener as any).mock.calls.filter(
+      (c: any[]) => c[0] === "lyrics_offset_changed"
+    );
+    expect(offsetCalls.length).toBeGreaterThanOrEqual(1);
+    const offsetHandler = offsetCalls[offsetCalls.length - 1][1];
+
+    // Matching track_id updates trackLyricsOffsetMs; mismatched track_id is ignored
+    offsetHandler({ track_id: "other-trk", offset_ms: -900 });
+    overlay = findWrapperChild(renderWrapper(), "Overlay");
+    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
+
+    offsetHandler({ track_id: "trk-cjk", offset_ms: -300 });
+    overlay = findWrapperChild(renderWrapper(), "Overlay");
+    expect(overlay.props.trackLyricsOffsetMs).toBe(-300);
+
+    while (effectCleanups.length > 0) {
+      effectCleanups.pop()?.();
+    }
+    expect(removeEventListener).toHaveBeenCalledWith("lyrics_offset_changed", expect.anything());
+    plugin.onDismount?.();
+  });
+});
+
+describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and Travel Mode", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetHooks();
+    mockGetStatus.mockResolvedValue(null);
+    mockSetPlaybackSpeed.mockResolvedValue({ ok: true, speed: 1.25 });
+    mockSetTravelMode.mockResolvedValue({ ok: true, travel_mode_enabled: true });
+  });
+
+  afterEach(() => {
+    while (effectCleanups.length > 0) {
+      const cleanup = effectCleanups.pop();
+      try {
+        cleanup?.();
+      } catch {}
+    }
+  });
+
+  it("renders spoken -15s/+15s and speed cycle DialogButton, and syncs playback_speed_changed (POD-01)", async () => {
+    mockGetStatus.mockResolvedValue({
+      running: true,
+      is_playing: true,
+      playback_speed: 1.0,
+      position_ms: 30000,
+      duration_ms: 1200000,
+      track_meta: {
+        name: "Podcast Ep 1",
+        artist: "Host",
+        album: "",
+        media_type: "episode",
+        duration_ms: 1200000,
+      },
+      settings: {},
+    });
+
+    await import("./index");
+    const { addEventListener } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    let nodes = flattenNodes(renderContent());
+    const minus15 = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "-15s");
+    const plus15 = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "+15s");
+    const speedBtn = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.0x");
+
+    expect(minus15).toBeDefined();
+    expect(plus15).toBeDefined();
+    expect(speedBtn).toBeDefined();
+
+    minus15.props.onClick();
+    expect(mockScrubDelta).toHaveBeenCalledWith(-15000);
+
+    plus15.props.onClick();
+    expect(mockScrubDelta).toHaveBeenCalledWith(15000);
+
+    await speedBtn.props.onClick();
+    expect(mockSetPlaybackSpeed).toHaveBeenCalledWith(1.25);
+
+    nodes = flattenNodes(renderContent());
+    expect(nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.25x")).toBeDefined();
+
+    // Verify playback_speed_changed event listener updates speed label
+    const speedCalls = (addEventListener as any).mock.calls.filter(
+      (c: any[]) => c[0] === "playback_speed_changed"
+    );
+    expect(speedCalls.length).toBeGreaterThanOrEqual(1);
+    speedCalls[speedCalls.length - 1][1]({ speed: 1.75 });
+
+    nodes = flattenNodes(renderContent());
+    expect(nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.75x")).toBeDefined();
+
+    plugin.onDismount?.();
+  });
+
+  it("renders QAM DJ X progress bar when durationMs <= 0 and track_meta.media_type === 'dj_interlude' (DISC-04)", async () => {
+    mockGetStatus.mockResolvedValue({
+      running: true,
+      is_playing: true,
+      position_ms: 0,
+      duration_ms: 0,
+      track_meta: {
+        name: "DJ X Intro",
+        artist: "DJ X",
+        media_type: "dj_interlude",
+        duration_ms: 0,
+      },
+      settings: {},
+    });
+
+    await import("./index");
+    const plugin = capturedPluginFactory!();
+
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    const nodes = flattenNodes(renderContent());
+    expect(nodes.find((n) => textContent(n).includes("DJ X"))).toBeDefined();
+    const fillBar = nodes.find(
+      (n) => n.type === "div" && typeof n.props?.style?.width === "string" && n.props.style.width === "8%"
+    );
+    expect(fillBar).toBeDefined();
+    expect(nodes.find((n) => n.type === "SliderField" && n.props?.valueSuffix !== "%")).toBeUndefined();
+
+    plugin.onDismount?.();
+  });
+
+  it("renders top-level QAM Offline / Travel Mode ToggleField and syncs set_travel_mode + travel_mode_changed (CDP-02)", async () => {
+    mockGetStatus.mockResolvedValue({
+      running: true,
+      is_playing: false,
+      travel_mode_enabled: false,
+      settings: { travel_mode_enabled: false },
+    });
+
+    await import("./index");
+    const { addEventListener } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    mockGetStatus.mockResolvedValue(null);
+    let nodes = flattenNodes(renderContent());
+    let travelToggle = nodes.find(
+      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
+    );
+    expect(travelToggle).toBeDefined();
+    expect(travelToggle.props.checked).toBe(false);
+
+    await travelToggle.props.onChange(true);
+    expect(mockSetTravelMode).toHaveBeenCalledWith(true, true);
+
+    nodes = flattenNodes(renderContent());
+    travelToggle = nodes.find(
+      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
+    );
+    expect(travelToggle.props.checked).toBe(true);
+
+    // travel_mode_changed event syncs state back to false
+    const travelCalls = (addEventListener as any).mock.calls.filter(
+      (c: any[]) => c[0] === "travel_mode_changed"
+    );
+    expect(travelCalls.length).toBeGreaterThanOrEqual(1);
+    travelCalls[travelCalls.length - 1][1]({ travel_mode_enabled: false });
+
+    nodes = flattenNodes(renderContent());
+    travelToggle = nodes.find(
+      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
+    );
+    expect(travelToggle.props.checked).toBe(false);
 
     plugin.onDismount?.();
   });

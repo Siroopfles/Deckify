@@ -602,3 +602,62 @@ describe("useGrabMoveOrder hook", () => {
     }
   });
 });
+
+describe("QueueTab onOpenActions (Phase 25 RADIO-01)", () => {
+  it("invokes onOpenActions with the target queue row track and stops propagation", () => {
+    const onOpenActions = vi.fn();
+    const handlePlayQueueTrack = vi.fn();
+
+    const tree = QueueTab({
+      queueTracks: mockQueue,
+      handlePlayQueueTrack,
+      handleToggleLike: vi.fn(),
+      onOpenActions,
+    });
+
+    const rows = findNodes(tree, (n) => n.type === InteractiveRow);
+    const optionsTrigger = findNodes(
+      rows[1],
+      (n) => n.type === "span" && n.props?.["aria-label"] === "Track Options"
+    )[0];
+    expect(optionsTrigger).toBeDefined();
+
+    const stopPropagation = vi.fn();
+    optionsTrigger.props.onClick({ stopPropagation });
+
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
+    expect(onOpenActions).toHaveBeenCalledWith(mockQueue[1]);
+    expect(handlePlayQueueTrack).not.toHaveBeenCalled();
+  });
+
+  it("invokes onOpenActions with currentlyPlaying from the now-playing card Track Options button", () => {
+    const onOpenActions = vi.fn();
+    const currentlyPlaying: TrackItem = {
+      id: "now1",
+      name: "Active Hit",
+      artist: "Lead Star",
+      uri: "spotify:track:now1",
+      duration_ms: 205000,
+    };
+
+    const tree = QueueTab({
+      queueTracks: mockQueue,
+      currentlyPlaying,
+      isPlaying: true,
+      handleToggleLike: vi.fn(),
+      onOpenActions,
+    });
+
+    const card = findNodes(tree, (n) => n.props?.["data-testid"] === "now-playing-card")[0];
+    const optionsBtn = findNodes(
+      card,
+      (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Track Options"
+    )[0];
+    expect(optionsBtn).toBeDefined();
+
+    optionsBtn.props.onClick();
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
+    expect(onOpenActions).toHaveBeenCalledWith(currentlyPlaying);
+  });
+});

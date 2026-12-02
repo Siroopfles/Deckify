@@ -763,4 +763,51 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
     expect(stopProp).toHaveBeenCalledTimes(1);
     expect(onDeleteFolder).toHaveBeenCalledWith("folder-1", "Favorites");
   });
+
+  it("filters folders and uncategorized playlists to downloaded items in Travel Mode and renders OfflineBadge (CDP-02)", () => {
+    const dlPlaylist: any = { id: "pl-dl", name: "Offline Mix", uri: "spotify:playlist:pl-dl", is_editable: false };
+    const onlinePlaylist: any = { id: "pl-on", name: "Online Only", uri: "spotify:playlist:pl-on", is_editable: true };
+    const folderDlPlaylist: any = { id: "pl-fdl", name: "Folder Offline", uri: "spotify:playlist:pl-fdl", is_editable: true };
+    const offlineDownloads: any = {
+      "spotify:playlist:pl-dl": { uri: "spotify:playlist:pl-dl", name: "Offline Mix", type: "playlist", offline_state: "downloaded", offline_progress: 100 },
+      "spotify:playlist:pl-fdl": { uri: "spotify:playlist:pl-fdl", name: "Folder Offline", type: "playlist", offline_state: "downloaded", offline_progress: 100 },
+    };
+    const onExitTravelMode = vi.fn();
+
+    const tree = expandTree(
+      PlaylistsTab(
+        makeProps({
+          folders: [
+            { id: "f1", name: "Trips", playlist_ids: ["pl-fdl", "pl-on"], playlists: [folderDlPlaylist, onlinePlaylist], subfolders: [] },
+          ],
+          allUserPlaylists: [folderDlPlaylist, onlinePlaylist, dlPlaylist],
+          travelModeEnabled: true,
+          onExitTravelMode,
+          offlineDownloads,
+        })
+      )
+    );
+
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")).toHaveLength(1);
+    const text = collectText(tree);
+    expect(text).toContain("Offline Mix");
+    expect(text).toContain("Folder Offline");
+    expect(text).not.toContain("Online Only");
+    expect(findNodes(tree, (n) => n.props?.["aria-label"] === "Downloaded for offline").length).toBeGreaterThanOrEqual(2);
+
+    stateValues = [];
+    stateIdx = 0;
+    refIdx = 0;
+    const emptyTree = expandTree(
+      PlaylistsTab(
+        makeProps({
+          folders: [],
+          allUserPlaylists: [onlinePlaylist],
+          travelModeEnabled: true,
+          offlineDownloads: {},
+        })
+      )
+    );
+    expect(findNodes(emptyTree, (n) => n.props?.["data-testid"] === "travel-mode-empty")).toHaveLength(1);
+  });
 });

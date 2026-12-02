@@ -13,6 +13,7 @@ vi.mock("@decky/api", () => ({
 
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
+  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
 }));
 
 vi.mock("../common/DeckifyImage", () => ({
@@ -24,6 +25,9 @@ vi.mock("react-icons/fa", () => ({
   FaLock: () => ({ type: "FaLock" }),
   FaExclamationTriangle: () => ({ type: "FaExclamationTriangle" }),
   FaCompass: () => ({ type: "FaCompass" }),
+  FaCheckCircle: () => ({ type: "FaCheckCircle" }),
+  FaDownload: () => ({ type: "FaDownload" }),
+  FaPlane: () => ({ type: "FaPlane" }),
 }));
 
 vi.mock("react/jsx-dev-runtime", () => ({
@@ -568,5 +572,30 @@ describe("DiscoveryTab", () => {
     DiscoveryTab(makeProps({ audioBackend: "librespot" } as any));
     expect(lastEffectDeps).toContain("librespot");
     expect(mockGetDiscoveryFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders TravelModeBanner when travelModeEnabled is true, wires onExitTravelMode, and re-fetches on toggle (CDP-02)", () => {
+    const onExitTravelMode = vi.fn();
+    const { tree } = renderWithFeed(
+      {
+        ok: true,
+        time_range: "medium_term",
+        made_for_you: [{ id: "mix-1", name: "Cached Mix", uri: "spotify:playlist:mix-1" }],
+        top_tracks: [],
+        top_artists: [],
+        new_releases: [],
+      },
+      false,
+      { travelModeEnabled: true, onExitTravelMode }
+    );
+
+    expect(lastEffectDeps).toContain(true);
+    const banner = findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")[0];
+    expect(banner).toBeDefined();
+    expect(textOf(banner)).toContain("Offline Travel Mode — showing cached Discovery mixes");
+    const exitBtn = findNodes(banner, (n) => n.type === "DialogButton")[0];
+    expect(exitBtn).toBeDefined();
+    exitBtn.props.onClick();
+    expect(onExitTravelMode).toHaveBeenCalledTimes(1);
   });
 });

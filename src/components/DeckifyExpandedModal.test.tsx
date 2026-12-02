@@ -1,6 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { mockToast, mockScrubTo, mockToggleLike, mockSetSetting, mockSetNativeMix, mockPlayTracks, mockGetRecentlyPlayed, mockStartRadio, mockGetPlaylistTracks } = vi.hoisted(() => ({
+const {
+  mockToast,
+  mockScrubTo,
+  mockToggleLike,
+  mockSetSetting,
+  mockSetNativeMix,
+  mockPlayTracks,
+  mockGetRecentlyPlayed,
+  mockStartRadio,
+  mockGetPlaylistTracks,
+  mockSetTrackLyricsOffset,
+  mockGetLyrics,
+  mockSetPlaybackSpeed,
+  mockGetShowEpisodes,
+  mockReorderPlaylistTracks,
+  mockSetTravelMode,
+  mockStartSpotifyJam,
+} = vi.hoisted(() => ({
   mockToast: vi.fn(),
   mockScrubTo: vi.fn(),
   mockToggleLike: vi.fn().mockResolvedValue({ ok: true, is_liked: true }),
@@ -10,6 +27,13 @@ const { mockToast, mockScrubTo, mockToggleLike, mockSetSetting, mockSetNativeMix
   mockGetRecentlyPlayed: vi.fn().mockResolvedValue({ ok: true, tracks: [] }),
   mockStartRadio: vi.fn().mockResolvedValue({ ok: true, count: 20 }),
   mockGetPlaylistTracks: vi.fn().mockResolvedValue({ ok: true, tracks: [] }),
+  mockSetTrackLyricsOffset: vi.fn().mockResolvedValue({ ok: true, offset_ms: 0 }),
+  mockGetLyrics: vi.fn().mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00] Line 1", source: "LRCLIB", cached: true }),
+  mockSetPlaybackSpeed: vi.fn().mockResolvedValue({ ok: true, speed: 1.5 }),
+  mockGetShowEpisodes: vi.fn().mockResolvedValue({ ok: true, episodes: [] }),
+  mockReorderPlaylistTracks: vi.fn().mockResolvedValue({ ok: true }),
+  mockSetTravelMode: vi.fn().mockResolvedValue({ ok: true, travel_mode_enabled: false }),
+  mockStartSpotifyJam: vi.fn().mockResolvedValue({ ok: true, active: true, join_url: "https://spotify.link/jam" }),
 }));
 
 vi.mock("@decky/api", () => ({
@@ -21,6 +45,13 @@ vi.mock("@decky/api", () => ({
     if (name === "get_recently_played") return mockGetRecentlyPlayed;
     if (name === "start_radio") return mockStartRadio;
     if (name === "get_playlist_tracks") return mockGetPlaylistTracks;
+    if (name === "set_track_lyrics_offset") return mockSetTrackLyricsOffset;
+    if (name === "get_lyrics") return mockGetLyrics;
+    if (name === "set_playback_speed") return mockSetPlaybackSpeed;
+    if (name === "get_show_episodes") return mockGetShowEpisodes;
+    if (name === "reorder_playlist_tracks") return mockReorderPlaylistTracks;
+    if (name === "set_travel_mode") return mockSetTravelMode;
+    if (name === "start_spotify_jam") return mockStartSpotifyJam;
     return vi.fn().mockResolvedValue({ ok: true });
   },
   addEventListener: vi.fn(),
@@ -56,7 +87,7 @@ vi.mock("./tabs/HomeTab", () => ({ HomeTab: () => ({ type: "HomeTab", props: {} 
 vi.mock("./tabs/SearchTab", () => ({ SearchTab: () => ({ type: "SearchTab", props: {} }) }));
 vi.mock("./tabs/LibraryTab", () => ({ LibraryTab: () => ({ type: "LibraryTab", props: {} }) }));
 vi.mock("./tabs/QueueTab", () => ({ QueueTab: () => ({ type: "QueueTab", props: {} }) }));
-vi.mock("./tabs/LyricsTab", () => ({ LyricsTab: () => ({ type: "LyricsTab", props: {} }) }));
+vi.mock("./tabs/LyricsTab", () => ({ LyricsTab: (props: any) => ({ type: "LyricsTab", props }) }));
 vi.mock("./tabs/SoundtracksTab", () => ({ SoundtracksTab: () => ({ type: "SoundtracksTab", props: {} }) }));
 vi.mock("./tabs/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
 vi.mock("./TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
@@ -124,16 +155,19 @@ vi.mock("react", () => ({
   },
 }));
 
-import { Focusable } from "@decky/ui";
+import { Focusable, DialogButton } from "@decky/ui";
 import { DeckifyExpandedModal, SEEK_ACCUMULATION_WINDOW_MS } from "./DeckifyExpandedModal";
 import { PlaylistsTab } from "./tabs/PlaylistsTab";
 import { AlbumsTab } from "./tabs/AlbumsTab";
 import { LikedSongsTab } from "./tabs/LikedSongsTab";
 import { NowPlayingTab } from "./tabs/NowPlayingTab";
+import { PodcastsTab } from "./tabs/PodcastsTab";
+import { LyricsTab } from "./tabs/LyricsTab";
 import { Sidebar } from "./common/Sidebar";
 import { SearchTab } from "./tabs/SearchTab";
 import { TrackActionModal } from "./common/TrackActionModal";
 import { CollectionActionModal } from "./common/CollectionActionModal";
+import { JamQrModal } from "./common/JamQrModal";
 import { InteractiveRow } from "./common/InteractiveRow";
 import { useTriggerNavigation } from "../hooks/useTriggerNavigation";
 
@@ -1782,5 +1816,531 @@ describe("Phase 26: Search stepwise B-button clear-search & hintText (26-04)", (
     const afterExitTree = DeckifyExpandedModal({ closeModal });
     expect(findNodes(afterExitTree, (n) => typeof n.props?.onExitTvMode === "function")).toHaveLength(0);
     expect(stateValues[0]).toBe("now_playing");
+  });
+});
+
+describe("Phase 23: Lyrics X/Y offset & Try Next Source offline fallback (LYRICS-01, 23-04)", () => {
+  let downHandler: ((btn: number) => void) | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.clearAllMocks();
+    stateValues = [];
+    stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    effectCleanups = [];
+    runEffectsInTest = true;
+    downHandler = null;
+
+    vi.stubGlobal("window", {
+      FocusNavController: {
+        m_rgGamepadInputSources: [
+          {
+            RegisterForGamepadButtonDown: vi.fn((fn: (btn: number) => void) => {
+              downHandler = fn;
+              return { Unregister: vi.fn() };
+            }),
+            RegisterForGamepadButtonUp: vi.fn(() => ({ Unregister: vi.fn() })),
+          },
+        ],
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal("document", { activeElement: { tagName: "DIV" } });
+    vi.stubGlobal("navigator", { getGamepads: vi.fn(() => []) });
+    vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  });
+
+  afterEach(() => {
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+    runEffectsInTest = false;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("invokes set_track_lyrics_offset with -500 on X and +500 on Y when mode === 'lyrics'", () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "lyrics";
+    stateValues[1] = {
+      is_playing: true,
+      position_ms: 25000,
+      duration_ms: 180000,
+      track: { id: "trk-lyr-1", name: "Lyrics Song", artist: "Lyrics Artist", duration_ms: 180000 },
+      settings: { trigger_nav_enabled: true },
+    };
+
+    stateIdx = 0;
+    refIdx = 0;
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+    DeckifyExpandedModal({ closeModal });
+
+    // Press X (button 3) -> -500ms
+    downHandler!(3);
+    expect(mockSetTrackLyricsOffset).toHaveBeenCalledWith("trk-lyr-1", -500);
+
+    // Press Y (button 4) after 80ms dedupe window -> +500ms
+    mockSetTrackLyricsOffset.mockClear();
+    vi.advanceTimersByTime(100);
+    downHandler!(4);
+    expect(mockSetTrackLyricsOffset).toHaveBeenCalledWith("trk-lyr-1", 500);
+  });
+
+  it("keeps cached lyrics and shows offline toast when Try Next Source fails", async () => {
+    vi.useRealTimers();
+    runEffectsInTest = false;
+    const closeModal = vi.fn();
+
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "lyrics";
+    stateValues[1] = {
+      is_playing: true,
+      position_ms: 1000,
+      duration_ms: 180000,
+      track: { id: "trk-lyr-3", name: "Cached Song", artist: "Cached Artist", duration_ms: 180000 },
+      settings: { trigger_nav_enabled: true },
+    };
+
+    stateIdx = 0;
+    refIdx = 0;
+    const initialTree = DeckifyExpandedModal({ closeModal });
+    const initialLyricsNode = findNodes(initialTree, (n) => n.type === LyricsTab)[0];
+    expect(initialLyricsNode).toBeDefined();
+
+    // Populate cached lyrics via handleNextLyricsSource
+    mockGetLyrics.mockResolvedValueOnce({
+      ok: true,
+      synced_lyrics: "[00:01.00] Cached Line",
+      source: "LRCLIB",
+      cached: true,
+    });
+    initialLyricsNode.props.handleNextLyricsSource();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Re-render so syncedLyrics & hasLyricsRef.current are populated
+    stateIdx = 0;
+    refIdx = 0;
+    const populatedTree = DeckifyExpandedModal({ closeModal });
+    const lyricsNode = findNodes(populatedTree, (n) => n.type === LyricsTab)[0];
+    expect(lyricsNode).toBeDefined();
+    expect(lyricsNode.props.syncedLyrics).toHaveLength(1);
+    expect(lyricsNode.props.syncedLyrics[0].text).toBe("Cached Line");
+
+    // Trigger "Try Next Source" with a failing backend response
+    mockGetLyrics.mockResolvedValueOnce({ ok: false, error: "Network error" });
+    lyricsNode.props.handleNextLyricsSource();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(stateValues).toContain("Offline or source unavailable — keeping cached lyrics.");
+
+    stateIdx = 0;
+    refIdx = 0;
+    const afterFailTree = DeckifyExpandedModal({ closeModal });
+    const afterLyricsNode = findNodes(afterFailTree, (n) => n.type === LyricsTab)[0];
+    expect(afterLyricsNode.props.syncedLyrics).toHaveLength(1);
+    expect(afterLyricsNode.props.syncedLyrics[0].text).toBe("Cached Line");
+  });
+});
+
+describe("Phase 24: Podcast smart-skip, playback speed, and show drill-down (POD-01, POD-02, 24-05)", () => {
+  let downHandler: ((btn: number) => void) | null = null;
+  let upHandler: ((btn: number) => void) | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.clearAllMocks();
+    stateValues = [];
+    stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    effectCleanups = [];
+    runEffectsInTest = true;
+    downHandler = null;
+    upHandler = null;
+
+    vi.stubGlobal("window", {
+      FocusNavController: {
+        m_rgGamepadInputSources: [
+          {
+            RegisterForGamepadButtonDown: vi.fn((fn: (btn: number) => void) => {
+              downHandler = fn;
+              return { Unregister: vi.fn() };
+            }),
+            RegisterForGamepadButtonUp: vi.fn((fn: (btn: number) => void) => {
+              upHandler = fn;
+              return { Unregister: vi.fn() };
+            }),
+          },
+        ],
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal("document", { activeElement: { tagName: "DIV" } });
+    vi.stubGlobal("navigator", { getGamepads: vi.fn(() => []) });
+    vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  });
+
+  afterEach(() => {
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+    runEffectsInTest = false;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("uses +-15000ms smart-skip on L2/R2 when isSpokenContent is true", () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "now_playing";
+    stateValues[1] = {
+      is_playing: true,
+      position_ms: 25000,
+      duration_ms: 600000,
+      track: {
+        id: "ep-1",
+        name: "Podcast Episode",
+        artist: "Show Host",
+        uri: "spotify:episode:ep-1",
+        duration_ms: 600000,
+        media_type: "episode",
+      },
+      settings: { trigger_nav_enabled: true, trigger_seek_seconds: 10 },
+    };
+
+    stateIdx = 0;
+    refIdx = 0;
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+    DeckifyExpandedModal({ closeModal });
+
+    mockScrubTo.mockClear();
+    downHandler!(8); // R2 -> +15000ms (25000 + 15000 = 40000)
+    upHandler!(8);
+    expect(mockScrubTo).toHaveBeenCalledWith(40000);
+
+    vi.advanceTimersByTime(SEEK_ACCUMULATION_WINDOW_MS + 350);
+    mockScrubTo.mockClear();
+    downHandler!(7); // L2 -> -15000ms (25000 - 15000 = 10000)
+    upHandler!(7);
+    expect(mockScrubTo).toHaveBeenCalledWith(10000);
+  });
+
+  it("calls set_playback_speed RPC via handleSetPlaybackSpeed and handles unsupported_backend", async () => {
+    vi.useRealTimers();
+    runEffectsInTest = false;
+    const closeModal = vi.fn();
+    const tree = DeckifyExpandedModal({ closeModal });
+    const nowPlayingNode = findNodes(tree, (n) => n.type === NowPlayingTab)[0];
+    expect(nowPlayingNode).toBeDefined();
+
+    await nowPlayingNode.props.onSetPlaybackSpeed(1.5);
+    expect(mockSetPlaybackSpeed).toHaveBeenCalledWith(1.5);
+
+    mockSetPlaybackSpeed.mockResolvedValueOnce({ ok: false, unsupported_backend: true });
+    await nowPlayingNode.props.onSetPlaybackSpeed(2.0);
+    expect(stateValues).toContain("Playback speed requires the Official Spotify Client engine.");
+  });
+
+  it("calls get_show_episodes and drills down to episodes mode via handleOpenShow", async () => {
+    vi.useRealTimers();
+    runEffectsInTest = false;
+    mockGetShowEpisodes.mockResolvedValueOnce({
+      ok: true,
+      episodes: [
+        { id: "ep-10", name: "Episode 10", uri: "spotify:episode:ep-10", duration_ms: 300000 },
+      ],
+    });
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "episodes";
+
+    stateIdx = 0;
+    refIdx = 0;
+    const podcastsTree = DeckifyExpandedModal({ closeModal });
+    const podcastsNode = findNodes(
+      podcastsTree,
+      (n) => n.type === PodcastsTab && typeof n.props?.onOpenShow === "function"
+    )[0];
+    expect(podcastsNode).toBeDefined();
+
+    await podcastsNode.props.onOpenShow({ id: "show-1", name: "Tech Talk", publisher: "Net" });
+
+    expect(mockGetShowEpisodes).toHaveBeenCalledWith("show-1", 0);
+    expect(stateValues[0]).toBe("episodes");
+
+    stateIdx = 0;
+    refIdx = 0;
+    const episodesTree = DeckifyExpandedModal({ closeModal });
+    const episodesPodcastNode = findNodes(episodesTree, (n) => n.type === PodcastsTab)[0];
+    expect(episodesPodcastNode.props.activeShow.id).toBe("show-1");
+    expect(episodesPodcastNode.props.showEpisodes).toHaveLength(1);
+    expect(episodesPodcastNode.props.showEpisodes[0].id).toBe("ep-10");
+  });
+});
+
+describe("Phase 27: CRUD vgp_oncancel guard, capture vgp_onok global drop, and playlist reorder rollback (QUEUE-03, PL-01)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stateValues = [];
+    stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    effectCleanups = [];
+    runEffectsInTest = false;
+  });
+
+  it("guards vgp_oncancel when isCrudModalOpenRef.current is true", () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "playlists";
+
+    stateIdx = 0;
+    refIdx = 0;
+    const playlistsTree = DeckifyExpandedModal({ closeModal });
+    const playlistsNode = findNodes(playlistsTree, (n) => n.type === PlaylistsTab)[0];
+    expect(playlistsNode).toBeDefined();
+
+    playlistsNode.props.onModalStateChange(true);
+
+    stateIdx = 0;
+    refIdx = 0;
+    const openCrudTree = DeckifyExpandedModal({ closeModal });
+    const navDiv = findNodes(openCrudTree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
+    const listeners: Record<string, (e: any) => void> = {};
+    navDiv.props.ref({
+      addEventListener: (ev: string, fn: (e: any) => void) => {
+        listeners[ev] = fn;
+      },
+    });
+
+    const ev = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    listeners["vgp_oncancel"](ev);
+
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+    expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(ev.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+    expect(closeModal).not.toHaveBeenCalled();
+  });
+
+  it("commits active grab via capture-phase vgp_onok using grabCommitRef", () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "playlists";
+
+    stateIdx = 0;
+    refIdx = 0;
+    const playlistsTree = DeckifyExpandedModal({ closeModal });
+    const playlistsNode = findNodes(playlistsTree, (n) => n.type === PlaylistsTab)[0];
+
+    const mockGrabCommit = vi.fn();
+    playlistsNode.props.grabCommitRef.current = mockGrabCommit;
+    playlistsNode.props.onGrabStateChange(true);
+
+    stateIdx = 0;
+    refIdx = 0;
+    const grabbingTree = DeckifyExpandedModal({ closeModal });
+    const navDiv = findNodes(grabbingTree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
+    const listeners: Record<string, { fn: (e: any) => void; capture: any }> = {};
+    navDiv.props.ref({
+      addEventListener: (ev: string, fn: (e: any) => void, capture: any) => {
+        listeners[ev] = { fn, capture };
+      },
+    });
+
+    expect(listeners["vgp_onok"].capture).toBe(true);
+    const ev = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    listeners["vgp_onok"].fn(ev);
+
+    expect(mockGrabCommit).toHaveBeenCalledTimes(1);
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+    expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(ev.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+  });
+
+  it("rolls back playlistTracks to preGrabTracks when reorder_playlist_tracks fails", async () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "playlists";
+
+    stateIdx = 0;
+    refIdx = 0;
+    const playlistsTree = DeckifyExpandedModal({ closeModal });
+    const playlistsNode = findNodes(playlistsTree, (n) => n.type === PlaylistsTab)[0];
+
+    const preGrabTracks = [
+      { id: "t1", name: "Track 1", artist: "Artist 1", uri: "spotify:track:t1", uid: "u1" },
+      { id: "t2", name: "Track 2", artist: "Artist 2", uri: "spotify:track:t2", uid: "u2" },
+    ];
+    const nextTracks = [preGrabTracks[1], preGrabTracks[0]];
+
+    mockReorderPlaylistTracks.mockResolvedValueOnce({ ok: false, error: "Reorder failed" });
+    const ok = await playlistsNode.props.onReorderPlaylistTrack("pl-1", 0, 1, nextTracks, preGrabTracks);
+
+    expect(ok).toBe(false);
+    expect(mockReorderPlaylistTracks).toHaveBeenCalledWith("pl-1", 0, 1, 1, "", "u1", "u2");
+    expect(stateValues).toContain("Reorder failed");
+
+    stateIdx = 0;
+    refIdx = 0;
+    const afterRollbackTree = DeckifyExpandedModal({ closeModal });
+    const afterPlaylistsNode = findNodes(afterRollbackTree, (n) => n.type === PlaylistsTab)[0];
+    expect(afterPlaylistsNode.props.playlistTracks).toEqual(preGrabTracks);
+  });
+});
+
+describe("Phase 28: EngineSwitchDownloadModal, travel-mode-header-pill, and JamQrModal onRetryJam (CDP-01, CDP-02, JAM-01)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stateValues = [];
+    stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    effectCleanups = [];
+    runEffectsInTest = false;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("renders EngineSwitchDownloadModal with retainFocus=true and dismisses on vgp_oncancel", async () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "playlists";
+    stateValues[1] = { audio_backend: "librespot" };
+
+    stateIdx = 0;
+    refIdx = 0;
+    const playlistsTree = DeckifyExpandedModal({ closeModal });
+    const playlistsNode = findNodes(playlistsTree, (n) => n.type === PlaylistsTab)[0];
+
+    await playlistsNode.props.onToggleOfflineDownload(
+      { uri: "spotify:playlist:pl-1", name: "Roadtrip", type: "playlist", image_url: null },
+      false
+    );
+
+    stateIdx = 0;
+    refIdx = 0;
+    const modalTree = DeckifyExpandedModal({ closeModal });
+    const switchModal = findNodes(
+      modalTree,
+      (n) => n.props?.["data-testid"] === "engine-switch-download-modal"
+    )[0];
+    expect(switchModal).toBeDefined();
+
+    const focusable = findNodes(switchModal, (n) => n.type === Focusable && n.props?.retainFocus === true)[0];
+    expect(focusable).toBeDefined();
+    expect(focusable.props.retainFocus).toBe(true);
+
+    const navDiv = findNodes(modalTree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
+    const listeners: Record<string, (e: any) => void> = {};
+    navDiv.props.ref({
+      addEventListener: (ev: string, fn: (e: any) => void) => {
+        listeners[ev] = fn;
+      },
+    });
+
+    const ev = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    listeners["vgp_oncancel"](ev);
+
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+    expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(ev.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+    expect(closeModal).not.toHaveBeenCalled();
+
+    stateIdx = 0;
+    refIdx = 0;
+    const dismissedTree = DeckifyExpandedModal({ closeModal });
+    expect(
+      findNodes(dismissedTree, (n) => n.props?.["data-testid"] === "engine-switch-download-modal")
+    ).toHaveLength(0);
+  });
+
+  it("renders travel-mode-header-pill when travel_mode_show_when_online is true and restores focus on exit", async () => {
+    const listFocusSpy = vi.fn();
+    const mockBody = {};
+    vi.stubGlobal("document", {
+      activeElement: mockBody,
+      body: mockBody,
+      querySelector: vi.fn(() => null),
+    });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "playlists";
+    stateValues[1] = { travel_mode_show_when_online: true };
+
+    stateIdx = 0;
+    refIdx = 0;
+    const tree = DeckifyExpandedModal({ closeModal });
+    const pill = findNodes(
+      tree,
+      (n) => n.type === DialogButton && n.props?.["data-testid"] === "travel-mode-header-pill"
+    )[0];
+    expect(pill).toBeDefined();
+
+    const contentDiv = findNodes(tree, (n) => n.props?.["data-testid"] === "content-pane")[0];
+    contentDiv.props.ref.current = {
+      querySelector: vi.fn((sel: string) =>
+        sel.includes("data-deckify-list-item") ? { focus: listFocusSpy } : null
+      ),
+    };
+
+    mockSetTravelMode.mockResolvedValueOnce({ ok: true, travel_mode_enabled: false });
+    await pill.props.onClick();
+
+    expect(mockSetTravelMode).toHaveBeenCalledWith(true, true, undefined);
+    expect(listFocusSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("invokes handleOpenJamModal via JamQrModal onRetryJam", async () => {
+    const closeModal = vi.fn();
+    DeckifyExpandedModal({ closeModal });
+    stateValues[0] = "now_playing";
+    stateValues[1] = { audio_backend: "spotify_client" };
+
+    stateIdx = 0;
+    refIdx = 0;
+    const initialTree = DeckifyExpandedModal({ closeModal });
+    const nowPlayingNode = findNodes(initialTree, (n) => n.type === NowPlayingTab)[0];
+    await nowPlayingNode.props.onOpenJamModal();
+    expect(mockStartSpotifyJam).toHaveBeenCalledTimes(1);
+
+    stateIdx = 0;
+    refIdx = 0;
+    const jamTree = DeckifyExpandedModal({ closeModal });
+    const jamModal = findNodes(jamTree, (n) => n.type === JamQrModal)[0];
+    expect(jamModal).toBeDefined();
+
+    mockStartSpotifyJam.mockClear();
+    await jamModal.props.onRetryJam();
+    expect(mockStartSpotifyJam).toHaveBeenCalledTimes(1);
   });
 });

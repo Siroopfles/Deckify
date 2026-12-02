@@ -337,6 +337,13 @@ class TestPhase21SettingsAndWake(unittest.IsolatedAsyncioTestCase):
         gov.wake_for_playback.assert_awaited_once()
         plugin.start_librespot.assert_not_awaited()
 
+        gov.wake_for_playback.reset_mock()
+        gov.engine_sleeping = True
+        with patch.object(rpc_playback, "_exec", new=AsyncMock(return_value={})):
+            res3 = await rpc_playback.play_tracks(plugin, uris=["spotify:track:abc"])
+        self.assertTrue(res3["ok"], res3)
+        gov.wake_for_playback.assert_awaited_once()
+
 
 if __name__ == "__main__":
     unittest.main()
