@@ -22,7 +22,8 @@ import { syncThemeFromState } from "../../utils/themeBus";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../chords";
 import { BackupManagerCard } from "./BackupManagerCard";
 import { ChordBindingsCard } from "./ChordBindingsCard";
-import { InteractiveRow } from "../common/InteractiveRow";
+import { ResetStatsConfirmModal } from "./StatsTab";
+import { DeckifyPillButton, InteractiveRow } from "../common/InteractiveRow";
 import {
   EQ_PRESET_CURVES,
   normalizeEqBands,
@@ -829,6 +830,10 @@ export const CrossfadeSettingRow: FC<{
   );
 };
 
+const backendResetListeningStats = callable<[], { ok: boolean; error?: string }>(
+  "reset_listening_stats"
+);
+
 export const SettingsTab: FC<SettingsTabProps> = ({
   status,
   ecoStatus,
@@ -877,6 +882,8 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       return 5;
     }
   });
+  const [showResetStatsModal, setShowResetStatsModal] = useState<boolean>(false);
+  const [resettingStats, setResettingStats] = useState<boolean>(false);
 
   const loadAudioSinks = useCallback(async () => {
     try {
@@ -2585,7 +2592,45 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             await updateSetting("stats_tracking_enabled", val);
           }}
         />
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <DeckifyPillButton
+            data-testid="open-reset-stats-btn"
+            onClick={() => setShowResetStatsModal(true)}
+            style={{
+              padding: "8px 16px",
+              fontSize: 12,
+              background: "rgba(255, 85, 85, 0.2)",
+              color: "#FF5555",
+              border: "1px solid rgba(255, 85, 85, 0.5)",
+            }}
+          >
+            <FaTrashAlt size={11} />
+            <span>Reset Stats</span>
+          </DeckifyPillButton>
+        </div>
       </div>
+
+      {showResetStatsModal && (
+        <ResetStatsConfirmModal
+          isBusy={resettingStats}
+          onCancel={() => setShowResetStatsModal(false)}
+          onConfirm={async () => {
+            setResettingStats(true);
+            try {
+              const res = await backendResetListeningStats();
+              if (res?.ok) {
+                setShowResetStatsModal(false);
+                showToast("Listening stats reset");
+              } else {
+                showToast(res?.error || "Failed to reset listening stats");
+              }
+            } catch {
+              showToast("Failed to reset listening stats");
+            }
+            setResettingStats(false);
+          }}
+        />
+      )}
 
       <BackupManagerCard refreshStatus={refreshStatus} showToast={showToast} />
 

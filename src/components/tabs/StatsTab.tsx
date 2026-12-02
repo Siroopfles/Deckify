@@ -9,7 +9,6 @@ import {
   FaMusic,
   FaPodcast,
   FaSteam,
-  FaTrash,
 } from "react-icons/fa";
 import {
   ArtistItem,
@@ -27,9 +26,6 @@ import { DeckifyPillButton, InteractiveRow } from "../common/InteractiveRow";
 
 const backendGetListeningStats = callable<[StatsTimeRange], ListeningStatsResponse>(
   "get_listening_stats"
-);
-const backendResetListeningStats = callable<[], { ok: boolean; error?: string }>(
-  "reset_listening_stats"
 );
 
 const TIME_RANGES: { id: StatsTimeRange; label: string }[] = [
@@ -90,6 +86,8 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     previousFocusRef.current =
@@ -105,7 +103,7 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
       }
     };
     if (typeof window !== "undefined") {
@@ -121,7 +119,7 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, [onCancel]);
+  }, []);
 
   return (
     <div
@@ -139,8 +137,8 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
     >
       <Focusable
         flow-children="column"
-        onCancelButton={() => onCancel()}
-        {...({ vgp_oncancel: () => onCancel() } as Record<string, unknown>)}
+        onCancelButton={() => onCancelRef.current()}
+        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",
@@ -248,14 +246,12 @@ export const StatsTab: FC<StatsTabProps> = ({
   onFocusTrack,
   onOpenArtist,
   onOpenShow,
-  showToast,
+  showToast: _showToast,
 }) => {
   const [timeRange, setTimeRange] = useState<StatsTimeRange>("all_time");
   const [stats, setStats] = useState<ListeningStatsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [showResetModal, setShowResetModal] = useState<boolean>(false);
-  const [resetting, setResetting] = useState<boolean>(false);
 
   const loadStats = useCallback(async (range: StatsTimeRange) => {
     setLoading(true);
@@ -276,23 +272,6 @@ export const StatsTab: FC<StatsTabProps> = ({
   useEffect(() => {
     void loadStats(timeRange);
   }, [timeRange, loadStats]);
-
-  const handleConfirmReset = useCallback(async () => {
-    setResetting(true);
-    try {
-      const res = await backendResetListeningStats();
-      if (res?.ok) {
-        setShowResetModal(false);
-        showToast?.("Listening stats reset");
-        await loadStats(timeRange);
-      } else {
-        showToast?.(res?.error || "Failed to reset listening stats");
-      }
-    } catch {
-      showToast?.("Failed to reset listening stats");
-    }
-    setResetting(false);
-  }, [loadStats, showToast, timeRange]);
 
   const topTracks: StatsTrackEntry[] = stats?.top_tracks ?? [];
   const topArtists: StatsArtistEntry[] = stats?.top_artists ?? [];
@@ -351,20 +330,6 @@ export const StatsTab: FC<StatsTabProps> = ({
               </DeckifyPillButton>
             );
           })}
-          <DeckifyPillButton
-            data-testid="open-reset-stats-btn"
-            onClick={() => setShowResetModal(true)}
-            style={{
-              padding: "8px 16px",
-              fontSize: 12,
-              background: "rgba(255, 85, 85, 0.2)",
-              color: "#FF5555",
-              border: "1px solid rgba(255, 85, 85, 0.5)",
-            }}
-          >
-            <FaTrash size={11} />
-            <span>Reset Stats</span>
-          </DeckifyPillButton>
         </Focusable>
       </div>
 
@@ -835,13 +800,6 @@ export const StatsTab: FC<StatsTabProps> = ({
         </>
       )}
 
-      {showResetModal && (
-        <ResetStatsConfirmModal
-          isBusy={resetting}
-          onCancel={() => setShowResetModal(false)}
-          onConfirm={() => void handleConfirmReset()}
-        />
-      )}
     </div>
   );
 };

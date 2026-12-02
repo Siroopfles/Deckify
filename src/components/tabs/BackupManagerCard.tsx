@@ -75,6 +75,8 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   const modalRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     previousFocusRef.current =
@@ -92,7 +94,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
       }
     };
     if (typeof window !== "undefined") {
@@ -108,7 +110,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, [onCancel]);
+  }, []);
 
   return (
     <div
@@ -126,8 +128,8 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
     >
       <Focusable
         flow-children="column"
-        onCancelButton={() => onCancel()}
-        {...({ vgp_oncancel: () => onCancel() } as Record<string, unknown>)}
+        onCancelButton={() => onCancelRef.current()}
+        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",
@@ -194,6 +196,8 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
   const modalRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     previousFocusRef.current =
@@ -211,7 +215,7 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
       }
     };
     if (typeof window !== "undefined") {
@@ -227,7 +231,7 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, [onCancel]);
+  }, []);
 
   return (
     <div
@@ -245,8 +249,8 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
     >
       <Focusable
         flow-children="column"
-        onCancelButton={() => onCancel()}
-        {...({ vgp_oncancel: () => onCancel() } as Record<string, unknown>)}
+        onCancelButton={() => onCancelRef.current()}
+        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",
