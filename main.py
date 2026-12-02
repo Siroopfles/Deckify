@@ -67,6 +67,7 @@ from py_modules import cdp_bridge
 from py_modules import engine
 from py_modules import spectrum
 from py_modules import stats
+from py_modules import backup
 
 common._MAIN_MODULE = sys.modules.get(__name__)
 
@@ -238,6 +239,7 @@ class Plugin:
         self._power_governor.start()
         self._spectrum_analyzer = spectrum.SpectrumAnalyzer(self)
         self._stats_tracker = stats.StatsTracker()
+        self._backup_manager = backup.ProfileBackupManager(stats_tracker=self._stats_tracker)
         self._bookmark_manager = self._create_bookmark_manager()
         self._bookmark_manager.load_bookmark()
         self._event_server = resilience.LibrespotEventServer(self)
@@ -1656,6 +1658,97 @@ class Plugin:
             return await _exec(tracker.reset)
         except Exception as e:
             decky.logger.error("reset_listening_stats failed: %s", e)
+            return {"ok": False, "error": str(e)}
+
+    async def create_profile_backup(self) -> dict:
+        mgr = getattr(self, "_backup_manager", None)
+        if mgr is None:
+            return {"ok": False, "error": "Backup manager not initialized"}
+        ver = str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "")
+
+        def _run():
+            offsets = lyrics_offsets.load_track_offsets()
+            return mgr.create_backup(
+                self._settings,
+                lyrics_offsets=offsets,
+                deckify_version=ver,
+            )
+
+        try:
+            return await _exec(_run)
+        except Exception as e:
+            decky.logger.error("create_profile_backup failed: %s", e)
+            return {"ok": False, "error": str(e)}
+
+    async def list_profile_backups(self) -> dict:
+        mgr = getattr(self, "_backup_manager", None)
+        if mgr is None:
+            return {"ok": False, "error": "Backup manager not initialized", "backups": []}
+        try:
+            backups = await _exec(mgr.list_backups)
+            return {"ok": True, "backups": backups}
+        except Exception as e:
+            decky.logger.error("list_profile_backups failed: %s", e)
+            return {"ok": False, "error": str(e), "backups": []}
+
+    async def restore_profile_backup(self, filename: str, mode: str = "replace") -> dict:
+        mgr = getattr(self, "_backup_manager", None)
+        if mgr is None:
+            return {"ok": False, "error": "Backup manager not initialized"}
+
+        def _run():
+            cur_offsets = lyrics_offsets.load_track_offsets()
+            res = mgr.restore_backup(
+                filename,
+                self._settings,
+                mode=mode,
+                current_offsets=cur_offsets,
+            )
+            if res.get("ok"):
+                _save_settings(res["settings"])
+                with lyrics_offsets._OFFSETS_LOCK:
+                    backup._write_json_0600(
+                        lyrics_offsets.LYRICS_OFFSETS_FILE,
+                        res["lyrics_offsets"],
+                    )
+            return res
+
+        try:
+            res = await _exec(_run)
+        except Exception as e:
+            decky.logger.error("restore_profile_backup failed: %s", e)
+            return {"ok": False, "error": str(e)}
+
+        if not res.get("ok"):
+            return res
+
+        self._settings = res["settings"]
+        sm = getattr(self, "_soundtrack_manager", None)
+        eq_mgr = getattr(self, "_equalizer_manager", None)
+        if eq_mgr is not None and not (sm and getattr(sm, "_active_game_app_id", None)):
+            try:
+                await eq_mgr.apply_preset(self._settings.get("eq_preset", "flat"))
+            except Exception as e:
+                decky.logger.warning("Re-apply EQ after backup restore failed: %s", e)
+
+        safe_settings = {
+            k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS
+        }
+        await decky.emit("settings_updated", safe_settings)
+        return {
+            "ok": True,
+            "mode": res.get("mode", mode),
+            "warnings": res.get("warnings", []),
+        }
+
+    async def delete_profile_backup(self, filename: str) -> dict:
+        mgr = getattr(self, "_backup_manager", None)
+        if mgr is None:
+            return {"ok": False, "error": "Backup manager not initialized"}
+        try:
+            return await _exec(mgr.delete_backup, filename)
+        except Exception as e:
+            decky.logger.error("delete_profile_backup failed: %s", e)
             return {"ok": False, "error": str(e)}
 
     async def search_spotify(
