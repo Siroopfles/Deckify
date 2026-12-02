@@ -73,7 +73,6 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   onConfirm,
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
-  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
@@ -84,9 +83,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
-            const target =
-              cancelBtnRef.current ??
-              (modalRef.current?.querySelector('button, [tabindex="0"]') as HTMLElement | null);
+            const target = modalRef.current?.querySelector('button, [tabindex="0"]') as HTMLElement | null;
             target?.focus?.();
           })
         : 0;
@@ -194,7 +191,6 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
   onConfirm,
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
-  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
@@ -205,9 +201,7 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
-            const target =
-              cancelBtnRef.current ??
-              (modalRef.current?.querySelector('button, [tabindex="0"]') as HTMLElement | null);
+            const target = modalRef.current?.querySelector('button, [tabindex="0"]') as HTMLElement | null;
             target?.focus?.();
           })
         : 0;

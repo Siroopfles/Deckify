@@ -38,6 +38,7 @@ PRESERVED_LOCAL_SETTING_KEYS = (
     "refresh_token",
     "token_expires_at",
     "spotify_client_id",
+    "scopes_version",
     "active_game_override_snapshot",
 )
 
@@ -332,18 +333,17 @@ class ProfileBackupManager:
             imported_stats = {"version": 1, "days": {}}
 
         warnings: list[str] = []
-        raw_offline_path = raw_settings.get("offline_storage_path")
-        if isinstance(raw_offline_path, str) and raw_offline_path.strip():
-            if not os.path.isdir(raw_offline_path.strip()):
-                sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
-                warnings.append(
-                    f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "
-                    f"fell back to '{SPOTIFY_CLIENT_CACHE_DIR}'."
-                )
-
         cur = copy.deepcopy(current_settings) if isinstance(current_settings, dict) else copy.deepcopy(DEFAULT_SETTINGS)
 
         if mode == "replace":
+            raw_offline_path = raw_settings.get("offline_storage_path")
+            if isinstance(raw_offline_path, str) and raw_offline_path.strip():
+                if not os.path.isdir(raw_offline_path.strip()):
+                    sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
+                    warnings.append(
+                        f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "
+                        f"fell back to '{SPOTIFY_CLIENT_CACHE_DIR}'."
+                    )
             next_settings = sanitized_imported
             next_offsets = imported_offsets
         else:
@@ -374,8 +374,6 @@ class ProfileBackupManager:
             imp_bands = sanitized_imported["eq_custom_bands"]
             if any(abs(b) > 0.001 for b in imp_bands) or not any(abs(b) > 0.001 for b in cur_bands):
                 next_settings["eq_custom_bands"] = imp_bands
-            if warnings:
-                next_settings["offline_storage_path"] = sanitized_imported["offline_storage_path"]
 
             next_offsets = {
                 **_sanitize_lyrics_offsets(current_offsets),

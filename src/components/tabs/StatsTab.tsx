@@ -252,21 +252,27 @@ export const StatsTab: FC<StatsTabProps> = ({
   const [stats, setStats] = useState<ListeningStatsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadStats = useCallback(async (range: StatsTimeRange) => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await backendGetListeningStats(range);
+      if (requestId !== requestIdRef.current) return;
       if (res?.ok) {
         setStats(res);
       } else {
         setError(res?.error || "Failed to load listening stats.");
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setError("Failed to load listening stats.");
     }
-    setLoading(false);
+    if (requestId === requestIdRef.current) {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -560,13 +566,15 @@ export const StatsTab: FC<StatsTabProps> = ({
                   <InteractiveRow
                     key={artist.id || artist.name || idx}
                     data-testid={`stats-artist-row-${idx}`}
-                    onClick={() =>
-                      onOpenArtist({
-                        id: artist.id,
-                        name: artist.name,
-                        image_url: artist.image_url || undefined,
-                      })
-                    }
+                    onClick={() => {
+                      if (artist.id) {
+                        onOpenArtist({
+                          id: artist.id,
+                          name: artist.name,
+                          image_url: artist.image_url || undefined,
+                        });
+                      }
+                    }}
                     style={{
                       display: "flex",
                       alignItems: "center",

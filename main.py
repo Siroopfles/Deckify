@@ -805,6 +805,7 @@ class Plugin:
             "offline_min_free_gb", "offline_storage_path",
             "tv_auto_activate_mode", "tv_visualizer_enabled",
             "tv_visualizer_style", "tv_burnin_guard_enabled",
+            "stats_tracking_enabled",
         )
         bm = getattr(self, "_bookmark_manager", None)
         travel_state = (
@@ -862,6 +863,7 @@ class Plugin:
             "travel_mode_auto_enabled": bool(travel_state.get("travel_mode_auto_enabled", True)),
             "offline_min_free_gb": self._get_offline_min_free_gb(),
             "offline_storage_path": self._get_offline_storage_path(),
+            "stats_tracking_enabled": bool(self._settings.get("stats_tracking_enabled", True)),
             "jam_session": dict(getattr(self, "_jam_session", None) or {"active": False}),
             "sleep_timer": self.get_sleep_timer_status(),
             "dock_status": (
@@ -996,7 +998,7 @@ class Plugin:
             value = bool(value)
             if not value and hasattr(self, "_volume_fader") and self._volume_fader:
                 asyncio.create_task(self._volume_fader.set_ducking(False, reason="game"))
-        elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled"):
+        elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled", "stats_tracking_enabled"):
             value = bool(value)
             if key == "gamepad_chords_enabled" and getattr(self, "_input_watcher", None):
                 self._input_watcher.set_enabled(value)
@@ -1731,10 +1733,35 @@ class Plugin:
             except Exception as e:
                 decky.logger.warning("Re-apply EQ after backup restore failed: %s", e)
 
-        safe_settings = {
-            k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS
-        }
-        await decky.emit("settings_updated", safe_settings)
+        try:
+            if getattr(self, "_input_watcher", None):
+                self._input_watcher.set_enabled(bool(self._settings.get("gamepad_chords_enabled", True)))
+            if getattr(self, "_bookmark_manager", None):
+                self._bookmark_manager.set_auto_travel_mode_enabled(
+                    bool(self._settings.get("travel_mode_auto_enabled", True))
+                )
+            if getattr(self, "_dock_switcher", None):
+                await self._dock_switcher.on_settings_changed(
+                    "dock_auto_switch_enabled",
+                    self._settings.get("dock_auto_switch_enabled"),
+                )
+            if getattr(self, "_mpris_bridge", None):
+                await self._mpris_bridge.on_settings_changed(
+                    "mpris_enabled",
+                    self._settings.get("mpris_enabled"),
+                )
+            if getattr(self, "_power_governor", None):
+                asyncio.create_task(self._power_governor.evaluate_now())
+            if getattr(self, "_spectrum_analyzer", None):
+                await self._spectrum_analyzer.evaluate_state()
+        except Exception as e:
+            decky.logger.warning("Re-sync runtime managers after backup restore failed: %s", e)
+
+        public_settings = self._public_settings_payload()
+        try:
+            await decky.emit("settings_changed", public_settings)
+        except Exception:
+            pass
         return {
             "ok": True,
             "mode": res.get("mode", mode),
