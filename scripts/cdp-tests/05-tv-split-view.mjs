@@ -3,6 +3,9 @@ import { sleep } from "./_bootstrap.mjs";
 export const name = "05-tv-split-view";
 
 export async function run(ctx) {
+  await ctx.openModalTab("Now Playing", 400);
+  const [tvBtnFocus] = await ctx.auditTestIdFocus(["now-playing-tv-mode-btn"], { waitMs: 150 });
+
   await ctx.enterTvSplitView(1000);
 
   const tvLayout = await ctx.bpm.evaluate(() => {
@@ -20,7 +23,7 @@ export async function run(ctx) {
 
   const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
   const pillFocusChecks = tvLayout.mounted
-    ? await ctx.auditTestIdFocus(pillIds, { waitMs: 120 })
+    ? await ctx.auditTestIdFocus(pillIds, { requireScale: true, waitMs: 120 })
     : [];
 
   let jamModalCheck = { tested: false };
@@ -73,14 +76,16 @@ export async function run(ctx) {
   }
 
   const ok =
+    tvBtnFocus.found &&
+    tvBtnFocus.hasVisualFocus &&
     tvLayout.mounted &&
     tvLayout.noHorizontalOverflow &&
     tvLayout.barsCount === 16 &&
-    pillFocusChecks.every((p) => p.found && p.hasFocusHalo) &&
+    pillFocusChecks.every((p) => p.found && p.hasFocusHalo && p.hasVisualFocus) &&
     jamModalCheck.jamOpened &&
     jamModalCheck.stayedInTv &&
     spectrumLiveCheck.playingNonIdle > 0 &&
     spectrumLiveCheck.pausedNonIdle === 0;
 
-  return { ok, tvLayout, pillFocusChecks, jamModalCheck, spectrumLiveCheck };
+  return { ok, tvBtnFocus, tvLayout, pillFocusChecks, jamModalCheck, spectrumLiveCheck };
 }

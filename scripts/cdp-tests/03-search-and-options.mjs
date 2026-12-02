@@ -1,3 +1,5 @@
+import { sleep } from "./_bootstrap.mjs";
+
 export const name = "03-search-and-options";
 
 export async function run(ctx) {
@@ -12,5 +14,33 @@ export async function run(ctx) {
       ).length
   );
 
-  return { ok: hasInput && resultCount > 0, hasInput, resultCount };
+  // Open Options (Y) modal on first track result
+  const openedOptions = await ctx.clickButtonByText("Options (Y)", {
+    leafSelector: "button, div, span",
+    waitMs: 600,
+  });
+
+  let modalVisible = false;
+  let closedCleanly = true;
+  if (openedOptions) {
+    const { anyPresent } = await ctx.checkBodyText("bpm", [
+      "Add to Queue",
+      "Add to Playlist",
+      "Go to Artist",
+    ]);
+    modalVisible = anyPresent;
+    await ctx.bpm.keyboard.press("Escape");
+    await sleep(400);
+    const { allPresent } = await ctx.checkBodyText("bpm", ["Back to Steam (B)"]);
+    closedCleanly = allPresent;
+  }
+
+  return {
+    ok: hasInput && resultCount > 0 && openedOptions && modalVisible && closedCleanly,
+    hasInput,
+    resultCount,
+    openedOptions,
+    modalVisible,
+    closedCleanly,
+  };
 }

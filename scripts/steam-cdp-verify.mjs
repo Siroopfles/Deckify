@@ -527,9 +527,9 @@ async (page) => {
     return { suite: name || "01-qam.mjs", ...(await run(ctx)) };
   });
 
-  // --- 02-tabs-and-dpad.mjs ---
+  // --- 02-tabs-and-library.mjs ---
   suites.push(async (ctx) => {
-    const name = "02-tabs-and-dpad";
+    const name = "02-tabs-and-library";
     
     const DATA_TABS = new Set([
       "Discovery",
@@ -541,6 +541,14 @@ async (page) => {
       "Podcasts",
       "Devices",
       "Settings",
+    ]);
+    
+    const CONTENT_CHECK_TABS = new Set([
+      "Albums",
+      "Artists",
+      "Recently Played",
+      "Podcasts",
+      "Soundtracks",
     ]);
     
     const ALL_TABS = [
@@ -564,9 +572,12 @@ async (page) => {
     async function run(ctx) {
       await ctx.ensureModalOpen();
       const tabResults = [];
+      let discoveryTimeframes = [];
+      let statsRanges = [];
+      let statsHasContentOrEmpty = false;
+      let queueOk = false;
     
       for (const tabName of ALL_TABS) {
-        // Give network-backed tabs time to finish loading real items
         const switched = await ctx.clickSidebarTab(tabName, DATA_TABS.has(tabName) ? 750 : 350);
     
         await ctx.bpm.evaluate(() => {
@@ -584,6 +595,29 @@ async (page) => {
         const focusRetained = activeTag !== null && activeTag !== "BODY";
         const needsItems = DATA_TABS.has(tabName);
         const dataLoaded = needsItems ? metrics.itemCount > 0 && !metrics.isLoadingOnly : metrics.contentTextLen > 10;
+        const substantiveContent = CONTENT_CHECK_TABS.has(tabName)
+          ? await ctx.bpm.evaluate(() => document.body.innerText.trim().length > 60)
+          : true;
+    
+        if (tabName === "Discovery") {
+          const rawClicks = await ctx.clickAllByText(["4 Weeks", "6 Months", "All Time"], 300);
+          discoveryTimeframes = rawClicks.map((r) => ({ tf: r.label, clicked: r.clicked }));
+        } else if (tabName === "Deck Wrapped") {
+          statsRanges = await ctx.clickAllByText(["Week", "Month", "All Time"], 300);
+          const { anyPresent } = await ctx.checkBodyText("bpm", [
+            "Total Listening Time",
+            "No Listening Stats Yet",
+            "Music vs Podcasts",
+          ]);
+          statsHasContentOrEmpty = anyPresent;
+        } else if (tabName === "Queue") {
+          const { anyPresent } = await ctx.checkBodyText("bpm", [
+            "Queue",
+            "Up Next",
+            "Queue is empty",
+          ]);
+          queueOk = anyPresent;
+        }
     
         tabResults.push({
           tab: tabName,
@@ -591,13 +625,23 @@ async (page) => {
           ...metrics,
           focusRetained,
           dataLoaded,
-          ok: switched && metrics.noHorizOverflow && metrics.brokenImgs === 0 && focusRetained && dataLoaded,
+          substantiveContent,
+          ok:
+            switched &&
+            metrics.noHorizOverflow &&
+            metrics.brokenImgs === 0 &&
+            focusRetained &&
+            dataLoaded &&
+            substantiveContent,
         });
       }
     
       const failures = tabResults.filter((t) => !t.ok);
+      const discoveryOk = discoveryTimeframes.length === 3 && discoveryTimeframes.every((x) => x.clicked);
+      const statsOk = statsRanges.length === 3 && statsRanges.every((r) => r.clicked) && statsHasContentOrEmpty;
+    
       return {
-        ok: failures.length === 0,
+        ok: failures.length === 0 && discoveryOk && statsOk && queueOk,
         passed: tabResults.length - failures.length,
         total: tabResults.length,
         tabSummary: tabResults.map((t) => ({
@@ -607,10 +651,14 @@ async (page) => {
           tracks: t.trackCount,
           imgs: t.loadedImgs,
         })),
+        discoveryTimeframes,
+        statsRanges,
+        statsHasContentOrEmpty,
+        queueOk,
         failures,
       };
     }
-    return { suite: name || "02-tabs-and-dpad.mjs", ...(await run(ctx)) };
+    return { suite: name || "02-tabs-and-library.mjs", ...(await run(ctx)) };
   });
 
   // --- 03-search-and-options.mjs ---
@@ -629,29 +677,76 @@ async (page) => {
           ).length
       );
     
-      return { ok: hasInput && resultCount > 0, hasInput, resultCount };
+      // Open Options (Y) modal on first track result
+      const openedOptions = await ctx.clickButtonByText("Options (Y)", {
+        leafSelector: "button, div, span",
+        waitMs: 600,
+      });
+    
+      let modalVisible = false;
+      let closedCleanly = true;
+      if (openedOptions) {
+        const { anyPresent } = await ctx.checkBodyText("bpm", [
+          "Add to Queue",
+          "Add to Playlist",
+          "Go to Artist",
+        ]);
+        modalVisible = anyPresent;
+        await ctx.bpm.keyboard.press("Escape");
+        await sleep(400);
+        const { allPresent } = await ctx.checkBodyText("bpm", ["Back to Steam (B)"]);
+        closedCleanly = allPresent;
+      }
+    
+      return {
+        ok: hasInput && resultCount > 0 && openedOptions && modalVisible && closedCleanly,
+        hasInput,
+        resultCount,
+        openedOptions,
+        modalVisible,
+        closedCleanly,
+      };
     }
     return { suite: name || "03-search-and-options.mjs", ...(await run(ctx)) };
   });
 
-  // --- 04-settings-and-tv-card.mjs ---
+  // --- 04-playlists-drilldown.mjs ---
   suites.push(async (ctx) => {
-    const name = "04-settings-and-tv-card";
+    const name = "04-playlists-drilldown";
     
     async function run(ctx) {
-      await ctx.openModalTab("Settings");
+      await ctx.openModalTab("Playlists", 1200);
     
-      const { allPresent, matches } = await ctx.checkBodyText("bpm", {
-        hasAutoActivate: "Auto-Activate",
-        hasVisualizer: "Spectrum Visualizer",
-        hasStyle: "Visualizer Style",
-        hasBurnIn: ["Burn-in Guard", "Burn-In"],
-        hasEqSection: ["Equalizer", "EQ"],
+      const clickedPlaylist = await ctx.clickFirstContentItem({
+        excludeTexts: ["Recent Games", "Refresh"],
+        preferRegexSource: "track|song|nummer",
       });
     
-      return { ok: allPresent, ...matches };
+      if (!clickedPlaylist) {
+        return { ok: false, reason: "no_playlist_item_found" };
+      }
+    
+      await sleep(1800);
+      const metrics = await ctx.getContentPaneMetrics();
+      const hasBack = await ctx.bpm.evaluate(
+        () =>
+          document.body.innerText.includes("Back") ||
+          !!document.querySelector('button[aria-label*="Back"]')
+      );
+    
+      (await ctx.clickButtonByText("Back", { waitMs: 500 })) ||
+        (await ctx.clickButtonByText(["← Back", "Back to Playlists"], { matchMode: "includes", waitMs: 500 }));
+    
+      return {
+        ok: hasBack && (metrics.trackCount > 0 || metrics.itemCount > 0),
+        clickedPlaylist,
+        hasBack,
+        trackCount: metrics.trackCount,
+        itemCount: metrics.itemCount,
+        loadedImgs: metrics.loadedImgs,
+      };
     }
-    return { suite: name || "04-settings-and-tv-card.mjs", ...(await run(ctx)) };
+    return { suite: name || "04-playlists-drilldown.mjs", ...(await run(ctx)) };
   });
 
   // --- 05-tv-split-view.mjs ---
@@ -659,6 +754,9 @@ async (page) => {
     const name = "05-tv-split-view";
     
     async function run(ctx) {
+      await ctx.openModalTab("Now Playing", 400);
+      const [tvBtnFocus] = await ctx.auditTestIdFocus(["now-playing-tv-mode-btn"], { waitMs: 150 });
+    
       await ctx.enterTvSplitView(1000);
     
       const tvLayout = await ctx.bpm.evaluate(() => {
@@ -676,7 +774,7 @@ async (page) => {
     
       const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
       const pillFocusChecks = tvLayout.mounted
-        ? await ctx.auditTestIdFocus(pillIds, { waitMs: 120 })
+        ? await ctx.auditTestIdFocus(pillIds, { requireScale: true, waitMs: 120 })
         : [];
     
       let jamModalCheck = { tested: false };
@@ -729,242 +827,54 @@ async (page) => {
       }
     
       const ok =
+        tvBtnFocus.found &&
+        tvBtnFocus.hasVisualFocus &&
         tvLayout.mounted &&
         tvLayout.noHorizontalOverflow &&
         tvLayout.barsCount === 16 &&
-        pillFocusChecks.every((p) => p.found && p.hasFocusHalo) &&
+        pillFocusChecks.every((p) => p.found && p.hasFocusHalo && p.hasVisualFocus) &&
         jamModalCheck.jamOpened &&
         jamModalCheck.stayedInTv &&
         spectrumLiveCheck.playingNonIdle > 0 &&
         spectrumLiveCheck.pausedNonIdle === 0;
     
-      return { ok, tvLayout, pillFocusChecks, jamModalCheck, spectrumLiveCheck };
+      return { ok, tvBtnFocus, tvLayout, pillFocusChecks, jamModalCheck, spectrumLiveCheck };
     }
     return { suite: name || "05-tv-split-view.mjs", ...(await run(ctx)) };
   });
 
-  // --- 06-playlists-drilldown.mjs ---
+  // --- 06-settings-eq-and-backup.mjs ---
   suites.push(async (ctx) => {
-    const name = "06-playlists-drilldown";
-    
-    async function run(ctx) {
-      await ctx.openModalTab("Playlists", 1200);
-    
-      // Pick a real playlist row/card (prefer a clickable item with a cover <img> in the content pane)
-      const clickedPlaylist = await ctx.clickFirstContentItem({
-        excludeTexts: ["Recent Games", "Refresh"],
-        preferRegexSource: "track|song|nummer",
-      });
-    
-      if (!clickedPlaylist) {
-        return { ok: false, reason: "no_playlist_item_found" };
-      }
-    
-      await sleep(1800);
-      const metrics = await ctx.getContentPaneMetrics();
-      const hasBack = await ctx.bpm.evaluate(
-        () =>
-          document.body.innerText.includes("Back") ||
-          !!document.querySelector('button[aria-label*="Back"]')
-      );
-    
-      // Navigate back to Playlists root
-      (await ctx.clickButtonByText("Back", { waitMs: 500 })) ||
-        (await ctx.clickButtonByText(["← Back", "Back to Playlists"], { matchMode: "includes", waitMs: 500 }));
-    
-      return {
-        ok: hasBack && (metrics.trackCount > 0 || metrics.itemCount > 0),
-        clickedPlaylist,
-        hasBack,
-        trackCount: metrics.trackCount,
-        itemCount: metrics.itemCount,
-        loadedImgs: metrics.loadedImgs,
-      };
-    }
-    return { suite: name || "06-playlists-drilldown.mjs", ...(await run(ctx)) };
-  });
-
-  // --- 07-options-and-queue.mjs ---
-  suites.push(async (ctx) => {
-    const name = "07-options-and-queue";
-    
-    async function run(ctx) {
-      await ctx.openModalTab("Search", 500);
-      await ctx.fillSearchInput("Daft Punk", 1800);
-    
-      // Open Options (Y) modal on first track result (SearchTab renders Options (Y) inside span/div/button)
-      const openedOptions = await ctx.clickButtonByText("Options (Y)", {
-        leafSelector: "button, div, span",
-        waitMs: 600,
-      });
-    
-      let modalVisible = false;
-      let closedCleanly = true;
-      if (openedOptions) {
-        const { anyPresent } = await ctx.checkBodyText("bpm", [
-          "Add to Queue",
-          "Add to Playlist",
-          "Go to Artist",
-        ]);
-        modalVisible = anyPresent;
-        await ctx.bpm.keyboard.press("Escape");
-        await sleep(400);
-        const { allPresent } = await ctx.checkBodyText("bpm", ["Back to Steam (B)"]);
-        closedCleanly = allPresent;
-      }
-    
-      await ctx.clickSidebarTab("Queue", 500);
-      const { anyPresent: queueOk } = await ctx.checkBodyText("bpm", [
-        "Queue",
-        "Up Next",
-        "Queue is empty",
-      ]);
-    
-      return {
-        ok: openedOptions && modalVisible && closedCleanly && queueOk,
-        openedOptions,
-        modalVisible,
-        closedCleanly,
-        queueOk,
-      };
-    }
-    return { suite: name || "07-options-and-queue.mjs", ...(await run(ctx)) };
-  });
-
-  // --- 08-eq-and-overlay.mjs ---
-  suites.push(async (ctx) => {
-    const name = "08-eq-and-overlay";
+    const name = "06-settings-eq-and-backup";
     
     async function run(ctx) {
       await ctx.openModalTab("Settings", 600);
     
-      // Verify Settings EQ section & preset pills exist
-      const { matches: eqMatches } = await ctx.checkBodyText("bpm", {
-        hasEqHeader: ["Equalizer", "EQ"],
-        hasFlat: "Flat",
+      const { allPresent, matches } = await ctx.checkBodyText("bpm", {
+        hasAutoActivate: "Auto-Activate",
+        hasVisualizer: "Spectrum Visualizer",
+        hasStyle: "Visualizer Style",
+        hasBurnIn: ["Burn-in Guard", "Burn-In"],
+        hasEqSection: ["Equalizer", "EQ"],
+        hasFlatPreset: "Flat",
         hasAltPreset: ["Bass Boost", "Rock"],
-      });
-      const hasEqHeader = eqMatches.hasEqHeader;
-      const hasPresets = eqMatches.hasFlat && eqMatches.hasAltPreset;
-    
-      // Verify QAM In-Game Overlay toggle is present
-      await ctx.ensureQamDeckifyOpen();
-      const { allPresent: hasOverlayControl } = await ctx.checkBodyText("qam", ["In-Game Overlay"]);
-    
-      // Dismiss QAM overlay again so subsequent tests have an unobstructed modal
-      await ctx.dismissQamOverlay();
-    
-      return {
-        ok: hasEqHeader && hasPresets && hasOverlayControl,
-        hasEqHeader,
-        hasPresets,
-        hasOverlayControl,
-      };
-    }
-    return { suite: name || "08-eq-and-overlay.mjs", ...(await run(ctx)) };
-  });
-
-  // --- 09-discovery-and-library.mjs ---
-  suites.push(async (ctx) => {
-    const name = "09-discovery-and-library";
-    
-    async function run(ctx) {
-      await ctx.openModalTab("Discovery", 800);
-    
-      // Cycle timeframe pills in Discovery (4 Weeks -> 6 Months -> All Time)
-      const rawClicks = await ctx.clickAllByText(["4 Weeks", "6 Months", "All Time"], 300);
-      const timeframeClicks = rawClicks.map((r) => ({ tf: r.label, clicked: r.clicked }));
-    
-      // Verify library & soundtrack tabs render substantive content
-      const libraryTabs = ["Albums", "Artists", "Recently Played", "Podcasts", "Soundtracks"];
-      const tabContentChecks = [];
-      for (const tab of libraryTabs) {
-        await ctx.clickSidebarTab(tab, 500);
-        const nonEmpty = await ctx.bpm.evaluate(() => document.body.innerText.trim().length > 60);
-        tabContentChecks.push({ tab, nonEmpty });
-      }
-    
-      const ok =
-        timeframeClicks.every((x) => x.clicked) &&
-        tabContentChecks.every((x) => x.nonEmpty);
-    
-      return { ok, timeframeClicks, tabContentChecks };
-    }
-    return { suite: name || "09-discovery-and-library.mjs", ...(await run(ctx)) };
-  });
-
-  // --- 10-controller-focus-audit.mjs ---
-  suites.push(async (ctx) => {
-    const name = "10-controller-focus-audit";
-    
-    async function run(ctx) {
-      await ctx.openModalTab("Now Playing", 400);
-    
-      // Audit visible focus highlight on Now Playing TV Mode button & Settings controls
-      const [tvBtnFocus] = await ctx.auditTestIdFocus(["now-playing-tv-mode-btn"], { waitMs: 150 });
-    
-      // Audit TvSplitView top-bar pills focusHalo
-      await ctx.enterTvSplitView(900);
-    
-      const pillIds = ["tv-romanize-btn", "tv-visualizer-btn", "tv-style-btn", "tv-jam-btn", "tv-exit-btn"];
-      const tvPills = await ctx.auditTestIdFocus(pillIds, { requireScale: true, waitMs: 120 });
-    
-      const ok =
-        tvBtnFocus.found &&
-        tvBtnFocus.hasVisualFocus &&
-        tvPills.every((p) => p.found && p.hasVisualFocus);
-    
-      return { ok, tvBtnFocus, tvPills };
-    }
-    return { suite: name || "10-controller-focus-audit.mjs", ...(await run(ctx)) };
-  });
-
-  // --- 11-stats-and-backup.mjs ---
-  suites.push(async (ctx) => {
-    const name = "11-stats-and-backup";
-    
-    async function run(ctx) {
-      // 1. Navigate to Deck Wrapped tab
-      const switchedToStats = await ctx.openModalTab("Deck Wrapped", 600);
-      const rangeClicks = await ctx.clickAllByText(["Week", "Month", "All Time"], 350);
-    
-      const { anyPresent: hasContentOrEmpty } = await ctx.checkBodyText("bpm", [
-        "Total Listening Time",
-        "No Listening Stats Yet",
-        "Music vs Podcasts",
-      ]);
-      const statsCheck = { hasContentOrEmpty };
-    
-      // 2. Navigate to Settings tab and verify Deck Wrapped opt-out, Reset Stats, & Profile Backup & Restore card
-      const switchedToSettings = await ctx.clickSidebarTab("Settings", 600);
-      const { matches: settingsMatches } = await ctx.checkBodyText("bpm", {
         hasTrackingToggle: "Track Deck Wrapped Listening Stats",
         hasBackupHeading: "Profile Backup & Restore",
       });
+    
       const hasResetBtn = await ctx.hasButtonByText("Reset Stats");
       const hasCreateBackupBtn = await ctx.hasButtonByText("Create Backup");
-      const settingsCheck = { ...settingsMatches, hasResetBtn, hasCreateBackupBtn };
     
-      const ok =
-        switchedToStats &&
-        rangeClicks.every((r) => r.clicked) &&
-        statsCheck.hasContentOrEmpty &&
-        switchedToSettings &&
-        settingsCheck.hasTrackingToggle &&
-        settingsCheck.hasResetBtn &&
-        settingsCheck.hasBackupHeading &&
-        settingsCheck.hasCreateBackupBtn;
+      const ok = allPresent && hasResetBtn && hasCreateBackupBtn;
     
       return {
         ok,
-        switchedToStats,
-        rangeClicks,
-        statsCheck,
-        switchedToSettings,
-        settingsCheck,
+        ...matches,
+        hasResetBtn,
+        hasCreateBackupBtn,
       };
     }
-    return { suite: name || "11-stats-and-backup.mjs", ...(await run(ctx)) };
+    return { suite: name || "06-settings-eq-and-backup.mjs", ...(await run(ctx)) };
   });
 
   const ctx = await connectAndBootstrap(page);
