@@ -129,10 +129,24 @@ class SpectrumAnalyzer:
             "active": bool(active),
             "reason": reason,
         }
+        res = None
         try:
             res = decky.emit("spectrum_bands", payload)
             if asyncio.iscoroutine(res):
-                asyncio.create_task(res)
+                task = asyncio.create_task(res)
+                task.add_done_callback(self._on_emit_done)
+        except Exception:
+            if asyncio.iscoroutine(res):
+                res.close()
+
+    @staticmethod
+    def _on_emit_done(task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        try:
+            exc = task.exception()
+            if exc is not None:
+                decky.logger.debug(f"spectrum_bands emit failed: {exc}")
         except Exception:
             pass
 
