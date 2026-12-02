@@ -9,6 +9,10 @@ const mockToggleOfflineDownload = vi.fn().mockResolvedValue({ ok: true, success:
 const mockRemoveAllOfflineDownloads = vi.fn().mockResolvedValue({ ok: true, success: true });
 const mockSetOfflineStoragePath = vi.fn().mockResolvedValue({ ok: true, success: true, path: "/run/media/mmcblk0p1/SpotifyOffline" });
 const mockSetTravelMode = vi.fn().mockResolvedValue({ ok: true, travel_mode_enabled: true });
+const mockCreateProfileBackup = vi.fn().mockResolvedValue({ ok: true, filename: "deckify-backup-20261202-120000.json" });
+const mockListProfileBackups = vi.fn().mockResolvedValue({ ok: true, backups: [] });
+const mockRestoreProfileBackup = vi.fn().mockResolvedValue({ ok: true, mode: "merge", warnings: [] });
+const mockDeleteProfileBackup = vi.fn().mockResolvedValue({ ok: true });
 const mockAddEventListener = vi.fn(() => "listener-token");
 const mockRemoveEventListener = vi.fn();
 
@@ -40,6 +44,18 @@ vi.mock("@decky/api", () => ({
     }
     if (name === "set_travel_mode") {
       return (...args: any[]) => mockSetTravelMode(...args);
+    }
+    if (name === "create_profile_backup") {
+      return (...args: any[]) => mockCreateProfileBackup(...args);
+    }
+    if (name === "list_profile_backups") {
+      return (...args: any[]) => mockListProfileBackups(...args);
+    }
+    if (name === "restore_profile_backup") {
+      return (...args: any[]) => mockRestoreProfileBackup(...args);
+    }
+    if (name === "delete_profile_backup") {
+      return (...args: any[]) => mockDeleteProfileBackup(...args);
     }
     return vi.fn().mockResolvedValue({ ok: true });
   },
@@ -132,6 +148,11 @@ vi.mock("react", () => ({
 }));
 
 import { SettingsTab, CrossfadeSettingRow, OfflineTravelSection, BulkDeleteConfirmModal } from "./SettingsTab";
+import {
+  BackupManagerCard,
+  RestoreBackupConfirmModal,
+  DeleteBackupConfirmModal,
+} from "./BackupManagerCard";
 import { ChordBindingsCard } from "./ChordBindingsCard";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../chords";
 import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
@@ -2010,5 +2031,152 @@ describe("SettingsTab TvSettingsCard (TV-01 / TV-02)", () => {
     const toggles = findNodes(renderedCard, (n) => n.type === ToggleField || n.type === "ToggleField");
     expect(toggles.some((t) => t.props.label === "Enable 16-Band Spectrum Visualizer")).toBe(true);
     expect(toggles.some((t) => t.props.label === "Ambient / Burn-in Guard")).toBe(true);
+  });
+});
+
+describe("SettingsTab Deck Wrapped & BackupManagerCard (STATS-01 / STATS-02)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders 'Track Deck Wrapped Listening Stats' ToggleField bound to stats_tracking_enabled and BackupManagerCard", async () => {
+    const showToast = vi.fn();
+    const refreshStatus = vi.fn();
+    const tree = SettingsTab({
+      status: {
+        ...mockStatus,
+        settings: {
+          ...(mockStatus.settings as any),
+          stats_tracking_enabled: true,
+        },
+      },
+      refreshStatus,
+      showToast,
+    }) as any;
+
+    const toggles = findNodes(tree, (n) => n.type === ToggleField || n.type === "ToggleField");
+    const statsToggle = toggles.find((t) => t.props.label === "Track Deck Wrapped Listening Stats");
+    expect(statsToggle).toBeDefined();
+    expect(statsToggle.props.checked).toBe(true);
+
+    await statsToggle.props.onChange(false);
+    expect(mockSetSetting).toHaveBeenCalledWith("stats_tracking_enabled", false);
+    expect(showToast).toHaveBeenCalledWith("Deck Wrapped tracking paused");
+
+    const backupCardNode = findNodes(
+      tree,
+      (n) => n.type === BackupManagerCard
+    )[0];
+    expect(backupCardNode).toBeDefined();
+    expect(backupCardNode.props.refreshStatus).toBe(refreshStatus);
+    expect(backupCardNode.props.showToast).toBe(showToast);
+  });
+
+  it("BackupManagerCard loads list_profile_backups, renders 'No Backups Saved' when empty, and calls create_profile_backup on 'Create Backup'", async () => {
+    mockListProfileBackups.mockResolvedValueOnce({ ok: true, backups: [] });
+    const showToast = vi.fn();
+    const refreshStatus = vi.fn();
+
+    const tree = BackupManagerCard({ refreshStatus, showToast }) as any;
+    expect(mockListProfileBackups).toHaveBeenCalledTimes(1);
+    expect(findText(tree)).toContain("Profile Backup & Restore");
+    expect(findText(tree)).toContain("No Backups Saved");
+
+    const createBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "create-backup-btn")[0];
+    expect(createBtn).toBeDefined();
+    expect(createBtn.props.style.width).toBe("auto");
+    await createBtn.props.onClick();
+    expect(mockCreateProfileBackup).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith("Backup saved: deckify-backup-20261202-120000.json");
+  });
+
+  it("RestoreBackupConfirmModal sets initial focus on Cancel via requestAnimationFrame, traps B/Escape, and displays timestamp + summary", () => {
+    const cancelFocus = vi.fn();
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as any;
+    globalThis.cancelAnimationFrame = vi.fn() as any;
+
+    try {
+      const onCancel = vi.fn();
+      const onConfirm = vi.fn();
+      const backup = {
+        filename: "deckify-backup-20261202-120000.json",
+        created_at: "2026-12-02T12:00:00+00:00",
+        size_bytes: 2048,
+        summary: {
+          game_profiles: 3,
+          pinned_playlists: 2,
+          lyric_offsets: 4,
+          listening_hours: 12.5,
+        },
+      };
+
+      const modalTree = RestoreBackupConfirmModal({
+        backup,
+        isBusy: false,
+        onCancel,
+        onConfirm,
+      }) as any;
+
+      const text = findText(modalTree);
+      expect(text).toContain("Restore Profile Backup?");
+      expect(text).toContain("deckify-backup-20261202-120000.json");
+      expect(text).toContain("3 game profiles · 2 pinned · 4 lyric offsets · 12.5h");
+
+      const focusables = findNodes(modalTree, (n) => n.type === Focusable || n.type === "Focusable");
+      const modalFocusable = focusables.find((f) => typeof f.props?.onCancelButton === "function");
+      expect(modalFocusable).toBeDefined();
+      expect(typeof modalFocusable.props.vgp_oncancel).toBe("function");
+
+      const cancelBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "cancel-restore-backup-btn")[0];
+      expect(cancelBtn).toBeDefined();
+      cancelBtn.props.ref = { current: { focus: cancelFocus } };
+
+      modalFocusable.props.onCancelButton();
+      expect(onCancel).toHaveBeenCalledTimes(1);
+
+      const mergeBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "merge-restore-backup-btn")[0];
+      const replaceBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "replace-restore-backup-btn")[0];
+      mergeBtn.props.onClick();
+      expect(onConfirm).toHaveBeenCalledWith("merge");
+      replaceBtn.props.onClick();
+      expect(onConfirm).toHaveBeenCalledWith("replace");
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+    }
+  });
+
+  it("DeleteBackupConfirmModal traps B/Escape on Cancel and invokes delete_profile_backup only on confirm", () => {
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+    const backup = {
+      filename: "deckify-backup-20261202-120000.json",
+      created_at: "2026-12-02T12:00:00+00:00",
+      size_bytes: 1024,
+      summary: { game_profiles: 1, pinned_playlists: 1, lyric_offsets: 0, listening_hours: 1.0 },
+    };
+
+    const modalTree = DeleteBackupConfirmModal({
+      backup,
+      isBusy: false,
+      onCancel,
+      onConfirm,
+    }) as any;
+
+    expect(findText(modalTree)).toContain("Remove deckify-backup-20261202-120000.json from ~/.config/deckify/backups/?");
+    const focusables = findNodes(modalTree, (n) => n.type === Focusable || n.type === "Focusable");
+    const modalFocusable = focusables.find((f) => typeof f.props?.onCancelButton === "function");
+    modalFocusable.props.vgp_oncancel();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(mockDeleteProfileBackup).not.toHaveBeenCalled();
+
+    const confirmBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "confirm-delete-backup-btn")[0];
+    confirmBtn.props.onClick();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

@@ -20,6 +20,7 @@ import {
 } from "../../types";
 import { syncThemeFromState } from "../../utils/themeBus";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../chords";
+import { BackupManagerCard } from "./BackupManagerCard";
 import { ChordBindingsCard } from "./ChordBindingsCard";
 import { InteractiveRow } from "../common/InteractiveRow";
 import {
@@ -2569,6 +2570,24 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         showToast={showToast}
         refreshStatus={refreshStatus}
       />
+
+      {/* Deck Wrapped Listening Stats & Profile Backup */}
+      <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 6px 0" }}>
+          Deck Wrapped Listening Stats
+        </h3>
+        <ToggleField
+          label="Track Deck Wrapped Listening Stats"
+          description="Record local listening time and game pairings on this device. Pausing keeps existing stats until you choose Reset Stats."
+          checked={localSettings.stats_tracking_enabled ?? status?.settings?.stats_tracking_enabled ?? true}
+          onChange={async (val: boolean) => {
+            showToast(val ? "Deck Wrapped tracking enabled" : "Deck Wrapped tracking paused");
+            await updateSetting("stats_tracking_enabled", val);
+          }}
+        />
+      </div>
+
+      <BackupManagerCard refreshStatus={refreshStatus} showToast={showToast} />
 
       {/* Controller & Trigger Navigation */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
