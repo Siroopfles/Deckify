@@ -1733,10 +1733,11 @@ class Plugin:
             except Exception as e:
                 decky.logger.warning("Re-apply EQ after backup restore failed: %s", e)
 
-        safe_settings = {
-            k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS
-        }
-        await decky.emit("settings_updated", safe_settings)
+        public_settings = self._public_settings_payload()
+        try:
+            await decky.emit("settings_changed", public_settings)
+        except Exception:
+            pass
         return {
             "ok": True,
             "mode": res.get("mode", mode),
