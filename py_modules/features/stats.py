@@ -9,7 +9,9 @@ import re
 import threading
 import time
 
+from py_modules.core.atomic_io import atomic_write_json
 from py_modules.core.decky_shim import decky
+from py_modules.core.storage import StorageService, get_active_storage
 
 STATS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "listening_stats.json")
 MAX_TICK_DELTA_MS = 60_000
@@ -186,10 +188,15 @@ def _merge_day_buckets(target: dict, incoming: dict) -> None:
 
 
 class StatsTracker:
-    """Thread-safe monotonic listening stats accumulator with daily JSON persistence."""
+    """Thread-safe monotonic listening stats accumulator with SQLite WAL or atomic JSON persistence."""
 
-    def __init__(self, stats_file: str | None = None):
+    def __init__(self, stats_file: str | None = None, storage: StorageService | None = None):
         self._stats_file = stats_file or STATS_FILE
+        self._storage = (
+            storage
+            if storage is not None
+            else (get_active_storage() if stats_file is None and self._stats_file == STATS_FILE else None)
+        )
         self._lock = threading.Lock()
         self._last_tick_mono: float | None = None
         self._last_track_key: str | None = None
@@ -201,6 +208,11 @@ class StatsTracker:
         self._data: dict = self._load_unlocked()
 
     def _load_unlocked(self) -> dict:
+        if self._storage is not None:
+            try:
+                return _sanitize_stats_payload(self._storage.get_stats_payload())
+            except Exception:
+                return {"version": 1, "days": {}}
         if not self._stats_file or not os.path.isfile(self._stats_file):
             return {"version": 1, "days": {}}
         try:
@@ -211,28 +223,14 @@ class StatsTracker:
             return {"version": 1, "days": {}}
 
     def _save_unlocked(self) -> None:
-        parent = os.path.dirname(self._stats_file)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        tmp_path = f"{self._stats_file}.{os.getpid()}.tmp"
-        try:
-            fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._data, f, indent=2)
-            os.replace(tmp_path, self._stats_file)
-            try:
-                os.chmod(self._stats_file, 0o600)
-            except OSError:
-                pass
+        if self._storage is not None:
+            self._storage.save_stats_payload(self._data)
             self._dirty = False
             self._last_flush_mono = time.monotonic()
-        except Exception:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-            raise
+            return
+        atomic_write_json(self._stats_file, self._data, mode=0o600, indent=2)
+        self._dirty = False
+        self._last_flush_mono = time.monotonic()
 
     def _bump_entity(
         self,

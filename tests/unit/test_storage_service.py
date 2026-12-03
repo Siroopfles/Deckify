@@ -1,14 +1,19 @@
 """Unit and integration tests for StorageService (Phase 32-05)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from py_modules.core.storage import StorageService
+from py_modules.domains.playback import lyrics_offsets
+from py_modules.features.stats import StatsTracker
+from py_modules.integrations.images import proxy as image_proxy
 
 
 class TestStorageService(unittest.TestCase):
@@ -191,6 +196,81 @@ class TestStorageService(unittest.TestCase):
                 storage.set_lyrics_offset(malicious_id, 400)
                 self.assertEqual(storage.get_lyrics_offset(malicious_id), 400)
                 self.assertIn("lyrics_offsets", storage.list_tables())
+            finally:
+                storage.close()
+
+    def test_lyrics_offsets_roundtrip_via_storage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            storage = StorageService(db_path)
+            try:
+                saved = lyrics_offsets.set_track_offset("trk_sync", 450, storage=storage)
+                self.assertEqual(saved, 450)
+                self.assertEqual(lyrics_offsets.get_track_offset("trk_sync", storage=storage), 450)
+                self.assertEqual(lyrics_offsets.load_track_offsets(storage=storage), {"trk_sync": 450})
+
+                # Setting 0 prunes the entry
+                lyrics_offsets.set_track_offset("trk_sync", 0, storage=storage)
+                self.assertEqual(lyrics_offsets.get_track_offset("trk_sync", storage=storage), 0)
+                self.assertEqual(lyrics_offsets.load_track_offsets(storage=storage), {})
+            finally:
+                storage.close()
+
+    def test_stats_tracker_roundtrip_via_storage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            storage = StorageService(db_path)
+            try:
+                tracker = StatsTracker(storage=storage)
+                tracker.import_data(
+                    {
+                        "version": 1,
+                        "days": {
+                            "2026-12-03": {
+                                "music_ms": 60000,
+                                "podcast_ms": 0,
+                                "music_tracks": {},
+                                "music_artists": {},
+                                "podcast_episodes": {},
+                                "podcast_shows": {},
+                                "games": {},
+                            }
+                        },
+                    },
+                    mode="replace",
+                )
+                # Re-instantiate against same SQLite DB
+                tracker2 = StatsTracker(storage=storage)
+                summary = tracker2.get_stats(time_range="all_time")
+                self.assertEqual(summary["music_ms"], 60000)
+                self.assertEqual(summary["days_tracked"], 1)
+            finally:
+                storage.close()
+
+    def test_image_proxy_records_cache_index_and_evicts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            img_dir = os.path.join(tmp, "images")
+            os.makedirs(img_dir, exist_ok=True)
+            url = "https://i.scdn.co/image/ab67616d0000b273test"
+            url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
+            cache_path = os.path.join(img_dir, f"{url_hash}.bin")
+            meta_path = os.path.join(img_dir, f"{url_hash}.meta")
+            with open(meta_path, "w", encoding="utf-8") as f:
+                f.write("image/jpeg")
+            with open(cache_path, "wb") as f:
+                f.write(b"\xff\xd8\xff\xe0" * 16)
+
+            storage = StorageService(db_path)
+            try:
+                with mock.patch.object(image_proxy, "IMAGE_CACHE_DIR", img_dir):
+                    ctype, body = image_proxy._fetch_spotify_image(url, storage=storage)
+                self.assertEqual(ctype, "image/jpeg")
+                self.assertEqual(len(body), 64)
+                entry = storage.get_cache_entry(url_hash)
+                self.assertIsNotNone(entry)
+                self.assertEqual(entry["category"], "images")
+                self.assertEqual(entry["size_bytes"], 64)
             finally:
                 storage.close()
 
