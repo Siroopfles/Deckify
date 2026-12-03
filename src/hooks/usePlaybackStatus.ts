@@ -1,8 +1,8 @@
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import * as deckyApi from "@decky/api";
 import { callable, toaster } from "@decky/api";
-import { StatusResponse, TrackMeta } from "../types";
-import { usePlaybackClock } from "./usePlaybackClock";
+import { DeviceScope, FsmState, StatusResponse, TrackMeta } from "../types";
+import { DEFAULT_INTENT_PROTECTION_MS, usePlaybackClock } from "./usePlaybackClock";
 
 export const backendGetStatus = callable<[], StatusResponse>("get_status");
 export const backendSeekPlayback = callable<
@@ -10,8 +10,45 @@ export const backendSeekPlayback = callable<
   { ok: boolean; position_ms?: number; error?: string }
 >("seek_playback");
 
+const VALID_FSM_STATES: ReadonlySet<string> = new Set([
+  "idle",
+  "connecting",
+  "buffering",
+  "playing",
+  "paused",
+  "reconnecting",
+  "offline",
+  "error",
+]);
+
+export function shouldAcceptSeq(
+  prev: StatusResponse | null,
+  incomingSeq?: number | null,
+  incomingBootId?: string | null,
+): boolean {
+  if (incomingBootId && prev?.boot_id && incomingBootId !== prev.boot_id) {
+    return true;
+  }
+  if (typeof incomingSeq === "number" && typeof prev?.seq === "number" && incomingSeq < prev.seq) {
+    return false;
+  }
+  return true;
+}
+
+export function deriveFsmState(status: StatusResponse | null): FsmState {
+  if (status?.state && VALID_FSM_STATES.has(status.state)) {
+    return status.state;
+  }
+  if (status?.is_playing) return "playing";
+  if (status?.play_state === "paused") return "paused";
+  return "idle";
+}
+
 function createBaseStatus(): StatusResponse {
   return {
+    state: "idle",
+    seq: 0,
+    device_scope: "local",
     authenticated: true,
     librespot_running: true,
     play_state: null,
@@ -26,16 +63,35 @@ function applyLibrespotEvent(
   prev: StatusResponse | null,
   ev: Record<string, unknown>
 ): StatusResponse {
+  const incomingSeq = typeof ev.seq === "number" ? ev.seq : undefined;
+  const incomingBootId = typeof ev.boot_id === "string" ? ev.boot_id : undefined;
+  if (!shouldAcceptSeq(prev, incomingSeq, incomingBootId)) {
+    return prev ?? createBaseStatus();
+  }
   const next: StatusResponse = { ...(prev ?? createBaseStatus()) };
+  if (typeof incomingSeq === "number") next.seq = incomingSeq;
+  if (incomingBootId) next.boot_id = incomingBootId;
+  if (typeof ev.state === "string" && VALID_FSM_STATES.has(ev.state)) {
+    next.state = ev.state as FsmState;
+  }
+  if (ev.device_scope === "local" || ev.device_scope === "remote") {
+    next.device_scope = ev.device_scope;
+  }
+  if (typeof ev.error_message === "string" || ev.error_message === null) {
+    next.error_message = ev.error_message;
+  }
   if (ev.event === "playing" || ev.event === "started") {
     next.is_playing = true;
     next.play_state = "playing";
+    if (!ev.state) next.state = "playing";
   } else if (ev.event === "paused") {
     next.is_playing = false;
     next.play_state = "paused";
+    if (!ev.state) next.state = "paused";
   } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
     next.is_playing = false;
     next.play_state = null;
+    if (!ev.state) next.state = "idle";
   }
   if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
   if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
@@ -162,15 +218,68 @@ function extractClockInputs(status: StatusResponse | null) {
 
 export function usePlaybackStatus() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
+  const authoritativeRef = useRef<StatusResponse | null>(null);
+  const intentDeadlineRef = useRef<number>(0);
+  const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearIntentProtection = useCallback(() => {
+    intentDeadlineRef.current = 0;
+    if (intentTimerRef.current) {
+      clearTimeout(intentTimerRef.current);
+      intentTimerRef.current = null;
+    }
+  }, []);
+
+  const beginOptimisticIntent = useCallback(
+    (patch: Partial<StatusResponse>, windowMs = DEFAULT_INTENT_PROTECTION_MS) => {
+      clearIntentProtection();
+      intentDeadlineRef.current = Date.now() + windowMs;
+      setStatus((prev) => ({ ...(prev ?? createBaseStatus()), ...patch }));
+      // Silent rollback on timeout if no authoritative seq advances before window expires
+      intentTimerRef.current = setTimeout(() => {
+        intentDeadlineRef.current = 0;
+        intentTimerRef.current = null;
+        if (authoritativeRef.current) {
+          setStatus(authoritativeRef.current);
+        }
+      }, windowMs);
+    },
+    [clearIntentProtection],
+  );
 
   const refreshStatus = useCallback(async () => {
     try {
       const s = await backendGetStatus();
-      if (s) setStatus(s);
+      if (!s) return;
+      setStatus((prev) => {
+        if (!shouldAcceptSeq(prev, s.seq, s.boot_id)) {
+          return prev;
+        }
+        const prevAuthSeq = authoritativeRef.current?.seq;
+        const prevAuthBoot = authoritativeRef.current?.boot_id;
+        authoritativeRef.current = s;
+        const seqAdvanced =
+          (typeof s.seq === "number" && typeof prevAuthSeq === "number" && s.seq > prevAuthSeq) ||
+          Boolean(s.boot_id && prevAuthBoot && s.boot_id !== prevAuthBoot);
+        if (Date.now() < intentDeadlineRef.current && !seqAdvanced && prev) {
+          // Within intent protection window and no confirming server seq yet — avoid rubberbanding
+          return {
+            ...s,
+            is_playing: prev.is_playing,
+            play_state: prev.play_state,
+            state: prev.state,
+            position_ms: prev.position_ms,
+          };
+        }
+        if (seqAdvanced) {
+          clearIntentProtection();
+        }
+        return s;
+      });
     } catch {
       /* ignore transient poll failures */
     }
-  }, []);
+  }, [clearIntentProtection]);
 
   const clock = usePlaybackClock({
     ...extractClockInputs(status),
@@ -180,12 +289,32 @@ export function usePlaybackStatus() {
   useEffect(() => {
     refreshStatus();
     const id = setInterval(refreshStatus, 1500);
-    const cleanupEvents = subscribeDeckyPlaybackEvents(setStatus);
+    const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
+      setStatus((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        if (next && shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
+          authoritativeRef.current = next;
+          if (
+            typeof next.seq === "number" &&
+            typeof prev?.seq === "number" &&
+            next.seq > prev.seq
+          ) {
+            clearIntentProtection();
+          }
+        }
+        return next;
+      });
+    });
     return () => {
       clearInterval(id);
       cleanupEvents();
+      clearIntentProtection();
     };
-  }, [refreshStatus]);
+  }, [refreshStatus, clearIntentProtection]);
+
+  const fsmState: FsmState = deriveFsmState(status);
+  const deviceScope: DeviceScope = status?.device_scope ?? "local";
+  const reason: string | null = status?.error_message ?? null;
 
   return {
     status,
@@ -193,5 +322,9 @@ export function usePlaybackStatus() {
     currentPositionMs: clock.positionMs,
     refreshStatus,
     clock,
+    fsmState,
+    deviceScope,
+    reason,
+    beginOptimisticIntent,
   };
 }

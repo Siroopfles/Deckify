@@ -1,0 +1,117 @@
+import { FC } from "react";
+import { Focusable } from "@decky/ui";
+import { FaExclamationTriangle, FaSyncAlt, FaWifi } from "react-icons/fa";
+import type { FsmState } from "../../contracts/types";
+import { DeckifyPillButton } from "./InteractiveRow";
+
+export interface PlaybackStatusPillProps {
+  state?: FsmState | null;
+  reason?: string | null;
+  onRetry?: () => void;
+  compact?: boolean;
+}
+
+const DEGRADED_STATE_META: Record<
+  "reconnecting" | "offline" | "error",
+  { label: string; color: string; bg: string; border: string }
+> = {
+  reconnecting: {
+    label: "Reconnecting\u2026",
+    color: "#FFD54F",
+    bg: "rgba(255, 213, 79, 0.14)",
+    border: "rgba(255, 213, 79, 0.45)",
+  },
+  offline: {
+    label: "Offline",
+    color: "#FFD54F",
+    bg: "rgba(255, 213, 79, 0.14)",
+    border: "rgba(255, 213, 79, 0.45)",
+  },
+  error: {
+    label: "Playback Error",
+    color: "#FF4444",
+    bg: "rgba(255, 68, 68, 0.14)",
+    border: "rgba(255, 68, 68, 0.45)",
+  },
+};
+
+export function isDegradedFsmState(
+  state?: FsmState | null,
+): state is "reconnecting" | "offline" | "error" {
+  return state === "reconnecting" || state === "offline" || state === "error";
+}
+
+export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
+  state,
+  reason,
+  onRetry,
+  compact = false,
+}) => {
+  if (!isDegradedFsmState(state)) {
+    return null;
+  }
+
+  const meta = DEGRADED_STATE_META[state];
+  const displayLabel =
+    state === "error" && reason && reason.trim().length > 0
+      ? `${meta.label}: ${reason.trim()}`
+      : meta.label;
+
+  return (
+    <Focusable
+      flow-children="horizontal"
+      data-testid="playback-status-pill"
+      data-fsm-state={state}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
+        minHeight: 24,
+        padding: compact ? "2px 8px" : "4px 10px",
+        borderRadius: 999,
+        background: meta.bg,
+        border: `1px solid ${meta.border}`,
+        color: meta.color,
+        flexShrink: 0,
+      }}
+    >
+      {state === "error" ? (
+        <FaExclamationTriangle size={11} style={{ flexShrink: 0 }} />
+      ) : state === "offline" ? (
+        <FaWifi size={11} style={{ flexShrink: 0 }} />
+      ) : (
+        <FaSyncAlt size={11} style={{ flexShrink: 0 }} />
+      )}
+      <span
+        title={displayLabel}
+        style={{
+          fontSize: compact ? 11 : 12,
+          fontWeight: 700,
+          lineHeight: 1.2,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          maxWidth: 160,
+        }}
+      >
+        {displayLabel}
+      </span>
+      {onRetry && (
+        <DeckifyPillButton
+          data-testid="playback-status-retry-btn"
+          aria-label="Retry Connection"
+          onClick={onRetry}
+          style={{
+            minHeight: 22,
+            padding: "2px 8px",
+            fontSize: 11,
+            color: meta.color,
+            border: `1px solid ${meta.border}`,
+          }}
+        >
+          Retry Connection
+        </DeckifyPillButton>
+      )}
+    </Focusable>
+  );
+};

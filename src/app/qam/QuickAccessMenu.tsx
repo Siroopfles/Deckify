@@ -32,6 +32,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
 import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
+import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import {
@@ -66,9 +68,11 @@ import {
   type AudioStreamInfo,
   type EcoStatusInfo,
   type EngineSettings,
+  type FsmState,
   type PinnedPlaylistItem,
   type ResilienceStatusInfo,
   type SpotifyDevice,
+  type StatusResponse,
   type TrackMeta,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
@@ -183,6 +187,9 @@ export const QuickAccessMenu: FC = () => {
   const { featureStatuses } = useFeatureStatuses();
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [travelModeEnabled, setTravelModeEnabled] = useState<boolean>(false);
+  const [fsmState, setFsmState] = useState<FsmState>("idle");
+  const [fsmReason, setFsmReason] = useState<string | null>(null);
+  const lastStatusRef = useRef<StatusResponse | null>(null);
   const resilienceToastEnabledRef = useRef<boolean | undefined>(settings.resilience_toast_enabled);
   resilienceToastEnabledRef.current = settings.resilience_toast_enabled;
 
@@ -202,6 +209,12 @@ export const QuickAccessMenu: FC = () => {
     try {
       const status = await backendGetStatus();
       if (!status) return;
+      if (!shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) {
+        return;
+      }
+      lastStatusRef.current = status;
+      setFsmState(deriveFsmState(status));
+      setFsmReason(status.error_message ?? null);
       syncRuntimeStatus(status);
       setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
       if (status.settings) {
@@ -787,6 +800,16 @@ export const QuickAccessMenu: FC = () => {
       style={{ display: "contents", ...getThemeCssVars(accent, animationsSuspended) }}
     >
       <PanelSection title="Deckify">
+        {isDegradedFsmState(fsmState) && (
+          <PanelSectionRow>
+            <PlaybackStatusPill
+              state={fsmState}
+              reason={fsmReason}
+              onRetry={() => void handleToggleEngine(true)}
+              compact
+            />
+          </PanelSectionRow>
+        )}
         {error && (
           <PanelSectionRow>
             <Field label="Error">

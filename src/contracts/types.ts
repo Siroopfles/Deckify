@@ -447,6 +447,8 @@ export interface StatusResponse {
   state?: FsmState;
   seq?: number;
   device_scope?: DeviceScope;
+  boot_id?: string | null;
+  error_message?: string | null;
   authenticated: boolean;
   librespot_running: boolean;
   spotify_client_running?: boolean;
