@@ -80,6 +80,44 @@
 
 ---
 
+## Milestone: v0.7 — Studio, Living Room TV, Offline Travel & Ultimate Immersion
+
+**Shipped:** 2026-12-03
+**Phases:** 13 (Phases 19–30.1) | **Plans:** 98 | **Tasks:** 171
+
+### What Was Built
+- **Per-Game EQ & Volume Profiles, Silent HUD Toasts & Quick-Chords (Phases 19–20):** 3-layer ephemeral PipeWire EQ & local `VolumeFader` overrides with crash recovery, 3.5s `SilentBanner` bypassing Steam's UI toaster chime, and passive `hidraw`/`evdev` + `SteamClient.Input` quick-chords.
+- **Dynamic Album-Art Accent Themes, Eco-Mode & Connect Hub 2.0 (Phases 21–22):** WCAG-clamped (`L >= 55%`) cover-art accent themes across Modal/QAM/HUD, `PowerGovernor` battery Eco-Mode with idle engine sleep, 1-click auto-waking *"Pull Playback to Steam Deck"*, and CDP Crossfade (`0–12s`).
+- **Lyrics 2.0, Podcast Power Suite & Universal Drill-Down / Search 2.0 (Phases 23–25):** Local `.lrc` cache with `-0.5s`/`+0.5s` sync nudges and pure-Python CJK romanization, `0.5x`–`2.0x` podcast speed + `-15s`/`+15s` smart-skip + draggable `ProgressScrubBar`, Artist/Album `B`-backstack, 3-tier Radio, and Search 2.0.
+- **Unified CDP Platform Bridge, Queue Studio & Playlist CRUD (Phases 26–27):** `py_modules/cdp_bridge.py` (`Platform.Registry`) unlocking *Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*, *Your Blends*, and AI DJ across both engines, plus controller Grab/Move Mode in `QueueTab` and full playlist CRUD in `PlaylistsTab`.
+- **CDP Offline Downloads, Travel Mode & Spotify Jam (Phase 28):** `OfflineAPI` downloads with `os.statvfs` 3.0 GB guardrail, automatic Travel Mode after 10s wake grace, and `QRCodeSVG` Spotify Jam sharing.
+- **10-Foot TV Split-View, Spectrum Visualizer, Deck Wrapped & Backups (Phases 29–30, 30.1):** 50/50 TV Split-View with 10-foot karaoke lyrics and `<100ms`-terminated 16-band `parec` visualizer, local *"Deck Wrapped"* stats (`StatsTracker`), secret-redacted JSON profile backup/restore (`ProfileBackupManager`), and automated modular Steam Machine CDP backstops.
+
+### What Worked
+- **Unified `cdp_bridge.py` (`Platform.Registry`):** Consolidating Spotify Client CDP probes behind a single 4.0s-timeout bridge with local JSON caches unlocked algorithmic mixes, `OfflineAPI`, `PlayerAPI`, `PlaylistAPI`, and `SocialConnectAPI` while keeping `librespot` parity.
+- **Modular Steam Machine CDP suite (`scripts/cdp-tests/`):** Extracting `_bootstrap.mjs` across 11 modular Playwright CDP suites made live SteamOS GamepadUI verification repeatable and fast.
+- **Hook-slot preservation & `InteractiveRow` discipline:** Keeping `useState` hook slot indices stable in `DeckifyExpandedModal` and `QuickAccessMenu` prevented React runtime errors across 13 rapid phases.
+
+### What Was Inefficient
+- **Spotify Client API drift & UAT rounds:** Spotify Desktop `1.2.95.453` changes and Development Mode Web API restrictions required multiple gap-closure rounds in Phases 26, 27, and 28.
+- **Open debug sessions & stale verifier hashes:** Many diagnosed debug sessions remained in `.planning/debug/` instead of `.planning/debug/resolved/`, and shared-file edits in `30.1` marked earlier `VERIFICATION.md` hashes stale in `init.manager`, requiring `override_closeout` acknowledgment at milestone close.
+
+### Patterns Established
+- **CDP-first with `librespot` disk/URI fallback:** Every CDP-powered capability (algorithmic mixes, queue studio, offline downloads, Jam) degrades gracefully to local caches or Web API URI-slice fallbacks when `librespot` is active.
+- **Ephemeral override isolation:** Per-game EQ/volume overrides and Sleep Timer locks use 3-layer ephemeral state + crash snapshots so persistent user settings on disk are never clobbered.
+- **Strict modal-scoped DSP:** Heavy visualizers (`parec` 15 Hz) run strictly inside `TvSplitView` and terminate within `<100ms` on modal close, pause, or Eco-Mode activation.
+
+### Key Lessons
+1. Archive resolved `.planning/debug/` files immediately after gap-closure verification so `audit-open` stays clean.
+2. Always guard Spotify Web API calls with rate-limit circuit breakers, short-TTL GET coalescing, and Development-Mode fallbacks (`limit <= 10`, no `market="from_token"`).
+3. Test `FocusNavController` spatial navigation and `InteractiveRow` focus halos on live SteamOS GamepadUI via the modular CDP suite after every UI phase.
+
+### Cost Observations
+- Timeline: 15 days (2026-11-18 → 2026-12-03), 553 files changed (+116,013 / -5,849 lines since `v0.6`)
+- Notable: 846 Python `unittest` tests, 475/475 Vitest tests across 36 files, 0 TypeScript errors, 0 ESLint errors at milestone close.
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -89,6 +127,7 @@
 | v0.4 | 5 | 7 | Modularized monoliths & stabilized core playback/HUD |
 | v0.5 | 8 | 22 | Added automated milestone audit, Nyquist validation, and dedicated tech-debt/todo closure phases (11.1, 12) |
 | v0.6 | 7 | 14 | Stream-isolated PipeWire DSP/docking, pure-Python D-Bus MPRIS2, `--onevent` push resilience, and 100% Nyquist compliance |
+| v0.7 | 13 | 98 | Unified CDP Platform Bridge, TV Split-View + `parec` visualizer, Offline Travel Mode, Queue/Playlist Studio, Stats & Backups |
 
 ### Cumulative Quality
 
@@ -97,6 +136,7 @@
 | v0.4 | 55 | 325 | — |
 | v0.5 | 152 (16 files) | 458 | 13,995 TS + 5,776 Python |
 | v0.6 | 175 (16 files) | 547 | 17,581 TS + 11,028 Python |
+| v0.7 | 475 (36 files) | 846 | 48,477 TS + 22,105 Python |
 
 ### Top Lessons (Verified Across Milestones)
 
