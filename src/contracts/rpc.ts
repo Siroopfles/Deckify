@@ -212,6 +212,120 @@ export interface DuckingState {
   has_game_override?: boolean | null;
 }
 
+export interface AudioSettings {
+  device_name?: string;
+  device_name_customized?: boolean;
+  audio_backend?: "librespot" | "spotify_client";
+  audio_quality?: "96" | "160" | "320" | "lossless";
+  bitrate?: number;
+  bit_perfect_clock?: boolean;
+  normalisation?: boolean;
+  normalisation_pregain?: number;
+  auto_ducking?: boolean;
+  auto_ducking_volume?: number;
+  duck_fade_down_duration?: number;
+  duck_fade_up_duration?: number;
+  ducking_mode?: "proportional" | "fixed";
+  ducking_proportional_pct?: number;
+  voice_ducking_enabled?: boolean;
+  voice_ducking_volume?: number;
+  voice_ducking_hold_delay?: number;
+  eq_preset?: "flat" | "bass" | "vocal" | "gaming" | "deck_speakers" | "late_night" | "custom";
+  eq_custom_bands?: number[];
+  dock_auto_switch_enabled?: boolean;
+  dock_target_sink?: string;
+  dock_respect_bluetooth?: boolean;
+  dock_pause_on_undock?: boolean;
+  dock_toast_enabled?: boolean;
+}
+
+export interface OverlaySettings {
+  overlay_enabled?: boolean;
+  overlay_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  overlay_autohide?: boolean;
+  overlay_show_progress?: boolean;
+  overlay_lyrics_enabled?: boolean;
+  overlay_lyrics_offset_ms?: number;
+  overlay_autohide_duration_s?: number;
+  romanize_lyrics_enabled?: boolean;
+  romanize_display_style?: "dual" | "romanized_only";
+  romanize_overlay_enabled?: boolean;
+  toast_enabled?: boolean;
+  toast_sound_enabled?: boolean;
+  toast_position?: string;
+  silent_banner_enabled?: boolean;
+  silent_banner_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  accent_theme?: "spotify_green" | "dynamic_album" | "steamos_blue";
+  show_controller_hints?: boolean;
+  tv_auto_activate_mode?: "off" | "on_open" | "live_hotplug";
+  tv_visualizer_enabled?: boolean;
+  tv_visualizer_style?: "left_bars" | "bottom_strip" | "mirrored_bars";
+  tv_burnin_guard_enabled?: boolean;
+}
+
+export interface PlaybackSettings {
+  spotify_client_id?: string;
+  gapless?: boolean;
+  crossfade_seconds?: number;
+  autoplay?: boolean;
+  preferred_podcast_speed?: number;
+  sleep_timer_fade_enabled?: boolean;
+  sleep_timer_fade_duration?: number;
+  resilience_auto_resume?: boolean;
+  resilience_bookmark_expiry_hours?: number;
+  resilience_bookmark_never_expires?: boolean;
+  resilience_toast_enabled?: boolean;
+  resilience_prompt_held_enabled?: boolean;
+  playlist_folders?: unknown[];
+  spotify_folder_tree?: unknown[];
+  pinned_playlists?: Record<string, unknown>[];
+  search_history?: string[];
+}
+
+export interface FeaturesSettings {
+  feature_kill_switches?: Record<string, boolean>;
+  mpris_enabled?: boolean;
+  mpris_auto_proxy?: boolean;
+  eco_mode_enabled?: boolean;
+  eco_timeout_minutes?: number;
+  eco_sleep_spotify_client?: boolean;
+  travel_mode_enabled?: boolean;
+  travel_mode_manual?: boolean;
+  travel_mode_auto_enabled?: boolean;
+  travel_mode_show_when_online?: boolean;
+  offline_min_free_gb?: number;
+  offline_storage_path?: string;
+  stats_tracking_enabled?: boolean;
+}
+
+export interface ChordsSettings {
+  gamepad_chords_enabled?: boolean;
+  gamepad_chord_bindings?: Record<string, number[]>;
+  trigger_nav_enabled?: boolean;
+  trigger_seek_seconds?: number;
+  trigger_page_size?: number;
+}
+
+export interface SoundtracksSettings {
+  game_audio_profiles?: Record<string, unknown>;
+  active_game_override_snapshot?: Record<string, unknown> | null;
+  soundtrack_launch_debounce?: number;
+  soundtrack_exit_debounce?: number;
+  soundtrack_unbound_policy?: "keep_playing" | "pause";
+  soundtrack_default_playlist?: string;
+  soundtrack_default_mode?: "remember_position" | "fresh_start";
+}
+
+export interface SettingsV2 {
+  schema_version?: number;
+  audio?: AudioSettings;
+  overlay?: OverlaySettings;
+  playback?: PlaybackSettings;
+  features?: FeaturesSettings;
+  chords?: ChordsSettings;
+  soundtracks?: SoundtracksSettings;
+}
+
 export interface StartEngineResult {
   ok: boolean;
   error?: string | null;

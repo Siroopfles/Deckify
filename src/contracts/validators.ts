@@ -212,6 +212,120 @@ export const DuckingStateSchema = v.strictObject({
   has_game_override: v.optional(v.nullable(v.boolean())),
 });
 
+export const AudioSettingsSchema = v.strictObject({
+  device_name: v.optional(v.string()),
+  device_name_customized: v.optional(v.boolean()),
+  audio_backend: v.optional(v.picklist(["librespot", "spotify_client"])),
+  audio_quality: v.optional(v.picklist(["96", "160", "320", "lossless"])),
+  bitrate: v.optional(v.number()),
+  bit_perfect_clock: v.optional(v.boolean()),
+  normalisation: v.optional(v.boolean()),
+  normalisation_pregain: v.optional(v.number()),
+  auto_ducking: v.optional(v.boolean()),
+  auto_ducking_volume: v.optional(v.number()),
+  duck_fade_down_duration: v.optional(v.number()),
+  duck_fade_up_duration: v.optional(v.number()),
+  ducking_mode: v.optional(v.picklist(["proportional", "fixed"])),
+  ducking_proportional_pct: v.optional(v.number()),
+  voice_ducking_enabled: v.optional(v.boolean()),
+  voice_ducking_volume: v.optional(v.number()),
+  voice_ducking_hold_delay: v.optional(v.number()),
+  eq_preset: v.optional(v.picklist(["flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"])),
+  eq_custom_bands: v.optional(v.array(v.number())),
+  dock_auto_switch_enabled: v.optional(v.boolean()),
+  dock_target_sink: v.optional(v.string()),
+  dock_respect_bluetooth: v.optional(v.boolean()),
+  dock_pause_on_undock: v.optional(v.boolean()),
+  dock_toast_enabled: v.optional(v.boolean()),
+});
+
+export const OverlaySettingsSchema = v.strictObject({
+  overlay_enabled: v.optional(v.boolean()),
+  overlay_position: v.optional(v.picklist(["top-left", "top-right", "bottom-left", "bottom-right"])),
+  overlay_autohide: v.optional(v.boolean()),
+  overlay_show_progress: v.optional(v.boolean()),
+  overlay_lyrics_enabled: v.optional(v.boolean()),
+  overlay_lyrics_offset_ms: v.optional(v.number()),
+  overlay_autohide_duration_s: v.optional(v.number()),
+  romanize_lyrics_enabled: v.optional(v.boolean()),
+  romanize_display_style: v.optional(v.picklist(["dual", "romanized_only"])),
+  romanize_overlay_enabled: v.optional(v.boolean()),
+  toast_enabled: v.optional(v.boolean()),
+  toast_sound_enabled: v.optional(v.boolean()),
+  toast_position: v.optional(v.string()),
+  silent_banner_enabled: v.optional(v.boolean()),
+  silent_banner_position: v.optional(v.picklist(["top-left", "top-right", "bottom-left", "bottom-right"])),
+  accent_theme: v.optional(v.picklist(["spotify_green", "dynamic_album", "steamos_blue"])),
+  show_controller_hints: v.optional(v.boolean()),
+  tv_auto_activate_mode: v.optional(v.picklist(["off", "on_open", "live_hotplug"])),
+  tv_visualizer_enabled: v.optional(v.boolean()),
+  tv_visualizer_style: v.optional(v.picklist(["left_bars", "bottom_strip", "mirrored_bars"])),
+  tv_burnin_guard_enabled: v.optional(v.boolean()),
+});
+
+export const PlaybackSettingsSchema = v.strictObject({
+  spotify_client_id: v.optional(v.string()),
+  gapless: v.optional(v.boolean()),
+  crossfade_seconds: v.optional(v.number()),
+  autoplay: v.optional(v.boolean()),
+  preferred_podcast_speed: v.optional(v.number()),
+  sleep_timer_fade_enabled: v.optional(v.boolean()),
+  sleep_timer_fade_duration: v.optional(v.number()),
+  resilience_auto_resume: v.optional(v.boolean()),
+  resilience_bookmark_expiry_hours: v.optional(v.number()),
+  resilience_bookmark_never_expires: v.optional(v.boolean()),
+  resilience_toast_enabled: v.optional(v.boolean()),
+  resilience_prompt_held_enabled: v.optional(v.boolean()),
+  playlist_folders: v.optional(v.array(v.unknown())),
+  spotify_folder_tree: v.optional(v.array(v.unknown())),
+  pinned_playlists: v.optional(v.array(v.record(v.string(), v.unknown()))),
+  search_history: v.optional(v.array(v.string())),
+});
+
+export const FeaturesSettingsSchema = v.strictObject({
+  feature_kill_switches: v.optional(v.record(v.string(), v.boolean())),
+  mpris_enabled: v.optional(v.boolean()),
+  mpris_auto_proxy: v.optional(v.boolean()),
+  eco_mode_enabled: v.optional(v.boolean()),
+  eco_timeout_minutes: v.optional(v.number()),
+  eco_sleep_spotify_client: v.optional(v.boolean()),
+  travel_mode_enabled: v.optional(v.boolean()),
+  travel_mode_manual: v.optional(v.boolean()),
+  travel_mode_auto_enabled: v.optional(v.boolean()),
+  travel_mode_show_when_online: v.optional(v.boolean()),
+  offline_min_free_gb: v.optional(v.number()),
+  offline_storage_path: v.optional(v.string()),
+  stats_tracking_enabled: v.optional(v.boolean()),
+});
+
+export const ChordsSettingsSchema = v.strictObject({
+  gamepad_chords_enabled: v.optional(v.boolean()),
+  gamepad_chord_bindings: v.optional(v.record(v.string(), v.array(v.number()))),
+  trigger_nav_enabled: v.optional(v.boolean()),
+  trigger_seek_seconds: v.optional(v.number()),
+  trigger_page_size: v.optional(v.number()),
+});
+
+export const SoundtracksSettingsSchema = v.strictObject({
+  game_audio_profiles: v.optional(v.record(v.string(), v.unknown())),
+  active_game_override_snapshot: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+  soundtrack_launch_debounce: v.optional(v.number()),
+  soundtrack_exit_debounce: v.optional(v.number()),
+  soundtrack_unbound_policy: v.optional(v.picklist(["keep_playing", "pause"])),
+  soundtrack_default_playlist: v.optional(v.string()),
+  soundtrack_default_mode: v.optional(v.picklist(["remember_position", "fresh_start"])),
+});
+
+export const SettingsV2Schema = v.strictObject({
+  schema_version: v.optional(v.number()),
+  audio: v.optional(AudioSettingsSchema),
+  overlay: v.optional(OverlaySettingsSchema),
+  playback: v.optional(PlaybackSettingsSchema),
+  features: v.optional(FeaturesSettingsSchema),
+  chords: v.optional(ChordsSettingsSchema),
+  soundtracks: v.optional(SoundtracksSettingsSchema),
+});
+
 export const StartEngineResultSchema = v.strictObject({
   ok: v.boolean(),
   error: v.optional(v.nullable(v.string())),

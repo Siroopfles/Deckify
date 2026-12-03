@@ -32,6 +32,19 @@ from py_modules.contracts.playback import (
     TrackMeta,
 )
 from py_modules.contracts.rpc import RPC_SPECS, RpcMethodSpec
+from py_modules.contracts.settings import (
+    SETTINGS_DOMAIN_CLASSES,
+    SETTINGS_FIELD_META,
+    V1_TO_V2_MAP,
+    V2_TO_V1_MAP,
+    AudioSettings,
+    ChordsSettings,
+    FeaturesSettings,
+    OverlaySettings,
+    PlaybackSettings,
+    SettingsV2,
+    SoundtracksSettings,
+)
 
 __all__ = [
     "OPTIONAL_FEATURE_IDS",
@@ -64,4 +77,15 @@ __all__ = [
     "StatusResponse",
     "RPC_SPECS",
     "RpcMethodSpec",
+    "AudioSettings",
+    "OverlaySettings",
+    "PlaybackSettings",
+    "FeaturesSettings",
+    "ChordsSettings",
+    "SoundtracksSettings",
+    "SettingsV2",
+    "SETTINGS_DOMAIN_CLASSES",
+    "SETTINGS_FIELD_META",
+    "V1_TO_V2_MAP",
+    "V2_TO_V1_MAP",
 ]
