@@ -10,9 +10,9 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group A: Architecture, Contracts & State (Pillars 1â€“6)
 
-- [ ] **ARCH-01**: *(Pillar 51)* Repository uses a clean, extensible domain layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`, `contracts/`, `tests/{unit,contract,integration,e2e}/`, `docs/adr/`) keeping Decky root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and free of `bin/py_modules/`.
-- [ ] **ARCH-02**: *(Pillar 1)* All 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) are decomposed into domain packages using `AppContext` DI (eliminating `common._MAIN_MODULE` and wildcard imports) with verified dead-code removal and 100% feature parity.
-- [ ] **ARCH-03**: *(Pillar 5)* All optional/volatile subsystems (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) register via `FeatureRegistry` with runtime kill-switches so any subsystem can be disabled without degrading core playback.
+- [x] **ARCH-01**: *(Pillar 51)* Repository uses a clean, extensible domain layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`, `contracts/`, `tests/{unit,contract,integration,e2e}/`, `docs/adr/`) keeping Decky root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and free of `bin/py_modules/`.
+- [x] **ARCH-02**: *(Pillar 1)* All 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) are decomposed into domain packages using `AppContext` DI (eliminating `common._MAIN_MODULE` and wildcard imports) with verified dead-code removal and 100% feature parity.
+- [x] **ARCH-03**: *(Pillar 5)* All optional/volatile subsystems (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) register via `FeatureRegistry` with runtime kill-switches so any subsystem can be disabled without degrading core playback.
 - [ ] **CONTRACT-01**: *(Pillar 2)* Python stdlib `dataclasses` in `py_modules/contracts/` serve as the single source of truth, generating `contracts/*.schema.json`, TypeScript types (`src/contracts/rpc.ts`), Valibot runtime validators, and a unified `src/core/rpcClient.ts` replacing scattered `callable()` bindings.
 - [ ] **STATE-01**: *(Pillar 3)* An explicit finite `PlaybackStateMachine` (`idle`, `connecting`, `buffering`, `playing`, `paused`, `reconnecting`, `offline`, `error`) reconciles `librespot --onevent`, CDP, Spotify Web API, and optimistic UI updates deterministically via monotonic sequence numbers and source priority.
 - [ ] **SETTINGS-01**: *(Pillar 4)* A versioned settings schema (`v1 -> v2`) defines types, bounds, defaults, and descriptions driving both backend sanitization and QAM/Modal UI controls without drift.
@@ -118,9 +118,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ARCH-01 | Phase 31 | Pending |
-| ARCH-02 | Phase 31 | Pending |
-| ARCH-03 | Phase 31 | Pending |
+| ARCH-01 | Phase 31 | Complete |
+| ARCH-02 | Phase 31 | Complete |
+| ARCH-03 | Phase 31 | Complete |
 | GOV-01 | Phase 31 | Pending |
 | CONTRACT-01 | Phase 32 | Pending |
 | STATE-01 | Phase 32 | Pending |
