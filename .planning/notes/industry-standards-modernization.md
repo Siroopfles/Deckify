@@ -1,26 +1,26 @@
 ---
-title: Industry Standards Modernization Scope (Complete 30-Pillar Specification)
+title: Industry Standards Modernization Scope (Complete 51-Pillar Specification)
 date: 2026-12-03
 context: Captured from /gsd-explore sessions after v0.7 Phase 28 completion
 status: authoritative-brief
 ---
 
-# Industry Standards Modernization Scope (Complete 30-Pillar Specification)
+# Industry Standards Modernization Scope (Complete 51-Pillar Specification)
 
 > **AGENT DIRECTIVE — READ CAREFULLY:**
 > This document is the **authoritative, non-abbreviated specification** for Deckify's industry-standards modernization milestone.
-> Downstream agents (`gsd-project-researcher`, `gsd-research-synthesizer`, `gsd-roadmapper`, `gsd-planner`, `gsd-executor`, `gsd-verifier`) **MUST NOT** summarize away, omit, merge, or silently drop any of the 30 pillars or any guardrail below.
+> Downstream agents (`gsd-project-researcher`, `gsd-research-synthesizer`, `gsd-roadmapper`, `gsd-planner`, `gsd-executor`, `gsd-verifier`) **MUST NOT** summarize away, omit, merge, or silently drop any of the **51 pillars** or any guardrail below.
 
 ---
 
 ## 1. Mission & Non-Negotiable Principles
 
-1. **Goal:** Conduct a comprehensive, full-stack research session benchmarking Deckify against modern industry standards across all 30 pillars, and translate the findings into a prioritized GSD roadmap with concrete, verifiable phases.
+1. **Goal:** Conduct a comprehensive, full-stack research session benchmarking Deckify against modern industry standards across all **51 pillars**, and translate the findings into a prioritized GSD roadmap with concrete, verifiable phases.
 2. **Zero Feature Loss (HARD REQUIREMENT):**
    - **ALL existing user-facing features MUST be preserved.** Do NOT remove `eco`, `soundtrack`, `romanize`/`cjk_tables`, `spectrum`, `equalizer`, `dock`, `cdp_bridge`, `mpris`, `lyrics_offsets`, `backup`, `stats`, `chords`, `SilentBanner`, `TvSplitView`, or any playback/library/podcast/radio/offline/travel feature.
    - Instead of removing features, **split and encapsulate them** into clean, well-bounded domain modules/plugins with explicit interfaces and optional runtime kill-switches.
 3. **Full Internal Refactor Freedom:**
-   - Internal architecture, directory layout, settings schema/format (with explicit versioned migration or clean schema definition), and UI component hierarchy MAY be completely redesigned from the ground up to meet the highest industry standards.
+   - Internal architecture, directory/folder layout, settings schema/format (with explicit versioned migration or clean schema definition), and UI component hierarchy MAY be completely redesigned from the ground up to meet the highest industry standards.
 4. **Dead Code Elimination Only:**
    - Only truly unused functions, dead branches, duplicated helpers, and obsolete compatibility shims may be removed—never active user-facing capabilities.
 
@@ -90,12 +90,12 @@ Measured line counts in the repository that MUST be addressed during decompositi
 
 ---
 
-## 4. Complete 30-Pillar Specification
+## 4. Complete 51-Pillar Specification
 
 ### Group A: Architecture, Contracts & State (Pillars 1–6)
 
 1. **Domain Architecture, Modularization & Dead-Code Cleanup (Python + TypeScript)**
-   - Decompose `main.py`, `cdp_bridge.py`, `rpc_library.py`, `rpc_playback.py`, `mpris.py`, `DeckifyExpandedModal.tsx`, and `src/index.tsx` into cohesive domain packages (e.g., `core/`, `playback/`, `library/`, `integrations/`, `ui/features/`).
+   - Decompose `main.py`, `cdp_bridge.py`, `rpc_library.py`, `rpc_playback.py`, `mpris.py`, `DeckifyExpandedModal.tsx`, and `src/index.tsx` into cohesive domain packages.
    - Separate UI presentation from state management and RPC transport (`src/hooks/`, `src/services/`).
    - Define a clean internal feature-module registration pattern so optional/secondary features (`eco`, `soundtrack`, `romanize`/`cjk_tables`, `spectrum`, `equalizer`, `dock`, `cdp_bridge`, `mpris`) attach cleanly without bloating `Plugin` or `index.tsx`.
    - Identify and remove dead code, duplicated helpers, and obsolete shims without losing any feature.
@@ -207,3 +207,74 @@ Measured line counts in the repository that MUST be addressed during decompositi
     - Verify full Decky Plugin Store compliance (`plugin.json`, idempotent `install.sh`/`uninstall.sh`/upgrades, binary download/checksum verification for `librespot`/`spotifyd`).
     - Enforce `pnpm audit` / `pip-audit`, license compliance, Conventional Commits, automated `CHANGELOG.md` + GitHub Release packaging.
     - Build a one-click anonymized **Support / Diagnostics Bundle** export (redacted logs, sanitized config, engine/PipeWire/CDP status) and standardized structured logging with log rotation and RPC correlation IDs.
+
+### Group F: Data Integrity, Offline & Sync (Pillars 31–35)
+
+31. **Offline Mutation Queue & Conflict Resolution**
+    - Queue user mutations (likes, playlist adds/removes, lyrics offset edits) while offline or in Travel Mode and replay them idempotently with deterministic conflict resolution upon reconnect.
+
+32. **Deterministic Cache Warming & Prefetching**
+    - Prefetch next-in-queue cover art (Base64) and lyrics (`LRCLIB`) in a battery-aware, rate-limit-safe manner without triggering Spotify 429s or excessive disk writes.
+
+33. **Atomic File I/O & Crash-Safe Persistence**
+    - Enforce `write-to-temp + fsync + os.replace` for all critical local files (tokens, settings, backups, stats, offsets) to prevent corruption during sudden Steam Deck power loss or crashes.
+
+34. **Backup/Restore Integrity & Cross-Device Portability**
+    - Make `backup.py` exports/imports schema-versioned and cryptographically checksummed so users can reliably migrate settings, pinned playlists, and offsets between Steam Deck and Steam Machine.
+
+35. **Disk Space Quotas & SSD Wear-Leveling Discipline**
+    - Enforce explicit disk-usage caps across all caches/logs and coalesce frequent writes (stats, playback position, offsets) in memory before flushing to protect Steam Deck eMMC/NVMe health.
+
+### Group G: SteamOS, Hardware & Platform Depth (Pillars 36–40)
+
+36. **SteamOS Game Mode vs. Desktop Mode Parity & Detection**
+    - Reliably detect and adapt runtime behavior across GamepadUI (`gamescope-session`), Desktop Mode, and headless Steam Machine environments.
+
+37. **Controller Input Profiles, Steam Input & Chord Conflict Avoidance**
+    - Ensure global button chords (`chords.ts`, `input_watch.py`) never collide with SteamOS system shortcuts, in-game overlays, or other installed Decky plugins.
+
+38. **Per-Game Profile & Soundtrack Automation Reliability**
+    - Harden `soundtrack.py` and `vdf_parser.py` against Steam AppID changes, non-Steam shortcuts, and rapid game launch/exit transitions.
+
+39. **Dock, HDMI-CEC & Display Resolution Hot-Swap**
+    - Ensure instant, flicker-free layout transitions (`TvSplitView.tsx` vs. handheld view) when docking/undocking or changing external TV scaling.
+
+40. **Headless / Zero-Audio-Sink Graceful Fallback**
+    - Provide clean UX and safe engine behavior when no PipeWire audio sink is available (e.g., HDMI unplugged, Bluetooth headphones disconnected mid-track).
+
+### Group H: Frontend Engineering & UX Polish (Pillars 41–45)
+
+41. **Virtualization & Infinite Scroll Performance**
+    - Implement windowed/virtualized list rendering for large Spotify libraries (1,000+ liked songs/playlists) in Steam CEF to keep controller scrolling locked at 60fps.
+
+42. **Skeleton Loading, Optimistic UI & Zero-Layout-Shift (CLS)**
+    - Standardize skeleton loading states, optimistic UI feedback with clean rollback on RPC failure, and fixed aspect-ratio containers so Base64 covers and lyrics load with zero layout shift.
+
+43. **Error Boundary & Graceful Sub-Panel Isolation**
+    - Wrap every major UI panel (`DeckifyOverlay`, `TvSplitView`, modal tabs, QAM sections) in React Error Boundaries so a crash in one panel never takes down the Quick Access Menu or Steam UI.
+
+44. **Keyboard / Mouse / Touch Fallback Parity**
+    - Ensure every interactive control also works cleanly via Steam Deck touchscreen and Desktop/TV mouse/keyboard without breaking GamepadUI spatial focus.
+
+45. **Notification & Toast Fatigue Prevention**
+    - Centralize notification/toast priority and deduplication (`bannerBus.ts` / Decky `toaster`) so transient network blips never spam the user mid-game.
+
+### Group I: Engineering Excellence, Verification, Operations & Future-Proof Structure (Pillars 46–51)
+
+46. **Mutation Testing & Branch-Coverage Gates**
+    - Evaluate and integrate mutation testing (`mutmut` for Python, Stryker for TypeScript) on critical core logic (playback state machine, OAuth, rate limiter, VDF/LRC parsers) to verify test effectiveness beyond line coverage.
+
+47. **Performance Regression Benchmarks in CI**
+    - Add automated micro-benchmarks tracking plugin startup time (`_main`), RPC round-trip latency, Base64 image proxy throughput, and JS bundle parse time across commits.
+
+48. **Dependency License & Attribution Automation**
+    - Automate generation and CI verification of `THIRD_PARTY_LICENSES` / `NOTICE` files covering all Python packages, npm packages, and bundled/downloaded binaries (`librespot`, `spotifyd`).
+
+49. **Structured Migration & Deprecation Policy**
+    - Establish a formal deprecation lifecycle (structured warnings, grace periods, automated migration helpers) for internal APIs, CLI/deploy scripts, and settings keys.
+
+50. **Automated Smoke-Test & Canary Verification on Live Target**
+    - Standardize a non-destructive post-deploy smoke-test suite (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) with deterministic pass/fail exit codes and artifact capture (logs + screenshots) required before any release tag.
+
+51. **Modern, Future-Proof Directory & Extensible Module Layout**
+    - Reorganize the entire repository into a clean, intuitive, industry-standard folder hierarchy (e.g., separating `backend/core/`, `backend/domains/`, `backend/integrations/`, `backend/features/`, `frontend/app/`, `frontend/features/`, `frontend/shared/`, `contracts/`, `tests/unit|contract|integration|e2e/`, `docs/adr/`) so every file has one obvious home and **adding a new feature or integration in the future requires only adding a self-contained module without touching unrelated core files**.
