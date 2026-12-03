@@ -105,6 +105,12 @@ None yet.
 - `v0.4` (Phases 1–5), `v0.5` (Phases 6–12), `v0.6` (Phases 13–18.1), `v0.7` (Phases 19–30.1) shipped and archived.
 - `v0.2-beta` (Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261203-u7s | Fix 3 priority UI review findings and 6 minor recommendations from Phase 32 UI-REVIEW | 2026-12-03 | 1d1e676 | [261203-u7s-fix-3-priority-ui-review-findings-and-6-](.planning/quick/261203-u7s-fix-3-priority-ui-review-findings-and-6-) |
+
 ## Deferred Items
 
 Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0.7-ROADMAP.md](file:///C:/Users/djdje/Deckify/.planning/milestones/v0.7-ROADMAP.md) and `.planning/todos/`.

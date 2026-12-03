@@ -26,12 +26,12 @@
     {
       "number": "31",
       "name": "Foundation, Directory Layout & Monolith Decomposition",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "32",
       "name": "Contracts, Playback FSM, Settings Schema & Unified Storage",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "33",
@@ -61,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 1 of 7 · 0% · executing"
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 1 of 7 · 14% · ready to verify"
   },
-  "updated_at": "2026-12-03T17:15:28.398Z"
+  "updated_at": "2026-12-03T20:38:51.873Z"
 }
