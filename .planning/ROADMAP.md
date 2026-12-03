@@ -98,7 +98,7 @@
   2. Every capability from the 7 decomposed monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) operates with 100% feature parity using `AppContext` DI instead of `common._MAIN_MODULE` or wildcard imports.
   3. Disabling any optional subsystem (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) via `FeatureRegistry` runtime kill-switches cleanly isolates that feature without degrading core playback.
   4. Architecture Decision Records in `docs/adr/` document all core platform invariants (Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, `__name__ == "_"`).
-**Plans:** 5/6 plans executed
+**Plans:** 6/6 plans executed
 
 Plans:
 **Wave 1**
@@ -111,7 +111,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 31-04-PLAN.md — Backend rpc_playback/rpc_library/main.py decomposition & 12-module wiring
-- [ ] 31-06-PLAN.md — Frontend features/ tabs, DeckifyExpandedModal & SettingsTab kill-switches
+- [x] 31-06-PLAN.md — Frontend features/ tabs, DeckifyExpandedModal & SettingsTab kill-switches
 
 ### Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage
 **Goal**: Establish type-safe Python ↔ TypeScript RPC contracts, a deterministic `PlaybackStateMachine` SSOT, versioned schema-driven settings (`v1 -> v2`), and crash-safe SQLite WAL + atomic JSON persistence.
@@ -192,7 +192,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 6-12 | v0.5 | 22/22 | Complete | 2026-11-15 |
 | 13-18.1 | v0.6 | 14/14 | Complete | 2026-11-18 |
 | 19-30.1 | v0.7 | 98/98 | Complete | 2026-12-03 |
-| 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 5/6 | In Progress | - |
+| 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 0/? | Not started | - |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 0/? | Not started | - |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 0/? | Not started | - |
