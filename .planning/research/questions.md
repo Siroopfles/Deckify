@@ -1,66 +1,49 @@
-# Research Questions: Industry Standards Modernization
+# Research Questions: Industry Standards Modernization (30 Pillars)
 
 Captured: 2026-12-03 (via `/gsd-explore`)
 Context: Full-stack benchmark of Deckify against industry standards, with **zero feature loss** and full freedom to refactor internal architecture, settings format, and UI structure within SteamOS/Decky Loader constraints.
 
-## 1. Domain Architecture, Monolith Decomposition & Dead-Code Cleanup
+## A. Architecture, Contracts & State (Pillars 1–6)
 
-- How should the largest monoliths (`py_modules/cdp_bridge.py` 3,142 lines, `main.py` 2,778 lines, `src/components/DeckifyExpandedModal.tsx` 2,759 lines, `py_modules/rpc_library.py` 2,525 lines, `src/index.tsx` 2,145 lines, `py_modules/rpc_playback.py` 1,639 lines, `py_modules/mpris.py` 1,425 lines) and the flat 25+ `py_modules/` directory be decomposed into clean domain modules/plugins without losing any existing features?
-- What is the cleanest plugin/feature-module pattern in Python + React so optional/secondary features (`eco`, `soundtrack`, `romanize`/`cjk_tables`, `spectrum`, `equalizer`, `dock`, `cdp_bridge`, `mpris`) register cleanly without bloating core `Plugin` or `index.tsx`?
-- Where does dead code, duplicated logic, or obsolete fallback code exist across Python and TypeScript?
+1. **Monolith Decomposition:** How should `cdp_bridge.py` (3,142), `main.py` (2,778), `DeckifyExpandedModal.tsx` (2,759), `rpc_library.py` (2,525), `src/index.tsx` (2,145), `rpc_playback.py` (1,639), `mpris.py` (1,425), and the 25+ `py_modules/` be split into domain modules/plugins with zero feature loss and zero dead code?
+2. **End-to-End RPC Type Safety:** What schema/codegen pattern (Pydantic/JSON Schema → TypeScript) gives a single source of truth for RPC methods, payloads, and error envelopes?
+3. **Playback State Machine:** How should a formal SSOT state machine reconcile Spotify Web API, `librespot`, MPRIS, and optimistic UI updates?
+4. **Schema-Driven Settings UI:** Can QAM/Modal settings controls be generated/validated from the typed settings schema with versioned migrations?
+5. **Feature Flags & Kill-Switches:** How should optional/volatile subsystems (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`) support runtime isolation without breaking core playback?
+6. **Unified Storage & Eviction:** Should scattered JSON files (`backup.py`, `stats.py`, `lyrics_offsets.py`) and image/lyrics caches move to a unified, schema-versioned store (e.g., SQLite + atomic config) with bounded LRU/TTL eviction?
 
-## 2. End-to-End Type Safety & Python ↔ TypeScript RPC Contracts
+## B. Resilience, Audio & SteamOS Runtime (Pillars 7–14)
 
-- What is the best industry-standard pattern for typed RPC contracts between a Python backend and TypeScript frontend in a Decky plugin (e.g., Pydantic/dataclass schemas generating TypeScript types or JSON Schema, runtime payload validation, versioned settings migration)?
-- How should `main.py` and `src/` share a single source of truth for RPC method names, request/response shapes, and error envelopes?
+7. **Resilience & Circuit Breakers:** What retry/backoff and circuit-breaker patterns protect the Decky event loop when Spotify Web API, LRCLIB, or CDP fail?
+8. **Adaptive Polling & Rate-Limit Budget:** How should a token-bucket / priority queue ensure user actions preempt background polling and prevent HTTP 429 bans?
+9. **IPC Backpressure & Debouncing:** How should rapid D-pad/trigger holds (volume, seek, tab switching) be throttled, debounced, and cancelled (`AbortController`)?
+10. **Sleep/Wake & Task Supervision:** How should `asyncio` task groups, `_unload`, and sleep/resume/Wi-Fi reconnect state machines prevent zombie `librespot`/`pactl` processes and leaked listeners?
+11. **Self-Healing Watchdogs:** What automated recovery handles corrupt settings, stale lockfiles, and `librespot` crashes?
+12. **Native Audio Integration:** Can repeated `pactl` subprocesses be replaced/reduced via native PipeWire/PulseAudio or D-Bus/MPRIS async bindings while preserving `steamwebhelper`/`Chromium` isolation?
+13. **Audio DSP & Buffer Tuning:** What `librespot` flags, PipeWire buffer settings, ReplayGain/normalization, equalizer, and crossfade defaults give optimal latency and quality?
+14. **Multi-Device Connect Handoff:** How should external Spotify Connect takeovers (phone/desktop) be handled without UI/`librespot` focus wars?
 
-## 3. Error Handling, Resilience & Circuit Breakers
+## C. Security, Privacy & Governance (Pillars 15–18)
 
-- What is the industry-standard approach for resilient async error handling, retry/backoff policies (especially for Spotify Web API 429s and network drops), and graceful degradation without crashing the Decky event loop?
-- How should automatic circuit breakers protect the app when upstream services (Spotify Web API, LRCLIB, Steam CEF CDP) are degraded or unreachable?
+15. **OAuth & SteamOS Security:** How does Deckify's PKCE flow, token storage, subprocess handling, and local HTTP/CDP/cache surface compare against RFC 8252 and OWASP desktop/embedded standards?
+16. **SAST & Secret Scanning:** How should `bandit`, `semgrep`, and `gitleaks` be wired into pre-commit and CI?
+17. **Privacy-by-Design & Data Governance:** How do we guarantee zero token/secret leakage in logs, clear data retention/TTL, and a one-click "Factory Reset / Clear Local Data" flow?
+18. **ADRs & Open-Source Governance:** What ADRs, `CONTRIBUTING.md`, and `SECURITY.md` templates should be established?
 
-## 4. Sleep/Wake, Concurrency & Graceful Lifecycle
+## D. UI/UX, Performance & Compatibility (Pillars 19–23)
 
-- How should background `asyncio` tasks, timers, and subprocesses (`librespot`, `pactl`) be supervised so `_unload`, plugin reloads, and Steam Deck sleep/resume cycles leave zero zombie processes or leaked listeners?
-- What state-machine pattern best handles Steam Deck sleep/wake transitions and Wi-Fi/Bluetooth reconnects?
+19. **10-Foot UI, a11y & Controller Ergonomics:** How do we enforce `@decky/ui` spatial navigation (`flow-children`), focus traps/restoration, consistent button-hint legends, and 7" handheld vs. 4K TV legibility?
+20. **CSS Loader Compatibility & Visual Regression:** How should semantic SteamOS CSS variables replace hardcoded styles, paired with automated CDP screenshot diffs?
+21. **Performance & Bundle Budgets:** What JS bundle size, memory, and CPU budgets should be enforced via Rollup code-splitting and lazy-loaded tabs?
+22. **Memory & GC Profiling:** How can detached DOM nodes in CEF overlays and Python memory growth be profiled during multi-hour sessions?
+23. **i18n & Docs/Site Sync:** What typed i18n setup fits `@decky/ui`, and how should `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` stay synchronized?
 
-## 5. Native Audio & System Integration (PipeWire / D-Bus / MPRIS)
+## E. Testing, DX, CI/CD & Release (Pillars 24–30)
 
-- Can repeated `pactl` subprocess calls be replaced or minimized via native PipeWire/PulseAudio or D-Bus/MPRIS async bindings in SteamOS `deck` user space?
-- How can hot-plug audio switching (Dock/HDMI, Bluetooth, USB) and `steamwebhelper`/`Chromium` UI-sound isolation be made deterministic?
-
-## 6. Security, OAuth/Token Management & SteamOS Permissions
-
-- How does Deckify's current OAuth PKCE flow, token refresh, and local token/secret storage compare against OAuth 2.0 for Native Apps (RFC 8252) and OWASP desktop/embedded guidelines?
-- Are there any privilege, file-permission, subprocess injection, or IPC validation gaps in `main.py`, `py_modules/engine.py`, `py_modules/device.py`, or deployment scripts?
-- How should local HTTP/proxy/CDP endpoints and cached assets (`~/.cache/deckify/images/`) be hardened against local tampering or path traversal?
-
-## 7. Unified Local Storage, Caching & Eviction
-
-- Should scattered JSON state files (`backup.py`, `stats.py`, `lyrics_offsets.py`, settings) and file caches (images, lyrics) be unified under a schema-versioned storage layer (e.g., SQLite + atomic JSON config) with bounded LRU/TTL eviction?
-
-## 8. UI/UX, 10-Foot UI, Accessibility (a11y) & Controller Ergonomics
-
-- What are the best practices for `@decky/ui` spatial navigation (`flow-children`, focus restoration, modal focus trapping) and React 19 performance in Steam CEF?
-- Where do current components (`DeckifyExpandedModal.tsx`, `DeckifyOverlay.tsx`, `TvSplitView.tsx`, QAM sidebar) diverge from SteamOS GamepadUI design patterns, 10-foot TV UI legibility (contrast, font scaling, button-hint legends), and accessibility standards?
-- How should UI state, optimistic updates, and image/lyrics caching be architected to eliminate UI lag and playback desynchronization?
-
-## 9. Steam Deck Performance & Resource Footprint
-
-- What is the current JS bundle size, memory footprint, background task CPU usage, and polling cadence on Steam Deck, and what budgets/targets should be enforced?
-- How should Rollup bundle-splitting / lazy-loading and background task scheduling be structured to minimize battery and CPU impact?
-
-## 10. Internationalization (i18n) & Documentation/Site Sync
-
-- What lightweight i18n architecture fits a `@decky/ui` React plugin (e.g., typed translation keys, locale detection from SteamOS/Decky), and how should `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` stay synchronized?
-
-## 11. Testing, Unified DX, Observability & Diagnostics Bundle
-
-- How should the current tests (including large coupled suites like `src/index.test.tsx` 2,409 lines and `DeckifyExpandedModal.test.tsx` 2,036 lines) evolve into a modular test pyramid (unit, RPC contract tests, mocked Spotify/PipeWire integration tests, and automated CDP E2E tests)?
-- How should Python/TS project tooling be standardized (`pyproject.toml` with `ruff`, `mypy`/`pyright`, `pytest`, strict `tsconfig`, GitHub Actions CI)?
-- How can observability (structured logging, log rotation, correlation IDs across RPC calls, redacted sensitive fields, and a one-click anonymized Support/Diagnostics Bundle export) be standardized?
-
-## 12. Decky Store Compliance, Packaging, Supply-Chain Security & Release Automation
-
-- What is required for full Decky Plugin Store compliance (`plugin.json`, `install.sh`/`uninstall.sh` idempotency, binary download/checksum verification for `librespot`/`spotifyd`)?
-- What supply-chain and release automation practices should be adopted (`pnpm audit`, `pip-audit`, license checks, Conventional Commits, automated `CHANGELOG.md` and GitHub Release packaging)?
+24. **Modular Test Pyramid:** How should monolithic tests (`src/index.test.tsx`, `DeckifyExpandedModal.test.tsx`) be refactored into unit, RPC contract, integration, and CDP E2E layers?
+25. **Chaos & 24h Soak Testing:** What fault-injection (429 bursts, Wi-Fi drops, corrupt VDF/cache, rapid sleep/wake) and soak tests should run against Steam Machine?
+26. **Property-Based Testing / Fuzzing:** How should `hypothesis` / `fast-check` fuzz `vdf_parser.py`, `romanize.py`, LRC parsers, and external API payloads?
+27. **Offline VCR / Fixture Replay:** How should sanitized Spotify/LRCLIB/CDP fixtures enable 100% offline deterministic test runs?
+28. **Compatibility Matrix:** How do we track and test SteamOS 3.5–3.7+, Decky Loader API, and Steam Client Stable vs. Beta (especially CDP DOM selectors)?
+29. **Unified DX, Hermetic Builds & Custom Linting:** How should `pyproject.toml` (`ruff`, `mypy`/`pyright`, `pytest`), strict `tsconfig`, hermetic toolchains, fast SSH hot-reload, and TSX navigation/i18n lint rules be configured?
+30. **Decky Store, Supply-Chain & Diagnostics:** What is needed for full Decky Store compliance (`plugin.json`, idempotent `install.sh`/`uninstall.sh`, binary checksums), `pnpm audit`/`pip-audit`, Conventional Commits + automated releases, and a one-click anonymized Diagnostics Bundle?
