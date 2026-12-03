@@ -1,7 +1,7 @@
 ---
 phase: "33"
 slug: "resilience-rate-limit-discipline-lifecycle-pipewire-audio-hardening"
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-12-03"
@@ -39,7 +39,7 @@ Declared values (multiples of 4, consistent with Phase 32 `32-UI-SPEC.md`, `Quic
 | 2xl | 48px | Major section breaks |
 | 3xl | 64px | Full-bleed modal outer breathing room |
 
-Exceptions: `44px` minimum height on interactive focusable buttons (`DialogButton` / `RoundBtn` / `DeckifyPillButton`) in GamepadUI for reliable controller and touch targeting. Non-interactive status pills (`PlaybackStatusPill`, remote-device `"Playing on {device}"` indicator) use `minHeight: 24px` (`padding: "4px 8px"`, `borderRadius: 999`) so they remain compact and never crowd the QAM or Modal header.
+Exceptions: `44px` minimum height on interactive focusable buttons (`DialogButton` / `RoundBtn` / `DeckifyPillButton`) in GamepadUI for reliable controller and touch targeting. Non-interactive status pills (`PlaybackStatusPill`, remote-device `"Playing on {device}"` indicator) use `minHeight: 24px` (`padding: "4px 8px"`, `borderRadius: 999`) so they remain compact and never crowd the QAM or Modal header. Notification/status banners use `12px 16px` padding (multiple of 4px) for compact vertical fit.
 
 ---
 
@@ -53,6 +53,7 @@ Exceptions: `44px` minimum height on interactive focusable buttons (`DialogButto
 | Display | 20px | 700 (Bold) | 1.2 |
 
 Notes:
+- Primary screen focus point in QAM and NowPlaying is the active track card + Play/Pause `RoundBtn`; all icon-only buttons (`RoundBtn`, Next/Prev, `Retry Connection`) MUST carry explicit `aria-label` attributes for accessibility.
 - `PlaybackStatusPill` (`Reconnecting…`, `Offline`, `Playback Error`), remote-device pill (`Playing on {device_name}`), and `"Switch to Deck"` pill button label use **Label** (`12px`, weight `700`, line-height `1.5`, `whiteSpace: "nowrap"`).
 - `SettingsTab` descriptions (e.g., auto-pause on sink loss toggle, ReplayGain mode, crossfade duration) and Decky toast messages use **Body** (`14px`, weight `400`, line-height `1.5`).
 - QAM and Modal section headers use **Heading** (`16px`, weight `700`, line-height `1.2`).
@@ -95,20 +96,33 @@ Accent reserved for:
 
 ## UI Considerations
 
-> Shape-rooted UI state coverage for Phase 33 touchpoints. Consumed by `gsd-planner` into `must_haves.truths` and verified in Vitest + Steam Machine CDP checks.
+> Shape-rooted UI state coverage for Phase 33 touchpoints (computed via `ui-consideration-probe.cjs` across E1–E6). Consumed by `gsd-planner` into `must_haves.truths` and verified in Vitest + Steam Machine CDP checks.
 
-Applicable state considerations resolved: **7 covered, 1 backstop, 0 unresolved**
+Applicable state considerations resolved: **16 covered (explicit), 5 backstop, 0 unresolved**
 
-| Category | Element(s) | Status | Resolution / Reason |
-|----------|------------|--------|---------------------|
-| `circuit-breaker-429` | `PlaybackStatusPill` in `QuickAccessMenu.tsx` & `DeckifyExpandedModal.tsx` | ✅ covered | When Spotify Web API, LRCLIB, or CDP circuit breakers open or a `Retry-After` window is active, background polling pauses while `librespot --onevent` remains active; `PlaybackStatusPill` displays `Reconnecting…` (`#FFD54F`) without emitting background Decky toasts. |
-| `error-toast-gating` | User-initiated RPC handlers (`play`, `pause`, `seek`, `next`, `prev`, `volume`, `"Switch to Deck"`) | ✅ covered | Decky `toaster.toast` is triggered ONLY when an explicit user-initiated RPC returns `{ ok: false }` (using Copywriting Contract error copy); background polling and coalesced/aborted requests never emit error toasts. |
-| `input-coalescing` | Seekbar, L2/R2 ±10s triggers, Volume slider/stepping, Next/Prev buttons | ✅ covered | Rapid D-pad/trigger bursts update the UI optimistically on every tap and dispatch a single trailing coalesced RPC (~200–250ms for seek/volume, ~150ms for next/prev) carrying only the final target value. |
-| `abort-on-switch` | Dynamic views (`SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library` sub-tabs) | ✅ covered | Changing tabs or updating search input aborts any in-flight request via `AbortController`; aborted requests resolve silently without flashing error banners or overwriting newer tab state. |
-| `sink-disconnect-pause` | PipeWire hot-plug handler & `SettingsTab.tsx` `auto_pause_on_sink_loss` toggle | ✅ covered | Mid-track BT/HDMI/USB sink loss transitions playback to `paused` and emits `Audio output disconnected — paused` when `auto_pause_on_sink_loss` is `true` (default); `steamwebhelper` and `Chromium` streams are strictly excluded from all sink-input actions. |
-| `sink-reconnect-paused` | Dock/HDMI/BT/USB hot-plug recovery | ✅ covered | Reconnecting or plugging in a new audio sink binds the sink cleanly in `paused` state and displays `Audio output connected ({sink_name}) — press Play to resume`, waiting for explicit user Play. |
-| `remote-connect-handoff` | QAM (`QuickAccessMenu.tsx`) & NowPlaying (`NowPlayingTab.tsx`) when `device_scope === "remote"` | ✅ covered | External Spotify Connect takeover renders `Playing on {device_name}` passively and keeps Play/Pause/Seek controls targeting the remote device; local takeover occurs only on explicit `"Switch to Deck"` press or `DevicesTab` selection. |
-| `long-text` | `PlaybackStatusPill` & `Playing on {device_name}` badge on 1280×800 handheld / TV | 🧪 backstop | Labels use `whiteSpace: "nowrap"`, `overflow: "hidden"`, `textOverflow: "ellipsis"`, and `maxWidth: 160px` in QAM so long device names or error reasons never wrap or widen `PanelSection`. |
+| Element / ID | Category | Status | Resolution / Statement |
+|--------------|----------|--------|------------------------|
+| `E1` (`PlaybackStatusPill` + `Retry Connection`) | `loading` | ✅ covered | While circuit breaker or HTTP 429 `Retry-After` backoff is active, background polling pauses, `librespot --onevent` remains active, and `PlaybackStatusPill` displays `Reconnecting…` (`#FFD54F`) without Decky toast spam. |
+| `E1` (`PlaybackStatusPill` + `Retry Connection`) | `error` | ✅ covered | FSM `error` or `offline` renders `#FF4444` / `#FFD54F` `PlaybackStatusPill` with `Playback Error` / `Offline` and an inline `Retry Connection` affordance; Decky `toaster.toast` fires only on explicit user-initiated `{ ok: false }` actions. |
+| `E1` (`PlaybackStatusPill` + `Retry Connection`) | `long-text` | 🧪 backstop | `{ statement: "PlaybackStatusPill enforces whiteSpace: nowrap, overflow: hidden, textOverflow: ellipsis, and maxWidth: 160px in QAM so long error/status strings never wrap or widen PanelSection.", verification: backstop }` |
+| `E2` (Remote Connect `Playing on {device_name}` + `Switch to Deck`) | `loading` | ✅ covered | During explicit `"Switch to Deck"` transfer, UI shows non-blocking pending state until `PlaybackStateMachine` confirms local `device_scope`, without fighting external Connect devices passively. |
+| `E2` (Remote Connect `Playing on {device_name}` + `Switch to Deck`) | `error` | ✅ covered | If `"Switch to Deck"` transfer RPC returns `{ ok: false }`, Decky `toaster.toast` surfaces `Action failed: {error.message}. Try again in a moment.` and preserves remote control mode. |
+| `E2` (Remote Connect `Playing on {device_name}` + `Switch to Deck`) | `long-text` | 🧪 backstop | `{ statement: "Playing on {device_name} badge truncates long external device names with textOverflow: ellipsis and maxWidth: 160px in QAM without wrapping.", verification: backstop }` |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `empty` | ✅ covered | Empty search/library/lyrics results render the Copywriting Contract empty state (`Playback Idle` / tab-specific empty state) with zero stale items from aborted tabs. |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `loading` | ✅ covered | Switching tabs or updating search input aborts prior in-flight requests via `AbortController` and shows loading state only for the active request. |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `error` | ✅ covered | Aborted requests (`AbortError`) resolve silently without flashing error banners; genuine non-aborted user-triggered failures surface actionable error copy. |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `partial` | ✅ covered | Missing metadata (e.g., absent lyrics or cover art) falls back gracefully without crashing or blocking tab navigation. |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `overflow` | 🧪 backstop | `{ statement: "Dynamic tab lists scroll cleanly within DeckifyExpandedModal without overflowing viewport bounds on 1280x800 handheld or 1080p TV.", verification: backstop }` |
+| `E3` (Dynamic tabs: `SearchTab`, `DiscoveryTab`, `LyricsTab`, `Library`) | `long-text` | 🧪 backstop | `{ statement: "Track/artist titles in dynamic tabs truncate cleanly with ellipsis without breaking horizontal D-pad focus rows.", verification: backstop }` |
+| `E4` (Interactive controls: Seekbar, L2/R2, Volume, Next/Prev) | `loading` | ✅ covered | Rapid D-pad/trigger bursts step UI state optimistically on every tap and dispatch a single trailing coalesced RPC (~200–250ms for seek/volume, ~150ms for next/prev). |
+| `E4` (Interactive controls: Seekbar, L2/R2, Volume, Next/Prev) | `error` | ✅ covered | If the final coalesced user RPC fails (`{ ok: false }`), Decky `toaster.toast` surfaces the error and reconciles UI state with `PlaybackStateMachine`. |
+| `E4` (Interactive controls: Seekbar, L2/R2, Volume, Next/Prev) | `long-text` | 🧪 backstop | `{ statement: "Seekbar timestamps and volume percentages remain single-line tabular values without shifting adjacent control focus targets.", verification: backstop }` |
+| `E5` (`SettingsTab` audio guardrails) | `empty` | ✅ covered | Fresh or migrated `SettingsV2` initializes defaults (`auto_pause_on_sink_loss: true`, `replay_gain: "track"`, EQ/crossfade defaults) so no control renders undefined. |
+| `E5` (`SettingsTab` audio guardrails) | `loading` | ✅ covered | `SettingsTab` renders controls driven by `SETTINGS_META` once settings load without blocking QAM/Modal interactivity. |
+| `E5` (`SettingsTab` audio guardrails) | `error` | ✅ covered | Failed settings save RPC (`{ ok: false }`) triggers a Decky `toaster.toast` error and reverts or retains last confirmed state. |
+| `E5` (`SettingsTab` audio guardrails) | `partial` | ✅ covered | Partial `SettingsV2` payloads fall back to schema defaults via Valibot/Pydantic contracts without crashing `SettingsTab`. |
+| `E5` (`SettingsTab` audio guardrails) | `long-text` | ✅ covered | Setting labels and descriptions wrap cleanly in `PanelSectionRow` at `14px` body (`line-height: 1.5`) without clipping toggle/dropdown controls. |
+| `E6` (Non-blocking Decky toast notifications — `static-content` / toast) | `unclassified` (static toast) | ✅ covered | Sink disconnect emits `Audio output disconnected — paused` (when `auto_pause_on_sink_loss` is `true`); sink reconnect emits `Audio output connected ({sink_name}) — press Play to resume` in paused state; `steamwebhelper` and `Chromium` streams are never altered. |
 
 ---
 
@@ -120,12 +134,12 @@ Not applicable — `Tool: none`. Deckify is a Decky Loader plugin using `@decky/
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS
+- [x] Dimension 2 Visuals: PASS (FLAG addressed: primary focus point + `aria-label` note added)
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS (`12px 16px` banner padding documented under Exceptions)
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved
