@@ -18,7 +18,7 @@ import {
   FaCompass,
   FaChartBar,
 } from "react-icons/fa";
-import { ViewMode, StatusResponse, TrackItem } from "../../types";
+import { FeatureStatus, ViewMode, StatusResponse, TrackItem, isFeatureActive } from "../../contracts/types";
 import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow, focusHalo } from "./InteractiveRow";
 
@@ -77,6 +77,7 @@ export interface SidebarProps {
   closeModal?: () => void;
   onFocusTrack?: (track: TrackItem | null) => void;
   onOpenActions?: (track: TrackItem) => void;
+  featureStatuses?: FeatureStatus[];
 }
 
 export const Sidebar: FC<SidebarProps> = ({
@@ -86,6 +87,7 @@ export const Sidebar: FC<SidebarProps> = ({
   closeModal,
   onFocusTrack,
   onOpenActions,
+  featureStatuses,
 }) => {
   const track = status?.track_meta || status?.track;
   const artwork = track?.artwork_url || track?.image_url;
@@ -129,13 +131,17 @@ export const Sidebar: FC<SidebarProps> = ({
           <SidebarBtn id="artists" label="Artists" icon={<FaUser size={12} />} active={mode === "artists"} onSelect={onSelectMode} />
           <SidebarBtn id="recent" label="Recently Played" icon={<FaHistory size={12} />} active={mode === "recent"} onSelect={onSelectMode} />
           <SidebarBtn id="episodes" label="Podcasts" icon={<FaPodcast size={12} />} active={mode === "episodes"} onSelect={onSelectMode} />
-          <SidebarBtn id="stats" label="Deck Wrapped" icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
+          {isFeatureActive(featureStatuses, "stats") && (
+            <SidebarBtn id="stats" label="Deck Wrapped" icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
+          )}
 
           <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>Control</div>
           <SidebarBtn id="search" label="Search" icon={<FaSearch size={12} />} active={mode === "search"} onSelect={onSelectMode} />
           <SidebarBtn id="queue" label="Queue" icon={<FaListUl size={12} />} active={mode === "queue"} onSelect={onSelectMode} />
           <SidebarBtn id="devices" label="Devices" icon={<FaTv size={12} />} active={mode === "devices"} onSelect={onSelectMode} />
-          <SidebarBtn id="soundtracks" label="Soundtracks" icon={<FaGamepad size={12} />} active={mode === "soundtracks"} onSelect={onSelectMode} />
+          {isFeatureActive(featureStatuses, "soundtrack") && (
+            <SidebarBtn id="soundtracks" label="Soundtracks" icon={<FaGamepad size={12} />} active={mode === "soundtracks"} onSelect={onSelectMode} />
+          )}
           <SidebarBtn id="engine" label="Settings" icon={<FaCog size={12} />} active={mode === "engine"} onSelect={onSelectMode} />
         </Focusable>
       </div>

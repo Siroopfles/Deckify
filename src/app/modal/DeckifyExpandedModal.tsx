@@ -25,7 +25,9 @@ import {
   TvVisualizerStyle,
   ViewMode,
   ALL_MODES,
+  isFeatureActive,
 } from "../../contracts/types";
+import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 import { parseLrc } from "../../utils";
 import { computeListJump } from "../../shared/utils/listNavigation";
 import { isSpokenContent } from "../../shared/utils/playback";
@@ -203,6 +205,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const [mode, setMode] = useState<ViewMode>("now_playing");
   const { status, setStatus, currentPositionMs, refreshStatus, clock } = usePlaybackStatus();
+  const availableModesRef = useRef<{ list: ViewMode[] }>({ list: [...ALL_MODES] });
   const hasResolvedInitialModeRef = useRef(false);
 
   useEffect(() => {
@@ -1778,10 +1781,11 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, []);
 
   const cycleMode = useCallback((direction: 1 | -1) => {
-    const curIdx = ALL_MODES.indexOf(modeRef.current);
+    const modes = availableModesRef.current.list;
+    const curIdx = modes.indexOf(modeRef.current);
     if (curIdx === -1) return;
-    const nextIdx = (curIdx + direction + ALL_MODES.length) % ALL_MODES.length;
-    handleSelectMode(ALL_MODES[nextIdx]);
+    const nextIdx = (curIdx + direction + modes.length) % modes.length;
+    handleSelectMode(modes[nextIdx]);
   }, [handleSelectMode]);
 
   // Modal-scoped Gamepad, Analog Trigger & Keyboard Navigation
@@ -2115,6 +2119,25 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     };
   }, [jamModalOpen, audioBackend]);
   const { accent, animationsSuspended } = useAccentTheme();
+  const { featureStatuses, setFeatureStatuses } = useFeatureStatuses();
+  const availableModes = useMemo(
+    () =>
+      ALL_MODES.filter((m) => {
+        if (m === "soundtracks" && !isFeatureActive(featureStatuses, "soundtrack")) return false;
+        if (m === "stats" && !isFeatureActive(featureStatuses, "stats")) return false;
+        return true;
+      }),
+    [featureStatuses]
+  );
+  availableModesRef.current.list = availableModes;
+  useEffect(() => {
+    if (
+      (mode === "soundtracks" && !isFeatureActive(featureStatuses, "soundtrack")) ||
+      (mode === "stats" && !isFeatureActive(featureStatuses, "stats"))
+    ) {
+      setMode("now_playing");
+    }
+  }, [featureStatuses, mode]);
   const artwork = track?.artwork_url || track?.image_url;
   const showHints = (status?.settings as any)?.show_controller_hints !== false;
   const hintText = isGrabbing
@@ -2224,6 +2247,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 onCycleVisualizerStyle={handleCycleTvVisualizerStyle}
                 onOpenJamModal={handleOpenJamModal}
                 onExitTvMode={handleExitTvMode}
+                featureStatuses={featureStatuses}
               />
             </div>
           ) : (
@@ -2248,6 +2272,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
               closeModal={closeModal}
               onFocusTrack={handleFocusTrack}
               onOpenActions={setActionTrack}
+              featureStatuses={featureStatuses}
             />
 
             {/* Right Content Panel */}
@@ -2370,6 +2395,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   romanizeDisplayStyle={romanizeDisplayStyle}
                   onToggleRomanize={handleToggleRomanize}
                   travelModeEnabled={travelModeEnabled}
+                  featureStatuses={featureStatuses}
                 />
               )}
 
@@ -2540,7 +2566,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 />
               )}
 
-              {mode === "stats" && (
+              {mode === "stats" && isFeatureActive(featureStatuses, "stats") && (
                 <StatsTab
                   statsTrackingEnabled={status?.stats_tracking_enabled !== false}
                   onPlayTrack={handlePlayTrack}
@@ -2611,7 +2637,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 />
               )}
 
-              {mode === "soundtracks" && (
+              {mode === "soundtracks" && isFeatureActive(featureStatuses, "soundtrack") && (
                 <SoundtracksTab
                   runningAppId={status?.active_game_app_id ?? null}
                   globalEqPreset={status?.settings?.eq_preset ?? "flat"}
@@ -2633,6 +2659,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   offlineMinFreeGb={status?.offline_min_free_gb ?? status?.settings?.offline_min_free_gb}
                   offlineStoragePath={status?.offline_storage_path ?? status?.settings?.offline_storage_path}
                   onReloadOfflineDownloads={loadOfflineDownloads}
+                  featureStatuses={featureStatuses}
+                  onFeatureToggled={setFeatureStatuses}
                 />
               )}
               </Focusable>

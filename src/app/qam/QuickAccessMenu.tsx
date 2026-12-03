@@ -61,15 +61,17 @@ import {
   runtimeState,
   syncRuntimeStatus,
 } from "../../core/pluginRuntime";
-import type {
-  AudioStreamInfo,
-  EcoStatusInfo,
-  EngineSettings,
-  PinnedPlaylistItem,
-  ResilienceStatusInfo,
-  SpotifyDevice,
-  TrackMeta,
+import {
+  isFeatureActive,
+  type AudioStreamInfo,
+  type EcoStatusInfo,
+  type EngineSettings,
+  type PinnedPlaylistItem,
+  type ResilienceStatusInfo,
+  type SpotifyDevice,
+  type TrackMeta,
 } from "../../contracts/types";
+import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 interface PinnedPillProps {
   pill: PinnedPlaylistItem;
   isActive: boolean;
@@ -178,6 +180,7 @@ export const QuickAccessMenu: FC = () => {
   dockToastEnabledRef.current = settings.dock_toast_enabled;
   const [resilienceStatus, setResilienceStatus] = useState<ResilienceStatusInfo | null>(null);
   const [ecoStatus, setEcoStatus] = useState<EcoStatusInfo | null>(null);
+  const { featureStatuses } = useFeatureStatuses();
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [travelModeEnabled, setTravelModeEnabled] = useState<boolean>(false);
   const resilienceToastEnabledRef = useRef<boolean | undefined>(settings.resilience_toast_enabled);
@@ -829,7 +832,7 @@ export const QuickAccessMenu: FC = () => {
         )}
 
         {/* Eco-Sleep Active Banner (ECO-01) */}
-        {ecoStatus?.engine_sleeping && (
+        {isFeatureActive(featureStatuses, "eco") && ecoStatus?.engine_sleeping && (
           <PanelSectionRow>
             <div
               style={{

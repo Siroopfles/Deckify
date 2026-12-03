@@ -19,6 +19,7 @@ import type {
   SyncedLine,
   TrackMeta,
 } from "../../contracts/types";
+import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 const setGamescopeComposition = (mode: number): void => {
   try {
     const win = typeof window !== "undefined" ? (window as any) : null;
@@ -86,6 +87,7 @@ export const DeckifyOverlayWrapper: FC = () => {
   const [trackLyricsOffsetMs, setTrackLyricsOffsetMs] = useState<number>(0);
   const [bannerVisible, setBannerVisible] = useState<boolean>(false);
   const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
+  const { featureStatuses } = useFeatureStatuses();
   const lastFetchedTrackKeyRef = useRef<string>("");
   const currentTrackKeyRef = useRef<string>("");
   const currentTrackIdRef = useRef<string>("");
@@ -275,6 +277,7 @@ export const DeckifyOverlayWrapper: FC = () => {
           syncedLyrics={syncedLyrics}
           lyricsLoaded={lyricsLoaded}
           onVisibilityChange={setOverlayVisible}
+          featureStatuses={featureStatuses}
         />
       ) : null}
       <SilentBanner

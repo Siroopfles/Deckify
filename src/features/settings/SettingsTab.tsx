@@ -10,14 +10,19 @@ import {
   ChordBindingsMap,
   EcoStatusInfo,
   EqualizerPreset,
+  FeatureStatus,
   MprisStatusInfo,
   OfflineDownloadItem,
+  OPTIONAL_FEATURE_LABELS,
   ResilienceStatusInfo,
   StatusResponse,
   SleepTimerStatus,
   TvAutoActivateMode,
   TvVisualizerStyle,
+  isFeatureActive,
+  normalizeFeatureStatuses,
 } from "../../contracts/types";
+import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 import { syncThemeFromState } from "../../core/themeBus";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { BackupManagerCard } from "./BackupManagerCard";
@@ -80,6 +85,14 @@ const backendSetTravelMode = callable<
   [boolean, boolean?, (boolean | null)?],
   { ok: boolean; travel_mode_enabled?: boolean; travel_mode_manual?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
 >("set_travel_mode");
+const backendGetFeatureStatuses = callable<
+  [],
+  FeatureStatus[] | { ok?: boolean; features?: FeatureStatus[] }
+>("get_feature_statuses");
+const backendSetFeatureEnabled = callable<
+  [string, boolean],
+  { ok: boolean; status?: FeatureStatus; error?: string }
+>("set_feature_enabled");
 
 function buildFullChordBindings(
   next: ChordBindingsMap,
@@ -389,6 +402,8 @@ export interface SettingsTabProps {
   offlineMinFreeGb?: number;
   offlineStoragePath?: string;
   onReloadOfflineDownloads?: () => void;
+  featureStatuses?: FeatureStatus[];
+  onFeatureToggled?: (nextStatuses: FeatureStatus[]) => void;
 }
 
 const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0 } as const;
@@ -845,7 +860,48 @@ export const SettingsTab: FC<SettingsTabProps> = ({
   offlineMinFreeGb,
   offlineStoragePath,
   onReloadOfflineDownloads,
+  featureStatuses,
+  onFeatureToggled,
 }) => {
+  const {
+    featureStatuses: effectiveFeatureStatuses,
+    setFeatureStatuses: setEffectiveFeatureStatuses,
+  } = useFeatureStatuses(featureStatuses);
+
+  const handleToggleFeature = useCallback(
+    async (featureId: string, enabled: boolean) => {
+      try {
+        const res = await backendSetFeatureEnabled(featureId, enabled);
+        if (res && res.ok === false) {
+          showToast(res.error || `Failed to toggle ${featureId}`);
+          return;
+        }
+        let nextStatuses: FeatureStatus[] = [];
+        try {
+          nextStatuses = normalizeFeatureStatuses(await backendGetFeatureStatuses());
+        } catch {
+          nextStatuses = [];
+        }
+        if (nextStatuses.length === 0) {
+          nextStatuses = effectiveFeatureStatuses.map((item) =>
+            item.feature_id === featureId
+              ? {
+                  ...item,
+                  ...(res?.status ?? {}),
+                  enabled,
+                  quarantined: enabled ? false : item.quarantined,
+                }
+              : item
+          );
+        }
+        setEffectiveFeatureStatuses(nextStatuses);
+        onFeatureToggled?.(nextStatuses);
+      } catch {
+        showToast(`Failed to toggle ${featureId}`);
+      }
+    },
+    [effectiveFeatureStatuses, onFeatureToggled, setEffectiveFeatureStatuses, showToast]
+  );
   const [audioSinks, setAudioSinks] = useState<AudioSinkInfo[]>([]);
   const [officialClientStatus, setOfficialClientStatus] = useState<{ running: boolean; logged_in: boolean } | null>(null);
   const [localSettings, setLocalSettings] = useState<Record<string, any>>(() => status?.settings || {});
@@ -1367,6 +1423,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       </div>
 
       {/* Equalizer & Audio Presets */}
+      {isFeatureActive(effectiveFeatureStatuses, "equalizer") && (
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
         <div
           style={{
@@ -1477,6 +1534,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         ))}
         {renderEqBandFaders({ bands: localBands, onBandChange: handleBandChange })}
       </div>
+      )}
 
       {/* PipeWire Audio Output Sink Selector */}
       {audioSinks.length > 0 && (
@@ -1516,7 +1574,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       )}
 
       {/* Docked Audio-Switching */}
-      {(() => {
+      {isFeatureActive(effectiveFeatureStatuses, "dock") && (() => {
         const dockAutoSwitchEnabled = Boolean(localSettings.dock_auto_switch_enabled ?? false);
         const dockRespectBluetooth = localSettings.dock_respect_bluetooth ?? true;
         const dockPauseOnUndock = Boolean(localSettings.dock_pause_on_undock ?? false);
@@ -1910,6 +1968,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       })()}
 
       {/* Backend Sleep Timer */}
+      {isFeatureActive(effectiveFeatureStatuses, "sleep_timer") && (
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
         <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
           <FaClock /> Backend Sleep Timer
@@ -2007,6 +2066,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Smooth Audio Ducking Engine */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
@@ -2165,7 +2225,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       )}
 
       {/* Handheld Battery Eco-Mode (ECO-01) */}
-      {renderEcoModeCard({
+      {isFeatureActive(effectiveFeatureStatuses, "eco") && renderEcoModeCard({
         ecoStatus: effectiveEcoStatus,
         ecoEnabled: Boolean(localSettings.eco_mode_enabled ?? status?.settings?.eco_mode_enabled ?? true),
         timeoutMinutes: Number(localSettings.eco_timeout_minutes ?? status?.settings?.eco_timeout_minutes ?? 15),
@@ -2548,20 +2608,22 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           </span>
         </InteractiveRow>
 
-        <ChordBindingsCard
-          silentBannerEnabled={
-            localSettings.silent_banner_enabled ?? status?.settings?.silent_banner_enabled ?? true
-          }
-          chordsEnabled={
-            localSettings.gamepad_chords_enabled ?? status?.settings?.gamepad_chords_enabled ?? true
-          }
-          bindings={currentChordBindings}
-          onToggleSilentBanner={async (val: boolean) => {
-            showToast(val ? "Silent HUD banner enabled" : "Silent HUD banner disabled");
-            await updateSetting("silent_banner_enabled", val);
-          }}
-          onSaveBindings={handleSaveChordBindings}
-        />
+        {isFeatureActive(effectiveFeatureStatuses, "input_chords") && (
+          <ChordBindingsCard
+            silentBannerEnabled={
+              localSettings.silent_banner_enabled ?? status?.settings?.silent_banner_enabled ?? true
+            }
+            chordsEnabled={
+              localSettings.gamepad_chords_enabled ?? status?.settings?.gamepad_chords_enabled ?? true
+            }
+            bindings={currentChordBindings}
+            onToggleSilentBanner={async (val: boolean) => {
+              showToast(val ? "Silent HUD banner enabled" : "Silent HUD banner disabled");
+              await updateSetting("silent_banner_enabled", val);
+            }}
+            onSaveBindings={handleSaveChordBindings}
+          />
+        )}
       </div>
 
       {/* Offline & Travel Mode + Storage & Offline Downloads Manager */}
@@ -2579,60 +2641,66 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       />
 
       {/* Deck Wrapped Listening Stats & Profile Backup */}
-      <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
-        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 6px 0" }}>
-          Deck Wrapped Listening Stats
-        </h3>
-        <ToggleField
-          label="Track Deck Wrapped Listening Stats"
-          description="Record local listening time and game pairings on this device. Pausing keeps existing stats until you choose Reset Stats."
-          checked={localSettings.stats_tracking_enabled ?? status?.settings?.stats_tracking_enabled ?? true}
-          onChange={async (val: boolean) => {
-            showToast(val ? "Deck Wrapped tracking enabled" : "Deck Wrapped tracking paused");
-            await updateSetting("stats_tracking_enabled", val);
-          }}
-        />
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-          <DeckifyPillButton
-            data-testid="open-reset-stats-btn"
-            onClick={() => setShowResetStatsModal(true)}
-            style={{
-              padding: "8px 16px",
-              fontSize: 12,
-              background: "rgba(255, 85, 85, 0.2)",
-              color: "#FF5555",
-              border: "1px solid rgba(255, 85, 85, 0.5)",
-            }}
-          >
-            <FaTrashAlt size={11} />
-            <span>Reset Stats</span>
-          </DeckifyPillButton>
-        </div>
-      </div>
+      {isFeatureActive(effectiveFeatureStatuses, "stats") && (
+        <>
+          <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 6px 0" }}>
+              Deck Wrapped Listening Stats
+            </h3>
+            <ToggleField
+              label="Track Deck Wrapped Listening Stats"
+              description="Record local listening time and game pairings on this device. Pausing keeps existing stats until you choose Reset Stats."
+              checked={localSettings.stats_tracking_enabled ?? status?.settings?.stats_tracking_enabled ?? true}
+              onChange={async (val: boolean) => {
+                showToast(val ? "Deck Wrapped tracking enabled" : "Deck Wrapped tracking paused");
+                await updateSetting("stats_tracking_enabled", val);
+              }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+              <DeckifyPillButton
+                data-testid="open-reset-stats-btn"
+                onClick={() => setShowResetStatsModal(true)}
+                style={{
+                  padding: "8px 16px",
+                  fontSize: 12,
+                  background: "rgba(255, 85, 85, 0.2)",
+                  color: "#FF5555",
+                  border: "1px solid rgba(255, 85, 85, 0.5)",
+                }}
+              >
+                <FaTrashAlt size={11} />
+                <span>Reset Stats</span>
+              </DeckifyPillButton>
+            </div>
+          </div>
 
-      {showResetStatsModal && (
-        <ResetStatsConfirmModal
-          isBusy={resettingStats}
-          onCancel={() => setShowResetStatsModal(false)}
-          onConfirm={async () => {
-            setResettingStats(true);
-            try {
-              const res = await backendResetListeningStats();
-              if (res?.ok) {
-                setShowResetStatsModal(false);
-                showToast("Listening stats reset");
-              } else {
-                showToast(res?.error || "Failed to reset listening stats");
-              }
-            } catch {
-              showToast("Failed to reset listening stats");
-            }
-            setResettingStats(false);
-          }}
-        />
+          {showResetStatsModal && (
+            <ResetStatsConfirmModal
+              isBusy={resettingStats}
+              onCancel={() => setShowResetStatsModal(false)}
+              onConfirm={async () => {
+                setResettingStats(true);
+                try {
+                  const res = await backendResetListeningStats();
+                  if (res?.ok) {
+                    setShowResetStatsModal(false);
+                    showToast("Listening stats reset");
+                  } else {
+                    showToast(res?.error || "Failed to reset listening stats");
+                  }
+                } catch {
+                  showToast("Failed to reset listening stats");
+                }
+                setResettingStats(false);
+              }}
+            />
+          )}
+        </>
       )}
 
-      <BackupManagerCard refreshStatus={refreshStatus} showToast={showToast} />
+      {isFeatureActive(effectiveFeatureStatuses, "backup") && (
+        <BackupManagerCard refreshStatus={refreshStatus} showToast={showToast} />
+      )}
 
       {/* Controller & Trigger Navigation */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
@@ -2680,6 +2748,81 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             await updateSetting("trigger_page_size", clamped);
           }}
         />
+      </div>
+
+      {/* Modules / Advanced (FeatureRegistry Kill-Switches) */}
+      <div
+        data-testid="modules-advanced-card"
+        style={{ marginBottom: 24, padding: "16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
+      >
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 8px 0" }}>
+          Modules / Advanced
+        </h3>
+        {effectiveFeatureStatuses.length === 0 ? (
+          <div data-testid="modules-empty-state" style={{ padding: "8px 0" }}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>No Optional Modules Registered</div>
+            <div style={{ fontSize: 14, opacity: 0.72, lineHeight: 1.5 }}>
+              FeatureRegistry did not report any optional modules. Restart Decky Loader or check plugin logs if this persists.
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {effectiveFeatureStatuses.map((entry) => {
+              const label = entry.label || OPTIONAL_FEATURE_LABELS[entry.feature_id] || entry.feature_id;
+              return (
+                <div key={entry.feature_id} data-testid={`module-row-${entry.feature_id}`}>
+                  <ToggleField
+                    label={label}
+                    description={
+                      entry.quarantined
+                        ? `Module Quarantined: ${label} encountered an error and was disabled for this session. Core playback is unaffected. Toggle off and on to retry.`
+                        : entry.running
+                        ? "Running"
+                        : entry.enabled
+                        ? "Enabled (Standby)"
+                        : "Disabled"
+                    }
+                    checked={Boolean(entry.enabled)}
+                    onChange={(val: boolean) => void handleToggleFeature(entry.feature_id, val)}
+                  />
+                  {entry.quarantined && (
+                    <div
+                      data-testid={`module-quarantine-${entry.feature_id}`}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        marginTop: 4,
+                        marginBottom: 8,
+                        paddingLeft: 4,
+                      }}
+                    >
+                      <span
+                        style={{
+                          alignSelf: "flex-start",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: "#FF5555",
+                          background: "rgba(255, 85, 85, 0.2)",
+                          border: "1px solid rgba(255, 85, 85, 0.5)",
+                          padding: "4px 8px",
+                          borderRadius: 999,
+                        }}
+                      >
+                        Quarantined (Session)
+                      </span>
+                      {entry.last_error && (
+                        <div style={{ fontSize: 12, color: "#FF5555", opacity: 0.9, lineHeight: 1.4 }}>
+                          {entry.last_error}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Steam Menu Position */}

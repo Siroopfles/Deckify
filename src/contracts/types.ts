@@ -726,3 +726,36 @@ export interface FeatureStatus {
   quarantined: boolean;
   last_error?: string | null;
 }
+
+export const OPTIONAL_FEATURE_LABELS: Record<OptionalFeatureId, string> = {
+  cdp_bridge: "Steam CEF CDP Bridge",
+  spectrum: "PipeWire Spectrum Visualizer",
+  eco: "Handheld Battery Eco-Mode",
+  soundtrack: "Game-Specific Soundtracks",
+  mpris: "MPRIS2 D-Bus Bridge",
+  equalizer: "PipeWire 10-Band Equalizer",
+  dock: "Docked Audio-Switching",
+  romanize: "CJK Lyrics Romanization",
+  stats: "Deck Wrapped Listening Stats",
+  backup: "Profile Backup & Restore",
+  input_chords: "Global Controller Chords",
+  sleep_timer: "Gentle Sleep Timer",
+};
+
+export function normalizeFeatureStatuses(res: unknown): FeatureStatus[] {
+  if (Array.isArray(res)) return res as FeatureStatus[];
+  if (res && typeof res === "object" && Array.isArray((res as { features?: unknown }).features)) {
+    return (res as { features: FeatureStatus[] }).features;
+  }
+  return [];
+}
+
+export function isFeatureActive(
+  statuses: FeatureStatus[] | undefined | null,
+  featureId: OptionalFeatureId
+): boolean {
+  if (!Array.isArray(statuses) || statuses.length === 0) return true;
+  const entry = statuses.find((s) => s.feature_id === featureId);
+  if (!entry) return true;
+  return entry.enabled !== false && entry.quarantined !== true;
+}

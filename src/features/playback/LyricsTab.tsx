@@ -1,7 +1,7 @@
 import { FC, RefObject } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
-import { SyncedLine } from "../../contracts/types";
+import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 
 export const LYRICS_SOURCES = [
@@ -33,6 +33,7 @@ export interface LyricsTabProps {
   romanizeDisplayStyle?: "dual" | "romanized_only";
   onToggleRomanize?: () => void;
   travelModeEnabled?: boolean;
+  featureStatuses?: FeatureStatus[];
 }
 
 function formatOffsetBadge(offsetMs: number): string {
@@ -47,6 +48,7 @@ interface LyricsNudgeToolbarProps {
   onNudgeOffset?: (deltaMs: number) => void;
   onResetOffset?: () => void;
   romanizeEnabled: boolean;
+  showRomanizeToggle?: boolean;
   onToggleRomanize?: () => void;
 }
 
@@ -55,6 +57,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   onNudgeOffset,
   onResetOffset,
   romanizeEnabled,
+  showRomanizeToggle = true,
   onToggleRomanize,
 }) => {
   const hasOffset = trackOffsetMs !== 0;
@@ -104,22 +107,24 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         <FaUndo size={10} style={{ marginRight: 4 }} />
         Reset
       </InteractiveRow>
-      <InteractiveRow
-        active={romanizeEnabled}
-        onClick={() => onToggleRomanize?.()}
-        style={{
-          minHeight: 36,
-          padding: "8px 12px",
-          fontSize: 12,
-          fontWeight: 700,
-          color: romanizeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
-          background: romanizeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
-          borderRadius: 12,
-        }}
-      >
-        <FaLanguage size={12} style={{ marginRight: 4 }} />
-        Romanize
-      </InteractiveRow>
+      {showRomanizeToggle && (
+        <InteractiveRow
+          active={romanizeEnabled}
+          onClick={() => onToggleRomanize?.()}
+          style={{
+            minHeight: 36,
+            padding: "8px 12px",
+            fontSize: 12,
+            fontWeight: 700,
+            color: romanizeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
+            background: romanizeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
+            borderRadius: 12,
+          }}
+        >
+          <FaLanguage size={12} style={{ marginRight: 4 }} />
+          Romanize
+        </InteractiveRow>
+      )}
       <span style={{ marginLeft: "auto", fontSize: 12, opacity: 0.55 }}>
         X -0.5s · Y +0.5s
       </span>
@@ -348,7 +353,10 @@ export const LyricsTab: FC<LyricsTabProps> = ({
   romanizeDisplayStyle = "dual",
   onToggleRomanize,
   travelModeEnabled = false,
+  featureStatuses,
 }) => {
+  const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
+  const effectiveRomanizeEnabled = romanizeEnabled && romanizeModuleActive;
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       {renderLyricsHeader({
@@ -366,7 +374,8 @@ export const LyricsTab: FC<LyricsTabProps> = ({
         trackOffsetMs={trackOffsetMs}
         onNudgeOffset={onNudgeOffset}
         onResetOffset={onResetOffset}
-        romanizeEnabled={romanizeEnabled}
+        romanizeEnabled={effectiveRomanizeEnabled}
+        showRomanizeToggle={romanizeModuleActive}
         onToggleRomanize={onToggleRomanize}
       />
 
@@ -379,14 +388,14 @@ export const LyricsTab: FC<LyricsTabProps> = ({
           activeLineRef={activeLineRef}
           onSeekPlayback={onSeekPlayback}
           trackOffsetMs={trackOffsetMs}
-          romanizeEnabled={romanizeEnabled}
+          romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle}
         />
       ) : (
         <PlainLyricsBody
           plainLyrics={plainLyrics}
           plainRomanizedLines={plainRomanizedLines}
-          romanizeEnabled={romanizeEnabled}
+          romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle}
         />
       )}

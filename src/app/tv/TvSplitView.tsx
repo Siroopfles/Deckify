@@ -12,12 +12,14 @@ import {
   FaStepForward,
 } from "react-icons/fa";
 import {
+  FeatureStatus,
   JamSessionStatus,
   SpectrumBandsEvent,
   StatusResponse,
   SyncedLine,
   TrackItem,
   TvVisualizerStyle,
+  isFeatureActive,
 } from "../../contracts/types";
 import { useAccentTheme } from "../../utils/themeBus";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
@@ -82,6 +84,7 @@ export interface TvSplitViewProps {
   onCycleVisualizerStyle: () => void;
   onOpenJamModal: () => void;
   onExitTvMode: () => void;
+  featureStatuses?: FeatureStatus[];
 }
 
 function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
@@ -266,18 +269,23 @@ interface TvTopBarProps {
   romanizeEnabled: boolean;
   visualizerEnabled: boolean;
   visualizerStyle: TvVisualizerStyle;
+  romanizeActive?: boolean;
+  spectrumActive?: boolean;
   jamSession?: JamSessionStatus | null;
   onToggleRomanize: () => void;
   onToggleVisualizer: () => void;
   onCycleVisualizerStyle: () => void;
   onOpenJamModal: () => void;
   onExitTvMode: () => void;
+  featureStatuses?: FeatureStatus[];
 }
 
 const TvTopBar: FC<TvTopBarProps> = ({
   romanizeEnabled,
   visualizerEnabled,
   visualizerStyle,
+  romanizeActive = true,
+  spectrumActive = true,
   jamSession,
   onToggleRomanize,
   onToggleVisualizer,
@@ -296,15 +304,21 @@ const TvTopBar: FC<TvTopBarProps> = ({
       style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", flexShrink: 0 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <DeckifyPillButton data-testid="tv-romanize-btn" active={romanizeEnabled} onClick={onToggleRomanize}>
-          Romanize
-        </DeckifyPillButton>
-        <DeckifyPillButton data-testid="tv-visualizer-btn" active={visualizerEnabled} onClick={onToggleVisualizer}>
-          Visualizer
-        </DeckifyPillButton>
-        <DeckifyPillButton data-testid="tv-style-btn" onClick={onCycleVisualizerStyle}>
-          {getVisualizerStyleLabel(visualizerStyle)}
-        </DeckifyPillButton>
+        {romanizeActive && (
+          <DeckifyPillButton data-testid="tv-romanize-btn" active={romanizeEnabled} onClick={onToggleRomanize}>
+            Romanize
+          </DeckifyPillButton>
+        )}
+        {spectrumActive && (
+          <>
+            <DeckifyPillButton data-testid="tv-visualizer-btn" active={visualizerEnabled} onClick={onToggleVisualizer}>
+              Visualizer
+            </DeckifyPillButton>
+            <DeckifyPillButton data-testid="tv-style-btn" onClick={onCycleVisualizerStyle}>
+              {getVisualizerStyleLabel(visualizerStyle)}
+            </DeckifyPillButton>
+          </>
+        )}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <DeckifyPillButton data-testid="tv-jam-btn" active={jamActive} onClick={onOpenJamModal}>
@@ -654,8 +668,12 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
     romanizeEnabled, romanizeDisplayStyle = "dual", visualizerEnabled,
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
     onSeek, onSeekDelta, onPlayQueueItem, onToggleRomanize, onToggleVisualizer,
-    onCycleVisualizerStyle, onOpenJamModal, onExitTvMode,
+    onCycleVisualizerStyle, onOpenJamModal, onExitTvMode, featureStatuses,
   } = props;
+  const spectrumActive = isFeatureActive(featureStatuses, "spectrum");
+  const romanizeActive = isFeatureActive(featureStatuses, "romanize");
+  const effectiveVisualizerEnabled = spectrumActive && visualizerEnabled;
+  const effectiveRomanizeEnabled = romanizeActive && romanizeEnabled;
   const { animationsSuspended } = useAccentTheme();
   const { bands, spectrumReason } = useSpectrumBands();
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
@@ -676,8 +694,9 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       }}
     >
       <TvTopBar
-        romanizeEnabled={romanizeEnabled} visualizerEnabled={visualizerEnabled}
-        visualizerStyle={visualizerStyle} jamSession={jamSession}
+        romanizeEnabled={effectiveRomanizeEnabled} visualizerEnabled={effectiveVisualizerEnabled}
+        visualizerStyle={visualizerStyle} romanizeActive={romanizeActive} spectrumActive={spectrumActive}
+        jamSession={jamSession}
         onToggleRomanize={onToggleRomanize} onToggleVisualizer={onToggleVisualizer}
         onCycleVisualizerStyle={onCycleVisualizerStyle} onOpenJamModal={onOpenJamModal}
         onExitTvMode={onExitTvMode}
@@ -685,22 +704,22 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
         <TvLeftPane
           status={status} currentPositionMs={currentPositionMs} bands={bands}
-          visualizerEnabled={visualizerEnabled} visualizerStyle={visualizerStyle}
+          visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
           spectrumReason={spectrumReason} animationsSuspended={animationsSuspended}
           onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
         />
         <TvRightPane
           queueTracks={queueTracks} syncedLyrics={syncedLyrics} plainLyrics={plainLyrics}
           plainRomanizedLines={plainRomanizedLines} loadingLyrics={loadingLyrics}
-          currentLineIndex={currentLineIndex} romanizeEnabled={romanizeEnabled}
+          currentLineIndex={currentLineIndex} romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle} animationsSuspended={animationsSuspended}
           onPlayQueueItem={onPlayQueueItem}
         />
       </div>
-      {visualizerStyle === "bottom_strip" && (
+      {spectrumActive && visualizerStyle === "bottom_strip" && (
         <div style={{ width: "100%", flexShrink: 0 }}>
           <SpectrumVisualizer
-            bands={bands} isPlaying={isPlaying} enabled={visualizerEnabled}
+            bands={bands} isPlaying={isPlaying} enabled={effectiveVisualizerEnabled}
             styleMode={visualizerStyle} reason={spectrumReason} animationsSuspended={animationsSuspended}
           />
         </div>

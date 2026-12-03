@@ -1,7 +1,7 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
-import { SyncedLine } from "../../contracts/types";
+import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 
 export interface OverlayTrack {
@@ -34,6 +34,7 @@ export interface DeckifyOverlayProps {
   syncedLyrics?: SyncedLine[];
   lyricsLoaded?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
+  featureStatuses?: FeatureStatus[];
 }
 
 export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
@@ -54,7 +55,10 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
   syncedLyrics = [],
   lyricsLoaded = false,
   onVisibilityChange,
+  featureStatuses,
 }) => {
+  const effectiveRomanizeOverlayEnabled =
+    romanizeOverlayEnabled && isFeatureActive(featureStatuses, "romanize");
   const { accent, animationsSuspended } = useAccentTheme();
   const [isVisible, setIsVisible] = useState<boolean>(
     Boolean(visible && track && track.name && isPlaying)
@@ -272,7 +276,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
     syncedLyrics[activeLineIndex]
   ) {
     const activeLine = syncedLyrics[activeLineIndex];
-    activeRomanized = romanizeOverlayEnabled && activeLine.romanized ? activeLine.romanized : undefined;
+    activeRomanized = effectiveRomanizeOverlayEnabled && activeLine.romanized ? activeLine.romanized : undefined;
     displayLyricText =
       activeRomanized && romanizeDisplayStyle === "romanized_only"
         ? activeRomanized
