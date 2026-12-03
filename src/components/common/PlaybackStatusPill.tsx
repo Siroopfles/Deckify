@@ -18,20 +18,20 @@ const DEGRADED_STATE_META: Record<
   reconnecting: {
     label: "Reconnecting\u2026",
     color: "#FFD54F",
-    bg: "rgba(255, 213, 79, 0.14)",
-    border: "rgba(255, 213, 79, 0.45)",
+    bg: "rgba(255, 193, 7, 0.14)",
+    border: "rgba(255, 193, 7, 0.35)",
   },
   offline: {
     label: "Offline",
     color: "#FFD54F",
-    bg: "rgba(255, 213, 79, 0.14)",
-    border: "rgba(255, 213, 79, 0.45)",
+    bg: "rgba(255, 193, 7, 0.14)",
+    border: "rgba(255, 193, 7, 0.35)",
   },
   error: {
     label: "Playback Error",
     color: "#FF4444",
     bg: "rgba(255, 68, 68, 0.14)",
-    border: "rgba(255, 68, 68, 0.45)",
+    border: "rgba(255, 68, 68, 0.40)",
   },
 };
 
@@ -45,7 +45,6 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
   state,
   reason,
   onRetry,
-  compact = false,
 }) => {
   if (!isDegradedFsmState(state)) {
     return null;
@@ -54,7 +53,7 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
   const meta = DEGRADED_STATE_META[state];
   const displayLabel =
     state === "error" && reason && reason.trim().length > 0
-      ? `${meta.label}: ${reason.trim()}`
+      ? `Playback error: ${reason.trim()}. Check your Spotify connection or press Retry Connection.`
       : meta.label;
 
   return (
@@ -65,9 +64,9 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 6,
+        gap: 8,
         minHeight: 24,
-        padding: compact ? "2px 8px" : "4px 10px",
+        padding: "4px 8px",
         borderRadius: 999,
         background: meta.bg,
         border: `1px solid ${meta.border}`,
@@ -83,11 +82,11 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
         <FaSyncAlt size={11} style={{ flexShrink: 0 }} />
       )}
       <span
-        title={displayLabel}
+        aria-label={displayLabel}
         style={{
-          fontSize: compact ? 11 : 12,
+          fontSize: 12,
           fontWeight: 700,
-          lineHeight: 1.2,
+          lineHeight: 1.5,
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -102,9 +101,10 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
           aria-label="Retry Connection"
           onClick={onRetry}
           style={{
-            minHeight: 22,
-            padding: "2px 8px",
-            fontSize: 11,
+            minHeight: 44,
+            padding: "4px 8px",
+            fontSize: 12,
+            lineHeight: 1.5,
             color: meta.color,
             border: `1px solid ${meta.border}`,
           }}
