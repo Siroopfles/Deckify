@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "qam-speed-false-error: QAM speed cycle pill shows 'failed to change' error toast even though playback speed actually changes on Spotify Client."
 created: 2026-11-22T20:26:25Z
 updated: 2026-11-22T20:27:45Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

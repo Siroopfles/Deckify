@@ -4,6 +4,10 @@ phase: 23-lyrics-2-0-offline-lrc-cache-per-track-sync-nudge-cjk-romani
 source: 23-01-SUMMARY.md, 23-02-SUMMARY.md, 23-03-SUMMARY.md, 23-04-SUMMARY.md
 started: 2026-11-22T19:36:00+01:00
 updated: 2026-11-22T18:45:16.714Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  gap_snapshot: "diagnosed::scenarios=0"
 ---
 
 ## Current Test

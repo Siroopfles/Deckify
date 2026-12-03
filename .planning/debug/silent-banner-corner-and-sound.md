@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "silent-banner-corner-and-sound: SilentBanner renders cleanly in a configurable corner without falling back to Steam native toast popup when notification sound is desired"
 created: 2026-11-21T18:20:48Z
 updated: 2026-11-21T18:22:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-22-1-local-device-label-and-truncation"
 created: 2026-11-22T15:31:32Z
 updated: 2026-11-22T15:33:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: in-game-chords-and-gamescope-overlay"
 created: 2026-11-21T18:22:10Z
 updated: 2026-11-21T18:28:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

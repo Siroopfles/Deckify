@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "g-26-10-missing-daily-mixes-on-repeat: DiscoveryTab Made For You carousel populates all core mixes (Daylist, Discover Weekly, Release Radar, Daily Mixes, On Repeat)"
 created: 2026-11-26T19:33:27Z
 updated: 2026-11-26T19:36:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

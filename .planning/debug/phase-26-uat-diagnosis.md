@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Phase 26 UAT gaps (G-26-2, G-26-3) and Test 3 (26-07 Steam Machine Boot/Wake Remote Phone Playback Guardrail) code verification"
 created: 2026-11-26T16:00:00Z
 updated: 2026-11-26T16:05:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

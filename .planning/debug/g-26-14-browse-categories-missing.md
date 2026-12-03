@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "g-26-14-browse-categories-missing: SearchTab renders live Browse Categories below the 12 Mood tiles when spotify_client is running"
 created: 2026-11-26T19:39:19Z
 updated: 2026-11-26T19:45:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

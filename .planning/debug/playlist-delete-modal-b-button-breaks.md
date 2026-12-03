@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: playlist-delete-modal-b-button-breaks — Pressing B inside the Delete/Unfollow Playlist confirmation modal breaks navigation or closes parent modal"
 created: 2026-11-25T20:53:01Z
 updated: 2026-11-25T21:55:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

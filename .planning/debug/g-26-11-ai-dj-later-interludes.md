@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-26-11-ai-dj-later-interludes — AI DJ interlude displays live DJ X 'Welcome' / 'Up next' / vibe title & subtitle updates reliably, including later interludes after several tracks"
 created: 2026-11-26T19:35:12Z
 updated: 2026-11-26T19:37:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "UAT gap G-20-3 for Phase 20 (Deckify): Quick chords configured in settings (3 bound) do not fire when outside the menu / in-game."
 created: 2026-11-21T23:11:24Z
 updated: 2026-11-21T23:13:30Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

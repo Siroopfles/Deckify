@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: qam-accent-theme-not-applied - Selecting an Accent Theme (Classic Spotify Green, Dynamic Album Glow, SteamOS Deck Blue) updates focus halos, active pills, progress bars, and highlights in the Expanded Modal and HUD, but NOT in the Quick Access Menu (QAM)."
 created: 2026-11-22T11:38:29Z
 updated: 2026-11-22T12:40:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

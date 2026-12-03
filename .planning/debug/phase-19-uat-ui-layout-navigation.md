@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: phase-19-uat-ui-layout-navigation"
 created: 2026-11-19T16:24:18Z
 updated: 2026-11-19T16:33:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

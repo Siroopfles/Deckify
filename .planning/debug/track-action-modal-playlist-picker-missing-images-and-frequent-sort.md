@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: track-action-modal-playlist-picker-missing-images-and-frequent-sort"
 created: 2026-11-26T07:19:33Z
 updated: 2026-11-26T07:20:30Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

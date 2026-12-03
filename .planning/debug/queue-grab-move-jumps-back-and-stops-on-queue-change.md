@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "queue-grab-move-jumps-back-and-stops-on-queue-change"
 created: 2026-11-25T20:48:49Z
 updated: 2026-11-25T20:51:30Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

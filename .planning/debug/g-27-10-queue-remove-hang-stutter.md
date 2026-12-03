@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "g-27-10-queue-remove-hang-stutter: Removing a single track from QueueTab causes the app / audio playback to hang/stutter briefly"
 created: 2026-11-26T20:00:04Z
 updated: 2026-11-26T20:03:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

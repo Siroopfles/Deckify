@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.7
 milestone_name: Studio, Living Room TV, Offline Travel & Ultimate Immersion (In Progress)
-current_phase: "30.1"
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 30.1 complete — all phases complete
-last_updated: "2026-12-03T16:02:19.711Z"
+last_updated: "2026-12-03T16:36:25.471Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase 30.1 complete
-state_head: 5790bb03534225643da37714a8f1435d6c745a7d
+last_activity_desc: Milestone v0.7 completed and archived
+state_head: c942802862cdf8b2a4ecb34311487e28f2281ead
 progress:
   total_phases: 13
   completed_phases: 11
   total_plans: 98
   completed_plans: 98
   percent: 85
+current_phase: "30.1"
 ---
 
 # Project State
@@ -28,11 +28,10 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 30.1
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-03 — Phase 30.1 complete
-
+Phase: Milestone v0.7 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-03 — Milestone v0.7 completed and archived
 
 ## Performance Metrics
 
@@ -329,6 +328,53 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| debug_sessions | 26-made-for-you-missing-mixes | investigating | 2026-12-03 | v0.7 |
+| debug_sessions | discovery-missing-made-for-you-mixes-daylist-title-and-ai-dj-now-playing | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | discovery-mixes-blends-missing-core-dj | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-22-1-local-device-label-and-truncation | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-22-2-duplicate-connect-device-entries | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-22-3-librespot-crossfade-behavior | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-26-10-missing-daily-mixes-on-repeat | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-26-11-ai-dj-later-interludes | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-26-12-ai-dj-playbackbar-missing | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-26-13-search-mood-tiles-empty | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-26-14-browse-categories-missing | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-27-10-queue-remove-hang-stutter | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-27-11-playliststab-focus-highlights | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | g-27-9-queue-drop-audio-stutter | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | in-game-chords-and-gamescope-overlay | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | in-game-quick-chords-not-firing | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | lyrics-xy-shortcuts-footer-mismatch | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | nowplaying-podcast-controls-and-options-wording | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | phase-19-uat-ui-layout-navigation | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | phase-26-uat-diagnosis | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | phase-26-uat-round2-diagnosis | unknown | 2026-12-03 | v0.7 |
+| debug_sessions | phase-27-uat-diagnosis | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | phase-28-uat-diagnosis | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | playlist-delete-modal-b-button-breaks | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | playlists-tab-missing-metadata-filter-buttons | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | progress-scrub-bar-not-draggable | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | progress-scrub-bar-not-focusable | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | qam-accent-theme-not-applied | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | qam-speed-false-error | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | queue-grab-move-jumps-back-and-stops-on-queue-change | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | queue-remove-and-clear-tracks-return-after-delay | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | radio-fails-to-start | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | search-2-0-returns-no-results | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | search-load-more-all-sections | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | silent-banner-corner-and-sound | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | steam-machine-boot-pauses-phone-playback | diagnosed | 2026-12-03 | v0.7 |
+| debug_sessions | track-action-modal-playlist-picker-missing-images-and-frequent-sort | diagnosed | 2026-12-03 | v0.7 |
+| todos | 2026-11-21-investigate-decky-loader-breakage-after-steam-update.md | (presence-only) | 2026-12-03 | v0.7 |
+| todos | industry-standards-research-milestone.md | (presence-only) | 2026-12-03 | v0.7 |
+| todos | monolith-decomposition-inventory.md | (presence-only) | 2026-12-03 | v0.7 |
+| quick_tasks | 261201-t97-zorg-dat-je-deze-workflow-nog-helemaal-u | unknown | 2026-12-03 | v0.7 |
+| uat_gaps | 23/23-UAT.md | diagnosed | 2026-12-03 | v0.7 |
+| deferred_items | 21/deferred-items.md: Task 1 Common Components - `src/components/common/CollectionActionModal.tsx`: `max-lines-per-functio | acknowledged | 2026-12-03 | v0.7 |
+| deferred_items | 21/deferred-items.md: Task 2 First-Wave Tab Components - `src/components/tabs/AlbumsTab.tsx`: `max-lines-per-function` (11 | acknowledged | 2026-12-03 | v0.7 |
+| deferred_items | 21/deferred-items.md: Task 1 Tab Components - `src/components/tabs/LikedSongsTab.tsx`: `max-lines-per-function` (81 lines, | acknowledged | 2026-12-03 | v0.7 |
+| deferred_items | 21/deferred-items.md: Task 2 Tab Components - `src/components/tabs/PodcastsTab.tsx`: `@typescript-eslint/no-explicit-any`  | acknowledged | 2026-12-03 | v0.7 |
+| deferred_items | 22/deferred-items.md: Out-of-Scope Pre-Existing Lint Warnings - `src/components/tabs/SettingsTab.tsx`: 22 pre-existing ESL | acknowledged | 2026-12-03 | v0.7 |
 | Audio DSP | EQ-01: Parametric 10-band PipeWire DSP biquad equalizer filter chain | Active in v0.6 (Phase 15) | 2026-11-12 | v0.5 |
 | Native Client | CDP-01: Spotify CDP offline downloads | Active in v0.7 (Phase 28) | 2026-11-12 | v0.5 |
 | Queue API | QUEUE-03: Interactive queue reordering/clearing via CDP | Active in v0.7 (Phase 27) | 2026-11-12 | v0.5 |
@@ -342,4 +388,5 @@ Resume file: .planning/phases/30-deck-wrapped-listening-stats-last-fm-listenbrai
 
 ## Operator Next Steps
 
-- Run `/gsd-discuss-phase 25` (or `/gsd-plan-phase 25`) to begin Phase 25
+
+- Start the next milestone with /gsd-new-milestone

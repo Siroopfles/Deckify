@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-22-2-duplicate-connect-device-entries — Multiple Connect devices scroll smoothly inside DeckifyExpandedModal contentPaneRef while preserving flow-children=column D-pad focus navigation without duplicate/ambiguous local device entries."
 created: 2026-11-22T15:33:03Z
 updated: 2026-11-22T15:35:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

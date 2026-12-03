@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-27-11-playliststab-focus-highlights - Sort buttons, filter chips, and inline action buttons (like, etc.) in PlaylistsTab show clear controller focus / hover highlights when navigated to"
 created: 2026-11-26T20:02:00Z
 updated: 2026-11-26T20:03:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

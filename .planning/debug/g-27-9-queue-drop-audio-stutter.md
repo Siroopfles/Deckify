@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-27-9-queue-drop-audio-stutter - Dropping a reordered track in QueueTab commits the new queue order without causing an audio stutter on the currently playing track"
 created: 2026-11-26T19:58:54Z
 updated: 2026-11-26T20:00:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

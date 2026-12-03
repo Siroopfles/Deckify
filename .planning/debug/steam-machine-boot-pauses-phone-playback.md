@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "User-reported bug (G-26-3): Music playing on phone pauses when Steam Machine boots up or turns on/wakes."
 created: 2026-11-25T17:56:00Z
 updated: 2026-11-25T17:56:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

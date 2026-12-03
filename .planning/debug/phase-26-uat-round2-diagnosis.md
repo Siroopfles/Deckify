@@ -1,3 +1,10 @@
+---
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: unknown
+---
+
 # Phase 26 UAT Round 2 — Root Cause Diagnosis
 
 **Diagnosed:** 2026-11-26  

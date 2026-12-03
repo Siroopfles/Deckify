@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: lyrics-xy-shortcuts-footer-mismatch — X and Y controller shortcuts and bottom action bar labels in Lyrics mode are inconsistent and behave as documented"
 created: 2026-11-22T19:45:30Z
 updated: 2026-11-22T19:46:15Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

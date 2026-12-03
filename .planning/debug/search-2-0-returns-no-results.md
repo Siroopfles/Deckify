@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "search-2-0-returns-no-results: Opening SearchTab with empty query shows Recent Searches pills (Y/x delete + Clear All) and 12 Gaming & Mood tiles in 3x4 horizontal rows; selecting a tile runs a curated search with Playlists first without opening SteamOS virtual keyboard."
 created: 2026-11-23T20:43:46Z
 updated: 2026-11-23T20:46:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

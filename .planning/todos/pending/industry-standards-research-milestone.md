@@ -2,6 +2,9 @@
 title: Start industry-standards research milestone
 date: 2026-12-03
 priority: high
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
 ---
 
 # Start Industry-Standards Research Milestone

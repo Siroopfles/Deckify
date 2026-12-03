@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "nowplaying-podcast-controls-and-options-wording: NowPlayingTab shows duplicate -15s/+15s controls (both under playback bar and in transport row below), playback bar scrubbing / music skip behavior needs alignment with user's controller UX, and podcast options modal says 'track' instead of podcast/episode wording."
 created: 2026-11-22T20:27:52Z
 updated: 2026-11-22T20:30:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

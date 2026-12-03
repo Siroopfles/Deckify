@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: playlists-tab-missing-metadata-filter-buttons - In PlaylistsTab, typing in the overview filter filters folders and playlists locally. Inside an owned playlist, typing in the track filter filters tracks while hiding the inline ⇅ Grab/Move buttons. User reports missing filter buttons for additional metadata (e.g., owned/editable vs followed, collaborative, folder, artist/album/sort/metadata filters)."
 created: 2026-11-26T07:18:21Z
 updated: 2026-11-26T08:19:15Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

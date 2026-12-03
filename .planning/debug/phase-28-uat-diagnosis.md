@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate Phase 28 UAT gaps (G-28-1, G-28-2, G-28-3)"
 created: 2026-11-26T16:05:59Z
 updated: 2026-11-26T16:12:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

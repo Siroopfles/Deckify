@@ -3,6 +3,10 @@ status: investigating
 trigger: "Investigate issue: 26-made-for-you-missing-mixes - DiscoveryTab Made For You toont ook Daily Mixes en On Repeat naast Daylist, Discover Weekly en Release Radar met spotify_client actief"
 created: 2026-11-28T12:25:28Z
 updated: 2026-11-28T12:25:28Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: investigating
 ---
 
 ## Current Focus

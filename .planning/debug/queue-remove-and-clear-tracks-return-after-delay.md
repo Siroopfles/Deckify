@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "queue-remove-and-clear-tracks-return-after-delay: In QueueTab, activating the inline ✕ button on an upcoming track (or Y → \"Remove from Queue\") removes only that single track instance while keeping the currently playing track uninterrupted. In the \"Next in Queue (N)\" header, activating \"Clear Queue\" reveals inline \"Confirm Clear?\" and \"Cancel\" buttons; selecting \"Confirm Clear?\" clears all upcoming queue tracks while keeping the currently playing song playing (or paused if already paused)."
 created: 2026-11-25T20:51:26Z
 updated: 2026-11-25T20:53:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

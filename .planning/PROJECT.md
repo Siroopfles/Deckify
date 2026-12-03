@@ -10,29 +10,9 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.6 — Audio DSP, Docked Flow & System Resilience (shipped 2026-11-18)
-- **Active Milestone:** v0.7 — Studio, Living Room TV, Offline Travel & Ultimate Immersion (started 2026-11-18)
-- **Codebase Health:** Modular TypeScript frontend (`src/`, 17,581 LOC) and Python backend (`main.py` + `py_modules/`, 11,028 LOC), 547 Python `unittest` tests, 175 Vitest tests across 16 files, zero TypeScript errors, zero ESLint errors.
-
-## Current Milestone: v0.7 Studio, Living Room TV, Offline Travel & Ultimate Immersion
-
-**Goal:** Transform Deckify into the ultimate all-in-one Steam Deck & Steam Machine Spotify experience with a 10-foot Docked TV Split-View mode, interactive queue & playlist management studio, CDP offline downloads & algorithmic discovery, podcast/radio/lyrics/search 2.0 power suites, per-game audio profiles, listening stats, and scrobbling.
-
-**Target features:**
-- **10-Foot Docked TV Split-View Mode & Audio Visualizer (`TV-01`)** — Big-screen split-view (Now Playing + live karaoke lyrics + queue preview + optional PipeWire audio spectrum visualizer), manually toggled or auto-activated on dock connect.
-- **Interactive Queue Studio & Full Playlist Management (`QUEUE-03` & `PL-01`)** — Reorder, remove, and clear tracks in `QueueTab` (via CDP `PlayerAPI` + URI-slice fallback), plus create, rename, and curate playlists directly from the controller.
-- **Offline Downloads & Travel Mode via CDP (`CDP-01`)** — Download playlists, albums, and podcasts for offline playback via Official Spotify Client CDP `OfflineAPI` with download progress, offline badges, and automatic Offline Filter on Wi-Fi disconnect.
-- **Deep Discovery 2.0 via CDP (`DISC-04`)** — Unlock algorithmic Spotify mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) blocked by Web API Dev Mode via a hybrid CDP Pathfinder/Client discovery bridge.
-- **Spotify Jam & Living Room QR Sessions (`JAM-01`)** — Start and share Spotify Jam sessions with an on-screen QR code so friends in the living room can scan and add tracks to the shared queue.
-- **Per-Game EQ/Volume Profiles & Silent HUD Toasts (`GAME-01` & `TOAST-01`)** — Bind a per-game 10-band EQ preset and volume/ducking target in `SoundtracksTab`, and display a 100% silent in-overlay track-change toast when `toast_sound_enabled` is false.
-- **Podcast & Audiobook Power Suite (`POD-01`)** — Configurable playback speed (`0.75x`–`2.0x`), automatic `-15s`/`+15s` smart-skip buttons for episodes, episode resume progress bars, and *Unplayed* filtering.
-- **Instant Track Radio, Deep Artist/Album Drill-Down & Crossfade (`RADIO-01`)** — 1-click *"Start Song/Artist Radio"*, seamless navigation to full Artist and Album detail pages from any track view, and configurable native crossfade (`0–12s`).
-- **Extended In-Game Quick-Chords & HUD Feedback (`CHORD-01`)** — Configurable in-game button chords to Like (`♥`) the current track, cycle through the 4 Pinned Playlists, or toggle the Lyrics HUD with instant visual HUD confirmation.
-- **Deckify Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup (`STATS-01`)** — Local *"Deck Wrapped"* listening analytics (including *Top Game + Soundtrack* pairings), built-in Last.fm/ListenBrainz scrobbler with offline retry queue, and 1-click JSON backup/restore.
-- **Search 2.0: Search History, Genre/Mood Tiles & Podcast Search (`SEARCH-01`)** — Recent search history pills, controller-friendly genre/gaming-mood browse tiles when query is empty, and Podcasts & Episodes search filters.
-- **Lyrics 2.0: Offline LRC Cache, Per-Track Sync Nudge & Romanization (`LYRICS-01`)** — Local `.lrc` disk cache (`~/.cache/deckify/lyrics/`), persistent per-track `-0.5s`/`+0.5s` sync offset nudging, and optional Romaji/Pinyin/Korean romanization.
-- **Spotify Connect Hub 2.0 (`CONNECT-01`)** — Upgraded `DevicesTab` with 1-click *"Pull Playback to Steam Deck"* (auto-wake), device type icons, active engine badges, and remote device volume control.
-- **Dynamic Album-Art Accent Colors & Handheld Battery Eco-Mode (`THEME-01` & `ECO-01`)** — Dominant color palette extraction from cover art for dynamic UI/HUD accents, plus a battery-saving Eco-Mode that suspends idle engines and background visualizers during handheld gaming.
+- **Current Version:** v0.7 — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
+- **Active Milestone:** None — ready for `/gsd-new-milestone`
+- **Codebase Health:** Modular TypeScript frontend (`src/`, 48,477 LOC) and Python backend (`main.py` + `py_modules/`, 22,105 LOC), 846 Python `unittest` tests, 475 Vitest tests across 36 files, zero TypeScript errors, zero ESLint errors.
 
 ## Requirements
 
@@ -69,15 +49,15 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 - ✓ Lyrics 2.0: Offline `.lrc` Cache, Per-Track Sync Nudge & CJK Romanization (`LYRICS-01`, `LYRICS-02`) — Local `.lrc` disk cache (`~/.cache/deckify/lyrics/`), persistent per-track `-0.5s`/`+0.5s` sync offsets synced live with `DeckifyOverlay`, and zero-dependency pure-Python Romaji/Pinyin/Korean romanization — shipped in v0.7 (Phase 23)
 - ✓ Podcast & Audiobook Power Suite (`POD-01`, `POD-02`) — `0.5x`–`2.0x` CDP episode playback speed with automatic `1.0x` music reset and `preferred_podcast_speed` restore, `-15s`/`+15s` smart-skip transport & L2/R2 triggers, controller-selectable & touch-draggable `ProgressScrubBar`, show episode drill-down with resume progress bars, and *All*/*Unplayed*/*In Progress* filtering — shipped in v0.7 (Phase 24)
 - ✓ Universal Artist/Album Drill-Down, Instant Radio & Search 2.0 (`RADIO-01`, `SEARCH-01`, `SEARCH-02`) — Full Artist/Album detail views with `B`-button `navigationHistoryRef` backstack restoration, Dev-Mode-resilient 3-tier Song/Artist/Album Radio with multi-artist synthesis, Search 2.0 idle screen (persisted history pills with X/Y delete + 12 Gaming & Mood tiles), and 7 Podcasts/Episodes search filters — shipped in v0.7 (Phase 25)
+- ✓ Unified CDP Platform Bridge & Deep Discovery 2.0 (`DISC-04`) — Unified `py_modules/cdp_bridge.py` (`Platform.Registry` on port 9229) unlocking *Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*, *Your Blends*, and AI DJ with local disk cache fallback for `librespot` — shipped in v0.7 (Phase 26)
+- ✓ Interactive Queue Studio & Controller Playlist Management (`QUEUE-03`, `PL-01`) — Controller Grab/Move Mode in `QueueTab` (with `_rowKey` focus lock, CDP `PlayerAPI`, and URI-slice fallback) plus full playlist CRUD and track reordering in `PlaylistsTab` — shipped in v0.7 (Phase 27)
+- ✓ CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam (`CDP-01`, `CDP-02`, `JAM-01`) — `OfflineAPI` downloads with `os.statvfs` 3.0 GB disk guardrail, automatic Travel Mode after 10s wake grace window, and scannable `QRCodeSVG` Spotify Jam sharing — shipped in v0.7 (Phase 28)
+- ✓ 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer (`TV-01`, `TV-02`) — 50/50 TV Split-View with 10-foot dual-line karaoke lyrics, queue preview, and `<100ms`-terminated 16-band `parec` PipeWire visualizer — shipped in v0.7 (Phase 29)
+- ✓ "Deck Wrapped" Listening Stats & Profile Backup (`STATS-01`, `STATS-02`) — Local listening analytics with Top Game + Soundtrack pairings (`accumulated_play_ms`) and secret-redacted 1-click JSON profile backup/restore (Replace & Merge) — shipped in v0.7 (Phase 30)
 
 ### Active
 
-- [ ] **TV-01**: 10-Foot Docked TV Split-View Mode (Now Playing + live karaoke lyrics + queue preview + optional PipeWire audio spectrum visualizer), manually toggled or auto-activated on dock connect.
-- [ ] **QUEUE-03 & PL-01**: Interactive Queue Studio (reorder, remove, clear tracks via CDP `PlayerAPI` + URI-slice fallback) and full controller Playlist Management (create, rename, edit, remove/reorder tracks).
-- [ ] **CDP-01**: Native Spotify CDP offline downloads via `OfflineAPI` with download progress, offline badges, and automatic Offline Filter / Travel Mode on Wi-Fi disconnect.
-- [ ] **DISC-04**: Personalized Spotify mixes in Discovery (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) via hybrid CDP Pathfinder / Spotify Client discovery bridge.
-- [ ] **JAM-01**: Spotify Jam & Living Room QR-code session sharing and management.
-- [ ] **STATS-01**: Local *"Deck Wrapped"* listening analytics (including *Top Game + Soundtrack* pairings), Last.fm / ListenBrainz scrobbler with offline retry queue, and JSON profile backup/restore.
+- (None — define next milestone requirements via `/gsd-new-milestone`; `SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` are queued in Backlog)
 
 ### Out of Scope
 
@@ -116,6 +96,12 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 | `pactl subscribe` hotplug switcher with lossless `bit_perfect_clock` preservation | Routes Deckify streams to USB-DAC/HDMI docks automatically without hijacking game audio or resetting lossless handheld clocks | ✓ Shipped in Phases 16, 18.1 |
 | `<5ms` `--onevent` `AF_UNIX` push server & single-lock `SessionBookmarkManager` | Eliminates tight Web API polling and dual-restart races on Steam Deck sleep/Wi-Fi recovery | ✓ Shipped in Phase 17 |
 | Pure-Python stdlib D-Bus wire-protocol `MprisBridge` under UID 1000 | Avoids C-extension `LD_LIBRARY_PATH` conflicts in Decky Loader while enabling Bluetooth AVRCP | ✓ Shipped in Phase 18 |
+| 3-layer ephemeral PipeWire EQ & local `VolumeFader` overrides | Keeps per-game EQ/volume overrides isolated from persistent global settings and Sleep Timer locks | ✓ Shipped in Phase 19 |
+| `DeckifyOverlay` `SilentBanner` + passive `hidraw`/`evdev` chord watcher | Bypasses Steam's UI toaster chime and enables reliable in-game controller chords | ✓ Shipped in Phase 20 |
+| Unified `cdp_bridge.py` (`Platform.Registry`) with local disk caches | Unlocks algorithmic mixes, `OfflineAPI`, `PlayerAPI`, and `SocialConnectAPI` while preserving `librespot` parity | ✓ Shipped in Phases 26–28 |
+| Pure-Python stdlib CJK romanization + local `.lrc` cache | Avoids C-extension bloat in Decky PyInstaller sandbox while supporting offline and dual-line lyrics | ✓ Shipped in Phase 23 |
+| Strictly modal-scoped 15 Hz `parec --monitor-stream` visualizer | Prevents GPU composition frame-pacing drops in AAA games and terminates within `<100ms` on exit | ✓ Shipped in Phase 29 |
+| Secret-redacted JSON profile backups (`backups/`) & `StatsTracker` | Enables safe config portability and local game-soundtrack analytics (`SCROBBLE-01` deferred to backlog) | ✓ Shipped in Phase 30 |
 
 ## Evolution
 
@@ -135,4 +121,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-24 after Phase 25*
+*Last updated: 2026-12-03 after v0.7 milestone*

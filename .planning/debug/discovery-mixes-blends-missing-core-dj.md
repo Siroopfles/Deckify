@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "UAT Phase 26 Test 1 (G-26-1): Made For You shows Daylist + many Blends, no Discover Weekly / Release Radar / Daily Mixes; DJ playlist shown but broken when opened. User wants Blends elsewhere and wants Spotify AI DJ support."
 created: 2026-11-24T19:40:00Z
 updated: 2026-11-24T19:55:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

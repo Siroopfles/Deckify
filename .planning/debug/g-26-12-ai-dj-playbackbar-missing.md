@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "g-26-12-ai-dj-playbackbar-missing: Playback progress bar is visible and updates during AI DJ 'Welcome' / 'Up next' interlude events"
 created: 2026-11-26T19:36:59Z
 updated: 2026-11-26T19:38:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

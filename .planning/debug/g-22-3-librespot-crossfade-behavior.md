@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: g-22-3-librespot-crossfade-behavior — Setting Crossfade (0–12s) in SettingsTab updates Official Spotify Client via CDP port 9229 and either provides true/non-jarring crossfade on librespot or clearly disables/scopes the setting to Official Spotify Client."
 created: 2026-11-22T15:34:27Z
 updated: 2026-11-22T15:36:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

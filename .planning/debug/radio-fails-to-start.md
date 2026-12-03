@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: radio-fails-to-start (UAT Test 4)"
 created: 2026-11-23T20:46:20Z
 updated: 2026-11-23T20:48:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

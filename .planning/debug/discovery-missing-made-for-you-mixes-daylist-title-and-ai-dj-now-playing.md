@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: discovery-missing-made-for-you-mixes-daylist-title-and-ai-dj-now-playing"
 created: 2026-11-26T07:26:15Z
 updated: 2026-11-26T07:28:30Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "UAT Phase 26 Test 2 (G-26-2): Pressing Load More Results in SearchTab loads more items for every category at once instead of per-section paging."
 created: 2026-11-25T17:56:00Z
 updated: 2026-11-25T17:56:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

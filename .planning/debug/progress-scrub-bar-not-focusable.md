@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "24-UAT Test 1 (G-24-4): Nee kan niet want ik kan hem niet focussen of selecteren met de controller. waardoor ik hem niet kan slepen"
 created: 2026-11-23T18:43:00Z
 updated: 2026-11-23T18:43:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus

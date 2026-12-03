@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: progress-scrub-bar-not-draggable — ProgressScrubBar in NowPlayingTab is not draggable via pointer/touch in SteamOS GamepadUI / Steam Deck touchscreen or mouse."
 created: 2026-11-22T20:53:26Z
 updated: 2026-11-22T20:56:00Z
+audit_acknowledged:
+  milestone: v0.7
+  at: 2026-12-03
+  status: diagnosed
 ---
 
 ## Current Focus
