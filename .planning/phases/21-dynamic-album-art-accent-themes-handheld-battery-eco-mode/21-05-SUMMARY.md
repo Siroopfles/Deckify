@@ -44,6 +44,7 @@ metrics:
   tasks_completed: 2
   files_modified: 4
 status: complete
+requirements-completed: [THEME-01, ECO-01]
 actuals:
   tasks: 2
   commits: 1

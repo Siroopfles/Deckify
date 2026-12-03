@@ -1,7 +1,7 @@
 ---
 phase: "30"
 slug: "deck-wrapped-listening-stats-last-fm-listenbrainz-scrobblin"
-status: verified
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-02"

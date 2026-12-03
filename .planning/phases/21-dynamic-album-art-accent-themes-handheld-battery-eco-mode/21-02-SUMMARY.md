@@ -32,6 +32,7 @@ decisions:
   - "Snap eco_timeout_minutes to 5-minute steps within [5, 30] while rejecting bool and non-integer values"
   - "Emit decky.emit('eco_status_changed', status_dict) only on state signature changes (or forced on wake_for_playback) guarded with try/except"
 status: complete
+requirements-completed: [ECO-01]
 metrics:
   duration: 6m
   completed_date: 2026-11-22

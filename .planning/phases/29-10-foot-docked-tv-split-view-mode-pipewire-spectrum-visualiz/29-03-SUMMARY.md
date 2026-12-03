@@ -38,6 +38,7 @@ decisions:
   - "SpectrumAnalyzer prefers direct Spotify/librespot/spotifyd sink-inputs over idle deckify_eq_out loopback"
 metrics:
   completed: "2026-12-01"
+requirements-completed: [TV-01, TV-02]
 ---
 
 # Phase 29 Plan 03: UI Integration & Live Steam Machine Verification Summary

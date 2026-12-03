@@ -40,6 +40,7 @@ metrics:
   tasks: 2
   files: 6
   commits: 2
+requirements-completed: [TV-01, TV-02]
 ---
 
 # Phase 29 Plan 01: Backend PipeWire 16-Band Spectrum Analyzer & TV Hardware Context Summary
