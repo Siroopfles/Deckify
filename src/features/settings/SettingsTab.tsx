@@ -1237,26 +1237,25 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
   return (
     <div style={{ maxWidth: 640 }}>
-      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Settings & Engine Features</h2>
+      <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Settings & Engine Features</h2>
 
       {isDevMode && deprecationWarnings.length > 0 && (
         <div
           data-testid="dev-deprecation-banner"
           style={{
             marginBottom: 16,
-            padding: "10px 14px",
+            padding: "12px 16px",
             borderRadius: 8,
-            background: "rgba(255, 213, 79, 0.12)",
-            border: "1px solid rgba(255, 213, 79, 0.45)",
+            background: "rgba(255, 193, 7, 0.14)",
+            border: "1px solid rgba(255, 193, 7, 0.35)",
             color: "#FFD54F",
-            fontSize: 12,
           }}
         >
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            {`Deprecated Settings Keys (${deprecationWarnings.length})`}
+          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 }}>
+            {`Dev Notice: ${deprecationWarnings.length} deprecated v1 setting key(s) or legacy API alias(es) used this session. Check Decky logs for migration details.`}
           </div>
           {deprecationWarnings.slice(0, 4).map((w, idx) => (
-            <div key={`${w.category}:${w.key}:${idx}`} style={{ opacity: 0.9 }}>
+            <div key={`${w.category}:${w.key}:${idx}`} style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.9 }}>
               {`${w.key}${w.replacement ? ` \u2192 ${w.replacement}` : ""}`}
             </div>
           ))}
@@ -2227,13 +2226,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 <div style={{ marginTop: 10 }}>
                   <SliderField
                     label="Fixed Target Volume (%)"
-                    min={0}
-                    max={100}
-                    step={5}
+                    min={getSettingMeta("audio.auto_ducking_volume")?.min ?? 0}
+                    max={getSettingMeta("audio.auto_ducking_volume")?.max ?? 100}
+                    step={getSettingMeta("audio.auto_ducking_volume")?.step ?? 5}
                     showValue
-                    value={localSettings.auto_ducking_volume ?? status?.settings?.auto_ducking_volume ?? 30}
+                    value={localSettings.auto_ducking_volume ?? status?.settings?.auto_ducking_volume ?? (getSettingMeta("audio.auto_ducking_volume")?.default as number) ?? 30}
                     onChange={async (val: number) => {
-                      const clamped = Math.min(100, Math.max(0, Math.round(val)));
+                      const clamped = clampFromMeta("audio.auto_ducking_volume", val);
                       await updateSetting("auto_ducking_volume", clamped);
                     }}
                   />
@@ -2244,13 +2243,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             {/* Fade Down Speed (0.5s - 3.0s) */}
             <SliderField
               label="Fade Down Speed (s)"
-              min={0.5}
-              max={3.0}
-              step={0.1}
+              min={getSettingMeta("audio.duck_fade_down_duration")?.min ?? 0.5}
+              max={getSettingMeta("audio.duck_fade_down_duration")?.max ?? 3.0}
+              step={getSettingMeta("audio.duck_fade_down_duration")?.step ?? 0.1}
               showValue
-              value={localSettings.duck_fade_down_duration ?? status?.settings?.duck_fade_down_duration ?? 1.0}
+              value={localSettings.duck_fade_down_duration ?? status?.settings?.duck_fade_down_duration ?? (getSettingMeta("audio.duck_fade_down_duration")?.default as number) ?? 1.0}
               onChange={async (val: number) => {
-                const clamped = Math.min(3.0, Math.max(0.5, Math.round(val * 10) / 10));
+                const clamped = clampFromMeta("audio.duck_fade_down_duration", Math.round(val * 10) / 10, false);
                 await updateSetting("duck_fade_down_duration", clamped);
               }}
             />
@@ -2258,13 +2257,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             {/* Fade Up Speed (0.5s - 3.0s) */}
             <SliderField
               label="Fade Up Speed (s)"
-              min={0.5}
-              max={3.0}
-              step={0.1}
+              min={getSettingMeta("audio.duck_fade_up_duration")?.min ?? 0.5}
+              max={getSettingMeta("audio.duck_fade_up_duration")?.max ?? 3.0}
+              step={getSettingMeta("audio.duck_fade_up_duration")?.step ?? 0.1}
               showValue
-              value={localSettings.duck_fade_up_duration ?? status?.settings?.duck_fade_up_duration ?? 1.5}
+              value={localSettings.duck_fade_up_duration ?? status?.settings?.duck_fade_up_duration ?? (getSettingMeta("audio.duck_fade_up_duration")?.default as number) ?? 1.5}
               onChange={async (val: number) => {
-                const clamped = Math.min(3.0, Math.max(0.5, Math.round(val * 10) / 10));
+                const clamped = clampFromMeta("audio.duck_fade_up_duration", Math.round(val * 10) / 10, false);
                 await updateSetting("duck_fade_up_duration", clamped);
               }}
             />
@@ -2290,13 +2289,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             {(status?.settings?.voice_ducking_enabled ?? true) && (
               <SliderField
                 label="Silence Hold Delay (s)"
-                min={0.5}
-                max={3.0}
-                step={0.1}
+                min={getSettingMeta("audio.voice_ducking_hold_delay")?.min ?? 0.5}
+                max={getSettingMeta("audio.voice_ducking_hold_delay")?.max ?? 3.0}
+                step={getSettingMeta("audio.voice_ducking_hold_delay")?.step ?? 0.1}
                 showValue
-                value={localSettings.voice_ducking_hold_delay ?? status?.settings?.voice_ducking_hold_delay ?? 1.2}
+                value={localSettings.voice_ducking_hold_delay ?? status?.settings?.voice_ducking_hold_delay ?? (getSettingMeta("audio.voice_ducking_hold_delay")?.default as number) ?? 1.2}
                 onChange={async (val: number) => {
-                  const clamped = Math.min(3.0, Math.max(0.5, Math.round(val * 10) / 10));
+                  const clamped = clampFromMeta("audio.voice_ducking_hold_delay", Math.round(val * 10) / 10, false);
                   await updateSetting("voice_ducking_hold_delay", clamped);
                 }}
               />
@@ -2447,13 +2446,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             {/* Auto-Hide Duration Slider */}
             <SliderField
               label="Auto-Hide Duration (Seconds)"
-              min={3}
-              max={15}
-              step={1}
+              min={getSettingMeta("overlay.overlay_autohide_duration_s")?.min ?? 3}
+              max={getSettingMeta("overlay.overlay_autohide_duration_s")?.max ?? 15}
+              step={getSettingMeta("overlay.overlay_autohide_duration_s")?.step ?? 1}
               showValue
-              value={localSettings.overlay_autohide_duration_s ?? status?.settings?.overlay_autohide_duration_s ?? 6}
+              value={localSettings.overlay_autohide_duration_s ?? status?.settings?.overlay_autohide_duration_s ?? (getSettingMeta("overlay.overlay_autohide_duration_s")?.default as number) ?? 6}
               onChange={async (val: number) => {
-                const clamped = Math.min(15, Math.max(3, val));
+                const clamped = clampFromMeta("overlay.overlay_autohide_duration_s", val);
                 await updateSetting("overlay_autohide_duration_s", clamped);
               }}
             />
@@ -2461,13 +2460,13 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             {/* Lyrics Latency Offset Slider */}
             <SliderField
               label="Lyrics Latency Offset (ms)"
-              min={-2000}
-              max={2000}
-              step={100}
+              min={getSettingMeta("overlay.overlay_lyrics_offset_ms")?.min ?? -2000}
+              max={getSettingMeta("overlay.overlay_lyrics_offset_ms")?.max ?? 2000}
+              step={getSettingMeta("overlay.overlay_lyrics_offset_ms")?.step ?? 50}
               showValue
-              value={localSettings.overlay_lyrics_offset_ms ?? status?.settings?.overlay_lyrics_offset_ms ?? 0}
+              value={localSettings.overlay_lyrics_offset_ms ?? status?.settings?.overlay_lyrics_offset_ms ?? (getSettingMeta("overlay.overlay_lyrics_offset_ms")?.default as number) ?? 0}
               onChange={async (val: number) => {
-                const clamped = Math.min(2000, Math.max(-2000, val));
+                const clamped = clampFromMeta("overlay.overlay_lyrics_offset_ms", val);
                 await updateSetting("overlay_lyrics_offset_ms", clamped);
               }}
             />
@@ -2813,25 +2812,25 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         />
         <SliderField
           label="Seek Step (Seconds)"
-          min={5}
-          max={30}
-          step={5}
+          min={getSettingMeta("chords.trigger_seek_seconds")?.min ?? 5}
+          max={getSettingMeta("chords.trigger_seek_seconds")?.max ?? 60}
+          step={getSettingMeta("chords.trigger_seek_seconds")?.step ?? 5}
           showValue
-          value={localSettings.trigger_seek_seconds ?? status?.settings?.trigger_seek_seconds ?? 10}
+          value={localSettings.trigger_seek_seconds ?? status?.settings?.trigger_seek_seconds ?? (getSettingMeta("chords.trigger_seek_seconds")?.default as number) ?? 10}
           onChange={async (val: number) => {
-            const clamped = Math.min(30, Math.max(5, val));
+            const clamped = clampFromMeta("chords.trigger_seek_seconds", val);
             await updateSetting("trigger_seek_seconds", clamped);
           }}
         />
         <SliderField
           label="Library Page Jump (Items)"
-          min={5}
-          max={50}
-          step={5}
+          min={getSettingMeta("chords.trigger_page_size")?.min ?? 5}
+          max={getSettingMeta("chords.trigger_page_size")?.max ?? 50}
+          step={getSettingMeta("chords.trigger_page_size")?.step ?? 5}
           showValue
-          value={localSettings.trigger_page_size ?? status?.settings?.trigger_page_size ?? 15}
+          value={localSettings.trigger_page_size ?? status?.settings?.trigger_page_size ?? (getSettingMeta("chords.trigger_page_size")?.default as number) ?? 15}
           onChange={async (val: number) => {
-            const clamped = Math.min(50, Math.max(5, val));
+            const clamped = clampFromMeta("chords.trigger_page_size", val);
             await updateSetting("trigger_page_size", clamped);
           }}
         />
