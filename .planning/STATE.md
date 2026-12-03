@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 31
 current_phase_name: Foundation, Directory Layout & Monolith Decomposition
 status: executing
-stopped_at: Completed 31-03-PLAN.md
-last_updated: "2026-12-03T17:39:03.004Z"
+stopped_at: Completed 31-05-PLAN.md
+last_updated: "2026-12-03T17:46:24.907Z"
 last_activity: 2026-12-03
 last_activity_desc: Roadmap created for v0.2-beta (Phases 31–37)
-state_head: db5ebbbcd1bf5b0728afc34c1878fd4271d021b2
+state_head: dfc0c99adfceb08b6b653e042f6a1a7ad2483bdc
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -60,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 31 P01 | 12min | 2 tasks | 28 files |
 | Phase 31 P02 | 1min | 2 tasks | 6 files |
 | Phase 31 P03 | 8min | 3 tasks | 52 files |
+| Phase 31 P05 | 6min | 2 tasks | 39 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,8 @@ Recent decisions affecting `v0.2-beta`:
 - [Roadmap]: Decompose the 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) into domain/feature packages under `AppContext` DI and `FeatureRegistry` kill-switches before layering contracts and resilience.
 - [Phase 31]: Used _CdpBridgeProxy(types.ModuleType) with __setattr__ forwarding in py_modules/cdp_bridge.py so unittest.mock.patch targets propagate to owning cdp/ submodules.
 - [Phase 31]: Preserved legacy py_modules/mpris.py --worker CLI entrypoint alongside py_modules/integrations/mpris/worker.py (3-level _PLUGIN_ROOT).
+- [Phase 31]: Kept legacy implementations in src/components/common, src/hooks, src/utils with src/shared/* barrels so existing Vitest vi.mock paths pass untouched.
+- [Phase 31]: Extracted shared runtimeState, RPC callables, and chord listener into src/core/pluginRuntime.tsx and DeckifyOverlayWrapper into src/app/overlay/DeckifyOverlayWrapper.tsx, reducing src/index.tsx to 168 lines.
 
 ### Pending Todos
 
@@ -92,6 +95,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T17:39:02.956Z
-Stopped at: Completed 31-03-PLAN.md
+Last session: 2026-12-03T17:46:24.860Z
+Stopped at: Completed 31-05-PLAN.md
 Resume file: None
