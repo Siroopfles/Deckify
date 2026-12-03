@@ -2,19 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.7
 milestone_name: Studio, Living Room TV, Offline Travel & Ultimate Immersion (In Progress)
-current_phase: 28
-status: completed
+current_phase: "30.1"
+current_phase_name: "Address tech debt: v0.7 metadata and hardware UAT (INSERTED)"
+status: executing
 stopped_at: Phase 28 complete — all phases complete
-last_updated: "2026-12-03T08:16:00.101Z"
+last_updated: "2026-12-03T12:44:16.085Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 28 complete
-state_head: d7d5ede3da322b791ac9a58a0d0c059f68ca87ef
+state_head: 7798f131ac94c2499285d7aa32debf9e4bd6219e
 progress:
-  total_phases: 12
+  total_phases: 13
   completed_phases: 11
-  total_plans: 95
+  total_plans: 98
   completed_plans: 95
-  percent: 92
+  percent: 85
 ---
 
 # Project State
@@ -28,9 +29,9 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 28
+Phase: 30.1 (Address tech debt: v0.7 metadata and hardware UAT (INSERTED)) — READY TO EXECUTE
 Plan: Not started
-Status: All phases complete
+Status: Ready to execute
 Last activity: 2026-12-03 — Phase 28 complete
 
 
@@ -320,6 +321,7 @@ None yet.
 - Phases 13–18 added: v0.6 Audio DSP, Docked Flow & System Resilience
 - Phase 18.1 inserted after Phase 18: Address tech debt: v0.6 undock clock & audit metadata (URGENT)
 - Phases 19–30 added: v0.7 Studio, Living Room TV, Offline Travel & Ultimate Immersion (12 focused phases)
+- Phase 30.1 inserted after Phase 30: Address tech debt: v0.7 metadata and hardware UAT (URGENT)
 
 ## Deferred Items
 

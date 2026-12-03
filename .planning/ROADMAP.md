@@ -67,6 +67,7 @@
 - [x] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes. (completed 2026-12-03)
 - [x] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz). (completed 2026-12-02)
 - [x] **Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup** - Browse local "Deck Wrapped" listening analytics (including *Top Game + Soundtrack Pairings*), scrobble to Last.fm and ListenBrainz with an offline retry queue, and export/import 1-click JSON profile backups. (completed 2026-12-03)
+- [ ] **Phase 30.1: Address tech debt: v0.7 metadata and hardware UAT**
 
 ## Phase Details
 
@@ -466,6 +467,23 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 - **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music`) integrated alongside Spotify library tabs.
 - **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
+
+### Phase 30.1: Address tech debt: v0.7 metadata and hardware UAT (INSERTED)
+
+**Goal:** Close all v0.7 Milestone Audit metadata gaps (`ECO-01`, `TV-01`, `TV-02`, `STATS-01`, `STATS-02`), eliminate the 10 Phase 19 ESLint `no-restricted-syntax` `<DialogButton>` warnings, automate Steam Machine CDP/SSH backstops, and complete interactive hardware UAT sign-off for Phase 19 (`GAME-01`) and Phase 22 (`CONNECT-01`, `RADIO-02`).
+**Requirements**: ECO-01, TV-01, TV-02, STATS-01, STATS-02, GAME-01, CONNECT-01, RADIO-02
+**Depends on:** Phase 30
+**Plans:** 3 plans
+
+Plans:
+**Wave 1**
+- [ ] 30.1-01-PLAN.md — Close Phase 21/29/30 YAML frontmatter metadata gaps and add `onGamepadFocus`/`onGamepadBlur` + `focusHalo` to all 10 styled `<DialogButton>` elements in `GameEqModal.tsx` & `SoundtracksTab.tsx`
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] 30.1-02-PLAN.md — Create `scripts/cdp-tests/07-phase19-22-uat.mjs`, rebuild `scripts/steam-cdp-verify.mjs`, deploy to Steam Machine (`-Build`), and run automated read-only SSH & Playwright CDP checks
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] 30.1-03-PLAN.md — Complete interactive/audible hardware UAT for Phase 19 & Phase 22, close `19-VERIFICATION.md` (`13/13`) & `22-VERIFICATION.md` (`23/23`), validate `30.1-VALIDATION.md`, and run full verification suite
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
