@@ -1,0 +1,742 @@
+import { showModal } from "@decky/ui";
+import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
+import { FaSpotify } from "react-icons/fa";
+import { DeckifyExpandedModal } from "../components/DeckifyExpandedModal";
+import { emitBanner, BannerTone } from "./bannerBus";
+import {
+  CHORD_ACTIONS,
+  DEFAULT_CHORD_BINDINGS,
+  MAX_BUTTON_ID,
+  MIN_BUTTON_ID,
+  createChordMatcher,
+  isChordRecordingActive,
+  mapControllerInputButton,
+  setChordRecordingActive,
+  type ChordMatcher,
+} from "./chords";
+import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
+import { playNotificationChime } from "../shared/utils/chime";
+import { syncThemeFromState } from "./themeBus";
+import type {
+  AccentThemeMode,
+  ChordActionId,
+  ChordBindingsMap,
+  DuckingState,
+  EngineSettings,
+  PinnedPlaylistItem,
+  SpotifyDevice,
+  StatusResponse,
+  SyncedLine,
+  TrackMeta,
+} from "../contracts/types";
+
+export const runtimeState = {
+  currentRunningAppId: null as number | null,
+  bigOpen: false,
+  cachedIsLiked: false,
+  cachedVolume: 50,
+  cachedContextUri: null as string | null,
+  cachedOverlayLyricsEnabled: false,
+  cachedArtworkUrl: null as string | null,
+  cachedAnimationsSuspended: false,
+  likeRequestSeq: 0,
+};
+export const backendStart = callable<[], { ok: boolean; error?: string; pid?: number }>("start_librespot");
+export const backendStop = callable<[], { ok: boolean }>("stop_librespot");
+export const backendGetStatus = callable<[], StatusResponse>("get_status");
+export const backendStartOAuth = callable<[], { ok: boolean; landing_url?: string; redirect_uri?: string; error?: string }>("start_oauth");
+export const backendGetAuthStatus = callable<[], { authenticated: boolean; needs_reauth: boolean }>("get_auth_status");
+export const backendControlPlayback = callable<[string, string], { ok: boolean; error?: string }>("control_playback");
+export const backendSetVolume = callable<[number], { ok: boolean; error?: string }>("set_volume");
+export const backendSeekPlayback = callable<[number, string], { ok: boolean; position_ms?: number; error?: string }>("seek_playback");
+export const backendSetShuffle = callable<[boolean, string], { ok: boolean; shuffle_state?: boolean; error?: string }>("set_shuffle");
+export const backendSetRepeat = callable<[string, string], { ok: boolean; repeat_state?: string; error?: string }>("set_repeat");
+export const backendToggleLike = callable<[string, boolean | null], { ok: boolean; is_liked?: boolean; error?: string }>("toggle_like_track");
+export const backendGetDevices = callable<[], { ok: boolean; devices?: SpotifyDevice[]; error?: string }>("get_devices");
+export const backendTransferPlayback = callable<[string], { ok: boolean; error?: string }>("transfer_playback");
+export const backendSetSetting = callable<[string, unknown], { ok: boolean; settings?: any; error?: string }>("set_setting");
+export const backendTriggerDucking = callable<
+  [boolean, string?, number?],
+  { ok: boolean; is_ducked?: boolean; effective_volume?: number; has_game_override?: boolean; error?: string }
+>("trigger_ducking");
+export const backendGetDuckingState = callable<[], DuckingState>("get_ducking_state");
+export const backendHandleAppLifetimeEvent = callable<[number, boolean], { ok: boolean; error?: string }>("handle_app_lifetime_event");
+export const backendBindCurrentMusicToGame = callable<[number, string?], { ok: boolean; error?: string }>("bind_current_music_to_game");
+export const backendQuickPlayPinned = callable<[string, string], { ok: boolean; error?: string }>("quick_play_pinned");
+export const backendGetLyrics = callable<
+  [string, string, number, number?, string?, boolean?],
+  {
+    ok: boolean;
+    synced_lyrics?: string;
+    plain_lyrics?: string;
+    source?: string;
+    cached?: boolean;
+    romanized_lines?: SyncedLine[];
+    romanized_plain?: (string | null)[];
+    error?: string;
+  }
+>("get_lyrics");
+export const backendGetTrackLyricsOffset = callable<
+  [string],
+  { ok: boolean; offset_ms?: number }
+>("get_track_lyrics_offset");
+export const backendRestoreBookmark = callable<[], { ok: boolean; error?: string }>("restore_bookmark");
+export const backendDismissBookmark = callable<[], { ok: boolean }>("dismiss_bookmark");
+export const backendSetPlaybackSpeed = callable<[number], { ok: boolean; speed?: number; unsupported_backend?: boolean; error?: string }>("set_playback_speed");
+export const backendSetTravelMode = callable<
+  [boolean, boolean?, boolean?],
+  { ok: boolean; travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
+>("set_travel_mode");
+void backendDismissBookmark;
+
+export const activeGameListeners = new Set<(appId: number | null) => void>();
+export const setActiveGameState = (appId: number | null) => {
+  runtimeState.currentRunningAppId = appId;
+  activeGameListeners.forEach((cb) => cb(appId));
+};
+
+interface GamepadInputSourceLike {
+  RegisterForGamepadButtonDown?: (cb: (btn: number) => void) => unknown;
+  RegisterForGamepadButtonUp?: (cb: (btn: number) => void) => unknown;
+}
+
+const cloneDefaultBindings = (): ChordBindingsMap => {
+  const copy: ChordBindingsMap = {};
+  for (const action of CHORD_ACTIONS) {
+    copy[action.id] = [...DEFAULT_CHORD_BINDINGS[action.id]];
+  }
+  return copy;
+};
+
+const mergeChordBindings = (raw?: ChordBindingsMap | null): ChordBindingsMap => {
+  const next = cloneDefaultBindings();
+  if (!raw || typeof raw !== "object") return next;
+  for (const action of CHORD_ACTIONS) {
+    if (Array.isArray(raw[action.id])) {
+      next[action.id] = [...raw[action.id]!];
+    }
+  }
+  return next;
+};
+
+export const modalOpenListeners = new Set<(open: boolean) => void>();
+let activeChordMatcher: ChordMatcher | null = null;
+export const setModalOpenState = (open: boolean) => {
+  runtimeState.bigOpen = open;
+  activeChordMatcher?.setSuppressed(open || isChordRecordingActive());
+  modalOpenListeners.forEach((cb) => cb(open));
+};
+export const openExpandedView = () => {
+  if (runtimeState.bigOpen) return;
+  setModalOpenState(true);
+  showModal(
+    <DeckifyExpandedModal
+      closeModal={() => {
+        setModalOpenState(false);
+      }}
+    />
+  );
+};
+
+let toastEnabled = true;
+let toastSoundEnabled = false;
+let silentBannerEnabled = true;
+let cachedChordsEnabled = true;
+let cachedBindings: ChordBindingsMap = cloneDefaultBindings();
+let cachedTrackMeta: TrackMeta | null = null;
+let cachedIsPlaying = false;
+let cachedPinnedPlaylists: PinnedPlaylistItem[] = [];
+let cachedAccentTheme: AccentThemeMode = "spotify_green";
+let lastPinnedIndex = -1;
+let pinnedCycleSeq = 0;
+let lastToastTrackId = "";
+
+export const applyThemeBusSync = () => {
+  void syncThemeFromState({
+    accentTheme: cachedAccentTheme,
+    artworkUrl: runtimeState.cachedArtworkUrl,
+    animationsSuspended: runtimeState.cachedAnimationsSuspended,
+  });
+};
+
+export const syncNotificationSettings = (settings?: Partial<EngineSettings> | null) => {
+  if (!settings || typeof settings !== "object") return;
+  if (typeof settings.toast_enabled === "boolean") {
+    toastEnabled = settings.toast_enabled;
+  }
+  if (typeof settings.toast_sound_enabled === "boolean") {
+    toastSoundEnabled = settings.toast_sound_enabled;
+  }
+  if (typeof settings.silent_banner_enabled === "boolean") {
+    silentBannerEnabled = settings.silent_banner_enabled;
+  }
+  if (typeof settings.gamepad_chords_enabled === "boolean") {
+    cachedChordsEnabled = settings.gamepad_chords_enabled;
+  }
+  if (typeof settings.overlay_lyrics_enabled === "boolean") {
+    runtimeState.cachedOverlayLyricsEnabled = settings.overlay_lyrics_enabled;
+  }
+  if (Array.isArray(settings.pinned_playlists)) {
+    cachedPinnedPlaylists = [...settings.pinned_playlists];
+    if (lastPinnedIndex >= cachedPinnedPlaylists.length) {
+      lastPinnedIndex = -1;
+    }
+  }
+  if (settings.accent_theme === "spotify_green" || settings.accent_theme === "dynamic_album" || settings.accent_theme === "steamos_blue") {
+    cachedAccentTheme = settings.accent_theme;
+  }
+  if (settings.gamepad_chord_bindings && typeof settings.gamepad_chord_bindings === "object") {
+    cachedBindings = mergeChordBindings(settings.gamepad_chord_bindings);
+    activeChordMatcher?.setBindings(cachedBindings);
+  }
+};
+
+export const syncRuntimeStatus = (
+  status?: StatusResponse | null,
+  options?: { syncLiked?: boolean },
+) => {
+  if (!status || typeof status !== "object") return;
+  if (status.settings) {
+    syncNotificationSettings(status.settings);
+  }
+  const t = status.track || status.track_meta;
+  if (t && typeof t === "object") {
+    cachedTrackMeta = t;
+    runtimeState.cachedArtworkUrl = t.artwork_url || t.image_url || null;
+    const initTrackId = String(t.track_id ?? t.id ?? t.name ?? "");
+    if (!lastToastTrackId && initTrackId) {
+      lastToastTrackId = initTrackId;
+    }
+    if (options?.syncLiked !== false && typeof t.is_liked === "boolean") {
+      runtimeState.cachedIsLiked = t.is_liked;
+    }
+  } else if (status.track === null) {
+    runtimeState.cachedArtworkUrl = null;
+  }
+  if (status.eco_status && typeof status.eco_status === "object") {
+    runtimeState.cachedAnimationsSuspended = Boolean(status.eco_status.animations_suspended);
+  }
+  if (options?.syncLiked !== false && typeof status.is_liked === "boolean") {
+    runtimeState.cachedIsLiked = status.is_liked;
+  }
+  if (typeof status.is_playing === "boolean") {
+    cachedIsPlaying = status.is_playing;
+  }
+  if (typeof status.volume === "number") {
+    runtimeState.cachedVolume = status.volume;
+  }
+  if (status.context_uri !== undefined) {
+    runtimeState.cachedContextUri = status.context_uri ?? null;
+  }
+  applyThemeBusSync();
+};
+
+export const syncLibrespotEvent = (ev: unknown): void => {
+  if (!ev || typeof ev !== "object") return;
+  const data = ev as { event?: unknown; volume?: unknown };
+  if (data.event === "playing" || data.event === "started") {
+    cachedIsPlaying = true;
+  } else if (
+    data.event === "paused" ||
+    data.event === "stopped" ||
+    data.event === "session_disconnected"
+  ) {
+    cachedIsPlaying = false;
+  }
+  if (typeof data.volume === "number") {
+    runtimeState.cachedVolume = data.volume;
+  }
+};
+
+export const notifyMessage = (text: string, tone: BannerTone = "accent") => {
+  if (silentBannerEnabled !== false) {
+    emitBanner({ text, tone });
+    return;
+  }
+  try {
+    toaster.toast({
+      title: "Deckify",
+      body: text,
+      duration: 2500,
+      playSound: false,
+    } as any);
+  } catch {}
+};
+
+export const resetModuleRuntimeState = () => {
+  toastEnabled = true;
+  toastSoundEnabled = false;
+  silentBannerEnabled = true;
+  cachedChordsEnabled = true;
+  cachedBindings = cloneDefaultBindings();
+  cachedTrackMeta = null;
+  runtimeState.cachedIsLiked = false;
+  cachedIsPlaying = false;
+  runtimeState.cachedVolume = 50;
+  runtimeState.cachedContextUri = null;
+  cachedPinnedPlaylists = [];
+  runtimeState.cachedOverlayLyricsEnabled = false;
+  cachedAccentTheme = "spotify_green";
+  runtimeState.cachedArtworkUrl = null;
+  runtimeState.cachedAnimationsSuspended = false;
+  lastPinnedIndex = -1;
+  runtimeState.likeRequestSeq = 0;
+  pinnedCycleSeq = 0;
+  lastToastTrackId = "";
+  setChordRecordingActive(false);
+  setModalOpenState(false);
+};
+
+const handleVolumeChord = async (delta: number): Promise<void> => {
+  try {
+    const status = await backendGetStatus().catch(() => null);
+    if (status) syncRuntimeStatus(status);
+    const base = typeof status?.volume === "number" ? status.volume : runtimeState.cachedVolume;
+    const nv = delta > 0 ? Math.min(100, base + delta) : Math.max(0, base + delta);
+    runtimeState.cachedVolume = nv;
+    await backendSetVolume(nv).catch(() => {});
+    notifyMessage(`🔊 Volume ${nv}%`, "accent");
+  } catch {}
+};
+
+async function safeRpc<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
+}
+
+const syncTrackMetadataCache = (meta: unknown): TrackMeta | null => {
+  if (!meta || typeof meta !== "object") return null;
+  const parsed = meta as TrackMeta;
+  const prevTrackId = String(
+    cachedTrackMeta?.track_id ?? cachedTrackMeta?.id ?? cachedTrackMeta?.name ?? "",
+  );
+  const nextTrackId = String(parsed.track_id ?? parsed.id ?? parsed.name ?? "");
+  cachedTrackMeta = parsed;
+  if (typeof parsed.is_liked === "boolean") {
+    runtimeState.cachedIsLiked = parsed.is_liked;
+  } else if (prevTrackId && nextTrackId && prevTrackId !== nextTrackId) {
+    runtimeState.cachedIsLiked = false;
+  }
+  return parsed;
+};
+
+export const handleTrackMetadataNotification = async (meta: unknown): Promise<void> => {
+  const parsed = syncTrackMetadataCache(meta);
+  if (!parsed || !parsed.name) return;
+  const dedupTrackId = String(parsed.track_id ?? parsed.id ?? parsed.name);
+  if (dedupTrackId === lastToastTrackId) return;
+  lastToastTrackId = dedupTrackId;
+  const likeSeqAtStart = runtimeState.likeRequestSeq;
+  const curStatus = await safeRpc(() => backendGetStatus());
+  if (curStatus) {
+    syncRuntimeStatus(curStatus, { syncLiked: likeSeqAtStart === runtimeState.likeRequestSeq });
+  }
+  if (toastEnabled === false) return;
+  const artwork = parsed.artwork_url || parsed.image_url;
+  if (silentBannerEnabled !== false) {
+    emitBanner({
+      text: parsed.name,
+      secondaryText: parsed.artist || undefined,
+      imageUrl: resolveCachedArtworkSync(artwork),
+      tone: "accent",
+    });
+    if (toastSoundEnabled) {
+      playNotificationChime(runtimeState.cachedVolume);
+    }
+    return;
+  }
+  const resolvedArtwork = await safeRpc(() => resolveProxiedArtworkAsync(artwork));
+  showTrackToaster(parsed, resolvedArtwork, toastSoundEnabled);
+};
+
+const handleLikeChord = async (): Promise<void> => {
+  let tid = cachedTrackMeta?.track_id || cachedTrackMeta?.id;
+  if (!tid) {
+    const status = await safeRpc(() => backendGetStatus());
+    if (status) syncRuntimeStatus(status);
+    tid = cachedTrackMeta?.track_id || cachedTrackMeta?.id;
+  }
+  if (!tid) {
+    notifyMessage("Couldn't update Liked Songs — try again", "error");
+    return;
+  }
+  const prevLiked = runtimeState.cachedIsLiked;
+  const nextLiked = !prevLiked;
+  const trackName = cachedTrackMeta?.name || "Track";
+  const seq = ++runtimeState.likeRequestSeq;
+  if (!lastToastTrackId) {
+    lastToastTrackId = String(cachedTrackMeta?.track_id ?? tid);
+  }
+  runtimeState.cachedIsLiked = nextLiked;
+  notifyMessage(
+    nextLiked ? `♥ Liked: ${trackName}` : "♡ Removed from Liked",
+    nextLiked ? "accent" : "neutral",
+  );
+  const res = await safeRpc(() => backendToggleLike(tid, nextLiked));
+  if (seq !== runtimeState.likeRequestSeq) return;
+  if (!res?.ok) {
+    runtimeState.cachedIsLiked = prevLiked;
+    notifyMessage("Couldn't update Liked Songs — try again", "error");
+    return;
+  }
+  runtimeState.cachedIsLiked = typeof res.is_liked === "boolean" ? res.is_liked : nextLiked;
+};
+
+const handlePinnedCycleChord = async (): Promise<void> => {
+  const pinned = cachedPinnedPlaylists;
+  if (pinned.length === 0) {
+    notifyMessage("No pinned playlists", "neutral");
+    return;
+  }
+  let activeIdx = runtimeState.cachedContextUri
+    ? pinned.findIndex((p) => p.uri === runtimeState.cachedContextUri)
+    : -1;
+  if (activeIdx < 0 && lastPinnedIndex >= 0 && lastPinnedIndex < pinned.length) {
+    activeIdx = lastPinnedIndex;
+  }
+  const nextIdx = activeIdx >= 0 ? (activeIdx + 1) % pinned.length : 0;
+  const prevUri = runtimeState.cachedContextUri;
+  const prevIdx = lastPinnedIndex;
+  const seq = ++pinnedCycleSeq;
+  const target = pinned[nextIdx];
+  lastPinnedIndex = nextIdx;
+  runtimeState.cachedContextUri = target.uri;
+  const res = await safeRpc(() => backendQuickPlayPinned(target.uri, target.type));
+  if (seq !== pinnedCycleSeq) return;
+  if (res?.ok) {
+    notifyMessage(`▶ Pinned ${nextIdx + 1}/${pinned.length}: ${target.name}`, "accent");
+    return;
+  }
+  runtimeState.cachedContextUri = prevUri;
+  lastPinnedIndex = prevIdx;
+  notifyMessage("Couldn't start pinned playlist", "error");
+};
+
+const handleToggleLyricsChord = async (): Promise<void> => {
+  const prevLyrics = runtimeState.cachedOverlayLyricsEnabled;
+  const nextLyrics = !prevLyrics;
+  const res = await safeRpc(() => backendSetSetting("overlay_lyrics_enabled", nextLyrics));
+  if (res?.ok) {
+    runtimeState.cachedOverlayLyricsEnabled = nextLyrics;
+    notifyMessage(
+      nextLyrics ? "Lyrics HUD On" : "Lyrics HUD Off",
+      nextLyrics ? "accent" : "neutral",
+    );
+    return;
+  }
+  runtimeState.cachedOverlayLyricsEnabled = prevLyrics;
+  notifyMessage("Couldn't save lyrics setting", "error");
+};
+
+const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
+  switch (actionId) {
+    case "previous":
+      void backendControlPlayback("previous", "").catch(() => {});
+      notifyMessage("⏮ Previous", "accent");
+      break;
+    case "next":
+      void backendControlPlayback("next", "").catch(() => {});
+      notifyMessage("⏭ Next", "accent");
+      break;
+    case "play_pause": {
+      const wasPlaying = cachedIsPlaying;
+      cachedIsPlaying = !wasPlaying;
+      void backendControlPlayback("play_pause", "").catch(() => {});
+      notifyMessage(wasPlaying ? "⏸ Paused" : "⏯ Playing", "accent");
+      break;
+    }
+    case "volume_up":
+      await handleVolumeChord(5);
+      break;
+    case "volume_down":
+      await handleVolumeChord(-5);
+      break;
+    case "toggle_like":
+      await handleLikeChord();
+      break;
+    case "cycle_pinned":
+      await handlePinnedCycleChord();
+      break;
+    case "toggle_lyrics":
+      await handleToggleLyricsChord();
+      break;
+  }
+};
+
+const getInputSource = (): GamepadInputSourceLike | null => {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    GamepadNavTree?: { m_context?: { m_controller?: { m_rgGamepadInputSources?: GamepadInputSourceLike[] } } };
+    FocusNavController?: { m_rgGamepadInputSources?: GamepadInputSourceLike[] };
+  };
+  const fc = win?.GamepadNavTree?.m_context?.m_controller || win?.FocusNavController;
+  return fc?.m_rgGamepadInputSources?.[0] ?? null;
+};
+
+export const unregisterHandle = (handle: unknown): void => {
+  if (typeof handle === "function") {
+    (handle as () => void)();
+  } else if (handle && typeof (handle as { unregister?: unknown }).unregister === "function") {
+    (handle as { unregister: () => void }).unregister();
+  } else if (handle && typeof (handle as { Unregister?: unknown }).Unregister === "function") {
+    (handle as { Unregister: () => void }).Unregister();
+  }
+};
+
+const CHORD_EVENT_DEDUP_MS = 50;
+
+export const setupChordListener = (): (() => void) | null => {
+  try {
+    const win = typeof window !== "undefined" ? (window as any) : null;
+    let disposed = false;
+    const matcher = createChordMatcher(cachedBindings, {
+      onFire: (actionId) => {
+        if (disposed || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) return;
+        void executeChordAction(actionId).catch(() => {});
+      },
+    });
+    activeChordMatcher = matcher;
+
+    // Bounded to at most (MAX_BUTTON_ID - MIN_BUTTON_ID + 1) * 2 <= 58 keys (T-20-17)
+    const lastEventByKey = new Map<string, { ts: number; source: "frontend" | "backend" }>();
+
+    const handleButtonEvent = (
+      btn: number,
+      isPressed: boolean,
+      source: "frontend" | "backend",
+    ) => {
+      if (
+        !Number.isInteger(btn) ||
+        btn < MIN_BUTTON_ID ||
+        btn > MAX_BUTTON_ID ||
+        typeof isPressed !== "boolean"
+      ) {
+        return;
+      }
+      const now = Date.now();
+      const dedupKey = `${btn}:${isPressed ? 1 : 0}`;
+      const prev = lastEventByKey.get(dedupKey);
+      if (prev !== undefined && prev.source !== source && now - prev.ts < CHORD_EVENT_DEDUP_MS) {
+        return;
+      }
+      lastEventByKey.set(dedupKey, { ts: now, source });
+
+      if (isPressed) {
+        if (disposed || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) {
+          matcher.reset();
+          return;
+        }
+        matcher.onButtonDown(btn);
+      } else if (!disposed) {
+        matcher.onButtonUp(btn);
+      }
+    };
+
+    let frontendHandles: unknown[] = [];
+    const teardownFrontendInput = () => {
+      for (const h of frontendHandles) {
+        unregisterHandle(h);
+      }
+      frontendHandles = [];
+    };
+
+    const subscribeFrontendInput = () => {
+      teardownFrontendInput();
+      if (disposed) return;
+
+      const registerControllerInput = win?.SteamClient?.Input?.RegisterForControllerInputMessages;
+      if (typeof registerControllerInput === "function") {
+        try {
+          const inputHandle = registerControllerInput(
+            (arg0: unknown, arg1?: unknown, arg2?: unknown) => {
+              if (Array.isArray(arg0)) {
+                for (const msg of arg0) {
+                  if (!msg || typeof msg !== "object") continue;
+                  const { nA, bS } = msg as { nA?: unknown; bS?: unknown };
+                  if (typeof nA !== "number" || typeof bS !== "boolean") continue;
+                  const mapped = mapControllerInputButton(nA);
+                  if (mapped === null) continue;
+                  handleButtonEvent(mapped, bS, "frontend");
+                }
+                return;
+              }
+              if (typeof arg1 !== "number" || typeof arg2 !== "boolean") return;
+              const mapped = mapControllerInputButton(arg1);
+              if (mapped === null) return;
+              handleButtonEvent(mapped, arg2, "frontend");
+            },
+          );
+          if (inputHandle != null) frontendHandles.push(inputHandle);
+          return;
+        } catch (err) {
+          console.debug("Deckify: RegisterForControllerInputMessages unavailable:", err);
+        }
+      }
+
+      const registerStateChanges = win?.SteamClient?.Input?.RegisterForControllerStateChanges;
+      if (typeof registerStateChanges === "function") {
+        try {
+          const prevButtonsByController = new Map<number, bigint>();
+          const stateHandle = registerStateChanges((states: unknown) => {
+            const list = Array.isArray(states) ? states : states ? [states] : [];
+            for (const rawState of list) {
+              if (!rawState || typeof rawState !== "object") continue;
+              const state = rawState as {
+                unControllerIndex?: unknown;
+                nControllerIndex?: unknown;
+                ulButtons?: unknown;
+              };
+              const idx =
+                typeof state.unControllerIndex === "number"
+                  ? state.unControllerIndex
+                  : typeof state.nControllerIndex === "number"
+                    ? state.nControllerIndex
+                    : 0;
+              let curr: bigint;
+              try {
+                const rawButtons = state.ulButtons ?? 0;
+                if (
+                  typeof rawButtons !== "number" &&
+                  typeof rawButtons !== "bigint" &&
+                  typeof rawButtons !== "string"
+                ) {
+                  continue;
+                }
+                curr = BigInt(rawButtons);
+              } catch {
+                continue;
+              }
+              const prev = prevButtonsByController.get(idx) ?? 0n;
+              const changed = curr ^ prev;
+              if (changed === 0n) continue;
+              prevButtonsByController.set(idx, curr);
+              for (let btn = 1; btn <= MAX_BUTTON_ID; btn++) {
+                const mask = 1n << BigInt(btn);
+                if ((changed & mask) !== 0n) {
+                  handleButtonEvent(btn, (curr & mask) !== 0n, "frontend");
+                }
+              }
+            }
+          });
+          if (stateHandle != null) frontendHandles.push(stateHandle);
+          return;
+        } catch (err) {
+          console.debug("Deckify: RegisterForControllerStateChanges unavailable:", err);
+        }
+      }
+
+      try {
+        const src = getInputSource();
+        if (src?.RegisterForGamepadButtonDown) {
+          const downHandle = src.RegisterForGamepadButtonDown((btn: number) => {
+            handleButtonEvent(btn, true, "frontend");
+          });
+          const upHandle = src.RegisterForGamepadButtonUp
+            ? src.RegisterForGamepadButtonUp((btn: number) => {
+                handleButtonEvent(btn, false, "frontend");
+              })
+            : null;
+          if (downHandle != null) frontendHandles.push(downHandle);
+          if (upHandle != null) frontendHandles.push(upHandle);
+        }
+      } catch (err) {
+        console.debug("Deckify: FocusNavController input unavailable:", err);
+      }
+    };
+
+    subscribeFrontendInput();
+
+    const backendInputSub = addEventListener<[unknown]>("controller_input", (ev: unknown) => {
+      if (!ev || typeof ev !== "object") return;
+      const { button, pressed } = ev as { button?: unknown; pressed?: unknown };
+      if (
+        typeof button !== "number" ||
+        !Number.isInteger(button) ||
+        button < 1 ||
+        button > MAX_BUTTON_ID ||
+        typeof pressed !== "boolean"
+      ) {
+        return;
+      }
+      handleButtonEvent(button, pressed, "backend");
+    });
+
+    const resumeEventSub = addEventListener<[unknown]>("deck_resumed", () => {
+      if (disposed) return;
+      matcher.reset();
+      subscribeFrontendInput();
+    });
+
+    const registerOnResume = win?.SteamClient?.System?.RegisterForOnResumeFromSuspend;
+    let steamResumeHandle: unknown = null;
+    if (typeof registerOnResume === "function") {
+      try {
+        steamResumeHandle = registerOnResume(() => {
+          if (disposed) return;
+          matcher.reset();
+          subscribeFrontendInput();
+        });
+      } catch (err) {
+        console.debug("Deckify: RegisterForOnResumeFromSuspend unavailable:", err);
+      }
+    }
+
+    return () => {
+      disposed = true;
+      teardownFrontendInput();
+      removeEventListener("controller_input", backendInputSub);
+      removeEventListener("deck_resumed", resumeEventSub);
+      unregisterHandle(steamResumeHandle);
+      matcher.dispose();
+      if (activeChordMatcher === matcher) {
+        activeChordMatcher = null;
+      }
+    };
+  } catch (e) {
+    console.warn("Deckify: Gamepad chords setup error:", e);
+    return null;
+  }
+};
+
+const resolveCachedArtworkSync = (artwork?: string | null): string | null => {
+  if (typeof artwork !== "string" || artwork.length === 0) return null;
+  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+    return artwork;
+  }
+  const cached = imgMemoryCache.get(artwork);
+  if (cached) return cached;
+  void fetchWithQueueAndCache(artwork);
+  return null;
+};
+
+const resolveProxiedArtworkAsync = async (artwork?: string | null): Promise<string | null> => {
+  if (typeof artwork !== "string" || artwork.length === 0) return null;
+  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+    return artwork;
+  }
+  return imgMemoryCache.get(artwork) ?? (await fetchWithQueueAndCache(artwork));
+};
+
+const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: boolean) => {
+  toaster.toast({
+    title: meta.name,
+    body: meta.artist ? `${meta.artist}` : "Deckify",
+    duration: 3500,
+    ...(withSound ? { sound: 1 } : {}),
+    playSound: withSound,
+    onClick: openExpandedView,
+    logo: resolvedArtwork ? (
+      <img
+        src={resolvedArtwork}
+        width={48}
+        height={48}
+        style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", display: "block" }}
+      />
+    ) : (
+      <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
+    ),
+  } as any);
+};
