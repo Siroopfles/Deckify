@@ -3,7 +3,7 @@ import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences } from 
 import { callable } from "@decky/api";
 import { FaSlidersH, FaTimes, FaUndo } from "react-icons/fa";
 import { EqualizerPreset } from "../../types";
-import { InteractiveRow } from "../common/InteractiveRow";
+import { focusHalo, InteractiveRow } from "../common/InteractiveRow";
 import {
   EQ_PRESET_CURVES,
   normalizeEqBands,
@@ -85,10 +85,17 @@ function formatPreampReadout(bands: number[]): { text: string; isBypass: boolean
   return { text: `Preamp: ${preampDb.toFixed(1)} dB`, isBypass: false };
 }
 
+type BtnFocusHandlers = {
+  focusedBtnKey: string | null;
+  onFocusBtn: (key: string) => void;
+  onBlurBtn: (key: string) => void;
+};
+
 function renderModalHeader(
   gameName: string,
   bands: number[],
-  onDiscard: () => void
+  onDiscard: () => void,
+  focus: BtnFocusHandlers
 ) {
   const preamp = formatPreampReadout(bands);
   return (
@@ -139,6 +146,8 @@ function renderModalHeader(
       <DialogButton
         onClick={onDiscard}
         aria-label="Close"
+        onGamepadFocus={() => focus.onFocusBtn("close")}
+        onGamepadBlur={() => focus.onBlurBtn("close")}
         style={{
           width: "auto",
           minWidth: "auto",
@@ -150,6 +159,7 @@ function renderModalHeader(
           alignItems: "center",
           gap: 4,
           whiteSpace: "nowrap",
+          ...focusHalo(focus.focusedBtnKey === "close"),
         }}
       >
         <FaTimes size={12} />
@@ -192,17 +202,26 @@ function renderStatusCaption(bands: number[], previewError: string | null) {
   );
 }
 
-function renderSeedBarItem(
-  item: SeedBarItem,
-  activeSeedKey: string | null,
-  onCopyPreset: (key: SeedPresetKey) => void,
-  onResetFlat: () => void
-) {
+function renderSeedBarItem({
+  item,
+  activeSeedKey,
+  onCopyPreset,
+  onResetFlat,
+  focus,
+}: {
+  item: SeedBarItem;
+  activeSeedKey: string | null;
+  onCopyPreset: (key: SeedPresetKey) => void;
+  onResetFlat: () => void;
+  focus: BtnFocusHandlers;
+}) {
   if (item.kind === "reset") {
     return (
       <DialogButton
         key="reset-flat"
         onClick={onResetFlat}
+        onGamepadFocus={() => focus.onFocusBtn("reset-flat")}
+        onGamepadBlur={() => focus.onBlurBtn("reset-flat")}
         style={{
           width: "auto",
           minWidth: 0,
@@ -216,6 +235,7 @@ function renderSeedBarItem(
           alignItems: "center",
           justifyContent: "center",
           gap: 6,
+          ...focusHalo(focus.focusedBtnKey === "reset-flat"),
         }}
       >
         <FaUndo size={11} />
@@ -247,7 +267,8 @@ function renderSeedBarItem(
 function renderPresetSeedBar(
   activeSeedKey: string | null,
   onCopyPreset: (key: SeedPresetKey) => void,
-  onResetFlat: () => void
+  onResetFlat: () => void,
+  focus: BtnFocusHandlers
 ) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -262,14 +283,20 @@ function renderPresetSeedBar(
           navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
           style={{ display: "flex", gap: 8, alignItems: "stretch" }}
         >
-          {row.map((item) => renderSeedBarItem(item, activeSeedKey, onCopyPreset, onResetFlat))}
+          {row.map((item) =>
+            renderSeedBarItem({ item, activeSeedKey, onCopyPreset, onResetFlat, focus })
+          )}
         </Focusable>
       ))}
     </div>
   );
 }
 
-function renderModalFooter(onDiscard: () => void, onSave: () => void) {
+function renderModalFooter(
+  onDiscard: () => void,
+  onSave: () => void,
+  focus: BtnFocusHandlers
+) {
   return (
     <Focusable
       flow-children="horizontal"
@@ -278,6 +305,8 @@ function renderModalFooter(onDiscard: () => void, onSave: () => void) {
     >
       <DialogButton
         onClick={onDiscard}
+        onGamepadFocus={() => focus.onFocusBtn("discard")}
+        onGamepadBlur={() => focus.onBlurBtn("discard")}
         style={{
           width: "auto",
           flex: 1,
@@ -286,12 +315,15 @@ function renderModalFooter(onDiscard: () => void, onSave: () => void) {
           padding: "8px 16px",
           fontSize: 12,
           fontWeight: 700,
+          ...focusHalo(focus.focusedBtnKey === "discard"),
         }}
       >
         Discard Changes
       </DialogButton>
       <DialogButton
         onClick={onSave}
+        onGamepadFocus={() => focus.onFocusBtn("save")}
+        onGamepadBlur={() => focus.onBlurBtn("save")}
         style={{
           width: "auto",
           flex: 1,
@@ -302,6 +334,7 @@ function renderModalFooter(onDiscard: () => void, onSave: () => void) {
           fontWeight: 700,
           background: "var(--deckify-accent, #1DB954)",
           color: "#000",
+          ...focusHalo(focus.focusedBtnKey === "save"),
         }}
       >
         Save Game EQ
@@ -468,6 +501,15 @@ function useBodyInitialFocus(isOpen: boolean) {
   return bodyRef;
 }
 
+function useBtnFocus(): BtnFocusHandlers {
+  const [focusedBtnKey, setFocusedBtnKey] = useState<string | null>(null);
+  return {
+    focusedBtnKey,
+    onFocusBtn: (key: string) => setFocusedBtnKey(key),
+    onBlurBtn: (key: string) => setFocusedBtnKey((prev) => (prev === key ? null : prev)),
+  };
+}
+
 export const GameEqModal: FC<GameEqModalProps> = ({
   isOpen = true,
   gameName,
@@ -497,6 +539,7 @@ export const GameEqModal: FC<GameEqModalProps> = ({
     onClose,
     closeModal,
   });
+  const btnFocus = useBtnFocus();
   const bodyRef = useBodyInitialFocus(isOpen);
 
   if (!isOpen) return null;
@@ -519,12 +562,12 @@ export const GameEqModal: FC<GameEqModalProps> = ({
           gap: 12,
         }}
       >
-        {renderModalHeader(gameName, bands, handleDiscard)}
+        {renderModalHeader(gameName, bands, handleDiscard, btnFocus)}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
-          {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat)}
+          {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus)}
           {renderEqBandFaders({ bands, onBandChange: handleBandChange })}
-          {renderModalFooter(handleDiscard, handleSave)}
+          {renderModalFooter(handleDiscard, handleSave, btnFocus)}
         </div>
       </Focusable>
     </ModalRootCompat>
