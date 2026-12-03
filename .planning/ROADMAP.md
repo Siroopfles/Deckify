@@ -64,7 +64,7 @@
 - [x] **Phase 25: Universal Artist/Album Drill-Down, Instant Radio & Search 2.0** - Navigate to full Artist/Album views from any track with `B`-button backstack restoration, launch 3-tier Song/Artist Radio, and browse Search 2.0 with history pills, gaming/mood tiles, and podcast filters. (completed 2026-11-24)
 - [x] **Phase 26: Unified CDP Platform Bridge & Deep Discovery 2.0** - Build the unified `py_modules/cdp_bridge.py` `Platform.Registry` evaluator and unlock personalized Spotify algorithmic mixes (*Daylist*, *Discover Weekly*, *Release Radar*, *Daily Mixes*) in `DiscoveryTab` across both engines. (completed 2026-11-28)
 - [x] **Phase 27: Interactive Queue Studio & Controller Playlist Management** - Reorder, remove, and clear upcoming tracks via controller Grab/Move Mode in `QueueTab` (with CDP `PlayerAPI` + `librespot` URI-slice fallback) and perform full controller playlist CRUD in `PlaylistsTab`. (completed 2026-11-25)
-- [ ] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes.
+- [x] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes. (completed 2026-12-03)
 - [x] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz). (completed 2026-12-02)
 - [x] **Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup** - Browse local "Deck Wrapped" listening analytics (including *Top Game + Soundtrack Pairings*), scrobble to Last.fm and ListenBrainz with an offline retry queue, and export/import 1-click JSON profile backups. (completed 2026-12-03)
 
@@ -363,7 +363,7 @@ Plans:
   1. User can toggle *"Download for Offline"* on playlists, albums, and podcast episodes via Official Spotify Client CDP `OfflineAPI` (with a 1-click engine switch prompt when on `librespot`), viewing live `0–100%` download progress and green offline badges while protected by an `os.statvfs` 3.0 GB minimum free-space disk guardrail.
   2. User can manually toggle **Offline / Travel Mode** or have it activate automatically upon sustained Wi-Fi disconnect (after the 10-second wake-from-suspend grace window) to filter library views strictly to locally downloaded content and cached `.lrc` lyrics.
   3. User can start or share a Spotify Jam / group session from `NowPlayingTab`, `DevicesTab`, or `TvSplitView`, rendering a high-contrast scannable `QRCodeSVG` modal/card for living-room guests (with a shareable track/playlist deep-link QR fallback when `librespot` is active).
-**Plans:** 10/11 plans executed (7 executed, 4 gap-closure planned)
+**Plans:** 11/11 plans complete (7 executed, 4 gap-closure planned)
 
 Plans:
 **Wave 1**
@@ -387,7 +387,7 @@ Plans:
 - [x] 28-10-PLAN.md — Close UAT gaps G-28-1, G-28-2, G-28-3 (`DeckifyExpandedModal.tsx`): `EngineSwitchDownloadModal` wrap + focus trap + B-cancel, `travel-mode-header-pill` focus halo + conditional visibility + exit focus restore, Jam `onRetryJam` wiring, & full suite verification
 
 **Wave 1 (Gap Closure - Live CDP UAT)**
-- [ ] 28-11-PLAN.md — Close live CDP UAT gaps (CDP-01, JAM-01): preserve/infer `OfflineAPI.getDownloads()` state & availability without overwriting cache, and extract `SocialConnectAPI` `joinSessionShortLinkQR`/`joinSessionShortLink`/`joinSessionUri`/`getShortInviteLink` in `cdp_bridge.py`
+- [x] 28-11-PLAN.md — Close live CDP UAT gaps (CDP-01, JAM-01): preserve/infer `OfflineAPI.getDownloads()` state & availability without overwriting cache, and extract `SocialConnectAPI` `joinSessionShortLinkQR`/`joinSessionShortLink`/`joinSessionUri`/`getShortInviteLink` in `cdp_bridge.py`
 **UI hint**: yes
 
 ### Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer
@@ -454,7 +454,7 @@ Phases execute in numeric order: 19 → 20 → 21 → 22 → 23 → 24 → 25 �
 | 25. Universal Artist/Album Drill-Down, Instant Radio & Search 2.0 | v0.7 | 5/5 | Complete    | 2026-11-24 |
 | 26. Unified CDP Platform Bridge & Deep Discovery 2.0 | v0.7 | 23/23 | Complete    | 2026-11-28 |
 | 27. Interactive Queue Studio & Controller Playlist Management | v0.7 | 12/13 | In Progress |  |
-| 28. CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam | v0.7 | 10/10 | In Progress | - |
+| 28. CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam | v0.7 | 11/11 | Complete    | 2026-12-03 |
 | 29. 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer | v0.7 | 3/3 | Complete    | 2026-12-02 |
 | 30. "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup | v0.7 | 4/4 | Complete    | 2026-12-03 |
 

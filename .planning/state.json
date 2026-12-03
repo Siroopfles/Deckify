@@ -66,7 +66,7 @@
     {
       "number": "28",
       "name": "CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "29",
@@ -76,13 +76,13 @@
     {
       "number": "30",
       "name": "\"Deck Wrapped\" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 12 of 12 · 75% · executing"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-02T18:26:12.175Z"
+  "updated_at": "2026-12-03T08:16:00.183Z"
 }
