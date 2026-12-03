@@ -28,7 +28,7 @@ import {
   SoundtrackProfile,
 } from "../../types";
 import { DeckifyImage } from "../common/DeckifyImage";
-import { InteractiveRow } from "../common/InteractiveRow";
+import { focusHalo, InteractiveRow } from "../common/InteractiveRow";
 import { EQ_PRESET_CURVES, normalizeEqBands } from "../common/EqBandFaders";
 import { PlaylistPickerModal } from "./PlaylistPickerModal";
 import { GameEqModal } from "./GameEqModal";
@@ -331,13 +331,20 @@ function renderGameHeader(opts: {
   );
 }
 
+type BtnFocusHandlers = {
+  focusedBtnKey: string | null;
+  onFocusBtn: (key: string) => void;
+  onBlurBtn: (key: string) => void;
+};
+
 function renderPlaylistSection(opts: {
   game: InstalledGame;
   profile: SoundtrackProfile;
   onPersist: PersistFn;
   onOpenPicker: (game: InstalledGame) => void;
+  btnFocus: BtnFocusHandlers;
 }) {
-  const { game, profile, onPersist, onOpenPicker } = opts;
+  const { game, profile, onPersist, onOpenPicker, btnFocus } = opts;
   return (
     <Focusable
       flow-children="horizontal"
@@ -365,6 +372,8 @@ function renderPlaylistSection(opts: {
           <DialogButton
             onClick={() => onPersist(game.app_id, removePlaylist(profile, pl.uri))}
             aria-label={`Remove ${pl.name}`}
+            onGamepadFocus={() => btnFocus.onFocusBtn(`remove-${game.app_id}-${pl.uri}`)}
+            onGamepadBlur={() => btnFocus.onBlurBtn(`remove-${game.app_id}-${pl.uri}`)}
             style={{
               width: "auto",
               minWidth: 24,
@@ -372,6 +381,7 @@ function renderPlaylistSection(opts: {
               padding: "2px 6px",
               fontSize: 12,
               background: "transparent",
+              ...focusHalo(btnFocus.focusedBtnKey === `remove-${game.app_id}-${pl.uri}`),
             }}
           >
             <FaTimes size={10} />
@@ -381,6 +391,8 @@ function renderPlaylistSection(opts: {
 
       <DialogButton
         onClick={() => onOpenPicker(game)}
+        onGamepadFocus={() => btnFocus.onFocusBtn(`add-picker-${game.app_id}`)}
+        onGamepadBlur={() => btnFocus.onBlurBtn(`add-picker-${game.app_id}`)}
         style={{
           width: "auto",
           minWidth: "auto",
@@ -391,6 +403,7 @@ function renderPlaylistSection(opts: {
           padding: "6px 12px",
           fontSize: 12,
           fontWeight: 700,
+          ...focusHalo(btnFocus.focusedBtnKey === `add-picker-${game.app_id}`),
         }}
       >
         <FaPlus size={11} />
@@ -451,8 +464,9 @@ function renderEqPresetRow(opts: {
   isRunning: boolean;
   onPersist: PersistFn;
   onOpenEqModal: (game: InstalledGame, profile: SoundtrackProfile, isRunning: boolean) => void;
+  btnFocus: BtnFocusHandlers;
 }) {
-  const { game, profile, isRunning, onPersist, onOpenEqModal } = opts;
+  const { game, profile, isRunning, onPersist, onOpenEqModal, btnFocus } = opts;
   return (
     <Focusable
       flow-children="horizontal"
@@ -471,6 +485,8 @@ function renderEqPresetRow(opts: {
       {profile.eq_preset === "custom" && (
         <DialogButton
           onClick={() => onOpenEqModal(game, profile, isRunning)}
+          onGamepadFocus={() => btnFocus.onFocusBtn(`edit-eq-${game.app_id}`)}
+          onGamepadBlur={() => btnFocus.onBlurBtn(`edit-eq-${game.app_id}`)}
           style={{
             width: "auto",
             minWidth: "auto",
@@ -482,6 +498,7 @@ function renderEqPresetRow(opts: {
             alignItems: "center",
             gap: 6,
             flexShrink: 0,
+            ...focusHalo(btnFocus.focusedBtnKey === `edit-eq-${game.app_id}`),
           }}
         >
           <FaSlidersH size={12} />
@@ -620,42 +637,13 @@ function renderDuckingOverrideRow(opts: {
   );
 }
 
-function renderProfileDeleteActions(opts: {
+function renderConfirmDeleteButtons(opts: {
   appId: number;
-  isConfirming: boolean;
-  onStartConfirm: (appId: number) => void;
   onCancelConfirm: () => void;
   onConfirmDelete: (appId: number) => void;
+  btnFocus: BtnFocusHandlers;
 }) {
-  const { appId, isConfirming, onStartConfirm, onCancelConfirm, onConfirmDelete } = opts;
-  if (!isConfirming) {
-    return (
-      <Focusable
-        flow-children="horizontal"
-        style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
-      >
-        <DialogButton
-          onClick={() => onStartConfirm(appId)}
-          style={{
-            width: "auto",
-            minWidth: "auto",
-            minHeight: 44,
-            padding: "6px 12px",
-            fontSize: 12,
-            fontWeight: 700,
-            color: "#E53935",
-            border: "1px solid rgba(229, 57, 53, 0.45)",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <FaTrash size={11} />
-          <span>Delete Game Profile</span>
-        </DialogButton>
-      </Focusable>
-    );
-  }
+  const { appId, onCancelConfirm, onConfirmDelete, btnFocus } = opts;
   return (
     <Focusable
       flow-children="horizontal"
@@ -663,6 +651,8 @@ function renderProfileDeleteActions(opts: {
     >
       <DialogButton
         onClick={onCancelConfirm}
+        onGamepadFocus={() => btnFocus.onFocusBtn(`keep-${appId}`)}
+        onGamepadBlur={() => btnFocus.onBlurBtn(`keep-${appId}`)}
         style={{
           width: "auto",
           minWidth: "auto",
@@ -670,12 +660,15 @@ function renderProfileDeleteActions(opts: {
           padding: "6px 12px",
           fontSize: 12,
           fontWeight: 700,
+          ...focusHalo(btnFocus.focusedBtnKey === `keep-${appId}`),
         }}
       >
         Keep Profile
       </DialogButton>
       <DialogButton
         onClick={() => onConfirmDelete(appId)}
+        onGamepadFocus={() => btnFocus.onFocusBtn(`confirm-delete-${appId}`)}
+        onGamepadBlur={() => btnFocus.onBlurBtn(`confirm-delete-${appId}`)}
         style={{
           width: "auto",
           minWidth: "auto",
@@ -689,10 +682,54 @@ function renderProfileDeleteActions(opts: {
           display: "flex",
           alignItems: "center",
           gap: 6,
+          ...focusHalo(btnFocus.focusedBtnKey === `confirm-delete-${appId}`),
         }}
       >
         <FaTrash size={11} />
         <span>Confirm Delete</span>
+      </DialogButton>
+    </Focusable>
+  );
+}
+
+function renderProfileDeleteActions(opts: {
+  appId: number;
+  isConfirming: boolean;
+  onStartConfirm: (appId: number) => void;
+  onCancelConfirm: () => void;
+  onConfirmDelete: (appId: number) => void;
+  btnFocus: BtnFocusHandlers;
+}) {
+  const { appId, isConfirming, onStartConfirm, onCancelConfirm, onConfirmDelete, btnFocus } = opts;
+  if (isConfirming) {
+    return renderConfirmDeleteButtons({ appId, onCancelConfirm, onConfirmDelete, btnFocus });
+  }
+  return (
+    <Focusable
+      flow-children="horizontal"
+      style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
+    >
+      <DialogButton
+        onClick={() => onStartConfirm(appId)}
+        onGamepadFocus={() => btnFocus.onFocusBtn(`delete-${appId}`)}
+        onGamepadBlur={() => btnFocus.onBlurBtn(`delete-${appId}`)}
+        style={{
+          width: "auto",
+          minWidth: "auto",
+          minHeight: 44,
+          padding: "6px 12px",
+          fontSize: 12,
+          fontWeight: 700,
+          color: "#E53935",
+          border: "1px solid rgba(229, 57, 53, 0.45)",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          ...focusHalo(btnFocus.focusedBtnKey === `delete-${appId}`),
+        }}
+      >
+        <FaTrash size={11} />
+        <span>Delete Game Profile</span>
       </DialogButton>
     </Focusable>
   );
@@ -711,8 +748,9 @@ function renderGameCard(opts: {
   onOpenPicker: (game: InstalledGame) => void;
   onOpenEqModal: (game: InstalledGame, profile: SoundtrackProfile, isRunning: boolean) => void;
   onStartConfirmDelete: (appId: number) => void;
-  onCancelConfirmDelete: () => void;
+  onCancelConfirmDelete: (appId?: number) => void;
   onConfirmDelete: (appId: number) => void;
+  btnFocus: BtnFocusHandlers;
 }) {
   const {
     game,
@@ -729,6 +767,7 @@ function renderGameCard(opts: {
     onStartConfirmDelete,
     onCancelConfirmDelete,
     onConfirmDelete,
+    btnFocus,
   } = opts;
 
   return (
@@ -757,9 +796,9 @@ function renderGameCard(opts: {
             borderTop: "1px solid rgba(255,255,255,0.07)",
           }}
         >
-          {renderPlaylistSection({ game, profile, onPersist, onOpenPicker })}
+          {renderPlaylistSection({ game, profile, onPersist, onOpenPicker, btnFocus })}
           {renderPlaybackDropdowns({ game, profile, onPersist })}
-          {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal })}
+          {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal, btnFocus })}
           {renderAutoAndDuckTogglesRow({ game, profile, isRunning, onPersist })}
           {renderVolumeOverrideRow({ game, profile, isRunning, onPersist })}
           {renderDuckingOverrideRow({ game, profile, isRunning, globalDuckingPct, onPersist })}
@@ -770,6 +809,7 @@ function renderGameCard(opts: {
               onStartConfirm: onStartConfirmDelete,
               onCancelConfirm: onCancelConfirmDelete,
               onConfirmDelete,
+              btnFocus,
             })}
         </Focusable>
       )}
@@ -1083,6 +1123,7 @@ function renderGamesList(opts: {
   openPlaylistPicker: (game: InstalledGame) => void;
   openGameEqModal: (game: InstalledGame, profile: SoundtrackProfile, isRunning: boolean) => void;
   handleDeleteProfile: (appId: number) => Promise<void>;
+  btnFocus: BtnFocusHandlers;
 }) {
   const {
     visibleGames,
@@ -1099,6 +1140,7 @@ function renderGamesList(opts: {
     openPlaylistPicker,
     openGameEqModal,
     handleDeleteProfile,
+    btnFocus,
   } = opts;
   return (
     <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1133,6 +1175,7 @@ function renderGamesList(opts: {
           onStartConfirmDelete: (appId) => setConfirmDeleteAppId(appId),
           onCancelConfirmDelete: () => setConfirmDeleteAppId(null),
           onConfirmDelete: handleDeleteProfile,
+          btnFocus,
         });
       })}
     </Focusable>
@@ -1160,6 +1203,12 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
   const [loading, setLoading] = useState(!initialGames);
   const [confirmDeleteAppId, setConfirmDeleteAppId] = useState<number | null>(null);
   const [collapsedAppIds, setCollapsedAppIds] = useState<Record<number, boolean>>({});
+  const [focusedBtnKey, setFocusedBtnKey] = useState<string | null>(null);
+  const btnFocus: BtnFocusHandlers = {
+    focusedBtnKey,
+    onFocusBtn: (key: string) => setFocusedBtnKey(key),
+    onBlurBtn: (key: string) => setFocusedBtnKey((prev) => (prev === key ? null : prev)),
+  };
 
   const profilesRef = useRef(profiles);
   profilesRef.current = profiles;
@@ -1194,7 +1243,7 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
       {renderGamesList({
         visibleGames, profiles, runningAppId, expandedAppId, collapsedAppIds, confirmDeleteAppId,
         globalDuckingPct, setConfirmDeleteAppId, setExpandedAppId, setCollapsedAppIds,
-        persistProfile, openPlaylistPicker, openGameEqModal, handleDeleteProfile,
+        persistProfile, openPlaylistPicker, openGameEqModal, handleDeleteProfile, btnFocus,
       })}
     </Focusable>
   );
