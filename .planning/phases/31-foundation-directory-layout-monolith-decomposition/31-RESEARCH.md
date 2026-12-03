@@ -371,12 +371,11 @@ class FeatureEntry:
 |---|-------|---------|---------------|
 | A1 | Existing `scripts/steam-machine-test.ps1` / `deploy.sh` copies the entire `py_modules/` directory recursively (including nested subpackages `core/`, `domains/`, `integrations/`, `features/`) | Runtime State Inventory | Medium — if `deploy.sh` uses a flat `scp py_modules/*.py` glob, nested subpackages would not deploy to the Steam Machine; planner should include a check of `deploy.sh` / `steam-machine-test.ps1` |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Nested `py_modules/` deployment in `deploy.sh` / `scripts/steam-machine-test.ps1`**
    - What we know: `py_modules/` is currently flat (`py_modules/*.py`).
-   - What's unclear: Whether `deploy.sh` or `scripts/steam-machine-test.ps1` uses `scp -r py_modules` or a flat glob.
-   - Recommendation: Check `deploy.sh` and `scripts/steam-machine-test.ps1` in Plan 01 / final verification task and update if flat globs are used.
+   - Resolution: Addressed in `31-04-PLAN.md` Task 3, which explicitly inspects `deploy.sh`, `scripts/steam-machine-test.ps1`, and `scripts/steam-machine-test.sh` and updates any flat glob to recursive `py_modules/` sync.
 
 ## Environment Availability
 

@@ -98,7 +98,20 @@
   2. Every capability from the 7 decomposed monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) operates with 100% feature parity using `AppContext` DI instead of `common._MAIN_MODULE` or wildcard imports.
   3. Disabling any optional subsystem (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) via `FeatureRegistry` runtime kill-switches cleanly isolates that feature without degrading core playback.
   4. Architecture Decision Records in `docs/adr/` document all core platform invariants (Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, `__name__ == "_"`).
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 31-01-PLAN.md — Core directory layout, AppContext DI, FeatureRegistry & sleep_timer tracer
+- [ ] 31-02-PLAN.md — MADR Architecture Decision Records (docs/adr/0001-0005)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 31-03-PLAN.md — Backend standalone relocation & cdp_bridge/mpris monolith decomposition
+- [ ] 31-05-PLAN.md — Frontend contracts/core/shared extraction & src/index.tsx decomposition
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 31-04-PLAN.md — Backend rpc_playback/rpc_library/main.py decomposition & 12-module wiring
+- [ ] 31-06-PLAN.md — Frontend features/ tabs, DeckifyExpandedModal & SettingsTab kill-switches
 
 ### Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage
 **Goal**: Establish type-safe Python ↔ TypeScript RPC contracts, a deterministic `PlaybackStateMachine` SSOT, versioned schema-driven settings (`v1 -> v2`), and crash-safe SQLite WAL + atomic JSON persistence.
