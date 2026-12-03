@@ -10,9 +10,19 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.7 — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
-- **Active Milestone:** None — ready for `/gsd-new-milestone`
+- **Current Version:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
+- **Active Milestone:** v0.2-beta — Industry Standards Modernization & Beta Readiness
 - **Codebase Health:** Modular TypeScript frontend (`src/`, 48,477 LOC) and Python backend (`main.py` + `py_modules/`, 22,105 LOC), 846 Python `unittest` tests, 475 Vitest tests across 36 files, zero TypeScript errors, zero ESLint errors.
+
+## Current Milestone: v0.2-beta Industry Standards Modernization & Beta Readiness
+
+**Goal:** Benchmark Deckify against modern industry standards across all 51 pillars, decompose remaining monoliths with zero feature loss, and build a prioritized refactoring/modernization roadmap toward a rock-solid Beta.
+
+**Target features:**
+- Complete 51-pillar industry-standards research & architecture blueprint (Groups A–I in `.planning/notes/industry-standards-modernization.md` and `.planning/research/questions.md`)
+- Monolith decomposition & dead-code inventory (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) with zero feature loss
+- End-to-end type-safe Python ↔ TypeScript RPC contracts, Playback State Machine, and schema-driven settings/storage
+- Resilience, PipeWire/D-Bus/SteamOS hardening, security/SAST, UI/UX & performance budgets, modular test pyramid, and Beta release/CI readiness
 
 ## Requirements
 
@@ -57,7 +67,8 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ### Active
 
-- (None — define next milestone requirements via `/gsd-new-milestone`; `SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` are queued in Backlog)
+- Industry Standards Modernization & Beta Readiness across all 51 pillars (`.planning/notes/industry-standards-modernization.md`)
+- (`SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` remain queued in Backlog)
 
 ### Out of Scope
 
@@ -121,4 +132,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-03 after v0.7 milestone*
+*Last updated: 2026-12-03 after starting milestone v0.2-beta*
