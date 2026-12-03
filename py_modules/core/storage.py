@@ -1,0 +1,701 @@
+"""Unified SQLite WAL storage service with migrations, quarantine, and bounded cache eviction."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import os
+import sqlite3
+import threading
+import time
+from typing import Any
+
+from py_modules.core.atomic_io import quarantine_corrupt_file
+from py_modules.core.decky_shim import decky
+
+SCHEMA_VERSION = 1
+DEFAULT_TOTAL_CACHE_BYTES = 500 * 1024 * 1024  # 500 MB
+DEFAULT_IMAGE_CACHE_BYTES = 50 * 1024 * 1024  # 50 MB
+DEFAULT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
+
+LEGACY_JSON_FILES = (
+    "listening_stats.json",
+    "lyrics_offsets.json",
+    "session_bookmark.json",
+    "discovery_mixes.json",
+    "offline_downloads.json",
+)
+
+_ACTIVE_STORAGE_LOCK = threading.Lock()
+_ACTIVE_STORAGE: StorageService | None = None
+
+
+def set_active_storage(storage: StorageService | None) -> None:
+    """Register or clear the process-wide StorageService instance."""
+    global _ACTIVE_STORAGE
+    with _ACTIVE_STORAGE_LOCK:
+        _ACTIVE_STORAGE = storage
+
+
+def get_active_storage() -> StorageService | None:
+    """Return the active StorageService instance if registered."""
+    with _ACTIVE_STORAGE_LOCK:
+        return _ACTIVE_STORAGE
+
+
+class StorageService:
+    """Thread-safe SQLite WAL storage service for Deckify persistent state."""
+
+    def __init__(self, db_path: str, *, auto_initialize: bool = True) -> None:
+        self._db_path = os.path.abspath(db_path)
+        self._lock = threading.RLock()
+        self._conn: sqlite3.Connection | None = None
+        self._initialized = False
+        if auto_initialize:
+            self.initialize()
+
+    @property
+    def db_path(self) -> str:
+        return self._db_path
+
+    def __enter__(self) -> StorageService:
+        if not self._initialized:
+            self.initialize()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+    def _connect_and_verify(self) -> sqlite3.Connection:
+        parent = os.path.dirname(self._db_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        if os.path.isfile(self._db_path) and os.path.getsize(self._db_path) > 0:
+            with open(self._db_path, "rb") as f:
+                header = f.read(16)
+            if header != b"SQLite format 3\x00":
+                raise sqlite3.DatabaseError("Invalid SQLite file header")
+        conn = sqlite3.connect(self._db_path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA foreign_keys=ON")
+            row = conn.execute("PRAGMA quick_check").fetchone()
+            if row is None or str(row[0]).lower() != "ok":
+                raise sqlite3.DatabaseError(f"PRAGMA quick_check failed: {row[0] if row else 'empty'}")
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            raise
+        return conn
+
+    def _quarantine_db_files(self) -> None:
+        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        for suffix in ("", "-wal", "-shm"):
+            target = f"{self._db_path}{suffix}"
+            if os.path.exists(target):
+                quarantine_corrupt_file(target, suffix_ts=ts)
+
+    def _apply_migrations(self, conn: sqlite3.Connection) -> None:
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at REAL NOT NULL
+                )
+                """
+            )
+            row = conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
+            current_version = int(row["v"]) if row is not None and row["v"] is not None else 0
+
+            if current_version < 1:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS listening_stats_daily (
+                        date_key TEXT PRIMARY KEY,
+                        music_ms INTEGER NOT NULL DEFAULT 0,
+                        podcast_ms INTEGER NOT NULL DEFAULT 0,
+                        payload_json TEXT NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS lyrics_offsets (
+                        track_id TEXT PRIMARY KEY,
+                        offset_ms INTEGER NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS queue_metadata (
+                        key TEXT PRIMARY KEY,
+                        payload_json TEXT NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS session_bookmarks (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        payload_json TEXT NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS cache_index (
+                        cache_key TEXT PRIMARY KEY,
+                        category TEXT NOT NULL,
+                        file_path TEXT,
+                        size_bytes INTEGER NOT NULL,
+                        last_accessed_at REAL NOT NULL,
+                        expires_at REAL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_cache_cat_lru ON cache_index (category, last_accessed_at)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_index (expires_at)"
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                    (1, time.time()),
+                )
+
+    def initialize(self) -> None:
+        """Open SQLite WAL connection, verify integrity (quarantining corrupt DBs), and apply migrations."""
+        with self._lock:
+            if self._conn is not None and self._initialized:
+                return
+            try:
+                conn = self._connect_and_verify()
+            except (sqlite3.DatabaseError, OSError) as exc:
+                try:
+                    decky.logger.warning(
+                        f"[StorageService] Corrupt or unreadable database at {self._db_path}: {exc}; quarantining and reinitializing."
+                    )
+                except Exception:
+                    pass
+                self._quarantine_db_files()
+                conn = self._connect_and_verify()
+
+            try:
+                self._apply_migrations(conn)
+            except sqlite3.DatabaseError as exc:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                try:
+                    decky.logger.warning(
+                        f"[StorageService] Schema migration failed on {self._db_path}: {exc}; quarantining and reinitializing."
+                    )
+                except Exception:
+                    pass
+                self._quarantine_db_files()
+                conn = self._connect_and_verify()
+                self._apply_migrations(conn)
+
+            self._conn = conn
+            self._initialized = True
+
+    def _require_conn(self) -> sqlite3.Connection:
+        if self._conn is None or not self._initialized:
+            self.initialize()
+        assert self._conn is not None
+        return self._conn
+
+    def close(self) -> None:
+        """Run PRAGMA wal_checkpoint(TRUNCATE) and close the SQLite connection cleanly."""
+        with self._lock:
+            if self._conn is not None:
+                try:
+                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.Error:
+                    pass
+                try:
+                    self._conn.close()
+                except sqlite3.Error:
+                    pass
+                self._conn = None
+                self._initialized = False
+
+    def execute_pragma(self, pragma_name: str) -> Any:
+        """Read a SQLite PRAGMA value (allowed fixed set for diagnostics/testing)."""
+        allowed = {"journal_mode", "synchronous", "busy_timeout", "foreign_keys", "quick_check"}
+        if pragma_name not in allowed:
+            raise ValueError(f"Unsupported pragma: {pragma_name}")
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(f"PRAGMA {pragma_name}").fetchone()
+            return row[0] if row is not None else None
+
+    def list_tables(self) -> list[str]:
+        """Return all user table names in the database."""
+        with self._lock:
+            conn = self._require_conn()
+            rows = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = ? ORDER BY name",
+                ("table",),
+            ).fetchall()
+            return [str(r["name"]) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Lyrics Offsets
+    # ------------------------------------------------------------------
+
+    def get_lyrics_offset(self, track_id: str) -> int:
+        if not isinstance(track_id, str) or not track_id.strip():
+            return 0
+        tid = track_id.strip()
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT offset_ms FROM lyrics_offsets WHERE track_id = ?",
+                (tid,),
+            ).fetchone()
+            return int(row["offset_ms"]) if row is not None else 0
+
+    def set_lyrics_offset(self, track_id: str, offset_ms: int) -> int:
+        if not isinstance(track_id, str) or not track_id.strip():
+            raise ValueError("track_id must be a non-empty string")
+        tid = track_id.strip()
+        val = int(offset_ms)
+        now = time.time()
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                if val == 0:
+                    conn.execute("DELETE FROM lyrics_offsets WHERE track_id = ?", (tid,))
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO lyrics_offsets (track_id, offset_ms, updated_at)
+                        VALUES (?, ?, ?)
+                        ON CONFLICT(track_id) DO UPDATE SET
+                            offset_ms = excluded.offset_ms,
+                            updated_at = excluded.updated_at
+                        """,
+                        (tid, val, now),
+                    )
+        return val
+
+    def get_all_lyrics_offsets(self) -> dict[str, int]:
+        with self._lock:
+            conn = self._require_conn()
+            rows = conn.execute("SELECT track_id, offset_ms FROM lyrics_offsets").fetchall()
+            return {str(r["track_id"]): int(r["offset_ms"]) for r in rows if int(r["offset_ms"]) != 0}
+
+    # ------------------------------------------------------------------
+    # Listening Stats
+    # ------------------------------------------------------------------
+
+    def get_stats_payload(self) -> dict:
+        with self._lock:
+            conn = self._require_conn()
+            rows = conn.execute(
+                "SELECT date_key, payload_json FROM listening_stats_daily ORDER BY date_key ASC"
+            ).fetchall()
+            days: dict[str, Any] = {}
+            for row in rows:
+                try:
+                    days[str(row["date_key"])] = json.loads(row["payload_json"])
+                except (ValueError, TypeError):
+                    continue
+            return {"version": 1, "days": days}
+
+    def save_stats_payload(self, payload: dict) -> None:
+        days = payload.get("days") if isinstance(payload, dict) else {}
+        if not isinstance(days, dict):
+            days = {}
+        now = time.time()
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute("DELETE FROM listening_stats_daily")
+                for date_key, day_val in days.items():
+                    if not isinstance(date_key, str) or not isinstance(day_val, dict):
+                        continue
+                    music_ms = int(day_val.get("music_ms", 0) or 0)
+                    podcast_ms = int(day_val.get("podcast_ms", 0) or 0)
+                    conn.execute(
+                        """
+                        INSERT INTO listening_stats_daily (date_key, music_ms, podcast_ms, payload_json, updated_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (date_key, music_ms, podcast_ms, json.dumps(day_val), now),
+                    )
+
+    # ------------------------------------------------------------------
+    # Session Bookmarks
+    # ------------------------------------------------------------------
+
+    def get_session_bookmark(self) -> dict | None:
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT payload_json FROM session_bookmarks WHERE id = ?",
+                (1,),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                val = json.loads(row["payload_json"])
+                return val if isinstance(val, dict) else None
+            except (ValueError, TypeError):
+                return None
+
+    def save_session_bookmark(self, payload: dict) -> None:
+        now = time.time()
+        raw = json.dumps(payload)
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO session_bookmarks (id, payload_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        payload_json = excluded.payload_json,
+                        updated_at = excluded.updated_at
+                    """,
+                    (1, raw, now),
+                )
+
+    def clear_session_bookmark(self) -> None:
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute("DELETE FROM session_bookmarks WHERE id = ?", (1,))
+
+    # ------------------------------------------------------------------
+    # Queue Metadata (and generic JSON state blobs)
+    # ------------------------------------------------------------------
+
+    def get_queue_metadata(self, key: str) -> Any | None:
+        if not isinstance(key, str) or not key.strip():
+            return None
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT payload_json FROM queue_metadata WHERE key = ?",
+                (key.strip(),),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                return json.loads(row["payload_json"])
+            except (ValueError, TypeError):
+                return None
+
+    def set_queue_metadata(self, key: str, payload: Any) -> None:
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("key must be a non-empty string")
+        now = time.time()
+        raw = json.dumps(payload)
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO queue_metadata (key, payload_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET
+                        payload_json = excluded.payload_json,
+                        updated_at = excluded.updated_at
+                    """,
+                    (key.strip(), raw, now),
+                )
+
+    def delete_queue_metadata(self, key: str) -> None:
+        if not isinstance(key, str) or not key.strip():
+            return
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute("DELETE FROM queue_metadata WHERE key = ?", (key.strip(),))
+
+    # ------------------------------------------------------------------
+    # Cache Index & Bounded LRU/TTL Eviction
+    # ------------------------------------------------------------------
+
+    def touch_cache_entry(
+        self,
+        cache_key: str,
+        category: str,
+        file_path: str | None,
+        size_bytes: int,
+        ttl_seconds: float | None = DEFAULT_CACHE_TTL_SECONDS,
+        now: float | None = None,
+    ) -> None:
+        if not isinstance(cache_key, str) or not cache_key.strip():
+            raise ValueError("cache_key must be a non-empty string")
+        ts = float(now if now is not None else time.time())
+        expires_at = (ts + float(ttl_seconds)) if ttl_seconds is not None else None
+        size_val = max(0, int(size_bytes))
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO cache_index (cache_key, category, file_path, size_bytes, last_accessed_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(cache_key) DO UPDATE SET
+                        category = excluded.category,
+                        file_path = excluded.file_path,
+                        size_bytes = excluded.size_bytes,
+                        last_accessed_at = excluded.last_accessed_at,
+                        expires_at = excluded.expires_at
+                    """,
+                    (cache_key.strip(), category, file_path, size_val, ts, expires_at),
+                )
+
+    def get_cache_entry(self, cache_key: str) -> dict | None:
+        if not isinstance(cache_key, str) or not cache_key.strip():
+            return None
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                """
+                SELECT cache_key, category, file_path, size_bytes, last_accessed_at, expires_at
+                FROM cache_index WHERE cache_key = ?
+                """,
+                (cache_key.strip(),),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    @staticmethod
+    def _unlink_if_exists(file_path: str | None) -> None:
+        if not file_path:
+            return
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except OSError:
+            pass
+
+    def evict_cache(
+        self,
+        max_bytes: int = DEFAULT_TOTAL_CACHE_BYTES,
+        category: str | None = None,
+        ttl_seconds: float | None = DEFAULT_CACHE_TTL_SECONDS,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        """Evict expired and LRU cache entries beyond max_bytes, unlinking files from disk."""
+        current_time = float(now if now is not None else time.time())
+        cutoff_accessed = (current_time - float(ttl_seconds)) if ttl_seconds is not None else None
+        evicted_expired = 0
+        evicted_lru = 0
+        freed_bytes = 0
+        paths_to_unlink: list[str | None] = []
+
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                # 1. Expired entries (explicit expires_at or older than ttl_seconds)
+                if category is not None:
+                    if cutoff_accessed is not None:
+                        expired_rows = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            WHERE category = ? AND (
+                                (expires_at IS NOT NULL AND expires_at <= ?)
+                                OR last_accessed_at <= ?
+                            )
+                            """,
+                            (category, current_time, cutoff_accessed),
+                        ).fetchall()
+                    else:
+                        expired_rows = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            WHERE category = ? AND expires_at IS NOT NULL AND expires_at <= ?
+                            """,
+                            (category, current_time),
+                        ).fetchall()
+                else:
+                    if cutoff_accessed is not None:
+                        expired_rows = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            WHERE (expires_at IS NOT NULL AND expires_at <= ?)
+                               OR last_accessed_at <= ?
+                            """,
+                            (current_time, cutoff_accessed),
+                        ).fetchall()
+                    else:
+                        expired_rows = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            WHERE expires_at IS NOT NULL AND expires_at <= ?
+                            """,
+                            (current_time,),
+                        ).fetchall()
+
+                for row in expired_rows:
+                    conn.execute("DELETE FROM cache_index WHERE cache_key = ?", (row["cache_key"],))
+                    paths_to_unlink.append(row["file_path"])
+                    evicted_expired += 1
+                    freed_bytes += int(row["size_bytes"] or 0)
+
+                # 2. Bounded size LRU eviction
+                if category is not None:
+                    total_row = conn.execute(
+                        "SELECT COALESCE(SUM(size_bytes), 0) AS total FROM cache_index WHERE category = ?",
+                        (category,),
+                    ).fetchone()
+                    total_bytes = int(total_row["total"]) if total_row is not None else 0
+                    if total_bytes > max_bytes:
+                        candidates = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            WHERE category = ?
+                            ORDER BY last_accessed_at ASC
+                            """,
+                            (category,),
+                        ).fetchall()
+                    else:
+                        candidates = []
+                else:
+                    total_row = conn.execute(
+                        "SELECT COALESCE(SUM(size_bytes), 0) AS total FROM cache_index"
+                    ).fetchone()
+                    total_bytes = int(total_row["total"]) if total_row is not None else 0
+                    if total_bytes > max_bytes:
+                        candidates = conn.execute(
+                            """
+                            SELECT cache_key, file_path, size_bytes FROM cache_index
+                            ORDER BY last_accessed_at ASC
+                            """
+                        ).fetchall()
+                    else:
+                        candidates = []
+
+                for row in candidates:
+                    if total_bytes <= max_bytes:
+                        break
+                    sz = int(row["size_bytes"] or 0)
+                    conn.execute("DELETE FROM cache_index WHERE cache_key = ?", (row["cache_key"],))
+                    paths_to_unlink.append(row["file_path"])
+                    total_bytes -= sz
+                    evicted_lru += 1
+                    freed_bytes += sz
+
+        for path in paths_to_unlink:
+            self._unlink_if_exists(path)
+
+        return {
+            "evicted_expired": evicted_expired,
+            "evicted_lru": evicted_lru,
+            "freed_bytes": freed_bytes,
+        }
+
+    # ------------------------------------------------------------------
+    # Legacy JSON Migration (*.migrated.bak)
+    # ------------------------------------------------------------------
+
+    def migrate_legacy_json(self, settings_dir: str) -> dict[str, str]:
+        """Import legacy JSON state files once into SQLite and rename originals to *.migrated.bak."""
+        statuses: dict[str, str] = {}
+        if not settings_dir or not os.path.isdir(settings_dir):
+            return {fname: "skipped" for fname in LEGACY_JSON_FILES}
+
+        for fname in LEGACY_JSON_FILES:
+            src = os.path.join(settings_dir, fname)
+            bak = f"{src}.migrated.bak"
+            if os.path.exists(bak) or not os.path.isfile(src):
+                statuses[fname] = "skipped"
+                continue
+
+            try:
+                with open(src, "r", encoding="utf-8") as f:
+                    raw = json.load(f)
+            except (OSError, ValueError, TypeError) as exc:
+                try:
+                    decky.logger.warning(f"[StorageService] Corrupt legacy JSON {src}: {exc}; quarantining.")
+                except Exception:
+                    pass
+                quarantine_corrupt_file(src)
+                statuses[fname] = "quarantined"
+                continue
+
+            now = time.time()
+            try:
+                with self._lock:
+                    conn = self._require_conn()
+                    with conn:
+                        if fname == "listening_stats.json":
+                            if not isinstance(raw, dict):
+                                raise ValueError("listening_stats.json must be a dict")
+                            days = raw.get("days") if isinstance(raw.get("days"), dict) else {}
+                            for date_key, day_val in days.items():
+                                if isinstance(date_key, str) and isinstance(day_val, dict):
+                                    music_ms = int(day_val.get("music_ms", 0) or 0)
+                                    podcast_ms = int(day_val.get("podcast_ms", 0) or 0)
+                                    conn.execute(
+                                        """
+                                        INSERT OR IGNORE INTO listening_stats_daily
+                                            (date_key, music_ms, podcast_ms, payload_json, updated_at)
+                                        VALUES (?, ?, ?, ?, ?)
+                                        """,
+                                        (date_key, music_ms, podcast_ms, json.dumps(day_val), now),
+                                    )
+                        elif fname == "lyrics_offsets.json":
+                            if not isinstance(raw, dict):
+                                raise ValueError("lyrics_offsets.json must be a dict")
+                            for track_id, offset_val in raw.items():
+                                if isinstance(track_id, str) and track_id.strip() and not isinstance(offset_val, bool):
+                                    try:
+                                        ival = int(offset_val)
+                                    except (TypeError, ValueError):
+                                        continue
+                                    if ival != 0:
+                                        conn.execute(
+                                            """
+                                            INSERT OR IGNORE INTO lyrics_offsets (track_id, offset_ms, updated_at)
+                                            VALUES (?, ?, ?)
+                                            """,
+                                            (track_id.strip(), ival, now),
+                                        )
+                        elif fname == "session_bookmark.json":
+                            if not isinstance(raw, dict):
+                                raise ValueError("session_bookmark.json must be a dict")
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO session_bookmarks (id, payload_json, updated_at)
+                                VALUES (?, ?, ?)
+                                """,
+                                (1, json.dumps(raw), now),
+                            )
+                        elif fname in ("discovery_mixes.json", "offline_downloads.json"):
+                            meta_key = fname[:-5]  # strip .json
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO queue_metadata (key, payload_json, updated_at)
+                                VALUES (?, ?, ?)
+                                """,
+                                (meta_key, json.dumps(raw), now),
+                            )
+                os.replace(src, bak)
+                statuses[fname] = "migrated"
+            except Exception as exc:
+                try:
+                    decky.logger.warning(f"[StorageService] Failed migrating {src}: {exc}; quarantining.")
+                except Exception:
+                    pass
+                quarantine_corrupt_file(src)
+                statuses[fname] = "quarantined"
+
+        return statuses

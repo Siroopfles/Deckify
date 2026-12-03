@@ -1,0 +1,199 @@
+"""Unit and integration tests for StorageService (Phase 32-05)."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import tempfile
+import time
+import unittest
+
+from py_modules.core.storage import StorageService
+
+
+class TestStorageService(unittest.TestCase):
+    def test_wal_mode_quick_check_tables_and_close_checkpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            storage = StorageService(db_path)
+            try:
+                mode = storage.execute_pragma("journal_mode")
+                self.assertEqual(str(mode).lower(), "wal")
+
+                sync = storage.execute_pragma("synchronous")
+                # NORMAL is 1 in SQLite
+                self.assertIn(str(sync).lower(), ("1", "normal"))
+
+                fk = storage.execute_pragma("foreign_keys")
+                self.assertEqual(str(fk), "1")
+
+                tables = storage.list_tables()
+                for expected in (
+                    "schema_migrations",
+                    "listening_stats_daily",
+                    "lyrics_offsets",
+                    "queue_metadata",
+                    "session_bookmarks",
+                    "cache_index",
+                ):
+                    self.assertIn(expected, tables)
+
+                # Write data so WAL has frames, then close() runs wal_checkpoint(TRUNCATE)
+                storage.set_lyrics_offset("track123", 250)
+                self.assertEqual(storage.get_lyrics_offset("track123"), 250)
+            finally:
+                storage.close()
+
+            wal_path = f"{db_path}-wal"
+            if os.path.exists(wal_path):
+                self.assertEqual(os.path.getsize(wal_path), 0)
+
+            # Re-open and verify data survived checkpoint
+            storage2 = StorageService(db_path)
+            try:
+                self.assertEqual(storage2.get_lyrics_offset("track123"), 250)
+            finally:
+                storage2.close()
+
+    def test_corrupt_database_quarantine_and_reinit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            wal_path = f"{db_path}-wal"
+            shm_path = f"{db_path}-shm"
+
+            with open(db_path, "wb") as f:
+                f.write(b"not a valid sqlite database header at all" * 10)
+            with open(wal_path, "wb") as f:
+                f.write(b"corrupt wal")
+            with open(shm_path, "wb") as f:
+                f.write(b"corrupt shm")
+
+            storage = StorageService(db_path)
+            try:
+                tables = storage.list_tables()
+                self.assertIn("lyrics_offsets", tables)
+                storage.set_lyrics_offset("t1", -150)
+                self.assertEqual(storage.get_lyrics_offset("t1"), -150)
+            finally:
+                storage.close()
+
+            files = os.listdir(tmp)
+            self.assertTrue(any(f.startswith("deckify.db.corrupt.") for f in files))
+            self.assertTrue(any(f.startswith("deckify.db-wal.corrupt.") for f in files))
+            self.assertTrue(any(f.startswith("deckify.db-shm.corrupt.") for f in files))
+
+    def test_migrate_legacy_json_to_sqlite_and_rename_migrated_bak(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            stats_payload = {
+                "version": 1,
+                "days": {
+                    "2026-12-01": {
+                        "music_ms": 120000,
+                        "podcast_ms": 0,
+                        "music_tracks": {},
+                        "music_artists": {},
+                        "podcast_episodes": {},
+                        "podcast_shows": {},
+                        "games": {},
+                    }
+                },
+            }
+            with open(os.path.join(tmp, "listening_stats.json"), "w", encoding="utf-8") as f:
+                json.dump(stats_payload, f)
+            with open(os.path.join(tmp, "lyrics_offsets.json"), "w", encoding="utf-8") as f:
+                json.dump({"track_a": 300, "track_b": -500}, f)
+            with open(os.path.join(tmp, "session_bookmark.json"), "w", encoding="utf-8") as f:
+                json.dump({"track_id": "track_a", "position_ms": 42000}, f)
+            with open(os.path.join(tmp, "discovery_mixes.json"), "w", encoding="utf-8") as f:
+                json.dump({"mixes": [{"id": "m1", "name": "Chill"}]}, f)
+            with open(os.path.join(tmp, "offline_downloads.json"), "w", encoding="utf-8") as f:
+                json.dump({"tracks": ["track_a"]}, f)
+
+            storage = StorageService(db_path)
+            try:
+                result = storage.migrate_legacy_json(tmp)
+                for fname in (
+                    "listening_stats.json",
+                    "lyrics_offsets.json",
+                    "session_bookmark.json",
+                    "discovery_mixes.json",
+                    "offline_downloads.json",
+                ):
+                    self.assertEqual(result[fname], "migrated")
+                    self.assertFalse(os.path.exists(os.path.join(tmp, fname)))
+                    self.assertTrue(os.path.isfile(os.path.join(tmp, f"{fname}.migrated.bak")))
+
+                self.assertEqual(storage.get_lyrics_offset("track_a"), 300)
+                self.assertEqual(storage.get_lyrics_offset("track_b"), -500)
+                loaded_stats = storage.get_stats_payload()
+                self.assertEqual(loaded_stats["days"]["2026-12-01"]["music_ms"], 120000)
+                self.assertEqual(storage.get_session_bookmark()["track_id"], "track_a")
+                self.assertEqual(storage.get_queue_metadata("discovery_mixes")["mixes"][0]["id"], "m1")
+                self.assertEqual(storage.get_queue_metadata("offline_downloads")["tracks"], ["track_a"])
+
+                # Idempotency: second run skips already-migrated files
+                result2 = storage.migrate_legacy_json(tmp)
+                for fname in result:
+                    self.assertEqual(result2[fname], "skipped")
+            finally:
+                storage.close()
+
+    def test_cache_index_bounded_lru_and_ttl_eviction(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            cache_dir = os.path.join(tmp, "cache", "images")
+            os.makedirs(cache_dir, exist_ok=True)
+
+            f_expired = os.path.join(cache_dir, "expired.bin")
+            f_old = os.path.join(cache_dir, "old.bin")
+            f_new = os.path.join(cache_dir, "new.bin")
+            for p in (f_expired, f_old, f_new):
+                with open(p, "wb") as f:
+                    f.write(b"x" * 100)
+
+            storage = StorageService(db_path)
+            try:
+                now = 1_700_000_000.0
+                # Expired entry (ttl expired)
+                storage.touch_cache_entry(
+                    "k_expired", "images", f_expired, 100, ttl_seconds=10.0, now=now - 100.0
+                )
+                # Oldest active entry
+                storage.touch_cache_entry(
+                    "k_old", "images", f_old, 100, ttl_seconds=3600.0, now=now - 20.0
+                )
+                # Newest active entry
+                storage.touch_cache_entry(
+                    "k_new", "images", f_new, 100, ttl_seconds=3600.0, now=now - 1.0
+                )
+
+                summary = storage.evict_cache(
+                    max_bytes=150, category="images", ttl_seconds=3600.0, now=now
+                )
+                self.assertEqual(summary["evicted_expired"], 1)
+                self.assertEqual(summary["evicted_lru"], 1)
+                self.assertFalse(os.path.exists(f_expired))
+                self.assertFalse(os.path.exists(f_old))
+                self.assertTrue(os.path.exists(f_new))
+                self.assertIsNone(storage.get_cache_entry("k_expired"))
+                self.assertIsNone(storage.get_cache_entry("k_old"))
+                self.assertIsNotNone(storage.get_cache_entry("k_new"))
+            finally:
+                storage.close()
+
+    def test_parameterized_queries_resist_sql_injection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            storage = StorageService(db_path)
+            try:
+                malicious_id = "abc'; DROP TABLE lyrics_offsets; --"
+                storage.set_lyrics_offset(malicious_id, 400)
+                self.assertEqual(storage.get_lyrics_offset(malicious_id), 400)
+                self.assertIn("lyrics_offsets", storage.list_tables())
+            finally:
+                storage.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
