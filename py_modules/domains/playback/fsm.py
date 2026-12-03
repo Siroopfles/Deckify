@@ -160,6 +160,12 @@ class PlaybackStateMachine:
 
         with self._lock:
             now = self._clock()
+            prev_intent = self._active_intent
+            if prev_intent is not None and now < prev_intent["expires_at"]:
+                if resolved_target is None:
+                    resolved_target = prev_intent.get("target_state")
+                if target_position_ms is None:
+                    target_position_ms = prev_intent.get("target_position_ms")
             self._active_intent = {
                 "action": action,
                 "target_state": resolved_target,

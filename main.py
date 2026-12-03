@@ -244,6 +244,11 @@ class Plugin:
             self._ctx.feature_registry = self._feature_registry
             self._sleep_timer_manager = SleepTimerManager(self._ctx, plugin=self)
             self._ctx.services["sleep_timer"] = self._sleep_timer_manager
+            from py_modules.domains.playback.fsm import PlaybackStateMachine
+            self._playback_fsm = PlaybackStateMachine(
+                audio_backend=settings_ref.get("audio_backend", "librespot"),
+            )
+            self._ctx.services["playback_fsm"] = self._playback_fsm
             register_all_subsystems(self, self._feature_registry)
         else:
             if isinstance(getattr(self, "_settings", None), dict):

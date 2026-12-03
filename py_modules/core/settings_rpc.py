@@ -22,6 +22,7 @@ from py_modules.core.config import (
     _validate_chord_bindings,
 )
 from py_modules.core.decky_shim import decky
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.core.process import _exec
 from py_modules.domains.playback import controls as rpc_playback, lyrics_offsets, volume
 from py_modules.features import backup, dock, equalizer
@@ -51,6 +52,25 @@ async def get_status(self) -> dict:
     is_playing = self._poll_play_state == "playing"
     position_ms = self._last_event.get("position_ms", 0) if self._last_event else 0
     duration_ms = self._last_event.get("duration_ms", 0) if self._last_event else 0
+    fsm = get_playback_fsm(self)
+    if fsm is not None:
+        fsm_snap = fsm.snapshot()
+        fsm_state = fsm_snap["state"]
+        fsm_seq = fsm_snap["seq"]
+        fsm_boot_id = fsm_snap["boot_id"]
+        fsm_device_scope = fsm_snap["device_scope"]
+        fsm_error_message = fsm_snap["error_message"]
+        if fsm_seq > 0 or self._poll_play_state is None:
+            is_playing = bool(fsm_snap["is_playing"])
+            if not self._last_event:
+                position_ms = int(fsm_snap.get("position_ms") or 0)
+                duration_ms = int(fsm_snap.get("duration_ms") or 0)
+    else:
+        fsm_state = "playing" if is_playing else ("paused" if self._poll_play_state == "paused" else "idle")
+        fsm_seq = 0
+        fsm_boot_id = None
+        fsm_device_scope = "local"
+        fsm_error_message = None
     public_keys = (
         "device_name", "audio_backend", "audio_quality", "bitrate",
         "bit_perfect_clock", "spotify_client_id", "normalisation",
@@ -127,6 +147,11 @@ async def get_status(self) -> dict:
         "active_device": self._active_device,
         "is_playing": is_playing,
         "play_state": self._poll_play_state,
+        "state": fsm_state,
+        "seq": fsm_seq,
+        "boot_id": fsm_boot_id,
+        "device_scope": fsm_device_scope,
+        "error_message": fsm_error_message,
         "position_ms": position_ms,
         "duration_ms": duration_ms,
         "shuffle_state": self._shuffle_state,

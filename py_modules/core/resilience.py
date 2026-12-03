@@ -9,6 +9,7 @@ import time
 
 from py_modules import common, rpc_playback
 from py_modules.core.app_context import AppContext
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.common import (
     ONEVENT_EMITTER_SCRIPT,
     ONEVENT_SOCK_FILE,
@@ -364,6 +365,35 @@ class LibrespotEventServer:
             self._plugin._poll_volume = event_dict["volume"]
 
         self._plugin._poll_updated_at = time.time()
+
+        fsm = get_playback_fsm(self._plugin)
+        if fsm is not None:
+            _fsm_state_map = {
+                "playing": "playing",
+                "paused": "paused",
+                "stopped": "idle",
+                "session_disconnected": "reconnecting",
+                "session_connected": "connecting",
+            }
+            mapped_state = _fsm_state_map.get(ev_name)
+            reason = "session_disconnected" if ev_name == "session_disconnected" else None
+            audio_backend = (
+                (getattr(self._plugin, "_settings", None) or {}).get("audio_backend", "librespot")
+            )
+            fsm_snap = fsm.apply_event(
+                source="onevent",
+                state=mapped_state,
+                position_ms=event_dict.get("position_ms"),
+                duration_ms=event_dict.get("duration_ms"),
+                is_local_device=True,
+                reason=reason,
+                audio_backend=audio_backend,
+            )
+            event_dict["seq"] = fsm_snap.seq
+            event_dict["boot_id"] = fsm_snap.boot_id
+            event_dict["state"] = fsm_snap.state
+            event_dict["device_scope"] = fsm_snap.device_scope
+
         self._plugin._last_event = event_dict
 
         # Notify SessionBookmarkManager if wired
