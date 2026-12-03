@@ -176,7 +176,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r2_app_eliminates_75ms_gamepad_polling_interval(self):
         """R2.1: Native modal does not use 75ms polling interval for gamepads."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(bool(content), "DeckifyExpandedModal.tsx must exist")
         self.assertFalse(
             bool(re.search(r"setInterval\s*\([^,]+,\s*75\s*\)", content)),
@@ -204,7 +204,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     def test_r2_dashboard_subscribes_to_sse_events(self):
         """R2.4: Native architecture uses Decky event listeners instead of dashboard SSE."""
         index_content = read_project_file("src/index.tsx")
-        modal_content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        modal_content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         combined = index_content + "\n" + modal_content
         self.assertTrue(
             "addEventListener" in combined or "backendOn" in combined or "librespot_event" in combined,
@@ -229,7 +229,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r3_modal_sidebar_navigation_labels_english(self):
         """R3.1: Sidebar button labels in DeckifyExpandedModal.tsx are in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(bool(content), "DeckifyExpandedModal.tsx must exist")
         self.assertNotIn('label="Favorieten"', content)
         self.assertNotIn('label="Artiesten"', content)
@@ -238,13 +238,13 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r3_modal_footer_controller_legend_english(self):
         """R3.2: Footer controller legend strings are in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("Druk op (B) om te sluiten", content)
         self.assertNotIn("Terug / Sluiten", content)
 
     def test_r3_modal_action_menu_labels_english(self):
         """R3.3: Action menu action strings are in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("Voeg toe aan Wachtrij", content)
         self.assertNotIn("Voeg toe aan Afspeellijst...", content)
         self.assertNotIn("Start Track Radio (Aanbevelingen)", content)
@@ -253,7 +253,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r3_modal_toasts_and_notifications_english(self):
         """R3.4: Modal toast messages are standardized to English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("Toegevoegd aan Favorieten", content)
         self.assertNotIn("Verwijderd uit Favorieten", content)
         self.assertNotIn("Native Mix geactiveerd!", content)
@@ -261,7 +261,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r3_modal_settings_labels_and_toggles_english(self):
         """R3.5: Modal settings and toggles use ON/OFF/Save in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn(">Opslaan<", content.replace(" ", ""))
         self.assertNotIn('? "AAN" : "UIT"', content)
 
@@ -634,7 +634,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r9_queue_items_have_click_to_play_binding(self):
         """R9.4: Queue view track items in DeckifyExpandedModal.tsx have click play handler."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         # Check that Queue track item rendering contains an onClick or play track handler
         self.assertTrue(
             bool(re.search(r"queue.*onClick.*(?:backendPlayTracks|handlePlayTrack|play_tracks)", content, re.DOTALL))
@@ -660,7 +660,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r10_gamepad_y_button_opens_action_menu(self):
         """R10.1: Gamepad Y button opens action menu across views in modal."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
             bool(re.search(r"(?:GamepadButton\.Y|['\"]Y['\"]|button\s*===\s*['\"]Y['\"]).*action", content, re.IGNORECASE)),
             "Gamepad Y button handler must open action menu across modal views",
@@ -668,7 +668,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r10_gamepad_x_button_toggles_focused_track_like(self):
         """R10.2: Gamepad X button toggles like status on focused track."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
             bool(re.search(r"(?:GamepadButton\.X|['\"]X['\"]|button\s*===\s*['\"]X['\"]).*(?:like|toggle)", content, re.IGNORECASE)),
             "Gamepad X button handler must toggle track like status",
@@ -676,7 +676,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r10_universal_heart_indicator_in_playlist_view(self):
         """R10.3: Heart indicator rendered for tracks in Playlist view."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
             "FaHeart" in content and "FaRegHeart" in content,
             "Modal must import both filled and outline heart icons",
@@ -684,17 +684,17 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r10_universal_heart_indicator_in_search_view(self):
         """R10.4: Search view track rows display like status indicator."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue("is_liked" in content)
 
     def test_r10_universal_heart_indicator_in_queue_view(self):
         """R10.5: Queue view track rows display like status indicator."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue("queue" in content and "is_liked" in content)
 
     def test_r10_universal_heart_indicator_in_album_and_top_views(self):
         """R10.6: Album and top tracks views display like status indicators."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue("album" in content and "is_liked" in content)
 
     # ------------------------------------------------------------------------
@@ -737,7 +737,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     def test_r11_interactive_seek_bar_element_in_modal(self):
         """R11.5: DeckifyExpandedModal.tsx contains interactive seek bar input or click handler."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
             bool(re.search(r"(?:backendSeekPlayback|seekPlayback|handleSeek).*[\(\[]", content)),
             "Modal must bind seek playback to progress bar interaction",
@@ -900,30 +900,30 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     # --- R3 Boundaries ---
     def test_r3_b1_no_mixed_dutch_english_hybrid_strings(self):
         """R3.B1: Check absence of hybrid phrases like 'Mix Actief' or 'Radio gestart'."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("Mix Actief", content)
         self.assertNotIn("Radio gestart", content)
 
     def test_r3_b2_dynamic_templates_with_placeholders_english(self):
         """R3.B2: Dynamic toast strings with interpolation are in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("Toegevoegd aan ", content)
         self.assertNotIn("aangemaakt", content)
 
     def test_r3_b3_case_variations_aan_uit_fully_removed(self):
         """R3.B3: Case variants of Dutch toggle words (Aan, AAN, Uit, UIT) removed."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn('"AAN"', content)
         self.assertNotIn('"UIT"', content)
 
     def test_r3_b4_nested_dialog_and_prompt_labels_english(self):
         """R3.B4: Dialogs and modal prompt labels are in English."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn("om te sluiten", content)
 
     def test_r3_b5_pluralization_and_units_english(self):
         """R3.B5: Plural units use 'tracks' or 'songs' instead of 'nummers'."""
-        content = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertNotIn(" nummers", content)
 
     # --- R4 Boundaries ---
@@ -1670,7 +1670,7 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
 
     def test_ducking_settings_tab_card_ui(self):
         """src/components/tabs/SettingsTab.tsx must contain Smooth Audio Ducking Engine card and voice controls."""
-        content = read_project_file("src/components/tabs/SettingsTab.tsx")
+        content = read_project_file("src/features/settings/SettingsTab.tsx")
         self.assertIn("Smooth Audio Ducking Engine", content)
         self.assertIn("Fade Down Speed", content)
         self.assertIn("Fade Up Speed", content)
@@ -1718,9 +1718,9 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         """SOUND-01: Frontend SoundtracksTab, PlaylistPickerModal, Sidebar, and QAM 1-click bind exist."""
         sidebar = read_project_file("src/components/common/Sidebar.tsx")
         self.assertIn('"soundtracks"', sidebar)
-        modal = read_project_file("src/components/DeckifyExpandedModal.tsx")
+        modal = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertIn("SoundtracksTab", modal)
-        tab = read_project_file("src/components/tabs/SoundtracksTab.tsx")
+        tab = read_project_file("src/features/soundtracks/SoundtracksTab.tsx")
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
         runtime_tsx = read_project_file("src/core/pluginRuntime.tsx")
