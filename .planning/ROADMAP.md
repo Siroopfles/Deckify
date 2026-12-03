@@ -66,7 +66,7 @@
 - [x] **Phase 27: Interactive Queue Studio & Controller Playlist Management** - Reorder, remove, and clear upcoming tracks via controller Grab/Move Mode in `QueueTab` (with CDP `PlayerAPI` + `librespot` URI-slice fallback) and perform full controller playlist CRUD in `PlaylistsTab`. (completed 2026-11-25)
 - [ ] **Phase 28: CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam** - Download playlists, albums, and episodes via CDP `OfflineAPI` with a 3.0 GB free-space disk guardrail, auto-activate Offline Travel Mode on Wi-Fi disconnect, and share living-room Spotify Jam QR codes.
 - [x] **Phase 29: 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer** - Auto-activate a 10-foot Docked TV Split-View on HDMI/USB-DAC dock connection paired with an isolated 16-band real-time PipeWire audio spectrum visualizer (`parec --monitor-stream` at 15 Hz). (completed 2026-12-02)
-- [ ] **Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup** - Browse local "Deck Wrapped" listening analytics (including *Top Game + Soundtrack Pairings*), scrobble to Last.fm and ListenBrainz with an offline retry queue, and export/import 1-click JSON profile backups.
+- [x] **Phase 30: "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup** - Browse local "Deck Wrapped" listening analytics (including *Top Game + Soundtrack Pairings*), scrobble to Last.fm and ListenBrainz with an offline retry queue, and export/import 1-click JSON profile backups. (completed 2026-12-03)
 
 ## Phase Details
 
@@ -419,20 +419,20 @@ Plans:
   1. User can open the dedicated *"Deck Wrapped" / Listening Stats* view (`StatsTab.tsx`) to inspect total listening time, top tracks and artists on Steam Deck, and **Top Game + Soundtrack Pairings** recorded via monotonic wall-clock playback duration (`accumulated_play_ms`) correlated with `active_game_app_id`.
   2. User can enable built-in **Last.fm** and/or **ListenBrainz** scrobbling that enforces the standard 50% / 240-second actual-play-time rule (immune to seek-bar scrubbing) and persists scrobbles in an offline retry queue when disconnected from Wi-Fi.
   3. User can export or import a secret-redacted 1-click JSON profile backup (`~/.config/deckify/backups/`) containing all Deckify settings, game soundtrack & per-game EQ profiles, custom 10-band EQ presets, per-track lyric offsets, and pinned playlists without exposing OAuth or scrobbler tokens.
-**Plans:** 4 plans
+**Plans:** 4/4 plans complete
 
 Plans:
 **Wave 1**
-- [ ] 30-01-PLAN.md — Backend Deck Wrapped `StatsTracker` (`py_modules/stats.py`), Secret-Redacted `ProfileBackupManager` (`py_modules/backup.py`), `common.py` `stats_tracking_enabled`, `main.py` hooks & RPCs, and `tests/test_stats.py` + `tests/test_backup.py`
+- [x] 30-01-PLAN.md — Backend Deck Wrapped `StatsTracker` (`py_modules/stats.py`), Secret-Redacted `ProfileBackupManager` (`py_modules/backup.py`), `common.py` `stats_tracking_enabled`, `main.py` hooks & RPCs, and `tests/test_stats.py` + `tests/test_backup.py`
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 30-02-PLAN.md — Frontend Type Contracts (`src/types.ts`), `"Deck Wrapped"` Sidebar entry (`Sidebar.tsx`), interactive `StatsTab.tsx` (Week/Month/All Time, Music vs Podcasts, SteamOS / No Game, Reset modal), `DeckifyExpandedModal.tsx` routing, & `StatsTab.test.tsx`
+- [x] 30-02-PLAN.md — Frontend Type Contracts (`src/types.ts`), `"Deck Wrapped"` Sidebar entry (`Sidebar.tsx`), interactive `StatsTab.tsx` (Week/Month/All Time, Music vs Podcasts, SteamOS / No Game, Reset modal), `DeckifyExpandedModal.tsx` routing, & `StatsTab.test.tsx`
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 30-03-PLAN.md — `BackupManagerCard.tsx` (Create, Restore Replace/Merge, Delete), `SettingsTab.tsx` (`stats_tracking_enabled` + Backup Manager), `SettingsTab.test.tsx`, CDP suite (`11-stats-and-backup.mjs`), & full build / live Steam Machine verification
+- [x] 30-03-PLAN.md — `BackupManagerCard.tsx` (Create, Restore Replace/Merge, Delete), `SettingsTab.tsx` (`stats_tracking_enabled` + Backup Manager), `SettingsTab.test.tsx`, CDP suite (`11-stats-and-backup.mjs`), & full build / live Steam Machine verification
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 30-04-PLAN.md — Deduplicate CDP test suite (`scripts/cdp-tests/_bootstrap.mjs` + `01-qam.mjs`–`11-stats-and-backup.mjs`), regenerate `scripts/steam-cdp-verify.mjs`, & verify bundle/lint/typecheck/tests (+ live CDP if reachable)
+- [x] 30-04-PLAN.md — Deduplicate CDP test suite (`scripts/cdp-tests/_bootstrap.mjs` + `01-qam.mjs`–`11-stats-and-backup.mjs`), regenerate `scripts/steam-cdp-verify.mjs`, & verify bundle/lint/typecheck/tests (+ live CDP if reachable)
 **UI hint**: yes
 
 ## Progress
@@ -456,7 +456,7 @@ Phases execute in numeric order: 19 → 20 → 21 → 22 → 23 → 24 → 25 �
 | 27. Interactive Queue Studio & Controller Playlist Management | v0.7 | 12/13 | In Progress |  |
 | 28. CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam | v0.7 | 10/10 | In Progress | - |
 | 29. 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer | v0.7 | 3/3 | Complete    | 2026-12-02 |
-| 30. "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup | v0.7 | 0/TBD | Not started | - |
+| 30. "Deck Wrapped" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup | v0.7 | 4/4 | Complete    | 2026-12-03 |
 
 ---
 
