@@ -1,88 +1,68 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.7 — Studio, Living Room TV, Offline Travel & Ultimate Immersion (In Progress)",
+  "milestone": "v0.2-beta — Industry Standards Modernization & Beta Readiness (In Progress)",
   "phases": [
     {
       "number": "1",
-      "name": "5. Stability, Polish & Refactoring",
+      "name": "5",
       "status": "complete"
     },
     {
       "number": "6",
-      "name": "12. In-Game Flow & Music Discovery",
+      "name": "12",
       "status": "complete"
     },
     {
       "number": "13",
-      "name": "18.1. Audio DSP, Docked Flow & System Resilience",
+      "name": "18.1",
       "status": "complete"
     },
     {
       "number": "19",
-      "name": "Per-Game EQ & Volume Profiles",
+      "name": "30.1",
       "status": "complete"
     },
     {
-      "number": "20",
-      "name": "100% Silent HUD Toasts & Extended In-Game Quick-Chords",
-      "status": "complete"
+      "number": "31",
+      "name": "Foundation, Directory Layout & Monolith Decomposition",
+      "status": "pending"
     },
     {
-      "number": "21",
-      "name": "Dynamic Album-Art Accent Themes & Handheld Battery Eco-Mode",
-      "status": "complete"
+      "number": "32",
+      "name": "Contracts, Playback FSM, Settings Schema & Unified Storage",
+      "status": "pending"
     },
     {
-      "number": "22",
-      "name": "Spotify Connect Hub 2.0 & Native Crossfade",
-      "status": "complete"
+      "number": "33",
+      "name": "Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening",
+      "status": "pending"
     },
     {
-      "number": "23",
-      "name": "Lyrics 2.0 — Offline .lrc Cache, Per-Track Sync Nudge & CJK Romanization",
-      "status": "complete"
+      "number": "34",
+      "name": "Security, Privacy, Decky Store Compliance & GitHub Environment",
+      "status": "pending"
     },
     {
-      "number": "24",
-      "name": "Podcast & Audiobook Power Suite",
-      "status": "complete"
+      "number": "35",
+      "name": "Frontend Engineering, Controller UX, Performance & i18n",
+      "status": "pending"
     },
     {
-      "number": "25",
-      "name": "Universal Artist/Album Drill-Down, Instant Radio & Search 2.0",
-      "status": "complete"
+      "number": "36",
+      "name": "Data Integrity, Offline Continuity & SteamOS Hardware Depth",
+      "status": "pending"
     },
     {
-      "number": "26",
-      "name": "Unified CDP Platform Bridge & Deep Discovery 2.0",
-      "status": "complete"
-    },
-    {
-      "number": "27",
-      "name": "Interactive Queue Studio & Controller Playlist Management",
-      "status": "in_progress"
-    },
-    {
-      "number": "28",
-      "name": "CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam",
-      "status": "complete"
-    },
-    {
-      "number": "29",
-      "name": "10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer",
-      "status": "complete"
-    },
-    {
-      "number": "30",
-      "name": "\"Deck Wrapped\" Listening Stats, Last.fm / ListenBrainz Scrobbling & Profile Backup",
-      "status": "complete"
+      "number": "37",
+      "name": "Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 7 · 0% · executing"
   },
-  "updated_at": "2026-12-03T16:36:25.566Z"
+  "updated_at": "2026-12-03T17:15:28.398Z"
 }
