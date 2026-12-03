@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 32
 current_phase_name: Contracts, Playback FSM, Settings Schema & Unified Storage
 status: executing
-stopped_at: Completed 32-02-PLAN.md
-last_updated: "2026-12-03T19:39:04.864Z"
+stopped_at: Completed 32-03-PLAN.md
+last_updated: "2026-12-03T19:49:59.637Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 32 execution started
-state_head: 4ccd1d01cd763f83ee124c6e72a4361ddb6e0c47
+state_head: 7e1895ef85a773e4016c7df47995e14bd2bb392f
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 12
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 32 (Contracts, Playback FSM, Settings Schema & Unified Storage) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 32 execution started
 
@@ -65,6 +65,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 31 P06 | 14min | 3 tasks | 48 files |
 | Phase 32 P01 | 16min | 3 tasks | 24 files |
 | Phase 32 P02 | 4min | 2 tasks | 4 files |
+| Phase 32 P03 | 10min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -82,6 +83,7 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 31]: Used _RpcPlaybackProxy and _RpcLibraryProxy forwarding proxies so legacy unittest.mock.patch targets propagate to decomposed domain submodules.
 - [Phase 31]: Extracted settings_rpc, subsystems, lifecycle, polling, and oauth_server so main.py is a 799-line composition root with all 12 FeatureRegistry kill-switches.
 - [Phase 32]: Pure-stdlib dataclass SSOT in py_modules/contracts/ with Valibot v.strictObject (internal) / v.looseObject (external) and rpcClient strict-dev/warn-prod validation.
+- [Phase 32]: Backend-authoritative PlaybackStateMachine in py_modules/domains/playback/fsm.py with 1.8s unexpired-intent merging and source priority
 
 ### Pending Todos
 
@@ -102,6 +104,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T19:39:04.419Z
-Stopped at: Completed 32-02-PLAN.md
+Last session: 2026-12-03T19:49:59.179Z
+Stopped at: Completed 32-03-PLAN.md
 Resume file: None
