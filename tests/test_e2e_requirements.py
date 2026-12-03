@@ -1626,11 +1626,12 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(state_after.get("is_ducked"))
 
     def test_ducking_frontend_exit_debounce_and_pill_badge(self):
-        """src/index.tsx must contain 3000ms debounce timer for game exit and DUCKED pill badge."""
-        content = read_project_file("src/index.tsx")
-        self.assertIn("3000", content, "src/index.tsx must contain 3.0s debounce timer for game exit")
-        self.assertIn("DUCKED", content, "src/index.tsx must render DUCKED pill badge")
-        self.assertIn("#1db954", content, "src/index.tsx must use #1db954 Spotify green for DUCKED badge")
+        """Frontend QAM/entrypoint must contain 3000ms debounce timer for game exit and DUCKED pill badge."""
+        index_content = read_project_file("src/index.tsx")
+        qam_content = read_project_file("src/app/qam/QuickAccessMenu.tsx")
+        self.assertIn("3000", index_content, "src/index.tsx must contain 3.0s debounce timer for game exit")
+        self.assertIn("DUCKED", qam_content, "QuickAccessMenu.tsx must render DUCKED pill badge")
+        self.assertIn("#1db954", qam_content, "QuickAccessMenu.tsx must use #1db954 Spotify green for DUCKED badge")
 
     async def test_set_setting_validates_duck_voice_settings(self):
         """set_setting validates voice_ducking_enabled, voice_ducking_volume, and voice_ducking_hold_delay."""
@@ -1722,10 +1723,11 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         tab = read_project_file("src/components/tabs/SoundtracksTab.tsx")
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
-        index_tsx = read_project_file("src/index.tsx")
-        self.assertIn("handle_app_lifetime_event", index_tsx)
-        self.assertIn("bind_current_music_to_game", index_tsx)
-        self.assertIn("Bind current music to game", index_tsx)
+        runtime_tsx = read_project_file("src/core/pluginRuntime.tsx")
+        qam_tsx = read_project_file("src/app/qam/QuickAccessMenu.tsx")
+        self.assertIn("handle_app_lifetime_event", runtime_tsx)
+        self.assertIn("bind_current_music_to_game", runtime_tsx)
+        self.assertIn("Bind current music to game", qam_tsx)
 
     async def test_sound02_launch_debounce_auto_start_and_device_fallback(self):
         """SOUND-02: Launch debounce triggers auto-start and Connect device wake-up fallback."""

@@ -28,3 +28,22 @@ class AppContext:
         """Persist current settings dict via the injected save_settings callback."""
         if callable(self.save_settings):
             self.save_settings(self.settings)
+
+
+def resolve_plugin_ctx(plugin_or_ctx: Any) -> tuple[Any, AppContext | None]:
+    """Accept either a Plugin instance or an AppContext and return (plugin, ctx)."""
+    if isinstance(plugin_or_ctx, AppContext):
+        return plugin_or_ctx.plugin, plugin_or_ctx
+    return plugin_or_ctx, getattr(plugin_or_ctx, "_ctx", None)
+
+
+def is_feature_enabled(ctx: AppContext | None, feature_id: str) -> bool:
+    """Return True unless an attached FeatureRegistry explicitly disables/quarantines feature_id."""
+    reg = getattr(ctx, "feature_registry", None) if ctx is not None else None
+    if reg is None:
+        return True
+    try:
+        return bool(reg.is_enabled(feature_id))
+    except Exception:
+        return True
+
