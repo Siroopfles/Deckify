@@ -16,7 +16,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **CONTRACT-01**: *(Pillar 2)* Python stdlib `dataclasses` in `py_modules/contracts/` serve as the single source of truth, generating `contracts/*.schema.json`, TypeScript types (`src/contracts/rpc.ts`), Valibot runtime validators, and a unified `src/core/rpcClient.ts` replacing scattered `callable()` bindings.
 - [x] **STATE-01**: *(Pillar 3)* An explicit finite `PlaybackStateMachine` (`idle`, `connecting`, `buffering`, `playing`, `paused`, `reconnecting`, `offline`, `error`) reconciles `librespot --onevent`, CDP, Spotify Web API, and optimistic UI updates deterministically via monotonic sequence numbers and source priority.
 - [x] **SETTINGS-01**: *(Pillar 4)* A versioned settings schema (`v1 -> v2`) defines types, bounds, defaults, and descriptions driving both backend sanitization and QAM/Modal UI controls without drift.
-- [ ] **STORAGE-01**: *(Pillar 6)* Scattered JSON state and file caches consolidate into SQLite WAL (`deckify.db`) for stats/offsets/queue/cache metadata plus atomic JSON for `settings.json` and `tokens.json`, with bounded LRU/TTL eviction and corruption recovery.
+- [x] **STORAGE-01**: *(Pillar 6)* Scattered JSON state and file caches consolidate into SQLite WAL (`deckify.db`) for stats/offsets/queue/cache metadata plus atomic JSON for `settings.json` and `tokens.json`, with bounded LRU/TTL eviction and corruption recovery.
 
 ### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7â€“14)
 
@@ -125,7 +125,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CONTRACT-01 | Phase 32 | Complete |
 | STATE-01 | Phase 32 | Complete |
 | SETTINGS-01 | Phase 32 | Complete |
-| STORAGE-01 | Phase 32 | Pending |
+| STORAGE-01 | Phase 32 | Complete |
 | DATA-03 | Phase 32 | Complete |
 | ENG-04 | Phase 32 | Complete |
 | RESIL-01 | Phase 33 | Pending |

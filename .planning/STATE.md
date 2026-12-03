@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 32
 current_phase_name: Contracts, Playback FSM, Settings Schema & Unified Storage
 status: executing
-stopped_at: Completed 32-04-PLAN.md
-last_updated: "2026-12-03T19:59:46.301Z"
+stopped_at: Completed 32-05-PLAN.md
+last_updated: "2026-12-03T20:06:48.410Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 32 execution started
-state_head: 3e4e359ec452c1bd3810c2e40bbb9637b701913a
+state_head: 065a704c87ffb68fca504f777a97964732901cba
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 12
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 32 (Contracts, Playback FSM, Settings Schema & Unified Storage) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 32 execution started
 
@@ -67,6 +67,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 32 P02 | 4min | 2 tasks | 4 files |
 | Phase 32 P03 | 10min | 2 tasks | 7 files |
 | Phase 32 P04 | 9min | 2 tasks | 9 files |
+| Phase 32 P05 | 6min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -86,6 +87,7 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 32]: Pure-stdlib dataclass SSOT in py_modules/contracts/ with Valibot v.strictObject (internal) / v.looseObject (external) and rpcClient strict-dev/warn-prod validation.
 - [Phase 32]: Backend-authoritative PlaybackStateMachine in py_modules/domains/playback/fsm.py with 1.8s unexpired-intent merging and source priority
 - [Phase 32]: SettingsV2 6-domain schema with generated SETTINGS_META, eager v1->v2 migration (.v1.bak + 0o600 tokens.json), and DeprecationRegistry
+- [Phase 32]: Unified StorageService (py_modules/core/storage.py) backed by SQLite WAL with pre-connect header check, PRAGMA quick_check quarantine, .migrated.bak import, and bounded LRU/TTL cache eviction
 
 ### Pending Todos
 
@@ -106,6 +108,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T19:59:45.823Z
-Stopped at: Completed 32-04-PLAN.md
+Last session: 2026-12-03T20:06:47.976Z
+Stopped at: Completed 32-05-PLAN.md
 Resume file: None

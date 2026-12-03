@@ -122,12 +122,12 @@ Plans:
   2. Rapidly alternating playback sources (`librespot --onevent`, CDP, Spotify Web API, and optimistic actions) resolves deterministically in `PlaybackStateMachine` without rubberbanding or split-brain state.
   3. Existing `v1` `settings.json` files migrate automatically to `v2` on startup with deprecated keys emitting structured warnings and preserving all user preferences.
   4. Stats, lyrics offsets, queue metadata, and cache indices persist in SQLite WAL (`deckify.db`), while `settings.json` and `tokens.json` survive simulated power-loss via `temp + fsync + os.replace` atomic writes.
-**Plans**: 4/6 plans executed
+**Plans**: 5/6 plans executed
 - [x] 32-01-PLAN.md
 - [x] 32-02-PLAN.md
 - [x] 32-03-PLAN.md
 - [x] 32-04-PLAN.md
-- [ ] 32-05-PLAN.md
+- [x] 32-05-PLAN.md
 - [ ] 32-06-PLAN.md
 
 ### Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
@@ -199,7 +199,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 13-18.1 | v0.6 | 14/14 | Complete | 2026-11-18 |
 | 19-30.1 | v0.7 | 98/98 | Complete | 2026-12-03 |
 | 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
-| 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 4/6 | In Progress | - |
+| 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 5/6 | In Progress | - |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 0/? | Not started | - |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 0/? | Not started | - |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.2-beta | 0/? | Not started | - |
