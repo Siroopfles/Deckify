@@ -1,19 +1,35 @@
 {
   "mode": "yolo",
   "granularity": "standard",
-  "parallelization": false,
+  "parallelization": true,
   "commit_docs": true,
   "git": {
-    "allow_default_branch_commits": true
+    "allow_default_branch_commits": true,
+    "branching_strategy": "phase",
+    "create_tag": true,
+    "base_branch": "develop"
   },
-  "model_profile": "inherit",
+  "model_profile": "adaptive",
   "workflow": {
     "research": true,
     "plan_check": true,
     "verifier": true,
     "compact_content": false,
     "nyquist_validation": true,
-    "_auto_chain_active": false
+    "_auto_chain_active": true,
+    "pattern_mapper": true,
+    "ui_phase": true,
+    "ui_safety_gate": true,
+    "ai_integration_phase": true,
+    "tdd_mode": false,
+    "code_review": true,
+    "ui_review": true,
+    "auto_advance": false,
+    "research_before_questions": true,
+    "skip_discuss": false,
+    "use_worktrees": false,
+    "code_review_depth": "deep",
+    "max_discuss_passes": 10
   },
   "plan_review": {
     "source_grounding": true
@@ -44,5 +60,18 @@
         "template": "- Product owner approval pending for {phase_name}."
       }
     ]
-  }
+  },
+  "intel": {
+    "enabled": true
+  },
+  "graphify": {
+    "enabled": true,
+    "auto_update": true
+  },
+  "hooks": {
+    "context_warnings": true
+  },
+  "response_language": "Dutch",
+  "context_window": 1000000,
+  "search_gitignored": true
 }

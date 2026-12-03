@@ -71,3 +71,7 @@ _site/
 
 # Windows junk
 nul
+
+# Local graphify/GSD graph caches
+graphify-out/
+.planning/graphs/
