@@ -4,8 +4,13 @@ if [ -z "$STAGED_FILES" ]; then
   exit 0
 fi
 
+HAS_CONTRACTS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(py_modules/contracts/|scripts/codegen\.py$|contracts/|src/contracts/)' || true)
 HAS_FRONTEND=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(src/|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|eslint\.config\.js$|rollup\.config\.js$)' || true)
 HAS_PYTHON=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(main\.py$|py_modules/|tests/)' || true)
+
+if [ -n "$HAS_CONTRACTS" ]; then
+  pnpm run codegen:check
+fi
 
 if [ -n "$HAS_FRONTEND" ]; then
   pnpm exec lint-staged
