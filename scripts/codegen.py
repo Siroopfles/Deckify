@@ -262,15 +262,12 @@ def _render_rpc_ts(topo: list[type], all_classes: dict[str, type]) -> str:
     lines: list[str] = [GENERATED_BANNER, "/* eslint-disable @typescript-eslint/no-empty-object-type */", ""]
     for cls in topo:
         hints = get_type_hints(cls, include_extras=True)
-        passthrough = bool(getattr(cls, "__contract_passthrough__", False))
         lines.append(f"export interface {cls.__name__} {{")
         for f in dataclasses.fields(cls):
             ft = hints.get(f.name, f.type)
             ts_type = _to_ts_type(ft, all_classes)
             opt = "?" if _has_default(f) else ""
             lines.append(f"  {f.name}{opt}: {ts_type};")
-        if passthrough:
-            lines.append("  [key: string]: unknown;")
         lines.append("}")
         lines.append("")
     return "\n".join(lines)

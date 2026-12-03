@@ -35,7 +35,6 @@ export interface TrackMeta {
   artist_id?: string | null;
   album_id?: string | null;
   media_type?: string | null;
-  [key: string]: unknown;
 }
 
 export interface SpotifyDevice {
@@ -46,7 +45,6 @@ export interface SpotifyDevice {
   volume_percent?: number | null;
   is_restricted?: boolean | null;
   supports_volume?: boolean | null;
-  [key: string]: unknown;
 }
 
 export interface PlaybackIntent {
@@ -112,4 +110,207 @@ export interface StatusResponse {
   stats_tracking_enabled?: boolean | null;
   boot_id?: string | null;
   error_message?: string | null;
+}
+
+export interface PlaylistItem {
+  id: string;
+  name: string;
+  uri: string;
+  image_url?: string | null;
+  track_count?: number | null;
+  can_mix?: boolean | null;
+  is_mixed?: boolean | null;
+  owner_id?: string | null;
+  description?: string | null;
+  subtitle?: string | null;
+  is_editable?: boolean | null;
+  collaborative?: boolean | null;
+  offline_state?: "not_downloaded" | "downloading" | "downloaded" | "paused_low_space" | null;
+  offline_progress?: number | null;
+  offline_size_bytes?: number | null;
+}
+
+export interface AlbumItem {
+  id: string;
+  name: string;
+  artist: string;
+  uri: string;
+  image_url?: string | null;
+  track_count?: number | null;
+  offline_state?: "not_downloaded" | "downloading" | "downloaded" | "paused_low_space" | null;
+  offline_progress?: number | null;
+  offline_size_bytes?: number | null;
+}
+
+export interface ArtistItem {
+  id: string;
+  name: string;
+  image_url?: string | null;
+}
+
+export interface EpisodeItem {
+  id: string;
+  name: string;
+  show_name: string;
+  uri: string;
+  image_url?: string | null;
+  duration_ms?: number | null;
+  release_date?: string | null;
+  resume_position_ms?: number | null;
+  fully_played?: boolean | null;
+  offline_state?: "not_downloaded" | "downloading" | "downloaded" | "paused_low_space" | null;
+  offline_progress?: number | null;
+  offline_size_bytes?: number | null;
+}
+
+export interface PodcastShow {
+  id: string;
+  name: string;
+  uri: string;
+  publisher?: string | null;
+  image_url?: string | null;
+  total_episodes?: number | null;
+  offline_state?: "not_downloaded" | "downloading" | "downloaded" | "paused_low_space" | null;
+  offline_progress?: number | null;
+  offline_size_bytes?: number | null;
+}
+
+export interface QueueItem {
+  name: string;
+  artist: string;
+  album: string;
+  duration_ms: number;
+  id?: string | null;
+  track_id?: string | null;
+  uri?: string | null;
+  image_url?: string | null;
+  artwork_url?: string | null;
+}
+
+export interface SyncedLine {
+  timeMs: number;
+  text: string;
+  romanized?: string | null;
+}
+
+export interface ChordBindingsMap {
+  previous?: number[] | null;
+  next?: number[] | null;
+  play_pause?: number[] | null;
+  volume_up?: number[] | null;
+  volume_down?: number[] | null;
+  toggle_like?: number[] | null;
+  cycle_pinned?: number[] | null;
+  toggle_lyrics?: number[] | null;
+}
+
+export interface DuckingState {
+  is_ducked: boolean;
+  effective_volume: number;
+  base_volume: number;
+  duck_reasons: string[];
+  has_game_override?: boolean | null;
+}
+
+export interface StartEngineResult {
+  ok: boolean;
+  error?: string | null;
+  pid?: number | null;
+}
+
+export interface AuthStatusResult {
+  authenticated: boolean;
+  needs_reauth: boolean;
+}
+
+export interface StartOAuthResult {
+  ok: boolean;
+  landing_url?: string | null;
+  redirect_uri?: string | null;
+  error?: string | null;
+}
+
+export interface SeekResult {
+  ok: boolean;
+  position_ms?: number | null;
+  error?: string | null;
+}
+
+export interface ShuffleResult {
+  ok: boolean;
+  shuffle_state?: boolean | null;
+  error?: string | null;
+}
+
+export interface RepeatResult {
+  ok: boolean;
+  repeat_state?: string | null;
+  error?: string | null;
+}
+
+export interface ToggleLikeResult {
+  ok: boolean;
+  is_liked?: boolean | null;
+  error?: string | null;
+}
+
+export interface DevicesResult {
+  ok: boolean;
+  devices?: SpotifyDevice[] | null;
+  error?: string | null;
+}
+
+export interface SettingMutationResult {
+  ok: boolean;
+  settings?: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+export interface DuckingMutationResult {
+  ok: boolean;
+  is_ducked?: boolean | null;
+  effective_volume?: number | null;
+  has_game_override?: boolean | null;
+  error?: string | null;
+}
+
+export interface LyricsResult {
+  ok: boolean;
+  synced_lyrics?: string | null;
+  plain_lyrics?: string | null;
+  source?: string | null;
+  cached?: boolean | null;
+  romanized_lines?: SyncedLine[] | null;
+  romanized_plain?: (string | null)[] | null;
+  error?: string | null;
+}
+
+export interface LyricsOffsetResult {
+  ok: boolean;
+  offset_ms?: number | null;
+}
+
+export interface PlaybackSpeedResult {
+  ok: boolean;
+  speed?: number | null;
+  unsupported_backend?: boolean | null;
+  error?: string | null;
+}
+
+export interface TravelModeResult {
+  ok: boolean;
+  travel_mode_enabled?: boolean | null;
+  travel_mode_auto_enabled?: boolean | null;
+  error?: string | null;
+}
+
+export interface QueueResult {
+  ok: boolean;
+  currently_playing?: QueueItem | null;
+  queue?: QueueItem[] | null;
+  error?: string | null;
+}
+
+export interface FeatureStatusesResult {
+  features: FeatureStatus[];
 }

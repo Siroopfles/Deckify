@@ -111,3 +111,206 @@ export const StatusResponseSchema = v.strictObject({
   boot_id: v.optional(v.nullable(v.string())),
   error_message: v.optional(v.nullable(v.string())),
 });
+
+export const PlaylistItemSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  uri: v.string(),
+  image_url: v.optional(v.nullable(v.string())),
+  track_count: v.optional(v.nullable(v.number())),
+  can_mix: v.optional(v.nullable(v.boolean())),
+  is_mixed: v.optional(v.nullable(v.boolean())),
+  owner_id: v.optional(v.nullable(v.string())),
+  description: v.optional(v.nullable(v.string())),
+  subtitle: v.optional(v.nullable(v.string())),
+  is_editable: v.optional(v.nullable(v.boolean())),
+  collaborative: v.optional(v.nullable(v.boolean())),
+  offline_state: v.optional(v.nullable(v.picklist(["not_downloaded", "downloading", "downloaded", "paused_low_space"]))),
+  offline_progress: v.optional(v.nullable(v.number())),
+  offline_size_bytes: v.optional(v.nullable(v.number())),
+});
+
+export const AlbumItemSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  artist: v.string(),
+  uri: v.string(),
+  image_url: v.optional(v.nullable(v.string())),
+  track_count: v.optional(v.nullable(v.number())),
+  offline_state: v.optional(v.nullable(v.picklist(["not_downloaded", "downloading", "downloaded", "paused_low_space"]))),
+  offline_progress: v.optional(v.nullable(v.number())),
+  offline_size_bytes: v.optional(v.nullable(v.number())),
+});
+
+export const ArtistItemSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  image_url: v.optional(v.nullable(v.string())),
+});
+
+export const EpisodeItemSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  show_name: v.string(),
+  uri: v.string(),
+  image_url: v.optional(v.nullable(v.string())),
+  duration_ms: v.optional(v.nullable(v.number())),
+  release_date: v.optional(v.nullable(v.string())),
+  resume_position_ms: v.optional(v.nullable(v.number())),
+  fully_played: v.optional(v.nullable(v.boolean())),
+  offline_state: v.optional(v.nullable(v.picklist(["not_downloaded", "downloading", "downloaded", "paused_low_space"]))),
+  offline_progress: v.optional(v.nullable(v.number())),
+  offline_size_bytes: v.optional(v.nullable(v.number())),
+});
+
+export const PodcastShowSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  uri: v.string(),
+  publisher: v.optional(v.nullable(v.string())),
+  image_url: v.optional(v.nullable(v.string())),
+  total_episodes: v.optional(v.nullable(v.number())),
+  offline_state: v.optional(v.nullable(v.picklist(["not_downloaded", "downloading", "downloaded", "paused_low_space"]))),
+  offline_progress: v.optional(v.nullable(v.number())),
+  offline_size_bytes: v.optional(v.nullable(v.number())),
+});
+
+export const QueueItemSchema = v.looseObject({
+  name: v.string(),
+  artist: v.string(),
+  album: v.string(),
+  duration_ms: v.number(),
+  id: v.optional(v.nullable(v.string())),
+  track_id: v.optional(v.nullable(v.string())),
+  uri: v.optional(v.nullable(v.string())),
+  image_url: v.optional(v.nullable(v.string())),
+  artwork_url: v.optional(v.nullable(v.string())),
+});
+
+export const SyncedLineSchema = v.looseObject({
+  timeMs: v.number(),
+  text: v.string(),
+  romanized: v.optional(v.nullable(v.string())),
+});
+
+export const ChordBindingsMapSchema = v.looseObject({
+  previous: v.optional(v.nullable(v.array(v.number()))),
+  next: v.optional(v.nullable(v.array(v.number()))),
+  play_pause: v.optional(v.nullable(v.array(v.number()))),
+  volume_up: v.optional(v.nullable(v.array(v.number()))),
+  volume_down: v.optional(v.nullable(v.array(v.number()))),
+  toggle_like: v.optional(v.nullable(v.array(v.number()))),
+  cycle_pinned: v.optional(v.nullable(v.array(v.number()))),
+  toggle_lyrics: v.optional(v.nullable(v.array(v.number()))),
+});
+
+export const DuckingStateSchema = v.strictObject({
+  is_ducked: v.boolean(),
+  effective_volume: v.number(),
+  base_volume: v.number(),
+  duck_reasons: v.array(v.string()),
+  has_game_override: v.optional(v.nullable(v.boolean())),
+});
+
+export const StartEngineResultSchema = v.strictObject({
+  ok: v.boolean(),
+  error: v.optional(v.nullable(v.string())),
+  pid: v.optional(v.nullable(v.number())),
+});
+
+export const AuthStatusResultSchema = v.strictObject({
+  authenticated: v.boolean(),
+  needs_reauth: v.boolean(),
+});
+
+export const StartOAuthResultSchema = v.strictObject({
+  ok: v.boolean(),
+  landing_url: v.optional(v.nullable(v.string())),
+  redirect_uri: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SeekResultSchema = v.strictObject({
+  ok: v.boolean(),
+  position_ms: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ShuffleResultSchema = v.strictObject({
+  ok: v.boolean(),
+  shuffle_state: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const RepeatResultSchema = v.strictObject({
+  ok: v.boolean(),
+  repeat_state: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ToggleLikeResultSchema = v.strictObject({
+  ok: v.boolean(),
+  is_liked: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const DevicesResultSchema = v.strictObject({
+  ok: v.boolean(),
+  devices: v.optional(v.nullable(v.array(SpotifyDeviceSchema))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SettingMutationResultSchema = v.strictObject({
+  ok: v.boolean(),
+  settings: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const DuckingMutationResultSchema = v.strictObject({
+  ok: v.boolean(),
+  is_ducked: v.optional(v.nullable(v.boolean())),
+  effective_volume: v.optional(v.nullable(v.number())),
+  has_game_override: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const LyricsResultSchema = v.strictObject({
+  ok: v.boolean(),
+  synced_lyrics: v.optional(v.nullable(v.string())),
+  plain_lyrics: v.optional(v.nullable(v.string())),
+  source: v.optional(v.nullable(v.string())),
+  cached: v.optional(v.nullable(v.boolean())),
+  romanized_lines: v.optional(v.nullable(v.array(SyncedLineSchema))),
+  romanized_plain: v.optional(v.nullable(v.array(v.nullable(v.string())))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const LyricsOffsetResultSchema = v.strictObject({
+  ok: v.boolean(),
+  offset_ms: v.optional(v.nullable(v.number())),
+});
+
+export const PlaybackSpeedResultSchema = v.strictObject({
+  ok: v.boolean(),
+  speed: v.optional(v.nullable(v.number())),
+  unsupported_backend: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const TravelModeResultSchema = v.strictObject({
+  ok: v.boolean(),
+  travel_mode_enabled: v.optional(v.nullable(v.boolean())),
+  travel_mode_auto_enabled: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const QueueResultSchema = v.strictObject({
+  ok: v.boolean(),
+  currently_playing: v.optional(v.nullable(QueueItemSchema)),
+  queue: v.optional(v.nullable(v.array(QueueItemSchema))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const FeatureStatusesResultSchema = v.strictObject({
+  features: v.array(FeatureStatusSchema),
+});

@@ -1,3 +1,25 @@
+export type {
+  DuckingState,
+  FeatureStatusesResult,
+  PlaybackIntent,
+  PlaybackState,
+  PodcastShow,
+  QueueItem,
+  RpcError,
+  RpcResult,
+  SpotifyDevice,
+  SyncedLine,
+} from "./rpc";
+
+import type {
+  ArtistItem as GeneratedArtistItem,
+  PlaybackState,
+} from "./rpc";
+
+export type ArtistItem = GeneratedArtistItem;
+export type FsmState = PlaybackState["state"];
+export type DeviceScope = PlaybackState["device_scope"];
+
 export type AudioBackend = "librespot" | "spotify_client";
 export type AudioQuality = "96" | "160" | "320" | "lossless";
 
@@ -143,12 +165,6 @@ export interface AlbumItem {
   offline_size_bytes?: number;
 }
 
-export interface ArtistItem {
-  id: string;
-  name: string;
-  image_url?: string;
-}
-
 export interface EpisodeItem {
   id: string;
   name: string;
@@ -191,12 +207,6 @@ export interface FolderItem {
 export interface LyricsLine {
   timeMs: number;
   text: string;
-}
-
-export interface SyncedLine {
-  timeMs: number;
-  text: string;
-  romanized?: string;
 }
 
 export interface AudioStreamInfo {
@@ -407,33 +417,15 @@ export interface TvContextInfo {
 
 export type DuckingMode = "proportional" | "fixed";
 
-export interface DuckingState {
-  is_ducked: boolean;
-  effective_volume: number;
-  base_volume: number;
-  duck_reasons: string[];
-  has_game_override?: boolean;
-}
-
 export interface ActiveGameOverrideInfo {
   app_id: number | null;
   app_name: string;
   eq_preset: EqualizerPreset;
 }
 
-export interface SpotifyDevice {
-  id: string;
-  name: string;
-  type: string;
-  is_active: boolean;
-  volume_percent: number | null;
-  is_restricted?: boolean;
-  supports_volume?: boolean;
-}
-
 export interface DevicesResponse {
   ok: boolean;
-  devices?: SpotifyDevice[];
+  devices?: import("./rpc").SpotifyDevice[];
   local_device_name?: string;
   local_hostname?: string;
   local_hardware_label?: string;
@@ -452,6 +444,9 @@ export interface SleepTimerStatus {
 }
 
 export interface StatusResponse {
+  state?: FsmState;
+  seq?: number;
+  device_scope?: DeviceScope;
   authenticated: boolean;
   librespot_running: boolean;
   spotify_client_running?: boolean;

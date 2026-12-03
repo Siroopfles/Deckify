@@ -2,6 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockCallableHandlers = new Map<string, (...args: unknown[]) => Promise<unknown>>();
 
+vi.mock("react", () => ({
+  useEffect: vi.fn(),
+  useState: vi.fn(),
+  useRef: vi.fn(() => ({ current: null })),
+  useCallback: vi.fn((fn: unknown) => fn),
+  default: {},
+}));
+
+vi.mock("react/jsx-dev-runtime", () => ({
+  jsxDEV: vi.fn(),
+  Fragment: Symbol("Fragment"),
+}));
+
+vi.mock("react/jsx-runtime", () => ({
+  jsx: vi.fn(),
+  jsxs: vi.fn(),
+  Fragment: Symbol("Fragment"),
+}));
+
+vi.mock("@decky/ui", () => ({
+  showModal: vi.fn(),
+}));
+
+vi.mock("../components/DeckifyExpandedModal", () => ({
+  DeckifyExpandedModal: vi.fn(),
+}));
+
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
     return async (...args: unknown[]) => {
@@ -23,7 +50,25 @@ import {
   rpcClient,
   setStrictValidationOverride,
 } from "./rpcClient";
-import { TrackMetaSchema, StatusResponseSchema } from "../contracts/validators";
+import {
+  AlbumItemSchema,
+  ArtistItemSchema,
+  DuckingStateSchema,
+  EpisodeItemSchema,
+  FeatureStatusSchema,
+  PlaybackStateSchema,
+  PlaylistItemSchema,
+  PodcastShowSchema,
+  QueueItemSchema,
+  SpotifyDeviceSchema,
+  StatusResponseSchema,
+  TrackMetaSchema,
+} from "../contracts/validators";
+import {
+  backendControlPlayback,
+  backendGetStatus,
+  backendStart,
+} from "./pluginRuntime";
 import * as v from "valibot";
 
 const VALID_STATUS = {
@@ -65,7 +110,7 @@ describe("rpcClient contract validation", () => {
     const res = await rpcClient.getStatus();
     expect(res.seq).toBe(42);
     expect(res.state).toBe("playing");
-    expect((res.track as Record<string, unknown>)?.extra_spotify_field).toBe("allowed_passthrough");
+    expect((res.track as unknown as Record<string, unknown>)?.extra_spotify_field).toBe("allowed_passthrough");
   });
 
   it("throws RpcValidationError in strict mode when seq is missing or state is invalid", async () => {
@@ -108,5 +153,44 @@ describe("rpcClient contract validation", () => {
       unexpected_internal_field: true,
     });
     expect(strictExtra.success).toBe(false);
+  });
+
+  it("allows extra upstream fields on external catalog/device schemas (v.looseObject)", () => {
+    const cases: Array<[v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>, Record<string, unknown>]> = [
+      [PlaylistItemSchema, { id: "p1", name: "Mix", uri: "spotify:playlist:1", snapshot_id: "snap" }],
+      [AlbumItemSchema, { id: "a1", name: "LP", artist: "Art", uri: "spotify:album:1", release_year: 2026 }],
+      [ArtistItemSchema, { id: "ar1", name: "Band", popularity: 88 }],
+      [EpisodeItemSchema, { id: "e1", name: "Ep 1", show_name: "Pod", uri: "spotify:episode:1", explicit: false }],
+      [PodcastShowSchema, { id: "s1", name: "Pod", uri: "spotify:show:1", languages: ["en"] }],
+      [QueueItemSchema, { name: "Q1", artist: "Art", album: "Alb", duration_ms: 123000, context: "radio" }],
+      [SpotifyDeviceSchema, { id: "d1", name: "Deck", type: "Computer", is_active: true, firmware: "1.2" }],
+    ];
+
+    for (const [schema, payload] of cases) {
+      const res = v.safeParse(schema, payload);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.output).toMatchObject(payload);
+      }
+    }
+  });
+
+  it("rejects missing required fields on strict internal schemas", () => {
+    expect(v.safeParse(FeatureStatusSchema, { feature_id: "eco", label: "Eco" }).success).toBe(false);
+    expect(v.safeParse(DuckingStateSchema, { is_ducked: true }).success).toBe(false);
+    expect(v.safeParse(PlaybackStateSchema, { state: "playing", seq: 1 }).success).toBe(false);
+    expect(v.safeParse(StatusResponseSchema, { authenticated: true }).success).toBe(false);
+  });
+
+  it("exposes pluginRuntime backend* exports delegating to rpcClient", async () => {
+    expect(backendGetStatus).toBe(rpcClient.getStatus);
+    expect(backendControlPlayback).toBe(rpcClient.controlPlayback);
+    expect(backendStart).toBe(rpcClient.startLibrespot);
+
+    mockCallableHandlers.set("control_playback", async (action, backend) => ({
+      ok: action === "play" && backend === "librespot",
+    }));
+    const res = await backendControlPlayback("play", "librespot");
+    expect(res.ok).toBe(true);
   });
 });
