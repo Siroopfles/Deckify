@@ -1,4 +1,4 @@
-"""Explicit Dependency Injection container replacing common._MAIN_MODULE."""
+"""Explicit Dependency Injection container replacing legacy global module lookups."""
 
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable

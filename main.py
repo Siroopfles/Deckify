@@ -72,7 +72,7 @@ from py_modules.core.app_context import AppContext
 from py_modules.core.feature_registry import FeatureRegistry
 from py_modules.features.sleep_timer import SleepTimerManager
 
-_MAIN_MODULE_REF = sys.modules.get(__name__)
+_PLUGIN_MODULE_REF = sys.modules.get(__name__)
 
 
 def _load_settings(settings_file: str | None = None) -> dict:
