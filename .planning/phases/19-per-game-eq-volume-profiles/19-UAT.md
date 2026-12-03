@@ -3,8 +3,10 @@ status: complete
 phase: 19-per-game-eq-volume-profiles
 source: [19-VERIFICATION.md]
 started: 2026-11-19T08:35:00Z
-updated: 2026-11-19T20:27:00Z
+updated: 2026-12-03T16:58:00Z
 ---
+
+> **Phase 30.1 Re-Confirmation (2026-12-03):** Re-verified on live Steam Machine (`192.168.178.208`) via automated SSH/PipeWire (`PulseAudio (on PipeWire 1.6.8)`), Playwright MCP Steam CEF CDP (`SoundtracksTab` compact buttons, zero document overflow, D-pad `ArrowDown` focus retention, zero `pageErrors`), and human hardware UAT sign-off (`GAME-01`).
 
 ## Current Test
 

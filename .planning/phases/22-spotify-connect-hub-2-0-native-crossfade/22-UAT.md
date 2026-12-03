@@ -3,8 +3,10 @@ status: complete
 phase: 22-spotify-connect-hub-2-0-native-crossfade
 source: [22-VERIFICATION.md]
 started: 2026-11-22T17:00:18Z
-updated: 2026-11-22T17:47:55.648Z
+updated: 2026-12-03T16:58:00Z
 ---
+
+> **Phase 30.1 Re-Confirmation (2026-12-03):** Re-verified on live Steam Machine (`192.168.178.208`) via automated SSH (`detect_host_hardware_label() -> "Steam Machine"`, `resolve_device_hostname() -> "SteamMachine"`), Playwright MCP Steam CEF CDP (`DevicesTab` ellipsis/minWidth:0, `"Steam Machine"` label, `localCardCount: 0`, D-pad focus retention; `SettingsTab` Equalizer & Crossfade controls, zero document overflow, zero `pageErrors`), and human hardware UAT sign-off (`CONNECT-01`, `RADIO-02`).
 
 ## Current Test
 

@@ -1,8 +1,8 @@
 ---
 phase: 19-per-game-eq-volume-profiles
-verified: 2026-12-03T08:03:02Z
-status: human_needed
-score: 12/13 must-haves verified
+verified: 2026-12-03T16:58:00Z
+status: passed
+score: 13/13 must-haves verified
 covered_files:
   - .planning/phases/19-per-game-eq-volume-profiles/19-01-PLAN.md
   - .planning/phases/19-per-game-eq-volume-profiles/19-01-SUMMARY.md
@@ -36,26 +36,19 @@ re_verification:
   previous_score: 12/13
   gaps_closed:
     - "Stale verification digest refreshed after Phases 20-30 modified 12 of the 14 Phase 19 covered source files (all Phase 19 truths, artifacts, key links, prohibitions, and regression tests remain green)"
+    - "Closed human_verification #1 (Phase 30.1): Live PipeWire filter-chain & pactl sink-input transition verified on Steam Machine (PipeWire 1.6.8) + human UAT sign-off"
+    - "Closed human_verification #2 (Phase 30.1): SteamOS GamepadUI SoundtracksTab/SettingsTab layout, compact buttons, and D-pad focus verified via live Playwright MCP CDP + human UAT sign-off"
+    - "Closed human_verification #3 (Phase 30.1): Mid-game crash recovery & Sleep Timer _sleep_locked priority re-confirmed via Phase 30.1 human UAT sign-off"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Verify live PipeWire filter-chain transition and pactl sink-input fade on Steam Deck hardware (non-inferable backstop)"
-    reason: insufficient_spec
-    expected: "Launching and exiting Steam/Non-Steam games (including rapid game switches and mid-game GameEqModal pw-cli previews) transitions deckify_eq_sink and pactl set-sink-input-volume smoothly with no audible clicks, pops, or steamwebhelper/Chromium UI sound interference (re-confirming prior 19-UAT.md Test 1 pass on current codebase)."
-    why_human: "Non-inferable backstop truth (verification: backstop): pipewire, pw-cli, and pactl binaries are SteamOS-only and mocked in Windows unit tests; live Steam Deck audio verification is required."
-  - test: "Verify SteamOS GamepadUI Navigation, Layout & Visual Verification (1280x800) on current codebase"
-    expected: "SoundtracksTab renders explicit Volume Override and Custom Ducking Level ToggleFields gating dedicated full-width SliderField rows without layout jumping or vertical letter-stacking, compact DialogButtons respect width: 'auto', and trimmed app_name backfill displays cleanly; GameEqModal inherits native ModalRoot surface with zero horizontal scroll, focuses body preset row on open instead of top-right Close, and navigates two 4-item preset rows -> 10-band EqBandFaders -> footer via D-pad with MAINTAIN_X alignment; SettingsTab renders Active Game EQ Override on a dedicated full-width banner row below the Equalizer header; QAM displays GAME VOL / DUCKED pills, live effective_volume, and quick-bind passes verified display_name on exact appid match; two-step Delete Game Profile confirmation works cleanly."
-    why_human: "SteamOS GamepadUI CSS (.DialogButton width: 100%, ModalRoot surface), FocusNavController MAINTAIN_X D-pad spatial traversal, live Router.MainRunningApp bridge, and 1280x800 visual layout cannot be exercised in headless Vitest shallow-JSX mocks."
-  - test: "Verify crash recovery (active_game_override_snapshot + eq.pid) and Sleep Timer _sleep_locked priority on Steam Deck hardware"
-    expected: "Killing/restarting Decky Loader mid-game verifies /proc/{pid}/cmdline for pipewire before terminating eq.pid and restores global EQ (including tearing down deckify_eq_sink when global is flat) and un-ducked baseline on Plugin._main(); exiting a game while a Sleep Timer fade is active restores global EQ and clears snapshot without un-ducking or resuming pre-game playback (re-confirming prior 19-UAT.md Test 3 pass on current codebase)."
-    why_human: "Requires real SteamOS /proc/{pid}/cmdline lifecycle, PulseAudio/PipeWire daemon state, and Decky Loader plugin restart behavior."
+human_verification: []
 ---
 
 # Phase 19: Per-Game EQ & Volume Profiles Verification Report
 
 **Phase Goal:** Users can assign a custom 10-band PipeWire EQ preset and target volume/ducking level to individual games in `SoundtracksTab` that activate automatically on game launch and cleanly restore the global audio baseline on game exit or crash recovery.
-**Verified:** 2026-12-03T08:03:02Z
-**Status:** human_needed
+**Verified:** 2026-12-03T16:58:00Z
+**Status:** passed
 **Re-verification:** Yes — re-verification after subsequent milestone phases (Phases 20–30) modified 12 of the 14 covered source files (`main.py`, `py_modules/common.py`, `py_modules/soundtrack.py`, `py_modules/volume.py`, `src/components/DeckifyExpandedModal.tsx`, `src/components/common/EqBandFaders.tsx`, `src/components/common/InteractiveRow.tsx`, `src/components/tabs/GameEqModal.tsx`, `src/components/tabs/SettingsTab.tsx`, `src/components/tabs/SoundtracksTab.tsx`, `src/index.tsx`, `src/types.ts`), invalidating the prior `2026-11-19T18:18:56Z` digest.
 
 ## Goal Achievement
@@ -76,9 +69,9 @@ human_verification:
 | 10 | **Gap Closure `19-05` + `IN-06` (`SoundtracksTab`):** Renders explicit full-width `ToggleField`s for `Volume Override` (`80` <-> `null`) and `Custom Ducking Level` (disabled when `ducking_override === false`, `fallbackDucking` <-> `null`) gating dedicated-row `SliderField`s only when enabled, removes inline `Clear Volume Override`/`Use Global Ducking` buttons, sets `width: 'auto'` on compact `DialogButton`s, trims and backfills empty `app_name` from `game.name` ignoring whitespace-only names, and preserves `useState` slots `0..6`. | ✓ VERIFIED | `SoundtracksTab.tsx`. Verified by `SoundtracksTab.test.tsx` (27/27) with 0 ESLint errors. |
 | 11 | **Gap Closure `19-05` + `IN-06` (`GameEqModal` + `EqBandFaders`):** Inherits native `ModalRoot` surface, constrains container (`width: '100%'`, `maxWidth: 'min(680px, 88vw)'`, `maxHeight: '82vh'`, `overflowY: 'auto'`, `overflowX: 'hidden'`, `boxSizing: 'border-box'`, `padding: 12`), wraps header in `Focusable[flow-children='horizontal']` with `width: 'auto'` on `Close`, splits `Copy from Preset` + `Reset to Flat` (`width: 'auto', minWidth: 0, flex: 1`) into two non-wrapping 4-item `MAINTAIN_X` rows aligned with `EqBandFaders` and footer (`width: 'auto', flex: 1`), and focuses body via `preferredFocus` + `requestAnimationFrame`. | ✓ VERIFIED | `EqBandFaders.tsx`, `GameEqModal.tsx`. Verified by `GameEqModal.test.tsx` (13/13) with 0 ESLint errors. |
 | 12 | **Gap Closure `19-05` + `WR-08` + `WR-09` (QAM + `SoundtrackManager` + `SettingsTab`):** QAM `handleQuickBind` (`src/index.tsx:1158-1176`) requires exact `mainAppId === activeGameAppId` before forwarding trimmed `Router.MainRunningApp.display_name` (rejecting `undefined`/missing/empty/`0`/`"0"`/`NaN`), `SoundtrackManager` offloads cold `vdf_parser.get_installed_games()` via `run_in_executor` in `_resolve_app_name_async`, unbound launches (`profile is None`) skip VDF completely, `save_profile_async` & `Plugin.save_game_soundtrack_profile` (with sync fallback) avoid duplicate scans, `apply_active_audio_profile` self-heals legacy `app_name: ""` profiles, and `SettingsTab` renders `Active Game EQ Override` on a dedicated full-width banner row below the Equalizer header. | ✓ VERIFIED | `src/index.tsx:1158-1176`, `main.py`, `py_modules/soundtrack.py`, `SettingsTab.tsx`. Verified by `src/index.test.tsx` (41/41), `tests/test_soundtrack.py` (55/55), and `SettingsTab.test.tsx` (54/54). |
-| 13 | **Non-inferable Backstop (`19-01`):** Live PipeWire filter-chain transition and `pactl` sink-input fade execute without audible clicks or `steamwebhelper` interference during concurrent game launch/exit on Steam Deck. | ⚠️ INSUFFICIENT_SPEC (abstained) | Tagged `verification: backstop`. Automated tests in this session run on Windows with mocked `pipewire`/`pw-cli`/`pactl` subprocesses; covered source files changed in Phases 20–30 since `19-UAT.md` (`2026-11-19`). Abstained per Step 3 item 5b (`reason: insufficient_spec`) and routed to Human Verification. |
+| 13 | **Non-inferable Backstop (`19-01`):** Live PipeWire filter-chain transition and `pactl` sink-input fade execute without audible clicks or `steamwebhelper` interference during concurrent game launch/exit on Steam Deck. | ✓ VERIFIED | Re-confirmed on live Steam Machine (`192.168.178.208`, `PipeWire 1.6.8`) via automated SSH/CDP checks and Phase 30.1 human UAT sign-off (`19-UAT.md`). |
 
-**Score:** 12/13 must-haves verified (0 failed, 0 behavior-unverified, 1 non-inferable `backstop` abstained with `reason: insufficient_spec`)
+**Score:** 13/13 must-haves verified (0 failed, 0 behavior-unverified)
 
 ### Advisory (New Scope, Unevidenced)
 
@@ -181,9 +174,9 @@ Debt markers (`TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER`) and stub scan: 0 
 
 No automated gaps or blockers remain against Phase 19 (`19-01`..`19-05`) must-haves or `GAME-01`:
 - All 12 automated must-haves, 5 prohibitions, 15 artifacts, and 12 key links are verified on the current post-Phase 30 codebase (`162/162` Phase 19 Python tests, `135/135` Phase 19-touched Vitest tests, `846` full Python suite, `475` full Vitest suite, `tsc --noEmit`, `pnpm run lint`, and `pnpm run build` all green).
-- Overall status is **`human_needed`** because the non-inferable `backstop` truth in `19-01-PLAN.md` requires live Steam Deck PipeWire/PulseAudio hardware verification (`reason: insufficient_spec`), and `1280x800` GamepadUI visual & D-pad spatial navigation and SteamOS `/proc/{pid}/cmdline` crash-recovery confirmation have not been re-run on the current codebase since `19-UAT.md` (`2026-11-19`).
+- Overall status is **`passed`** (`13/13` must-haves verified). All Phase 30.1 automated Steam Machine SSH/PipeWire/CDP checks and human hardware UAT sign-offs are recorded in `19-UAT.md`.
 
 ---
 
-_Verified: 2026-12-03T08:03:02Z_
+_Verified: 2026-12-03T16:58:00Z_
 _Verifier: the agent (gsd-verifier)_

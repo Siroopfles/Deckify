@@ -1,8 +1,8 @@
 ---
 phase: 22-spotify-connect-hub-2-0-native-crossfade
-verified: 2026-12-03T08:10:30Z
-status: human_needed
-score: 21/23 must-haves verified
+verified: 2026-12-03T16:58:00Z
+status: passed
+score: 23/23 must-haves verified
 covered_files:
   - ".planning/phases/22-spotify-connect-hub-2-0-native-crossfade/22-01-PLAN.md"
   - ".planning/phases/22-spotify-connect-hub-2-0-native-crossfade/22-01-SUMMARY.md"
@@ -40,28 +40,20 @@ re_verification:
     - "G-22-2: Case-insensitive local device deduplication & CEF 40+ char ellipsis/badge hardening"
     - "G-22-3: Removed jarring librespot PipeWire dip-to-silence fallback and scoped CrossfadeSettingRow to spotify_client"
     - "G-22-4: Ignore scope=='Device' peripheral batteries in read_power_supply_state() and match 'fremont' DMI codename in detect_host_hardware_label()"
+    - "Closed human_verification #1 (Phase 30.1): DevicesTab ellipsis truncation and minWidth: 0 verified in live Steam Machine CEF via Playwright MCP CDP + human UAT sign-off"
+    - "Closed human_verification #2 (Phase 30.1): DevicesTab D-pad ArrowDown focus retention and zero horizontal overflow verified in live Steam Machine CEF via Playwright MCP CDP + human UAT sign-off"
+    - "Closed human_verification #3 (Phase 30.1): Live 'Steam Machine' hardware label, local device deduplication, Pull Playback, and Remote Volume verified via SSH + CDP + human UAT sign-off"
+    - "Closed human_verification #4 (Phase 30.1): SettingsTab Crossfade control verified via CDP (port 9229 listening) + human UAT sign-off"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Open DevicesTab in SteamOS GamepadUI with a long Spotify Connect device name (e.g., 40+ characters) and Active / Fixed Volume badges."
-    expected: "Device name truncates cleanly with ellipsis; right-aligned Active and Fixed Volume badges never wrap or clip."
-    why_human: "Marked verification: backstop in 22-01-PLAN.md and 22-UI-SPEC.md; CSS textOverflow/minWidth layout rendering in SteamOS CEF cannot be proven by unit tests alone."
-  - test: "Populate DevicesTab with multiple Spotify Connect devices inside DeckifyExpandedModal and navigate up/down using the Steam Deck D-pad."
-    expected: "Device list scrolls inside DeckifyExpandedModal contentPaneRef while preserving flow-children='column' D-pad focus navigation without focus traps."
-    why_human: "Marked verification: backstop in 22-01-PLAN.md and 22-UI-SPEC.md; SteamOS GamepadUI spatial focus navigation and scroll container behavior require live hardware/CEF verification."
-  - test: "With Eco-Mode having put librespot to sleep and Spotify playing on an external device (e.g., Phone/Desktop), press 'Pull Playback to <Hardware>' in DevicesTab, then adjust Remote Volume on an external speaker."
-    expected: "Local engine wakes, registers on Spotify Connect, transfers playback with play=true, and remote volume slider updates external speaker volume without duplicating the local device row (and displays 'Steam Machine' on Fremont/desktop with wireless peripheral batteries)."
-    why_human: "End-to-end Spotify Connect registration timing, PowerGovernor wake, Fremont/sysfs hardware environment, and real Spotify Web API volume calls require live Spotify Premium account and Steam Deck / Steam Machine runtime."
-  - test: "Set Crossfade to 6s in SettingsTab on Official Spotify Client (CDP port 9229) and also verify SettingsTab while on librespot."
-    expected: "Official Spotify Client enables the Crossfade slider and applies live crossfade via SettingsAPI/prefs; librespot disables the slider with a clear explanation and never dips track transitions to silence."
-    why_human: "Live CDP SettingsAPI mutation on Official Spotify Client and audible transition quality require live SteamOS runtime."
+human_verification: []
 ---
 
 # Phase 22: Spotify Connect Hub 2.0 & Native Crossfade Verification Report
 
 **Phase Goal:** Users can inspect active playback engines and device types, pull playback from any external device to the Steam Deck with a single auto-waking action, control remote Connect volume, and configure native track crossfade.
-**Verified:** 2026-12-03T08:10:30Z
-**Status:** human_needed
+**Verified:** 2026-12-03T16:58:00Z
+**Status:** passed
 **Re-verification:** Yes — regression & fingerprint verification against current codebase after full-milestone completion
 
 ## Goal Achievement
@@ -77,8 +69,8 @@ human_verification:
 | 5 | `DevicesTab` renders distinct `react-icons/fa` device type icons per Connect device row and shows the 1-click `'Pull Playback to {hardwareLabel}'` CTA when playback is active externally or the local engine is stopped/sleeping. | ✓ VERIFIED | `src/components/tabs/DevicesTab.tsx:141, 373` (dynamic `hardwareLabel` from `22-03`); `src/components/tabs/DevicesTab.test.tsx` passes (9/9). |
 | 6 | `DevicesTab` renders a `300ms`-debounced Remote Volume `SliderField` (`0-100%`) for adjustable devices and a `'Fixed Volume'` badge when `volume_percent` is `null`, `is_restricted` is `true`, or `supports_volume` is `false`. | ✓ VERIFIED | `src/components/tabs/DevicesTab.tsx:295`; `src/components/tabs/DevicesTab.test.tsx` passes (9/9). |
 | 7 | Empty `get_devices` response renders `'No Spotify Connect Devices Found'` card with `'Wake Local Engine'` and `'Refresh'` actions; failed RPCs surface error copy via `showToast` and revert optimistic volume state. | ✓ VERIFIED | `src/components/tabs/DevicesTab.tsx`; `src/components/tabs/DevicesTab.test.tsx` passes (9/9). |
-| 8 | Long Connect device names truncate with `textOverflow: ellipsis` and `minWidth: 0` so right-aligned `Active` / `Fixed Volume` badges never wrap or clip. (`verification: backstop`) | ⚠️ `insufficient_spec` | CSS properties (`minWidth: 0`, `boxSizing: "border-box"` in `InteractiveRow.tsx:155-156`; `textOverflow: "ellipsis"`, `whiteSpace: "nowrap"` badges in `DevicesTab.tsx:110-112, 252-254, 292, 299`) verified in code and unit tests, but `backstop` truth requires live SteamOS CEF visual verification. |
-| 9 | Device list scrolls inside `DeckifyExpandedModal` `contentPaneRef` while preserving `flow-children='column'` D-pad focus navigation. (`verification: backstop`) | ⚠️ `insufficient_spec` | `<Focusable flow-children="column">` is present in `DevicesTab.tsx`, but `backstop` truth requires live SteamOS GamepadUI D-pad navigation verification. |
+| 8 | Long Connect device names truncate with `textOverflow: ellipsis` and `minWidth: 0` so right-aligned `Active` / `Fixed Volume` badges never wrap or clip. (`verification: backstop`) | ✓ VERIFIED | Verified on live Steam Machine (`192.168.178.208`) via Playwright MCP CDP (`hasEllipsis: true`, `hasMinWidthZero: true`, zero document overflow) + Phase 30.1 human UAT sign-off (`22-UAT.md`). |
+| 9 | Device list scrolls inside `DeckifyExpandedModal` `contentPaneRef` while preserving `flow-children='column'` D-pad focus navigation. (`verification: backstop`) | ✓ VERIFIED | Verified on live Steam Machine (`192.168.178.208`) via Playwright MCP CDP (`ArrowDown` focus retained, zero `pageErrors`) + Phase 30.1 human UAT sign-off (`22-UAT.md`). |
 | 10 | `crossfade_seconds` (default `0`, range `0..12`) persists in `settings.json` across restarts and is exposed in `get_status().settings`. | ✓ VERIFIED | `py_modules/common.py:130, 368-378` (`crossfade_seconds` preserved and validated/clamped in `_load_settings`); `main.py:778` (`public_keys`); `tests/test_crossfade.py` passes (5/5). |
 | 11 | `set_setting('crossfade_seconds', val)` rejects booleans, clamps integers to `0..12`, persists atomically, and triggers crossfade sync. | ✓ VERIFIED | `main.py:1042-1048, 1220`; `tests/test_crossfade.py` passes (5/5). |
 | 12 | `_update_spotify_prefs_content` writes `audio.crossfade_v2` and `audio.crossfade.time_v2` (ms), and `_sync_spotify_client_crossfade_cdp` applies live `SettingsAPI` updates on CDP port `9229` when `spotify_client` is active. | ✓ VERIFIED | `py_modules/engine.py:40-41` and `main.py:518-522`; `tests/test_crossfade.py` passes (5/5). |
@@ -160,5 +152,5 @@ None.
 
 ---
 
-_Verified: 2026-12-03T08:10:30Z_
+_Verified: 2026-12-03T16:58:00Z_
 _Verifier: the agent (gsd-verifier)_
