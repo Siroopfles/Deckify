@@ -1,0 +1,448 @@
+"""Library catalog handlers: liked tracks, albums, artists, recently played, and images."""
+
+import base64
+import urllib.error
+import urllib.parse
+
+from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
+from py_modules.core.decky_shim import decky
+from py_modules.core.process import _exec
+from py_modules.domains.audio.engine import _cdp_get_liked_tracks
+from py_modules.domains.library.offline import annotate_offline_metadata
+from py_modules.domains.playback.controls import annotate_tracks_liked
+from py_modules.integrations.images.proxy import _fetch_spotify_image, _image_url
+from py_modules.integrations.spotify.client import (
+    _parse_spotify_error,
+    _spotify_api_request,
+)
+
+async def get_liked_tracks(plugin, offset: int = 0, fetch_all: bool = True) -> dict:
+    """Fetch saved tracks (Liked Songs)."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        tracks = []
+        cur_offset = offset
+        total = 0
+        while True:
+            data = await _exec(
+                _spotify_api_request, "me/tracks", token, "GET",
+                {"limit": 50, "offset": cur_offset},
+            )
+            items = data.get("items", []) if data else []
+            total = data.get("total", 0) if data else 0
+            for item in items:
+                t = item.get("track")
+                if t is None:
+                    continue
+                artists = ", ".join(a["name"] for a in t.get("artists", []))
+                images = t.get("album", {}).get("images") or []
+                img_url = _image_url(images)
+                artist_id = (t.get("artists") or [{}])[0].get("id", "")
+                album_id = t.get("album", {}).get("id", "")
+                tracks.append({
+                    "id": t.get("id"),
+                    "name": t.get("name", ""),
+                    "artist": artists,
+                    "album": t.get("album", {}).get("name", ""),
+                    "artist_id": artist_id,
+                    "album_id": album_id,
+                    "uri": t.get("uri", ""),
+                    "duration_ms": t.get("duration_ms", 0),
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                    "is_liked": True,
+                })
+            cur_offset += len(items)
+            if not fetch_all or not items or len(tracks) >= total or len(tracks) >= 1000:
+                break
+        return {"ok": True, "tracks": tracks, "total": total, "offset": offset}
+    except urllib.error.HTTPError as e:
+        if getattr(e, "code", None) == 403:
+            is_spotify_client = (
+                plugin._settings.get("audio_backend") == "spotify_client"
+                and bool(
+                    getattr(plugin, "_spotify_client_process", None)
+                    and plugin._spotify_client_process.poll() is None
+                )
+            )
+            if is_spotify_client:
+                try:
+                    cdp_res = await _exec(_cdp_get_liked_tracks, offset, fetch_all)
+                    if isinstance(cdp_res, dict) and cdp_res.get("ok"):
+                        return cdp_res
+                except Exception as cdp_err:
+                    decky.logger.warning("get_liked_tracks CDP fallback failed: %s", cdp_err)
+        return {"ok": False, "error": _parse_spotify_error(e)}
+    except Exception as e:
+        decky.logger.error("get_liked_tracks failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_saved_albums(plugin, offset: int = 0) -> dict:
+    """Fetch saved albums from user library."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        data = await _exec(
+            _spotify_api_request, "me/albums", token, "GET",
+            {"limit": 50, "offset": offset},
+        )
+        items = data.get("items", []) if data else []
+        albums = []
+        for item in items:
+            a = item.get("album")
+            if a is None:
+                continue
+            images = a.get("images") or []
+            artists = ", ".join(ar["name"] for ar in a.get("artists", []))
+            albums.append({
+                "id": a["id"],
+                "name": a.get("name", ""),
+                "artist": artists,
+                "image_url": _image_url(images),
+                "artwork_url": _image_url(images),
+                "track_count": a.get("total_tracks", 0),
+                "uri": a.get("uri", ""),
+            })
+        annotate_offline_metadata(albums)
+        total = data.get("total", 0) if data else 0
+        return {"ok": True, "albums": albums, "total": total, "offset": offset}
+    except Exception as e:
+        decky.logger.error("get_saved_albums failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
+    """Fetch tracks for a specified album ID."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        album_img = None
+        album_name = ""
+        try:
+            alb_data = await _exec(_spotify_api_request, f"albums/{album_id}", token, "GET")
+            if alb_data:
+                album_img = _image_url(alb_data.get("images") or [])
+                album_name = alb_data.get("name", "")
+        except Exception:
+            pass
+
+        data = await _exec(
+            _spotify_api_request,
+            f"albums/{album_id}/tracks", token, "GET",
+            {"limit": 50, "offset": offset},
+        )
+        items = data.get("items", []) if data else []
+        tracks = []
+        for t in items:
+            artists = ", ".join(a["name"] for a in t.get("artists", []))
+            artist_id = (t.get("artists") or [{}])[0].get("id", "")
+            tracks.append({
+                "id": t.get("id"),
+                "name": t.get("name", ""),
+                "artist": artists,
+                "album": album_name,
+                "artist_id": artist_id,
+                "album_id": album_id,
+                "uri": t.get("uri", ""),
+                "duration_ms": t.get("duration_ms", 0),
+                "image_url": album_img,
+                "artwork_url": album_img,
+            })
+        await plugin._annotate_tracks_liked(token, tracks)
+        total = data.get("total", 0) if data else 0
+        return {"ok": True, "tracks": tracks, "total": total, "offset": offset}
+    except Exception as e:
+        decky.logger.error("get_album_tracks failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_followed_artists(plugin) -> dict:
+    """Fetch followed artists from user library."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        data = await _exec(
+            _spotify_api_request, "me/following", token, "GET",
+            {"type": "artist", "limit": 50},
+        )
+        artists_data = data.get("artists", {}) if data else {}
+        items = artists_data.get("items", [])
+        artists = []
+        for a in items:
+            images = a.get("images") or []
+            artists.append({
+                "id": a["id"],
+                "name": a.get("name", ""),
+                "image_url": _image_url(images),
+                "artwork_url": _image_url(images),
+            })
+        return {"ok": True, "artists": artists}
+    except Exception as e:
+        decky.logger.error("get_followed_artists failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_artist_albums(plugin, artist_id: str, offset: int = 0) -> dict:
+    """Fetch releases for an artist."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        data = await _exec(
+            _spotify_api_request,
+            f"artists/{artist_id}/albums", token, "GET",
+            {"limit": 10, "offset": offset, "include_groups": "album,single"},
+        )
+        items = data.get("items", []) if data else []
+        albums = []
+        for a in items:
+            images = a.get("images") or []
+            ar = ", ".join(x["name"] for x in a.get("artists", []))
+            albums.append({
+                "id": a["id"],
+                "name": a.get("name", ""),
+                "artist": ar,
+                "image_url": _image_url(images),
+                "artwork_url": _image_url(images),
+                "track_count": a.get("total_tracks", 0),
+                "uri": a.get("uri", ""),
+            })
+        annotate_offline_metadata(albums)
+        total = data.get("total", 0) if data else 0
+        return {"ok": True, "albums": albums, "total": total, "offset": offset}
+    except Exception as e:
+        decky.logger.error("get_artist_albums failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
+    """Fetch top tracks for a specified artist."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        items = []
+        try:
+            data = await _exec(
+                _spotify_api_request,
+                f"artists/{artist_id}/top-tracks", token, "GET",
+            )
+            items = data.get("tracks", []) if data else []
+        except urllib.error.HTTPError as e:
+            if e.code == 403:
+                artist_info = await _exec(
+                    _spotify_api_request, f"artists/{artist_id}", token, "GET",
+                )
+                artist_name = (artist_info or {}).get("name", "")
+                if artist_name:
+                    search_data = await _exec(
+                        _spotify_api_request, "search", token, "GET",
+                        {"q": f"artist:{artist_name}", "type": "track", "limit": 10},
+                    )
+                    items = (search_data or {}).get("tracks", {}).get("items", [])
+            else:
+                raise
+        tracks = []
+        for t in items:
+            artists = ", ".join(a["name"] for a in t.get("artists", []))
+            images = t.get("album", {}).get("images") or []
+            artist_id = (t.get("artists") or [{}])[0].get("id", "")
+            album_id = t.get("album", {}).get("id", "")
+            tracks.append({
+                "id": t.get("id"),
+                "name": t.get("name", ""),
+                "artist": artists,
+                "album": t.get("album", {}).get("name", ""),
+                "artist_id": artist_id,
+                "album_id": album_id,
+                "uri": t.get("uri", ""),
+                "duration_ms": t.get("duration_ms", 0),
+                "image_url": _image_url(images),
+                "artwork_url": _image_url(images),
+            })
+        await plugin._annotate_tracks_liked(token, tracks)
+        return {"ok": True, "tracks": tracks}
+    except Exception as e:
+        decky.logger.error("get_artist_top_tracks failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_artist_info(plugin, artist_id: str) -> dict:
+    """Fetch metadata for a single artist."""
+    if not isinstance(artist_id, str) or not artist_id.strip():
+        return {"ok": False, "error": "Invalid artist_id"}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    clean_id = artist_id.strip()
+    safe_id = urllib.parse.quote(clean_id, safe="")
+    try:
+        data = await _exec(_spotify_api_request, f"artists/{safe_id}", token, "GET")
+        if not isinstance(data, dict):
+            return {"ok": False, "error": "Artist not found"}
+        images = data.get("images") or []
+        return {
+            "ok": True,
+            "artist": {
+                "id": data.get("id") or clean_id,
+                "name": data.get("name", ""),
+                "uri": data.get("uri", f"spotify:artist:{clean_id}"),
+                "image_url": _image_url(images),
+            },
+        }
+    except Exception as e:
+        decky.logger.error("get_artist_info failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_artist_all_tracks(
+    plugin,
+    artist_id: str,
+    album_offset: int = 0,
+    album_limit: int = 3,
+) -> dict:
+    """Fetch full artist discography tracks paginated across albums."""
+    if not isinstance(artist_id, str) or not artist_id.strip():
+        return {"ok": False, "error": "Invalid artist_id"}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        clamped_limit = max(1, min(int(album_limit), 5))
+    except (TypeError, ValueError):
+        clamped_limit = 3
+    try:
+        clamped_offset = max(0, int(album_offset))
+    except (TypeError, ValueError):
+        clamped_offset = 0
+
+    clean_id = artist_id.strip()
+    safe_id = urllib.parse.quote(clean_id, safe="")
+    try:
+        albums_data = await _exec(
+            _spotify_api_request,
+            f"artists/{safe_id}/albums",
+            token,
+            "GET",
+            {
+                "limit": clamped_limit,
+                "offset": clamped_offset,
+                "include_groups": "album,single",
+            },
+        )
+        album_items = (albums_data or {}).get("items") or []
+        tracks: list[dict] = []
+        for alb in album_items:
+            if not alb or not isinstance(alb, dict):
+                continue
+            alb_id = str(alb.get("id") or "").strip()
+            if not alb_id:
+                continue
+            safe_alb_id = urllib.parse.quote(alb_id, safe="")
+            alb_name = alb.get("name", "")
+            img_url = _image_url(alb.get("images") or [])
+            alb_tracks_data = await _exec(
+                _spotify_api_request,
+                f"albums/{safe_alb_id}/tracks",
+                token,
+                "GET",
+                {"limit": 50},
+            )
+            for t in (alb_tracks_data or {}).get("items") or []:
+                if not t or not isinstance(t, dict):
+                    continue
+                t_artists = [a for a in (t.get("artists") or []) if isinstance(a, dict)]
+                artists_str = ", ".join(a.get("name", "") for a in t_artists if a.get("name"))
+                first_artist_id = t_artists[0].get("id", "") if t_artists else clean_id
+                tracks.append({
+                    "id": t.get("id"),
+                    "name": t.get("name", ""),
+                    "artist": artists_str,
+                    "artist_id": first_artist_id,
+                    "album": alb_name,
+                    "album_id": alb_id,
+                    "uri": t.get("uri", ""),
+                    "duration_ms": int(t.get("duration_ms") or 0),
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                })
+        await plugin._annotate_tracks_liked(token, tracks)
+        total_albums = int((albums_data or {}).get("total") or 0)
+        next_offset = clamped_offset + len(album_items)
+        has_more = next_offset < total_albums and len(album_items) > 0
+        return {
+            "ok": True,
+            "tracks": tracks,
+            "next_album_offset": next_offset,
+            "has_more": has_more,
+            "total_albums": total_albums,
+        }
+    except Exception as e:
+        decky.logger.error("get_artist_all_tracks failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_recently_played(plugin, limit: int = 30) -> dict:
+    """Fetch user's recently played track list."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
+    try:
+        data = await _exec(
+            _spotify_api_request,
+            "me/player/recently-played", token, "GET",
+            {"limit": max(1, min(50, int(limit)))},
+        )
+        items = data.get("items", []) if data else []
+        tracks = []
+        seen_uris: set[str] = set()
+        for item in items:
+            t = item.get("track")
+            if not t:
+                continue
+            uri = t.get("uri", "")
+            if uri in seen_uris:
+                continue
+            seen_uris.add(uri)
+            artists = ", ".join(a["name"] for a in t.get("artists", []))
+            images = t.get("album", {}).get("images") or []
+            img_url = _image_url(images)
+            artist_id = (t.get("artists") or [{}])[0].get("id", "")
+            album_id = t.get("album", {}).get("id", "")
+            tracks.append({
+                "id": t.get("id"),
+                "name": t.get("name", ""),
+                "artist": artists,
+                "album": t.get("album", {}).get("name", ""),
+                "artist_id": artist_id,
+                "album_id": album_id,
+                "uri": uri,
+                "duration_ms": t.get("duration_ms", 0),
+                "image_url": img_url,
+                "artwork_url": img_url,
+            })
+        await plugin._annotate_tracks_liked(token, tracks)
+        return {"ok": True, "tracks": tracks}
+    except Exception as e:
+        decky.logger.error("get_recently_played failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_image(url: str) -> dict:
+    """Fetch and return base64 Data URI for external image, bypassing CEF CSP restrictions."""
+    if not url or not isinstance(url, str):
+        return {"ok": False, "error": "No URL provided"}
+    try:
+        content_type, body = await _exec(_fetch_spotify_image, url, timeout=10)
+        b64 = base64.b64encode(body).decode("ascii")
+        return {"ok": True, "data_url": f"data:{content_type};base64,{b64}"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
