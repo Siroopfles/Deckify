@@ -2,6 +2,7 @@
 title: Monolith decomposition and dead-code inventory
 date: 2026-12-03
 priority: medium
+resolves_phase: 31
 audit_acknowledged:
   milestone: v0.7
   at: 2026-12-03
