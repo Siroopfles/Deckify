@@ -1,4 +1,6 @@
-from py_modules.common import (
+"""Deckify backend package barrel exports (prefer importing from py_modules.core/domains/integrations/features)."""
+
+from py_modules.core.config import (
     SETTINGS_FILE,
     LIBRESPOT_BIN,
     CACHE_DIR,
@@ -14,15 +16,9 @@ from py_modules.common import (
     VALID_SPOTIFY_CLIENT_QUALITIES,
     SPOTIFY_FLATPAK_ID,
     SPOTIFY_CDP_PORT,
-    DECK_USER,
-    DECK_UID,
-    DECK_HOME,
     SPOTIFY_CLIENT_CONFIG_DIR,
     SPOTIFY_CLIENT_CACHE_DIR,
     DEFAULT_SETTINGS,
-    PULSE_SERVER,
-    DBUS_SESSION_BUS_ADDRESS,
-    XDG_RUNTIME_DIR,
     SPOTIFY_AUTH_URL,
     SPOTIFY_TOKEN_URL,
     SPOTIFY_API_BASE,
@@ -33,10 +29,17 @@ from py_modules.common import (
     _API_SSL_CTX,
     _load_settings,
     _save_settings,
-    _exec,
-    _build_deck_command,
 )
-from py_modules.images import (
+from py_modules.core.decky_shim import (
+    DBUS_SESSION_BUS_ADDRESS,
+    DECK_HOME,
+    DECK_UID,
+    DECK_USER,
+    PULSE_SERVER,
+    XDG_RUNTIME_DIR,
+)
+from py_modules.core.process import _build_deck_command, _exec
+from py_modules.integrations.images.proxy import (
     _validate_image_url,
     _ImageRedirectHandler,
     _fetch_spotify_image,
@@ -45,11 +48,11 @@ from py_modules.images import (
     _proxy_folder_tree_images,
     get_cached_image_file_uri,
 )
-from py_modules.auth import (
+from py_modules.integrations.spotify.auth import (
     _generate_pkce_pair,
     _spotify_token_request,
 )
-from py_modules.spotify import (
+from py_modules.integrations.spotify.client import (
     _spotify_api_request,
     _parse_spotify_error,
     _parse_spotify_rootlist_folders,
@@ -57,7 +60,7 @@ from py_modules.spotify import (
     _sanitize_track_title,
     _clear_lyrics_cache,
 )
-from py_modules.engine import (
+from py_modules.domains.audio.engine import (
     _update_spotify_prefs_content,
     _parse_pactl_sink_inputs,
     _get_pactl_sinks,
@@ -68,7 +71,7 @@ from py_modules.engine import (
     get_spotify_client_auth_status,
     _fetch_spotify_cdp_folder_tree,
 )
-from py_modules.device import (
+from py_modules.domains.audio.device import (
     resolve_device_hostname,
     _get_lan_ip,
     _get_mdns_host,
@@ -76,14 +79,13 @@ from py_modules.device import (
     shutdown_system_sync,
     SuspendResumeMonitor,
 )
-from py_modules import volume
-from py_modules import system
-from py_modules import equalizer
+from py_modules.domains.playback import lyrics_offsets, volume
+from py_modules.integrations.steam import system
+from py_modules.features import equalizer
 from py_modules import rpc_playback
 from py_modules import rpc_library
-from py_modules import resilience
-from py_modules import mpris
-from py_modules import lyrics_offsets
+from py_modules.core import resilience
+from py_modules.integrations.mpris import service as mpris
 
 __all__ = [
     "SETTINGS_FILE",

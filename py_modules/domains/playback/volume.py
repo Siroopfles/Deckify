@@ -656,3 +656,100 @@ class VoiceActivityDetector:
                 await asyncio.sleep(1.0)
 
 
+
+
+def validate_eq_bands(bands: list[float]) -> tuple[list[float] | None, str | None]:
+    """Validate and clamp a 10-band equalizer gain list."""
+    if not isinstance(bands, list) or len(bands) != 10:
+        return None, "bands must be a list of 10 numbers"
+    validated: list[float] = []
+    for item in bands:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None, "All band gains must be numeric"
+        val = float(item)
+        if not math.isfinite(val):
+            return None, "Band gain must be finite"
+        validated.append(round(max(-12.0, min(12.0, val)), 2))
+    return validated, None
+
+
+async def set_eq_bands_rpc(plugin, bands: list[float]) -> dict:
+    validated, err = validate_eq_bands(bands)
+    if err is not None or validated is None:
+        return {"ok": False, "error": err or "Invalid bands"}
+    try:
+        eq_mgr = getattr(plugin, "_equalizer_manager", None)
+        if eq_mgr is None:
+            return {"ok": False, "error": "EqualizerManager not initialized"}
+        return await eq_mgr.set_bands(validated)
+    except Exception as e:
+        decky.logger.error("Failed to set EQ bands: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def preview_eq_bands_rpc(plugin, bands: list[float]) -> dict:
+    validated, err = validate_eq_bands(bands)
+    if err is not None or validated is None:
+        return {"ok": False, "error": err or "Invalid bands"}
+    try:
+        eq_mgr = getattr(plugin, "_equalizer_manager", None)
+        if eq_mgr is None:
+            return {"ok": False, "error": "EqualizerManager not initialized"}
+        return await eq_mgr.preview_bands(validated)
+    except Exception as e:
+        decky.logger.error("Failed to preview EQ bands: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def clear_eq_preview_rpc(plugin) -> dict:
+    try:
+        eq_mgr = getattr(plugin, "_equalizer_manager", None)
+        if eq_mgr is None:
+            return {"ok": False, "error": "EqualizerManager not initialized"}
+        return await eq_mgr.clear_preview()
+    except Exception as e:
+        decky.logger.error("Failed to clear EQ preview: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def trigger_ducking_rpc(plugin, active: bool, reason: str = "game", app_id: int | None = None) -> dict:
+    if not hasattr(plugin, "_volume_fader") or not plugin._volume_fader:
+        plugin._volume_fader = VolumeFader(plugin)
+    if not active and reason == "game":
+        manager = getattr(plugin, "_soundtrack_manager", None)
+        if (
+            manager is not None
+            and callable(getattr(manager, "_pending", None))
+            and manager._pending(getattr(manager, "_exit_task", None)) is True
+        ):
+            return {
+                "ok": True,
+                "skipped": "exit_debounce_pending",
+                "is_ducked": plugin._volume_fader.is_ducked,
+                "effective_volume": plugin._volume_fader.effective_volume,
+                "has_game_override": getattr(plugin._volume_fader, "has_game_override", False) is True,
+            }
+    if active:
+        if reason == "game" and not plugin._settings.get("auto_ducking", True):
+            return {"ok": True, "ducked": False, "skipped": "auto_ducking_disabled"}
+        if reason == "voice" and not plugin._settings.get("voice_ducking_enabled", True):
+            return {"ok": True, "ducked": False, "skipped": "voice_ducking_disabled"}
+    await plugin._volume_fader.set_ducking(bool(active), reason=str(reason))
+    return {
+        "ok": True,
+        "is_ducked": plugin._volume_fader.is_ducked,
+        "effective_volume": plugin._volume_fader.effective_volume,
+        "has_game_override": getattr(plugin._volume_fader, "has_game_override", False) is True,
+    }
+
+
+async def get_ducking_state_rpc(plugin) -> dict:
+    if not hasattr(plugin, "_volume_fader") or not plugin._volume_fader:
+        plugin._volume_fader = VolumeFader(plugin)
+    return {
+        "is_ducked": plugin._volume_fader.is_ducked,
+        "effective_volume": plugin._volume_fader.effective_volume,
+        "base_volume": plugin._poll_volume or 80,
+        "duck_reasons": list(plugin._volume_fader._duck_reasons),
+        "has_game_override": getattr(plugin._volume_fader, "has_game_override", False) is True,
+    }

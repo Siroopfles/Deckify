@@ -680,3 +680,65 @@ class SoundtrackManager:
             },
             resolve_vdf=False,
         )
+
+
+async def clear_active_eq_preview_rpc(plugin) -> None:
+    eq_mgr = getattr(plugin, "_equalizer_manager", None)
+    if eq_mgr is not None and getattr(eq_mgr, "_preview_active", False) is True:
+        try:
+            await eq_mgr.clear_preview()
+        except Exception as e:
+            decky.logger.warning("Failed to clear active EQ preview: %s", e)
+
+
+async def save_game_soundtrack_profile_rpc(plugin, app_id: int, profile: dict) -> dict:
+    try:
+        valid_id = validate_app_id(app_id)
+    except ValueError as e:
+        await plugin._clear_active_eq_preview()
+        return {"ok": False, "error": str(e)}
+    manager = plugin._get_soundtrack_manager()
+    save_async = getattr(manager, "save_profile_async", None)
+    if inspect.iscoroutinefunction(save_async):
+        res = await save_async(valid_id, profile)
+    else:
+        res = manager.save_profile(valid_id, profile)
+    if isinstance(res, dict) and res.get("ok") is True and valid_id == getattr(manager, "_active_game_app_id", None):
+        await manager.refresh_active_overrides(valid_id)
+    await plugin._clear_active_eq_preview()
+    return res
+
+
+async def delete_game_soundtrack_profile_rpc(plugin, app_id: int) -> dict:
+    try:
+        valid_id = validate_app_id(app_id)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    manager = plugin._get_soundtrack_manager()
+    res = manager.delete_profile(valid_id)
+    if isinstance(res, dict) and res.get("ok") is True and valid_id == getattr(manager, "_active_game_app_id", None):
+        await manager.refresh_active_overrides(valid_id)
+    return res
+
+
+async def bind_current_music_to_game_rpc(plugin, app_id: int, app_name: str = "") -> dict:
+    try:
+        valid_id = validate_app_id(app_id)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    return await plugin._get_soundtrack_manager().bind_current_music_to_game(valid_id, str(app_name or ""))
+
+
+async def handle_app_lifetime_event_rpc(plugin, app_id: int, running: bool) -> dict:
+    try:
+        valid_id = validate_app_id(app_id)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    manager = plugin._get_soundtrack_manager()
+    running = bool(running)
+    try:
+        await manager.handle_app_lifecycle(valid_id, running)
+    except Exception as e:
+        decky.logger.error("handle_app_lifetime_event failed: %s", e)
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "app_id": valid_id, "running": running}

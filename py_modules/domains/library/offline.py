@@ -3,10 +3,10 @@
 import asyncio
 
 from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
+from py_modules.core import config as common
 from py_modules.core.config import (
     SPOTIFY_CLIENT_CACHE_DIR,
     _save_settings,
-    check_disk_guardrail,
     clamp_offline_min_free_gb,
 )
 from py_modules.core.decky_shim import decky
@@ -96,7 +96,7 @@ async def toggle_offline_download(
     storage_path = _get_offline_storage_path(plugin)
     min_free_gb = _get_offline_min_free_gb(plugin)
     if download:
-        guard = await _exec(check_disk_guardrail, storage_path, min_free_gb)
+        guard = await _exec(common.check_disk_guardrail, storage_path, min_free_gb)
         if not guard.get("allowed", False):
             return {
                 "success": False,
@@ -138,11 +138,11 @@ async def get_offline_status(plugin_or_ctx, uris: list[str] | None = None) -> di
     storage_path = _get_offline_storage_path(plugin)
     min_free_gb = _get_offline_min_free_gb(plugin)
     if not is_feature_enabled(ctx, "cdp_bridge"):
-        guard = await _exec(check_disk_guardrail, storage_path, min_free_gb)
+        guard = await _exec(common.check_disk_guardrail, storage_path, min_free_gb)
         return {"ok": True, "items": {}, "disk": guard, "low_disk_space": not guard.get("allowed", True)}
 
     status_res = await _exec(cdp_offline.cdp_get_offline_status, uris)
-    guard = await _exec(check_disk_guardrail, storage_path, min_free_gb)
+    guard = await _exec(common.check_disk_guardrail, storage_path, min_free_gb)
     items = status_res.get("items") if isinstance(status_res, dict) else {}
     if not isinstance(items, dict):
         items = {}
@@ -173,10 +173,10 @@ async def get_offline_downloads_list(plugin_or_ctx) -> dict:
     storage_path = _get_offline_storage_path(plugin)
     min_free_gb = _get_offline_min_free_gb(plugin)
     if not is_feature_enabled(ctx, "cdp_bridge"):
-        disk = await _exec(check_disk_guardrail, storage_path, min_free_gb)
+        disk = await _exec(common.check_disk_guardrail, storage_path, min_free_gb)
         return {"ok": True, "items": [], "disk": disk}
     items = await _exec(cdp_offline.cdp_get_offline_downloads_list)
-    disk = await _exec(check_disk_guardrail, storage_path, min_free_gb)
+    disk = await _exec(common.check_disk_guardrail, storage_path, min_free_gb)
     return {"ok": True, "items": items if isinstance(items, list) else [], "disk": disk}
 
 
