@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.2-beta
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 31
-current_phase_name: Foundation, Directory Layout & Monolith Decomposition
+current_phase: 32
+current_phase_name: Contracts, Playback FSM, Settings Schema & Unified Storage
 status: executing
-stopped_at: Phase 32 context gathered
-last_updated: "2026-12-03T19:04:42.224Z"
+stopped_at: Completed 32-01-PLAN.md
+last_updated: "2026-12-03T19:33:48.579Z"
 last_activity: 2026-12-03
-last_activity_desc: Roadmap created for v0.2-beta (Phases 31–37)
-state_head: a77b79349d6f377af2d64a8d1ca31b93d0dbbcae
+last_activity_desc: Phase 32 execution started
+state_head: 3e96e5edc47d40685b7a5d3beb12dfee05b7240a
 progress:
   total_phases: 7
   completed_phases: 0
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 12
+  completed_plans: 7
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 31: Foundation, Directory Layout & Monolith Decomposition
+**Current focus:** Phase 32 — Contracts, Playback FSM, Settings Schema & Unified Storage
 
 ## Current Position
 
-Phase: 31 (Foundation, Directory Layout & Monolith Decomposition) — READY TO EXECUTE
-Plan: —
+Phase: 32 (Contracts, Playback FSM, Settings Schema & Unified Storage) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-12-03 — Roadmap created for v0.2-beta (Phases 31–37)
+Last activity: 2026-12-03 — Phase 32 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -63,6 +63,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 31 P05 | 6min | 2 tasks | 39 files |
 | Phase 31 P04 | 29min | 3 tasks | 28 files |
 | Phase 31 P06 | 14min | 3 tasks | 48 files |
+| Phase 32 P01 | 16min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,7 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 31]: Extracted shared runtimeState, RPC callables, and chord listener into src/core/pluginRuntime.tsx and DeckifyOverlayWrapper into src/app/overlay/DeckifyOverlayWrapper.tsx, reducing src/index.tsx to 168 lines.
 - [Phase 31]: Used _RpcPlaybackProxy and _RpcLibraryProxy forwarding proxies so legacy unittest.mock.patch targets propagate to decomposed domain submodules.
 - [Phase 31]: Extracted settings_rpc, subsystems, lifecycle, polling, and oauth_server so main.py is a 799-line composition root with all 12 FeatureRegistry kill-switches.
+- [Phase 32]: Pure-stdlib dataclass SSOT in py_modules/contracts/ with Valibot v.strictObject (internal) / v.looseObject (external) and rpcClient strict-dev/warn-prod validation.
 
 ### Pending Todos
 
@@ -99,6 +101,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T19:04:41.809Z
-Stopped at: Phase 32 context gathered
-Resume file: .planning/phases/32-contracts-playback-fsm-settings-schema-unified-storage/32-CONTEXT.md
+Last session: 2026-12-03T19:33:48.167Z
+Stopped at: Completed 32-01-PLAN.md
+Resume file: None
