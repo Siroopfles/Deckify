@@ -1,0 +1,146 @@
+"""CDP WebSocket/HTTP transport, Platform.Registry preamble, and sanitization helpers."""
+
+import html
+import re
+import time
+
+from py_modules.core.config import SPOTIFY_CDP_PORT, decky
+
+DEFAULT_CDP_TIMEOUT = 4.0
+
+def _strip_html(text: str | None) -> str:
+    """Strip HTML tags and decode HTML entities, normalizing whitespace."""
+    if text is None:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", "", str(text))
+    cleaned = html.unescape(cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _safe_image_url(url: str | None) -> str:
+    """Validate image URL scheme (https:// or data:) before returning to frontend."""
+    raw = str(url or "").strip()
+    if raw.startswith(("https://", "data:")):
+        return raw
+    return ""
+
+_REGISTRY_PREAMBLE_JS = """
+const parseImg = (images) => {
+  const raw = images?.[0]?.url || (typeof images?.[0] === 'string' ? images[0] : '') || '';
+  if (!raw) return null;
+  if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+  if (raw.startsWith('spotify:image:')) return 'https://i.scdn.co/image/' + raw.split(':')[2];
+  if (raw.startsWith('spotify:mosaic:')) return 'https://i.scdn.co/image/' + raw.split(':')[2];
+  return null;
+};
+const isValidRegistry = (reg) => Boolean(reg && (reg._map instanceof Map || typeof reg.entries === 'function'));
+const resolveRegistry = () => {
+  const el = document.querySelector('#main');
+  if (!el) return null;
+  if (window.__deckifyRegistry && window.__deckifyRegistryEl === el && isValidRegistry(window.__deckifyRegistry)) {
+    return window.__deckifyRegistry;
+  }
+  const fk = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactContainer$'));
+  if (!fk) return null;
+  const queue = [el[fk]];
+  const visited = new Set();
+  let registry = null;
+  while (queue.length > 0 && !registry && visited.size < 5000) {
+    const n = queue.shift();
+    if (!n || visited.has(n)) continue;
+    visited.add(n);
+    const val = n.memoizedProps?.value;
+    if (val && val._map instanceof Map) { registry = val; break; }
+    if (val && typeof val.getRegistry === 'function') { registry = val.getRegistry(); break; }
+    const plat = n.memoizedProps?.platform;
+    if (plat && typeof plat.getRegistry === 'function') { registry = plat.getRegistry(); break; }
+    if (n.child) queue.push(n.child);
+    if (n.sibling) queue.push(n.sibling);
+  }
+  if (!isValidRegistry(registry)) return null;
+  window.__deckifyRegistry = registry;
+  window.__deckifyRegistryEl = el;
+  return registry;
+};
+const getService = (name) => {
+  const reg = resolveRegistry();
+  if (!reg) return null;
+  const regMap = reg._map instanceof Map ? reg._map : reg;
+  if (!regMap || typeof regMap.entries !== 'function') return null;
+  for (const [k, v] of regMap.entries()) {
+    if ((k?.description || String(k)) === name) {
+      return v?.instance || v;
+    }
+  }
+  return null;
+};
+"""
+
+
+def is_spotify_client_running(plugin) -> bool:
+    """Return True only when Official Spotify Client backend is selected and running."""
+    if plugin is None:
+        return False
+    settings = getattr(plugin, "_settings", None)
+    if not isinstance(settings, dict) or settings.get("audio_backend") != "spotify_client":
+        return False
+    proc = getattr(plugin, "_spotify_client_process", None)
+    return bool(proc is not None and proc.poll() is None)
+
+
+
+def evaluate_with_registry(
+    body_js: str,
+    port: int = SPOTIFY_CDP_PORT,
+    timeout: float = DEFAULT_CDP_TIMEOUT,
+    eval_fn=None,
+) -> dict:
+    """Evaluate a JS body with cached Platform.Registry preamble and clean error fallback."""
+    if eval_fn is None:
+        from py_modules.domains.audio.engine import _cdp_evaluate
+
+        eval_fn = _cdp_evaluate
+
+    expr = f"""
+    (async () => {{
+      try {{
+        {_REGISTRY_PREAMBLE_JS}
+        {body_js}
+      }} catch (e) {{
+        return {{ ok: false, error: String(e?.message || e) }};
+      }}
+    }})()
+    """
+    try:
+        res = eval_fn(expr, port=port, timeout=timeout)
+        if isinstance(res, dict):
+            return res
+        return {"ok": False, "error": "CDP returned no result"}
+    except Exception as e:
+        decky.logger.debug("CDP evaluate_with_registry failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+def wait_for_cdp_ready(
+    port: int = SPOTIFY_CDP_PORT,
+    timeout: float = 12.0,
+    poll_interval: float = 0.5,
+    eval_fn=None,
+) -> dict:
+    """Poll Spotify CDP Platform.Registry until core services are available or timeout expires."""
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    probe_js = (
+        "return { ok: true, ready: Boolean(getService('OfflineAPI') || "
+        "getService('PlayerAPI') || getService('SocialConnectAPI') || getService('PlaylistAPI')) };"
+    )
+    while True:
+        res = evaluate_with_registry(probe_js, port=port, timeout=2.0, eval_fn=eval_fn)
+        if isinstance(res, dict) and res.get("ok") and res.get("ready"):
+            return {"ok": True, "ready": True}
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return {"ok": False, "ready": False, "error": "Spotify CDP Platform.Registry not ready"}
+        if poll_interval > 0:
+            time.sleep(min(float(poll_interval), remaining))
+
+
