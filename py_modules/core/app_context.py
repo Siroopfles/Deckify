@@ -9,7 +9,14 @@ from py_modules.core.process import _exec_impl
 
 @dataclass
 class AppContext:
-    """Explicit dependency container passed from Plugin composition root to subsystems."""
+    """Explicit dependency container passed from Plugin composition root to subsystems.
+
+    Standard ``services`` keys registered at startup:
+    - ``storage``: Unified SQLite WAL ``StorageService`` instance.
+    - ``playback_fsm``: Backend-authoritative ``PlaybackStateMachine`` instance.
+    - ``deprecations``: Session-deduplicated ``DeprecationRegistry`` instance.
+    - ``sleep_timer``: ``SleepTimerManager`` instance.
+    """
 
     settings: dict[str, Any] = field(default_factory=dict)
     save_settings: Callable[[dict[str, Any]], None] | None = None
@@ -19,6 +26,21 @@ class AppContext:
     feature_registry: Any = None
     services: dict[str, Any] = field(default_factory=dict)
     plugin: Any = None
+
+    @property
+    def storage(self) -> Any:
+        """Convenience accessor for the registered StorageService."""
+        return self.services.get("storage")
+
+    @property
+    def playback_fsm(self) -> Any:
+        """Convenience accessor for the registered PlaybackStateMachine."""
+        return self.services.get("playback_fsm")
+
+    @property
+    def deprecations(self) -> Any:
+        """Convenience accessor for the registered DeprecationRegistry."""
+        return self.services.get("deprecations")
 
     def get_service(self, name: str, default: Any = None) -> Any:
         """Retrieve a registered domain or feature service by name."""

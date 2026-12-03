@@ -44,8 +44,10 @@ from py_modules.core.config import (
     _sanitize_pinned_playlists,
     _validate_chord_bindings,
 )
+from py_modules.core.deprecation import DeprecationRegistry
 from py_modules.core.feature_registry import FeatureRegistry
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.core.storage import StorageService, set_active_storage
 from py_modules.core.subsystems import register_all_subsystems
 from py_modules.domains.audio import lifecycle
 from py_modules.domains.audio.device import SuspendResumeMonitor, _ensure_ssl_cert
@@ -217,6 +219,9 @@ class Plugin:
         self._ctx = None
         self._feature_registry = None
         self._sleep_timer_manager = None
+        self._storage = None
+        self._deprecation_registry = None
+        self._cache_evict_task = None
         self._init_app_context()
 
     async def _stop_equalizer_subsystem(self) -> None:
@@ -249,6 +254,11 @@ class Plugin:
                 audio_backend=settings_ref.get("audio_backend", "librespot"),
             )
             self._ctx.services["playback_fsm"] = self._playback_fsm
+            if getattr(self, "_deprecation_registry", None) is None:
+                self._deprecation_registry = DeprecationRegistry()
+            self._ctx.services["deprecations"] = self._deprecation_registry
+            if getattr(self, "_storage", None) is not None:
+                self._ctx.services["storage"] = self._storage
             register_all_subsystems(self, self._feature_registry)
         else:
             if isinstance(getattr(self, "_settings", None), dict):
@@ -263,6 +273,22 @@ class Plugin:
         self._crash_timestamps = []
         self._settings = _load_settings()
         self._init_app_context()
+        settings_dir = os.path.dirname(os.path.abspath(SETTINGS_FILE))
+        try:
+            storage = StorageService(os.path.join(settings_dir, "deckify.db"))
+            storage.initialize()
+            storage.migrate_legacy_json(settings_dir)
+            storage.evict_cache()
+            set_active_storage(storage)
+            self._storage = storage
+            self._ctx.services["storage"] = storage
+        except Exception as exc:
+            decky.logger.warning("StorageService initialization failed: %s", exc)
+        if getattr(self, "_playback_fsm", None) is not None:
+            backend = self._settings.get("audio_backend", "librespot")
+            self._playback_fsm._audio_backend = backend if backend in ("librespot", "spotify_client") else "librespot"
+        if getattr(self, "_cache_evict_task", None) is None or self._cache_evict_task.done():
+            self._cache_evict_task = asyncio.create_task(self._periodic_cache_eviction())
         for _entry in self._feature_registry._entries.values():
             _entry.running = False
 
@@ -325,8 +351,35 @@ class Plugin:
         if getattr(self, "_dock_switcher", None) is not None:
             await self._feature_registry.run_guarded_async("dock", self._dock_switcher.evaluate_now)
 
+    async def _periodic_cache_eviction(self) -> None:
+        """Periodically evict expired/LRU entries from StorageService cache_index."""
+        while True:
+            try:
+                await asyncio.sleep(3600)
+                if getattr(self, "_storage", None) is not None:
+                    self._storage.evict_cache()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                decky.logger.debug("Periodic cache eviction error: %s", exc)
+
+    def _close_storage(self) -> None:
+        if getattr(self, "_storage", None) is not None:
+            try:
+                self._storage.close()
+            except Exception as exc:
+                decky.logger.warning("StorageService close failed: %s", exc)
+            finally:
+                set_active_storage(None)
+                self._storage = None
+                if getattr(self, "_ctx", None) is not None:
+                    self._ctx.services.pop("storage", None)
+
     async def _unload(self):
         decky.logger.info("Deckify unloading")
+        if getattr(self, "_cache_evict_task", None) and not self._cache_evict_task.done():
+            self._cache_evict_task.cancel()
+            self._cache_evict_task = None
         if getattr(self, "_feature_registry", None):
             await self._feature_registry.stop_all()
         if getattr(self, "_equalizer_manager", None) is not None:
@@ -354,6 +407,7 @@ class Plugin:
         await self._kill_spotify_client()
         await self._stop_oauth_server()
         await self._stop_api_poll()
+        self._close_storage()
 
     async def _on_controller_input_event(self, button: int, pressed: bool, source: str) -> None:
         try:
@@ -401,6 +455,7 @@ class Plugin:
         await self._kill_spotify_client()
         await self._stop_oauth_server()
         await self._stop_api_poll()
+        self._close_storage()
 
     async def _migration(self):
         decky.logger.info("Deckify migrating")
