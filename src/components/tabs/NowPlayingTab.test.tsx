@@ -759,3 +759,23 @@ describe("NowPlayingTab onOpenActions (Phase 25 RADIO-01)", () => {
     expect(onOpenActions).toHaveBeenCalledWith(status.track_meta);
   });
 });
+
+describe("NowPlayingTab Playback Idle empty state (32-UI-SPEC)", () => {
+  it("renders Playback Idle heading and contract body when no track is active", () => {
+    const status = makeStatus({
+      track: null,
+      track_meta: null,
+    });
+    const tree = NowPlayingTab({
+      ...makeProps(),
+      status,
+    }) as unknown as MockNode;
+
+    const h1 = findNodes(tree, (n) => n.type === "h1")[0];
+    const p = findNodes(tree, (n) => n.type === "p")[0];
+    expect(h1?.props?.children).toBe("Playback Idle");
+    expect(p?.props?.children).toBe(
+      "Start playing on Spotify or pick a pinned playlist below to begin.",
+    );
+  });
+});

@@ -36,6 +36,7 @@ import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/
 import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { SETTINGS_META } from "../../contracts/settingsMeta";
 import {
   activeGameListeners,
   applyThemeBusSync,
@@ -724,13 +725,30 @@ export const QuickAccessMenu: FC = () => {
             <PanelSectionRow>
               <DropdownItem
                 label="Overlay Position"
-                rgOptions={[
-                  { data: "top-left", label: "Top Left" },
-                  { data: "top-right", label: "Top Right" },
-                  { data: "bottom-left", label: "Bottom Left" },
-                  { data: "bottom-right", label: "Bottom Right" },
-                ]}
-                selectedOption={settings.overlay_position || "top-right"}
+                rgOptions={(
+                  SETTINGS_META["overlay.overlay_position"]?.options ?? [
+                    "top-left",
+                    "top-right",
+                    "bottom-left",
+                    "bottom-right",
+                  ]
+                ).map((pos) => ({
+                  data: pos,
+                  label:
+                    (
+                      {
+                        "top-left": "Top Left",
+                        "top-right": "Top Right",
+                        "bottom-left": "Bottom Left",
+                        "bottom-right": "Bottom Right",
+                      } as Record<string, string>
+                    )[pos] ?? pos,
+                }))}
+                selectedOption={
+                  settings.overlay_position ||
+                  (SETTINGS_META["overlay.overlay_position"]?.default as string) ||
+                  "top-right"
+                }
                 onChange={async (opt) => {
                   setSettings((prev) => ({
                     ...prev,
@@ -805,7 +823,13 @@ export const QuickAccessMenu: FC = () => {
             <PlaybackStatusPill
               state={fsmState}
               reason={fsmReason}
-              onRetry={() => void handleToggleEngine(true)}
+              onRetry={() => {
+                if (activeBackend === "spotify_client" || fsmState === "offline") {
+                  void refreshStatus();
+                } else {
+                  void handleToggleEngine(true);
+                }
+              }}
               compact
             />
           </PanelSectionRow>
@@ -1050,6 +1074,19 @@ export const QuickAccessMenu: FC = () => {
               </Focusable>
             </PanelSectionRow>
           </>
+        )}
+
+        {authenticated && !needsReauth && !trackMeta?.name && (
+          <PanelSectionRow>
+            <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(255, 255, 255, 0.06)" }}>
+              <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 }}>
+                Playback Idle
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.75 }}>
+                Start playing on Spotify or pick a pinned playlist below to begin.
+              </div>
+            </div>
+          </PanelSectionRow>
         )}
 
         {/* Pinned Playlist Pills Strip (directly below Transport Controls; hidden when 0 pinned) */}
