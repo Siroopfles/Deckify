@@ -68,8 +68,11 @@ from py_modules import engine
 from py_modules import spectrum
 from py_modules import stats
 from py_modules import backup
+from py_modules.core.app_context import AppContext
+from py_modules.core.feature_registry import FeatureRegistry
+from py_modules.features.sleep_timer import SleepTimerManager
 
-common._MAIN_MODULE = sys.modules.get(__name__)
+_MAIN_MODULE_REF = sys.modules.get(__name__)
 
 
 def _load_settings(settings_file: str | None = None) -> dict:
@@ -164,6 +167,9 @@ class Plugin:
     _bookmark_manager: resilience.SessionBookmarkManager | None = None
     _mpris_bridge: mpris.MprisBridge | None = None
     _poll_wake_event: asyncio.Event | None = None
+    _ctx: AppContext | None = None
+    _feature_registry: FeatureRegistry | None = None
+    _sleep_timer_manager: SleepTimerManager | None = None
 
     @property
     def _is_playing(self) -> bool:
@@ -206,6 +212,32 @@ class Plugin:
         self._ai_dj_active = False
         self._ai_dj_speaking = False
         self._jam_session = {"active": False}
+        self._init_app_context()
+
+    def _init_app_context(self) -> AppContext:
+        if self._ctx is None:
+            settings_ref = self._settings if isinstance(getattr(self, "_settings", None), dict) else {}
+            self._ctx = AppContext(
+                settings=settings_ref,
+                save_settings=_save_settings,
+                exec_fn=_exec,
+                logger=decky.logger,
+                emit=decky.emit,
+                plugin=self,
+            )
+            self._feature_registry = FeatureRegistry(self._ctx)
+            self._ctx.feature_registry = self._feature_registry
+            self._sleep_timer_manager = SleepTimerManager(self._ctx, plugin=self)
+            self._ctx.services["sleep_timer"] = self._sleep_timer_manager
+            self._feature_registry.register(
+                "sleep_timer",
+                start_fn=self._sleep_timer_manager.start,
+                stop_fn=self._sleep_timer_manager.stop,
+            )
+        else:
+            if isinstance(getattr(self, "_settings", None), dict):
+                self._ctx.settings = self._settings
+        return self._ctx
 
     # ── Lifecycle ──────────────────────────────────────────────
 
@@ -214,6 +246,8 @@ class Plugin:
         self._poll_wake_event = asyncio.Event()
         self._crash_timestamps = []
         self._settings = _load_settings()
+        self._init_app_context()
+        await self._feature_registry.start_all()
         stale_snapshot = self._settings.get("active_game_override_snapshot")
         # Restore persisted tokens
         self._access_token = self._settings.get("access_token")
@@ -308,6 +342,8 @@ class Plugin:
         if getattr(self, "_equalizer_manager", None):
             await self._equalizer_manager.unload()
             self._equalizer_manager = None
+        if getattr(self, "_feature_registry", None):
+            await self._feature_registry.stop_all()
         if self._sleep_timer_task and not self._sleep_timer_task.done():
             self._sleep_timer_task.cancel()
             self._sleep_timer_task = None
@@ -362,6 +398,8 @@ class Plugin:
         if getattr(self, "_event_server", None):
             await self._event_server.stop()
             self._event_server = None
+        if getattr(self, "_feature_registry", None):
+            await self._feature_registry.stop_all()
         if self._sleep_timer_task and not self._sleep_timer_task.done():
             self._sleep_timer_task.cancel()
             self._sleep_timer_task = None
@@ -1458,7 +1496,8 @@ class Plugin:
     # ── Official Spotify Client Remote & Sleep Timer ───────────
 
     def get_sleep_timer_status(self) -> dict:
-        return system.get_sleep_timer_status(self)
+        self._init_app_context()
+        return self._sleep_timer_manager.get_status()
 
     async def set_sleep_timer(
         self,
@@ -1466,10 +1505,26 @@ class Plugin:
         shutdown_on_finish: bool = False,
         end_of_track: bool = False,
     ) -> dict:
-        return await system.set_sleep_timer(self, minutes, shutdown_on_finish, end_of_track)
+        self._init_app_context()
+        return await self._sleep_timer_manager.set_timer(
+            minutes=minutes,
+            shutdown_on_finish=shutdown_on_finish,
+            end_of_track=end_of_track,
+        )
 
     async def _sleep_timer_worker(self):
-        return await system.sleep_timer_worker(self)
+        self._init_app_context()
+        return await self._sleep_timer_manager._worker()
+
+    async def get_feature_statuses(self) -> dict:
+        """Return runtime status of all 12 optional subsystems."""
+        self._init_app_context()
+        return {"ok": True, "features": self._feature_registry.get_statuses()}
+
+    async def set_feature_enabled(self, feature_id: str, enabled: bool) -> dict:
+        """Toggle an optional subsystem kill-switch live at runtime."""
+        self._init_app_context()
+        return await self._feature_registry.set_enabled(feature_id, enabled)
 
     async def _apply_equalizer_preset(self, preset: str) -> dict:
         return await volume.apply_equalizer_preset(self, preset)
