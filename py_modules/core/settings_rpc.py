@@ -20,8 +20,11 @@ from py_modules.core.config import (
     _sanitize_chord_bindings,
     _sanitize_pinned_playlists,
     _validate_chord_bindings,
+    flat_to_v2,
+    resolve_setting_key,
 )
 from py_modules.core.decky_shim import decky
+from py_modules.core.deprecation import DeprecationRegistry
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.core.process import _exec
 from py_modules.domains.playback import controls as rpc_playback, lyrics_offsets, volume
@@ -40,6 +43,15 @@ _INTERNAL_SETTING_KEYS = frozenset({
     "token_expires_at",
     "active_game_override_snapshot",
 })
+
+_DEFAULT_DEPRECATIONS = DeprecationRegistry()
+
+
+def _get_deprecation_registry(self) -> DeprecationRegistry:
+    reg = getattr(self, "_deprecation_registry", None)
+    if isinstance(reg, DeprecationRegistry):
+        return reg
+    return _DEFAULT_DEPRECATIONS
 
 
 def _m(name: str, default):
@@ -250,10 +262,27 @@ async def get_tv_context(self) -> dict:
 async def get_settings(self) -> dict:
     return dict(self._settings)
 
+
+async def get_settings_v2(self) -> dict:
+    """Return current settings in SettingsV2 nested domain structure (without tokens)."""
+    return flat_to_v2(self._settings)
+
+
+async def get_deprecation_warnings(self) -> dict:
+    """Return deduplicated session deprecation warnings for diagnostics/dev-mode banner."""
+    return {"ok": True, **_get_deprecation_registry(self).get_summary()}
+
+
 def _public_settings_payload(self) -> dict:
     return {k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS}
 
 async def set_setting(self, key: str, value) -> dict:
+    resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
+    if resolved is not None:
+        _, canonical_key = resolved
+    else:
+        canonical_key = key
+    key = canonical_key
     if key == "active_game_override_snapshot":
         return {"ok": False, "error": "active_game_override_snapshot is managed internally"}
     if key not in DEFAULT_SETTINGS:
