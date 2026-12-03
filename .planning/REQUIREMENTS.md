@@ -58,7 +58,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 - [ ] **DATA-01**: *(Pillar 31)* User mutations made offline or in Travel Mode (likes, playlist edits, lyrics offsets) queue in SQLite and replay idempotently with deterministic conflict resolution on reconnect.
 - [ ] **DATA-02**: *(Pillar 32)* Next-in-queue Base64 cover art and LRCLIB lyrics prefetch deterministically in a battery-aware, rate-limit-safe manner.
-- [ ] **DATA-03**: *(Pillar 33)* All critical local persistence (`tokens`, `settings`, `backups`, `stats`, `offsets`, SQLite WAL) enforces `write-to-temp + fsync + os.replace` crash-safe atomic I/O.
+- [x] **DATA-03**: *(Pillar 33)* All critical local persistence (`tokens`, `settings`, `backups`, `stats`, `offsets`, SQLite WAL) enforces `write-to-temp + fsync + os.replace` crash-safe atomic I/O.
 - [ ] **DATA-04**: *(Pillar 34)* `backup.py` exports/imports include schema versioning and SHA-256 checksums for reliable Steam Deck â†” Steam Machine portability.
 - [ ] **DATA-05**: *(Pillar 35)* Explicit disk-usage quotas and in-memory write coalescing protect Steam Deck eMMC/NVMe SSD longevity.
 
@@ -83,7 +83,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
 - [ ] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
 - [ ] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
-- [ ] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
+- [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
 - [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
 
 ### Group J: Complete GitHub Environment & Open-Source Automation
@@ -126,8 +126,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | STATE-01 | Phase 32 | Pending |
 | SETTINGS-01 | Phase 32 | Pending |
 | STORAGE-01 | Phase 32 | Pending |
-| DATA-03 | Phase 32 | Pending |
-| ENG-04 | Phase 32 | Pending |
+| DATA-03 | Phase 32 | Complete |
+| ENG-04 | Phase 32 | Complete |
 | RESIL-01 | Phase 33 | Pending |
 | RESIL-02 | Phase 33 | Pending |
 | RESIL-03 | Phase 33 | Pending |
