@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { setStrictValidationOverride } from "./core/rpcClient";
+
+setStrictValidationOverride(false);
 
 const mockHandleAppLifetimeEvent = vi.fn().mockResolvedValue({ ok: true });
 const mockTriggerDucking = vi.fn().mockResolvedValue({ ok: true });

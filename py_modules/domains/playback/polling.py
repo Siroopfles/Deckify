@@ -12,6 +12,7 @@ from py_modules.core.process import _exec
 from py_modules.domains.audio.engine import _cdp_set_playback_speed
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.controls import check_tracks_liked
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.playback.queue import flush_pending_queue_override
 from py_modules import cdp_bridge
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
@@ -57,6 +58,15 @@ async def _poll_playback(self) -> bool:
             prefetched_cdp_state = await _m("_exec", _exec)(_m("_cdp_get_player_state", _cdp_get_player_state))
             if isinstance(prefetched_cdp_state, dict) and prefetched_cdp_state.get("ok"):
                 if not prefetched_cdp_state.get("is_playing") and not prefetched_cdp_state.get("is_dj_interlude"):
+                    fsm = get_playback_fsm(self)
+                    if fsm is not None:
+                        audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+                        fsm.apply_event(
+                            source="cdp",
+                            state="paused",
+                            is_local_device=True,
+                            audio_backend=audio_backend,
+                        )
                     if getattr(self, "_stats_tracker", None):
                         await _m("_exec", _exec)(self._stats_tracker.on_playback_stopped)
                     return True
@@ -80,6 +90,15 @@ async def _poll_playback(self) -> bool:
         return True  # API reachable, not a network issue
     except Exception as e:
         decky.logger.warning("Poll playback failed: %s", e)
+        fsm = get_playback_fsm(self)
+        if fsm is not None:
+            audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+            fsm.apply_event(
+                source="web_api",
+                state="reconnecting",
+                reason=str(e),
+                audio_backend=audio_backend,
+            )
         if getattr(self, "_bookmark_manager", None):
             await self._bookmark_manager.on_poll_network_result(False)
         return False
@@ -111,6 +130,14 @@ async def _poll_playback(self) -> bool:
             if getattr(self, "_stats_tracker", None):
                 await _m("_exec", _exec)(self._stats_tracker.on_playback_stopped)
             event = {"event": "stopped"}
+            fsm = get_playback_fsm(self)
+            if fsm is not None:
+                audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+                fsm.apply_event(
+                    source="web_api",
+                    state="idle",
+                    audio_backend=audio_backend,
+                )
             self._last_event = event
             await decky.emit("librespot_event", event)
             if getattr(self, "_mpris_bridge", None):
@@ -364,7 +391,35 @@ async def _poll_playback(self) -> bool:
         self._last_media_is_spoken = is_spoken
 
     new_state = "playing" if is_playing else "paused"
-    if is_playing:
+    device = data.get("device") or {}
+    fsm = get_playback_fsm(self)
+    fsm_snap = None
+    if fsm is not None:
+        audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+        is_local = (
+            resilience.is_device_dict_local(self, device)
+            if device.get("id")
+            else resilience.is_local_device_active(self)
+        )
+        fsm_source = (
+            "cdp"
+            if (isinstance(cdp_state, dict) and cdp_state.get("ok") and audio_backend == "spotify_client")
+            else "web_api"
+        )
+        fsm_snap = fsm.apply_event(
+            source=fsm_source,
+            state=new_state,
+            track=getattr(self, "_track_meta", None),
+            position_ms=int(progress_ms or 0),
+            duration_ms=int(duration_ms or 0),
+            device_name=device.get("name"),
+            is_local_device=is_local,
+            audio_backend=audio_backend,
+        )
+        if fsm_snap.state in ("playing", "paused"):
+            new_state = fsm_snap.state
+
+    if new_state == "playing":
         # Always emit playing with latest position so frontend re-anchors
         event = {
             "event": "playing",

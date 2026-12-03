@@ -4,18 +4,18 @@ milestone: v0.2-beta
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 31
 current_phase_name: Foundation, Directory Layout & Monolith Decomposition
-status: executing
-stopped_at: Phase 32 context gathered
-last_updated: "2026-12-03T19:04:42.224Z"
+status: verifying
+stopped_at: Phase 32 complete, ready to verify Phase 31
+last_updated: "2026-12-03T20:38:51.799Z"
 last_activity: 2026-12-03
-last_activity_desc: Roadmap created for v0.2-beta (Phases 31–37)
-state_head: a77b79349d6f377af2d64a8d1ca31b93d0dbbcae
+last_activity_desc: Phase 32 complete, transitioned to Phase 31
+state_head: 65944d644507d1a5a5953fa39f6b85dc7329d36d
 progress:
   total_phases: 7
-  completed_phases: 0
-  total_plans: 6
-  completed_plans: 6
-  percent: 0
+  completed_phases: 1
+  total_plans: 12
+  completed_plans: 12
+  percent: 14
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 31: Foundation, Directory Layout & Monolith Decomposition
+**Current focus:** Phase 32 — Contracts, Playback FSM, Settings Schema & Unified Storage
 
 ## Current Position
 
-Phase: 31 (Foundation, Directory Layout & Monolith Decomposition) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
-Last activity: 2026-12-03 — Roadmap created for v0.2-beta (Phases 31–37)
+Phase: 31 — Foundation, Directory Layout & Monolith Decomposition
+Plan: 6
+Status: Phase complete — ready for verification
+Last activity: 2026-12-03 — Phase 32 complete, transitioned to Phase 31
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█░░░░░░░░░] 14%
 
 ## Performance Metrics
 
@@ -47,6 +47,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 31–37 | - | - | - |
+| 32 | 6 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -63,6 +64,12 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 31 P05 | 6min | 2 tasks | 39 files |
 | Phase 31 P04 | 29min | 3 tasks | 28 files |
 | Phase 31 P06 | 14min | 3 tasks | 48 files |
+| Phase 32 P01 | 16min | 3 tasks | 24 files |
+| Phase 32 P02 | 4min | 2 tasks | 4 files |
+| Phase 32 P03 | 10min | 2 tasks | 7 files |
+| Phase 32 P04 | 9min | 2 tasks | 9 files |
+| Phase 32 P05 | 6min | 2 tasks | 5 files |
+| Phase 32 P06 | 10min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -79,6 +86,11 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 31]: Extracted shared runtimeState, RPC callables, and chord listener into src/core/pluginRuntime.tsx and DeckifyOverlayWrapper into src/app/overlay/DeckifyOverlayWrapper.tsx, reducing src/index.tsx to 168 lines.
 - [Phase 31]: Used _RpcPlaybackProxy and _RpcLibraryProxy forwarding proxies so legacy unittest.mock.patch targets propagate to decomposed domain submodules.
 - [Phase 31]: Extracted settings_rpc, subsystems, lifecycle, polling, and oauth_server so main.py is a 799-line composition root with all 12 FeatureRegistry kill-switches.
+- [Phase 32]: Pure-stdlib dataclass SSOT in py_modules/contracts/ with Valibot v.strictObject (internal) / v.looseObject (external) and rpcClient strict-dev/warn-prod validation.
+- [Phase 32]: Backend-authoritative PlaybackStateMachine in py_modules/domains/playback/fsm.py with 1.8s unexpired-intent merging and source priority
+- [Phase 32]: SettingsV2 6-domain schema with generated SETTINGS_META, eager v1->v2 migration (.v1.bak + 0o600 tokens.json), and DeprecationRegistry
+- [Phase 32]: Unified StorageService (py_modules/core/storage.py) backed by SQLite WAL with pre-connect header check, PRAGMA quick_check quarantine, .migrated.bak import, and bounded LRU/TTL cache eviction
+- [Phase 32]: Aligned PlaybackClockController suppressServerWindowMs (1800ms) with backend PlaybackStateMachine, extracted _close_storage() in main.py, and bound SettingsTab controls to SETTINGS_META.
 
 ### Pending Todos
 
@@ -93,12 +105,18 @@ None yet.
 - `v0.4` (Phases 1–5), `v0.5` (Phases 6–12), `v0.6` (Phases 13–18.1), `v0.7` (Phases 19–30.1) shipped and archived.
 - `v0.2-beta` (Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261203-u7s | Fix 3 priority UI review findings and 6 minor recommendations from Phase 32 UI-REVIEW | 2026-12-03 | 1d1e676 | [261203-u7s-fix-3-priority-ui-review-findings-and-6-](.planning/quick/261203-u7s-fix-3-priority-ui-review-findings-and-6-) |
+
 ## Deferred Items
 
 Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0.7-ROADMAP.md](file:///C:/Users/djdje/Deckify/.planning/milestones/v0.7-ROADMAP.md) and `.planning/todos/`.
 
 ## Session Continuity
 
-Last session: 2026-12-03T19:04:41.809Z
-Stopped at: Phase 32 context gathered
-Resume file: .planning/phases/32-contracts-playback-fsm-settings-schema-unified-storage/32-CONTEXT.md
+Last session: 2026-12-03T20:17:56.884Z
+Stopped at: Phase 32 complete, ready to verify Phase 31
+Resume file: None

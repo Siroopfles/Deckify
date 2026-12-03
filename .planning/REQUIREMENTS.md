@@ -13,10 +13,10 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **ARCH-01**: *(Pillar 51)* Repository uses a clean, extensible domain layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`, `contracts/`, `tests/{unit,contract,integration,e2e}/`, `docs/adr/`) keeping Decky root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and free of `bin/py_modules/`.
 - [x] **ARCH-02**: *(Pillar 1)* All 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) are decomposed into domain packages using `AppContext` DI (eliminating `common._MAIN_MODULE` and wildcard imports) with verified dead-code removal and 100% feature parity.
 - [x] **ARCH-03**: *(Pillar 5)* All optional/volatile subsystems (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) register via `FeatureRegistry` with runtime kill-switches so any subsystem can be disabled without degrading core playback.
-- [ ] **CONTRACT-01**: *(Pillar 2)* Python stdlib `dataclasses` in `py_modules/contracts/` serve as the single source of truth, generating `contracts/*.schema.json`, TypeScript types (`src/contracts/rpc.ts`), Valibot runtime validators, and a unified `src/core/rpcClient.ts` replacing scattered `callable()` bindings.
-- [ ] **STATE-01**: *(Pillar 3)* An explicit finite `PlaybackStateMachine` (`idle`, `connecting`, `buffering`, `playing`, `paused`, `reconnecting`, `offline`, `error`) reconciles `librespot --onevent`, CDP, Spotify Web API, and optimistic UI updates deterministically via monotonic sequence numbers and source priority.
-- [ ] **SETTINGS-01**: *(Pillar 4)* A versioned settings schema (`v1 -> v2`) defines types, bounds, defaults, and descriptions driving both backend sanitization and QAM/Modal UI controls without drift.
-- [ ] **STORAGE-01**: *(Pillar 6)* Scattered JSON state and file caches consolidate into SQLite WAL (`deckify.db`) for stats/offsets/queue/cache metadata plus atomic JSON for `settings.json` and `tokens.json`, with bounded LRU/TTL eviction and corruption recovery.
+- [x] **CONTRACT-01**: *(Pillar 2)* Python stdlib `dataclasses` in `py_modules/contracts/` serve as the single source of truth, generating `contracts/*.schema.json`, TypeScript types (`src/contracts/rpc.ts`), Valibot runtime validators, and a unified `src/core/rpcClient.ts` replacing scattered `callable()` bindings.
+- [x] **STATE-01**: *(Pillar 3)* An explicit finite `PlaybackStateMachine` (`idle`, `connecting`, `buffering`, `playing`, `paused`, `reconnecting`, `offline`, `error`) reconciles `librespot --onevent`, CDP, Spotify Web API, and optimistic UI updates deterministically via monotonic sequence numbers and source priority.
+- [x] **SETTINGS-01**: *(Pillar 4)* A versioned settings schema (`v1 -> v2`) defines types, bounds, defaults, and descriptions driving both backend sanitization and QAM/Modal UI controls without drift.
+- [x] **STORAGE-01**: *(Pillar 6)* Scattered JSON state and file caches consolidate into SQLite WAL (`deckify.db`) for stats/offsets/queue/cache metadata plus atomic JSON for `settings.json` and `tokens.json`, with bounded LRU/TTL eviction and corruption recovery.
 
 ### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7â€“14)
 
@@ -58,7 +58,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 - [ ] **DATA-01**: *(Pillar 31)* User mutations made offline or in Travel Mode (likes, playlist edits, lyrics offsets) queue in SQLite and replay idempotently with deterministic conflict resolution on reconnect.
 - [ ] **DATA-02**: *(Pillar 32)* Next-in-queue Base64 cover art and LRCLIB lyrics prefetch deterministically in a battery-aware, rate-limit-safe manner.
-- [ ] **DATA-03**: *(Pillar 33)* All critical local persistence (`tokens`, `settings`, `backups`, `stats`, `offsets`, SQLite WAL) enforces `write-to-temp + fsync + os.replace` crash-safe atomic I/O.
+- [x] **DATA-03**: *(Pillar 33)* All critical local persistence (`tokens`, `settings`, `backups`, `stats`, `offsets`, SQLite WAL) enforces `write-to-temp + fsync + os.replace` crash-safe atomic I/O.
 - [ ] **DATA-04**: *(Pillar 34)* `backup.py` exports/imports include schema versioning and SHA-256 checksums for reliable Steam Deck â†” Steam Machine portability.
 - [ ] **DATA-05**: *(Pillar 35)* Explicit disk-usage quotas and in-memory write coalescing protect Steam Deck eMMC/NVMe SSD longevity.
 
@@ -83,7 +83,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
 - [ ] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
 - [ ] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
-- [ ] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
+- [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
 - [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
 
 ### Group J: Complete GitHub Environment & Open-Source Automation
@@ -122,12 +122,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ARCH-02 | Phase 31 | Complete |
 | ARCH-03 | Phase 31 | Complete |
 | GOV-01 | Phase 31 | Complete |
-| CONTRACT-01 | Phase 32 | Pending |
-| STATE-01 | Phase 32 | Pending |
-| SETTINGS-01 | Phase 32 | Pending |
-| STORAGE-01 | Phase 32 | Pending |
-| DATA-03 | Phase 32 | Pending |
-| ENG-04 | Phase 32 | Pending |
+| CONTRACT-01 | Phase 32 | Complete |
+| STATE-01 | Phase 32 | Complete |
+| SETTINGS-01 | Phase 32 | Complete |
+| STORAGE-01 | Phase 32 | Complete |
+| DATA-03 | Phase 32 | Complete |
+| ENG-04 | Phase 32 | Complete |
 | RESIL-01 | Phase 33 | Pending |
 | RESIL-02 | Phase 33 | Pending |
 | RESIL-03 | Phase 33 | Pending |

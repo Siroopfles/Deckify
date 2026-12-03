@@ -1723,7 +1723,7 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         tab = read_project_file("src/features/soundtracks/SoundtracksTab.tsx")
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
-        runtime_tsx = read_project_file("src/core/pluginRuntime.tsx")
+        runtime_tsx = read_project_file("src/core/pluginRuntime.tsx") + "\n" + read_project_file("src/core/rpcClient.ts")
         qam_tsx = read_project_file("src/app/qam/QuickAccessMenu.tsx")
         self.assertIn("handle_app_lifetime_event", runtime_tsx)
         self.assertIn("bind_current_music_to_game", runtime_tsx)

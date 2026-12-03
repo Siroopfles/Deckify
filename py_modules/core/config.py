@@ -1,14 +1,23 @@
 """Configuration constants, settings persistence/sanitization, and disk guardrails."""
 
 import copy
+import dataclasses
 import json
 import math
 import os
 import shutil
 import ssl
 import sys
+from typing import Any
 
 from py_modules.contracts.features import OPTIONAL_FEATURE_IDS
+from py_modules.contracts.settings import (
+    SETTINGS_DOMAIN_CLASSES,
+    SETTINGS_FIELD_META,
+    V1_TO_V2_MAP,
+    SettingsV2,
+)
+from py_modules.core.atomic_io import atomic_write_json, quarantine_corrupt_file
 from py_modules.core.decky_shim import (
     DBUS_SESSION_BUS_ADDRESS,
     DECK_HOME,
@@ -29,6 +38,8 @@ from py_modules.core.process import (
 )
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
+TOKENS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "tokens.json")
+TOKEN_KEYS = ("access_token", "refresh_token", "token_expires_at")
 LIBRESPOT_BIN = os.path.join(decky.DECKY_PLUGIN_DIR, "bin", "librespot")
 CACHE_DIR = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "cache")
 LIBRESPOT_PID_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "librespot.pid")
@@ -324,189 +335,443 @@ def _validate_chord_bindings(
     return result, None
 
 
+def _default_tokens_path(settings_file: str | None = None) -> str:
+    if settings_file:
+        return os.path.join(os.path.dirname(os.path.abspath(settings_file)), "tokens.json")
+    return TOKENS_FILE
+
+
+def load_tokens(tokens_file: str | None = None) -> dict[str, Any]:
+    """Load OAuth tokens from dedicated tokens.json, quarantining corrupt JSON."""
+    target = tokens_file or TOKENS_FILE
+    if not os.path.exists(target):
+        return {}
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            quarantine_corrupt_file(target)
+            return {}
+        return {k: data[k] for k in TOKEN_KEYS if k in data}
+    except json.JSONDecodeError:
+        quarantine_corrupt_file(target)
+        return {}
+    except OSError:
+        return {}
+
+
+def save_tokens(tokens: dict[str, Any], tokens_file: str | None = None) -> None:
+    """Persist OAuth tokens atomically to tokens.json with 0o600 permissions."""
+    target = tokens_file or TOKENS_FILE
+    payload = {k: tokens[k] for k in TOKEN_KEYS if k in tokens and tokens[k] is not None}
+    atomic_write_json(target, payload, mode=0o600)
+
+
+def _clamp_with_field_meta(domain: str, field_name: str, value: Any, default: Any) -> Any:
+    meta = SETTINGS_FIELD_META.get((domain, field_name))
+    if meta is None:
+        return value
+    if meta.options is not None and isinstance(default, str):
+        val_str = str(value).strip() if value is not None else default
+        if val_str in meta.options:
+            return val_str
+        lowered = val_str.lower()
+        for opt in meta.options:
+            if opt.lower() == lowered:
+                return opt
+        return default
+    if meta.options is not None and isinstance(default, float):
+        if isinstance(value, bool):
+            return default
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return default
+        if not math.isfinite(num):
+            return default
+        allowed = [float(o) for o in meta.options]
+        return num if num in allowed else default
+    if meta.min is not None or meta.max is not None:
+        if isinstance(value, bool):
+            return default
+        if isinstance(default, int) and not isinstance(default, bool):
+            try:
+                num_i = int(value)
+            except (TypeError, ValueError):
+                return default
+            if meta.min is not None:
+                num_i = max(int(meta.min), num_i)
+            if meta.max is not None:
+                num_i = min(int(meta.max), num_i)
+            return num_i
+        try:
+            num_f = float(value)
+        except (TypeError, ValueError):
+            return default
+        if not math.isfinite(num_f):
+            return default
+        if meta.min is not None:
+            num_f = max(float(meta.min), num_f)
+        if meta.max is not None:
+            num_f = min(float(meta.max), num_f)
+        return num_f
+    return value
+
+
+def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize a flat settings dict against all legacy + FieldMeta constraints."""
+    default_settings = DEFAULT_SETTINGS
+    for obsolete in ("mix_mode", "mixed_playlists"):
+        saved.pop(obsolete, None)
+    merged = {**copy.deepcopy(default_settings), **saved}
+    raw_cf = merged.get("crossfade_seconds", 0)
+    if isinstance(raw_cf, bool):
+        merged["crossfade_seconds"] = 0
+    else:
+        try:
+            merged["crossfade_seconds"] = max(0, min(12, int(raw_cf)))
+        except (TypeError, ValueError):
+            merged["crossfade_seconds"] = 0
+    if merged["device_name"] == "Steam Deck" and not saved.get("device_name_customized"):
+        merged["device_name"] = ""
+    if merged.get("audio_backend") not in VALID_AUDIO_BACKENDS:
+        merged["audio_backend"] = "librespot"
+    raw_q = str(merged.get("audio_quality") or merged.get("bitrate", 320)).lower()
+    if merged["audio_backend"] == "librespot":
+        if raw_q not in VALID_LIBRESPOT_QUALITIES:
+            raw_q = "320"
+        merged["audio_quality"] = raw_q
+        merged["bitrate"] = int(raw_q)
+    else:
+        if raw_q not in VALID_SPOTIFY_CLIENT_QUALITIES:
+            raw_q = "320"
+        merged["audio_quality"] = raw_q
+        merged["bitrate"] = 320 if raw_q == "lossless" else int(raw_q)
+    if not isinstance(merged.get("playlist_folders"), list):
+        merged["playlist_folders"] = []
+    if not isinstance(merged.get("spotify_folder_tree"), list):
+        merged["spotify_folder_tree"] = []
+    if not isinstance(merged.get("game_audio_profiles"), dict):
+        merged["game_audio_profiles"] = {}
+    raw_game_snap = merged.get("active_game_override_snapshot")
+    if raw_game_snap is not None:
+        if not isinstance(raw_game_snap, dict):
+            merged["active_game_override_snapshot"] = None
+        else:
+            snap_app_id = raw_game_snap.get("app_id")
+            if (
+                isinstance(snap_app_id, bool)
+                or not isinstance(snap_app_id, int)
+                or not (1 <= snap_app_id <= 0xFFFFFFFF)
+            ):
+                merged["active_game_override_snapshot"] = None
+    for _k, _default in (("soundtrack_launch_debounce", 3.5), ("soundtrack_exit_debounce", 3.0)):
+        try:
+            merged[_k] = max(0.5, min(10.0, float(merged.get(_k, _default))))
+        except (TypeError, ValueError):
+            merged[_k] = _default
+    if merged.get("soundtrack_unbound_policy") not in ("keep_playing", "pause"):
+        merged["soundtrack_unbound_policy"] = "keep_playing"
+    if not isinstance(merged.get("soundtrack_default_playlist"), str):
+        merged["soundtrack_default_playlist"] = ""
+    if merged.get("soundtrack_default_mode") not in ("remember_position", "fresh_start"):
+        merged["soundtrack_default_mode"] = "remember_position"
+    if not isinstance(merged.get("overlay_enabled"), bool):
+        merged["overlay_enabled"] = bool(merged.get("overlay_enabled", False))
+    if merged.get("overlay_position") not in ("top-left", "top-right", "bottom-left", "bottom-right"):
+        merged["overlay_position"] = "top-right"
+    if not isinstance(merged.get("overlay_autohide"), bool):
+        merged["overlay_autohide"] = bool(merged.get("overlay_autohide", False))
+    if not isinstance(merged.get("overlay_show_progress"), bool):
+        merged["overlay_show_progress"] = bool(merged.get("overlay_show_progress", False))
+    if not isinstance(merged.get("overlay_lyrics_enabled"), bool):
+        merged["overlay_lyrics_enabled"] = bool(merged.get("overlay_lyrics_enabled", False))
+    try:
+        merged["overlay_lyrics_offset_ms"] = max(-2000, min(2000, int(merged.get("overlay_lyrics_offset_ms", 0))))
+    except (TypeError, ValueError):
+        merged["overlay_lyrics_offset_ms"] = 0
+    try:
+        merged["overlay_autohide_duration_s"] = max(3, min(15, int(merged.get("overlay_autohide_duration_s", 6))))
+    except (TypeError, ValueError):
+        merged["overlay_autohide_duration_s"] = 6
+    if not isinstance(merged.get("romanize_lyrics_enabled"), bool):
+        merged["romanize_lyrics_enabled"] = bool(merged.get("romanize_lyrics_enabled", False))
+    if merged.get("romanize_display_style") not in ("dual", "romanized_only"):
+        merged["romanize_display_style"] = "dual"
+    if not isinstance(merged.get("romanize_overlay_enabled"), bool):
+        merged["romanize_overlay_enabled"] = bool(merged.get("romanize_overlay_enabled", False))
+    if merged.get("eq_preset") not in ("flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"):
+        merged["eq_preset"] = "flat"
+    raw_bands = merged.get("eq_custom_bands")
+    if isinstance(raw_bands, list):
+        clamped_bands: list[float] = []
+        for idx in range(10):
+            if idx < len(raw_bands):
+                try:
+                    b_val = float(raw_bands[idx])
+                    if b_val != b_val:
+                        b_val = 0.0
+                except (TypeError, ValueError):
+                    b_val = 0.0
+            else:
+                b_val = 0.0
+            clamped_bands.append(round(max(-12.0, min(12.0, b_val)), 2))
+        merged["eq_custom_bands"] = clamped_bands
+    else:
+        merged["eq_custom_bands"] = [0.0] * 10
+    if not isinstance(merged.get("auto_ducking"), bool):
+        merged["auto_ducking"] = bool(merged.get("auto_ducking", True))
+    try:
+        merged["duck_fade_down_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_down_duration", 1.0))))
+    except (TypeError, ValueError):
+        merged["duck_fade_down_duration"] = 1.0
+    try:
+        merged["duck_fade_up_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_up_duration", 1.5))))
+    except (TypeError, ValueError):
+        merged["duck_fade_up_duration"] = 1.5
+    if merged.get("ducking_mode") not in ("proportional", "fixed"):
+        merged["ducking_mode"] = "proportional"
+    try:
+        merged["ducking_proportional_pct"] = max(10, min(90, int(merged.get("ducking_proportional_pct", 50))))
+    except (TypeError, ValueError):
+        merged["ducking_proportional_pct"] = 50
+    if not isinstance(merged.get("voice_ducking_enabled"), bool):
+        merged["voice_ducking_enabled"] = bool(merged.get("voice_ducking_enabled", True))
+    try:
+        merged["voice_ducking_volume"] = max(10, min(50, int(merged.get("voice_ducking_volume", 25))))
+    except (TypeError, ValueError):
+        merged["voice_ducking_volume"] = 25
+    try:
+        merged["voice_ducking_hold_delay"] = max(0.5, min(3.0, float(merged.get("voice_ducking_hold_delay", 1.2))))
+    except (TypeError, ValueError):
+        merged["voice_ducking_hold_delay"] = 1.2
+    if not isinstance(merged.get("sleep_timer_fade_enabled"), bool):
+        merged["sleep_timer_fade_enabled"] = bool(merged.get("sleep_timer_fade_enabled", True))
+    try:
+        merged["sleep_timer_fade_duration"] = max(5, min(120, int(merged.get("sleep_timer_fade_duration", 30))))
+    except (TypeError, ValueError):
+        merged["sleep_timer_fade_duration"] = 30
+    for _rbool, _rdef in (
+        ("resilience_auto_resume", True),
+        ("resilience_bookmark_never_expires", False),
+        ("resilience_toast_enabled", True),
+        ("resilience_prompt_held_enabled", True),
+        ("mpris_enabled", True),
+        ("mpris_auto_proxy", True),
+        ("travel_mode_show_when_online", False),
+        ("stats_tracking_enabled", True),
+    ):
+        if not isinstance(merged.get(_rbool), bool):
+            merged[_rbool] = bool(merged.get(_rbool, _rdef))
+    raw_expiry = merged.get("resilience_bookmark_expiry_hours", 12)
+    if isinstance(raw_expiry, bool):
+        merged["resilience_bookmark_expiry_hours"] = 12
+    else:
+        try:
+            merged["resilience_bookmark_expiry_hours"] = max(1, min(24, int(raw_expiry)))
+        except (TypeError, ValueError):
+            merged["resilience_bookmark_expiry_hours"] = 12
+    raw_silent_banner = merged.get("silent_banner_enabled", True)
+    if isinstance(raw_silent_banner, bool):
+        merged["silent_banner_enabled"] = raw_silent_banner
+    elif isinstance(raw_silent_banner, int):
+        merged["silent_banner_enabled"] = bool(raw_silent_banner)
+    else:
+        merged["silent_banner_enabled"] = True
+    raw_banner_pos = merged.get("silent_banner_position", "top-right")
+    if isinstance(raw_banner_pos, str):
+        norm_banner_pos = raw_banner_pos.strip().lower().replace("_", "-")
+    else:
+        norm_banner_pos = "top-right"
+    if norm_banner_pos not in ("top-left", "top-right", "bottom-left", "bottom-right"):
+        norm_banner_pos = "top-right"
+    merged["silent_banner_position"] = norm_banner_pos
+    merged["gamepad_chord_bindings"] = _sanitize_chord_bindings(
+        merged.get("gamepad_chord_bindings")
+    )
+    merged["pinned_playlists"] = _sanitize_pinned_playlists(merged.get("pinned_playlists"))
+    merged["feature_kill_switches"] = sanitize_feature_kill_switches(
+        merged.get("feature_kill_switches")
+    )
+    return merged
+
+
+def flat_to_v2(flat: dict[str, Any]) -> dict[str, Any]:
+    """Convert a sanitized flat settings dictionary into a SettingsV2 nested dictionary."""
+    v2_obj = SettingsV2()
+    v2_dict = dataclasses.asdict(v2_obj)
+    for flat_key, value in flat.items():
+        if flat_key in TOKEN_KEYS:
+            continue
+        target = V1_TO_V2_MAP.get(flat_key)
+        if target is None:
+            continue
+        domain, field_name = target
+        v2_dict[domain][field_name] = copy.deepcopy(value)
+    if not v2_dict["features"].get("offline_storage_path"):
+        v2_dict["features"]["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
+    return v2_dict
+
+
+def v2_to_flat(v2: dict[str, Any]) -> dict[str, Any]:
+    """Flatten a SettingsV2 nested dictionary into a sanitized flat settings dict."""
+    flat: dict[str, Any] = {}
+    for domain in SETTINGS_DOMAIN_CLASSES:
+        section = v2.get(domain)
+        if isinstance(section, dict):
+            for field_name, val in section.items():
+                flat[field_name] = copy.deepcopy(val)
+    return _sanitize_flat_settings(flat)
+
+
+def sanitize_v2_settings(raw_v2: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize a SettingsV2 dictionary via FieldMeta and domain rules."""
+    flat = v2_to_flat(raw_v2)
+    return flat_to_v2(flat)
+
+
+def migrate_v1_to_v2(
+    raw_v1: dict[str, Any],
+    settings_file: str | None = None,
+    tokens_file: str | None = None,
+) -> dict[str, Any]:
+    """Migrate a v1 flat settings dict to v2, creating .v1.bak and extracting tokens.json."""
+    target_settings = settings_file or SETTINGS_FILE
+    target_tokens = tokens_file or _default_tokens_path(target_settings)
+
+    bak_path = f"{target_settings}.v1.bak"
+    if not os.path.exists(bak_path):
+        atomic_write_json(bak_path, raw_v1, mode=0o600)
+
+    extracted_tokens = {
+        k: raw_v1[k]
+        for k in TOKEN_KEYS
+        if k in raw_v1 and raw_v1[k] not in (None, "")
+    }
+    if extracted_tokens:
+        existing_tokens = load_tokens(target_tokens)
+        merged_tokens = {**existing_tokens, **extracted_tokens}
+        save_tokens(merged_tokens, target_tokens)
+
+    cleaned_v1 = {k: v for k, v in raw_v1.items() if k not in TOKEN_KEYS}
+    sanitized_flat = _sanitize_flat_settings(cleaned_v1)
+    v2_dict = flat_to_v2(sanitized_flat)
+    atomic_write_json(target_settings, v2_dict, mode=0o600)
+    return v2_dict
+
+
+def load_settings_v2(
+    settings_file: str | None = None,
+    tokens_file: str | None = None,
+) -> dict[str, Any]:
+    """Load SettingsV2 from disk, eagerly migrating v1 or recovering from corrupt JSON."""
+    target_file = settings_file or SETTINGS_FILE
+    target_tokens = tokens_file or _default_tokens_path(target_file)
+    if not os.path.exists(target_file):
+        return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
+
+    try:
+        with open(target_file, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+    except json.JSONDecodeError:
+        quarantine_corrupt_file(target_file)
+        bak_path = f"{target_file}.v1.bak"
+        if os.path.exists(bak_path):
+            try:
+                with open(bak_path, "r", encoding="utf-8") as bf:
+                    bak_data = json.load(bf)
+                if isinstance(bak_data, dict):
+                    return migrate_v1_to_v2(bak_data, target_file, target_tokens)
+            except Exception:
+                pass
+        return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
+    except OSError:
+        return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
+
+    if not isinstance(saved, dict):
+        quarantine_corrupt_file(target_file)
+        return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
+
+    if saved.get("schema_version") == 2:
+        # Strip any accidentally embedded token keys from v2 settings.json
+        for tk in TOKEN_KEYS:
+            saved.pop(tk, None)
+        return sanitize_v2_settings(saved)
+
+    return migrate_v1_to_v2(saved, target_file, target_tokens)
+
+
+def resolve_setting_key(
+    key: str,
+    deprecations: Any = None,
+) -> tuple[str, str] | None:
+    """Resolve a v2 'domain.field' or deprecated v1 flat key into (domain, field_name)."""
+    if "." in key:
+        domain, field_name = key.split(".", 1)
+        domain_cls = SETTINGS_DOMAIN_CLASSES.get(domain)
+        if domain_cls is not None and any(
+            f.name == field_name for f in dataclasses.fields(domain_cls)
+        ):
+            return (domain, field_name)
+        return None
+    target = V1_TO_V2_MAP.get(key)
+    if target is not None and deprecations is not None:
+        domain, field_name = target
+        deprecations.warn_once(
+            "settings",
+            key,
+            f"{domain}.{field_name}",
+            remove_in="v1.0.0",
+        )
+    return target
+
+
+def get_setting_value(
+    settings: dict[str, Any],
+    key: str,
+    default: Any = None,
+    deprecations: Any = None,
+) -> Any:
+    """Read a setting by v2 'domain.field' or deprecated v1 flat key."""
+    resolved = resolve_setting_key(key, deprecations=deprecations)
+    if resolved is None:
+        return settings.get(key, default)
+    domain, field_name = resolved
+    if isinstance(settings.get(domain), dict):
+        return settings[domain].get(field_name, default)
+    return settings.get(field_name, default)
+
+
+def set_setting_value(
+    settings: dict[str, Any],
+    key: str,
+    value: Any,
+    deprecations: Any = None,
+) -> tuple[bool, Any, str | None]:
+    """Validate/clamp and write a setting by v2 'domain.field' or deprecated v1 flat key."""
+    resolved = resolve_setting_key(key, deprecations=deprecations)
+    if resolved is None:
+        return False, None, f"unknown setting: {key}"
+    domain, field_name = resolved
+    default_val = DEFAULT_SETTINGS.get(field_name)
+    sanitized = _clamp_with_field_meta(domain, field_name, value, default_val)
+    if isinstance(settings.get(domain), dict):
+        settings[domain][field_name] = sanitized
+    else:
+        settings[field_name] = sanitized
+    return True, sanitized, None
+
+
 def _load_settings(settings_file: str | None = None) -> dict:
     target_file = settings_file or SETTINGS_FILE
-    default_settings = DEFAULT_SETTINGS
-    try:
-        with open(target_file, "r") as f:
-            saved = json.load(f)
-        if not isinstance(saved, dict):
-            return copy.deepcopy(default_settings)
-        for obsolete in ("mix_mode", "mixed_playlists"):
-            saved.pop(obsolete, None)
-        merged = {**copy.deepcopy(default_settings), **saved}
-        raw_cf = merged.get("crossfade_seconds", 0)
-        if isinstance(raw_cf, bool):
-            merged["crossfade_seconds"] = 0
-        else:
-            try:
-                merged["crossfade_seconds"] = max(0, min(12, int(raw_cf)))
-            except (TypeError, ValueError):
-                merged["crossfade_seconds"] = 0
-        if merged["device_name"] == "Steam Deck" and not saved.get("device_name_customized"):
-            merged["device_name"] = ""
-        if merged.get("audio_backend") not in VALID_AUDIO_BACKENDS:
-            merged["audio_backend"] = "librespot"
-        raw_q = str(merged.get("audio_quality") or merged.get("bitrate", 320)).lower()
-        if merged["audio_backend"] == "librespot":
-            if raw_q not in VALID_LIBRESPOT_QUALITIES:
-                raw_q = "320"
-            merged["audio_quality"] = raw_q
-            merged["bitrate"] = int(raw_q)
-        else:
-            if raw_q not in VALID_SPOTIFY_CLIENT_QUALITIES:
-                raw_q = "320"
-            merged["audio_quality"] = raw_q
-            merged["bitrate"] = 320 if raw_q == "lossless" else int(raw_q)
-        if not isinstance(merged.get("playlist_folders"), list):
-            merged["playlist_folders"] = []
-        if not isinstance(merged.get("spotify_folder_tree"), list):
-            merged["spotify_folder_tree"] = []
-        if not isinstance(merged.get("game_audio_profiles"), dict):
-            merged["game_audio_profiles"] = {}
-        raw_game_snap = merged.get("active_game_override_snapshot")
-        if raw_game_snap is not None:
-            if not isinstance(raw_game_snap, dict):
-                merged["active_game_override_snapshot"] = None
-            else:
-                snap_app_id = raw_game_snap.get("app_id")
-                if (
-                    isinstance(snap_app_id, bool)
-                    or not isinstance(snap_app_id, int)
-                    or not (1 <= snap_app_id <= 0xFFFFFFFF)
-                ):
-                    merged["active_game_override_snapshot"] = None
-        for _k, _default in (("soundtrack_launch_debounce", 3.5), ("soundtrack_exit_debounce", 3.0)):
-            try:
-                merged[_k] = max(0.5, min(10.0, float(merged.get(_k, _default))))
-            except (TypeError, ValueError):
-                merged[_k] = _default
-        if merged.get("soundtrack_unbound_policy") not in ("keep_playing", "pause"):
-            merged["soundtrack_unbound_policy"] = "keep_playing"
-        if not isinstance(merged.get("soundtrack_default_playlist"), str):
-            merged["soundtrack_default_playlist"] = ""
-        if merged.get("soundtrack_default_mode") not in ("remember_position", "fresh_start"):
-            merged["soundtrack_default_mode"] = "remember_position"
-        if not isinstance(merged.get("overlay_enabled"), bool):
-            merged["overlay_enabled"] = bool(merged.get("overlay_enabled", False))
-        if merged.get("overlay_position") not in ("top-left", "top-right", "bottom-left", "bottom-right"):
-            merged["overlay_position"] = "top-right"
-        if not isinstance(merged.get("overlay_autohide"), bool):
-            merged["overlay_autohide"] = bool(merged.get("overlay_autohide", False))
-        if not isinstance(merged.get("overlay_show_progress"), bool):
-            merged["overlay_show_progress"] = bool(merged.get("overlay_show_progress", False))
-        if not isinstance(merged.get("overlay_lyrics_enabled"), bool):
-            merged["overlay_lyrics_enabled"] = bool(merged.get("overlay_lyrics_enabled", False))
-        try:
-            merged["overlay_lyrics_offset_ms"] = max(-2000, min(2000, int(merged.get("overlay_lyrics_offset_ms", 0))))
-        except (TypeError, ValueError):
-            merged["overlay_lyrics_offset_ms"] = 0
-        try:
-            merged["overlay_autohide_duration_s"] = max(3, min(15, int(merged.get("overlay_autohide_duration_s", 6))))
-        except (TypeError, ValueError):
-            merged["overlay_autohide_duration_s"] = 6
-        if not isinstance(merged.get("romanize_lyrics_enabled"), bool):
-            merged["romanize_lyrics_enabled"] = bool(merged.get("romanize_lyrics_enabled", False))
-        if merged.get("romanize_display_style") not in ("dual", "romanized_only"):
-            merged["romanize_display_style"] = "dual"
-        if not isinstance(merged.get("romanize_overlay_enabled"), bool):
-            merged["romanize_overlay_enabled"] = bool(merged.get("romanize_overlay_enabled", False))
-        if merged.get("eq_preset") not in ("flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"):
-            merged["eq_preset"] = "flat"
-        raw_bands = merged.get("eq_custom_bands")
-        if isinstance(raw_bands, list):
-            clamped_bands: list[float] = []
-            for idx in range(10):
-                if idx < len(raw_bands):
-                    try:
-                        b_val = float(raw_bands[idx])
-                        if b_val != b_val:
-                            b_val = 0.0
-                    except (TypeError, ValueError):
-                        b_val = 0.0
-                else:
-                    b_val = 0.0
-                clamped_bands.append(round(max(-12.0, min(12.0, b_val)), 2))
-            merged["eq_custom_bands"] = clamped_bands
-        else:
-            merged["eq_custom_bands"] = [0.0] * 10
-        if not isinstance(merged.get("auto_ducking"), bool):
-            merged["auto_ducking"] = bool(merged.get("auto_ducking", True))
-        try:
-            merged["duck_fade_down_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_down_duration", 1.0))))
-        except (TypeError, ValueError):
-            merged["duck_fade_down_duration"] = 1.0
-        try:
-            merged["duck_fade_up_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_up_duration", 1.5))))
-        except (TypeError, ValueError):
-            merged["duck_fade_up_duration"] = 1.5
-        if merged.get("ducking_mode") not in ("proportional", "fixed"):
-            merged["ducking_mode"] = "proportional"
-        try:
-            merged["ducking_proportional_pct"] = max(10, min(90, int(merged.get("ducking_proportional_pct", 50))))
-        except (TypeError, ValueError):
-            merged["ducking_proportional_pct"] = 50
-        if not isinstance(merged.get("voice_ducking_enabled"), bool):
-            merged["voice_ducking_enabled"] = bool(merged.get("voice_ducking_enabled", True))
-        try:
-            merged["voice_ducking_volume"] = max(10, min(50, int(merged.get("voice_ducking_volume", 25))))
-        except (TypeError, ValueError):
-            merged["voice_ducking_volume"] = 25
-        try:
-            merged["voice_ducking_hold_delay"] = max(0.5, min(3.0, float(merged.get("voice_ducking_hold_delay", 1.2))))
-        except (TypeError, ValueError):
-            merged["voice_ducking_hold_delay"] = 1.2
-        if not isinstance(merged.get("sleep_timer_fade_enabled"), bool):
-            merged["sleep_timer_fade_enabled"] = bool(merged.get("sleep_timer_fade_enabled", True))
-        try:
-            merged["sleep_timer_fade_duration"] = max(5, min(120, int(merged.get("sleep_timer_fade_duration", 30))))
-        except (TypeError, ValueError):
-            merged["sleep_timer_fade_duration"] = 30
-        for _rbool, _rdef in (
-            ("resilience_auto_resume", True),
-            ("resilience_bookmark_never_expires", False),
-            ("resilience_toast_enabled", True),
-            ("resilience_prompt_held_enabled", True),
-            ("mpris_enabled", True),
-            ("mpris_auto_proxy", True),
-            ("travel_mode_show_when_online", False),
-            ("stats_tracking_enabled", True),
-        ):
-            if not isinstance(merged.get(_rbool), bool):
-                merged[_rbool] = bool(merged.get(_rbool, _rdef))
-        raw_expiry = merged.get("resilience_bookmark_expiry_hours", 12)
-        if isinstance(raw_expiry, bool):
-            merged["resilience_bookmark_expiry_hours"] = 12
-        else:
-            try:
-                merged["resilience_bookmark_expiry_hours"] = max(1, min(24, int(raw_expiry)))
-            except (TypeError, ValueError):
-                merged["resilience_bookmark_expiry_hours"] = 12
-        raw_silent_banner = merged.get("silent_banner_enabled", True)
-        if isinstance(raw_silent_banner, bool):
-            merged["silent_banner_enabled"] = raw_silent_banner
-        elif isinstance(raw_silent_banner, int):
-            merged["silent_banner_enabled"] = bool(raw_silent_banner)
-        else:
-            merged["silent_banner_enabled"] = True
-        raw_banner_pos = merged.get("silent_banner_position", "top-right")
-        if isinstance(raw_banner_pos, str):
-            norm_banner_pos = raw_banner_pos.strip().lower().replace("_", "-")
-        else:
-            norm_banner_pos = "top-right"
-        if norm_banner_pos not in ("top-left", "top-right", "bottom-left", "bottom-right"):
-            norm_banner_pos = "top-right"
-        merged["silent_banner_position"] = norm_banner_pos
-        merged["gamepad_chord_bindings"] = _sanitize_chord_bindings(
-            merged.get("gamepad_chord_bindings")
-        )
-        merged["pinned_playlists"] = _sanitize_pinned_playlists(merged.get("pinned_playlists"))
-        merged["feature_kill_switches"] = sanitize_feature_kill_switches(
-            merged.get("feature_kill_switches")
-        )
-        return merged
-    except Exception:
-        return copy.deepcopy(default_settings)
+    if not os.path.exists(target_file):
+        return copy.deepcopy(DEFAULT_SETTINGS)
+    v2 = load_settings_v2(target_file)
+    flat = v2_to_flat(v2)
+    tokens = load_tokens(_default_tokens_path(target_file))
+    for k, v in tokens.items():
+        flat[k] = v
+    return flat
 
 
 _load_settings_impl = _load_settings
@@ -514,14 +779,14 @@ _load_settings_impl = _load_settings
 
 def _save_settings_impl(settings: dict, settings_file: str | None = None) -> None:
     target_file = settings_file or SETTINGS_FILE
-    os.makedirs(os.path.dirname(target_file), exist_ok=True)
-    fd = os.open(target_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=2)
-    try:
-        os.chmod(target_file, 0o600)
-    except OSError:
-        pass
+    payload = copy.deepcopy(settings)
+    if isinstance(payload, dict):
+        token_updates = {k: payload.pop(k) for k in TOKEN_KEYS if k in payload and payload[k] is not None}
+        if token_updates:
+            tokens_path = _default_tokens_path(target_file)
+            existing_tokens = load_tokens(tokens_path)
+            save_tokens({**existing_tokens, **token_updates}, tokens_path)
+    atomic_write_json(target_file, payload, mode=0o600)
 
 
 def _save_settings(settings: dict, settings_file: str | None = None) -> None:

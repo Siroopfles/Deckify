@@ -136,12 +136,20 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 let mockAudioSinksState: any[] | null = null;
+let mockDeprecationWarningsState: any[] | null = null;
+let mockEmptyArrayCallCount = 0;
 
 vi.mock("react", () => ({
   useState: (init: any) => {
     const val = typeof init === "function" ? init() : init;
-    if (Array.isArray(val) && val.length === 0 && mockAudioSinksState !== null) {
-      return [mockAudioSinksState, vi.fn()];
+    if (Array.isArray(val) && val.length === 0) {
+      mockEmptyArrayCallCount += 1;
+      if (mockAudioSinksState !== null) {
+        return [mockAudioSinksState, vi.fn()];
+      }
+      if (mockDeprecationWarningsState !== null && mockEmptyArrayCallCount === 3) {
+        return [mockDeprecationWarningsState, vi.fn()];
+      }
     }
     return [val, vi.fn()];
   },
@@ -431,11 +439,11 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
     const pageSlider = sliders.find((n) => n.props?.label === "Library Page Jump (Items)");
     expect(seekSlider).toBeDefined();
     expect(pageSlider).toBeDefined();
-    expect(seekSlider.props).toMatchObject({ min: 5, max: 30, step: 5, showValue: true, value: 10 });
+    expect(seekSlider.props).toMatchObject({ min: 5, max: 60, step: 5, showValue: true, value: 10 });
     expect(pageSlider.props).toMatchObject({ min: 5, max: 50, step: 5, showValue: true, value: 15 });
 
-    await seekSlider.props.onChange(45);
-    expect(mockSetSetting).toHaveBeenCalledWith("trigger_seek_seconds", 30);
+    await seekSlider.props.onChange(90);
+    expect(mockSetSetting).toHaveBeenCalledWith("trigger_seek_seconds", 60);
 
     await pageSlider.props.onChange(2);
     expect(mockSetSetting).toHaveBeenCalledWith("trigger_page_size", 5);
@@ -472,7 +480,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
     expect(durationSlider).toBeDefined();
     expect(offsetSlider).toBeDefined();
     expect(durationSlider.props).toMatchObject({ min: 3, max: 15, step: 1, showValue: true, value: 6 });
-    expect(offsetSlider.props).toMatchObject({ min: -2000, max: 2000, step: 100, showValue: true, value: 0 });
+    expect(offsetSlider.props).toMatchObject({ min: -2000, max: 2000, step: 50, showValue: true, value: 0 });
 
     await durationSlider.props.onChange(20);
     expect(mockSetSetting).toHaveBeenCalledWith("overlay_autohide_duration_s", 15);
@@ -522,8 +530,8 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
     expect(mockSetSetting).toHaveBeenCalledWith("overlay_autohide_duration_s", 15);
     await offsetSlider.props.onChange(-2500);
     expect(mockSetSetting).toHaveBeenCalledWith("overlay_lyrics_offset_ms", -2000);
-    await seekSlider.props.onChange(45);
-    expect(mockSetSetting).toHaveBeenCalledWith("trigger_seek_seconds", 30);
+    await seekSlider.props.onChange(90);
+    expect(mockSetSetting).toHaveBeenCalledWith("trigger_seek_seconds", 60);
     await pageSlider.props.onChange(2);
     expect(mockSetSetting).toHaveBeenCalledWith("trigger_page_size", 5);
   });
@@ -2254,5 +2262,129 @@ describe("SettingsTab - CJK Romanization & Clear Lyrics Cache (Phase 23, LYRICS-
     mockClearLyricsCache.mockResolvedValueOnce({ ok: false, error: "Permission denied" });
     await clearBtn.props.onClick();
     expect(showToast).toHaveBeenCalledWith("Failed to clear lyrics cache — check filesystem permissions.");
+  });
+});
+
+describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
+  const refreshStatus = vi.fn();
+  const showToast = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAudioSinksState = null;
+    mockDeprecationWarningsState = null;
+    mockEmptyArrayCallCount = 0;
+  });
+
+  it("renders SettingsTab section h2 with fontWeight 700", () => {
+    const tree = SettingsTab({
+      status: mockStatus,
+      refreshStatus,
+      showToast,
+    });
+    const h2s = findNodes(tree, (n) => n.type === "h2");
+    expect(h2s.length).toBeGreaterThan(0);
+    expect(h2s[0].props.style).toMatchObject({ fontSize: 20, fontWeight: 700 });
+  });
+
+  it("renders dev-deprecation-banner with 32-UI-SPEC copy, typography, spacing, and rgba tokens", () => {
+    mockDeprecationWarningsState = [
+      { category: "settings", key: "old_key_1", replacement: "new_key_1" },
+      { category: "rpc", key: "legacy_rpc", replacement: "new_rpc" },
+    ];
+    const devStatus: StatusResponse = {
+      ...mockStatus,
+      settings: {
+        ...mockStatus.settings!,
+        dev_mode: true,
+      } as any,
+    };
+
+    const tree = SettingsTab({
+      status: devStatus,
+      refreshStatus,
+      showToast,
+    });
+
+    const banner = findNodes(tree, (n) => n.props?.["data-testid"] === "dev-deprecation-banner")[0];
+    expect(banner).toBeDefined();
+    expect(banner.props.style).toMatchObject({
+      padding: "12px 16px",
+      background: "rgba(255, 193, 7, 0.14)",
+      border: "1px solid rgba(255, 193, 7, 0.35)",
+      color: "#FFD54F",
+    });
+    expect(banner.props.style.fontSize).toBeUndefined();
+
+    const children = banner.props.children;
+    const heading = children[0];
+    expect(heading.props.style).toMatchObject({
+      fontSize: 16,
+      fontWeight: 700,
+      lineHeight: 1.2,
+    });
+    expect(heading.props.children).toBe(
+      "Dev Notice: 2 deprecated v1 setting key(s) or legacy API alias(es) used this session. Check Decky logs for migration details.",
+    );
+
+    const warningRows = children[1];
+    expect(warningRows.length).toBe(2);
+    expect(warningRows[0].props.style).toMatchObject({
+      fontSize: 14,
+      fontWeight: 400,
+      lineHeight: 1.5,
+      opacity: 0.9,
+    });
+  });
+
+  it("binds all 8 remaining SliderField controls to SETTINGS_META min, max, step, and default", async () => {
+    const { SETTINGS_META } = await import("../../contracts/settingsMeta");
+    const statusWithAllSections: StatusResponse = {
+      ...mockStatus,
+      settings: {
+        ...mockStatus.settings!,
+        auto_ducking: true,
+        ducking_mode: "fixed",
+        voice_ducking_enabled: true,
+        overlay_enabled: true,
+      },
+    };
+    const settingsAny = statusWithAllSections.settings as any;
+    delete settingsAny.auto_ducking_volume;
+    delete settingsAny.duck_fade_down_duration;
+    delete settingsAny.duck_fade_up_duration;
+    delete settingsAny.voice_ducking_hold_delay;
+    delete settingsAny.overlay_autohide_duration_s;
+    delete settingsAny.overlay_lyrics_offset_ms;
+    delete settingsAny.trigger_seek_seconds;
+    delete settingsAny.trigger_page_size;
+
+    const tree = SettingsTab({
+      status: statusWithAllSections,
+      refreshStatus,
+      showToast,
+    });
+
+    const sliders = findNodes(tree, (n) => n.type === SliderField || n.type === "SliderField");
+    const checkSlider = (label: string, metaKey: string) => {
+      const slider = sliders.find((s) => s.props?.label === label);
+      expect(slider, `Missing slider: ${label}`).toBeDefined();
+      const meta = SETTINGS_META[metaKey];
+      expect(slider.props).toMatchObject({
+        min: meta.min,
+        max: meta.max,
+        step: meta.step,
+        value: meta.default,
+      });
+    };
+
+    checkSlider("Fixed Target Volume (%)", "audio.auto_ducking_volume");
+    checkSlider("Fade Down Speed (s)", "audio.duck_fade_down_duration");
+    checkSlider("Fade Up Speed (s)", "audio.duck_fade_up_duration");
+    checkSlider("Silence Hold Delay (s)", "audio.voice_ducking_hold_delay");
+    checkSlider("Auto-Hide Duration (Seconds)", "overlay.overlay_autohide_duration_s");
+    checkSlider("Lyrics Latency Offset (ms)", "overlay.overlay_lyrics_offset_ms");
+    checkSlider("Seek Step (Seconds)", "chords.trigger_seek_seconds");
+    checkSlider("Library Page Jump (Items)", "chords.trigger_page_size");
   });
 });

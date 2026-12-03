@@ -20,8 +20,12 @@ from py_modules.core.config import (
     _sanitize_chord_bindings,
     _sanitize_pinned_playlists,
     _validate_chord_bindings,
+    flat_to_v2,
+    resolve_setting_key,
 )
 from py_modules.core.decky_shim import decky
+from py_modules.core.deprecation import DeprecationRegistry
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.core.process import _exec
 from py_modules.domains.playback import controls as rpc_playback, lyrics_offsets, volume
 from py_modules.features import backup, dock, equalizer
@@ -40,6 +44,15 @@ _INTERNAL_SETTING_KEYS = frozenset({
     "active_game_override_snapshot",
 })
 
+_DEFAULT_DEPRECATIONS = DeprecationRegistry()
+
+
+def _get_deprecation_registry(self) -> DeprecationRegistry:
+    reg = getattr(self, "_deprecation_registry", None)
+    if isinstance(reg, DeprecationRegistry):
+        return reg
+    return _DEFAULT_DEPRECATIONS
+
 
 def _m(name: str, default):
     mod = sys.modules.get("main")
@@ -51,6 +64,25 @@ async def get_status(self) -> dict:
     is_playing = self._poll_play_state == "playing"
     position_ms = self._last_event.get("position_ms", 0) if self._last_event else 0
     duration_ms = self._last_event.get("duration_ms", 0) if self._last_event else 0
+    fsm = get_playback_fsm(self)
+    if fsm is not None:
+        fsm_snap = fsm.snapshot()
+        fsm_state = fsm_snap["state"]
+        fsm_seq = fsm_snap["seq"]
+        fsm_boot_id = fsm_snap["boot_id"]
+        fsm_device_scope = fsm_snap["device_scope"]
+        fsm_error_message = fsm_snap["error_message"]
+        if fsm_seq > 0 or self._poll_play_state is None:
+            is_playing = bool(fsm_snap["is_playing"])
+            if not self._last_event:
+                position_ms = int(fsm_snap.get("position_ms") or 0)
+                duration_ms = int(fsm_snap.get("duration_ms") or 0)
+    else:
+        fsm_state = "playing" if is_playing else ("paused" if self._poll_play_state == "paused" else "idle")
+        fsm_seq = 0
+        fsm_boot_id = None
+        fsm_device_scope = "local"
+        fsm_error_message = None
     public_keys = (
         "device_name", "audio_backend", "audio_quality", "bitrate",
         "bit_perfect_clock", "spotify_client_id", "normalisation",
@@ -127,6 +159,11 @@ async def get_status(self) -> dict:
         "active_device": self._active_device,
         "is_playing": is_playing,
         "play_state": self._poll_play_state,
+        "state": fsm_state,
+        "seq": fsm_seq,
+        "boot_id": fsm_boot_id,
+        "device_scope": fsm_device_scope,
+        "error_message": fsm_error_message,
         "position_ms": position_ms,
         "duration_ms": duration_ms,
         "shuffle_state": self._shuffle_state,
@@ -225,10 +262,27 @@ async def get_tv_context(self) -> dict:
 async def get_settings(self) -> dict:
     return dict(self._settings)
 
+
+async def get_settings_v2(self) -> dict:
+    """Return current settings in SettingsV2 nested domain structure (without tokens)."""
+    return flat_to_v2(self._settings)
+
+
+async def get_deprecation_warnings(self) -> dict:
+    """Return deduplicated session deprecation warnings for diagnostics/dev-mode banner."""
+    return {"ok": True, **_get_deprecation_registry(self).get_summary()}
+
+
 def _public_settings_payload(self) -> dict:
     return {k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS}
 
 async def set_setting(self, key: str, value) -> dict:
+    resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
+    if resolved is not None:
+        _, canonical_key = resolved
+    else:
+        canonical_key = key
+    key = canonical_key
     if key == "active_game_override_snapshot":
         return {"ok": False, "error": "active_game_override_snapshot is managed internally"}
     if key not in DEFAULT_SETTINGS:

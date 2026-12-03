@@ -32,8 +32,11 @@ import { QRCodeSVG } from "qrcode.react";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
 import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
+import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { SETTINGS_META } from "../../contracts/settingsMeta";
 import {
   activeGameListeners,
   applyThemeBusSync,
@@ -66,9 +69,11 @@ import {
   type AudioStreamInfo,
   type EcoStatusInfo,
   type EngineSettings,
+  type FsmState,
   type PinnedPlaylistItem,
   type ResilienceStatusInfo,
   type SpotifyDevice,
+  type StatusResponse,
   type TrackMeta,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
@@ -183,6 +188,9 @@ export const QuickAccessMenu: FC = () => {
   const { featureStatuses } = useFeatureStatuses();
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [travelModeEnabled, setTravelModeEnabled] = useState<boolean>(false);
+  const [fsmState, setFsmState] = useState<FsmState>("idle");
+  const [fsmReason, setFsmReason] = useState<string | null>(null);
+  const lastStatusRef = useRef<StatusResponse | null>(null);
   const resilienceToastEnabledRef = useRef<boolean | undefined>(settings.resilience_toast_enabled);
   resilienceToastEnabledRef.current = settings.resilience_toast_enabled;
 
@@ -202,6 +210,12 @@ export const QuickAccessMenu: FC = () => {
     try {
       const status = await backendGetStatus();
       if (!status) return;
+      if (!shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) {
+        return;
+      }
+      lastStatusRef.current = status;
+      setFsmState(deriveFsmState(status));
+      setFsmReason(status.error_message ?? null);
       syncRuntimeStatus(status);
       setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
       if (status.settings) {
@@ -711,13 +725,30 @@ export const QuickAccessMenu: FC = () => {
             <PanelSectionRow>
               <DropdownItem
                 label="Overlay Position"
-                rgOptions={[
-                  { data: "top-left", label: "Top Left" },
-                  { data: "top-right", label: "Top Right" },
-                  { data: "bottom-left", label: "Bottom Left" },
-                  { data: "bottom-right", label: "Bottom Right" },
-                ]}
-                selectedOption={settings.overlay_position || "top-right"}
+                rgOptions={(
+                  SETTINGS_META["overlay.overlay_position"]?.options ?? [
+                    "top-left",
+                    "top-right",
+                    "bottom-left",
+                    "bottom-right",
+                  ]
+                ).map((pos) => ({
+                  data: pos,
+                  label:
+                    (
+                      {
+                        "top-left": "Top Left",
+                        "top-right": "Top Right",
+                        "bottom-left": "Bottom Left",
+                        "bottom-right": "Bottom Right",
+                      } as Record<string, string>
+                    )[pos] ?? pos,
+                }))}
+                selectedOption={
+                  settings.overlay_position ||
+                  (SETTINGS_META["overlay.overlay_position"]?.default as string) ||
+                  "top-right"
+                }
                 onChange={async (opt) => {
                   setSettings((prev) => ({
                     ...prev,
@@ -787,6 +818,22 @@ export const QuickAccessMenu: FC = () => {
       style={{ display: "contents", ...getThemeCssVars(accent, animationsSuspended) }}
     >
       <PanelSection title="Deckify">
+        {isDegradedFsmState(fsmState) && (
+          <PanelSectionRow>
+            <PlaybackStatusPill
+              state={fsmState}
+              reason={fsmReason}
+              onRetry={() => {
+                if (activeBackend === "spotify_client" || fsmState === "offline") {
+                  void refreshStatus();
+                } else {
+                  void handleToggleEngine(true);
+                }
+              }}
+              compact
+            />
+          </PanelSectionRow>
+        )}
         {error && (
           <PanelSectionRow>
             <Field label="Error">
@@ -1027,6 +1074,19 @@ export const QuickAccessMenu: FC = () => {
               </Focusable>
             </PanelSectionRow>
           </>
+        )}
+
+        {authenticated && !needsReauth && !trackMeta?.name && (
+          <PanelSectionRow>
+            <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(255, 255, 255, 0.06)" }}>
+              <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 }}>
+                Playback Idle
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.75 }}>
+                Start playing on Spotify or pick a pinned playlist below to begin.
+              </div>
+            </div>
+          </PanelSectionRow>
         )}
 
         {/* Pinned Playlist Pills Strip (directly below Transport Controls; hidden when 0 pinned) */}

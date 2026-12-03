@@ -1,5 +1,6 @@
 import { showModal } from "@decky/ui";
-import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
 import { DeckifyExpandedModal } from "../components/DeckifyExpandedModal";
 import { emitBanner, BannerTone } from "./bannerBus";
@@ -21,12 +22,9 @@ import type {
   AccentThemeMode,
   ChordActionId,
   ChordBindingsMap,
-  DuckingState,
   EngineSettings,
   PinnedPlaylistItem,
-  SpotifyDevice,
   StatusResponse,
-  SyncedLine,
   TrackMeta,
 } from "../contracts/types";
 
@@ -41,52 +39,31 @@ export const runtimeState = {
   cachedAnimationsSuspended: false,
   likeRequestSeq: 0,
 };
-export const backendStart = callable<[], { ok: boolean; error?: string; pid?: number }>("start_librespot");
-export const backendStop = callable<[], { ok: boolean }>("stop_librespot");
-export const backendGetStatus = callable<[], StatusResponse>("get_status");
-export const backendStartOAuth = callable<[], { ok: boolean; landing_url?: string; redirect_uri?: string; error?: string }>("start_oauth");
-export const backendGetAuthStatus = callable<[], { authenticated: boolean; needs_reauth: boolean }>("get_auth_status");
-export const backendControlPlayback = callable<[string, string], { ok: boolean; error?: string }>("control_playback");
-export const backendSetVolume = callable<[number], { ok: boolean; error?: string }>("set_volume");
-export const backendSeekPlayback = callable<[number, string], { ok: boolean; position_ms?: number; error?: string }>("seek_playback");
-export const backendSetShuffle = callable<[boolean, string], { ok: boolean; shuffle_state?: boolean; error?: string }>("set_shuffle");
-export const backendSetRepeat = callable<[string, string], { ok: boolean; repeat_state?: string; error?: string }>("set_repeat");
-export const backendToggleLike = callable<[string, boolean | null], { ok: boolean; is_liked?: boolean; error?: string }>("toggle_like_track");
-export const backendGetDevices = callable<[], { ok: boolean; devices?: SpotifyDevice[]; error?: string }>("get_devices");
-export const backendTransferPlayback = callable<[string], { ok: boolean; error?: string }>("transfer_playback");
-export const backendSetSetting = callable<[string, unknown], { ok: boolean; settings?: any; error?: string }>("set_setting");
-export const backendTriggerDucking = callable<
-  [boolean, string?, number?],
-  { ok: boolean; is_ducked?: boolean; effective_volume?: number; has_game_override?: boolean; error?: string }
->("trigger_ducking");
-export const backendGetDuckingState = callable<[], DuckingState>("get_ducking_state");
-export const backendHandleAppLifetimeEvent = callable<[number, boolean], { ok: boolean; error?: string }>("handle_app_lifetime_event");
-export const backendBindCurrentMusicToGame = callable<[number, string?], { ok: boolean; error?: string }>("bind_current_music_to_game");
-export const backendQuickPlayPinned = callable<[string, string], { ok: boolean; error?: string }>("quick_play_pinned");
-export const backendGetLyrics = callable<
-  [string, string, number, number?, string?, boolean?],
-  {
-    ok: boolean;
-    synced_lyrics?: string;
-    plain_lyrics?: string;
-    source?: string;
-    cached?: boolean;
-    romanized_lines?: SyncedLine[];
-    romanized_plain?: (string | null)[];
-    error?: string;
-  }
->("get_lyrics");
-export const backendGetTrackLyricsOffset = callable<
-  [string],
-  { ok: boolean; offset_ms?: number }
->("get_track_lyrics_offset");
-export const backendRestoreBookmark = callable<[], { ok: boolean; error?: string }>("restore_bookmark");
-export const backendDismissBookmark = callable<[], { ok: boolean }>("dismiss_bookmark");
-export const backendSetPlaybackSpeed = callable<[number], { ok: boolean; speed?: number; unsupported_backend?: boolean; error?: string }>("set_playback_speed");
-export const backendSetTravelMode = callable<
-  [boolean, boolean?, boolean?],
-  { ok: boolean; travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
->("set_travel_mode");
+export const backendStart = rpcClient.startLibrespot;
+export const backendStop = rpcClient.stopLibrespot;
+export const backendGetStatus = rpcClient.getStatus;
+export const backendStartOAuth = rpcClient.startOAuth;
+export const backendGetAuthStatus = rpcClient.getAuthStatus;
+export const backendControlPlayback = rpcClient.controlPlayback;
+export const backendSetVolume = rpcClient.setVolume;
+export const backendSeekPlayback = rpcClient.seekPlayback;
+export const backendSetShuffle = rpcClient.setShuffle;
+export const backendSetRepeat = rpcClient.setRepeat;
+export const backendToggleLike = rpcClient.toggleLikeTrack;
+export const backendGetDevices = rpcClient.getDevices;
+export const backendTransferPlayback = rpcClient.transferPlayback;
+export const backendSetSetting = rpcClient.setSetting;
+export const backendTriggerDucking = rpcClient.triggerDucking;
+export const backendGetDuckingState = rpcClient.getDuckingState;
+export const backendHandleAppLifetimeEvent = rpcClient.handleAppLifetimeEvent;
+export const backendBindCurrentMusicToGame = rpcClient.bindCurrentMusicToGame;
+export const backendQuickPlayPinned = rpcClient.quickPlayPinned;
+export const backendGetLyrics = rpcClient.getLyrics;
+export const backendGetTrackLyricsOffset = rpcClient.getTrackLyricsOffset;
+export const backendRestoreBookmark = rpcClient.restoreBookmark;
+export const backendDismissBookmark = rpcClient.dismissBookmark;
+export const backendSetPlaybackSpeed = rpcClient.setPlaybackSpeed;
+export const backendSetTravelMode = rpcClient.setTravelMode;
 void backendDismissBookmark;
 
 export const activeGameListeners = new Set<(appId: number | null) => void>();

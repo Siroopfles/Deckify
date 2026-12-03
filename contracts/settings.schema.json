@@ -1,0 +1,426 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Deckify settings contracts",
+  "definitions": {
+    "AudioSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device_name": {
+          "type": "string"
+        },
+        "device_name_customized": {
+          "type": "boolean"
+        },
+        "audio_backend": {
+          "type": "string",
+          "enum": [
+            "librespot",
+            "spotify_client"
+          ]
+        },
+        "audio_quality": {
+          "type": "string",
+          "enum": [
+            "96",
+            "160",
+            "320",
+            "lossless"
+          ]
+        },
+        "bitrate": {
+          "type": "integer"
+        },
+        "bit_perfect_clock": {
+          "type": "boolean"
+        },
+        "normalisation": {
+          "type": "boolean"
+        },
+        "normalisation_pregain": {
+          "type": "number"
+        },
+        "auto_ducking": {
+          "type": "boolean"
+        },
+        "auto_ducking_volume": {
+          "type": "integer"
+        },
+        "duck_fade_down_duration": {
+          "type": "number"
+        },
+        "duck_fade_up_duration": {
+          "type": "number"
+        },
+        "ducking_mode": {
+          "type": "string",
+          "enum": [
+            "proportional",
+            "fixed"
+          ]
+        },
+        "ducking_proportional_pct": {
+          "type": "integer"
+        },
+        "voice_ducking_enabled": {
+          "type": "boolean"
+        },
+        "voice_ducking_volume": {
+          "type": "integer"
+        },
+        "voice_ducking_hold_delay": {
+          "type": "number"
+        },
+        "eq_preset": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "bass",
+            "vocal",
+            "gaming",
+            "deck_speakers",
+            "late_night",
+            "custom"
+          ]
+        },
+        "eq_custom_bands": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "dock_auto_switch_enabled": {
+          "type": "boolean"
+        },
+        "dock_target_sink": {
+          "type": "string"
+        },
+        "dock_respect_bluetooth": {
+          "type": "boolean"
+        },
+        "dock_pause_on_undock": {
+          "type": "boolean"
+        },
+        "dock_toast_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "OverlaySettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "overlay_enabled": {
+          "type": "boolean"
+        },
+        "overlay_position": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "overlay_autohide": {
+          "type": "boolean"
+        },
+        "overlay_show_progress": {
+          "type": "boolean"
+        },
+        "overlay_lyrics_enabled": {
+          "type": "boolean"
+        },
+        "overlay_lyrics_offset_ms": {
+          "type": "integer"
+        },
+        "overlay_autohide_duration_s": {
+          "type": "integer"
+        },
+        "romanize_lyrics_enabled": {
+          "type": "boolean"
+        },
+        "romanize_display_style": {
+          "type": "string",
+          "enum": [
+            "dual",
+            "romanized_only"
+          ]
+        },
+        "romanize_overlay_enabled": {
+          "type": "boolean"
+        },
+        "toast_enabled": {
+          "type": "boolean"
+        },
+        "toast_sound_enabled": {
+          "type": "boolean"
+        },
+        "toast_position": {
+          "type": "string"
+        },
+        "silent_banner_enabled": {
+          "type": "boolean"
+        },
+        "silent_banner_position": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "accent_theme": {
+          "type": "string",
+          "enum": [
+            "spotify_green",
+            "dynamic_album",
+            "steamos_blue"
+          ]
+        },
+        "show_controller_hints": {
+          "type": "boolean"
+        },
+        "tv_auto_activate_mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "on_open",
+            "live_hotplug"
+          ]
+        },
+        "tv_visualizer_enabled": {
+          "type": "boolean"
+        },
+        "tv_visualizer_style": {
+          "type": "string",
+          "enum": [
+            "left_bars",
+            "bottom_strip",
+            "mirrored_bars"
+          ]
+        },
+        "tv_burnin_guard_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "PlaybackSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spotify_client_id": {
+          "type": "string"
+        },
+        "gapless": {
+          "type": "boolean"
+        },
+        "crossfade_seconds": {
+          "type": "integer"
+        },
+        "autoplay": {
+          "type": "boolean"
+        },
+        "preferred_podcast_speed": {
+          "type": "number"
+        },
+        "sleep_timer_fade_enabled": {
+          "type": "boolean"
+        },
+        "sleep_timer_fade_duration": {
+          "type": "integer"
+        },
+        "resilience_auto_resume": {
+          "type": "boolean"
+        },
+        "resilience_bookmark_expiry_hours": {
+          "type": "integer"
+        },
+        "resilience_bookmark_never_expires": {
+          "type": "boolean"
+        },
+        "resilience_toast_enabled": {
+          "type": "boolean"
+        },
+        "resilience_prompt_held_enabled": {
+          "type": "boolean"
+        },
+        "playlist_folders": {
+          "type": "array",
+          "items": {}
+        },
+        "spotify_folder_tree": {
+          "type": "array",
+          "items": {}
+        },
+        "pinned_playlists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "search_history": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": []
+    },
+    "FeaturesSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feature_kill_switches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "mpris_enabled": {
+          "type": "boolean"
+        },
+        "mpris_auto_proxy": {
+          "type": "boolean"
+        },
+        "eco_mode_enabled": {
+          "type": "boolean"
+        },
+        "eco_timeout_minutes": {
+          "type": "integer"
+        },
+        "eco_sleep_spotify_client": {
+          "type": "boolean"
+        },
+        "travel_mode_enabled": {
+          "type": "boolean"
+        },
+        "travel_mode_manual": {
+          "type": "boolean"
+        },
+        "travel_mode_auto_enabled": {
+          "type": "boolean"
+        },
+        "travel_mode_show_when_online": {
+          "type": "boolean"
+        },
+        "offline_min_free_gb": {
+          "type": "number"
+        },
+        "offline_storage_path": {
+          "type": "string"
+        },
+        "stats_tracking_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "ChordsSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gamepad_chords_enabled": {
+          "type": "boolean"
+        },
+        "gamepad_chord_bindings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "trigger_nav_enabled": {
+          "type": "boolean"
+        },
+        "trigger_seek_seconds": {
+          "type": "integer"
+        },
+        "trigger_page_size": {
+          "type": "integer"
+        }
+      },
+      "required": []
+    },
+    "SoundtracksSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "game_audio_profiles": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "active_game_override_snapshot": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "soundtrack_launch_debounce": {
+          "type": "number"
+        },
+        "soundtrack_exit_debounce": {
+          "type": "number"
+        },
+        "soundtrack_unbound_policy": {
+          "type": "string",
+          "enum": [
+            "keep_playing",
+            "pause"
+          ]
+        },
+        "soundtrack_default_playlist": {
+          "type": "string"
+        },
+        "soundtrack_default_mode": {
+          "type": "string",
+          "enum": [
+            "remember_position",
+            "fresh_start"
+          ]
+        }
+      },
+      "required": []
+    },
+    "SettingsV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "integer"
+        },
+        "audio": {
+          "$ref": "#/definitions/AudioSettings"
+        },
+        "overlay": {
+          "$ref": "#/definitions/OverlaySettings"
+        },
+        "playback": {
+          "$ref": "#/definitions/PlaybackSettings"
+        },
+        "features": {
+          "$ref": "#/definitions/FeaturesSettings"
+        },
+        "chords": {
+          "$ref": "#/definitions/ChordsSettings"
+        },
+        "soundtracks": {
+          "$ref": "#/definitions/SoundtracksSettings"
+        }
+      },
+      "required": []
+    }
+  }
+}

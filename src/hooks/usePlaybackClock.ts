@@ -12,6 +12,8 @@ export function getScrubStepMs(durationMs: number): number {
   return 30000;
 }
 
+export const DEFAULT_INTENT_PROTECTION_MS = 1800;
+
 export interface PlaybackClockOptions {
   serverPositionMs: number;
   isPlaying: boolean;
@@ -19,7 +21,7 @@ export interface PlaybackClockOptions {
   trackId?: string | null;
   playbackSpeed?: number;
   driftThresholdMs?: number; // default: 1200ms (D-01)
-  suppressServerWindowMs?: number; // default: 1500ms (D-05)
+  suppressServerWindowMs?: number; // default: 1800ms (aligned with backend 1.8s intent protection)
   debounceSeekMs?: number; // default: 300ms (D-04)
   tickIntervalMs?: number; // default: 250ms
   onSeekCommit?: (targetMs: number) => Promise<void> | void;
@@ -69,7 +71,7 @@ export class PlaybackClockController {
     this.trackId = options.trackId;
     this.playbackSpeed = normalizePlaybackSpeed(options.playbackSpeed);
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
-    this.suppressServerWindowMs = options.suppressServerWindowMs ?? 1500;
+    this.suppressServerWindowMs = options.suppressServerWindowMs ?? DEFAULT_INTENT_PROTECTION_MS;
     this.debounceSeekMs = options.debounceSeekMs ?? 300;
     this.tickIntervalMs = options.tickIntervalMs ?? 250;
     this.onSeekCommit = options.onSeekCommit;
@@ -117,7 +119,7 @@ export class PlaybackClockController {
     this.onSeekCommit = options.onSeekCommit;
     this.durationMs = options.durationMs;
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
-    this.suppressServerWindowMs = options.suppressServerWindowMs ?? 1500;
+    this.suppressServerWindowMs = options.suppressServerWindowMs ?? DEFAULT_INTENT_PROTECTION_MS;
     this.debounceSeekMs = options.debounceSeekMs ?? 300;
     this.tickIntervalMs = options.tickIntervalMs ?? 250;
 
@@ -439,7 +441,7 @@ export function usePlaybackClock({
   trackId,
   playbackSpeed = 1.0,
   driftThresholdMs = 1200,
-  suppressServerWindowMs = 1500,
+  suppressServerWindowMs = DEFAULT_INTENT_PROTECTION_MS,
   debounceSeekMs = 300,
   tickIntervalMs = 250,
   onSeekCommit,

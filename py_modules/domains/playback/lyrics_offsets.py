@@ -4,7 +4,9 @@ import json
 import os
 import threading
 
+from py_modules.core.atomic_io import atomic_write_json
 from py_modules.core.decky_shim import DECK_HOME
+from py_modules.core.storage import StorageService, get_active_storage
 
 LYRICS_OFFSETS_FILE = os.path.join(DECK_HOME, ".config", "deckify", "lyrics_offsets.json")
 
@@ -49,29 +51,59 @@ def _load_unlocked(path: str) -> dict[str, int]:
     return cleaned
 
 
-def load_track_offsets(path: str = LYRICS_OFFSETS_FILE) -> dict[str, int]:
+def _resolve_storage(path: str, storage: StorageService | None) -> StorageService | None:
+    if storage is not None:
+        return storage
+    if path == LYRICS_OFFSETS_FILE:
+        return get_active_storage()
+    return None
+
+
+def load_track_offsets(
+    path: str = LYRICS_OFFSETS_FILE,
+    storage: StorageService | None = None,
+) -> dict[str, int]:
     """Load all persisted non-zero per-track lyric sync offsets (in ms)."""
+    active_storage = _resolve_storage(path, storage)
+    if active_storage is not None:
+        return active_storage.get_all_lyrics_offsets()
     with _OFFSETS_LOCK:
         return _load_unlocked(path)
 
 
-def get_track_offset(track_id: str, path: str = LYRICS_OFFSETS_FILE) -> int:
+def get_track_offset(
+    track_id: str,
+    path: str = LYRICS_OFFSETS_FILE,
+    storage: StorageService | None = None,
+) -> int:
     """Return the persisted lyric sync offset (in ms) for track_id, or 0 if unset."""
     if not isinstance(track_id, str):
         return 0
     tid = track_id.strip()
     if not tid:
         return 0
+    active_storage = _resolve_storage(path, storage)
+    if active_storage is not None:
+        return active_storage.get_lyrics_offset(tid)
     with _OFFSETS_LOCK:
         return _load_unlocked(path).get(tid, 0)
 
 
-def set_track_offset(track_id: str, offset_ms: int, path: str = LYRICS_OFFSETS_FILE) -> int:
+def set_track_offset(
+    track_id: str,
+    offset_ms: int,
+    path: str = LYRICS_OFFSETS_FILE,
+    storage: StorageService | None = None,
+) -> int:
     """Clamp offset_ms to [-10000, 10000], prune 0ms entries, and persist atomically."""
     if not isinstance(track_id, str) or not track_id.strip():
         raise ValueError("track_id must be a non-empty string")
     tid = track_id.strip()
     clamped = _clamp_offset_ms(offset_ms)
+
+    active_storage = _resolve_storage(path, storage)
+    if active_storage is not None:
+        return active_storage.set_lyrics_offset(tid, clamped)
 
     with _OFFSETS_LOCK:
         offsets = _load_unlocked(path)
@@ -80,19 +112,5 @@ def set_track_offset(track_id: str, offset_ms: int, path: str = LYRICS_OFFSETS_F
         else:
             offsets[tid] = clamped
 
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        tmp_path = f"{path}.{os.getpid()}.tmp"
-        try:
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(offsets, f, indent=2, sort_keys=True)
-            os.replace(tmp_path, path)
-        except Exception:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-            raise
+        atomic_write_json(path, offsets, mode=0o600, indent=2, sort_keys=True)
     return clamped

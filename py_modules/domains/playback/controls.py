@@ -12,6 +12,7 @@ from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.audio.engine import _cdp_set_playback_speed, _cdp_toggle_like_track
 from py_modules.domains.playback.queue import _invalidate_optimistic_queue
 from py_modules.features.eco import read_power_supply_state
@@ -111,6 +112,9 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
         if getattr(power_gov, "engine_sleeping", False) or not is_running:
             await power_gov.wake_for_playback()
     try:
+        fsm = get_playback_fsm(plugin)
+        if fsm is not None:
+            fsm.record_user_intent(action, ttl_s=1.8)
         await _exec(_spotify_api_request, endpoint, token, method, params)
         if action == "play":
             plugin._poll_play_state = "playing"
@@ -143,6 +147,9 @@ async def seek_playback(plugin, position_ms: int, device_id: str = "") -> dict:
     if device_id:
         params["device_id"] = device_id
     try:
+        fsm = get_playback_fsm(plugin)
+        if fsm is not None:
+            fsm.record_user_intent("seek", target_position_ms=position_ms, ttl_s=1.8)
         await _exec(_spotify_api_request, "me/player/seek", token, "PUT", params)
         if plugin._last_event:
             plugin._last_event["position_ms"] = position_ms

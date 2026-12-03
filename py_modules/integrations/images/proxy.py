@@ -4,6 +4,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from py_modules.core.config import CACHE_DIR, MAX_IMAGE_BYTES, _API_SSL_CTX
+from py_modules.core.storage import (
+    DEFAULT_CACHE_TTL_SECONDS,
+    StorageService,
+    get_active_storage,
+)
 
 IMAGE_CACHE_DIR = os.path.join(CACHE_DIR, "images")
 MAX_IMAGE_CACHE_BYTES = 50 * 1024 * 1024
@@ -49,8 +54,19 @@ def _get_max_image_bytes() -> int:
     return MAX_IMAGE_BYTES
 
 
-def _clean_image_cache_lru() -> None:
-    """Enforce 50 MB LRU limit on disk image cache."""
+def _clean_image_cache_lru(storage: StorageService | None = None) -> None:
+    """Enforce 50 MB LRU limit on disk image cache (via StorageService if attached, else filesystem)."""
+    active_storage = storage if storage is not None else get_active_storage()
+    if active_storage is not None:
+        try:
+            active_storage.evict_cache(
+                max_bytes=MAX_IMAGE_CACHE_BYTES,
+                category="images",
+                ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
+            )
+            return
+        except Exception:
+            pass
     if not os.path.isdir(IMAGE_CACHE_DIR):
         return
     try:
@@ -77,8 +93,9 @@ def _clean_image_cache_lru() -> None:
         pass
 
 
-def _fetch_spotify_image(url: str) -> tuple[str, bytes]:
+def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tuple[str, bytes]:
     _validate_image_url(url)
+    active_storage = storage if storage is not None else get_active_storage()
     # Check disk cache
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
     cache_path = os.path.join(IMAGE_CACHE_DIR, f"{url_hash}.bin")
@@ -91,6 +108,17 @@ def _fetch_spotify_image(url: str) -> tuple[str, bytes]:
                 body = f.read()
             # Update atime
             os.utime(cache_path, None)
+            if active_storage is not None:
+                try:
+                    active_storage.touch_cache_entry(
+                        url_hash,
+                        "images",
+                        cache_path,
+                        len(body),
+                        ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
+                    )
+                except Exception:
+                    pass
             return content_type, body
         except Exception:
             pass
@@ -114,7 +142,18 @@ def _fetch_spotify_image(url: str) -> tuple[str, bytes]:
                 f.write(content_type)
             with open(cache_path, "wb") as f:
                 f.write(body)
-            _clean_image_cache_lru()
+            if active_storage is not None:
+                try:
+                    active_storage.touch_cache_entry(
+                        url_hash,
+                        "images",
+                        cache_path,
+                        len(body),
+                        ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
+                    )
+                except Exception:
+                    pass
+            _clean_image_cache_lru(storage=active_storage)
         except Exception:
             pass
 

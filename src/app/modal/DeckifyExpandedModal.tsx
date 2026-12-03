@@ -39,6 +39,7 @@ import { TrackActionModal, recordPlaylistAddCount } from "../../components/commo
 import { CollectionActionItem, CollectionActionModal } from "../../components/common/CollectionActionModal";
 import { JamQrModal } from "../../components/common/JamQrModal";
 import { OfflineTogglePayload } from "../../components/common/OfflineStatusUI";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
 import { TvSplitView } from "../../components/TvSplitView";
 
 // Modular tab components
@@ -204,7 +205,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   useEffect(() => () => { closeModalRef.current?.(); }, []);
 
   const [mode, setMode] = useState<ViewMode>("now_playing");
-  const { status, setStatus, currentPositionMs, refreshStatus, clock } = usePlaybackStatus();
+  const { status, setStatus, currentPositionMs, refreshStatus, clock, fsmState, reason: fsmReason } = usePlaybackStatus();
   const availableModesRef = useRef<{ list: ViewMode[] }>({ list: [...ALL_MODES] });
   const hasResolvedInitialModeRef = useRef(false);
 
@@ -2294,7 +2295,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   overflowY: "auto",
                 }}
               >
-              {(travelModeEnabled ||
+              {(isDegradedFsmState(fsmState) ||
+                travelModeEnabled ||
                 (typeof navigator !== "undefined" && navigator.onLine === false) ||
                 (status?.resilience_status as { network_online?: boolean } | undefined)?.network_online === false ||
                 Boolean(status?.travel_mode_show_when_online ?? status?.settings?.travel_mode_show_when_online)) && (
@@ -2309,6 +2311,15 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                     flexShrink: 0,
                   }}
                 >
+                  <PlaybackStatusPill
+                    state={fsmState}
+                    reason={fsmReason}
+                    onRetry={refreshStatus}
+                  />
+                  {(travelModeEnabled ||
+                    (typeof navigator !== "undefined" && navigator.onLine === false) ||
+                    (status?.resilience_status as { network_online?: boolean } | undefined)?.network_online === false ||
+                    Boolean(status?.travel_mode_show_when_online ?? status?.settings?.travel_mode_show_when_online)) && (
                   <DialogButton
                     data-testid="travel-mode-header-pill"
                     data-deckify-focused={travelPillFocused ? "true" : undefined}
@@ -2347,6 +2358,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                     <FaPlane size={11} />
                     <span>{travelModeEnabled ? "Offline Travel Mode: ON" : "Offline Travel Mode"}</span>
                   </DialogButton>
+                  )}
                 </Focusable>
               )}
               {mode === "now_playing" && (

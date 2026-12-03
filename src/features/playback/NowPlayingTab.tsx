@@ -734,10 +734,10 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
       <TrackArtwork artwork={artwork} isLossless={isLossless} />
       {renderAiDjIndicator(aiDjActive, aiDjSpeaking)}
       <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px 0", color: "#fff" }}>
-        {track?.name || "No active track"}
+        {track?.name || "Playback Idle"}
       </h1>
       <p style={{ fontSize: 15, opacity: 0.7, margin: "0 0 16px 0" }}>
-        {track?.artist || "Choose a playlist or album"}
+        {track?.artist || "Start playing on Spotify or pick a pinned playlist below to begin."}
       </p>
       {track?.duration_ms && track.duration_ms > 0 ? (
         <ProgressScrubBar
