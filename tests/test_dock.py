@@ -638,3 +638,184 @@ class TestMainDockIntegration(unittest.IsolatedAsyncioTestCase):
 
         dock_mock.stop.assert_awaited_once()
         self.assertIsNone(self.plugin._dock_switcher)
+
+
+class TestSinkLossAndWatchdog(unittest.IsolatedAsyncioTestCase):
+    def _make_plugin(self, **settings_overrides):
+        settings = {
+            "dock_auto_switch_enabled": False,
+            "dock_target_sink": "auto",
+            "dock_respect_bluetooth": True,
+            "dock_pause_on_undock": False,
+            "dock_toast_enabled": True,
+            "auto_pause_on_sink_loss": True,
+            "bit_perfect_clock": False,
+        }
+        settings.update(settings_overrides)
+        return SimpleNamespace(
+            _settings=settings,
+            _equalizer_manager=None,
+            _poll_play_state="playing",
+            control_playback=AsyncMock(),
+        )
+
+    async def test_1_sink_loss_auto_pauses_and_emits_event(self):
+        plugin = self._make_plugin(auto_pause_on_sink_loss=True)
+        switcher = dock.DockAudioSwitcher(plugin)
+        bt_sink = {
+            "name": "bluez_output.AA_BB_CC.1",
+            "description": "Sony WH-1000XM5",
+            "is_default": True,
+            "kind": "bluetooth",
+        }
+        internal_sink = {
+            "name": "alsa_output.pci-0000_04_00.6.acp5x",
+            "description": "Steam Deck Speakers",
+            "is_default": False,
+            "kind": "internal",
+        }
+
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink, bt_sink], bt_sink["name"]))),
+            patch.object(dock.decky, "emit", new=AsyncMock()) as m_emit,
+        ):
+            await switcher.evaluate_now()
+        m_emit.assert_not_awaited()
+
+        # Bluetooth sink disappears mid-track while playing
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink], internal_sink["name"]))),
+            patch.object(dock.decky, "emit", new=AsyncMock()) as m_emit2,
+        ):
+            await switcher.evaluate_now()
+
+        plugin.control_playback.assert_awaited_once_with("pause")
+        m_emit2.assert_awaited_once_with(
+            "audio_sink_event",
+            {
+                "type": "disconnected",
+                "sink": bt_sink["name"],
+                "message": "Audio output disconnected — paused",
+            },
+        )
+
+    async def test_2_sink_loss_does_not_pause_when_disabled(self):
+        plugin = self._make_plugin(auto_pause_on_sink_loss=False)
+        switcher = dock.DockAudioSwitcher(plugin)
+        usb_sink = {
+            "name": "alsa_output.usb-FiiO_K7-00.analog-stereo",
+            "description": "FiiO K7 USB DAC",
+            "is_default": True,
+            "kind": "usb",
+        }
+        internal_sink = {
+            "name": "alsa_output.pci-0000_04_00.6.acp5x",
+            "description": "Steam Deck Speakers",
+            "is_default": False,
+            "kind": "internal",
+        }
+
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink, usb_sink], usb_sink["name"]))),
+            patch.object(dock.decky, "emit", new=AsyncMock()),
+        ):
+            await switcher.evaluate_now()
+
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink], internal_sink["name"]))),
+            patch.object(dock.decky, "emit", new=AsyncMock()) as m_emit2,
+        ):
+            await switcher.evaluate_now()
+
+        plugin.control_playback.assert_not_awaited()
+        m_emit2.assert_not_awaited()
+
+    async def test_3_reconnect_binds_in_paused_state_without_auto_resume(self):
+        plugin = self._make_plugin()
+        plugin._poll_play_state = "paused"
+        switcher = dock.DockAudioSwitcher(plugin)
+        internal_sink = {
+            "name": "alsa_output.pci-0000_04_00.6.acp5x",
+            "description": "Steam Deck Speakers",
+            "is_default": True,
+            "kind": "internal",
+        }
+        bt_sink = {
+            "name": "bluez_output.AA_BB_CC.1",
+            "description": "Sony WH-1000XM5",
+            "is_default": False,
+            "kind": "bluetooth",
+        }
+
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink], internal_sink["name"]))),
+            patch.object(dock.decky, "emit", new=AsyncMock()),
+        ):
+            await switcher.evaluate_now()
+
+        with (
+            patch.object(dock, "_exec", new=AsyncMock(return_value=([internal_sink, bt_sink], internal_sink["name"]))),
+            patch.object(volume, "set_audio_sink", new=AsyncMock(return_value={"ok": True})) as m_set_sink,
+            patch.object(dock.decky, "emit", new=AsyncMock()) as m_emit2,
+        ):
+            await switcher.evaluate_now()
+
+        m_set_sink.assert_awaited_once_with(bt_sink["name"], plugin=plugin, is_auto_dock=True)
+        plugin.control_playback.assert_not_awaited()
+        m_emit2.assert_awaited_once_with(
+            "audio_sink_event",
+            {
+                "type": "connected",
+                "sink": bt_sink["name"],
+                "sink_name": "Sony WH-1000XM5",
+                "message": "Audio output connected (Sony WH-1000XM5) — press Play to resume",
+            },
+        )
+
+    async def test_4_pactl_subscribe_watchdog_restarts_with_backoff_and_strips_ld_library_path(self):
+        plugin = self._make_plugin()
+        switcher = dock.DockAudioSwitcher(plugin)
+        switcher._running = True
+
+        captured_envs: list[dict] = []
+        sleep_calls: list[float] = []
+        spawn_count = 0
+
+        class _FakeStdout:
+            async def readline(self):
+                return b""
+
+        class _FakeProc:
+            def __init__(self):
+                self.stdout = _FakeStdout()
+
+            async def wait(self):
+                return 1
+
+            def terminate(self):
+                pass
+
+        async def _fake_exec(*cmd, **kwargs):
+            nonlocal spawn_count
+            spawn_count += 1
+            captured_envs.append(dict(kwargs.get("env", {})))
+            if spawn_count >= 3:
+                switcher._running = False
+            return _FakeProc()
+
+        async def _fake_sleep(delay):
+            sleep_calls.append(delay)
+
+        with (
+            patch.object(dock.shutil, "which", return_value="/usr/bin/pactl"),
+            patch.object(dock, "_build_deck_command", return_value=(["pactl", "subscribe"], {"LD_LIBRARY_PATH": "/bad", "PATH": "/usr/bin"})),
+            patch.object(dock.asyncio, "create_subprocess_exec", side_effect=_fake_exec),
+            patch.object(dock.asyncio, "sleep", side_effect=_fake_sleep),
+        ):
+            await switcher._monitor_loop()
+
+        self.assertEqual(spawn_count, 3)
+        for env in captured_envs:
+            self.assertNotIn("LD_LIBRARY_PATH", env)
+        self.assertEqual(len(sleep_calls), 2)
+        self.assertGreater(sleep_calls[1], sleep_calls[0])
