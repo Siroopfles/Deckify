@@ -255,12 +255,12 @@ export async function invokeValidated<TArgs extends unknown[], TReturn>(
 | A1 | Installed `bin/librespot` binary on target SteamOS supports `--normalisation-gain-type track` (standard `librespot` 0.4+/0.5+ CLI flag). | AUDIO-02 / Pattern 5 | Low — if an older `librespot` build rejects `track`, `librespot` fails to start; verify on live Steam Machine during `steam-machine-test` or fallback to `auto`. |
 | A2 | `pactl` and `busctl` binaries are present on SteamOS 3.5–3.7+ target; `pw-mon` is optional. | Environment Availability | Low — already verified in `dock.py` and `device.py` with graceful fallback when absent on dev/CI hosts. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **RPC Envelope Migration Scope (`RESIL-01` vs existing `RPC_SPECS`)**
+1. **RPC Envelope Migration Scope (`RESIL-01` vs existing `RPC_SPECS`) — RESOLVED**
    - What we know: `py_modules/contracts/common.py` defines `RpcResult(ok, error: str | None)` and `py_modules/contracts/rpc.py` defines 16 endpoint-specific result dataclasses (`StartEngineResult`, `SeekResult`, `DevicesResult`, etc.) validated by `src/core/rpcClient.ts` and `tests/unit/test_codegen_contracts.py`.
    - What's unclear: Whether `RESIL-01` should standardize all endpoints to `{ ok, data, error: { code, message, retryable } }` directly (updating `rpcClient.ts` and contract tests) or keep top-level compatibility fields alongside `{ ok, data, error }`.
-   - Recommendation: Standardize `RpcError(code, message, retryable=False, details=None)` and `RpcEnvelope` in `contracts/common.py`, wrap all RPCs with a uniform envelope helper, and update `rpcClient.ts` + `codegen.py` + `tests/contract/` together so there is one clean contract without dual-schema drift.
+   - **RESOLVED:** Extend `RpcError(code, message, retryable=False, details=None)` and add `RpcEnvelope` in `py_modules/contracts/common.py`, generate Valibot schemas via `scripts/codegen.py`, and wrap all public `main.py` RPC methods with `@rpc_safe` (`py_modules/core/circuit_breaker.py`) while preserving existing `RPC_SPECS` compatibility fields so neither existing callers nor `test_codegen_contracts.py` break.
 
 ## Environment Availability
 

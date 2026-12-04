@@ -139,7 +139,20 @@ Plans:
   2. Rapid D-pad/trigger bursts are coalesced and cancelled cleanly via `AbortController`, and `_unload` / `sleep` / `wake` transitions leave zero zombie `librespot` or `pactl` processes.
   3. Dock/HDMI/BT/USB audio hot-plug switching, 10-band EQ, ReplayGain, and crossfade operate without muting or altering `steamwebhelper` or `Chromium` UI sounds, and unplugged/missing sinks trigger clean auto-pause and recovery.
   4. External Spotify Connect devices taking over or yielding playback hand off cleanly without state fights, and watchdogs auto-recover from corrupt caches or crashed `librespot` daemons.
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 33-01-PLAN.md — Contracts (RpcError.retryable, RpcEnvelope, StatusResponse.device_name, SettingsV2 audio fields), codegen, CircuitBreaker & @rpc_safe
+- [ ] 33-02-PLAN.md — TaskSupervisor (asyncio.TaskGroup + process-group cleanup) & non-blocking startup/watchdog self-heal
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 33-03-PLAN.md — TokenBucketScheduler priority queue, 429/breaker polling pause, LRCLIB breaker & main.py TaskSupervisor wiring
+- [ ] 33-04-PLAN.md — PipeWire sink-loss auto-pause, paused reconnect binding, steamwebhelper isolation & librespot ReplayGain/EQ tuning
+- [ ] 33-05-PLAN.md — Frontend coalescing (220ms seek/vol, 150ms next/prev) & AbortController cancellation across dynamic tabs
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 33-06-PLAN.md — PlaybackStatusPill, passive remote Connect ("Switch to Deck"), SettingsTab guardrails & audio_sink_event toasts
 
 ### Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment
 **Goal**: Harden OAuth/PKCE, least-privilege execution, SAST/secret scanning, privacy controls, Decky Store packaging, license attribution, and full GitHub open-source automation.

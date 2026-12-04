@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.2-beta
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 31
-current_phase_name: Foundation, Directory Layout & Monolith Decomposition
-status: verifying
-stopped_at: Phase 32 complete, ready to verify Phase 31
-last_updated: "2026-12-03T20:38:51.799Z"
+current_phase: 33
+current_phase_name: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
+status: executing
+stopped_at: Phase 33 UI-SPEC approved
+last_updated: "2026-12-04T06:08:26.976Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 32 complete, transitioned to Phase 31
-state_head: 65944d644507d1a5a5953fa39f6b85dc7329d36d
+state_head: 45242fd4b180f4ac9d59f195d9c2d41e729237c8
 progress:
   total_phases: 7
   completed_phases: 1
-  total_plans: 12
+  total_plans: 18
   completed_plans: 12
   percent: 14
 ---
@@ -29,9 +29,9 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 31 — Foundation, Directory Layout & Monolith Decomposition
+Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — READY TO EXECUTE
 Plan: 6
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-03 — Phase 32 complete, transitioned to Phase 31
 
 Progress: [█░░░░░░░░░] 14%
@@ -117,6 +117,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T20:17:56.884Z
-Stopped at: Phase 32 complete, ready to verify Phase 31
-Resume file: None
+Last session: 2026-12-03T21:19:03.644Z
+Stopped at: Phase 33 UI-SPEC approved
+Resume file: .planning/phases/33-resilience-rate-limit-discipline-lifecycle-pipewire-audio-hardening/33-UI-SPEC.md
