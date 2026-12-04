@@ -325,10 +325,13 @@ async def start_librespot(self) -> dict:
         "--system-cache", _m("CACHE_DIR", CACHE_DIR),
     ]
     if settings.get("normalisation", True):
+        gain_type = str(settings.get("normalisation_gain_type", "track")).lower()
+        if gain_type not in ("track", "album", "auto"):
+            gain_type = "track"
         cmd.extend([
             "--enable-volume-normalisation",
             "--normalisation-method", "dynamic",
-            "--normalisation-gain-type", "auto",
+            "--normalisation-gain-type", gain_type,
             "--normalisation-pregain", str(float(settings.get("normalisation_pregain", 0.0))),
         ])
     if not settings.get("gapless", True):
@@ -354,6 +357,7 @@ async def start_librespot(self) -> dict:
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
     except Exception as e:
         msg = f"Failed to start librespot: {e}"
