@@ -44,15 +44,11 @@ async def _exec(fn, *args, **kwargs):
     return await _exec_impl(fn, *args, **kwargs)
 
 
-def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[list[str], dict]:
-    """Ensure user-level graphical/audio processes run as user `DECK_USER` even when Decky runs as root."""
-    safe_cmd = [str(arg) for arg in cmd if isinstance(arg, str) and "\x00" not in arg]
-    if not safe_cmd or len(safe_cmd) != len(cmd):
-        raise ValueError("Invalid command arguments")
-    safe_user = DECK_USER if _VALID_USERNAME_RE.fullmatch(DECK_USER) else "deck"
-
+def spawn_deck_subprocess_env(extra_env: dict | None = None) -> dict[str, str]:
+    """Return a clean subprocess environment for Deck user binaries with LD_LIBRARY_PATH stripped."""
     strip_ld_library_path()
     env = os.environ.copy()
+    env.pop("LD_LIBRARY_PATH", None)
     env["XDG_RUNTIME_DIR"] = XDG_RUNTIME_DIR
     env["DBUS_SESSION_BUS_ADDRESS"] = DBUS_SESSION_BUS_ADDRESS
     env["PULSE_SERVER"] = PULSE_SERVER
@@ -61,6 +57,17 @@ def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[
         for k, v in extra_env.items():
             if isinstance(k, str) and _ENV_KEY_RE.fullmatch(k) and isinstance(v, str) and "\x00" not in v:
                 env[k] = v
+    return env
+
+
+def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[list[str], dict]:
+    """Ensure user-level graphical/audio processes run as user `DECK_USER` even when Decky runs as root."""
+    safe_cmd = [str(arg) for arg in cmd if isinstance(arg, str) and "\x00" not in arg]
+    if not safe_cmd or len(safe_cmd) != len(cmd):
+        raise ValueError("Invalid command arguments")
+    safe_user = DECK_USER if _VALID_USERNAME_RE.fullmatch(DECK_USER) else "deck"
+
+    env = spawn_deck_subprocess_env(extra_env)
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         env_args = [
             f"XDG_RUNTIME_DIR={XDG_RUNTIME_DIR}",
