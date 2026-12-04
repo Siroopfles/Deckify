@@ -28,6 +28,7 @@ for _dir in [
 
 from py_modules.core import config as common, resilience, settings_rpc
 from py_modules.core.app_context import AppContext
+from py_modules.core.circuit_breaker import rpc_safe
 from py_modules.core.config import (
     ALLOWED_PLAYBACK_SPEEDS,
     CACHE_DIR,
@@ -49,6 +50,7 @@ from py_modules.core.feature_registry import FeatureRegistry
 from py_modules.core.process import _build_deck_command, _exec
 from py_modules.core.storage import StorageService, set_active_storage
 from py_modules.core.subsystems import register_all_subsystems
+from py_modules.core.supervisor import TaskSupervisor
 from py_modules.domains.audio import lifecycle
 from py_modules.domains.audio.device import SuspendResumeMonitor, _ensure_ssl_cert
 from py_modules.domains.audio.engine import (
@@ -222,6 +224,8 @@ class Plugin:
         self._storage = None
         self._deprecation_registry = None
         self._cache_evict_task = None
+        self._supervisor = None
+        self._watchdog_task = None
         self._init_app_context()
 
     async def _stop_equalizer_subsystem(self) -> None:
@@ -273,6 +277,13 @@ class Plugin:
         self._crash_timestamps = []
         self._settings = _load_settings()
         self._init_app_context()
+        self._supervisor = TaskSupervisor()
+        await self._supervisor.start()
+        try:
+            runtime_dir = os.path.dirname(os.path.abspath(LIBRESPOT_PID_FILE))
+            await _exec(resilience.cleanup_stale_runtime_files, runtime_dir, [LIBRESPOT_PID_FILE])
+        except Exception as exc:
+            decky.logger.debug("Startup stale runtime cleanup failed: %s", exc)
         settings_dir = os.path.dirname(os.path.abspath(SETTINGS_FILE))
         try:
             storage = StorageService(os.path.join(settings_dir, "deckify.db"))
@@ -287,8 +298,20 @@ class Plugin:
         if getattr(self, "_playback_fsm", None) is not None:
             backend = self._settings.get("audio_backend", "librespot")
             self._playback_fsm._audio_backend = backend if backend in ("librespot", "spotify_client") else "librespot"
-        if getattr(self, "_cache_evict_task", None) is None or self._cache_evict_task.done():
-            self._cache_evict_task = asyncio.create_task(self._periodic_cache_eviction())
+        self._cache_evict_task = self._supervisor.spawn(
+            "cache_eviction",
+            self._periodic_cache_eviction,
+            restart=True,
+            base_backoff_s=5.0,
+            max_backoff_s=60.0,
+        )
+        self._watchdog_task = self._supervisor.spawn(
+            "periodic_watchdog",
+            self._periodic_watchdog,
+            restart=True,
+            base_backoff_s=5.0,
+            max_backoff_s=60.0,
+        )
         for _entry in self._feature_registry._entries.values():
             _entry.running = False
 
@@ -312,6 +335,11 @@ class Plugin:
         self._voice_detector = volume.VoiceActivityDetector(self, self._volume_fader)
         self._voice_detector.start()
         self._bookmark_manager = self._create_bookmark_manager()
+        try:
+            if getattr(self._bookmark_manager, "bookmark_file", None):
+                await _exec(resilience.quarantine_corrupt_json, self._bookmark_manager.bookmark_file)
+        except Exception as exc:
+            decky.logger.debug("Startup bookmark quarantine failed: %s", exc)
         self._bookmark_manager.load_bookmark()
         self._event_server = resilience.LibrespotEventServer(self)
         await self._event_server.start()
@@ -363,6 +391,48 @@ class Plugin:
             except Exception as exc:
                 decky.logger.debug("Periodic cache eviction error: %s", exc)
 
+    async def _periodic_watchdog(self) -> None:
+        """Periodically verify critical subsystem liveness with bounded backoff."""
+        attempts = {"dock": 0, "suspend": 0, "event_server": 0}
+        while True:
+            try:
+                await asyncio.sleep(45)
+                dock_sw = getattr(self, "_dock_switcher", None)
+                if dock_sw is not None and bool(self._settings.get("dock_auto_switch_enabled", False)):
+                    dock_task = getattr(dock_sw, "_task", None)
+                    if dock_task is not None and dock_task.done():
+                        try:
+                            await dock_sw.start()
+                            attempts["dock"] = 0
+                        except Exception as exc:
+                            attempts["dock"] += 1
+                            backoff = resilience.compute_watchdog_backoff(attempts["dock"])
+                            decky.logger.warning("DockAudioSwitcher watchdog restart failed (next in %.1fs): %s", backoff, exc)
+
+                susp = getattr(self, "_suspend_monitor", None)
+                if susp is not None and not getattr(susp, "_running", True):
+                    try:
+                        susp.start()
+                        attempts["suspend"] = 0
+                    except Exception as exc:
+                        attempts["suspend"] += 1
+                        backoff = resilience.compute_watchdog_backoff(attempts["suspend"])
+                        decky.logger.warning("SuspendResumeMonitor watchdog restart failed (next in %.1fs): %s", backoff, exc)
+
+                ev_srv = getattr(self, "_event_server", None)
+                if ev_srv is not None and getattr(ev_srv, "_server", None) is None:
+                    try:
+                        await ev_srv.start()
+                        attempts["event_server"] = 0
+                    except Exception as exc:
+                        attempts["event_server"] += 1
+                        backoff = resilience.compute_watchdog_backoff(attempts["event_server"])
+                        decky.logger.warning("LibrespotEventServer watchdog restart failed (next in %.1fs): %s", backoff, exc)
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                decky.logger.debug("Periodic watchdog error: %s", exc)
+
     def _close_storage(self) -> None:
         if getattr(self, "_storage", None) is not None:
             try:
@@ -377,9 +447,15 @@ class Plugin:
 
     async def _unload(self):
         decky.logger.info("Deckify unloading")
+        if getattr(self, "_supervisor", None) is not None:
+            await self._supervisor.shutdown(timeout=5.0)
+            self._supervisor = None
         if getattr(self, "_cache_evict_task", None) and not self._cache_evict_task.done():
             self._cache_evict_task.cancel()
-            self._cache_evict_task = None
+        self._cache_evict_task = None
+        if getattr(self, "_watchdog_task", None) and not self._watchdog_task.done():
+            self._watchdog_task.cancel()
+        self._watchdog_task = None
         if getattr(self, "_feature_registry", None):
             await self._feature_registry.stop_all()
         if getattr(self, "_equalizer_manager", None) is not None:
@@ -487,12 +563,19 @@ class Plugin:
 
     async def _sync_spotify_client_quality_cdp(self, quality: str) -> None: await lifecycle._sync_spotify_client_quality_cdp(self, quality)
     async def _sync_spotify_client_crossfade_cdp(self, crossfade_seconds: int) -> None: await lifecycle._sync_spotify_client_crossfade_cdp(self, crossfade_seconds)
+    @rpc_safe
     async def start_spotify_client(self) -> dict: return await lifecycle.start_spotify_client(self)
+    @rpc_safe
     async def stop_spotify_client(self) -> dict: return await lifecycle.stop_spotify_client(self)
+    @rpc_safe
     async def start_librespot(self) -> dict: return await lifecycle.start_librespot(self)
+    @rpc_safe
     async def stop_librespot(self) -> dict: return await lifecycle.stop_librespot(self)
+    @rpc_safe
     async def switch_audio_backend(self, backend: str) -> dict: return await self.set_setting("audio_backend", backend)
+    @rpc_safe
     async def get_status(self) -> dict: return await settings_rpc.get_status(self)
+    @rpc_safe
     async def set_tv_mode_active(self, active: bool) -> dict:
         self._tv_mode_active = bool(active)
         if getattr(self, "_dock_switcher", None) is not None:
@@ -501,15 +584,19 @@ class Plugin:
             await self._spectrum_analyzer.set_tv_open(self._tv_mode_active)
         return {"ok": True, "active": self._tv_mode_active}
 
+    @rpc_safe
     async def get_tv_context(self) -> dict:
         ctx = await dock.get_tv_hardware_context(self)
         return {"ok": True, **ctx}
 
+    @rpc_safe
     async def get_settings(self) -> dict: return await settings_rpc.get_settings(self)
     def _public_settings_payload(self) -> dict: return settings_rpc._public_settings_payload(self)
+    @rpc_safe
     async def set_setting(self, key: str, value) -> dict: return await settings_rpc.set_setting(self, key, value)
     # ── Playback Control & Speed ───────────────────────────────
 
+    @rpc_safe
     async def control_playback(self, action: str, device_id: str = "") -> dict:
         manager = getattr(self, "_soundtrack_manager", None)
         if manager and (action == "pause" or (action == "play_pause" and self._poll_play_state == "playing")):
@@ -519,6 +606,7 @@ class Plugin:
             await self._spectrum_analyzer.evaluate_state()
         return res
 
+    @rpc_safe
     async def set_playback_speed(self, speed: float) -> dict: return await playback_controls.set_playback_speed(self, speed)
     # ── Game Soundtrack RPCs ───────────────────────────────────
 
@@ -527,6 +615,7 @@ class Plugin:
             self._soundtrack_manager = soundtrack.SoundtrackManager(self)
         return self._soundtrack_manager
 
+    @rpc_safe
     async def get_installed_games(self, force_refresh: bool = False) -> list:
         try:
             return await asyncio.get_running_loop().run_in_executor(
@@ -536,28 +625,43 @@ class Plugin:
             decky.logger.error("get_installed_games failed: %s", e)
             return []
 
+    @rpc_safe
     async def get_game_soundtrack_profiles(self) -> dict: return dict(self._get_soundtrack_manager().get_profiles())
     async def _clear_active_eq_preview(self) -> None: await soundtrack.clear_active_eq_preview_rpc(self)
+    @rpc_safe
     async def save_game_soundtrack_profile(self, app_id: int, profile: dict) -> dict: return await soundtrack.save_game_soundtrack_profile_rpc(self, app_id, profile)
+    @rpc_safe
     async def delete_game_soundtrack_profile(self, app_id: int) -> dict: return await soundtrack.delete_game_soundtrack_profile_rpc(self, app_id)
+    @rpc_safe
     async def bind_current_music_to_game(self, app_id: int, app_name: str = "") -> dict: return await soundtrack.bind_current_music_to_game_rpc(self, app_id, app_name)
+    @rpc_safe
     async def handle_app_lifetime_event(self, app_id: int, running: bool) -> dict: return await soundtrack.handle_app_lifetime_event_rpc(self, app_id, running)
     # ── Volume & Ducking RPCs ──────────────────────────────────
 
     async def _auto_transfer_and_play(self, token: str, device_id: str = "", play: bool = True) -> dict: return await playback_controls.auto_transfer_and_play(self, token, device_id, play=play)
+    @rpc_safe
     async def set_volume(self, volume_percent: int) -> dict: return await volume.set_volume(self, volume_percent)
+    @rpc_safe
     async def trigger_ducking(self, active: bool, reason: str = "game", app_id: int | None = None) -> dict: return await volume.trigger_ducking_rpc(self, active, reason=reason, app_id=app_id)
+    @rpc_safe
     async def get_ducking_state(self) -> dict: return await volume.get_ducking_state_rpc(self)
+    @rpc_safe
     async def seek_playback(self, position_ms: int, device_id: str = "") -> dict: return await playback_controls.seek_playback(self, position_ms, device_id)
+    @rpc_safe
     async def set_shuffle(self, state: bool, device_id: str = "") -> dict: return await playback_controls.set_shuffle(self, state, device_id)
+    @rpc_safe
     async def set_repeat(self, state: str, device_id: str = "") -> dict: return await playback_controls.set_repeat(self, state, device_id)
     async def _check_tracks_liked(self, token: str, track_ids: list[str]) -> dict[str, bool]: return await playback_controls.check_tracks_liked(self, token, track_ids)
     async def _annotate_tracks_liked(self, token: str, tracks: list[dict]) -> None: await playback_controls.annotate_tracks_liked(self, token, tracks)
+    @rpc_safe
     async def toggle_like_track(self, track_id: str = "", liked: bool | None = None) -> dict: return await playback_controls.toggle_like_track(self, track_id, liked=liked)
     # ── Queue RPCs ─────────────────────────────────────────────
 
+    @rpc_safe
     async def get_queue(self) -> dict: return await playback_queue.get_queue(self)
+    @rpc_safe
     async def add_to_queue(self, uri: str, device_id: str = "") -> dict: return await playback_queue.add_to_queue(self, uri, device_id)
+    @rpc_safe
     async def reorder_queue_track(
         self, from_index: int, to_index: int, track_uid: str = "",
         upcoming_tracks: list[dict] | None = None,
@@ -566,6 +670,7 @@ class Plugin:
             self, from_index, to_index, track_uid=track_uid, upcoming_tracks=upcoming_tracks,
         )
 
+    @rpc_safe
     async def remove_queue_track(
         self, index: int, track_uri: str = "", track_uid: str = "",
         upcoming_tracks: list[dict] | None = None,
@@ -574,10 +679,13 @@ class Plugin:
             self, index, track_uri=track_uri, track_uid=track_uid, upcoming_tracks=upcoming_tracks,
         )
 
+    @rpc_safe
     async def clear_queue(self) -> dict: return await playback_queue.clear_queue(self)
     # ── Playlists & Folders RPCs ───────────────────────────────
 
+    @rpc_safe
     async def get_playlists(self, offset: int = 0) -> dict: return await library_playlists.get_playlists(self, offset)
+    @rpc_safe
     async def get_playlist_tracks(
         self,
         playlist_id: str,
@@ -587,9 +695,12 @@ class Plugin:
     ) -> dict:
         return await rpc_library.get_playlist_tracks(self, playlist_id, offset, fetch_all, limit)
 
+    @rpc_safe
     async def add_track_to_playlist(self, playlist_id: str, track_uri: str) -> dict: return await library_playlists.add_track_to_playlist(self, playlist_id, track_uri)
     async def _sync_native_spotify_folders(self) -> list[dict]: return await library_playlists.sync_native_spotify_folders(self)
+    @rpc_safe
     async def get_playlist_folders(self) -> dict: return await library_playlists.get_playlist_folders(self)
+    @rpc_safe
     async def manage_playlist_folder(
         self, action: str, folder_id: str = "", name: str = "",
         playlist_id: str = "", folders: list[dict] | None = None,
@@ -598,13 +709,16 @@ class Plugin:
             self, action, folder_id, name, playlist_id, folders
         )
 
+    @rpc_safe
     async def set_native_playlist_mix(self, playlist_id: str, enabled: bool = True, play_now: bool = True) -> dict: return await library_playlists.set_native_playlist_mix(self, playlist_id, enabled, play_now=play_now)
     # ── Sleep Timer & FeatureRegistry RPCs ─────────────────────
 
+    @rpc_safe
     def get_sleep_timer_status(self) -> dict:
         self._init_app_context()
         return self._sleep_timer_manager.get_status()
 
+    @rpc_safe
     async def set_sleep_timer(
         self,
         minutes: int | None = None,
@@ -622,11 +736,13 @@ class Plugin:
         self._init_app_context()
         await self._sleep_timer_manager._worker()
 
+    @rpc_safe
     async def get_feature_statuses(self) -> dict:
         """Return runtime kill-switch and quarantine statuses for all 12 optional subsystems."""
         self._init_app_context()
         return self._feature_registry.get_statuses()
 
+    @rpc_safe
     async def set_feature_enabled(self, feature_id: str, enabled: bool) -> dict:
         """Toggle an optional subsystem kill-switch live at runtime."""
         self._init_app_context()
@@ -635,16 +751,25 @@ class Plugin:
     # ── Equalizer RPCs ─────────────────────────────────────────
 
     async def _apply_equalizer_preset(self, preset: str) -> dict: return await volume.apply_equalizer_preset(self, preset)
+    @rpc_safe
     async def set_eq_bands(self, bands: list[float]) -> dict: return await volume.set_eq_bands_rpc(self, bands)
+    @rpc_safe
     async def preview_eq_bands(self, bands: list[float]) -> dict: return await volume.preview_eq_bands_rpc(self, bands)
+    @rpc_safe
     async def clear_eq_preview(self) -> dict: return await volume.clear_eq_preview_rpc(self)
     # ── Client Window, Audio Sinks, Resilience, MPRIS ──────────
 
+    @rpc_safe
     async def get_spotify_client_auth_status(self) -> dict: return await system.get_client_auth_status()
+    @rpc_safe
     async def get_client_window_status(self) -> dict: return await system.get_client_auth_status()
+    @rpc_safe
     async def create_playlist(self, name: str, public: bool = False, description: str = "") -> dict: return await library_playlists.create_playlist(self, name, public, description)
+    @rpc_safe
     async def update_playlist_details(self, playlist_id: str, name: str, description: str = "") -> dict: return await library_playlists.update_playlist_details(self, playlist_id, name, description)
+    @rpc_safe
     async def delete_playlist(self, playlist_id: str) -> dict: return await library_playlists.delete_playlist(self, playlist_id)
+    @rpc_safe
     async def reorder_playlist_tracks(
         self, playlist_id: str, range_start: int, insert_before: int,
         snapshot_id: str = "", track_uri: str = "",
@@ -654,6 +779,7 @@ class Plugin:
             snapshot_id=snapshot_id, track_uri=track_uri,
         )
 
+    @rpc_safe
     async def remove_track_from_playlist(
         self,
         playlist_id: str,
@@ -663,23 +789,29 @@ class Plugin:
     ) -> dict:
         return await library_playlists.remove_track_from_playlist(self, playlist_id, track_uri, position, uid)
 
+    @rpc_safe
     async def get_audio_sinks(self) -> dict: return await volume.get_audio_sinks(self)
+    @rpc_safe
     async def set_audio_sink(self, sink_name: str) -> dict: return await volume.set_audio_sink(sink_name, plugin=self)
+    @rpc_safe
     async def get_resilience_status(self) -> dict:
         if not getattr(self, "_bookmark_manager", None):
             self._bookmark_manager = self._create_bookmark_manager()
         return self._bookmark_manager.get_status_dict(self)
 
+    @rpc_safe
     async def restore_bookmark(self) -> dict:
         if not getattr(self, "_bookmark_manager", None):
             self._bookmark_manager = self._create_bookmark_manager()
         return await self._bookmark_manager.restore_held_bookmark()
 
+    @rpc_safe
     async def dismiss_bookmark(self) -> dict:
         if not getattr(self, "_bookmark_manager", None):
             self._bookmark_manager = self._create_bookmark_manager()
         return await self._bookmark_manager.dismiss_held_bookmark()
 
+    @rpc_safe
     async def get_mpris_status(self) -> dict:
         if not getattr(self, "_mpris_bridge", None):
             self._mpris_bridge = mpris.MprisBridge(self)
@@ -687,52 +819,77 @@ class Plugin:
 
     # ── Library, Podcasts & Discovery RPCs ─────────────────────
 
+    @rpc_safe
     async def get_liked_tracks(self, offset: int = 0, fetch_all: bool = True) -> dict: return await library_catalog.get_liked_tracks(self, offset, fetch_all=fetch_all)
+    @rpc_safe
     async def get_saved_episodes(self, offset: int = 0) -> dict: return await library_podcasts.get_saved_episodes(self, offset)
+    @rpc_safe
     async def get_saved_shows(self, offset: int = 0) -> dict: return await library_podcasts.get_saved_shows(self, offset)
+    @rpc_safe
     async def get_show_episodes(self, show_id: str, offset: int = 0) -> dict: return await library_podcasts.get_show_episodes(self, show_id, offset)
+    @rpc_safe
     async def get_saved_albums(self, offset: int = 0) -> dict: return await library_catalog.get_saved_albums(self, offset)
+    @rpc_safe
     async def get_album_tracks(self, album_id: str, offset: int = 0) -> dict: return await library_catalog.get_album_tracks(self, album_id, offset)
+    @rpc_safe
     async def get_followed_artists(self) -> dict: return await library_catalog.get_followed_artists(self)
+    @rpc_safe
     async def get_artist_albums(self, artist_id: str, offset: int = 0) -> dict: return await library_catalog.get_artist_albums(self, artist_id, offset)
+    @rpc_safe
     async def get_artist_top_tracks(self, artist_id: str) -> dict: return await library_catalog.get_artist_top_tracks(self, artist_id)
+    @rpc_safe
     async def get_artist_info(self, artist_id: str) -> dict: return await rpc_library.get_artist_info(self, artist_id)
+    @rpc_safe
     async def get_artist_all_tracks(
         self, artist_id: str, album_offset: int = 0, album_limit: int = 10,
     ) -> dict:
         return await rpc_library.get_artist_all_tracks(self, artist_id, album_offset, album_limit)
 
+    @rpc_safe
     async def get_recently_played(self, limit: int = 30) -> dict: return await library_catalog.get_recently_played(self, limit)
+    @rpc_safe
     async def get_discovery_feed(self, time_range: str = "medium_term", force_refresh: bool = False) -> dict:
         return await library_discovery.get_discovery_feed(
             self, time_range=time_range, force_refresh=force_refresh,
         )
 
+    @rpc_safe
     async def get_search_browse_categories(self) -> dict: return await library_discovery.get_search_browse_categories(self)
+    @rpc_safe
     async def get_browse_category_playlists(self, category_id: str, category_name: str = "") -> dict: return await library_discovery.get_browse_category_playlists(self, category_id, category_name)
     # ── Stats & Backup RPCs ────────────────────────────────────
 
+    @rpc_safe
     async def get_listening_stats(self, time_range: str = "all_time") -> dict: return await settings_rpc.get_listening_stats(self, time_range=time_range)
+    @rpc_safe
     async def reset_listening_stats(self) -> dict: return await settings_rpc.reset_listening_stats(self)
+    @rpc_safe
     async def create_profile_backup(self) -> dict: return await settings_rpc.create_profile_backup(self)
+    @rpc_safe
     async def list_profile_backups(self) -> dict: return await settings_rpc.list_profile_backups(self)
+    @rpc_safe
     async def restore_profile_backup(self, filename: str, mode: str = "replace") -> dict: return await settings_rpc.restore_profile_backup(self, filename, mode=mode)
+    @rpc_safe
     async def delete_profile_backup(self, filename: str) -> dict: return await settings_rpc.delete_profile_backup(self, filename)
     # ── Search, Radio, Lyrics, Images, Devices ─────────────────
 
+    @rpc_safe
     async def search_spotify(
         self, query: str, types: str = "track,artist,album,playlist",
         limit: int = 50, offset: int = 0,
     ) -> dict:
         return await library_discovery.search_spotify(self, query, types, limit, offset)
 
+    @rpc_safe
     async def get_track_recommendations(self, seed_track_id: str, limit: int = 25) -> dict: return await library_discovery.get_track_recommendations(self, seed_track_id, limit)
+    @rpc_safe
     async def start_radio(
         self, seed_type: str, seed_id: str, seed_uri: str = "",
         seed_name: str = "", artist_name: str = "",
     ) -> dict:
         return await rpc_playback.start_radio(self, seed_type, seed_id, seed_uri, seed_name, artist_name)
 
+    @rpc_safe
     async def get_lyrics(
         self, track_name: str, artist_name: str, duration_sec: int = 0,
         provider_offset: int = 0, track_id: str = "", force_refresh: bool = False,
@@ -741,11 +898,17 @@ class Plugin:
             self, track_name, artist_name, duration_sec, provider_offset, track_id, force_refresh,
         )
 
+    @rpc_safe
     async def get_track_lyrics_offset(self, track_id: str) -> dict: return await playback_lyrics.get_track_lyrics_offset(track_id)
+    @rpc_safe
     async def set_track_lyrics_offset(self, track_id: str, offset_ms: int) -> dict: return await playback_lyrics.set_track_lyrics_offset(track_id, offset_ms)
+    @rpc_safe
     async def clear_lyrics_cache(self) -> dict: return await playback_lyrics.clear_lyrics_cache()
+    @rpc_safe
     async def get_image(self, url: str) -> dict: return await library_catalog.get_image(url)
+    @rpc_safe
     async def shutdown_system(self) -> dict: return await system.shutdown_system()
+    @rpc_safe
     async def play_tracks(
         self,
         context_uri: str | None = None,
@@ -760,11 +923,17 @@ class Plugin:
     toggle_like = toggle_like_track
     set_native_mix = set_native_playlist_mix
 
+    @rpc_safe
     async def get_devices(self) -> dict: return await playback_controls.get_devices(self)
+    @rpc_safe
     async def transfer_playback(self, device_id: str) -> dict: return await playback_controls.transfer_playback(self, device_id)
+    @rpc_safe
     async def pull_playback_to_deck(self) -> dict: return await playback_controls.pull_playback_to_deck(self)
+    @rpc_safe
     async def set_device_volume(self, device_id: str, volume_percent: int) -> dict: return await volume.set_device_volume(self, device_id, volume_percent)
+    @rpc_safe
     async def quick_play_pinned(self, uri: str, item_type: str = "playlist") -> dict: return await playback_controls.quick_play_pinned(self, uri, item_type)
+    @rpc_safe
     async def play_ai_dj(self, uri: str = "spotify:playlist:37i9dQZF1EYkqdzj48dyYq") -> dict: return await playback_controls.play_ai_dj(self, uri)
     # ── Offline Downloads, Travel Mode & Spotify Jam ───────────
 
@@ -772,27 +941,39 @@ class Plugin:
     def _get_offline_min_free_gb(self) -> float: return library_offline._get_offline_min_free_gb(self)
     @staticmethod
     def _is_cdp_not_ready_error(res: dict | None) -> bool: return library_offline._is_cdp_not_ready_error(res)
+    @rpc_safe
     async def toggle_offline_download(
         self, uri: str, download: bool = True, item_meta: dict | None = None
     ) -> dict:
         return await library_offline.toggle_offline_download(self, uri, download, item_meta)
 
+    @rpc_safe
     async def get_offline_status(self, uris: list[str] | None = None) -> dict: return await library_offline.get_offline_status(self, uris)
+    @rpc_safe
     async def get_offline_downloads_list(self) -> dict: return await library_offline.get_offline_downloads_list(self)
+    @rpc_safe
     async def remove_all_offline_downloads(self) -> dict: return await library_offline.remove_all_offline_downloads(self)
+    @rpc_safe
     async def set_offline_storage_path(self, path: str) -> dict: return await library_offline.set_offline_storage_path(self, path)
+    @rpc_safe
     async def set_travel_mode(
         self, enabled: bool, manual: bool = True, auto_enabled: bool | None = None
     ) -> dict:
         return await library_offline.set_travel_mode(self, enabled, manual=manual, auto_enabled=auto_enabled)
 
+    @rpc_safe
     async def start_spotify_jam(self) -> dict: return await library_jam.start_spotify_jam(self)
+    @rpc_safe
     async def get_jam_status(self) -> dict: return await library_jam.get_jam_status(self)
+    @rpc_safe
     async def end_spotify_jam(self) -> dict: return await library_jam.end_spotify_jam(self)
     # ── OAuth & Token Lifecycle ────────────────────────────────
 
+    @rpc_safe
     async def start_oauth(self) -> dict: return await oauth_server.start_oauth(self)
+    @rpc_safe
     async def get_auth_status(self) -> dict: return await oauth_server.get_auth_status(self)
+    @rpc_safe
     async def logout_spotify(self) -> dict: return await oauth_server.logout_spotify(self)
     async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter): await oauth_server._handle_oauth_connection(self, reader, writer)
     async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter): await oauth_server._handle_oauth_callback(self, query, writer)
@@ -820,11 +1001,19 @@ class Plugin:
 
     def _start_monitor(self):
         if self._monitor_task is None or self._monitor_task.done():
-            self._monitor_task = asyncio.create_task(self._monitor_process())
+            sup = getattr(self, "_supervisor", None)
+            if sup is not None and sup.is_running:
+                self._monitor_task = sup.spawn("process_monitor", self._monitor_process)
+            else:
+                self._monitor_task = asyncio.create_task(self._monitor_process())
 
     def _start_api_poll(self):
         if self._api_poll_task is None or self._api_poll_task.done():
-            self._api_poll_task = asyncio.create_task(self._poll_api_loop())
+            sup = getattr(self, "_supervisor", None)
+            if sup is not None and sup.is_running:
+                self._api_poll_task = sup.spawn("api_poll", self._poll_api_loop)
+            else:
+                self._api_poll_task = asyncio.create_task(self._poll_api_loop())
 
     async def _stop_api_poll(self):
         if self._api_poll_task and not self._api_poll_task.done():

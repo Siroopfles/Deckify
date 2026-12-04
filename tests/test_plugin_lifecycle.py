@@ -235,3 +235,49 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         auth_st = await self.plugin.get_spotify_client_auth_status()
         self.assertTrue(auth_st["ok"])
         self.assertTrue(auth_st["running"])
+
+    # ── TaskSupervisor & @rpc_safe Hardening (Phase 33) ────────
+
+    async def test_main_and_unload_manage_task_supervisor_cleanly(self):
+        with patch.object(main, "_load_settings", return_value={"access_token": "valid"}), \
+             patch.object(self.plugin, "_start_api_poll"), \
+             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
+             patch.object(self.plugin, "start_librespot", new_callable=AsyncMock), \
+             patch.object(main, "SuspendResumeMonitor") as mock_susp:
+            mock_susp.return_value.stop = AsyncMock()
+            await self.plugin._main()
+            self.assertIsInstance(self.plugin._supervisor, main.TaskSupervisor)
+            self.assertTrue(self.plugin._supervisor.is_running)
+            self.assertIn("cache_eviction", self.plugin._supervisor.tracked_task_names)
+            self.assertIn("periodic_watchdog", self.plugin._supervisor.tracked_task_names)
+
+            supervisor_ref = self.plugin._supervisor
+            await self.plugin._unload()
+            self.assertIsNone(self.plugin._supervisor)
+            self.assertFalse(supervisor_ref.is_running)
+            self.assertEqual(supervisor_ref.tracked_task_names, [])
+
+    async def test_all_public_rpc_methods_wrapped_with_rpc_safe(self):
+        public_methods = [
+            name
+            for name, member in vars(main.Plugin).items()
+            if not name.startswith("_") and callable(member)
+        ]
+        self.assertGreater(len(public_methods), 80)
+        unwrapped = [
+            name
+            for name in public_methods
+            if getattr(getattr(main.Plugin, name), "__wrapped__", None) is None
+        ]
+        self.assertEqual(unwrapped, [], f"Public RPC methods missing @rpc_safe: {unwrapped}")
+
+        with patch.object(main.settings_rpc, "get_status", new_callable=AsyncMock, side_effect=RuntimeError("boom Bearer secret_tok")):
+            res = await self.plugin.get_status()
+
+        self.assertFalse(res["ok"])
+        self.assertIsNone(res["data"])
+        self.assertIsInstance(res["error"], dict)
+        self.assertEqual(res["error"]["code"], "RPC_ERROR")
+        self.assertNotIn("secret_tok", res["error"]["message"])
+        self.assertIn("Bearer [REDACTED]", res["error"]["message"])
+        self.assertIs(res["error"]["retryable"], False)
