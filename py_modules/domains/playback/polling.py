@@ -6,6 +6,7 @@ import time
 import urllib.error
 
 from py_modules.core import resilience
+from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
@@ -47,7 +48,20 @@ async def _maybe_trigger_local_crossfade(
 async def _poll_playback(self) -> bool:
     """Poll GET /me/player and emit events. Returns True if API call succeeded."""
     if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
+        if not getattr(self, "_breaker_pause_logged", False):
+            decky.logger.debug("Polling paused: spotify_api circuit breaker / Retry-After active")
+            self._breaker_pause_logged = True
+        fsm = get_playback_fsm(self)
+        if fsm is not None:
+            audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+            fsm.apply_event(
+                source="web_api",
+                state="reconnecting",
+                reason="rate_limited",
+                audio_backend=audio_backend,
+            )
         return True
+    self._breaker_pause_logged = False
 
     prefetched_cdp_state = None
     if (
@@ -521,6 +535,10 @@ async def _poll_api_loop(self):
                 if getattr(self, "_event_server", None)
                 else 3.0
             )
+            if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
+                cooldown = get_breaker("spotify_api").remaining_cooldown_s()
+                if cooldown > 0.0:
+                    interval = max(interval, cooldown)
             self._poll_wake_event.clear()
             if hasattr(_m("asyncio", asyncio).sleep, "assert_called"):
                 await _m("asyncio", asyncio).sleep(interval)

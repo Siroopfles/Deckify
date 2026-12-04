@@ -21,6 +21,8 @@ sys.modules.setdefault(
 )
 
 from py_modules.core.circuit_breaker import get_breaker
+from py_modules.domains.playback import polling as playback_polling
+from py_modules.domains.playback.fsm import PlaybackStateMachine
 from py_modules.integrations.spotify import client as spotify_client
 
 
@@ -167,6 +169,64 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
                 self.assertEqual(mock_open.call_count, 3)
         finally:
             err_503.close()
+
+
+class TestPollingBreakerPauseAndDeviceName(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        spotify_client._reset_rate_limit_breaker()
+
+    def tearDown(self) -> None:
+        spotify_client._reset_rate_limit_breaker()
+
+    async def test_poll_playback_skips_api_when_breaker_open_and_preserves_track(self) -> None:
+        fsm = PlaybackStateMachine(audio_backend="librespot")
+        fsm.apply_event(
+            source="web_api",
+            state="playing",
+            track={"id": "t1", "name": "Track One"},
+            device_name="Living Room Steam Machine",
+            is_local_device=True,
+        )
+        plugin = SimpleNamespace(
+            _settings={"audio_backend": "librespot"},
+            _playback_fsm=fsm,
+            _track_meta={"id": "t1", "name": "Track One"},
+            _poll_play_state="playing",
+            _is_spotify_client_running=MagicMock(return_value=False),
+            _ensure_token=AsyncMock(return_value="tok-123"),
+        )
+        get_breaker("spotify_api").open_for(10.0)
+
+        with patch.object(playback_polling, "_spotify_api_request") as mock_api:
+            ok = await playback_polling._poll_playback(plugin)
+
+        self.assertTrue(ok)
+        mock_api.assert_not_called()
+        self.assertEqual(fsm.snapshot()["state"], "reconnecting")
+        self.assertEqual(plugin._track_meta["id"], "t1")
+
+    async def test_get_status_includes_device_name_from_fsm(self) -> None:
+        import main
+
+        plugin = main.Plugin()
+        fsm = PlaybackStateMachine(audio_backend="librespot")
+        fsm.apply_event(
+            source="web_api",
+            state="playing",
+            device_name="Steam Deck",
+            is_local_device=True,
+        )
+        plugin._playback_fsm = fsm
+        if getattr(plugin, "_ctx", None) is not None and hasattr(plugin._ctx, "services"):
+            plugin._ctx.services["playback_fsm"] = fsm
+        plugin._settings = {"audio_backend": "librespot"}
+        plugin._access_token = "tok"
+        plugin._is_engine_running = MagicMock(return_value=True)
+        plugin._is_librespot_running = MagicMock(return_value=True)
+        plugin._is_spotify_client_running = MagicMock(return_value=False)
+
+        status = await plugin.get_status()
+        self.assertEqual(status["device_name"], "Steam Deck")
 
 
 if __name__ == "__main__":

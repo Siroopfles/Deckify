@@ -72,6 +72,7 @@ async def get_status(self) -> dict:
         fsm_boot_id = fsm_snap["boot_id"]
         fsm_device_scope = fsm_snap["device_scope"]
         fsm_error_message = fsm_snap["error_message"]
+        fsm_device_name = fsm_snap.get("device_name")
         if fsm_seq > 0 or self._poll_play_state is None:
             is_playing = bool(fsm_snap["is_playing"])
             if not self._last_event:
@@ -83,6 +84,9 @@ async def get_status(self) -> dict:
         fsm_boot_id = None
         fsm_device_scope = "local"
         fsm_error_message = None
+        fsm_device_name = None
+    active_dev = getattr(self, "_active_device", None)
+    device_name = fsm_device_name or (active_dev.get("name") if isinstance(active_dev, dict) else None)
     public_keys = (
         "device_name", "audio_backend", "audio_quality", "bitrate",
         "bit_perfect_clock", "spotify_client_id", "normalisation",
@@ -157,6 +161,7 @@ async def get_status(self) -> dict:
         "track": self._track_meta,
         "volume": self._poll_volume,
         "active_device": self._active_device,
+        "device_name": device_name,
         "is_playing": is_playing,
         "play_state": self._poll_play_state,
         "state": fsm_state,
