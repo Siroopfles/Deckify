@@ -574,3 +574,76 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(p._bookmark_manager.snapshot_from_state.call_args.kwargs["was_playing"])
         p._mpris_bridge.sync_from_plugin.assert_awaited_once()
 
+
+class TestStartupSelfHealAndWatchdogBackoff(unittest.TestCase):
+    def test_cleanup_stale_runtime_files_removes_tmp_and_dead_pids_preserves_live(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_leftover = os.path.join(tmpdir, "session_bookmark.json.1234.tmp")
+            dead_pid = os.path.join(tmpdir, "librespot.pid")
+            live_pid = os.path.join(tmpdir, "equalizer.pid")
+            corrupt_lock = os.path.join(tmpdir, "deckify.lock")
+            normal_file = os.path.join(tmpdir, "keep.json")
+
+            for p, content in (
+                (tmp_leftover, "partial"),
+                (dead_pid, "999999"),
+                (live_pid, str(os.getpid())),
+                (corrupt_lock, "not-a-pid"),
+                (normal_file, "{}"),
+            ):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(content)
+
+            def fake_is_alive(pid: int) -> bool:
+                return pid == os.getpid()
+
+            with patch.object(resilience, "is_pid_alive", side_effect=fake_is_alive):
+                removed = resilience.cleanup_stale_runtime_files(
+                    tmpdir,
+                    pid_files=[dead_pid, live_pid, corrupt_lock],
+                )
+
+            self.assertIn(tmp_leftover, removed)
+            self.assertIn(dead_pid, removed)
+            self.assertIn(corrupt_lock, removed)
+            self.assertNotIn(live_pid, removed)
+            self.assertFalse(os.path.exists(tmp_leftover))
+            self.assertFalse(os.path.exists(dead_pid))
+            self.assertFalse(os.path.exists(corrupt_lock))
+            self.assertTrue(os.path.exists(live_pid))
+            self.assertTrue(os.path.exists(normal_file))
+
+    def test_quarantine_corrupt_json_moves_corrupt_and_preserves_valid(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            valid_path = os.path.join(tmpdir, "valid.json")
+            corrupt_path = os.path.join(tmpdir, "bookmark.json")
+            missing_path = os.path.join(tmpdir, "missing.json")
+
+            with open(valid_path, "w", encoding="utf-8") as f:
+                json.dump({"ok": True}, f)
+            with open(corrupt_path, "w", encoding="utf-8") as f:
+                f.write("{broken json")
+
+            self.assertFalse(resilience.quarantine_corrupt_json(missing_path))
+            self.assertFalse(resilience.quarantine_corrupt_json(valid_path))
+            self.assertTrue(os.path.exists(valid_path))
+
+            with patch("py_modules.core.resilience.time.time", return_value=1700000000):
+                quarantined = resilience.quarantine_corrupt_json(corrupt_path)
+
+            self.assertTrue(quarantined)
+            self.assertFalse(os.path.exists(corrupt_path))
+            self.assertTrue(os.path.isfile(f"{corrupt_path}.corrupt.1700000000.bak"))
+
+    def test_compute_watchdog_backoff_is_bounded_and_jittered(self):
+        self.assertFalse(resilience.is_pid_alive(-1))
+        self.assertFalse(resilience.is_pid_alive(True))
+
+        for attempt in range(0, 12):
+            for _ in range(10):
+                delay = resilience.compute_watchdog_backoff(attempt, base_s=2.0, max_s=60.0)
+                expected_cap = min(60.0, 2.0 * (2 ** attempt))
+                self.assertGreaterEqual(delay, expected_cap / 2.0)
+                self.assertLessEqual(delay, expected_cap)
+                self.assertLessEqual(delay, 60.0)
+

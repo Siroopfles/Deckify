@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import random
 import socket
 import sys
 import time
@@ -1120,3 +1121,95 @@ class SessionBookmarkManager:
             "held_reason": self._held_reason,
             "recovering": bool(self._recovering),
         }
+
+
+def is_pid_alive(pid: int) -> bool:
+    """Return True if a process with the given PID appears to be running."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (ProcessLookupError, OSError, SystemError):
+        return os.path.isdir(f"/proc/{pid}")
+
+
+def cleanup_stale_runtime_files(runtime_dir: str, pid_files: list[str] | None = None) -> list[str]:
+    """Remove stale .tmp leftovers and dead PID/lockfiles without blocking startup."""
+    removed: list[str] = []
+    seen_pid_paths: set[str] = set()
+
+    if runtime_dir and os.path.isdir(runtime_dir):
+        try:
+            with os.scandir(runtime_dir) as entries:
+                for entry in entries:
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    if entry.name.endswith(".tmp"):
+                        try:
+                            os.unlink(entry.path)
+                            removed.append(entry.path)
+                        except OSError:
+                            pass
+                    elif entry.name.endswith((".pid", ".lock")):
+                        seen_pid_paths.add(entry.path)
+        except OSError:
+            pass
+
+    for candidate in pid_files or []:
+        if not candidate:
+            continue
+        resolved = candidate if os.path.isabs(candidate) or not runtime_dir else os.path.join(runtime_dir, candidate)
+        seen_pid_paths.add(resolved)
+
+    for pid_path in sorted(seen_pid_paths):
+        if not os.path.isfile(pid_path):
+            continue
+        try:
+            with open(pid_path, "r", encoding="utf-8", errors="replace") as f:
+                first_line = f.readline().strip()
+            pid = int(first_line) if first_line else -1
+        except (OSError, ValueError):
+            pid = -1
+
+        if pid > 0 and is_pid_alive(pid):
+            continue
+
+        try:
+            os.unlink(pid_path)
+            removed.append(pid_path)
+        except OSError:
+            pass
+
+    return removed
+
+
+def quarantine_corrupt_json(path: str) -> bool:
+    """Validate JSON readability; atomically move corrupt files to .corrupt.<ts>.bak."""
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            json.load(f)
+        return False
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
+        quarantine_path = f"{path}.corrupt.{int(time.time())}.bak"
+        try:
+            os.replace(path, quarantine_path)
+            decky.logger.warning("Quarantined corrupt JSON %s -> %s: %s", path, quarantine_path, exc)
+            return True
+        except OSError as move_exc:
+            decky.logger.warning("Failed to quarantine corrupt JSON %s: %s", path, move_exc)
+            return False
+
+
+def compute_watchdog_backoff(attempt: int, base_s: float = 2.0, max_s: float = 60.0) -> float:
+    """Return bounded exponential backoff with equal jitter for subsystem watchdogs."""
+    safe_base = max(0.0, float(base_s))
+    safe_max = max(safe_base, float(max_s))
+    exp = max(0, int(attempt))
+    cap = min(safe_max, safe_base * (2 ** min(exp, 20)))
+    half = cap / 2.0
+    return half + random.uniform(0.0, half)
