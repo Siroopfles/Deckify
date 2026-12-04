@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 33
 current_phase_name: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
 status: executing
-stopped_at: Completed 33-03-PLAN.md
-last_updated: "2026-12-04T16:55:59.732Z"
+stopped_at: Completed 33-04-PLAN.md
+last_updated: "2026-12-04T17:03:57.332Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 33 execution started
-state_head: 46bd96325c9da3e2a0a381ccf700af1c77d332ee
+state_head: 4ce2f8b8a4a4103e2c88bd065f7002c0176d6fcc
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 18
-  completed_plans: 15
+  completed_plans: 16
   percent: 14
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 33 execution started
 
@@ -73,6 +73,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 33 P01 | 7min | 3 tasks | 13 files |
 | Phase 33 P02 | 5 min | 2 tasks | 5 files |
 | Phase 33 P03 | 10min | 3 tasks | 7 files |
+| Phase 33 P04 | 7 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -100,6 +101,8 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 33]: TokenBucketScheduler (capacity=15, refill=2.5/s, reserved_user_tokens=3) prioritizes PRIORITY_USER over poll/background calls
 - [Phase 33]: Polling pauses Spotify Web API requests while spotify_api breaker is open and surfaces device_name from PlaybackStateMachine
 - [Phase 33]: main.py _main/_unload manages background tasks via TaskSupervisor and protects all public RPCs with @rpc_safe
+- [Phase 33]: DockAudioSwitcher tracks _known_sink_names separately from _last_sinks and runs sink-loss auto-pause before dock_auto_switch_enabled early return
+- [Phase 33]: librespot defaults to --normalisation-gain-type track (SettingsV2) and launches with start_new_session=True
 
 ### Pending Todos
 
@@ -126,6 +129,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-04T16:55:58.822Z
-Stopped at: Completed 33-03-PLAN.md
+Last session: 2026-12-04T17:03:56.421Z
+Stopped at: Completed 33-04-PLAN.md
 Resume file: None

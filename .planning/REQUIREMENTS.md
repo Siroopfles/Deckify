@@ -25,8 +25,8 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **RESIL-03**: *(Pillar 9)* Frontend D-pad/trigger bursts (seeking, volume stepping, rapid tab/scroll navigation) are debounced, coalesced, and cancelled cleanly via `AbortController`.
 - [x] **RESIL-04**: *(Pillar 10)* `asyncio.TaskGroup` / tracked task supervision guarantees deterministic `_unload` teardown and clean `sleep`/`wake`, Wi-Fi, and Bluetooth transitions with zero zombie `librespot`/`pactl` processes or leaked timers.
 - [x] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
-- [ ] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
-- [ ] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
+- [x] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
+- [x] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
 - [ ] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
 
 ### Group C: Security, Privacy & Governance (Pillars 15â€“18)
@@ -68,7 +68,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **PLAT-02**: *(Pillar 37)* Global controller chords (`chords.ts`, `input_watch.py`) validate against SteamOS system shortcuts, game overlays, and other Decky plugins to prevent collisions.
 - [ ] **PLAT-03**: *(Pillar 38)* `soundtrack.py` and `vdf_parser.py` handle Steam AppID changes, non-Steam shortcuts, and rapid game launch/exit transitions without flapping.
 - [ ] **PLAT-04**: *(Pillar 39)* Dock/undock and HDMI-CEC resolution/scaling changes transition `TvSplitView.tsx` vs. handheld layouts instantaneously without flicker.
-- [ ] **PLAT-05**: *(Pillar 40)* When no PipeWire audio sink exists (HDMI unplugged, Bluetooth disconnected mid-track), Deckify auto-pauses/recovers cleanly with clear UX feedback.
+- [x] **PLAT-05**: *(Pillar 40)* When no PipeWire audio sink exists (HDMI unplugged, Bluetooth disconnected mid-track), Deckify auto-pauses/recovers cleanly with clear UX feedback.
 
 ### Group H: Frontend Engineering & UX Polish (Pillars 41â€“45)
 
@@ -133,10 +133,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RESIL-03 | Phase 33 | Pending |
 | RESIL-04 | Phase 33 | Complete |
 | RESIL-05 | Phase 33 | Complete |
-| AUDIO-01 | Phase 33 | Pending |
-| AUDIO-02 | Phase 33 | Pending |
+| AUDIO-01 | Phase 33 | Complete |
+| AUDIO-02 | Phase 33 | Complete |
 | AUDIO-03 | Phase 33 | Pending |
-| PLAT-05 | Phase 33 | Pending |
+| PLAT-05 | Phase 33 | Complete |
 | SEC-01 | Phase 34 | Pending |
 | SEC-02 | Phase 34 | Pending |
 | PRIV-01 | Phase 34 | Pending |
