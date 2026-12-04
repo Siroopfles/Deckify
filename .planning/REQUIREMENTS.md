@@ -21,10 +21,10 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 ### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7â€“14)
 
 - [x] **RESIL-01**: *(Pillar 7)* All RPC endpoints return uniform `{ ok, data, error: { code, message, retryable } }` envelopes without crashing the Decky event loop, backed by exponential backoff with jitter and circuit breakers for Spotify Web API, LRCLIB, and Steam CDP.
-- [ ] **RESIL-02**: *(Pillar 8)* A token-bucket priority-queue scheduler ensures user-initiated actions preempt background polling, honors `Retry-After` headers, and maximizes `librespot --onevent` push updates to prevent HTTP 429 bans.
+- [x] **RESIL-02**: *(Pillar 8)* A token-bucket priority-queue scheduler ensures user-initiated actions preempt background polling, honors `Retry-After` headers, and maximizes `librespot --onevent` push updates to prevent HTTP 429 bans.
 - [ ] **RESIL-03**: *(Pillar 9)* Frontend D-pad/trigger bursts (seeking, volume stepping, rapid tab/scroll navigation) are debounced, coalesced, and cancelled cleanly via `AbortController`.
 - [x] **RESIL-04**: *(Pillar 10)* `asyncio.TaskGroup` / tracked task supervision guarantees deterministic `_unload` teardown and clean `sleep`/`wake`, Wi-Fi, and Bluetooth transitions with zero zombie `librespot`/`pactl` processes or leaked timers.
-- [ ] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
+- [x] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
 - [ ] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
 - [ ] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
 - [ ] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
@@ -129,10 +129,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DATA-03 | Phase 32 | Complete |
 | ENG-04 | Phase 32 | Complete |
 | RESIL-01 | Phase 33 | Complete |
-| RESIL-02 | Phase 33 | Pending |
+| RESIL-02 | Phase 33 | Complete |
 | RESIL-03 | Phase 33 | Pending |
 | RESIL-04 | Phase 33 | Complete |
-| RESIL-05 | Phase 33 | Pending |
+| RESIL-05 | Phase 33 | Complete |
 | AUDIO-01 | Phase 33 | Pending |
 | AUDIO-02 | Phase 33 | Pending |
 | AUDIO-03 | Phase 33 | Pending |
