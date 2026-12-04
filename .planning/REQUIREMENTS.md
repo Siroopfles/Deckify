@@ -20,7 +20,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7â€“14)
 
-- [ ] **RESIL-01**: *(Pillar 7)* All RPC endpoints return uniform `{ ok, data, error: { code, message, retryable } }` envelopes without crashing the Decky event loop, backed by exponential backoff with jitter and circuit breakers for Spotify Web API, LRCLIB, and Steam CDP.
+- [x] **RESIL-01**: *(Pillar 7)* All RPC endpoints return uniform `{ ok, data, error: { code, message, retryable } }` envelopes without crashing the Decky event loop, backed by exponential backoff with jitter and circuit breakers for Spotify Web API, LRCLIB, and Steam CDP.
 - [ ] **RESIL-02**: *(Pillar 8)* A token-bucket priority-queue scheduler ensures user-initiated actions preempt background polling, honors `Retry-After` headers, and maximizes `librespot --onevent` push updates to prevent HTTP 429 bans.
 - [ ] **RESIL-03**: *(Pillar 9)* Frontend D-pad/trigger bursts (seeking, volume stepping, rapid tab/scroll navigation) are debounced, coalesced, and cancelled cleanly via `AbortController`.
 - [ ] **RESIL-04**: *(Pillar 10)* `asyncio.TaskGroup` / tracked task supervision guarantees deterministic `_unload` teardown and clean `sleep`/`wake`, Wi-Fi, and Bluetooth transitions with zero zombie `librespot`/`pactl` processes or leaked timers.
@@ -128,7 +128,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | STORAGE-01 | Phase 32 | Complete |
 | DATA-03 | Phase 32 | Complete |
 | ENG-04 | Phase 32 | Complete |
-| RESIL-01 | Phase 33 | Pending |
+| RESIL-01 | Phase 33 | Complete |
 | RESIL-02 | Phase 33 | Pending |
 | RESIL-03 | Phase 33 | Pending |
 | RESIL-04 | Phase 33 | Pending |

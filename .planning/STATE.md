@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 33
 current_phase_name: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
 status: executing
-stopped_at: Phase 33 UI-SPEC approved
-last_updated: "2026-12-04T06:08:26.976Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 32 complete, transitioned to Phase 31
-state_head: 45242fd4b180f4ac9d59f195d9c2d41e729237c8
+stopped_at: Completed 33-01-PLAN.md
+last_updated: "2026-12-04T16:39:28.613Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 33 execution started
+state_head: 429bbcc814250d133e1650d5b9b42c48280d39ba
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 18
-  completed_plans: 12
+  completed_plans: 13
   percent: 14
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 32 — Contracts, Playback FSM, Settings Schema & Unified Storage
+**Current focus:** Phase 33 — Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
 
 ## Current Position
 
-Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — READY TO EXECUTE
-Plan: 6
+Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-12-03 — Phase 32 complete, transitioned to Phase 31
+Last activity: 2026-12-04 — Phase 33 execution started
 
 Progress: [█░░░░░░░░░] 14%
 
@@ -70,6 +70,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 32 P04 | 9min | 2 tasks | 9 files |
 | Phase 32 P05 | 6min | 2 tasks | 5 files |
 | Phase 32 P06 | 10min | 3 tasks | 11 files |
+| Phase 33 P01 | 7min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,8 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 32]: SettingsV2 6-domain schema with generated SETTINGS_META, eager v1->v2 migration (.v1.bak + 0o600 tokens.json), and DeprecationRegistry
 - [Phase 32]: Unified StorageService (py_modules/core/storage.py) backed by SQLite WAL with pre-connect header check, PRAGMA quick_check quarantine, .migrated.bak import, and bounded LRU/TTL cache eviction
 - [Phase 32]: Aligned PlaybackClockController suppressServerWindowMs (1800ms) with backend PlaybackStateMachine, extracted _close_storage() in main.py, and bound SettingsTab controls to SETTINGS_META.
+- [Phase 33]: @rpc_safe preserves raw/legacy return values on success while wrapping unhandled exceptions in { ok: False, data: None, error: { code, message, retryable } }
+- [Phase 33]: evaluate_with_registry in py_modules/integrations/cdp/client.py guards CDP calls with get_breaker('steam_cdp')
 
 ### Pending Todos
 
@@ -117,6 +120,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T21:19:03.644Z
-Stopped at: Phase 33 UI-SPEC approved
-Resume file: .planning/phases/33-resilience-rate-limit-discipline-lifecycle-pipewire-audio-hardening/33-UI-SPEC.md
+Last session: 2026-12-04T16:39:27.778Z
+Stopped at: Completed 33-01-PLAN.md
+Resume file: None
