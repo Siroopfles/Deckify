@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Focusable, TextField } from "@decky/ui";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { stripHtmlTags } from "./DiscoveryTab";
 import {
   FaCheck,
@@ -137,18 +138,29 @@ const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
   const [description, setDescription] = useState(initialDescription);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => submitAbortRef.current?.abort(), []);
 
   const handleSubmit = async () => {
     if (!name.trim()) {
       setError("Playlist name cannot be empty. Enter a name to continue.");
       return;
     }
+    submitAbortRef.current?.abort();
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
     setError("");
     setBusy(true);
     try {
-      await onSubmit(name.trim(), description.trim());
+      await withAbortSignal(onSubmit(name.trim(), description.trim()), controller.signal);
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      throw err;
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) {
+        setBusy(false);
+      }
     }
   };
 
@@ -1208,6 +1220,16 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
   const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
   const [trackSortBy, setTrackSortBy] = useState<PlaylistTrackSort>("custom");
   const isTrackFilterActive = trackFilter.trim() !== "" || trackMetaFilter !== "all";
+  const tabAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    tabAbortRef.current?.abort();
+    const controller = new AbortController();
+    tabAbortRef.current = controller;
+    return () => {
+      controller.abort();
+    };
+  }, [activePlaylist?.id]);
 
   const playlistUri = activePlaylist ? activePlaylist.uri || (activePlaylist.id ? `spotify:playlist:${activePlaylist.id}` : "") : "";
   const stableTracks = useMemo(() => assignStableRowKeys(playlistTracks, "pl"), [playlistTracks]);
@@ -1292,7 +1314,20 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
       {confirmDeletePlaylist && (
         <PlaylistDeleteConfirmModal
           playlist={confirmDeletePlaylist}
-          onConfirm={async () => { await props.onDeletePlaylist?.(confirmDeletePlaylist); setConfirmDeletePlaylist(null); }}
+          onConfirm={async () => {
+            const signal = tabAbortRef.current?.signal;
+            try {
+              if (props.onDeletePlaylist) {
+                await withAbortSignal(props.onDeletePlaylist(confirmDeletePlaylist), signal);
+              }
+              if (!signal?.aborted) {
+                setConfirmDeletePlaylist(null);
+              }
+            } catch (err) {
+              if (signal?.aborted || isAbortError(err)) return;
+              throw err;
+            }
+          }}
           onCancel={() => setConfirmDeletePlaylist(null)}
         />
       )}

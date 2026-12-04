@@ -1,6 +1,7 @@
-import { FC } from "react";
+import { FC, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import { FaPlay, FaThumbtack } from "react-icons/fa";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { OfflineDownloadItem, PinnedPlaylistItem, TrackItem } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
@@ -37,6 +38,26 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
   onExitTravelMode,
   offlineDownloads,
 }) => {
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  const safeLoadMore = () => {
+    const signal = abortRef.current?.signal;
+    if (signal?.aborted) return;
+    void withAbortSignal(Promise.resolve(onLoadMore()), signal).catch((err) => {
+      if (!signal?.aborted && !isAbortError(err)) {
+        console.error("[Deckify LikedSongsTab] Load more error:", err);
+      }
+    });
+  };
+
   const collectionDownloaded = offlineDownloads?.["spotify:collection:tracks"]?.offline_state === "downloaded";
   const visibleTracks = travelModeEnabled
     ? collectionDownloaded
@@ -114,7 +135,7 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
           ))}
           {!travelModeEnabled && likedTotal > likedTracks.length && (
             <InteractiveRow
-              onClick={onLoadMore}
+              onClick={safeLoadMore}
               style={{ marginTop: 12, justifyContent: "center", padding: "12px", background: "rgba(255,255,255,0.06)", fontWeight: 700 }}
             >
               Load More Songs ({likedTracks.length} / {likedTotal})

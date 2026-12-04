@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaUser } from "react-icons/fa";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { AlbumItem, ArtistItem, TrackItem } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
@@ -32,7 +33,36 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
     activeArtist,
     loadingContent,
     onOpenArtist,
+    onLoadMoreArtistTracks,
+    onStartArtistRadio,
   } = props;
+  let activeController: AbortController | null = null;
+
+  const safeLoadMoreArtistTracks = onLoadMoreArtistTracks
+    ? () => {
+        activeController?.abort();
+        const controller = new AbortController();
+        activeController = controller;
+        void withAbortSignal(Promise.resolve(onLoadMoreArtistTracks()), controller.signal).catch((err) => {
+          if (!controller.signal.aborted && !isAbortError(err)) {
+            console.error("[Deckify ArtistsTab] Load more tracks error:", err);
+          }
+        });
+      }
+    : undefined;
+
+  const safeStartArtistRadio = onStartArtistRadio
+    ? (artist: ArtistItem) => {
+        activeController?.abort();
+        const controller = new AbortController();
+        activeController = controller;
+        void withAbortSignal(Promise.resolve(onStartArtistRadio(artist)), controller.signal).catch((err) => {
+          if (!controller.signal.aborted && !isAbortError(err)) {
+            console.error("[Deckify ArtistsTab] Artist radio error:", err);
+          }
+        });
+      }
+    : undefined;
 
   if (!activeArtist) {
     return (
@@ -64,7 +94,12 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
     );
   }
 
-  return renderArtistDetail({ ...props, activeArtist });
+  return renderArtistDetail({
+    ...props,
+    activeArtist,
+    onLoadMoreArtistTracks: safeLoadMoreArtistTracks,
+    onStartArtistRadio: safeStartArtistRadio,
+  });
 };
 
 function renderArtistHeader({

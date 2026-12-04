@@ -1,6 +1,7 @@
 import { FC, ReactNode, useState, useEffect, useRef, useCallback } from "react";
 import { Focusable, TextField } from "@decky/ui";
 import { callable } from "@decky/api";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
   FaArrowLeft,
   FaBolt,
@@ -740,14 +741,21 @@ async function executeSearchQuery(
   query: string,
   types: string,
   offset: number,
+  signal?: AbortSignal,
 ) {
   const trimmed = query.trim();
   if (!trimmed) return null;
   try {
-    const res = await backendSearchSpotify(trimmed, types, SEARCH_PAGE_LIMIT, offset);
+    const res = await withAbortSignal(
+      backendSearchSpotify(trimmed, types, SEARCH_PAGE_LIMIT, offset),
+      signal,
+    );
     if (res.ok) return { ok: true as const, res, trimmed };
     return { ok: false as const, error: res.error || "Search failed — check your connection and try again." };
   } catch (err) {
+    if (signal?.aborted || isAbortError(err)) {
+      return { ok: false as const, aborted: true as const };
+    }
     return {
       ok: false as const,
       error: err instanceof Error && err.message ? err.message : "Search failed — check your connection and try again.",
@@ -843,34 +851,50 @@ function useSearchDebounceEffect(params: {
 function useSearchPaging(params: {
   searchQuery: string;
   searchEpochRef: { current: number };
+  searchAbortRef: { current: AbortController | null };
   resultsRef: { current: SearchResults };
   setResultsRef: { current: (next: SearchResults) => void };
   showToastRef: { current: ((msg: string) => void) | undefined };
   setSearchError: (err: string | null) => void;
 }) {
-  const { searchQuery, searchEpochRef, resultsRef, setResultsRef, showToastRef, setSearchError } = params;
+  const { searchQuery, searchEpochRef, searchAbortRef, resultsRef, setResultsRef, showToastRef, setSearchError } = params;
   const [sectionOffsets, setSectionOffsets] = useState<Partial<Record<SearchSectionKey, number>>>({});
   const [sectionHasMore, setSectionHasMore] = useState<Partial<Record<SearchSectionKey, boolean>>>({});
   const [loadingSection, setLoadingSection] = useState<SearchSectionKey | null>(null);
+  const pagingAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pagingAbortRef.current?.abort(), []);
 
   const resetPaging = useCallback(() => {
     searchEpochRef.current += 1;
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+    pagingAbortRef.current?.abort();
+    pagingAbortRef.current = null;
     setSectionOffsets({});
     setSectionHasMore({});
     setLoadingSection(null);
-  }, [searchEpochRef]);
+  }, [searchEpochRef, searchAbortRef]);
 
   const handleLoadMoreSection = useCallback(async (section: SearchSectionKey) => {
     const trimmed = searchQuery.trim();
     if (!trimmed || loadingSection === section) return;
+    pagingAbortRef.current?.abort();
+    const controller = new AbortController();
+    pagingAbortRef.current = controller;
     const epoch = searchEpochRef.current;
     const { apiType, resultKey } = SECTION_CONFIG[section];
     const nextOffset = (sectionOffsets[section] ?? 0) + SEARCH_PAGE_LIMIT;
     setLoadingSection(section);
     setSearchError(null);
-    const outcome = await executeSearchQuery(trimmed, apiType, nextOffset);
-    if (searchEpochRef.current !== epoch || !outcome) {
-      setLoadingSection((prev) => (prev === section ? null : prev));
+    const outcome = await executeSearchQuery(trimmed, apiType, nextOffset, controller.signal);
+    if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
+      if (!controller.signal.aborted) {
+        setLoadingSection((prev) => (prev === section ? null : prev));
+      }
+      return;
+    }
+    if ("aborted" in outcome && outcome.aborted) {
       return;
     }
     if (outcome.ok) {
@@ -906,6 +930,7 @@ function useSearchPaging(params: {
 
 function useRunSearchCallback(params: {
   searchEpochRef: { current: number };
+  searchAbortRef: { current: AbortController | null };
   travelModeRef: { current: boolean | undefined };
   offlineDownloadsRef: { current: Record<string, OfflineDownloadItem> | undefined };
   resultsRef: { current: SearchResults };
@@ -918,7 +943,7 @@ function useRunSearchCallback(params: {
   setLoadingSearch: (loading: boolean) => void;
 }) {
   const {
-    searchEpochRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
+    searchEpochRef, searchAbortRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
     recordHistoryRef, showToastRef, setSectionOffsets, setSectionHasMore,
     setSearchError, setLoadingSearch,
   } = params;
@@ -934,12 +959,20 @@ function useRunSearchCallback(params: {
       setLoadingSearch(false);
       return;
     }
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     const epoch = searchEpochRef.current;
     setLoadingSearch(true);
     setSearchError(null);
-    const outcome = await executeSearchQuery(query, SEARCH_TYPES, 0);
-    if (searchEpochRef.current !== epoch || !outcome) {
-      setLoadingSearch(false);
+    const outcome = await executeSearchQuery(query, SEARCH_TYPES, 0, controller.signal);
+    if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
+      if (!controller.signal.aborted) {
+        setLoadingSearch(false);
+      }
+      return;
+    }
+    if ("aborted" in outcome && outcome.aborted) {
       return;
     }
     if (outcome.ok) {
@@ -954,7 +987,7 @@ function useRunSearchCallback(params: {
     }
     setLoadingSearch(false);
   }, [
-    searchEpochRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
+    searchEpochRef, searchAbortRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
     recordHistoryRef, showToastRef, setSectionOffsets, setSectionHasMore,
     setSearchError, setLoadingSearch,
   ]);
@@ -981,6 +1014,8 @@ function useSearchController(props: SearchTabProps) {
   const recordHistoryRef = useRef(recordHistory);
   recordHistoryRef.current = recordHistory;
   const searchEpochRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => searchAbortRef.current?.abort(), []);
   const travelModeRef = useRef(props.travelModeEnabled);
   travelModeRef.current = props.travelModeEnabled;
   const offlineDownloadsRef = useRef(props.offlineDownloads);
@@ -989,10 +1024,10 @@ function useSearchController(props: SearchTabProps) {
   const {
     sectionHasMore, loadingSection, setSectionOffsets,
     setSectionHasMore, resetPaging, handleLoadMoreSection,
-  } = useSearchPaging({ searchQuery, searchEpochRef, resultsRef, setResultsRef, showToastRef, setSearchError });
+  } = useSearchPaging({ searchQuery, searchEpochRef, searchAbortRef, resultsRef, setResultsRef, showToastRef, setSearchError });
 
   const runSearch = useRunSearchCallback({
-    searchEpochRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
+    searchEpochRef, searchAbortRef, travelModeRef, offlineDownloadsRef, resultsRef, setResultsRef,
     recordHistoryRef, showToastRef, setSectionOffsets, setSectionHasMore,
     setSearchError, setLoadingSearch,
   });
@@ -1131,10 +1166,15 @@ function useCategoryDrillDown(hasQuery: boolean) {
   const [loadingCategory, setLoadingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const reqIdRef = useRef(0);
+  const categoryAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => categoryAbortRef.current?.abort(), []);
 
   useEffect(() => {
     if (hasQuery && selectedCategory) {
       reqIdRef.current += 1;
+      categoryAbortRef.current?.abort();
+      categoryAbortRef.current = null;
       setSelectedCategory(null);
       setCategoryPlaylists([]);
       setLoadingCategory(false);
@@ -1144,13 +1184,19 @@ function useCategoryDrillDown(hasQuery: boolean) {
 
   const handleOpenCategory = useCallback(async (cat: SearchBrowseCategory) => {
     const reqId = ++reqIdRef.current;
+    categoryAbortRef.current?.abort();
+    const controller = new AbortController();
+    categoryAbortRef.current = controller;
     setSelectedCategory(cat);
     setCategoryPlaylists([]);
     setLoadingCategory(true);
     setCategoryError(null);
     try {
-      const res = await backendGetBrowseCategoryPlaylists(cat.id, cat.name);
-      if (reqId !== reqIdRef.current) return;
+      const res = await withAbortSignal(
+        backendGetBrowseCategoryPlaylists(cat.id, cat.name),
+        controller.signal,
+      );
+      if (controller.signal.aborted || reqId !== reqIdRef.current) return;
       if (res?.ok && Array.isArray(res.playlists)) {
         setCategoryPlaylists(res.playlists);
       } else {
@@ -1158,11 +1204,11 @@ function useCategoryDrillDown(hasQuery: boolean) {
         setCategoryError(res?.error || "No playlists found for this category.");
       }
     } catch (err) {
-      if (reqId !== reqIdRef.current) return;
+      if (controller.signal.aborted || isAbortError(err) || reqId !== reqIdRef.current) return;
       setCategoryPlaylists([]);
       setCategoryError(err instanceof Error ? err.message : "Failed to load category playlists.");
     } finally {
-      if (reqId === reqIdRef.current) {
+      if (!controller.signal.aborted && reqId === reqIdRef.current) {
         setLoadingCategory(false);
       }
     }
@@ -1170,6 +1216,8 @@ function useCategoryDrillDown(hasQuery: boolean) {
 
   const handleCloseCategory = useCallback(() => {
     reqIdRef.current += 1;
+    categoryAbortRef.current?.abort();
+    categoryAbortRef.current = null;
     setSelectedCategory(null);
     setCategoryPlaylists([]);
     setLoadingCategory(false);
@@ -1356,12 +1404,12 @@ function useBrowseCategories(
     }
     if (fetchedBrowseRef.current) return;
     fetchedBrowseRef.current = true;
-    let cancelled = false;
+    const controller = new AbortController();
     let populated = false;
 
     const scheduleRetry = () => {
       if (
-        cancelled ||
+        controller.signal.aborted ||
         travelModeEnabled ||
         audioBackend !== "spotify_client" ||
         retryAttemptRef.current >= BROWSE_RETRY_DELAYS_MS.length
@@ -1380,8 +1428,10 @@ function useBrowseCategories(
 
     (async () => {
       try {
-        const res = await getSearchBrowseCategories?.();
-        if (cancelled) return;
+        const promise = getSearchBrowseCategories?.();
+        if (!promise) return;
+        const res = await withAbortSignal(promise, controller.signal);
+        if (controller.signal.aborted) return;
         const hasCategories =
           Boolean(res?.ok) && Array.isArray(res?.categories) && res.categories.length > 0;
         if (hasCategories && !res?.retryable) {
@@ -1395,16 +1445,15 @@ function useBrowseCategories(
           setBrowseCategories(hasCategories ? res!.categories! : []);
           scheduleRetry();
         }
-      } catch {
-        if (!cancelled) {
-          fetchedBrowseRef.current = false;
-          setBrowseCategories([]);
-          scheduleRetry();
-        }
+      } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        fetchedBrowseRef.current = false;
+        setBrowseCategories([]);
+        scheduleRetry();
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
       clearRetryTimer();
       if (!populated) {
         fetchedBrowseRef.current = false;
