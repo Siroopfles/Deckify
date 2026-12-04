@@ -12,20 +12,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-with patch.dict(
-    "sys.modules",
-    {
-        "decky": SimpleNamespace(
-            DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-            DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-            DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-            logger=MagicMock(),
-            emit=AsyncMock(),
-        )
-    },
-):
-    from py_modules import resilience, spotify
-    from test_token_refresh import main
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        logger=MagicMock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules import resilience, spotify
+from test_token_refresh import main
 
 
 class _FakeResponse:
@@ -131,17 +129,15 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
         self.assertTrue(spotify.is_rate_limit_breaker_open())
 
     def test_sliding_window_pacer_caps_burst(self):
-        with spotify._RATE_LOCK:
-            now = time.monotonic()
-            for _ in range(spotify._RATE_WINDOW_MAX_REQUESTS):
-                spotify._RATE_WINDOW.append(now)
+        with spotify._SCHEDULER._cond:
+            spotify._SCHEDULER._tokens = 0.0
+            spotify._SCHEDULER._last_refill = time.monotonic()
 
-        with patch("time.sleep") as mock_sleep:
-            spotify._pace_outgoing_request()
-        mock_sleep.assert_called_once()
-        slept = mock_sleep.call_args[0][0]
-        self.assertGreater(slept, 0.0)
-        self.assertLessEqual(slept, spotify._RATE_PACE_MAX_SLEEP_S)
+        start = time.monotonic()
+        spotify._pace_outgoing_request(spotify.PRIORITY_USER)
+        elapsed = time.monotonic() - start
+        self.assertGreaterEqual(elapsed, 0.35)
+        self.assertLessEqual(elapsed, spotify._SCHEDULER.max_wait_s + 0.25)
 
 
 class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
