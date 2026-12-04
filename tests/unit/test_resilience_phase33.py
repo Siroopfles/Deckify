@@ -14,6 +14,7 @@ from py_modules.core.circuit_breaker import (
     rpc_envelope,
     rpc_safe,
 )
+from py_modules.integrations.cdp.client import evaluate_with_registry
 
 
 class TestSecretRedaction(unittest.TestCase):
@@ -151,6 +152,51 @@ class TestRpcSafe(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(asyncio.CancelledError):
             await cancelled_handler()
+
+
+class TestSteamCdpBreakerWiring(unittest.TestCase):
+    def test_steam_cdp_opens_and_short_circuits_after_failures(self) -> None:
+        breaker = get_breaker("steam_cdp")
+        breaker.reset()
+        now = 200.0
+        calls = 0
+
+        def failing_eval(_expr: str, **_kwargs):
+            nonlocal calls
+            calls += 1
+            raise ConnectionRefusedError("CDP socket refused")
+
+        def ok_eval(_expr: str, **_kwargs):
+            nonlocal calls
+            calls += 1
+            return {"ok": True, "ready": True}
+
+        try:
+            with (
+                patch("py_modules.core.circuit_breaker.time.monotonic", side_effect=lambda: now),
+                patch("py_modules.core.circuit_breaker.random.uniform", return_value=1.0),
+            ):
+                # 3 failures open the breaker
+                for _ in range(3):
+                    res = evaluate_with_registry("return { ok: true };", eval_fn=failing_eval)
+                    self.assertFalse(res["ok"])
+                self.assertEqual(calls, 3)
+                self.assertTrue(breaker.is_open())
+
+                # Subsequent calls short-circuit without invoking eval_fn
+                res_short = evaluate_with_registry("return { ok: true };", eval_fn=ok_eval)
+                self.assertFalse(res_short["ok"])
+                self.assertIn("circuit breaker open", res_short["error"])
+                self.assertEqual(calls, 3)
+
+                # Once cooldown expires, probe succeeds and closes breaker
+                now += 65.0
+                res_ok = evaluate_with_registry("return { ok: true };", eval_fn=ok_eval)
+                self.assertTrue(res_ok["ok"])
+                self.assertEqual(calls, 4)
+                self.assertEqual(breaker.state, "closed")
+        finally:
+            breaker.reset()
 
 
 if __name__ == "__main__":
