@@ -37,6 +37,14 @@
         "normalisation": {
           "type": "boolean"
         },
+        "normalisation_gain_type": {
+          "type": "string",
+          "enum": [
+            "track",
+            "album",
+            "auto"
+          ]
+        },
         "normalisation_pregain": {
           "type": "number"
         },
@@ -102,6 +110,9 @@
           "type": "boolean"
         },
         "dock_toast_enabled": {
+          "type": "boolean"
+        },
+        "auto_pause_on_sink_loss": {
           "type": "boolean"
         }
       },

@@ -12,6 +12,9 @@
         "message": {
           "type": "string"
         },
+        "retryable": {
+          "type": "boolean"
+        },
         "details": {
           "anyOf": [
             {
@@ -27,6 +30,36 @@
       "required": [
         "code",
         "message"
+      ]
+    },
+    "RpcEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "data": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RpcError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok"
       ]
     },
     "RpcResult": {

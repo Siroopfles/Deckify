@@ -4,7 +4,14 @@
 export interface RpcError {
   code: string;
   message: string;
+  retryable?: boolean;
   details?: Record<string, unknown> | null;
+}
+
+export interface RpcEnvelope {
+  ok: boolean;
+  data?: unknown | null;
+  error?: RpcError | null;
 }
 
 export interface RpcResult {
@@ -86,6 +93,7 @@ export interface StatusResponse {
   is_liked?: boolean | null;
   context_uri?: string | null;
   active_device?: SpotifyDevice | null;
+  device_name?: string | null;
   audio_stream_info?: Record<string, unknown> | null;
   engine_settings?: Record<string, unknown> | null;
   settings?: Record<string, unknown> | null;
@@ -220,6 +228,7 @@ export interface AudioSettings {
   bitrate?: number;
   bit_perfect_clock?: boolean;
   normalisation?: boolean;
+  normalisation_gain_type?: "track" | "album" | "auto";
   normalisation_pregain?: number;
   auto_ducking?: boolean;
   auto_ducking_volume?: number;
@@ -237,6 +246,7 @@ export interface AudioSettings {
   dock_respect_bluetooth?: boolean;
   dock_pause_on_undock?: boolean;
   dock_toast_enabled?: boolean;
+  auto_pause_on_sink_loss?: boolean;
 }
 
 export interface OverlaySettings {

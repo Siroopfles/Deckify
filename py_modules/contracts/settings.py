@@ -37,6 +37,13 @@ class AudioSettings:
     ] = 320
     bit_perfect_clock: bool = True
     normalisation: bool = True
+    normalisation_gain_type: Annotated[
+        Literal["track", "album", "auto"],
+        FieldMeta(
+            options=("track", "album", "auto"),
+            description="ReplayGain normalization mode",
+        ),
+    ] = "track"
     normalisation_pregain: Annotated[
         float,
         FieldMeta(min=-10.0, max=10.0, step=0.5, description="Volume normalisation pregain (dB)"),
@@ -84,6 +91,12 @@ class AudioSettings:
     dock_respect_bluetooth: bool = True
     dock_pause_on_undock: bool = False
     dock_toast_enabled: bool = True
+    auto_pause_on_sink_loss: Annotated[
+        bool,
+        FieldMeta(
+            description="Auto-pause playback when active Bluetooth/HDMI/USB audio output disconnects",
+        ),
+    ] = True
 
 
 @contract(passthrough=False)
