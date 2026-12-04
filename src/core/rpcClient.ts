@@ -1,5 +1,6 @@
 import { callable } from "@decky/api";
 import * as v from "valibot";
+import { withAbortSignal } from "./coalesce";
 import type { StatusResponse as LegacyStatusResponse } from "../contracts/types";
 import type {
   AuthStatusResult,
@@ -103,6 +104,15 @@ export async function invokeValidated<TArgs extends unknown[], TReturn>(
   }
   console.warn(`[Deckify RPC] Validation warning for ${method}:`, parsed.issues);
   return raw as TReturn;
+}
+
+export async function invokeValidatedWithSignal<TArgs extends unknown[], TReturn>(
+  method: string,
+  schema: v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,
+  signal: AbortSignal | undefined,
+  ...args: TArgs
+): Promise<TReturn> {
+  return withAbortSignal(invokeValidated(method, schema, ...args), signal);
 }
 
 export const rpcClient = {
