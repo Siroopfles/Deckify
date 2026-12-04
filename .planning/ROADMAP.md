@@ -139,12 +139,12 @@ Plans:
   2. Rapid D-pad/trigger bursts are coalesced and cancelled cleanly via `AbortController`, and `_unload` / `sleep` / `wake` transitions leave zero zombie `librespot` or `pactl` processes.
   3. Dock/HDMI/BT/USB audio hot-plug switching, 10-band EQ, ReplayGain, and crossfade operate without muting or altering `steamwebhelper` or `Chromium` UI sounds, and unplugged/missing sinks trigger clean auto-pause and recovery.
   4. External Spotify Connect devices taking over or yielding playback hand off cleanly without state fights, and watchdogs auto-recover from corrupt caches or crashed `librespot` daemons.
-**Plans:** 1/6 plans executed
+**Plans:** 2/6 plans executed
 
 Plans:
 **Wave 1**
 - [x] 33-01-PLAN.md — Contracts (RpcError.retryable, RpcEnvelope, StatusResponse.device_name, SettingsV2 audio fields), codegen, CircuitBreaker & @rpc_safe
-- [ ] 33-02-PLAN.md — TaskSupervisor (asyncio.TaskGroup + process-group cleanup) & non-blocking startup/watchdog self-heal
+- [x] 33-02-PLAN.md — TaskSupervisor (asyncio.TaskGroup + process-group cleanup) & non-blocking startup/watchdog self-heal
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 33-03-PLAN.md — TokenBucketScheduler priority queue, 429/breaker polling pause, LRCLIB breaker & main.py TaskSupervisor wiring
@@ -213,7 +213,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 19-30.1 | v0.7 | 98/98 | Complete | 2026-12-03 |
 | 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 6/6 | Complete    | 2026-12-03 |
-| 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 1/6 | In Progress | - |
+| 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 2/6 | In Progress | - |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 0/? | Not started | - |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.2-beta | 0/? | Not started | - |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.2-beta | 0/? | Not started | - |

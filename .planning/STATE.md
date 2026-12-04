@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 33
 current_phase_name: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
 status: executing
-stopped_at: Completed 33-01-PLAN.md
-last_updated: "2026-12-04T16:39:28.613Z"
+stopped_at: Completed 33-02-PLAN.md
+last_updated: "2026-12-04T16:45:15.291Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 33 execution started
-state_head: 429bbcc814250d133e1650d5b9b42c48280d39ba
+state_head: 3a2fbd1ceed30fadf07db08c53afc8ff2afbb348
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 18
-  completed_plans: 13
+  completed_plans: 14
   percent: 14
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 33 execution started
 
@@ -71,6 +71,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 32 P05 | 6min | 2 tasks | 5 files |
 | Phase 32 P06 | 10min | 3 tasks | 11 files |
 | Phase 33 P01 | 7min | 3 tasks | 13 files |
+| Phase 33 P02 | 5 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -94,6 +95,7 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 32]: Aligned PlaybackClockController suppressServerWindowMs (1800ms) with backend PlaybackStateMachine, extracted _close_storage() in main.py, and bound SettingsTab controls to SETTINGS_META.
 - [Phase 33]: @rpc_safe preserves raw/legacy return values on success while wrapping unhandled exceptions in { ok: False, data: None, error: { code, message, retryable } }
 - [Phase 33]: evaluate_with_registry in py_modules/integrations/cdp/client.py guards CDP calls with get_breaker('steam_cdp')
+- [Phase 33]: TaskSupervisor quarantines per-task exceptions inside asyncio.TaskGroup and guards os.killpg with getpgid(pid) == pid
 
 ### Pending Todos
 
@@ -120,6 +122,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-04T16:39:27.778Z
-Stopped at: Completed 33-01-PLAN.md
+Last session: 2026-12-04T16:45:14.402Z
+Stopped at: Completed 33-02-PLAN.md
 Resume file: None
