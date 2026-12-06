@@ -1,0 +1,23 @@
+Deckify
+Copyright (C) 2024-2026 Siroopfles and Deckify contributors
+
+Deckify is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
+See the LICENSE file in the root of this repository for the full license text.
+
+--------------------------------------------------------------------------------
+Third-Party Engines & Components
+--------------------------------------------------------------------------------
+
+- librespot (https://github.com/librespot-org/librespot) — MIT License
+  Optional/bundled headless Spotify Connect engine.
+- spotifyd (https://github.com/Spotifyd/spotifyd) — GPL-3.0 License
+  Optional user-supplied Spotify Connect daemon.
+
+--------------------------------------------------------------------------------
+Production npm Dependencies
+--------------------------------------------------------------------------------
+
+Deckify bundles 9 production npm packages under the following licenses:
+  0BSD, Apache-2.0, ISC, LGPL-2.1, MIT
+
+Full package-by-package attributions are maintained in THIRD_PARTY_LICENSES.
