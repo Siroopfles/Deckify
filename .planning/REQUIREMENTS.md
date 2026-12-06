@@ -32,7 +32,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 ### Group C: Security, Privacy & Governance (Pillars 15â€“18)
 
 - [x] **SEC-01**: *(Pillar 15)* OAuth/PKCE, token storage (`0600` perms), `_root` flag least-privilege audit, `core/process.py` subprocess calls, `~/.cache/deckify/images/` path-traversal guards, and `127.0.0.1`/`AF_UNIX` binds comply with RFC 8252 and OWASP desktop guidelines.
-- [ ] **SEC-02**: *(Pillar 16)* Automated SAST (`bandit`, `semgrep`) and secret scanning (`gitleaks`) run in Husky pre-commit hooks and GitHub CI to block `shell=True`, injection vectors, and leaked credentials.
+- [x] **SEC-02**: *(Pillar 16)* Automated SAST (`bandit`, `semgrep`) and secret scanning (`gitleaks`) run in Husky pre-commit hooks and GitHub CI to block `shell=True`, injection vectors, and leaked credentials.
 - [x] **PRIV-01**: *(Pillar 17)* Local user data inventory, automated CI log-redaction tests (ensuring tokens/auth headers never log), cache TTLs, and a 1-click "Factory Reset / Clear All Local Data" action (UI + `uninstall.sh`) are enforced.
 - [x] **GOV-01**: *(Pillar 18)* Architecture Decision Records (`docs/adr/` covering Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, and `__name__ == "_"`) are documented alongside open-source governance docs.
 
@@ -82,7 +82,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 - [ ] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
 - [ ] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
-- [ ] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
+- [x] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
 - [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
 - [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
 
@@ -138,10 +138,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AUDIO-03 | Phase 33 | Complete |
 | PLAT-05 | Phase 33 | Complete |
 | SEC-01 | Phase 34 | Complete |
-| SEC-02 | Phase 34 | Pending |
+| SEC-02 | Phase 34 | Complete |
 | PRIV-01 | Phase 34 | Complete |
 | REL-01 | Phase 34 | Complete |
-| ENG-03 | Phase 34 | Pending |
+| ENG-03 | Phase 34 | Complete |
 | GH-01 | Phase 34 | Pending |
 | GH-02 | Phase 34 | Pending |
 | GH-03 | Phase 34 | Pending |
