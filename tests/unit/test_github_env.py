@@ -112,6 +112,11 @@ class TestGitHubEnvironment(unittest.TestCase):
         self.assertIn('-name "librespot"', txt)
         self.assertIn('-name "librespot-licenses.json"', txt)
 
+    def test_release_workflow_changelog_commit_detects_untracked(self) -> None:
+        txt = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("git diff --quiet -- CHANGELOG.md", txt)
+        self.assertIn("git status --porcelain -- CHANGELOG.md", txt)
+
 
 if __name__ == "__main__":
     unittest.main()
