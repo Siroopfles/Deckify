@@ -59,6 +59,12 @@ import { DevicesTab } from "../../components/tabs/DevicesTab";
 import { SoundtracksTab } from "../../components/tabs/SoundtracksTab";
 import { SettingsTab } from "../../components/tabs/SettingsTab";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getSemanticThemeVars } from "../../core/styles";
+import { emitBanner, notifyToast } from "../../core/bannerBus";
+import { clearImageCache } from "../../components/common/imagePipeline";
+import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
+import { ActionLegendBar, type ActionLegendItem } from "../../shared/components/ActionLegendBar";
+import { useTranslation } from "../../i18n";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { backendGetDevices, backendTransferPlayback } from "../../core/pluginRuntime";
 
@@ -256,7 +262,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const [lyricsOffset, setLyricsOffset] = useState(0);
   const [trackOffsetMs, setTrackOffsetMs] = useState(0);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
-  const [currentLineIndex, setCurrentLineIndex] = useState(-1);
+  const [currentLineIndex, _setCurrentLineIndex] = useState(-1);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   const hasLyricsRef = useRef(false);
   hasLyricsRef.current = syncedLyrics.length > 0 || Boolean(plainLyrics);
@@ -379,6 +385,12 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const seekBaseMsRef = useRef(0);
   const currentPositionMsRef = useRef(currentPositionMs);
   currentPositionMsRef.current = currentPositionMs;
+  const lastFocusedIndexByTab = useRef<Record<string, number>>({});
+  const scrollOffsetByTab = useRef<Record<string, number>>({});
+  const likeSeqRef = useRef(0);
+  const repeatSeqRef = useRef(0);
+  const shuffleSeqRef = useRef(0);
+  const queueSeqRef = useRef(0);
   const activePlaylistRef = useRef<PlaylistItem | null>(null);
   activePlaylistRef.current = activePlaylist;
   const activeAlbumRef = useRef<AlbumItem | null>(null);
@@ -1211,15 +1223,18 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   );
 
   useEffect(() => {
-    if (!syncedLyrics.length) return;
-    const effectivePosMs = currentPositionMs - trackOffsetMs;
-    let idx = -1;
-    for (let i = 0; i < syncedLyrics.length; i++) {
-      if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
-      else break;
-    }
-    setCurrentLineIndex(idx);
-  }, [currentPositionMs, trackOffsetMs, syncedLyrics]);
+    return () => {
+      clearImageCache();
+      if (pillTimerRef.current) {
+        clearTimeout(pillTimerRef.current);
+        pillTimerRef.current = null;
+      }
+      if (seekDebounceTimerRef.current) {
+        clearTimeout(seekDebounceTimerRef.current);
+        seekDebounceTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activeLineRef.current) {
@@ -1361,34 +1376,112 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   );
 
   const handleToggleLike = useCallback(async (trackId?: string) => {
-    const tid = trackId || (status?.track_meta || status?.track)?.track_id || (status?.track_meta || status?.track)?.id;
+    const activeTrack = status?.track_meta || status?.track;
+    const activeTid = activeTrack?.track_id || activeTrack?.id;
+    const tid = trackId || activeTid;
     if (!tid) return;
+    const seq = ++likeSeqRef.current;
+    const isCurrentTrack = tid === activeTid;
+    const prevLiked = status?.is_liked ?? activeTrack?.is_liked ?? false;
+    const optimisticLiked = !prevLiked;
+
+    if (isCurrentTrack) {
+      setStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              is_liked: optimisticLiked,
+              track: prev.track ? { ...prev.track, is_liked: optimisticLiked } : prev.track,
+              track_meta: prev.track_meta
+                ? { ...prev.track_meta, is_liked: optimisticLiked }
+                : prev.track_meta,
+            }
+          : prev,
+      );
+    }
+
+    const rollback = (errText: string) => {
+      if (seq !== likeSeqRef.current) return;
+      if (isCurrentTrack) {
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                is_liked: prevLiked,
+                track: prev.track ? { ...prev.track, is_liked: prevLiked } : prev.track,
+                track_meta: prev.track_meta
+                  ? { ...prev.track_meta, is_liked: prevLiked }
+                  : prev.track_meta,
+              }
+            : prev,
+        );
+      }
+      notifyToast("like-error", () => showToast(errText), "critical");
+      emitBanner({ tone: "error", priority: "critical", key: "like-error", text: errText });
+    };
+
     try {
       const res = await backendToggleLike(tid, null);
+      if (seq !== likeSeqRef.current) return;
       if (res?.ok) {
         showToast(res.is_liked ? "Added to Liked Songs" : "Removed from Liked Songs");
         refreshStatus();
       } else {
-        showToast(res?.error || "Failed to update Liked Songs");
+        rollback(res?.error || "Failed to update Liked Songs");
       }
     } catch {
-      showToast("Failed to update Liked Songs");
+      rollback("Failed to update Liked Songs");
     }
-  }, [status, showToast, refreshStatus]);
+  }, [status, setStatus, showToast, refreshStatus]);
 
   const handleToggleRepeat = useCallback(async () => {
+    const seq = ++repeatSeqRef.current;
     const current = status?.repeat_state || "off";
     const next = current === "off" ? "context" : current === "context" ? "track" : "off";
-    await backendSetRepeat(next, "");
-    showToast(next === "track" ? "Repeat: Track" : next === "context" ? "Repeat: Context" : "Repeat: Off");
-    refreshStatus();
-  }, [status, showToast, refreshStatus]);
+    setStatus((prev) => (prev ? { ...prev, repeat_state: next } : prev));
+    const rollback = (errText: string) => {
+      if (seq !== repeatSeqRef.current) return;
+      setStatus((prev) => (prev ? { ...prev, repeat_state: current } : prev));
+      notifyToast("repeat-error", () => showToast(errText), "critical");
+      emitBanner({ tone: "error", priority: "critical", key: "repeat-error", text: errText });
+    };
+    try {
+      const res = await backendSetRepeat(next, "");
+      if (seq !== repeatSeqRef.current) return;
+      if (res && res.ok === false) {
+        rollback(res.error || "Failed to update Repeat");
+        return;
+      }
+      showToast(next === "track" ? "Repeat: Track" : next === "context" ? "Repeat: Context" : "Repeat: Off");
+      refreshStatus();
+    } catch {
+      rollback("Failed to update Repeat");
+    }
+  }, [status, setStatus, showToast, refreshStatus]);
 
   const handleSetShuffle = useCallback(async (state: boolean) => {
-    await backendSetShuffle(state, "");
-    showToast(state ? "Shuffle: On" : "Shuffle: Off");
-    refreshStatus();
-  }, [showToast, refreshStatus]);
+    const seq = ++shuffleSeqRef.current;
+    const prevShuffle = Boolean(status?.shuffle_state);
+    setStatus((prev) => (prev ? { ...prev, shuffle_state: state } : prev));
+    const rollback = (errText: string) => {
+      if (seq !== shuffleSeqRef.current) return;
+      setStatus((prev) => (prev ? { ...prev, shuffle_state: prevShuffle } : prev));
+      notifyToast("shuffle-error", () => showToast(errText), "critical");
+      emitBanner({ tone: "error", priority: "critical", key: "shuffle-error", text: errText });
+    };
+    try {
+      const res = await backendSetShuffle(state, "");
+      if (seq !== shuffleSeqRef.current) return;
+      if (res && res.ok === false) {
+        rollback(res.error || "Failed to update Shuffle");
+        return;
+      }
+      showToast(state ? "Shuffle: On" : "Shuffle: Off");
+      refreshStatus();
+    } catch {
+      rollback("Failed to update Shuffle");
+    }
+  }, [status, setStatus, showToast, refreshStatus]);
 
   const handlePlayTrack = useCallback(async (uri: string, contextUri?: string, allUris?: string[], startIdx?: number) => {
     let res;
@@ -1467,19 +1560,24 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       nextTracks: TrackItem[],
       preGrabTracks?: TrackItem[],
     ): Promise<boolean> => {
+      const seq = ++queueSeqRef.current;
       const prevTracks = preGrabTracks ?? queueTracks;
       setQueueTracks(nextTracks);
+      const rollback = (errText: string) => {
+        if (seq !== queueSeqRef.current) return;
+        setQueueTracks(prevTracks);
+        notifyToast("queue-reorder-error", () => showToast(errText), "critical");
+        emitBanner({ tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
+      };
       try {
         const res = await backendReorderQueueTrack(fromIndex, toIndex, preGrabTracks ?? nextTracks);
         if (!res?.ok) {
-          setQueueTracks(prevTracks);
-          showToast(res?.error || "Failed to reorder queue");
+          rollback(res?.error || "Failed to reorder queue");
           return false;
         }
         return true;
       } catch {
-        setQueueTracks(prevTracks);
-        showToast("Failed to reorder queue");
+        rollback("Failed to reorder queue");
         return false;
       }
     },
@@ -1488,22 +1586,27 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleRemoveQueueTrack = useCallback(
     async (track: TrackItem, index: number): Promise<void> => {
+      const seq = ++queueSeqRef.current;
       const prevTracks = queueTracks;
       const remaining = prevTracks.filter((q, i) =>
         track._rowKey && q._rowKey ? q._rowKey !== track._rowKey : i !== index,
       );
       setQueueTracks(remaining);
+      const rollback = (errText: string) => {
+        if (seq !== queueSeqRef.current) return;
+        setQueueTracks(prevTracks);
+        notifyToast("queue-remove-error", () => showToast(errText), "critical");
+        emitBanner({ tone: "error", priority: "critical", key: "queue-remove-error", text: errText });
+      };
       try {
         const res = await backendRemoveQueueTrack(index, track.uri || "", track.uid || "", prevTracks);
         if (!res?.ok) {
-          setQueueTracks(prevTracks);
-          showToast(res?.error || "Failed to remove from queue");
+          rollback(res?.error || "Failed to remove from queue");
           return;
         }
         showToast("Removed from queue");
       } catch {
-        setQueueTracks(prevTracks);
-        showToast("Failed to remove from queue");
+        rollback("Failed to remove from queue");
       }
     },
     [queueTracks, showToast],
@@ -1846,6 +1949,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   // Mode Selection & Gamepad Cycle
   const handleSelectMode = useCallback((id: ViewMode) => {
+    if (contentPaneRef.current) {
+      scrollOffsetByTab.current[modeRef.current] = contentPaneRef.current.scrollTop || 0;
+    }
     navigationHistoryRef.current = [];
     setActivePlaylist(null);
     setActiveAlbum(null);
@@ -1863,10 +1969,16 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     focusedHistoryQueryRef.current = null;
     setFocusedHistoryQuery(null);
     setMode(id);
+    if (contentPaneRef.current) {
+      contentPaneRef.current.scrollTop = scrollOffsetByTab.current[id] ?? 0;
+    }
   }, []);
 
-  const handleFocusTrack = useCallback((t: TrackItem | null) => {
+  const handleFocusTrack = useCallback((t: TrackItem | null, idx?: number) => {
     focusedTrackRef.current = t;
+    if (typeof idx === "number") {
+      lastFocusedIndexByTab.current[modeRef.current] = idx;
+    }
   }, []);
 
   const cycleMode = useCallback((direction: 1 | -1) => {
@@ -2227,8 +2339,39 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       setMode("now_playing");
     }
   }, [featureStatuses, mode]);
+  const { t } = useTranslation();
   const artwork = track?.artwork_url || track?.image_url;
   const showHints = (status?.settings as any)?.show_controller_hints !== false;
+  const legendItems: ActionLegendItem[] = isGrabbing
+    ? [
+        { button: "A", label: t("legends.select") },
+        { button: "B", label: t("common.cancel") },
+      ]
+    : mode === "now_playing"
+      ? [
+          { button: "L2", label: t("legends.pageUp") },
+          { button: "R2", label: t("legends.pageDown") },
+          { button: "X", label: t("legends.like") },
+          { button: "Y", label: t("legends.options") },
+          { button: "LB", label: t("legends.prevTab") },
+          { button: "RB", label: t("legends.nextTab") },
+        ]
+      : mode === "devices" || mode === "engine"
+        ? [
+            { button: "A", label: t("legends.select") },
+            { button: "B", label: t("legends.back") },
+            { button: "LB", label: t("legends.prevTab") },
+            { button: "RB", label: t("legends.nextTab") },
+          ]
+        : [
+            { button: "A", label: t("legends.play") },
+            { button: "X", label: t("legends.like") },
+            { button: "Y", label: t("legends.options") },
+            { button: "L2", label: t("legends.pageUp") },
+            { button: "R2", label: t("legends.pageDown") },
+            { button: "LB", label: t("legends.prevTab") },
+            { button: "RB", label: t("legends.nextTab") },
+          ];
   const hintText = isGrabbing
     ? "↑/↓ Move · A Drop · B Cancel"
     : mode === "now_playing"
@@ -2252,18 +2395,20 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       <div ref={attachNav} style={{ display: "contents" }}>
         <div
           style={{
+            ...getSemanticThemeVars(),
             ...getThemeCssVars(accent, animationsSuspended),
             ...FULL_BLEED,
             height: "84vh",
             display: "flex",
             flexDirection: "column",
             borderRadius: 14,
-            background: "#121212",
-            color: "#fff",
+            background: "var(--deckify-bg, #121212)",
+            color: "var(--deckify-text, #fff)",
             overflow: "hidden",
             boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
             border: "1px solid rgba(255,255,255,0.08)",
             position: "relative",
+            zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
           }}
         >
           {/* Ambient Glow */}
@@ -2311,10 +2456,19 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 pointerEvents: actionTrack || actionCollection || jamModalOpen || pendingEngineSwitchDownload ? "none" : "auto",
               }}
             >
-              <TvSplitView
-                status={status}
-                currentPositionMs={currentPositionMs}
-                queueTracks={queueTracks}
+              <DeckifyErrorBoundary
+                mode="card"
+                resetKey="tv"
+                label={t("qam.tvSplitView")}
+                tryAgainLabel={t("common.tryAgain")}
+                errorMessage={t("common.errorLoadSection")}
+              >
+                <TvSplitView
+                  status={status}
+                  currentPositionMs={currentPositionMs}
+                  clockController={clock}
+                  trackOffsetMs={trackOffsetMs}
+                  queueTracks={queueTracks}
                 syncedLyrics={syncedLyrics}
                 plainLyrics={plainLyrics}
                 plainRomanizedLines={plainRomanizedLines}
@@ -2338,6 +2492,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 onExitTvMode={handleExitTvMode}
                 featureStatuses={featureStatuses}
               />
+              </DeckifyErrorBoundary>
             </div>
           ) : (
             <Focusable
@@ -2449,10 +2604,18 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   )}
                 </Focusable>
               )}
+              <DeckifyErrorBoundary
+                mode="card"
+                resetKey={mode}
+                label={mode}
+                tryAgainLabel={t("common.tryAgain")}
+                errorMessage={t("common.errorLoadSection")}
+              >
               {mode === "now_playing" && (
                 <NowPlayingTab
                   status={status}
                   currentPositionMs={currentPositionMs}
+                  clockController={clock}
                   handlePlayPause={handlePlayPause}
                   handleNext={handleNext}
                   handlePrev={handlePrev}
@@ -2498,6 +2661,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   onToggleRomanize={handleToggleRomanize}
                   travelModeEnabled={travelModeEnabled}
                   featureStatuses={featureStatuses}
+                  clockController={clock}
                 />
               )}
 
@@ -2765,29 +2929,33 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   onFeatureToggled={setFeatureStatuses}
                 />
               )}
+              </DeckifyErrorBoundary>
               </Focusable>
             </div>
           </Focusable>
           )}
 
-          {/* Context-Aware Controller Hint Bar */}
+          {/* Context-Aware Controller Hint Bar & ActionLegendBar */}
           {showHints && (
-            <div
-              data-testid="controller-hint-bar"
-              style={{
-                padding: "8px 24px",
-                background: "rgba(0,0,0,0.65)",
-                borderTop: "1px solid rgba(255,255,255,0.08)",
-                fontSize: 12,
-                fontWeight: 700,
-                color: "rgba(255,255,255,0.7)",
-                textAlign: "center",
-                flexShrink: 0,
-                position: "relative",
-                zIndex: 1,
-              }}
-            >
-              {hintText}
+            <div style={{ flexShrink: 0 }}>
+              <ActionLegendBar items={legendItems} />
+              <div
+                data-testid="controller-hint-bar"
+                style={{
+                  padding: "6px 24px",
+                  background: "var(--deckify-surface, rgba(0,0,0,0.65))",
+                  borderTop: "1px solid var(--deckify-surface-hover, rgba(255,255,255,0.08))",
+                  fontSize: "calc(12px * var(--deckify-scale, 1))",
+                  fontWeight: 700,
+                  color: "var(--deckify-text-muted, rgba(255,255,255,0.7))",
+                  textAlign: "center",
+                  flexShrink: 0,
+                  position: "relative",
+                  zIndex: 1,
+                }}
+              >
+                {hintText}
+              </div>
             </div>
           )}
 

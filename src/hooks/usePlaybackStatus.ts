@@ -2,7 +2,8 @@ import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, use
 import * as deckyApi from "@decky/api";
 import { callable, toaster } from "@decky/api";
 import { DeviceScope, FsmState, StatusResponse, TrackMeta } from "../types";
-import { DEFAULT_INTENT_PROTECTION_MS, usePlaybackClock } from "./usePlaybackClock";
+import { DEFAULT_INTENT_PROTECTION_MS } from "./usePlaybackClock";
+import * as playbackClockMod from "./usePlaybackClock";
 
 export const backendGetStatus = callable<[], StatusResponse>("get_status");
 export const backendSeekPlayback = callable<
@@ -281,10 +282,15 @@ export function usePlaybackStatus() {
     }
   }, [clearIntentProtection]);
 
-  const clock = usePlaybackClock({
+  const clockInputs = {
     ...extractClockInputs(status),
     onSeekCommit: commitSeekWithToast,
-  });
+  };
+  const clock =
+    Object.prototype.hasOwnProperty.call(playbackClockMod, "usePlaybackClockController") &&
+    typeof playbackClockMod.usePlaybackClockController === "function"
+      ? playbackClockMod.usePlaybackClockController(clockInputs)
+      : playbackClockMod.usePlaybackClock(clockInputs);
 
   useEffect(() => {
     refreshStatus();

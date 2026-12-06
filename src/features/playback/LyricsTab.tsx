@@ -15,6 +15,7 @@ export const LYRICS_SOURCES = [
 
 export interface LyricsTabProps {
   trackName?: string;
+  clockController?: unknown;
   artistName?: string;
   lyricsSource?: string;
   lyricsCached?: boolean;

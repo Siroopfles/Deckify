@@ -257,6 +257,71 @@ export class PlaybackClockController {
   }
 }
 
+/**
+ * Creates a persistent PlaybackClockController without subscribing the caller
+ * component to 250ms/1Hz position ticks (D-20). Leaf components subscribe via
+ * useClockPosition(clock).
+ */
+export function usePlaybackClockController(
+  options: PlaybackClockOptions,
+): PlaybackClockController {
+  const controllerRef = useRef<PlaybackClockController | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = new PlaybackClockController(options);
+  }
+
+  useEffect(() => {
+    controllerRef.current?.updateOptions(options);
+  }, [
+    options.serverPositionMs,
+    options.isPlaying,
+    options.durationMs,
+    options.trackId,
+    options.playbackSpeed,
+    options.driftThresholdMs,
+    options.suppressServerWindowMs,
+    options.debounceSeekMs,
+    options.tickIntervalMs,
+    options.onSeekCommit,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.destroy();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  return controllerRef.current;
+}
+
+/**
+ * Leaf hook that subscribes to a PlaybackClockController and only re-renders
+ * the leaf component on clock ticks (D-20). Falls back to fallbackMs when
+ * no controller is provided.
+ */
+export function useClockPosition(
+  clock: Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
+  fallbackMs = 0,
+): number {
+  const [pos, setPos] = useState<number>(() =>
+    clock && typeof clock.positionMs === "number" ? clock.positionMs : fallbackMs,
+  );
+
+  useEffect(() => {
+    if (!clock || typeof clock.subscribe !== "function") {
+      setPos(fallbackMs);
+      return;
+    }
+    setPos(clock.positionMs);
+    return clock.subscribe(() => {
+      setPos(clock.positionMs);
+    });
+  }, [clock, fallbackMs]);
+
+  return clock && typeof clock.subscribe === "function" ? pos : fallbackMs;
+}
+
 function clampPosition(targetMs: number, durationMs: number): number {
   return durationMs > 0
     ? Math.min(durationMs, Math.max(0, targetMs))

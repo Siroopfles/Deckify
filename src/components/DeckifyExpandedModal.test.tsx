@@ -155,6 +155,15 @@ vi.mock("react", () => ({
   },
   forwardRef: (fn: any) => fn,
   useImperativeHandle: vi.fn(),
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
 }));
 
 vi.mock("../shared/components/VirtualList", () => ({

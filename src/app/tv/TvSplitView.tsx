@@ -62,6 +62,8 @@ const STATUS_PILL_STYLE: CSSProperties = {
 export interface TvSplitViewProps {
   status: StatusResponse | null;
   currentPositionMs: number;
+  clockController?: unknown;
+  trackOffsetMs?: number;
   queueTracks: TrackItem[];
   syncedLyrics: SyncedLine[];
   plainLyrics?: string | null;

@@ -28,6 +28,7 @@ import { isSpokenContent, PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/play
 export interface NowPlayingTabProps {
   status: StatusResponse | null;
   currentPositionMs: number;
+  clockController?: unknown;
   handlePlayPause: () => void;
   handleNext: () => void;
   handlePrev: () => void;
