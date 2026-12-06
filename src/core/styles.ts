@@ -1,0 +1,69 @@
+import type { CSSProperties } from "react";
+
+export const DECKIFY_STYLE_ELEMENT_ID = "deckify-semantic-tokens";
+
+export const DECKIFY_CSS_TOKENS = `:root {
+  --deckify-bg: var(--gpSystemDarkestGrey, #0E141B);
+  --deckify-surface: var(--gpSystemDarkGrey, #1A222C);
+  --deckify-surface-hover: var(--gpSystemLightGrey, rgba(255, 255, 255, 0.12));
+  --deckify-text: var(--gpSystemLightestGrey, #FFFFFF);
+  --deckify-text-muted: var(--gpSystemLightGrey, #B8BCBF);
+  --deckify-accent: #1DB954;
+  --deckify-accent-rgb: 29, 185, 84;
+  --deckify-danger: #E5484D;
+  --deckify-focus-ring: 2px solid var(--deckify-accent, #1DB954);
+  --deckify-z-base: 1;
+  --deckify-z-sticky: 200;
+  --deckify-z-modal: 250;
+  --deckify-z-overlay: 9999;
+  --deckify-z-banner: 10000;
+  --deckify-scale: clamp(0.875, 1vw, 1.35);
+}
+
+@keyframes deckify-skeleton-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+`;
+
+/**
+ * Injects the singleton Deckify semantic CSS token stylesheet into document.head.
+ * Safe no-op in non-DOM environments (Node/Vitest without jsdom).
+ */
+export function ensureDeckifyStyles(): void {
+  if (typeof document === "undefined" || !document.head) {
+    return;
+  }
+  if (document.getElementById(DECKIFY_STYLE_ELEMENT_ID)) {
+    return;
+  }
+  const styleEl = document.createElement("style");
+  styleEl.id = DECKIFY_STYLE_ELEMENT_ID;
+  styleEl.textContent = DECKIFY_CSS_TOKENS;
+  document.head.appendChild(styleEl);
+}
+
+/**
+ * Returns semantic CSS variables for inline root containers with SteamOS --gp* fallbacks.
+ */
+export function getSemanticThemeVars(): CSSProperties {
+  return {
+    "--deckify-bg": "var(--gpSystemDarkestGrey, #0E141B)",
+    "--deckify-surface": "var(--gpSystemDarkGrey, #1A222C)",
+    "--deckify-surface-hover": "var(--gpSystemLightGrey, rgba(255, 255, 255, 0.12))",
+    "--deckify-text": "var(--gpSystemLightestGrey, #FFFFFF)",
+    "--deckify-text-muted": "var(--gpSystemLightGrey, #B8BCBF)",
+    "--deckify-danger": "#E5484D",
+    "--deckify-focus-ring": "2px solid var(--deckify-accent, #1DB954)",
+    "--deckify-z-base": 1,
+    "--deckify-z-sticky": 200,
+    "--deckify-z-modal": 250,
+    "--deckify-z-overlay": 9999,
+    "--deckify-z-banner": 10000,
+    "--deckify-scale": "clamp(0.875, 1vw, 1.35)",
+  } as CSSProperties;
+}

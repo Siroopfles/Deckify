@@ -7,6 +7,7 @@ import {
   extractAccentFromDataUri,
   resolvePresetAccent,
 } from "../utils/accentTheme";
+import { ensureDeckifyStyles } from "./styles";
 
 export const ACCENT_TRANSITION_NORMAL =
   "color 350ms ease, background-color 350ms ease, border-color 350ms ease, box-shadow 350ms ease";
@@ -26,6 +27,7 @@ function applyCssVariables(accent: AccentColor, suspended: boolean): void {
   if (typeof document === "undefined" || !document.documentElement?.style) {
     return;
   }
+  ensureDeckifyStyles();
   const style = document.documentElement.style;
   style.setProperty("--deckify-accent", accent.hex);
   style.setProperty("--deckify-accent-rgb", accent.rgb);
@@ -33,6 +35,7 @@ function applyCssVariables(accent: AccentColor, suspended: boolean): void {
     "--deckify-accent-transition",
     suspended ? "none" : ACCENT_TRANSITION_NORMAL,
   );
+  style.setProperty("--deckify-focus-ring", `2px solid ${accent.hex}`);
 }
 
 function notifySubscribers(): void {
@@ -42,6 +45,9 @@ function notifySubscribers(): void {
 }
 
 function commitThemeState(accent: AccentColor, suspended: boolean): void {
+  if (typeof document !== "undefined") {
+    ensureDeckifyStyles();
+  }
   const changed =
     currentAccent.hex !== accent.hex ||
     currentAccent.rgb !== accent.rgb ||
@@ -120,6 +126,7 @@ export function getThemeCssVars(
     "--deckify-accent": accent.hex,
     "--deckify-accent-rgb": accent.rgb,
     "--deckify-accent-transition": suspended ? "none" : ACCENT_TRANSITION_NORMAL,
+    "--deckify-focus-ring": `2px solid ${accent.hex}`,
   } as CSSProperties;
 }
 
