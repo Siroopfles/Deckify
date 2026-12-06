@@ -1,10 +1,11 @@
-import { Dispatch, FC, MutableRefObject, SetStateAction, useEffect, useMemo, useState } from "react";
+import { Dispatch, FC, MutableRefObject, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { FaArrowsAltV, FaEllipsisH, FaHeart, FaRegHeart, FaSpotify, FaTimes } from "react-icons/fa";
 import { assignStableRowKeys, useGrabMoveOrder } from "../../shared/hooks/useGrabMoveOrder";
 import { TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow, formatMs } from "../../shared/components/InteractiveRow";
+import { VirtualList, VirtualListHandle } from "../../shared/components/VirtualList";
 
 export interface QueueTabProps {
   queueTracks: TrackItem[];
@@ -64,6 +65,26 @@ export const QueueTab: FC<QueueTabProps> = ({
     setItems: setQueueTracks,
     onCommit: onReorderQueueTrack,
   });
+  const [focusedIndex, setFocusedIndex] = useState<number | undefined>(undefined);
+  const virtualListRef = useRef<VirtualListHandle | null>(null);
+  const prevGrabIndexRef = useRef<number>(-1);
+
+  const grabbedIndex = useMemo(
+    () => (grabbedKey ? stableTracks.findIndex((t) => t._rowKey === grabbedKey) : -1),
+    [grabbedKey, stableTracks],
+  );
+
+  useEffect(() => {
+    if (!grabbedKey || grabbedIndex < 0) {
+      prevGrabIndexRef.current = -1;
+      return;
+    }
+    if (prevGrabIndexRef.current !== -1 && prevGrabIndexRef.current !== grabbedIndex) {
+      setFocusedIndex(grabbedIndex);
+      virtualListRef.current?.scrollToIndex(grabbedIndex, { align: "auto", focus: true });
+    }
+    prevGrabIndexRef.current = grabbedIndex;
+  }, [grabbedKey, grabbedIndex]);
 
   useEffect(() => {
     if (grabTriggerRef) {
@@ -91,12 +112,16 @@ export const QueueTab: FC<QueueTabProps> = ({
           Queue is empty. Add songs from your library or search.
         </div>
       ) : (
-        <Focusable
-          flow-children="column"
+        <VirtualList
+          ref={virtualListRef}
+          items={stableTracks}
+          estimateSize={56}
+          height={460}
+          getItemKey={(t, i) => t._rowKey ?? t.uri ?? i}
+          focusedIndex={focusedIndex}
+          onFocusedIndexChange={setFocusedIndex}
           onGamepadDirection={handleGamepadDirection}
-          style={{ display: "flex", flexDirection: "column", gap: 3 }}
-        >
-          {stableTracks.slice(0, 40).map((t, idx) =>
+          renderItem={(t, idx) =>
             renderQueueRow({
               t,
               rawTrack: queueTracks[idx] ?? t,
@@ -114,8 +139,8 @@ export const QueueTab: FC<QueueTabProps> = ({
               onFocusTrack,
               onOpenActions,
             })
-          )}
-        </Focusable>
+          }
+        />
       )}
     </div>
   );

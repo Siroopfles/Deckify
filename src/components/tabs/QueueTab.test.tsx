@@ -55,15 +55,34 @@ vi.mock("../common/DeckifyImage", () => ({
   }),
 }));
 
+vi.mock("../../shared/components/VirtualList", () => ({
+  VirtualList: ({ items, renderItem, emptyState, onGamepadDirection, getItemKey }: any) => {
+    if (!items || items.length === 0) return emptyState ?? null;
+    return {
+      type: Focusable,
+      props: {
+        "flow-children": "column",
+        onGamepadDirection,
+        getItemKey,
+        children: items.map((item: any, idx: number) => renderItem(item, idx, false)),
+      },
+    };
+  },
+}));
+
 import { Focusable } from "@decky/ui";
 import { QueueTab } from "./QueueTab";
 import { InteractiveRow } from "../common/InteractiveRow";
 import { TrackRowItem } from "../common/TrackRowItem";
 import { useGrabMoveOrder } from "../../hooks/useGrabMoveOrder";
+import { VirtualList } from "../../shared/components/VirtualList";
 import { TrackItem } from "../../types";
 
 function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
   if (!tree) return results;
+  if (typeof tree.type === "function" && tree.type === VirtualList) {
+    return findNodes(tree.type(tree.props), predicate, results);
+  }
   if (predicate(tree)) results.push(tree);
   if (tree.props && tree.props.children) {
     const children = Array.isArray(tree.props.children)
@@ -79,6 +98,9 @@ function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] 
 function findText(tree: any): string {
   if (!tree) return "";
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
+  if (typeof tree.type === "function" && tree.type === VirtualList) {
+    return findText(tree.type(tree.props));
+  }
   if (tree.props && tree.props.children) {
     const children = Array.isArray(tree.props.children)
       ? tree.props.children
@@ -253,13 +275,14 @@ describe("QueueTab Component", () => {
     expect(handlePlayQueueTrack).not.toHaveBeenCalled();
   });
 
-  it("caps rendered upcoming tracks at 40 items when queue exceeds 40 tracks (D-06)", () => {
-    const largeQueue: TrackItem[] = Array.from({ length: 50 }, (_, i) => ({
+  it("renders 100+ upcoming tracks via VirtualList with _rowKey getItemKey and no 40-item cap (D-01, D-03)", () => {
+    const largeQueue: TrackItem[] = Array.from({ length: 120 }, (_, i) => ({
       id: `t_${i}`,
       name: `Track ${i}`,
       artist: `Artist ${i}`,
       uri: `spotify:track:${i}`,
       duration_ms: 180000,
+      _rowKey: `q:test:${i}`,
     }));
 
     const tree = QueueTab({
@@ -268,10 +291,17 @@ describe("QueueTab Component", () => {
     });
 
     const rows = findNodes(tree, (n) => n.type === InteractiveRow);
-    expect(rows.length).toBe(40);
+    expect(rows.length).toBe(120);
+
+    const listContainer = findNodes(
+      tree,
+      (n) => n.type === Focusable && typeof n.props?.getItemKey === "function",
+    )[0];
+    expect(listContainer).toBeDefined();
+    expect(listContainer.props.getItemKey(largeQueue[42], 42)).toBe("q:test:42");
 
     const fullText = cleanText(tree);
-    expect(fullText).toContain("Next in Queue (50)");
+    expect(fullText).toContain("Next in Queue (120)");
   });
 
   it("assigns distinct data-row-key values for duplicate track URIs and renders inline reorder/remove controls", () => {
