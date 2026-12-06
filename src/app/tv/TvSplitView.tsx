@@ -22,9 +22,14 @@ import {
   isFeatureActive,
 } from "../../contracts/types";
 import { useAccentTheme } from "../../utils/themeBus";
+import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
+import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/components/InteractiveRow";
 import { ProgressScrubBar } from "../../components/tabs/NowPlayingTab";
+import { useClockPosition, type PlaybackClockController } from "../../hooks/usePlaybackClock";
+import { useTranslation } from "../../i18n";
 
 const BAND_COUNT = 16;
 const IDLE_SCALE = 0.04;
@@ -395,6 +400,7 @@ const TvTransportBar: FC<TvTransportBarProps> = ({ isPlaying, isLiked, trackId, 
 interface TvLeftPaneProps {
   status: StatusResponse | null;
   currentPositionMs: number;
+  clockController?: unknown;
   bands: number[];
   visualizerEnabled: boolean;
   visualizerStyle: TvVisualizerStyle;
@@ -409,6 +415,7 @@ interface TvLeftPaneProps {
 const TvLeftPane: FC<TvLeftPaneProps> = ({
   status,
   currentPositionMs,
+  clockController,
   bands,
   visualizerEnabled,
   visualizerStyle,
@@ -473,7 +480,7 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
         </div>
       </div>
       <div style={{ width: "100%", maxWidth: 440 }}>
-        <ProgressScrubBar durationMs={durationMs} currentPositionMs={currentPositionMs} handleSeekDelta={handleSeekDelta} onSeekPlayback={onSeek} />
+        <ProgressScrubBar durationMs={durationMs} currentPositionMs={currentPositionMs} clockController={clockController} handleSeekDelta={handleSeekDelta} onSeekPlayback={onSeek} />
       </div>
       <TvTransportBar isPlaying={isPlaying} isLiked={isLiked} trackId={trackId} onControl={onControl} onToggleLike={onToggleLike} />
     </div>
@@ -486,6 +493,9 @@ interface TvLyricsSectionProps {
   plainRomanizedLines?: (string | null)[] | null;
   loadingLyrics?: boolean;
   currentLineIndex: number;
+  currentPositionMs?: number;
+  clockController?: unknown;
+  trackOffsetMs?: number;
   romanizeEnabled: boolean;
   romanizeDisplayStyle: "dual" | "romanized_only";
   animationsSuspended: boolean;
@@ -497,17 +507,35 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   plainRomanizedLines,
   loadingLyrics,
   currentLineIndex,
+  currentPositionMs = 0,
+  clockController,
+  trackOffsetMs = 0,
   romanizeEnabled,
   romanizeDisplayStyle,
   animationsSuspended,
 }) => {
+  const livePositionMs = useClockPosition(
+    clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
+    currentPositionMs,
+  );
+  let effectiveLineIndex = currentLineIndex;
+  if (clockController && syncedLyrics.length > 0) {
+    const effectivePosMs = livePositionMs - trackOffsetMs;
+    let idx = -1;
+    for (let i = 0; i < syncedLyrics.length; i++) {
+      if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
+      else break;
+    }
+    effectiveLineIndex = idx;
+  }
+
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = activeLineRef.current;
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ block: "center", behavior: animationsSuspended ? "auto" : "smooth" });
     }
-  }, [currentLineIndex, animationsSuspended]);
+  }, [effectiveLineIndex, animationsSuspended]);
 
   const hasSynced = syncedLyrics.length > 0;
   const plainLines = !hasSynced && plainLyrics ? plainLyrics.split("\n") : [];
@@ -519,7 +547,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
         flex: "1 1 60%",
         minHeight: 0,
         minWidth: 0,
-        background: "#1C1C1C",
+        background: "var(--deckify-surface, #1C1C1C)",
         borderRadius: 16,
         padding: 16,
         overflowY: "auto",
@@ -530,20 +558,20 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
       }}
     >
       {loadingLyrics && !hasSynced && plainLines.length === 0 && (
-        <div style={{ fontSize: 18, fontWeight: 400, opacity: 0.72, padding: "16px 0" }}>Loading lyrics…</div>
+        <SkeletonLyrics />
       )}
       {syncedLyrics.map((line, idx) => {
-        const isCurrent = idx === currentLineIndex;
+        const isCurrent = idx === effectiveLineIndex;
         return (
           <div
             key={`${line.timeMs}-${idx}`}
             ref={isCurrent ? activeLineRef : undefined}
             data-active={isCurrent ? "true" : "false"}
             style={{
-              fontSize: isCurrent ? 24 : 18,
+              fontSize: isCurrent ? "calc(24px * var(--deckify-scale, 1))" : "calc(18px * var(--deckify-scale, 1))",
               fontWeight: isCurrent ? 700 : 400,
               lineHeight: isCurrent ? 1.2 : 1.5,
-              color: isCurrent ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.62)",
+              color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
               overflowWrap: "anywhere",
               wordBreak: "break-word",
             }}
@@ -622,6 +650,9 @@ interface TvRightPaneProps {
   plainRomanizedLines?: (string | null)[] | null;
   loadingLyrics?: boolean;
   currentLineIndex: number;
+  currentPositionMs?: number;
+  clockController?: unknown;
+  trackOffsetMs?: number;
   romanizeEnabled: boolean;
   romanizeDisplayStyle: "dual" | "romanized_only";
   animationsSuspended: boolean;
@@ -635,6 +666,9 @@ const TvRightPane: FC<TvRightPaneProps> = ({
   plainRomanizedLines,
   loadingLyrics,
   currentLineIndex,
+  currentPositionMs,
+  clockController,
+  trackOffsetMs,
   romanizeEnabled,
   romanizeDisplayStyle,
   animationsSuspended,
@@ -653,6 +687,9 @@ const TvRightPane: FC<TvRightPaneProps> = ({
           plainRomanizedLines={plainRomanizedLines}
           loadingLyrics={loadingLyrics}
           currentLineIndex={currentLineIndex}
+          currentPositionMs={currentPositionMs}
+          clockController={clockController}
+          trackOffsetMs={trackOffsetMs}
           romanizeEnabled={romanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle}
           animationsSuspended={animationsSuspended}
@@ -665,7 +702,7 @@ const TvRightPane: FC<TvRightPaneProps> = ({
 
 export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const {
-    status, currentPositionMs, queueTracks, syncedLyrics, plainLyrics,
+    status, currentPositionMs, clockController, trackOffsetMs, queueTracks, syncedLyrics, plainLyrics,
     plainRomanizedLines, loadingLyrics = false, currentLineIndex,
     romanizeEnabled, romanizeDisplayStyle = "dual", visualizerEnabled,
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
@@ -679,6 +716,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const { animationsSuspended } = useAccentTheme();
   const { bands, spectrumReason } = useSpectrumBands();
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
+  const { t } = useTranslation();
   const isPlaying = Boolean(status?.is_playing);
 
   return (
@@ -689,12 +727,20 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       onMouseMove={resetIdleTimer}
       onFocus={resetIdleTimer}
       style={{
-        width: "100%", height: "100%", background: "#121212", color: "#FFFFFF",
+        ...getSemanticThemeVars(),
+        width: "100%", height: "100%", background: "var(--deckify-bg, #121212)", color: "var(--deckify-text, #FFFFFF)",
+        fontSize: "calc(16px * var(--deckify-scale, 1))",
         padding: 24, boxSizing: "border-box", display: "flex", flexDirection: "column",
         gap: 24, opacity: burnInGuardEnabled && isIdleDimmed ? 0.72 : 1,
         transition: "opacity 800ms ease", overflow: "hidden",
       }}
     >
+      <DeckifyErrorBoundary
+        mode="card"
+        label="TV Split View"
+        tryAgainLabel={t("common.tryAgain")}
+        errorMessage={t("common.errorLoadSection")}
+      >
       <TvTopBar
         romanizeEnabled={effectiveRomanizeEnabled} visualizerEnabled={effectiveVisualizerEnabled}
         visualizerStyle={visualizerStyle} romanizeActive={romanizeActive} spectrumActive={spectrumActive}
@@ -705,7 +751,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       />
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
         <TvLeftPane
-          status={status} currentPositionMs={currentPositionMs} bands={bands}
+          status={status} currentPositionMs={currentPositionMs} clockController={clockController} bands={bands}
           visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
           spectrumReason={spectrumReason} animationsSuspended={animationsSuspended}
           onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
@@ -713,7 +759,9 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
         <TvRightPane
           queueTracks={queueTracks} syncedLyrics={syncedLyrics} plainLyrics={plainLyrics}
           plainRomanizedLines={plainRomanizedLines} loadingLyrics={loadingLyrics}
-          currentLineIndex={currentLineIndex} romanizeEnabled={effectiveRomanizeEnabled}
+          currentLineIndex={currentLineIndex} currentPositionMs={currentPositionMs}
+          clockController={clockController} trackOffsetMs={trackOffsetMs}
+          romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle} animationsSuspended={animationsSuspended}
           onPlayQueueItem={onPlayQueueItem}
         />
@@ -726,6 +774,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
           />
         </div>
       )}
+      </DeckifyErrorBoundary>
     </div>
   );
 };

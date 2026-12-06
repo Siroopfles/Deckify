@@ -156,6 +156,15 @@ function resetHooks() {
 }
 
 vi.mock("react", () => ({
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
   useState: (init: any) => {
     const i = hookIdx++;
     if (!(i in hookValues)) {
@@ -214,7 +223,15 @@ function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanne
 function flattenNodes(node: any): any[] {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(flattenNodes);
-  const resolved = typeof node.type === "function" ? node.type(node.props || {}) : node;
+  let resolved = node;
+  if (typeof node.type === "function") {
+    if (node.type.prototype && typeof node.type.prototype.render === "function") {
+      const inst = new node.type(node.props || {});
+      resolved = inst.render();
+    } else {
+      resolved = node.type(node.props || {});
+    }
+  }
   if (!resolved || typeof resolved !== "object") return [];
   const children = resolved.props?.children;
   return [resolved, ...flattenNodes(children)];

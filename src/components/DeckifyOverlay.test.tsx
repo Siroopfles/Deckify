@@ -23,6 +23,11 @@ vi.mock("@decky/api", () => ({
   callable: () => vi.fn(async () => ({ ok: false })),
 }));
 
+vi.mock("@decky/ui", () => ({
+  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
+  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
+}));
+
 vi.mock("./common/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({
     type: "DeckifyImage",
@@ -44,6 +49,15 @@ let effectIndex = 0;
 let triggerRerender: (() => void) | null = null;
 
 vi.mock("react", () => ({
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
   useState: (initial: any) => {
     const idx = stateIndex++;
     if (stateSlots[idx] === undefined) {
