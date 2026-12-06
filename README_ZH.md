@@ -2,20 +2,24 @@
   <img src="assets/logo.png" width="128" alt="Deckify Logo">
 </p>
 
-<h1 align="center">Deckify</h1>
+<h1 align="center">Deckify <code>v0.8.0-beta.3</code></h1>
 
-<p align="center">Steam Deck 上的 Spotify 音乐管理插件，基于 <a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> 构建。</p>
+<p align="center">Steam Deck / SteamOS 上的 Spotify 音乐管理插件，基于 <a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> 构建。</p>
 
 <p align="center"><a href="README.md">English</a> | 中文 | <a href="README_JP.md">日本語</a></p>
 
 ## 功能
 
-- **Spotify Connect** — 通过 [librespot](https://github.com/librespot-org/librespot) 使 Steam Deck 成为 Spotify Connect 设备
-- **播放控制** — 在快捷访问面板中控制播放/暂停、上一首、下一首、音量
-- **设备管理** — 查看并在 Spotify Connect 设备之间切换播放
-- **自定义设备名称** — 设置 Spotify Connect 显示名称，或使用系统主机名
-- **Web 仪表盘** — 在 Steam 浏览器中提供完整的播放界面和曲库浏览
-- **OAuth (PKCE)** — 通过二维码安全登录 Spotify，无需额外服务器
+- **100% 原生 SteamOS UI 与 CSS Loader 主题适配** — 基于 `@decky/ui` 与 `--deckify-*` 语义化 CSS 变量构建，兼容 CSS Loader 主题、支持 WCAG 对比度约束的专辑封面动态强调色，以及手柄、触控与键鼠完整操作
+- **60fps 虚拟化列表导航** — 由 `@tanstack/react-virtual` 驱动的虚拟列表，支持十字键焦点锁定、L2/R2 快速跳转及标签页延迟挂载
+- **9 种语言界面本地化** — 内置 `useTranslation()` 多语言支持，自动识别 SteamOS 语言并可手动切换（English、Nederlands、Deutsch、Français、Español、日本語、简体中文、한국어、Português (Brasil)）
+- **全屏扩展弹窗** — 侧边栏导航（正在播放、歌单、喜欢的音乐、最近播放、艺人、专辑、播客、搜索、播放队列、设置）与 `ActionLegendBar` 按键提示
+- **紧凑快捷访问面板** — 在 Decky QAM 面板中提供快捷控制、进度条、音量与设备切换
+- **多源同步歌词** — 5 级歌词源（Spotify CDP、LRCLIB、网易云音乐、Musixmatch、Lyrics.ovh）驱动的实时滚动与点击跳转歌词
+- **游戏内悬浮窗与手柄组合键** — 崩溃隔离的悬浮 HUD（`pointer-events: none`），支持自定义角落位置与 `STEAM + 十字键` 快捷键
+- **高级音频与游戏自动闪避** — PipeWire 输出设备选择、均衡器预设（Flat、Bass Boost、Vocal、Gaming）、44.1/48kHz 源码输出及按游戏自动降音配置
+- **Spotify Connect 与无头客户端** — 通过内置 `librespot` 守护进程或官方无头客户端实现无缝播放
+- **OAuth (PKCE)** — 通过二维码安全登录 Spotify，无需外部服务器
 
 ## 截图
 
@@ -33,7 +37,7 @@
 
 ## 安装 / 更新
 
-需要在 Steam Deck 上预先安装 [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)。
+需要在 SteamOS 3.5+ 上预先安装 [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)，并拥有 Spotify Premium 账户（Spotify Connect 引擎必需）。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Siroopfles/Deckify/main/install.sh | sh
@@ -99,6 +103,8 @@ python3 -m unittest discover -s tests -v
 pnpm run typecheck
 pnpm run lint
 pnpm test
+pnpm run check:bundle
+pnpm run check:docs
 ```
 
 卸载测试使用模拟的特权命令，不会删除已安装的插件或其数据。

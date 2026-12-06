@@ -2,19 +2,21 @@
   <img src="assets/logo.png" width="128" alt="Deckify Logo">
 </p>
 
-<h1 align="center">Deckify</h1>
+<h1 align="center">Deckify <code>v0.8.0-beta.3</code></h1>
 
-<p align="center">A Spotify music manager for Steam Deck, built as a <a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> plugin.</p>
+<p align="center">A Spotify music manager for Steam Deck and SteamOS, built as a <a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> plugin.</p>
 
 <p align="center">English | <a href="README_ZH.md">中文</a> | <a href="README_JP.md">日本語</a></p>
 
 ## Features
 
-- **100% Native SteamOS UI** — Built natively for Steam Deck using `@decky/ui` with full gamepad, touch, and Steam menu integration
-- **Expanded Full-screen Modal** — Rich browsing experience with sidebar navigation (Now Playing, Playlists, Liked Songs, Recently Played, Artists, Albums, Podcasts, Search, Queue, Settings)
+- **100% Native SteamOS UI & CSS Loader Theming** — Built natively for Steam Deck using `@decky/ui` with `--deckify-*` semantic CSS tokens, CSS Loader theme compatibility, optional WCAG-clamped dynamic album-art accents, and full gamepad, touch, and mouse/keyboard parity
+- **60fps Virtualized Navigation** — Smooth virtualized lists (`@tanstack/react-virtual`) with D-pad focus pinning, L2/R2 instant trigger jumps, and deferred tab mounting for fast, low-memory browsing
+- **9-Language UI Localization** — Built-in `useTranslation()` localization with SteamOS auto-detection and manual override for English, Nederlands, Deutsch, Français, Español, 日本語, 简体中文, 한국어, and Português (Brasil)
+- **Expanded Full-screen Modal** — Rich browsing experience with sidebar navigation (Now Playing, Playlists, Liked Songs, Recently Played, Artists, Albums, Podcasts, Search, Queue, Settings) and controller `ActionLegendBar` hints
 - **Compact Quick Access Menu** — Lightweight mini-player in Decky's QAM panel with quick controls, seekbar, volume, and device switcher
-- **Multi-Source Synced Lyrics** — Real-time auto-scrolling lyrics with click-to-seek, backed by a 5-step waterfall (Spotify CDP, LRCLIB, NetEase, Musixmatch, Lyrics.ovh)
-- **In-Game Overlay & Gamepad Chords** — Floating Now Playing HUD overlay with customizable corner positioning and Steam chord shortcuts (`STEAM + D-Pad`)
+- **Multi-Source Synced Lyrics** — Real-time auto-scrolling karaoke lyrics with click-to-seek, backed by a 5-step waterfall (Spotify CDP, LRCLIB, NetEase, Musixmatch, Lyrics.ovh)
+- **In-Game Overlay & Gamepad Chords** — Crash-isolated floating Now Playing HUD overlay (`pointer-events: none`) with customizable corner positioning and Steam chord shortcuts (`STEAM + D-Pad`)
 - **Advanced Audio & Gaming Ducking** — PipeWire output sink selection, equalizer presets (Flat, Bass Boost, Vocal, Gaming), bit-perfect 44.1/48kHz clock, and per-game auto-ducking volume profiles
 - **Spotify Connect & Headless Client** — Seamless playback via built-in `librespot` daemon or headless Official Spotify Client with CDP Zeroconf coupling
 - **OAuth (PKCE) Setup** — Fast mobile QR code login without any cloud servers or secrets
@@ -35,7 +37,7 @@
 
 ## Install / Update
 
-Requires [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) installed on your Steam Deck.
+Requires [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) on SteamOS 3.5+ and a Spotify Premium account (required by Spotify Connect engines).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Siroopfles/Deckify/main/install.sh | sh
@@ -101,6 +103,8 @@ python3 -m unittest discover -s tests -v
 pnpm run typecheck
 pnpm run lint
 pnpm test
+pnpm run check:bundle
+pnpm run check:docs
 ```
 
 The uninstall tests mock privileged commands; they do not remove the installed plugin or its data.

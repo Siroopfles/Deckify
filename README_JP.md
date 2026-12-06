@@ -2,20 +2,24 @@
   <img src="assets/logo.png" width="128" alt="Deckify Logo">
 </p>
 
-<h1 align="center">Deckify</h1>
+<h1 align="center">Deckify <code>v0.8.0-beta.3</code></h1>
 
-<p align="center">Steam Deck 向けの Spotify 音楽マネージャープラグイン。<a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> 上で動作します。</p>
+<p align="center">Steam Deck / SteamOS 向けの Spotify 音楽マネージャープラグイン。<a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> 上で動作します。</p>
 
 <p align="center"><a href="README.md">English</a> | <a href="README_ZH.md">中文</a> | 日本語</p>
 
 ## 機能
 
-- **Spotify Connect** — [librespot](https://github.com/librespot-org/librespot) により Steam Deck を Spotify Connect デバイスとして利用可能
-- **再生コントロール** — クイックアクセスパネルから再生/一時停止、スキップ、前の曲、音量を操作
-- **デバイス管理** — Spotify Connect デバイスの一覧表示と再生先の切り替え
-- **デバイス名のカスタマイズ** — Spotify Connect の表示名を設定、またはシステムのホスト名を使用
-- **Web ダッシュボード** — Steam ブラウザ上でフル機能の再生 UI とライブラリ閲覧
-- **OAuth (PKCE)** — QR コードによる安全な Spotify ログイン、サーバー不要
+- **100% ネイティブ SteamOS UI & CSS Loader テーマ対応** — `@decky/ui` によるネイティブ構築、`--deckify-*` セマンティック CSS トークン、CSS Loader 互換性、WCAG 準拠のアルバムアート動的アクセント、ゲームパッド・タッチ・マウス操作に対応
+- **60fps 仮想スクロールナビゲーション** — `@tanstack/react-virtual` による高速な仮想リスト、D-Pad フォーカスピン留め、L2/R2 トリガージャンプ、タブ遅延マウントに対応
+- **9言語 UI ローカライズ** — `useTranslation()` により SteamOS 言語自動検出および手動切り替え（英語、オランダ語、ドイツ語、フランス語、スペイン語、日本語、簡体字中国語、韓国語、ポルトガル語）に対応
+- **フルスクリーンモーダル** — サイドバーナビゲーション（再生中、プレイリスト、お気に入り、最近再生、アーティスト、アルバム、ポッドキャスト、検索、キュー、設定）と `ActionLegendBar` 操作ヒント
+- **コンパクトなクイックアクセスパネル** — Decky の QAM パネルから再生操作、シークバー、音量、デバイス切り替えを素早く操作
+- **マルチソース同期歌詞** — 5段階フォールバック（Spotify CDP, LRCLIB, NetEase, Musixmatch, Lyrics.ovh）によるリアルタイムスクロール＆クリックシーク対応歌詞
+- **ゲーム内オーバーレイ & ショートカット** — クラッシュ分離されたフローティング HUD（`pointer-events: none`）と `STEAM + D-Pad` ショートカット
+- **高度なオーディオ & ゲームダッキング** — PipeWire 出力先選択、EQ プリセット（Flat, Bass Boost, Vocal, Gaming）、ビットパーフェクト 44.1/48kHz、ゲーム別自動ダッキング
+- **Spotify Connect & ヘッドレスクライアント** — 内蔵 `librespot` デーモンまたはヘッドレス公式クライアントによるシームレスな再生
+- **OAuth (PKCE)** — QR コードによる安全な Spotify ログイン、外部サーバー不要
 
 ## スクリーンショット
 
@@ -33,7 +37,7 @@
 
 ## インストール / 更新
 
-Steam Deck に [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) がインストールされている必要があります。
+SteamOS 3.5+ に [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) がインストールされていること、および Spotify Premium アカウント（Spotify Connect エンジンに必須）が必要です。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Siroopfles/Deckify/main/install.sh | sh
@@ -99,6 +103,8 @@ python3 -m unittest discover -s tests -v
 pnpm run typecheck
 pnpm run lint
 pnpm test
+pnpm run check:bundle
+pnpm run check:docs
 ```
 
 アンインストールのテストでは特権コマンドをモック化しているため、インストール済みのプラグインやデータは削除されません。
