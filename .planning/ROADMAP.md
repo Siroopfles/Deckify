@@ -196,7 +196,22 @@ Plans:
   2. React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so an individual panel failure never crashes Steam UI, while `bannerBus.ts` deduplicates gameplay notifications.
   3. Semantic SteamOS CSS variables replace hardcoded colors/z-indexes for CSS Loader compatibility, skeleton loaders/optimistic rollbacks eliminate layout shift, and single-bundle `dist/index.js` + RAM/GC budgets stay within targets across multi-hour sessions.
   4. Typed `useTranslation()` respects SteamOS/Decky locale, and CI verifies `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` remain synchronized.
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 35-01-PLAN.md — Package legitimacy gate, VirtualList tracer (`useFlushSync: false` + QueueTab), DeckifyErrorBoundary & SkeletonLoader
+- [ ] 35-02-PLAN.md — Semantic CSS Loader tokens (`styles.ts` / `themeBus.ts`), ActionLegendBar, focus ring & `bannerBus` deduplication
+- [ ] 35-03-PLAN.md — `SettingsV2.ui_language` + codegen, typed `useTranslation()` (9 locales) & frontend/backend LRU+TTL cache bounds
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 35-04-PLAN.md — Roll out VirtualList, SkeletonLoader, touch/mouse parity (`•••` + right-click) & sub-modal focus restoration across 7 library tabs
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 35-05-PLAN.md — App shell integration: deferred tab mounting, 1Hz clock leaf isolation, ErrorBoundaries, optimistic rollbacks & i18n wiring
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 35-06-PLAN.md — Docs sync (`README*.md`, `site/index.html`), CI bundle-budget (`<= 1.50 MB`) & docs-sync gates, and Phase 35 CDP suite (`16-phase35-frontend-ux.mjs`)
 **UI hint**: yes
 
 ### Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth
