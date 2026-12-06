@@ -1,15 +1,27 @@
-"""Privacy controls: local user data inventory and 1-click factory reset."""
+"""Privacy controls: local user data inventory, 1-click factory reset, and anonymized diagnostics export."""
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timezone
 import inspect
+import io
+import json
 import os
+import platform
 import shutil
+import subprocess  # nosec B404
+import sys
 from typing import Any
+import zipfile
 
+from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import DEFAULT_SETTINGS
 from py_modules.core.decky_shim import DECK_HOME, decky
+from py_modules.core.logging import redact_text
+from py_modules.core.process import _exec, spawn_deck_subprocess_env
 from py_modules.core.storage import get_active_storage, set_active_storage
+from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.features.backup import REDACTED_SETTING_KEYS
 
 
 def _resolve_paths(
@@ -233,4 +245,170 @@ async def factory_reset(
         "ok": True,
         "cleared": cleared,
         "preserved_backups": preserve_backups,
+    }
+
+
+def _read_os_release() -> dict[str, str]:
+    os_release_path = "/etc/os-release"
+    result: dict[str, str] = {}
+    if not os.path.isfile(os_release_path):
+        return result
+    try:
+        with open(os_release_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                if k in ("NAME", "PRETTY_NAME", "VERSION_ID", "BUILD_ID", "VARIANT_ID", "ID"):
+                    result[k] = v.strip().strip('"')
+    except OSError:
+        pass
+    return result
+
+
+def _read_plugin_version() -> str:
+    plugin_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for fname in ("package.json", "plugin.json"):
+        fpath = os.path.join(plugin_root, fname)
+        if os.path.isfile(fpath):
+            try:
+                with open(fpath, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                ver = data.get("version")
+                if ver:
+                    return str(ver)
+            except Exception:
+                pass
+    return str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "")
+
+
+def _collect_pactl_info_sync() -> str:
+    try:
+        proc = subprocess.run(  # nosec B603 B607 - fixed argv list with shell=False for diagnostics
+            ["pactl", "info"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            shell=False,
+            env=spawn_deck_subprocess_env(),
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return redact_text(proc.stdout.strip())
+    except Exception:
+        pass
+    return ""
+
+
+def _collect_redacted_logs(resolved_log_dir: str) -> dict[str, str]:
+    entries: dict[str, str] = {}
+    if resolved_log_dir and os.path.isdir(resolved_log_dir):
+        try:
+            names = sorted(
+                n for n in os.listdir(resolved_log_dir)
+                if n == "deckify.log" or n.startswith("deckify.log.")
+            )
+        except OSError:
+            names = []
+        for fname in names:
+            fpath = os.path.join(resolved_log_dir, fname)
+            if not os.path.isfile(fpath) or os.path.islink(fpath):
+                continue
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                    lines = [redact_text(line) for line in f]
+                entries[f"logs/{fname}"] = "".join(lines)
+            except OSError:
+                pass
+    if "logs/deckify.log" not in entries:
+        entries["logs/deckify.log"] = ""
+    return entries
+
+
+def _sanitize_settings_for_diagnostics(raw_settings: Any) -> dict[str, Any]:
+    if not isinstance(raw_settings, dict):
+        return {}
+    sanitized: dict[str, Any] = {}
+    for k, v in raw_settings.items():
+        if k in REDACTED_SETTING_KEYS:
+            continue
+        sanitized[k] = copy.deepcopy(v)
+    return sanitized
+
+
+async def export_diagnostics_zip(
+    plugin: Any,
+    output_dir: str | None = None,
+    *,
+    log_dir: str | None = None,
+) -> dict[str, Any]:
+    """Create an anonymized 0o600 diagnostics zip bundle with manifest."""
+    target_dir = output_dir or os.path.join(DECK_HOME, "Downloads")
+    os.makedirs(target_dir, mode=0o700, exist_ok=True)
+
+    resolved_log_dir = (
+        log_dir
+        or getattr(decky, "DECKY_PLUGIN_LOG_DIR", None)
+        or os.path.join(DECK_HOME, "homebrew", "logs", "Deckify")
+    )
+
+    entries: dict[str, str] = {}
+    entries.update(_collect_redacted_logs(resolved_log_dir))
+
+    raw_settings = getattr(plugin, "_settings", {}) if plugin is not None else {}
+    sanitized_settings = _sanitize_settings_for_diagnostics(raw_settings)
+    entries["settings.sanitized.json"] = redact_text(
+        json.dumps(sanitized_settings, indent=2, sort_keys=True, default=str)
+    )
+
+    feature_registry = getattr(plugin, "_feature_registry", None) if plugin is not None else None
+    feature_statuses = (
+        feature_registry.get_statuses()
+        if feature_registry is not None and callable(getattr(feature_registry, "get_statuses", None))
+        else []
+    )
+    fsm = get_playback_fsm(plugin) if plugin is not None else None
+    fsm_snapshot = fsm.snapshot() if fsm is not None else None
+    state_payload = {
+        "authenticated": bool(getattr(plugin, "_access_token", None)) if plugin is not None else False,
+        "audio_backend": sanitized_settings.get("audio_backend", "librespot"),
+        "features": feature_statuses,
+        "playback_fsm": fsm_snapshot,
+    }
+    entries["state.json"] = redact_text(
+        json.dumps(state_payload, indent=2, sort_keys=True, default=str)
+    )
+
+    try:
+        pactl_info = await _exec(_collect_pactl_info_sync)
+    except Exception:
+        pactl_info = ""
+
+    env_payload = {
+        "python_version": sys.version.split()[0],
+        "platform": platform.platform(),
+        "os_release": _read_os_release(),
+        "decky_plugin_version": _read_plugin_version(),
+        "pipewire_pactl_info": pactl_info,
+    }
+    entries["environment.json"] = redact_text(
+        json.dumps(env_payload, indent=2, sort_keys=True, default=str)
+    )
+
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    filename = f"deckify-diagnostics-{timestamp}.zip"
+    target_path = os.path.join(target_dir, filename)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for arcname in sorted(entries.keys()):
+            zf.writestr(arcname, entries[arcname].encode("utf-8"))
+
+    atomic_write_bytes(target_path, buf.getvalue(), mode=0o600)
+
+    return {
+        "ok": True,
+        "path": target_path,
+        "size_bytes": os.path.getsize(target_path),
+        "manifest": sorted(entries.keys()),
     }

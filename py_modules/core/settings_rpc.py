@@ -4,7 +4,7 @@ import asyncio
 import os
 import sys
 
-from py_modules.core import config as common
+from py_modules.core import config as common, privacy
 from py_modules.core.config import (
     ALLOWED_PLAYBACK_SPEEDS,
     CHORD_ACTION_IDS,
@@ -700,3 +700,13 @@ async def delete_profile_backup(self, filename: str) -> dict:
     except Exception as e:
         decky.logger.error("delete_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
+
+
+async def factory_reset(self, preserve_backups: bool = True) -> dict:
+    """Wipe local credentials, settings, database, and caches (optionally preserving backups)."""
+    return await privacy.factory_reset(self, preserve_backups=bool(preserve_backups))
+
+
+async def export_diagnostics_zip(self) -> dict:
+    """Export anonymized diagnostics zip bundle with 0o600 permissions."""
+    return await privacy.export_diagnostics_zip(self)

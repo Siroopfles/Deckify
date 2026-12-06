@@ -45,8 +45,10 @@ from py_modules.core.config import (
     _sanitize_pinned_playlists,
     _validate_chord_bindings,
 )
+from py_modules.core.decky_shim import DECK_HOME
 from py_modules.core.deprecation import DeprecationRegistry
 from py_modules.core.feature_registry import FeatureRegistry
+from py_modules.core.logging import setup_logging
 from py_modules.core.process import _build_deck_command, _exec
 from py_modules.core.storage import StorageService, set_active_storage
 from py_modules.core.subsystems import register_all_subsystems
@@ -273,6 +275,14 @@ class Plugin:
     # ── Lifecycle ──────────────────────────────────────────────
 
     async def _main(self):
+        log_dir = (
+            getattr(decky, "DECKY_PLUGIN_LOG_DIR", None)
+            or os.path.join(DECK_HOME, "homebrew", "logs", "Deckify")
+        )
+        try:
+            setup_logging(log_dir)
+        except Exception as exc:
+            decky.logger.warning("setup_logging failed: %s", exc)
         self._token_refresh_lock = asyncio.Lock()
         self._poll_wake_event = asyncio.Event()
         self._crash_timestamps = []
@@ -872,6 +882,10 @@ class Plugin:
     async def restore_profile_backup(self, filename: str, mode: str = "replace") -> dict: return await settings_rpc.restore_profile_backup(self, filename, mode=mode)
     @rpc_safe
     async def delete_profile_backup(self, filename: str) -> dict: return await settings_rpc.delete_profile_backup(self, filename)
+    @rpc_safe
+    async def factory_reset(self, preserve_backups: bool = True) -> dict: return await settings_rpc.factory_reset(self, preserve_backups=preserve_backups)
+    @rpc_safe
+    async def export_diagnostics_zip(self) -> dict: return await settings_rpc.export_diagnostics_zip(self)
     # ── Search, Radio, Lyrics, Images, Devices ─────────────────
 
     @rpc_safe
