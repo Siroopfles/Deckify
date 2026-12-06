@@ -1,6 +1,7 @@
 """CDP WebSocket/HTTP transport, Platform.Registry preamble, and sanitization helpers."""
 
 import html
+from html.parser import HTMLParser
 import re
 import time
 
@@ -9,12 +10,29 @@ from py_modules.core.config import SPOTIFY_CDP_PORT, decky
 
 DEFAULT_CDP_TIMEOUT = 4.0
 
+
+class _HtmlTextExtractor(HTMLParser):
+    """Linear-time HTML tag stripper (avoids regex polynomial backtracking)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
 def _strip_html(text: str | None) -> str:
     """Strip HTML tags and decode HTML entities, normalizing whitespace."""
     if text is None:
         return ""
-    cleaned = re.sub(r"<[^>]+>", "", str(text))
-    cleaned = html.unescape(cleaned)
+    extractor = _HtmlTextExtractor()
+    extractor.feed(str(text))
+    extractor.close()
+    cleaned = html.unescape(extractor.get_text())
     return re.sub(r"\s+", " ", cleaned).strip()
 
 

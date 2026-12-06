@@ -6,7 +6,7 @@ and restores the previous listening state when the game exits.
 """
 import asyncio
 import inspect
-import random
+import secrets
 
 from py_modules.core import resilience
 from py_modules.core.config import _exec, _save_settings, decky
@@ -390,13 +390,13 @@ class SoundtrackManager:
             return None
         mode = profile.get("mode", "shuffle")
         if mode == "random":
-            return random.choice(playlists)["uri"]
+            return secrets.choice(playlists)["uri"]
         if mode == "rotation":
             idx = int(profile.get("rotation_index", 0) or 0) % len(playlists)
             profile["rotation_index"] = (idx + 1) % len(playlists)
             return playlists[idx]["uri"]
         # shuffle: Spotify cannot merge contexts; play first pool entry with shuffle on
-        return playlists[0]["uri"] if len(playlists) == 1 else random.choice(playlists)["uri"]
+        return playlists[0]["uri"] if len(playlists) == 1 else secrets.choice(playlists)["uri"]
 
     async def apply_active_audio_profile(self, app_id: int, profile: dict | None) -> None:
         """Apply per-game ephemeral EQ and local PipeWire VolumeFader overrides in atomic order (D-09, D-10, D-14)."""

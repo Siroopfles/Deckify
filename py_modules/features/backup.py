@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import tempfile
 
 from py_modules.core.config import (
     CHORD_ACTION_IDS,
@@ -256,6 +257,47 @@ class ProfileBackupManager:
         items.sort(key=lambda x: (x["created_at"], x["filename"]), reverse=True)
         return items
 
+    @staticmethod
+    def _is_existing_safe_offline_dir(candidate: str) -> bool:
+        """Validate offline_storage_path against allowed roots via scandir without passing untrusted paths to stat."""
+        if "\x00" in candidate or not os.path.isabs(candidate):
+            return False
+        normalized = os.path.normpath(candidate)
+        allowed_roots = (
+            os.path.normpath(os.path.expanduser("~")),
+            os.path.realpath(os.path.expanduser("~")),
+            os.path.normpath(tempfile.gettempdir()),
+            os.path.realpath(tempfile.gettempdir()),
+            "/home/deck",
+            "/var/home/deck",
+            "/run/media",
+        )
+        for root in allowed_roots:
+            if not (normalized == root or normalized.startswith(root + os.sep)):
+                continue
+            if not os.path.isdir(root):
+                continue
+            rel = os.path.relpath(normalized, root)
+            parts = [] if rel == "." else [p for p in rel.split(os.sep) if p and p != "."]
+            if any(p == ".." for p in parts):
+                continue
+            cur = root
+            try:
+                for seg in parts:
+                    match = next(
+                        (e.path for e in os.scandir(cur) if e.name == seg and e.is_dir(follow_symlinks=False)),
+                        None,
+                    )
+                    if match is None:
+                        cur = None
+                        break
+                    cur = match
+            except OSError:
+                continue
+            if cur is not None:
+                return True
+        return False
+
     def _sanitize_imported_settings(self, raw_settings: dict) -> dict:
         stripped = {
             k: copy.deepcopy(v)
@@ -332,7 +374,7 @@ class ProfileBackupManager:
         if mode == "replace":
             raw_offline_path = raw_settings.get("offline_storage_path")
             if isinstance(raw_offline_path, str) and raw_offline_path.strip():
-                if not os.path.isdir(raw_offline_path.strip()):
+                if not self._is_existing_safe_offline_dir(raw_offline_path.strip()):
                     sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
                     warnings.append(
                         f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "
