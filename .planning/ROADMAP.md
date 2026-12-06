@@ -196,7 +196,7 @@ Plans:
   2. React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so an individual panel failure never crashes Steam UI, while `bannerBus.ts` deduplicates gameplay notifications.
   3. Semantic SteamOS CSS variables replace hardcoded colors/z-indexes for CSS Loader compatibility, skeleton loaders/optimistic rollbacks eliminate layout shift, and single-bundle `dist/index.js` + RAM/GC budgets stay within targets across multi-hour sessions.
   4. Typed `useTranslation()` respects SteamOS/Decky locale, and CI verifies `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` remain synchronized.
-**Plans:** 4/6 plans executed
+**Plans:** 5/6 plans executed
 
 Plans:
 **Wave 1**
@@ -208,7 +208,7 @@ Plans:
 - [x] 35-04-PLAN.md — Roll out VirtualList, SkeletonLoader, touch/mouse parity (`•••` + right-click) & sub-modal focus restoration across 7 library tabs
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 35-05-PLAN.md — App shell integration: deferred tab mounting, 1Hz clock leaf isolation, ErrorBoundaries, optimistic rollbacks & i18n wiring
+- [x] 35-05-PLAN.md — App shell integration: deferred tab mounting, 1Hz clock leaf isolation, ErrorBoundaries, optimistic rollbacks & i18n wiring
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 35-06-PLAN.md — Docs sync (`README*.md`, `site/index.html`), CI bundle-budget (`<= 1.50 MB`) & docs-sync gates, and Phase 35 CDP suite (`16-phase35-frontend-ux.mjs`)
@@ -252,7 +252,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-03 |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
-| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 4/6 | In Progress | - |
+| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 5/6 | In Progress | - |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 0/? | Not started | - |
 | 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 0/? | Not started | - |
 

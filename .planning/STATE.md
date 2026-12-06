@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 35
 current_phase_name: Frontend Engineering, Controller UX, Performance & i18n
 status: executing
-stopped_at: Completed 35-04-PLAN.md
-last_updated: "2026-12-06T17:34:13.390Z"
+stopped_at: Completed 35-05-PLAN.md
+last_updated: "2026-12-06T17:52:53.455Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 35 execution started
-state_head: eb1c2ded50903bb5030c6363c91a281e39257e87
+state_head: 89ddbe4664932acece77458aee0a3a70dc65226c
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 33
-  completed_plans: 31
+  completed_plans: 32
   percent: 43
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-06 — Phase 35 execution started
 
@@ -91,6 +91,7 @@ Progress: [████░░░░░░] 43%
 | Phase 35 P03 | 10min | 3 tasks | 23 files |
 | Phase 35 P01 | 4min | 3 tasks | 10 files |
 | Phase 35 P04 | 12m | 3 tasks | 27 files |
+| Phase 35 P05 | 18m | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -135,6 +136,8 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 35]: Passed replace: true in pluginRuntime.tsx notifyMessage so explicit user-initiated chord confirmations bypass 4s dedup while background/track-change banners deduplicate
 - [Phase 35]: Derived TranslationDictionary and TranslationKey directly from en.ts via mapped types and added _get_cached_liked/_set_cached_liked OrderedDict LRU+TTL helpers on Plugin
 - [Phase 35]: Removed useCallback from useTranslation() and used useRef in useVirtualListJump.ts for Vitest mock compatibility and zero-rerender D-pad focus tracking
+- [Phase 35]: Added usePlaybackClockController + leaf useClockPosition in usePlaybackClock.ts with hasOwnProperty fallback in usePlaybackStatus.ts
+- [Phase 35]: Wrapped DeckifyOverlay and SilentBanner inner trees in DeckifyErrorBoundary mode='silent' while preserving pointerEvents:'none' root containers
 
 ### Pending Todos
 
@@ -162,6 +165,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-06T17:34:11.156Z
-Stopped at: Completed 35-04-PLAN.md
+Last session: 2026-12-06T17:52:51.470Z
+Stopped at: Completed 35-05-PLAN.md
 Resume file: None
