@@ -88,9 +88,9 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group J: Complete GitHub Environment & Open-Source Automation
 
-- [ ] **GH-01**: Repository community health and governance files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/CODEOWNERS`) are published and accurate.
-- [ ] **GH-02**: `.github/ISSUE_TEMPLATE/` (bug report with SteamOS/Decky/Hardware fields, feature request, `config.yml`) and `.github/PULL_REQUEST_TEMPLATE.md` (with 8-Invariant & zero-feature-loss checklist) are configured.
-- [ ] **GH-03**: `.github/dependabot.yml` (npm, pip, github-actions) and upgraded `.github/workflows/ci.yml` (unit/contract/VCR tests, `ruff`, `mypy`, `tsc`, `eslint`, `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit`, license check, perf benchmarks) are active.
+- [x] **GH-01**: Repository community health and governance files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/CODEOWNERS`) are published and accurate.
+- [x] **GH-02**: `.github/ISSUE_TEMPLATE/` (bug report with SteamOS/Decky/Hardware fields, feature request, `config.yml`) and `.github/PULL_REQUEST_TEMPLATE.md` (with 8-Invariant & zero-feature-loss checklist) are configured.
+- [x] **GH-03**: `.github/dependabot.yml` (npm, pip, github-actions) and upgraded `.github/workflows/ci.yml` (unit/contract/VCR tests, `ruff`, `mypy`, `tsc`, `eslint`, `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit`, license check, perf benchmarks) are active.
 - [ ] **GH-04**: `.github/workflows/release.yml` automates `git-cliff` `CHANGELOG.md` generation, `SHA256SUMS.txt`, SLSA build provenance (`actions/attest-build-provenance`), and Decky-compatible release ZIP packaging, paired with documented GitHub branch protection rulesets.
 
 ## Future Requirements
@@ -142,9 +142,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PRIV-01 | Phase 34 | Complete |
 | REL-01 | Phase 34 | Complete |
 | ENG-03 | Phase 34 | Complete |
-| GH-01 | Phase 34 | Pending |
-| GH-02 | Phase 34 | Pending |
-| GH-03 | Phase 34 | Pending |
+| GH-01 | Phase 34 | Complete |
+| GH-02 | Phase 34 | Complete |
+| GH-03 | Phase 34 | Complete |
 | GH-04 | Phase 34 | Pending |
 | UI-01 | Phase 35 | Pending |
 | UI-02 | Phase 35 | Pending |
