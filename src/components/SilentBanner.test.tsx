@@ -281,13 +281,13 @@ describe("SilentBanner and bannerBus", () => {
 
   it("replaces active banner immediately with latest-wins semantics and resets 3500ms timer", () => {
     const { getTree } = render({ enabled: true });
-    const first = emitBanner("Banner A");
+    const first = emitBanner("Banner A")!;
     expect(getTree().props["data-banner-id"]).toBe(first.id);
 
     vi.advanceTimersByTime(2500);
     expect(getTree().props.style.opacity).toBe(1);
 
-    const second = emitBanner("Banner B");
+    const second = emitBanner("Banner B")!;
     expect(second.id).toBeGreaterThan(first.id);
     expect(getTree().props["data-banner-id"]).toBe(second.id);
     expect(getAllText(getTree())).toContain("Banner B");
@@ -426,8 +426,8 @@ describe("SilentBanner and bannerBus", () => {
     const received: number[] = [];
     const unsub = subscribeBanner((b) => received.push(b.id));
 
-    const first = emitBanner("First");
-    const second = emitBanner({ text: "Second", tone: "neutral" });
+    const first = emitBanner("First")!;
+    const second = emitBanner({ text: "Second", tone: "neutral" })!;
     expect(first.id).toBe(1);
     expect(second.id).toBe(2);
     expect(second.tone).toBe("neutral");
@@ -438,7 +438,7 @@ describe("SilentBanner and bannerBus", () => {
     expect(received).toEqual([1, 2]);
 
     resetBannerBusForTests();
-    const afterReset = emitBanner("After Reset");
+    const afterReset = emitBanner("After Reset")!;
     expect(afterReset.id).toBe(1);
   });
 

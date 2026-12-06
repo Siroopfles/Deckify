@@ -229,7 +229,7 @@ export const syncLibrespotEvent = (ev: unknown): void => {
 
 export const notifyMessage = (text: string, tone: BannerTone = "accent") => {
   if (silentBannerEnabled !== false) {
-    emitBanner({ text, tone });
+    emitBanner({ text, tone, replace: true });
     return;
   }
   try {
