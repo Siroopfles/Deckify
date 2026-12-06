@@ -31,7 +31,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group C: Security, Privacy & Governance (Pillars 15â€“18)
 
-- [ ] **SEC-01**: *(Pillar 15)* OAuth/PKCE, token storage (`0600` perms), `_root` flag least-privilege audit, `core/process.py` subprocess calls, `~/.cache/deckify/images/` path-traversal guards, and `127.0.0.1`/`AF_UNIX` binds comply with RFC 8252 and OWASP desktop guidelines.
+- [x] **SEC-01**: *(Pillar 15)* OAuth/PKCE, token storage (`0600` perms), `_root` flag least-privilege audit, `core/process.py` subprocess calls, `~/.cache/deckify/images/` path-traversal guards, and `127.0.0.1`/`AF_UNIX` binds comply with RFC 8252 and OWASP desktop guidelines.
 - [ ] **SEC-02**: *(Pillar 16)* Automated SAST (`bandit`, `semgrep`) and secret scanning (`gitleaks`) run in Husky pre-commit hooks and GitHub CI to block `shell=True`, injection vectors, and leaked credentials.
 - [ ] **PRIV-01**: *(Pillar 17)* Local user data inventory, automated CI log-redaction tests (ensuring tokens/auth headers never log), cache TTLs, and a 1-click "Factory Reset / Clear All Local Data" action (UI + `uninstall.sh`) are enforced.
 - [x] **GOV-01**: *(Pillar 18)* Architecture Decision Records (`docs/adr/` covering Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, and `__name__ == "_"`) are documented alongside open-source governance docs.
@@ -137,7 +137,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AUDIO-02 | Phase 33 | Complete |
 | AUDIO-03 | Phase 33 | Complete |
 | PLAT-05 | Phase 33 | Complete |
-| SEC-01 | Phase 34 | Pending |
+| SEC-01 | Phase 34 | Complete |
 | SEC-02 | Phase 34 | Pending |
 | PRIV-01 | Phase 34 | Pending |
 | REL-01 | Phase 34 | Pending |
