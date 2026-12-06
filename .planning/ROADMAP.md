@@ -225,7 +225,22 @@ Plans:
   2. Checksummed, schema-versioned `backup.py` archives export from Steam Deck and import cleanly onto Steam Machine (and vice versa), while disk quotas and write coalescing bound SSD writes.
   3. Deckify detects GamepadUI vs. Desktop Mode vs. headless Steam Machine, transitions `TvSplitView` vs. handheld layouts cleanly on Dock/HDMI-CEC changes, and avoids chord collisions with SteamOS shortcuts.
   4. Game launches, exits, and Non-Steam VDF shortcuts trigger soundtrack/profile switches without flapping during rapid Proton/launcher transitions.
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 36-01-PLAN.md — SQLite v2 offline mutation outbox, LWW compaction, and 403/404/410 failure isolation (`DATA-01`)
+- [ ] 36-03-PLAN.md — Backup v2 SHA-256 checksums, Steam Deck ↔ Steam Machine hardware preservation, Merge/Overwrite & `~/Downloads` (`DATA-04`)
+- [ ] 36-04-PLAN.md — SteamOS mode detector (`gamepadui`/`desktop`/`headless`), `soundtrack.py` symmetric hysteresis & `vdf_parser.py` hardening (`PLAT-01`, `PLAT-03`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 36-02-PLAN.md — `SettingsV2` + `codegen`, battery-aware N+1/N+2 prefetching, SSD write coalescing & cache-quota eviction (`DATA-02`, `DATA-05`)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 36-05-PLAN.md — Backend RPCs, sleep/unload flushes, Desktop Mode chord gating, chord collision warnings & Settings/Backup UI (`DATA-01`, `DATA-04`, `DATA-05`, `PLAT-01`, `PLAT-02`)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 36-06-PLAN.md — Reconnect `bannerBus` sync prompt, QAM outbox/TV override, state-preserving `TvSplitView` transitions, 9-locale i18n & CDP suite (`DATA-01`, `PLAT-01`, `PLAT-02`, `PLAT-04`)
 **UI hint**: yes
 
 ### Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
