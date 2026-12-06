@@ -305,7 +305,7 @@ async def start_librespot(self) -> dict:
     self._kill_stale_librespot()
 
     if not _m("os", os).path.isfile(_m("LIBRESPOT_BIN", LIBRESPOT_BIN)):
-        msg = f"librespot binary not found at {_m("LIBRESPOT_BIN", LIBRESPOT_BIN)}"
+        msg = f"librespot binary not found at {_m('LIBRESPOT_BIN', LIBRESPOT_BIN)}"
         decky.logger.error(msg)
         await decky.emit("librespot_status", {"running": False, "error": msg})
         return {"ok": False, "error": msg}

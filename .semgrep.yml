@@ -14,7 +14,6 @@ rules:
   - id: deckify-tsx-dangerously-set-inner-html
     languages:
       - typescript
-      - tsx
     severity: ERROR
     message: "Avoid dangerouslySetInnerHTML in Deckify UI components to prevent XSS in Steam CEF."
     pattern: dangerouslySetInnerHTML={...}
