@@ -3,9 +3,14 @@ import { Focusable } from "@decky/ui";
 import { FaPlay, FaThumbtack } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { OfflineDownloadItem, PinnedPlaylistItem, TrackItem } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
+import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
+import { VirtualList } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 
 export interface LikedSongsTabProps {
   likedTracks: TrackItem[];
@@ -21,6 +26,8 @@ export interface LikedSongsTabProps {
   travelModeEnabled?: boolean;
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 export const LikedSongsTab: FC<LikedSongsTabProps> = ({
@@ -37,7 +44,10 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
   travelModeEnabled,
   onExitTravelMode,
   offlineDownloads,
+  initialFocusedIndex,
+  onFocusedIndexChange,
 }) => {
+  const { t } = useTranslation();
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -68,12 +78,20 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
         })
     : likedTracks;
 
+  const { virtualListRef, focusedIndex, handleFocusedIndexChange } = useVirtualListJump({
+    labels: visibleTracks.map((tr) => tr.name || ""),
+    enabled: !loadingContent,
+    initialFocusedIndex,
+    onFocusedIndexChange,
+    onLoadMore: !travelModeEnabled && likedTotal > likedTracks.length ? safeLoadMore : undefined,
+  });
+
   return (
     <div>
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
         <div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>Liked Songs</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{t("tabs.likedSongs")}</h2>
           <span style={{ fontSize: 12, opacity: 0.6 }}>
             {visibleTracks.length} of {travelModeEnabled ? visibleTracks.length : likedTotal || likedTracks.length} tracks
           </span>
@@ -111,7 +129,7 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
       </div>
 
       {loadingContent && likedTracks.length === 0 ? (
-        <p style={{ opacity: 0.5 }}>Loading liked songs...</p>
+        <SkeletonList count={8} />
       ) : travelModeEnabled && visibleTracks.length === 0 ? (
         <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
@@ -120,19 +138,29 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
           </div>
         </div>
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          {visibleTracks.map((t, idx) => (
-            <TrackRowItem
-              key={t.id || t.uri || idx}
-              track={t}
-              index={idx}
-              allTracks={visibleTracks}
-              onPlayTrack={onPlayTrack}
-              onToggleLike={onToggleLike}
-              onOpenActions={onOpenActions}
-              onFocus={onFocusTrack}
-            />
-          ))}
+        <div>
+          <VirtualList
+            ref={virtualListRef}
+            items={visibleTracks}
+            estimateSize={56}
+            overscan={6}
+            height={420}
+            getItemKey={(item, i) => item._rowKey ?? item.uri ?? item.id ?? i}
+            focusedIndex={focusedIndex}
+            onFocusedIndexChange={handleFocusedIndexChange}
+            emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
+            renderItem={(tr, idx) => (
+              <TrackRowItem
+                track={tr}
+                index={idx}
+                allTracks={visibleTracks}
+                onPlayTrack={onPlayTrack}
+                onToggleLike={onToggleLike}
+                onOpenActions={onOpenActions}
+                onFocus={onFocusTrack}
+              />
+            )}
+          />
           {!travelModeEnabled && likedTotal > likedTracks.length && (
             <InteractiveRow
               onClick={safeLoadMore}
@@ -141,7 +169,7 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
               Load More Songs ({likedTracks.length} / {likedTotal})
             </InteractiveRow>
           )}
-        </Focusable>
+        </div>
       )}
     </div>
   );

@@ -36,7 +36,11 @@ import {
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
+import { VirtualList } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
+import { useTranslation } from "../../i18n";
 import { EpisodeRow } from "./PodcastsTab";
 
 const backendSearchSpotify = callable<
@@ -167,6 +171,8 @@ export interface SearchTabProps {
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   audioBackend?: string;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 const RecentSearchesSection: FC<{
@@ -381,10 +387,14 @@ function renderTracksSection(
   return (
     <div key="tracks" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Tracks</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        {tracks.map((t, idx) => (
+      <VirtualList
+        items={tracks}
+        estimateSize={56}
+        overscan={6}
+        height={Math.min(360, Math.max(112, tracks.length * 56))}
+        getItemKey={(t, i) => t.uri ?? t.id ?? i}
+        renderItem={(t, idx) => (
           <TrackRowItem
-            key={t.id || t.uri || idx}
             track={t}
             index={idx}
             allTracks={tracks}
@@ -392,9 +402,9 @@ function renderTracksSection(
             onToggleLike={handlers.onToggleLike}
             onOpenActions={handlers.onOpenActions}
           />
-        ))}
-        {loadMoreNode}
-      </Focusable>
+        )}
+      />
+      {loadMoreNode}
     </div>
   );
 }
@@ -512,16 +522,20 @@ function renderEpisodesSection(
   return (
     <div key="episodes" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Episodes</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        {episodes.map((ep, idx) => (
+      <VirtualList
+        items={episodes}
+        estimateSize={56}
+        overscan={6}
+        height={Math.min(360, Math.max(112, episodes.length * 56))}
+        getItemKey={(ep, i) => ep.uri ?? ep.id ?? i}
+        renderItem={(ep) => (
           <EpisodeRow
-            key={ep.id || ep.uri || idx}
             episode={ep}
             onPlayTrack={(uri) => onPlayTrack(uri)}
           />
-        ))}
-        {loadMoreNode}
-      </Focusable>
+        )}
+      />
+      {loadMoreNode}
     </div>
   );
 }
@@ -663,7 +677,7 @@ const SearchResultsView: FC<{
     <>
       {renderSearchFilterBar(searchTab, onSearchTabChange)}
 
-      {loadingSearch && <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 12 }}>Searching...</div>}
+      {loadingSearch && <SkeletonList count={6} style={{ marginBottom: 12 }} />}
       {!loadingSearch && searchError && (
         <div
           style={{
@@ -1288,17 +1302,17 @@ const CategoryDrillDownView: FC<{
       </div>
     </Focusable>
 
-    {loading && (
-      <div style={{ padding: "16px 4px", fontSize: 13, opacity: 0.75 }}>
-        Loading {category.name} playlists...
-      </div>
-    )}
+    {loading && <SkeletonList count={6} style={{ marginTop: 8 }} />}
 
     {!loading && playlists.length > 0 && (
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {playlists.map((pl) => (
+      <VirtualList
+        items={playlists}
+        estimateSize={56}
+        overscan={6}
+        height={380}
+        getItemKey={(pl, i) => pl.uri ?? pl.id ?? i}
+        renderItem={(pl) => (
           <InteractiveRow
-            key={pl.id || pl.uri}
             data-deckify-list-item="true"
             data-deckify-label={pl.name || ""}
             onClick={() => onOpenPlaylist(pl)}
@@ -1339,8 +1353,8 @@ const CategoryDrillDownView: FC<{
               </div>
             </div>
           </InteractiveRow>
-        ))}
-      </Focusable>
+        )}
+      />
     )}
 
     {!loading && playlists.length === 0 && (
@@ -1548,6 +1562,14 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
   const hasQuery = Boolean(ctrl.searchQuery.trim());
   const browseCategories = useBrowseCategories(hasQuery, props.travelModeEnabled, props.audioBackend);
   const categoryDrillDown = useCategoryDrillDown(hasQuery);
+  const { t } = useTranslation();
+
+  useVirtualListJump({
+    labels: (ctrl.searchResults.tracks || []).map((tr) => tr.name || ""),
+    enabled: hasQuery && !ctrl.loadingSearch && (ctrl.searchResults.tracks?.length ?? 0) > 0,
+    initialFocusedIndex: props.initialFocusedIndex,
+    onFocusedIndexChange: props.onFocusedIndexChange,
+  });
 
   useEffect(() => {
     if (hasQuery) {
@@ -1568,7 +1590,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
           onExitTravelMode={props.onExitTravelMode}
         />
       )}
-      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 14 }}>Search</h2>
+      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 14 }}>{t("tabs.search")}</h2>
       <TextField
         label={props.travelModeEnabled ? "Filter downloaded items..." : "Search tracks, artists, albums, playlists..."}
         value={ctrl.searchQuery}

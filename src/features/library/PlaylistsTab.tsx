@@ -36,7 +36,12 @@ import {
   TravelModeBanner,
   getItemOfflineInfo,
 } from "../../shared/components/OfflineStatusUI";
+import { useTranslation } from "../../i18n";
+import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
+import { VirtualList, VirtualListHandle } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 
 export interface PlaylistsTabProps {
   folders: FolderItem[];
@@ -83,6 +88,8 @@ export interface PlaylistsTabProps {
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 const MODAL_BACKDROP_STYLE = {
@@ -882,6 +889,11 @@ function renderPlaylistDetailView(props: {
   onRemovePlaylistTrack?: (playlistId: string, track: TrackItem, originalIndex: number) => Promise<void>;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  tracksListRef?: MutableRefObject<VirtualListHandle | null>;
+  tracksFocusedIndex?: number;
+  onTracksFocusedIndexChange?: (idx: number) => void;
+  emptyHeading: string;
+  emptyBody: string;
 }) {
   const { activePlaylist, stableTracks, trackFilter, trackMetaFilter, trackSortBy } = props;
   const offlineInfo = getItemOfflineInfo({ ...activePlaylist, uri: props.playlistUri }, props.offlineDownloads);
@@ -938,16 +950,26 @@ function renderPlaylistDetailView(props: {
         testId: "track-sort-bar",
       })}
       {props.loadingContent ? (
-        <p style={{ opacity: 0.5 }}>Loading...</p>
+        <SkeletonList count={8} />
       ) : indexedTracks.length === 0 && isTrackFilterActive ? (
         <div data-testid="track-filter-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.6, fontSize: 13 }}>
           No tracks match{trackFilter.trim() ? ` "${trackFilter.trim()}"` : " this filter"}. Clear the track filter to view all songs.
         </div>
+      ) : indexedTracks.length === 0 ? (
+        <EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />
       ) : (
-        <Focusable flow-children="column" onGamepadDirection={props.onGamepadDirection} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          {indexedTracks.map(({ t, originalIndex }) => (
+        <VirtualList
+          ref={props.tracksListRef}
+          items={indexedTracks}
+          estimateSize={56}
+          overscan={6}
+          height={400}
+          getItemKey={(entry, i) => entry.t._rowKey ?? entry.t.uri ?? entry.t.id ?? i}
+          focusedIndex={props.tracksFocusedIndex}
+          onFocusedIndexChange={props.onTracksFocusedIndexChange}
+          onGamepadDirection={props.onGamepadDirection}
+          renderItem={({ t, originalIndex }) => (
             <TrackRowItem
-              key={t._rowKey || t.id || t.uri || originalIndex}
               track={t} index={originalIndex} contextUri={props.playlistUri} allTracks={props.playlistTracks}
               onPlayTrack={props.onPlayTrack} onToggleLike={props.onToggleLike} onOpenActions={props.onOpenActions}
               onFocus={props.onFocusTrack}
@@ -959,8 +981,8 @@ function renderPlaylistDetailView(props: {
               onCommitGrab={props.onCommitGrab}
               onRemoveTrack={(track, idx) => void props.onRemovePlaylistTrack?.(activePlaylist.id, track, idx)}
             />
-          ))}
-        </Focusable>
+          )}
+        />
       )}
     </div>
   );
@@ -982,6 +1004,10 @@ const PlaylistsOverview: FC<{
   onOpenPlaylist: (playlist: PlaylistItem) => void;
   onFocusTrack?: (track: TrackItem) => void;
   onFocusCollection?: (item: PinnedPlaylistItem | null) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
+  emptyHeading: string;
+  emptyBody: string;
 }> = (props) => {
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(new Set());
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
@@ -1076,6 +1102,8 @@ const PlaylistsOverview: FC<{
         onConfirmRename={async (id) => { if (renameFolderName.trim()) await props.onRenameFolder(id, renameFolderName.trim()); setRenamingFolderId(null); }}
         onCancelRename={() => setRenamingFolderId(null)}
         onDeleteFolder={props.onDeleteFolder} onOpenPlaylist={props.onOpenPlaylist} onFocusTrack={props.onFocusTrack} onFocusCollection={props.onFocusCollection}
+        initialFocusedIndex={props.initialFocusedIndex} onFocusedIndexChange={props.onFocusedIndexChange}
+        emptyHeading={props.emptyHeading} emptyBody={props.emptyBody}
       />
     </div>
   );
@@ -1101,65 +1129,126 @@ const OverviewLists: FC<{
   onOpenPlaylist: (pl: PlaylistItem) => void;
   onFocusTrack?: (track: TrackItem) => void;
   onFocusCollection?: (item: PinnedPlaylistItem | null) => void;
-}> = (props) => (
-  <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-    {props.filteredFolders.map((f) => (
-      <FolderTreeItem
-        key={f.id}
-        folder={f}
-        depth={0}
-        isOpen={props.expandedFolderIds.has(f.id) || props.isOverviewFiltered || Boolean(props.travelModeEnabled)}
-        isRenaming={props.renamingFolderId === f.id}
-        renameFolderName={props.renameFolderName}
-        pinnedUris={props.pinnedUris}
-        offlineDownloads={props.offlineDownloads}
-        expandedFolderIds={props.expandedFolderIds}
-        isOverviewFiltered={props.isOverviewFiltered}
-        renamingFolderId={props.renamingFolderId}
-        onToggleFolder={props.onToggleFolder}
-        onStartRename={props.onStartRename}
-        onChangeRename={props.onChangeRename}
-        onConfirmRename={props.onConfirmRename}
-        onCancelRename={props.onCancelRename}
-        onDeleteFolder={props.onDeleteFolder}
-        onOpenPlaylist={props.onOpenPlaylist}
-        onFocusTrack={props.onFocusTrack}
-        onFocusCollection={props.onFocusCollection}
-      />
-    ))}
-    {props.uncategorized.length > 0 && (
-      <div style={{ marginTop: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.5, textTransform: "uppercase", marginBottom: 6, letterSpacing: 0.8 }}>
-          Uncategorized Playlists ({props.uncategorized.length})
-        </div>
-        {props.uncategorized.map((pl) => (
-          <FolderPlaylistRow
-            key={pl.id}
-            pl={pl}
-            pinnedUris={props.pinnedUris}
-            offlineDownloads={props.offlineDownloads}
-            onOpenPlaylist={props.onOpenPlaylist}
-            onFocusTrack={props.onFocusTrack}
-            onFocusCollection={props.onFocusCollection}
-          />
-        ))}
-      </div>
-    )}
-    {props.travelModeEnabled && props.filteredFolders.length === 0 && props.uncategorized.length === 0 && (
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
+  emptyHeading: string;
+  emptyBody: string;
+}> = (props) => {
+  type OverviewEntry =
+    | { kind: "folder"; folder: FolderItem; _rowKey: string; label: string }
+    | { kind: "header"; count: number; _rowKey: string; label: string }
+    | { kind: "playlist"; pl: PlaylistItem; _rowKey: string; label: string };
+
+  const overviewEntries: OverviewEntry[] = [
+    ...props.filteredFolders.map((folder) => ({
+      kind: "folder" as const,
+      folder,
+      _rowKey: `folder:${folder.id}`,
+      label: folder.name || "",
+    })),
+    ...(props.uncategorized.length > 0
+      ? [
+          {
+            kind: "header" as const,
+            count: props.uncategorized.length,
+            _rowKey: "uncategorized-header",
+            label: "Uncategorized Playlists",
+          },
+          ...props.uncategorized.map((pl) => ({
+            kind: "playlist" as const,
+            pl,
+            _rowKey: `pl:${pl.uri || pl.id}`,
+            label: pl.name || "",
+          })),
+        ]
+      : []),
+  ];
+
+  const overviewJump = useVirtualListJump({
+    labels: overviewEntries.map((e) => e.label),
+    enabled: overviewEntries.length > 0,
+    initialFocusedIndex: props.initialFocusedIndex,
+    onFocusedIndexChange: props.onFocusedIndexChange,
+  });
+
+  if (props.travelModeEnabled && overviewEntries.length === 0) {
+    return (
       <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
         <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
         <div style={{ fontSize: 12, opacity: 0.75 }}>
           Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
         </div>
       </div>
-    )}
-    {!props.travelModeEnabled && props.isOverviewFiltered && props.filteredFolders.length === 0 && props.uncategorized.length === 0 && (
+    );
+  }
+
+  if (!props.travelModeEnabled && props.isOverviewFiltered && overviewEntries.length === 0) {
+    return (
       <div data-testid="overview-filter-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.6, fontSize: 13 }}>
         No playlists or folders match{props.overviewFilter.trim() ? ` "${props.overviewFilter.trim()}"` : " this filter"}. Clear the filter to view all playlists.
       </div>
-    )}
-  </Focusable>
-);
+    );
+  }
+
+  return (
+    <VirtualList
+      ref={overviewJump.virtualListRef}
+      items={overviewEntries}
+      estimateSize={56}
+      overscan={6}
+      height={400}
+      getItemKey={(entry, i) => entry._rowKey ?? i}
+      focusedIndex={overviewJump.focusedIndex}
+      onFocusedIndexChange={overviewJump.handleFocusedIndexChange}
+      emptyState={<EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />}
+      renderItem={(entry) => {
+        if (entry.kind === "folder") {
+          const f = entry.folder;
+          return (
+            <FolderTreeItem
+              folder={f}
+              depth={0}
+              isOpen={props.expandedFolderIds.has(f.id) || props.isOverviewFiltered || Boolean(props.travelModeEnabled)}
+              isRenaming={props.renamingFolderId === f.id}
+              renameFolderName={props.renameFolderName}
+              pinnedUris={props.pinnedUris}
+              offlineDownloads={props.offlineDownloads}
+              expandedFolderIds={props.expandedFolderIds}
+              isOverviewFiltered={props.isOverviewFiltered}
+              renamingFolderId={props.renamingFolderId}
+              onToggleFolder={props.onToggleFolder}
+              onStartRename={props.onStartRename}
+              onChangeRename={props.onChangeRename}
+              onConfirmRename={props.onConfirmRename}
+              onCancelRename={props.onCancelRename}
+              onDeleteFolder={props.onDeleteFolder}
+              onOpenPlaylist={props.onOpenPlaylist}
+              onFocusTrack={props.onFocusTrack}
+              onFocusCollection={props.onFocusCollection}
+            />
+          );
+        }
+        if (entry.kind === "header") {
+          return (
+            <div style={{ marginTop: 14, fontSize: 12, fontWeight: 700, opacity: 0.5, textTransform: "uppercase", marginBottom: 6, letterSpacing: 0.8 }}>
+              Uncategorized Playlists ({entry.count})
+            </div>
+          );
+        }
+        return (
+          <FolderPlaylistRow
+            pl={entry.pl}
+            pinnedUris={props.pinnedUris}
+            offlineDownloads={props.offlineDownloads}
+            onOpenPlaylist={props.onOpenPlaylist}
+            onFocusTrack={props.onFocusTrack}
+            onFocusCollection={props.onFocusCollection}
+          />
+        );
+      }}
+    />
+  );
+};
 
 function usePendingPlaylistEffects({
   activePlaylistId,
@@ -1219,6 +1308,7 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
   const [trackFilter, setTrackFilter] = useState("");
   const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
   const [trackSortBy, setTrackSortBy] = useState<PlaylistTrackSort>("custom");
+  const { t } = useTranslation();
   const isTrackFilterActive = trackFilter.trim() !== "" || trackMetaFilter !== "all";
   const tabAbortRef = useRef<AbortController | null>(null);
 
@@ -1247,6 +1337,13 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
     grabCancelRef: props.grabCancelRef, grabCommitRef: props.grabCommitRef, enterGrabMode, cancelGrab, commitGrab, grabbedKey, onGrabStateChange: props.onGrabStateChange,
   });
 
+  const tracksJump = useVirtualListJump({
+    labels: stableTracks.map((tr) => tr.name || ""),
+    enabled: Boolean(activePlaylist) && !props.loadingContent && !grabbedKey,
+    initialFocusedIndex: props.initialFocusedIndex,
+    onFocusedIndexChange: props.onFocusedIndexChange,
+  });
+
   usePendingPlaylistEffects({
     activePlaylistId: activePlaylist?.id,
     pendingEditPlaylist: props.pendingEditPlaylist,
@@ -1273,6 +1370,8 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
           onCreateFolder={props.onCreateFolder} onRenameFolder={props.onRenameFolder}
           onDeleteFolder={props.onDeleteFolder} onOpenPlaylist={props.onOpenPlaylist}
           onFocusTrack={props.onFocusTrack} onFocusCollection={props.onFocusCollection}
+          initialFocusedIndex={props.initialFocusedIndex} onFocusedIndexChange={props.onFocusedIndexChange}
+          emptyHeading={t("common.nothingHereYet")} emptyBody={t("common.emptyBody")}
         />
       ) : (
         renderPlaylistDetailView({
@@ -1309,6 +1408,11 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
           onRemovePlaylistTrack: props.onRemovePlaylistTrack,
           offlineDownloads: props.offlineDownloads,
           onToggleOfflineDownload: props.onToggleOfflineDownload,
+          tracksListRef: tracksJump.virtualListRef,
+          tracksFocusedIndex: tracksJump.focusedIndex,
+          onTracksFocusedIndexChange: tracksJump.handleFocusedIndexChange,
+          emptyHeading: t("common.nothingHereYet"),
+          emptyBody: t("common.emptyBody"),
         })
       )}
       {confirmDeletePlaylist && (

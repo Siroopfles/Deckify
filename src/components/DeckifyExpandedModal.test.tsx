@@ -153,6 +153,19 @@ vi.mock("react", () => ({
     }
     return refValues[idx];
   },
+  forwardRef: (fn: any) => fn,
+  useImperativeHandle: vi.fn(),
+}));
+
+vi.mock("../shared/components/VirtualList", () => ({
+  VirtualList: ({ items, renderItem, emptyState, ...props }: any) => ({
+    type: "VirtualList",
+    props: {
+      ...props,
+      items,
+      children: items.length === 0 ? emptyState : items.map((item: any, idx: number) => renderItem(item, idx, false)),
+    },
+  }),
 }));
 
 import { Focusable, DialogButton } from "@decky/ui";
@@ -180,6 +193,13 @@ function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] 
   if (predicate(tree)) results.push(tree);
   if (tree.props && tree.props.children) {
     findNodes(tree.props.children, predicate, results);
+  }
+  if (tree.props && typeof tree.props.renderItem === "function" && Array.isArray(tree.props.items)) {
+    const rendered =
+      tree.props.items.length === 0
+        ? tree.props.emptyState
+        : tree.props.items.map((item: any, idx: number) => tree.props.renderItem(item, idx, false));
+    findNodes(rendered, predicate, results);
   }
   return results;
 }
@@ -281,8 +301,8 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
 
     downHandler = null;
     upHandler = null;
-    unregDown = vi.fn();
-    unregUp = vi.fn();
+    unregDown = vi.fn(() => { downHandler = null; });
+    unregUp = vi.fn(() => { upHandler = null; });
     winListeners = {};
     rafQueue = [];
     nextRafId = 1;
@@ -292,11 +312,11 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
         m_rgGamepadInputSources: [
           {
             RegisterForGamepadButtonDown: vi.fn((fn: (btn: number) => void) => {
-              downHandler = fn;
+              if (!downHandler) downHandler = fn;
               return { Unregister: unregDown };
             }),
             RegisterForGamepadButtonUp: vi.fn((fn: (btn: number) => void) => {
-              upHandler = fn;
+              if (!upHandler) upHandler = fn;
               return { Unregister: unregUp };
             }),
           },

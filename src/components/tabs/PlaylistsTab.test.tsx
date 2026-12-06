@@ -46,6 +46,19 @@ vi.mock("react", () => ({
     }
     return refValues[idx];
   },
+  forwardRef: (fn: any) => fn,
+  useImperativeHandle: vi.fn(),
+}));
+
+vi.mock("../../shared/components/VirtualList", () => ({
+  VirtualList: ({ items, renderItem, emptyState, ...props }: any) => ({
+    type: "VirtualList",
+    props: {
+      ...props,
+      items,
+      children: items.length === 0 ? emptyState : items.map((item: any, idx: number) => renderItem(item, idx, false)),
+    },
+  }),
 }));
 
 vi.mock("@decky/api", () => ({
@@ -610,7 +623,7 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
     expect(rowsGrabbed[1].props.isGrabbed).toBe(false);
 
     // Move track 0 down to index 1
-    const focusContainer = findNodes(grabbedTree, (n) => n.type === Focusable && typeof n.props.onGamepadDirection === "function")[0];
+    const focusContainer = findNodes(grabbedTree, (n) => typeof n.props?.onGamepadDirection === "function")[0];
     focusContainer.props.onGamepadDirection({ detail: { button: 10 }, preventDefault: vi.fn(), stopPropagation: vi.fn() });
 
     stateIdx = 0;

@@ -13,6 +13,11 @@ import {
   TravelModeBanner,
   getItemOfflineInfo,
 } from "../../shared/components/OfflineStatusUI";
+import { useTranslation } from "../../i18n";
+import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import { VirtualList } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 
 export interface PodcastsTabProps {
   savedShows: ShowItem[];
@@ -27,6 +32,8 @@ export interface PodcastsTabProps {
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 const FILTER_OPTIONS: { key: EpisodeFilter; label: string }[] = [
@@ -148,6 +155,8 @@ export const ShowEpisodesView: FC<{
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }> = ({
   activeShow,
   episodes,
@@ -160,11 +169,20 @@ export const ShowEpisodesView: FC<{
   onExitTravelMode,
   offlineDownloads,
   onToggleOfflineDownload,
+  initialFocusedIndex,
+  onFocusedIndexChange,
 }) => {
+  const { t } = useTranslation();
   const showOffline = getItemOfflineInfo(activeShow, offlineDownloads);
   const filtered = filterEpisodes(episodes, filter).filter((ep) =>
     travelModeEnabled ? getItemOfflineInfo(ep, offlineDownloads).state === "downloaded" : true,
   );
+  const episodesJump = useVirtualListJump({
+    labels: filtered.map((ep) => ep.name || ""),
+    enabled: !loading && filtered.length > 0,
+    initialFocusedIndex,
+    onFocusedIndexChange,
+  });
   return (
     <div>
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
@@ -211,21 +229,31 @@ export const ShowEpisodesView: FC<{
       {showOffline.state === "downloading" && <OfflineProgressBar progress={showOffline.progress} />}
       <EpisodeFilterBar activeFilter={filter} onChange={onFilterChange} />
       {loading ? (
-        <p style={{ opacity: 0.5 }}>Loading episodes...</p>
+        <SkeletonList count={6} />
       ) : filtered.length === 0 ? (
-        <p style={{ opacity: 0.5 }}>{travelModeEnabled ? "No offline downloads yet" : "No Matching Episodes"}</p>
+        <EmptyStateBox
+          heading={travelModeEnabled ? "No offline downloads yet" : t("common.nothingHereYet")}
+          body={travelModeEnabled ? undefined : "No Matching Episodes"}
+        />
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {filtered.map((ep) => (
+        <VirtualList
+          ref={episodesJump.virtualListRef}
+          items={filtered}
+          estimateSize={56}
+          overscan={6}
+          height={380}
+          getItemKey={(ep, i) => ep.uri ?? ep.id ?? i}
+          focusedIndex={episodesJump.focusedIndex}
+          onFocusedIndexChange={episodesJump.handleFocusedIndexChange}
+          renderItem={(ep) => (
             <EpisodeRow
-              key={ep.id}
               episode={ep}
               onPlayTrack={onPlayTrack}
               offlineDownloads={offlineDownloads}
               onToggleOfflineDownload={onToggleOfflineDownload}
             />
-          ))}
-        </Focusable>
+          )}
+        />
       )}
     </div>
   );
@@ -286,9 +314,25 @@ export const PodcastsTab: FC<PodcastsTabProps> = ({
   onExitTravelMode,
   offlineDownloads,
   onToggleOfflineDownload,
+  initialFocusedIndex,
+  onFocusedIndexChange,
 }) => {
   const [savedFilter, setSavedFilter] = useState<EpisodeFilter>("all");
   const [showFilter, setShowFilter] = useState<EpisodeFilter>("all");
+  const { t } = useTranslation();
+
+  const visibleShows = travelModeEnabled
+    ? savedShows.filter((s) => getItemOfflineInfo(s, offlineDownloads).state === "downloaded")
+    : savedShows;
+  const filteredSaved = filterEpisodes(savedEpisodes, savedFilter).filter((ep) =>
+    travelModeEnabled ? getItemOfflineInfo(ep, offlineDownloads).state === "downloaded" : true,
+  );
+  const savedJump = useVirtualListJump({
+    labels: filteredSaved.map((ep) => ep.name || ""),
+    enabled: !activeShow && filteredSaved.length > 0,
+    initialFocusedIndex,
+    onFocusedIndexChange,
+  });
 
   if (activeShow) {
     return (
@@ -304,21 +348,16 @@ export const PodcastsTab: FC<PodcastsTabProps> = ({
         onExitTravelMode={onExitTravelMode}
         offlineDownloads={offlineDownloads}
         onToggleOfflineDownload={onToggleOfflineDownload}
+        initialFocusedIndex={initialFocusedIndex}
+        onFocusedIndexChange={onFocusedIndexChange}
       />
     );
   }
 
-  const visibleShows = travelModeEnabled
-    ? savedShows.filter((s) => getItemOfflineInfo(s, offlineDownloads).state === "downloaded")
-    : savedShows;
-  const filteredSaved = filterEpisodes(savedEpisodes, savedFilter).filter((ep) =>
-    travelModeEnabled ? getItemOfflineInfo(ep, offlineDownloads).state === "downloaded" : true,
-  );
-
   return (
     <div>
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
-      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Podcasts & Shows</h2>
+      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>{t("tabs.podcasts")}</h2>
       {visibleShows.length > 0 && (
         <FollowedShowsSection
           savedShows={visibleShows}
@@ -340,21 +379,28 @@ export const PodcastsTab: FC<PodcastsTabProps> = ({
             </div>
           </div>
         ) : savedEpisodes.length === 0 && savedShows.length === 0 ? (
-          <p style={{ opacity: 0.5 }}>No podcasts or episodes found in your library.</p>
+          <EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />
         ) : filteredSaved.length === 0 ? (
           <p style={{ opacity: 0.5 }}>No Matching Episodes</p>
         ) : (
-          <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {filteredSaved.map((ep) => (
+          <VirtualList
+            ref={savedJump.virtualListRef}
+            items={filteredSaved}
+            estimateSize={56}
+            overscan={6}
+            height={380}
+            getItemKey={(ep, i) => ep.uri ?? ep.id ?? i}
+            focusedIndex={savedJump.focusedIndex}
+            onFocusedIndexChange={savedJump.handleFocusedIndexChange}
+            renderItem={(ep) => (
               <EpisodeRow
-                key={ep.id}
                 episode={ep}
                 onPlayTrack={onPlayTrack}
                 offlineDownloads={offlineDownloads}
                 onToggleOfflineDownload={onToggleOfflineDownload}
               />
-            ))}
-          </Focusable>
+            )}
+          />
         )}
       </div>
     </div>

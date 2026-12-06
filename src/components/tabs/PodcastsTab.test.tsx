@@ -42,6 +42,19 @@ vi.mock("react", () => ({
   useCallback: <T,>(fn: T) => fn,
   useRef: <T,>(init: T) => ({ current: init }),
   useMemo: <T,>(fn: () => T) => fn(),
+  forwardRef: (fn: unknown) => fn,
+  useImperativeHandle: vi.fn(),
+}));
+
+vi.mock("../../shared/components/VirtualList", () => ({
+  VirtualList: ({ items, renderItem, emptyState, ...props }: any) => ({
+    type: "VirtualList",
+    props: {
+      ...props,
+      items,
+      children: items.length === 0 ? emptyState : items.map((item: any, idx: number) => renderItem(item, idx, false)),
+    },
+  }),
 }));
 
 vi.mock("@decky/api", () => ({
