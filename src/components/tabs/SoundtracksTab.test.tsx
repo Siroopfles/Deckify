@@ -1042,7 +1042,7 @@ describe("SoundtracksTab Phase 19 EQ Modal, Dual Sliders, Hot-Apply & Delete UX"
 
   it("renders empty, loading, audio-only, long-text truncation, and error recovery UI states", async () => {
     const loadingTree = SoundtracksTab({});
-    expect(findText(loadingTree)).toContain("Scanning installed Steam & Non-Steam games...");
+    expect(JSON.stringify(loadingTree)).toContain("soundtracks-loading");
 
     unmountAndResetMount();
     const emptyTree = SoundtracksTab({ initialGames: [], initialProfiles: {} });

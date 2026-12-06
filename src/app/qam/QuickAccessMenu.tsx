@@ -32,11 +32,14 @@ import { QRCodeSVG } from "qrcode.react";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
 import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
 import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getSemanticThemeVars } from "../../core/styles";
+import { useTranslation } from "../../i18n";
 import { SETTINGS_META } from "../../contracts/settingsMeta";
 import {
   activeGameListeners,
@@ -918,11 +921,19 @@ export const QuickAccessMenu: FC = () => {
 
   const { accent, animationsSuspended } = useAccentTheme();
 
+  const { t } = useTranslation();
+
   return (
     <div
       data-deckify-qam-root="true"
-      style={{ display: "contents", ...getThemeCssVars(accent, animationsSuspended) }}
+      style={{ display: "contents", ...getSemanticThemeVars(), ...getThemeCssVars(accent, animationsSuspended) }}
     >
+      <DeckifyErrorBoundary
+        mode="card"
+        label="Deckify"
+        tryAgainLabel={t("common.tryAgain")}
+        errorMessage={t("common.errorLoadSection")}
+      >
       <PanelSection title="Deckify">
         {(isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName))) && (
           <>
@@ -1272,12 +1283,18 @@ export const QuickAccessMenu: FC = () => {
         )}
 
         {/* Secondary Zone */}
+        <DeckifyErrorBoundary
+          mode="card"
+          label={t("qam.quickActions")}
+          tryAgainLabel={t("common.tryAgain")}
+          errorMessage={t("common.errorLoadSection")}
+        >
         {trackMeta?.name ? (
           <>
             {/* Volume slider */}
             <PanelSectionRow>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>Volume</span>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{t("qam.volume")}</span>
                 {(isDucked || hasGameOverride) && (
                   <span
                     style={{
@@ -1346,7 +1363,9 @@ export const QuickAccessMenu: FC = () => {
             {renderOverlayControls()}
           </>
         )}
+        </DeckifyErrorBoundary>
       </PanelSection>
+      </DeckifyErrorBoundary>
     </div>
   );
 };

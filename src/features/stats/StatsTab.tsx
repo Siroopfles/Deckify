@@ -1,6 +1,8 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 import { callable } from "@decky/api";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import { useTranslation } from "../../i18n";
 import {
   FaChartBar,
   FaEllipsisH,
@@ -296,8 +298,10 @@ export const StatsTab: FC<StatsTabProps> = ({
     gamePairings.length > 0;
   const topPairing = gamePairings[0] ?? null;
 
+  const { t } = useTranslation();
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <div aria-label={t("tabs.stats")} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {/* Header & Time-Range Filter Bar */}
       <div
         style={{
@@ -358,14 +362,15 @@ export const StatsTab: FC<StatsTabProps> = ({
 
       {/* Loading / Error / Empty / Populated */}
       {loading && !stats ? (
-        <div style={{ padding: "32px 16px", textAlign: "center", opacity: 0.65, fontSize: 14 }}>
-          Loading listening stats...
+        <div style={{ padding: "16px 0" }}>
+          <SkeletonList count={4} />
         </div>
       ) : error ? (
         <div
           data-testid="stats-error-state"
           style={{
-            background: "#1C1C1C",
+            background: "var(--deckify-surface, #1C1C1C)",
+            color: "var(--deckify-text, #FFFFFF)",
             borderRadius: 10,
             padding: 24,
             display: "flex",

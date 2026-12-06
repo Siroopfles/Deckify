@@ -18,6 +18,8 @@ import {
   TextField,
   showModal,
 } from "@decky/ui";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import { useTranslation } from "../../i18n";
 import { callable } from "@decky/api";
 import { FaGamepad, FaPlus, FaTimes, FaTrash, FaSearch, FaMusic, FaSlidersH } from "react-icons/fa";
 import {
@@ -202,8 +204,8 @@ function renderSearchBar(searchQuery: string, onChangeQuery: (value: string) => 
 function renderStatusBanner(loading: boolean, gamesCount: number, visibleCount: number) {
   if (loading && gamesCount === 0) {
     return (
-      <div style={{ padding: 24, textAlign: "center", opacity: 0.6, fontSize: 14, lineHeight: 1.5 }}>
-        Scanning installed Steam &amp; Non-Steam games...
+      <div data-testid="soundtracks-loading" style={{ padding: "8px 0" }}>
+        <SkeletonList count={4} />
       </div>
     );
   }
@@ -1235,8 +1237,10 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
     [games, searchQuery, profiles, runningAppId]
   );
 
+  const { t } = useTranslation();
+
   return (
-    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <Focusable aria-label={t("tabs.soundtracks")} flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {renderTabHeader()}
       {renderSearchBar(searchQuery, setSearchQuery)}
       {renderStatusBanner(loading, games.length, visibleGames.length)}

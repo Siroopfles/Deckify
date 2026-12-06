@@ -1,9 +1,11 @@
-import { FC, RefObject } from "react";
+import { FC, RefObject, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
+import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 
 export const LYRICS_SOURCES = [
   { offset: 0, label: "Spotify" },
@@ -260,6 +262,7 @@ function renderLyricsHeader({
 interface SyncedLyricsListProps {
   syncedLyrics: SyncedLine[];
   currentLineIndex: number;
+  clockController?: unknown;
   activeLineRef?: RefObject<HTMLDivElement | null>;
   onSeekPlayback: (timeMs: number) => void;
   trackOffsetMs: number;
@@ -270,35 +273,63 @@ interface SyncedLyricsListProps {
 const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   syncedLyrics,
   currentLineIndex,
+  clockController,
   activeLineRef,
   onSeekPlayback,
   trackOffsetMs,
   romanizeEnabled,
   romanizeDisplayStyle,
-}) => (
-  <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0" }}>
-    {syncedLyrics.map((line, idx) => {
-      const isCurrent = idx === currentLineIndex;
-      return (
-        <div key={idx} ref={isCurrent ? activeLineRef : undefined}>
-          <InteractiveRow
-            onClick={() => onSeekPlayback(Math.max(0, line.timeMs + trackOffsetMs))}
-            active={isCurrent}
-            style={{
-              fontSize: isCurrent ? 20 : 14,
-              fontWeight: isCurrent ? 700 : 400,
-              color: isCurrent ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.45)",
-              background: isCurrent ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.15)" : "transparent",
-              padding: "8px 12px",
-            }}
-          >
-            {renderLyricLineContent(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
-          </InteractiveRow>
-        </div>
-      );
-    })}
-  </div>
-);
+}) => {
+  const livePositionMs = useClockPosition(
+    clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
+    0,
+  );
+  let effectiveLineIndex = currentLineIndex;
+  if (clockController && syncedLyrics.length > 0) {
+    const effectivePosMs = livePositionMs - trackOffsetMs;
+    let idx = -1;
+    for (let i = 0; i < syncedLyrics.length; i++) {
+      if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
+      else break;
+    }
+    effectiveLineIndex = idx;
+  }
+
+  const localActiveRef = useRef<HTMLDivElement | null>(null);
+  const resolvedRef = activeLineRef ?? localActiveRef;
+
+  useEffect(() => {
+    const el = resolvedRef.current;
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [effectiveLineIndex, resolvedRef]);
+
+  return (
+    <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0" }}>
+      {syncedLyrics.map((line, idx) => {
+        const isCurrent = idx === effectiveLineIndex;
+        return (
+          <div key={idx} ref={isCurrent ? resolvedRef : undefined} data-active={isCurrent ? "true" : "false"}>
+            <InteractiveRow
+              onClick={() => onSeekPlayback(Math.max(0, line.timeMs + trackOffsetMs))}
+              active={isCurrent}
+              style={{
+                fontSize: isCurrent ? "calc(20px * var(--deckify-scale, 1))" : "calc(14px * var(--deckify-scale, 1))",
+                fontWeight: isCurrent ? 700 : 400,
+                color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
+                background: isCurrent ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.15)" : "transparent",
+                padding: "8px 12px",
+              }}
+            >
+              {renderLyricLineContent(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
+            </InteractiveRow>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 
 function renderLyricsSourcesBar(
   lyricsSource?: string,
@@ -336,6 +367,7 @@ function renderLyricsSourcesBar(
 
 export const LyricsTab: FC<LyricsTabProps> = ({
   trackName,
+  clockController,
   artistName,
   lyricsSource,
   lyricsCached = false,
@@ -408,11 +440,12 @@ export const LyricsTab: FC<LyricsTabProps> = ({
       />
 
       {loadingLyrics ? (
-        <p style={{ opacity: 0.5 }}>Loading lyrics from waterfall...</p>
+        <SkeletonLyrics />
       ) : syncedLyrics.length > 0 ? (
         <SyncedLyricsList
           syncedLyrics={syncedLyrics}
           currentLineIndex={currentLineIndex}
+          clockController={clockController}
           activeLineRef={activeLineRef}
           onSeekPlayback={onSeekPlayback}
           trackOffsetMs={trackOffsetMs}

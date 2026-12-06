@@ -24,6 +24,7 @@ import {
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 import { syncThemeFromState } from "../../core/themeBus";
+import { setUiLanguage, SUPPORTED_LOCALES, type UiLanguageSetting, useTranslation } from "../../i18n";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { SETTINGS_META, type SettingFieldMeta } from "../../contracts/settingsMeta";
 import { BackupManagerCard } from "./BackupManagerCard";
@@ -37,6 +38,18 @@ import {
   renderEqBandFaders,
 } from "../../shared/components/EqBandFaders";
 import { EQ_PRESET_LABELS } from "../soundtracks/soundtrackUtils";
+
+const LOCALE_LABELS: Record<string, string> = {
+  en: "English",
+  nl: "Nederlands",
+  de: "Deutsch",
+  fr: "Français",
+  es: "Español",
+  ja: "日本語",
+  "zh-CN": "简体中文",
+  ko: "한국어",
+  "pt-BR": "Português (Brasil)",
+};
 
 const EQ_PRESET_ROWS: Array<Array<{ id: EqualizerPreset; label: string }>> = [
   [
@@ -1249,6 +1262,15 @@ export const SettingsTab: FC<SettingsTabProps> = ({
     };
   }, [isDevMode]);
 
+  const { t } = useTranslation();
+  const currentUiLang = (localSettings.ui_language ??
+    (status?.settings as { ui_language?: UiLanguageSetting } | undefined)?.ui_language ??
+    "auto") as UiLanguageSetting;
+  const uiLanguageOptions = [
+    { data: "auto", label: t("settings.uiLanguageAuto") },
+    ...SUPPORTED_LOCALES.map((loc) => ({ data: loc, label: LOCALE_LABELS[loc] ?? loc })),
+  ];
+
   return (
     <div style={{ maxWidth: 640 }}>
       <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Settings & Engine Features</h2>
@@ -2351,6 +2373,35 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             )}
           </div>
         )}
+      </div>
+
+      {/* UI Language (I18N-01, D-16) */}
+      <div
+        data-testid="ui-language-section"
+        style={{
+          marginBottom: 20,
+          padding: 14,
+          borderRadius: 10,
+          background: "var(--deckify-surface, rgba(255,255,255,0.04))",
+        }}
+      >
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>
+          {t("settings.uiLanguage")}
+        </h3>
+        <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>
+          {t("settings.uiLanguageDesc")}
+        </p>
+        <DropdownItem
+          data-testid="ui-language-dropdown"
+          label={t("settings.uiLanguage")}
+          rgOptions={uiLanguageOptions}
+          selectedOption={currentUiLang}
+          onChange={(opt: { data: string }) => {
+            const nextLang = opt.data as UiLanguageSetting;
+            setUiLanguage(nextLang);
+            void updateSetting("ui_language", nextLang);
+          }}
+        />
       </div>
 
       {/* Accent Theme (THEME-01) */}

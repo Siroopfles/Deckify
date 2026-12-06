@@ -22,7 +22,7 @@ import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
 import { deriveFsmState } from "../../hooks/usePlaybackStatus";
-import { getScrubStepMs } from "../../shared/hooks/usePlaybackClock";
+import { getScrubStepMs, useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { isSpokenContent, PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/playback";
 
 export interface NowPlayingTabProps {
@@ -102,6 +102,7 @@ const TrackArtwork: FC<{ artwork?: string | null; isLossless?: boolean }> = ({
 interface ProgressScrubBarProps {
   durationMs: number;
   currentPositionMs: number;
+  clockController?: unknown;
   handleSeekDelta: (seconds: number) => void;
   onSeekPlayback?: (timeMs: number) => void;
 }
@@ -283,7 +284,11 @@ function createScrubHandlers(
   };
 }
 
-export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, currentPositionMs, handleSeekDelta, onSeekPlayback }) => {
+export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, currentPositionMs, clockController, handleSeekDelta, onSeekPlayback }) => {
+  const livePositionMs = useClockPosition(
+    clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
+    currentPositionMs,
+  );
   const [isFocused, setIsFocused] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [dragPositionMs, setDragPositionMs] = useState<number | null>(null);
@@ -297,10 +302,10 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
   useEffect(() => () => cleanupWindowDragRef.current?.(), []);
 
   const isActive = isFocused || isScrubbing;
-  const effectivePositionMs = dragPositionMs ?? currentPositionMs;
+  const effectivePositionMs = dragPositionMs ?? livePositionMs;
   const progressPercent = Math.min(100, Math.max(0, (effectivePositionMs / durationMs) * 100));
   const commitSeek = (targetMs: number) =>
-    onSeekPlayback ? onSeekPlayback(targetMs) : handleSeekDelta((targetMs - currentPositionMs) / 1000);
+    onSeekPlayback ? onSeekPlayback(targetMs) : handleSeekDelta((targetMs - livePositionMs) / 1000);
 
   const { handleKeyDown, handleGamepadDirection, handlePointerDown, handleClick } = createScrubHandlers(
     { durationMs, hitTargetRef, isDraggingRef, activePointerIdRef, dragPositionMsRef, suppressNextClickRef, cleanupWindowDragRef, setIsScrubbing, setDragPositionMs, commitSeek },
@@ -709,6 +714,7 @@ function resolveNowPlayingMeta(status: StatusResponse | null, playbackSpeed?: nu
 export const NowPlayingTab: FC<NowPlayingTabProps> = ({
   status,
   currentPositionMs,
+  clockController,
   handlePlayPause,
   handleNext,
   handlePrev,
@@ -808,6 +814,7 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
         <ProgressScrubBar
           durationMs={track.duration_ms}
           currentPositionMs={currentPositionMs}
+          clockController={clockController}
           handleSeekDelta={handleSeekDelta}
           onSeekPlayback={onSeekPlayback}
         />
