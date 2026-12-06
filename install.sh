@@ -26,18 +26,33 @@ if [ -z "$DOWNLOAD_URL" ]; then
   exit 1
 fi
 
-# Download to temp dir
+# Download to temp dir and verify checksums before stopping services or extracting
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
+CHECKSUMS_URL="${DOWNLOAD_URL%/*}/SHA256SUMS.txt"
 echo "Downloading $DOWNLOAD_URL ..."
 curl -fSL -o "$TMPDIR/Deckify.tar.gz" "$DOWNLOAD_URL"
+echo "Downloading $CHECKSUMS_URL ..."
+if ! curl -fSL -o "$TMPDIR/SHA256SUMS.txt" "$CHECKSUMS_URL"; then
+  echo "Error: failed to download SHA256SUMS.txt — aborting installation"
+  exit 1
+fi
+if ! grep -q "Deckify\.tar\.gz" "$TMPDIR/SHA256SUMS.txt"; then
+  echo "Error: SHA256SUMS.txt does not contain an entry for Deckify.tar.gz — aborting"
+  exit 1
+fi
+echo "Verifying SHA-256 checksum..."
+if ! (cd "$TMPDIR" && sha256sum -c --ignore-missing SHA256SUMS.txt); then
+  echo "Error: SHA-256 checksum verification failed — aborting before modifying installation"
+  exit 1
+fi
 
 # Stop services and running processes before overwriting to prevent 'text file busy'
 echo "Stopping plugin_loader and librespot..."
 sudo systemctl stop plugin_loader 2>/dev/null || true
 sudo killall -9 librespot 2>/dev/null || true
 
-# Install (keep root ownership so unprivileged users cannot modify root-executed plugin code)
+# Install (preserve user data in ~/.config/deckify, ~/homebrew/settings/Deckify, ~/homebrew/data/Deckify)
 sudo rm -rf "$INSTALL_DIR"
 sudo tar -xzf "$TMPDIR/Deckify.tar.gz" -C "$PLUGIN_DIR"
 sudo chown -R root:root "$INSTALL_DIR"
