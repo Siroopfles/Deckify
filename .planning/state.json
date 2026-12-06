@@ -46,7 +46,7 @@
     {
       "number": "35",
       "name": "Frontend Engineering, Controller UX, Performance & i18n",
-      "status": "complete"
+      "status": "in_progress"
     },
     {
       "number": "36",
@@ -61,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 1 of 7 · 57% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 6 of 7 · 57% · executing"
   },
-  "updated_at": "2026-12-06T18:00:29.075Z"
+  "updated_at": "2026-12-06T20:03:33.433Z"
 }
