@@ -163,12 +163,12 @@ Plans:
   2. Users can trigger a 1-click "Factory Reset / Clear All Local Data" (and `uninstall.sh` cleanup) and export a 1-click anonymized Diagnostics Zip with all tokens/secrets redacted.
   3. Decky Store compliance (`plugin.json`/`package.json` version sync, SHA-256 `librespot` checksums, `install.sh`/`uninstall.sh`), `pip-audit`/`pnpm audit`, and `THIRD_PARTY_LICENSES`/`NOTICE` checks pass in CI.
   4. GitHub community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `CODEOWNERS`), Issue/PR templates, `dependabot.yml`, upgraded `ci.yml`, and `release.yml` (`git-cliff` + `SHA256SUMS.txt` + SLSA provenance) are active.
-**Plans:** 1/7 plans executed
+**Plans:** 2/7 plans executed
 
 Plans:
 **Wave 1**
 - [x] 34-01-PLAN.md — Path-traversal & inner-symlink guards (`paths.py`, `proxy.py`, `lyrics.py`, `backup.py`)
-- [ ] 34-02-PLAN.md — Privacy, Structured Rotating Logging (`RedactingFilter`) & `uninstall.sh` (`--purge`)
+- [x] 34-02-PLAN.md — Privacy, Structured Rotating Logging (`RedactingFilter`) & `uninstall.sh` (`--purge`)
 - [ ] 34-07-PLAN.md — OAuth/PKCE bind/timeout hardening (`127.0.0.1` / `mode='qr'`) & `_root` subprocess audit
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -230,7 +230,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 6/6 | Complete    | 2026-12-03 |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 6/6 | Complete    | 2026-12-06 |
-| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 1/7 | In Progress | - |
+| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 2/7 | In Progress | - |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.2-beta | 0/? | Not started | - |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.2-beta | 0/? | Not started | - |
 | 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.2-beta | 0/? | Not started | - |
