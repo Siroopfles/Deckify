@@ -249,6 +249,7 @@ Deckify is an open-source Spotify client and Decky Loader plugin for Valve's Ste
 ## Project Skills
 
 - `steam-machine-test` (`.agents/skills/steam-machine-test/SKILL.md`): Deploy Deckify to the living-room Steam Machine (`deck@<STEAM_MACHINE_IP>`) and run automated non-interactive live health and targeted feature checks.
+- `github-workflow` (`.agents/skills/github-workflow/SKILL.md`): Fork-safe end-to-end GitHub workflow for Deckify (`Siroopfles/Deckify`), covering branches, PRs, CI/SAST gates, issue triage, releases, and Dependabot.
 <!-- GSD:skills-end -->
 
 <!-- GSD:workflow-start source:GSD defaults -->
