@@ -1,9 +1,9 @@
 ---
-status: complete
+status: diagnosed
 phase: 35-frontend-engineering-controller-ux-performance-i18n
 source: [35-01-SUMMARY.md, 35-02-SUMMARY.md, 35-03-SUMMARY.md, 35-04-SUMMARY.md, 35-05-SUMMARY.md, 35-06-SUMMARY.md, 35-VERIFICATION.md]
 started: 2026-12-06T20:06:00+01:00
-updated: 2026-12-06T19:14:19.363Z
+updated: 2026-12-06T20:17:45+01:00
 ---
 
 ## Current Test
@@ -56,8 +56,20 @@ blocked: 0
   reason: "User reported: 16-phase35-frontend-ux faalde in steam-cdp-verify.mjs: qamTokens en modalTokens (--deckify-*) zijn leeg ('') en ActionLegendBar hasB is false (screenshot: test-results/cdp/steam-cdp-failure-16-phase35-frontend-ux.png)."
   severity: major
   test: 1
-  artifacts: []
-  missing: []
+  root_cause: "1) Multi-window Steam CEF document mismatch: ensureDeckifyStyles() (src/core/styles.ts) en applyCssVariables() (src/core/themeBus.ts) injecteren alleen in het globale SharedJSContext-document en niet in ownerDocument van QuickAccess_uid2 (QAM) of Steam Big Picture Mode (Modal). 2) legendItems in src/app/modal/DeckifyExpandedModal.tsx:2345-2374 mist { button: 'B', label: t('legends.back') } in de standaard lijst-branch en now_playing-branch."
+  artifacts:
+    - path: "src/core/styles.ts"
+      issue: "ensureDeckifyStyles() heeft geen targetDoc parameter voor ownerDocument"
+    - path: "src/core/themeBus.ts"
+      issue: "applyCssVariables() zet --deckify-accent/--deckify-focus-ring alleen op SharedJSContext documentElement"
+    - path: "src/app/qam/QuickAccessMenu.tsx"
+      issue: "Root container roept ensureDeckifyStyles(el.ownerDocument) / CSS var sync niet aan"
+    - path: "src/app/modal/DeckifyExpandedModal.tsx"
+      issue: "Root container roept ensureDeckifyStyles(el.ownerDocument) niet aan; legendItems mist B-hint"
+  missing:
+    - "Ondersteun ownerDocument-registratie/injectie in styles.ts, themeBus.ts, QuickAccessMenu.tsx en DeckifyExpandedModal.tsx"
+    - "Voeg { button: 'B', label: t('legends.back') } toe aan legendItems in DeckifyExpandedModal.tsx"
+  debug_session: ".planning/debug/deckify-css-tokens-and-legend-b-hint.md"
 
 - gap_id: G-35-2
   truth: "Het kiezen van een taal (zoals Nederlands) in SettingsTab -> UI Language schakelt de UI live om naar die taal."
@@ -65,5 +77,19 @@ blocked: 0
   reason: "User reported: Via live CDP in SettingsTab 'Nederlands' geselecteerd in de UI Language dropdown, maar de UI bleef in het Engels ('Now Playing', 'Back to Steam (B)', 'Settings & Engine Features')."
   severity: major
   test: 4
-  artifacts: []
-  missing: []
+  root_cause: "1) Onvolledige i18n-koppeling: Sidebar.tsx roept useTranslation() niet aan (alle 15 tabs, sectiekoppen en 'Back to Steam (B)' zijn hardcoded Engels), SettingsTab.tsx vertaalt alleen de 4 strings van de UI Language-kaart ('Settings & Engine Features' en overige secties zijn hardcoded Engels), en QuickAccessMenu.tsx / DeckifyExpandedModal.tsx hintText hebben hardcoded Engelse strings. 2) syncNotificationSettings() in src/core/pluginRuntime.tsx synchroniseert status.settings.ui_language niet met setUiLanguage()."
+  artifacts:
+    - path: "src/components/common/Sidebar.tsx"
+      issue: "Geen useTranslation() voor tabs, sectiekoppen en 'Back to Steam (B)'"
+    - path: "src/features/settings/SettingsTab.tsx"
+      issue: "Alleen UI Language-kaart gebruikt t(); overige koppen en opties hardcoded Engels"
+    - path: "src/app/modal/DeckifyExpandedModal.tsx"
+      issue: "hintText (regels 2375-2385) hardcoded Engels"
+    - path: "src/app/qam/QuickAccessMenu.tsx"
+      issue: "Resterende hardcoded Engelse QAM-strings"
+    - path: "src/core/pluginRuntime.tsx"
+      issue: "syncNotificationSettings() roept setUiLanguage() niet aan bij status.settings.ui_language"
+  missing:
+    - "Koppel useTranslation() in Sidebar.tsx, SettingsTab.tsx, QuickAccessMenu.tsx en DeckifyExpandedModal.tsx hintText (met eventuele ontbrekende sleutels in src/i18n/locales/*.ts)"
+    - "Synchroniseer status.settings.ui_language met setUiLanguage() in syncNotificationSettings() in pluginRuntime.tsx"
+  debug_session: ".planning/debug/ui-language-switch-not-updating-ui.md"
