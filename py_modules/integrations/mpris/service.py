@@ -649,7 +649,8 @@ class MprisBridge:
             self._bus_registered = False
 
     async def _read_worker_loop(self) -> None:
-        assert self._worker_proc is not None and self._worker_proc.stdout is not None
+        if self._worker_proc is None or self._worker_proc.stdout is None:
+            return
         try:
             while True:
                 line = await self._worker_proc.stdout.readline()

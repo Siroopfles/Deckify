@@ -214,7 +214,8 @@ class StorageService:
     def _require_conn(self) -> sqlite3.Connection:
         if self._conn is None or not self._initialized:
             self.initialize()
-        assert self._conn is not None
+        if self._conn is None:
+            raise RuntimeError("StorageService connection failed to initialize")
         return self._conn
 
     def close(self) -> None:
