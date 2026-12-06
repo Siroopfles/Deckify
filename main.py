@@ -119,6 +119,7 @@ class Plugin:
     _track_meta: dict | None = None
     # OAuth / Spotify API state
     _oauth_server = None
+    _oauth_timeout_task: asyncio.Task | None = None
     _pkce_verifier: str | None = None
     _oauth_state: str | None = None
     _oauth_redirect_uri: str | None = None
@@ -970,7 +971,7 @@ class Plugin:
     # ── OAuth & Token Lifecycle ────────────────────────────────
 
     @rpc_safe
-    async def start_oauth(self) -> dict: return await oauth_server.start_oauth(self)
+    async def start_oauth(self, mode: str = "local") -> dict: return await oauth_server.start_oauth(self, mode=mode)
     @rpc_safe
     async def get_auth_status(self) -> dict: return await oauth_server.get_auth_status(self)
     @rpc_safe
@@ -982,6 +983,7 @@ class Plugin:
     async def _redirect_to_spotify(self, client_id: str, writer: asyncio.StreamWriter): await oauth_server._redirect_to_spotify(self, client_id, writer)
     async def _send_html(self, writer: asyncio.StreamWriter, status: int, html: str): await oauth_server._send_html(self, writer, status, html)
     async def _send_http_response(self, writer: asyncio.StreamWriter, status: int, body: str): await oauth_server._send_http_response(self, writer, status, body)
+    async def _auto_shutdown_after_timeout(self): await oauth_server._auto_shutdown_after_timeout(self)
     async def _stop_oauth_server(self): await oauth_server._stop_oauth_server(self)
     async def _ensure_token(self) -> str | None: return await oauth_server._ensure_token(self)
     # ── Process Supervision & Polling ──────────────────────────

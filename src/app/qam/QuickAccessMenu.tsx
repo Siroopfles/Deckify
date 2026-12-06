@@ -713,7 +713,7 @@ export const QuickAccessMenu: FC = () => {
 
   const handleStartLogin = async () => {
     try {
-      const res = await backendStartOAuth();
+      const res = await backendStartOAuth("qr");
       if (res.ok && res.landing_url) {
         setQrUrl(res.landing_url);
       }

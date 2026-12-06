@@ -1,0 +1,125 @@
+import asyncio
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import main
+from py_modules.core.config import OAUTH_SERVER_PORT
+from py_modules.integrations.spotify import oauth_server
+
+
+def _make_fake_plugin() -> SimpleNamespace:
+    plugin = SimpleNamespace(
+        _oauth_server=None,
+        _oauth_timeout_task=None,
+        _oauth_state=None,
+        _pkce_verifier=None,
+        _oauth_redirect_uri=None,
+        _settings={},
+        _handle_oauth_connection=AsyncMock(),
+    )
+
+    async def _stop():
+        await oauth_server._stop_oauth_server(plugin)
+
+    async def _auto_shutdown():
+        await oauth_server._auto_shutdown_after_timeout(plugin)
+
+    plugin._stop_oauth_server = _stop
+    plugin._auto_shutdown_after_timeout = _auto_shutdown
+    return plugin
+
+
+class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
+    async def test_start_oauth_defaults_to_localhost(self):
+        plugin = _make_fake_plugin()
+        fake_server = MagicMock()
+        fake_server.close = MagicMock()
+        fake_server.wait_closed = AsyncMock()
+
+        with (
+            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("asyncio.start_server", new_callable=AsyncMock, return_value=fake_server) as mock_srv,
+            patch.object(oauth_server, "_get_mdns_host", return_value="steamdeck.local"),
+        ):
+            res = await oauth_server.start_oauth(plugin)
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["landing_url"], f"https://127.0.0.1:{OAUTH_SERVER_PORT}")
+        mock_srv.assert_awaited_once()
+        self.assertEqual(mock_srv.call_args.args[1], "127.0.0.1")
+        self.assertEqual(mock_srv.call_args.args[2], OAUTH_SERVER_PORT)
+        await oauth_server._stop_oauth_server(plugin)
+
+    async def test_start_oauth_qr_binds_all_interfaces_and_schedules_timeout(self):
+        plugin = _make_fake_plugin()
+        fake_server = MagicMock()
+        fake_server.close = MagicMock()
+        fake_server.wait_closed = AsyncMock()
+
+        with (
+            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("asyncio.start_server", new_callable=AsyncMock, return_value=fake_server) as mock_srv,
+            patch.object(oauth_server, "_get_mdns_host", return_value="steamdeck.local"),
+        ):
+            res = await oauth_server.start_oauth(plugin, mode="qr")
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["landing_url"], f"https://steamdeck.local:{OAUTH_SERVER_PORT}")
+        self.assertEqual(mock_srv.call_args.args[1], "0.0.0.0")
+        self.assertEqual(mock_srv.call_args.args[2], OAUTH_SERVER_PORT)
+        self.assertIsNotNone(plugin._oauth_timeout_task)
+        self.assertEqual(oauth_server.OAUTH_TIMEOUT_SECONDS, 240)
+        await oauth_server._stop_oauth_server(plugin)
+
+    async def test_start_oauth_invalid_mode_rejected(self):
+        plugin = _make_fake_plugin()
+        with patch("asyncio.start_server", new_callable=AsyncMock) as mock_srv:
+            res = await oauth_server.start_oauth(plugin, mode="invalid")
+
+        self.assertFalse(res["ok"])
+        mock_srv.assert_not_awaited()
+
+    async def test_stop_oauth_server_cancels_timeout_and_clears_state(self):
+        plugin = _make_fake_plugin()
+        fake_server = MagicMock()
+        fake_server.close = MagicMock()
+        fake_server.wait_closed = AsyncMock()
+        plugin._oauth_server = fake_server
+        plugin._oauth_state = "stale-state"
+        plugin._pkce_verifier = "stale-verifier"
+
+        async def _never():
+            await asyncio.sleep(3600)
+
+        plugin._oauth_timeout_task = asyncio.create_task(_never())
+
+        await oauth_server._stop_oauth_server(plugin)
+
+        self.assertIsNone(plugin._oauth_server)
+        self.assertIsNone(plugin._oauth_timeout_task)
+        self.assertIsNone(plugin._oauth_state)
+        self.assertIsNone(plugin._pkce_verifier)
+        fake_server.close.assert_called_once()
+
+    async def test_auto_shutdown_after_timeout_stops_server(self):
+        plugin = _make_fake_plugin()
+        plugin._stop_oauth_server = AsyncMock()
+
+        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+            await oauth_server._auto_shutdown_after_timeout(plugin)
+
+        mock_sleep.assert_awaited_once_with(oauth_server.OAUTH_TIMEOUT_SECONDS)
+        plugin._stop_oauth_server.assert_awaited_once()
+
+    async def test_plugin_start_oauth_forwards_mode(self):
+        plugin = main.Plugin()
+        with patch.object(oauth_server, "start_oauth", new_callable=AsyncMock, return_value={"ok": True, "landing_url": "https://steamdeck.local:39281"}) as mock_start:
+            res = await plugin.start_oauth(mode="qr")
+
+        self.assertTrue(res["ok"])
+        mock_start.assert_awaited_once_with(plugin, mode="qr")
+
+
+if __name__ == "__main__":
+    unittest.main()

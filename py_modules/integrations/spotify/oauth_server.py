@@ -27,31 +27,44 @@ from py_modules.integrations.spotify.auth import (
 from py_modules.integrations.spotify.client import _spotify_api_request
 
 
+OAUTH_TIMEOUT_SECONDS = 240
+
+
 def _m(name: str, default):
     mod = sys.modules.get("main")
     return getattr(mod, name, default) if mod is not None else default
 
 
-async def start_oauth(self) -> dict:
+async def start_oauth(self, mode: str = "local") -> dict:
+    if mode not in ("local", "qr"):
+        return {"ok": False, "error": f"Invalid OAuth mode: {mode}"}
+
     await self._stop_oauth_server()
 
     ssl_ctx, ssl_err = _m("_ensure_ssl_cert", _ensure_ssl_cert)()
     if not ssl_ctx:
         return {"ok": False, "error": f"Failed to create SSL certificate: {ssl_err}"}
 
-    mdns_host = _get_mdns_host()
-    base_url = f"https://{mdns_host}:{OAUTH_SERVER_PORT}"
+    if mode == "local":
+        host = "127.0.0.1"
+        base_url = f"https://127.0.0.1:{OAUTH_SERVER_PORT}"
+    else:
+        host = "0.0.0.0"  # nosec B104 - intentional LAN bind only during time-bounded mobile QR OAuth session
+        mdns_host = _get_mdns_host()
+        base_url = f"https://{mdns_host}:{OAUTH_SERVER_PORT}"
+
     self._oauth_redirect_uri = f"{base_url}/callback"
 
     try:
         self._oauth_server = await asyncio.start_server(
-            self._handle_oauth_connection, "0.0.0.0", OAUTH_SERVER_PORT,
+            self._handle_oauth_connection, host, OAUTH_SERVER_PORT,
             ssl=ssl_ctx,
         )
     except OSError as e:
         return {"ok": False, "error": f"Cannot start OAuth server: {e}"}
 
-    decky.logger.info("OAuth started, landing URL: %s", base_url)
+    self._oauth_timeout_task = asyncio.create_task(self._auto_shutdown_after_timeout())
+    decky.logger.info("OAuth started (mode=%s), landing URL: %s", mode, base_url)
     return {"ok": True, "landing_url": base_url}
 
 async def get_auth_status(self) -> dict:
@@ -254,12 +267,32 @@ async def _send_http_response(self, writer: asyncio.StreamWriter, status: int, b
     html = f"<html><body><h2>{body}</h2></body></html>"
     await self._send_html(writer, status, html)
 
+async def _auto_shutdown_after_timeout(self):
+    try:
+        await asyncio.sleep(OAUTH_TIMEOUT_SECONDS)
+        decky.logger.info("OAuth session timed out after %ds; stopping server", OAUTH_TIMEOUT_SECONDS)
+        await self._stop_oauth_server()
+    except asyncio.CancelledError:
+        pass
+
+
 async def _stop_oauth_server(self):
+    timeout_task = getattr(self, "_oauth_timeout_task", None)
+    if timeout_task is not None:
+        if timeout_task is not asyncio.current_task() and not timeout_task.done():
+            timeout_task.cancel()
+            try:
+                await timeout_task
+            except asyncio.CancelledError:
+                pass
+        self._oauth_timeout_task = None
     if self._oauth_server:
         self._oauth_server.close()
         await self._oauth_server.wait_closed()
         self._oauth_server = None
         decky.logger.info("OAuth callback server stopped")
+    self._oauth_state = None
+    self._pkce_verifier = None
 
 async def _ensure_token(self) -> str | None:
     if not self._access_token:
