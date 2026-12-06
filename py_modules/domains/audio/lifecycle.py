@@ -218,7 +218,7 @@ async def start_spotify_client(self) -> dict:
     await self._configure_pipewire_clock(is_lossless)
 
     try:
-        before_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))
+        before_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
         kwin_cmd, kwin_env = _m("_build_deck_command", _build_deck_command)([
             "kwin_wayland", "--virtual", "--xwayland",
             "--socket", "wayland-spotify",
@@ -234,7 +234,7 @@ async def start_spotify_client(self) -> dict:
         disp = ":2"
         for _ in range(15):
             await _m("asyncio", asyncio).sleep(0.2)
-            after_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))
+            after_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
             new_x = sorted(after_x - before_x)
             if new_x:
                 candidate = ":" + new_x[0].split("X")[-1]

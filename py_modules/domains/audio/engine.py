@@ -310,7 +310,7 @@ def _set_pactl_sink_input(
 
 def _cdp_get_page_target(port: int = SPOTIFY_CDP_PORT, target_title: str | None = None) -> dict | None:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as resp:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as resp:  # nosec B310 - fixed localhost CDP endpoint
             targets = json.loads(resp.read())
         if target_title:
             for t in targets:

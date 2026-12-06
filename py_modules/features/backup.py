@@ -256,6 +256,30 @@ class ProfileBackupManager:
         items.sort(key=lambda x: (x["created_at"], x["filename"]), reverse=True)
         return items
 
+    @staticmethod
+    def _is_existing_safe_offline_dir(candidate: str) -> bool:
+        """Validate offline_storage_path against allowed user/media roots before stat."""
+        if "\x00" in candidate or not os.path.isabs(candidate):
+            return False
+        resolved = os.path.realpath(candidate)
+        allowed_roots = [
+            os.path.realpath(os.path.expanduser("~")),
+            "/home/deck",
+            "/var/home/deck",
+            "/run/media",
+        ]
+        in_allowed_root = False
+        for root in allowed_roots:
+            try:
+                if os.path.commonpath([resolved, root]) == root:
+                    in_allowed_root = True
+                    break
+            except ValueError:
+                continue
+        if not in_allowed_root:
+            return False
+        return os.path.isdir(resolved)
+
     def _sanitize_imported_settings(self, raw_settings: dict) -> dict:
         stripped = {
             k: copy.deepcopy(v)
@@ -332,7 +356,7 @@ class ProfileBackupManager:
         if mode == "replace":
             raw_offline_path = raw_settings.get("offline_storage_path")
             if isinstance(raw_offline_path, str) and raw_offline_path.strip():
-                if not os.path.isdir(raw_offline_path.strip()):
+                if not self._is_existing_safe_offline_dir(raw_offline_path.strip()):
                     sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
                     warnings.append(
                         f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "

@@ -268,7 +268,9 @@ def _spotify_api_request(
     effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
     try:
         _pace_outgoing_request(priority=effective_priority)
-        with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:
+        if not req.full_url.startswith("https://"):
+            raise ValueError(f"Refusing non-HTTPS Spotify API URL: {req.full_url}")
+        with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:  # nosec B310 - validated https:// scheme
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES = 0
             breaker.record_success()
@@ -706,7 +708,7 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
     url = f"https://lrclib.net{endpoint}?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://lrclib.net URL
             raw = resp.read().decode("utf-8")
             data = json.loads(raw)
             breaker.record_success()
@@ -766,7 +768,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=3.5) as resp:
+        with urllib.request.urlopen(req, timeout=3.5) as resp:  # nosec B310 - constant https://music.163.com URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
@@ -778,7 +780,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
 
         lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
         l_req = urllib.request.Request(lyric_url, headers=headers)
-        with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:
+        with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL
             l_data = json.loads(l_resp.read().decode("utf-8", errors="ignore"))
 
         lrc_text = (l_data.get("lrc") or {}).get("lyric", "")
@@ -801,7 +803,7 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
         q = urllib.parse.urlencode({"track_name": clean_title, "artist_name": artist})
         url = f"https://api.textyl.co/api/lyrics?{q}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://api.textyl.co URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         if isinstance(data, list) and data:
             # Array of {time: seconds, text: string}
@@ -826,7 +828,7 @@ def _fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | None:
         t_enc = urllib.parse.quote(clean_title)
         url = f"https://api.lyrics.ovh/v1/{a_enc}/{t_enc}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         lyrics = data.get("lyrics")
         if lyrics and lyrics.strip():

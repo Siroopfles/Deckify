@@ -22,5 +22,5 @@ def _spotify_token_request(params: dict) -> dict:
         data=data,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
-    with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:
+    with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:  # nosec B310 - constant HTTPS SPOTIFY_TOKEN_URL
         return json.loads(resp.read())
