@@ -27,7 +27,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
 - [x] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
 - [x] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
-- [ ] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
+- [x] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
 
 ### Group C: Security, Privacy & Governance (Pillars 15â€“18)
 
@@ -135,7 +135,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RESIL-05 | Phase 33 | Complete |
 | AUDIO-01 | Phase 33 | Complete |
 | AUDIO-02 | Phase 33 | Complete |
-| AUDIO-03 | Phase 33 | Pending |
+| AUDIO-03 | Phase 33 | Complete |
 | PLAT-05 | Phase 33 | Complete |
 | SEC-01 | Phase 34 | Pending |
 | SEC-02 | Phase 34 | Pending |
