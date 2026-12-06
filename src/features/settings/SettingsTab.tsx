@@ -27,6 +27,7 @@ import { syncThemeFromState } from "../../core/themeBus";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { SETTINGS_META, type SettingFieldMeta } from "../../contracts/settingsMeta";
 import { BackupManagerCard } from "./BackupManagerCard";
+import { PrivacyDiagnosticsCard } from "./PrivacyDiagnosticsCard";
 import { ChordBindingsCard } from "./ChordBindingsCard";
 import { ResetStatsConfirmModal } from "../stats/StatsTab";
 import { DeckifyPillButton, InteractiveRow } from "../../shared/components/InteractiveRow";
@@ -2835,6 +2836,8 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       {isFeatureActive(effectiveFeatureStatuses, "backup") && (
         <BackupManagerCard refreshStatus={refreshStatus} showToast={showToast} />
       )}
+
+      <PrivacyDiagnosticsCard refreshStatus={refreshStatus} showToast={showToast} />
 
       {/* Controller & Trigger Navigation */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
