@@ -153,6 +153,13 @@ class OverlaySettings:
             description="UI accent theme",
         ),
     ] = "spotify_green"
+    ui_language: Annotated[
+        Literal["auto", "en", "nl", "de", "fr", "es", "ja", "zh-CN", "ko", "pt-BR"],
+        FieldMeta(
+            options=("auto", "en", "nl", "de", "fr", "es", "ja", "zh-CN", "ko", "pt-BR"),
+            description="UI display language ('auto' follows SteamOS)",
+        ),
+    ] = "auto"
     show_controller_hints: bool = True
     tv_auto_activate_mode: Annotated[
         Literal["off", "on_open", "live_hotplug"],

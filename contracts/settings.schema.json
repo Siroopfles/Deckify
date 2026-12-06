@@ -191,6 +191,21 @@
             "steamos_blue"
           ]
         },
+        "ui_language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "en",
+            "nl",
+            "de",
+            "fr",
+            "es",
+            "ja",
+            "zh-CN",
+            "ko",
+            "pt-BR"
+          ]
+        },
         "show_controller_hints": {
           "type": "boolean"
         },

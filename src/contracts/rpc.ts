@@ -266,6 +266,7 @@ export interface OverlaySettings {
   silent_banner_enabled?: boolean;
   silent_banner_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   accent_theme?: "spotify_green" | "dynamic_album" | "steamos_blue";
+  ui_language?: "auto" | "en" | "nl" | "de" | "fr" | "es" | "ja" | "zh-CN" | "ko" | "pt-BR";
   show_controller_hints?: boolean;
   tv_auto_activate_mode?: "off" | "on_open" | "live_hotplug";
   tv_visualizer_enabled?: boolean;
