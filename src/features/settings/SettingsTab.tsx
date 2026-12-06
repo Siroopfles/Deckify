@@ -24,7 +24,7 @@ import {
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 import { syncThemeFromState } from "../../core/themeBus";
-import { setUiLanguage, SUPPORTED_LOCALES, type UiLanguageSetting, useTranslation } from "../../i18n";
+import { setUiLanguage, SUPPORTED_LOCALES, translate, type UiLanguageSetting, useTranslation } from "../../i18n";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { SETTINGS_META, type SettingFieldMeta } from "../../contracts/settingsMeta";
 import { BackupManagerCard } from "./BackupManagerCard";
@@ -251,7 +251,7 @@ function renderEcoModeCard({
     <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-          <FaLeaf /> Handheld Battery Eco-Mode
+          <FaLeaf /> {translate("settings.ecoMode")}
         </h3>
         <span
           style={{
@@ -273,13 +273,13 @@ function renderEcoModeCard({
       </p>
       <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <ToggleField
-          label="Enable Battery Eco-Mode"
+          label={translate("settings.enableEcoMode")}
           description="Suspend non-essential animations during gameplay on battery and sleep idle paused engines."
           checked={ecoEnabled}
           onChange={(v: boolean) => onUpdateSetting("eco_mode_enabled", v)}
         />
         <SliderField
-          label="Inactivity Sleep Timeout"
+          label={translate("settings.inactivitySleep")}
           description="Put the paused engine to sleep after this duration on battery."
           min={getSettingMeta("features.eco_timeout_minutes")?.min ?? 5}
           max={getSettingMeta("features.eco_timeout_minutes")?.max ?? 30}
@@ -293,7 +293,7 @@ function renderEcoModeCard({
           }
         />
         <ToggleField
-          label="Sleep Official Spotify Client"
+          label={translate("settings.sleepOfficialClient")}
           description="Also allow Eco-Mode to sleep the Official Spotify Client (by default only Deckify-managed librespot/spotifyd sleeps)."
           checked={sleepSpotifyClient}
           disabled={!ecoEnabled}
@@ -390,7 +390,7 @@ const TvSettingsCard: FC<TvSettingsCardProps> = ({
         </div>
 
         <ToggleField
-          label="Enable 16-Band Spectrum Visualizer"
+          label={translate("settings.enableSpectrumVisualizer")}
           description="Stream real-time PipeWire audio spectrum bars in TV Split-View."
           checked={visualizerEnabled}
           onChange={(v: boolean) => onUpdateSetting("tv_visualizer_enabled", v)}
@@ -695,7 +695,7 @@ export const OfflineTravelSection: FC<{
           <FaWifi /> Offline & Travel Mode
         </h3>
         <ToggleField
-          label="Offline / Travel Mode"
+          label={translate("settings.travelMode")}
           description="Filter library views to locally downloaded playlists, albums, and episodes"
           checked={travelModeEnabled}
           onChange={(val: boolean) => void handleTravelToggle(val)}
@@ -1273,7 +1273,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
   return (
     <div style={{ maxWidth: 640 }}>
-      <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Settings & Engine Features</h2>
+      <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>{t("settings.pageTitle")}</h2>
 
       {isDevMode && deprecationWarnings.length > 0 && (
         <div
@@ -1300,7 +1300,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
       {/* Backend & Quality */}
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Playback Engine</h3>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>{t("settings.playbackEngine")}</h3>
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           <InteractiveRow
             onClick={async () => {
@@ -1360,7 +1360,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           </div>
         )}
 
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Audio Quality</h3>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>{t("settings.audioQuality")}</h3>
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
           {(getSettingMeta("audio.audio_quality")?.options ?? ["96", "160", "320", "lossless"]).map((q) => {
             const active = audioQuality === q;
@@ -1525,7 +1525,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             </Focusable>
             <div style={{ marginTop: 10 }}>
               <DropdownItem
-                label="Normalisation Gain Type"
+                label={t("settings.normalisationGainType")}
                 description="Choose how ReplayGain target loudness is computed"
                 rgOptions={(
                   getSettingMeta("audio.normalisation_gain_type")?.options ?? ["track", "album", "auto"]
@@ -1741,7 +1741,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-                <FaPlug /> Docked Audio-Switching
+                <FaPlug /> {t("settings.dockAudio")}
               </h3>
               <span
                 style={{
@@ -1760,7 +1760,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
             <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
               <ToggleField
-                label="Auto-Switch on Dock"
+                label={t("settings.autoSwitchDock")}
                 description="Automatically route Deckify to a USB-DAC or HDMI sink on startup and hotplug (with Bit-Perfect Clock)."
                 checked={dockAutoSwitchEnabled}
                 onChange={(v: boolean) => {
@@ -1769,19 +1769,19 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 }}
               />
               <ToggleField
-                label="Respect Bluetooth Headphones"
+                label={t("settings.respectBt")}
                 description="Keep audio on active Bluetooth headphones when docking; switches to dock if Bluetooth disconnects."
                 checked={dockRespectBluetooth}
                 onChange={(v: boolean) => updateSetting("dock_respect_bluetooth", v)}
               />
               <ToggleField
-                label="Pause on Undock"
+                label={t("settings.pauseUndock")}
                 description="Pause Spotify playback automatically when the designated dock or DAC is disconnected."
                 checked={dockPauseOnUndock}
                 onChange={(v: boolean) => updateSetting("dock_pause_on_undock", v)}
               />
               <ToggleField
-                label="Auto-Pause on Audio Disconnect"
+                label={t("settings.autoPauseAudioDisconnect")}
                 description={
                   getSettingMeta("audio.auto_pause_on_sink_loss")?.description ||
                   "Pause playback automatically when Bluetooth, HDMI, or USB audio output disconnects"
@@ -1795,7 +1795,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 onChange={(v: boolean) => void updateSetting("auto_pause_on_sink_loss", v)}
               />
               <ToggleField
-                label="Dock Switch Toasts"
+                label={t("settings.dockToasts")}
                 description="Show a brief notification when Deckify switches audio sinks on dock or undock."
                 checked={dockToastEnabled}
                 onChange={(v: boolean) => updateSetting("dock_toast_enabled", v)}
@@ -1940,7 +1940,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
             <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <ToggleField
-                label="Auto-Resume on Wake / Wi-Fi"
+                label={t("settings.autoResumeWake")}
                 description="Automatically restore active playback after Steam Deck sleep or Wi-Fi recovery."
                 checked={autoResume}
                 onChange={(v: boolean) => {
@@ -2071,7 +2071,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-                <FaBluetooth /> Bluetooth & Media Controls (MPRIS2)
+                <FaBluetooth /> {t("settings.mprisControls")}
               </h3>
               <span
                 style={{
@@ -2090,7 +2090,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
             <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <ToggleField
-                label="Enable MPRIS2 Media Controls"
+                label={t("settings.enableMpris")}
                 description="Register org.mpris.MediaPlayer2.deckify on the user session D-Bus for Bluetooth headsets, earbuds, and system media keys."
                 checked={mprisEnabled}
                 onChange={(v: boolean) => {
@@ -2100,7 +2100,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
               />
               {mprisEnabled && (
                 <ToggleField
-                  label="Auto-Start BlueZ mpris-proxy"
+                  label={t("settings.autoStartMprisProxy")}
                   description="Automatically run BlueZ mpris-proxy in SteamOS GamepadUI so Bluetooth AVRCP headset buttons work out of the box."
                   checked={mprisAutoProxy}
                   onChange={(v: boolean) => {

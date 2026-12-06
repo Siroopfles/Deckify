@@ -65,9 +65,11 @@ vi.mock("react/jsx-runtime", () => ({
 
 vi.mock("react", () => ({
   useState: (init: any) => [typeof init === "function" ? init() : init, vi.fn()],
+  useEffect: vi.fn(),
 }));
 
 import { Sidebar } from "./Sidebar";
+import { setUiLanguage } from "../../i18n";
 
 function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
   if (!tree) return results;
@@ -85,6 +87,7 @@ function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] 
 describe("Sidebar pinned Back to Steam (B) footer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setUiLanguage("auto");
   });
 
   it("uses Focusable flow-children='column' as root with overflow: hidden", () => {
@@ -214,5 +217,27 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
     expect(statsBtns[0].props.active).toBe(true);
     statsBtns[0].props.onSelect("stats");
     expect(onSelectMode).toHaveBeenCalledWith("stats");
+  });
+
+  it("renders Dutch navigation labels and Back to Steam (B) when setUiLanguage('nl') is active", () => {
+    setUiLanguage("nl");
+    try {
+      const tree: any = Sidebar({
+        mode: "now_playing",
+        onSelectMode: vi.fn(),
+        status: null,
+        closeModal: vi.fn(),
+      });
+
+      const hasLabel = (label: string) =>
+        findNodes(tree, (n) => n === label || n?.props?.label === label).length > 0;
+
+      expect(hasLabel("Nu bezig")).toBe(true);
+      expect(hasLabel("Nummers die je leuk vindt")).toBe(true);
+      expect(hasLabel("Instellingen")).toBe(true);
+      expect(hasLabel("Terug naar Steam (B)")).toBe(true);
+    } finally {
+      setUiLanguage("auto");
+    }
   });
 });

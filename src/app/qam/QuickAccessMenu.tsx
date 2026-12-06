@@ -758,7 +758,7 @@ export const QuickAccessMenu: FC = () => {
   const renderTravelModeToggle = () => (
     <PanelSectionRow>
       <ToggleField
-        label="Offline / Travel Mode"
+        label={t("settings.travelMode")}
         description="Filter library to locally downloaded content"
         checked={travelModeEnabled}
         onChange={async (val) => {
@@ -967,7 +967,7 @@ export const QuickAccessMenu: FC = () => {
                 >
                   <DialogButton
                     data-testid="qam-switch-to-deck-btn"
-                    aria-label="Switch to Deck"
+                    aria-label={t("qam.switchToDeck")}
                     disabled={switchingToDeck}
                     onClick={() => {
                       void handleSwitchToDeck();
@@ -982,7 +982,7 @@ export const QuickAccessMenu: FC = () => {
                       background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
                     }}
                   >
-                    {switchingToDeck ? "Switching\u2026" : "Switch to Deck"}
+                    {switchingToDeck ? t("qam.switching") : t("qam.switchToDeck")}
                   </DialogButton>
                 </Focusable>
               </PanelSectionRow>

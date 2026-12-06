@@ -174,6 +174,11 @@ import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../chords";
 import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { InteractiveRow } from "../common/InteractiveRow";
 import { StatusResponse } from "../../types";
+import { setUiLanguage } from "../../i18n";
+
+beforeEach(() => {
+  setUiLanguage("en");
+});
 
 function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
   if (!tree) return results;
@@ -2396,5 +2401,23 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
     checkSlider("Lyrics Latency Offset (ms)", "overlay.overlay_lyrics_offset_ms");
     checkSlider("Seek Step (Seconds)", "chords.trigger_seek_seconds");
     checkSlider("Library Page Jump (Items)", "chords.trigger_page_size");
+  });
+
+  it("renders translated page title and section headers when setUiLanguage('nl') is active", async () => {
+    const { setUiLanguage } = await import("../../i18n");
+    setUiLanguage("nl");
+    try {
+      const tree = SettingsTab({
+        status: mockStatus,
+        refreshStatus,
+        showToast,
+      });
+
+      expect(findNodes(tree, (n) => n === "Instellingen & Engine-functies").length).toBeGreaterThan(0);
+      expect(findNodes(tree, (n) => n === "Afspeelengine").length).toBeGreaterThan(0);
+      expect(findNodes(tree, (n) => n === "Audiokwaliteit").length).toBeGreaterThan(0);
+    } finally {
+      setUiLanguage("auto");
+    }
   });
 });

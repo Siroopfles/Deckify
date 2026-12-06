@@ -6,6 +6,39 @@ vi.mock("react", () => ({
   useCallback: (fn: unknown) => fn,
 }));
 
+vi.mock("react/jsx-dev-runtime", () => ({
+  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
+    type,
+    props: { ...props, ...(key !== undefined ? { key } : {}) },
+  }),
+}));
+
+vi.mock("react/jsx-runtime", () => ({
+  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
+    type,
+    props: { ...props, ...(key !== undefined ? { key } : {}) },
+  }),
+  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
+    type,
+    props: { ...props, ...(key !== undefined ? { key } : {}) },
+  }),
+}));
+
+vi.mock("@decky/ui", () => ({
+  showModal: vi.fn(),
+}));
+
+vi.mock("@decky/api", () => ({
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+  toaster: { toast: vi.fn() },
+  callable: () => vi.fn(),
+}));
+
+vi.mock("../components/DeckifyExpandedModal", () => ({
+  DeckifyExpandedModal: () => null,
+}));
+
 import {
   LOCALE_DICTIONARIES,
   SUPPORTED_LOCALES,
@@ -113,5 +146,11 @@ describe("Deckify i18n engine", () => {
 
     setUiLanguage("invalid-locale" as unknown as "auto");
     expect(getUiLanguage()).toBe("auto");
+  });
+
+  it("syncNotificationSettings({ ui_language: 'nl' }) initializes i18n store to 'nl'", async () => {
+    const { syncNotificationSettings } = await import("../core/pluginRuntime");
+    syncNotificationSettings({ ui_language: "nl" });
+    expect(getUiLanguage()).toBe("nl");
   });
 });
