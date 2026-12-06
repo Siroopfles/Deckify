@@ -1,5 +1,5 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
-import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
+import { DialogButton, DropdownItem, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { callable, addEventListener, removeEventListener } from "@decky/api";
 import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd, FaTv } from "react-icons/fa";
 import {
@@ -1134,11 +1134,24 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
   const updateSetting = useCallback(
     async (key: string, value: unknown) => {
+      const previous =
+        localSettings[key] ??
+        (status?.settings as Record<string, unknown> | undefined)?.[key];
       setLocalSettings((prev) => ({ ...prev, [key]: value }));
-      await backendSetSetting(key, value);
-      refreshStatus();
+      try {
+        const res = await backendSetSetting(key, value);
+        if (res && res.ok === false) {
+          setLocalSettings((prev) => ({ ...prev, [key]: previous }));
+          showToast("Failed to save setting — please try again.");
+          return;
+        }
+        refreshStatus();
+      } catch {
+        setLocalSettings((prev) => ({ ...prev, [key]: previous }));
+        showToast("Failed to save setting — please try again.");
+      }
     },
-    [refreshStatus]
+    [localSettings, refreshStatus, showToast, status?.settings]
   );
 
   const effectiveEcoStatus = ecoStatus ?? liveEcoStatus ?? status?.eco_status ?? null;
@@ -1487,6 +1500,27 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 </InteractiveRow>
               ))}
             </Focusable>
+            <div style={{ marginTop: 10 }}>
+              <DropdownItem
+                label="Normalisation Gain Type"
+                description="Choose how ReplayGain target loudness is computed"
+                rgOptions={(
+                  getSettingMeta("audio.normalisation_gain_type")?.options ?? ["track", "album", "auto"]
+                ).map((opt) => ({
+                  data: opt,
+                  label: opt.charAt(0).toUpperCase() + opt.slice(1),
+                }))}
+                selectedOption={
+                  localSettings.normalisation_gain_type ??
+                  status?.settings?.normalisation_gain_type ??
+                  (getSettingMeta("audio.normalisation_gain_type")?.default as string) ??
+                  "track"
+                }
+                onChange={(opt: { data: string }) => {
+                  void updateSetting("normalisation_gain_type", opt.data);
+                }}
+              />
+            </div>
           </div>
         )}
 
@@ -1722,6 +1756,20 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 description="Pause Spotify playback automatically when the designated dock or DAC is disconnected."
                 checked={dockPauseOnUndock}
                 onChange={(v: boolean) => updateSetting("dock_pause_on_undock", v)}
+              />
+              <ToggleField
+                label="Auto-Pause on Audio Disconnect"
+                description={
+                  getSettingMeta("audio.auto_pause_on_sink_loss")?.description ||
+                  "Pause playback automatically when Bluetooth, HDMI, or USB audio output disconnects"
+                }
+                checked={Boolean(
+                  localSettings.auto_pause_on_sink_loss ??
+                    status?.settings?.auto_pause_on_sink_loss ??
+                    getSettingMeta("audio.auto_pause_on_sink_loss")?.default ??
+                    true
+                )}
+                onChange={(v: boolean) => void updateSetting("auto_pause_on_sink_loss", v)}
               />
               <ToggleField
                 label="Dock Switch Toasts"

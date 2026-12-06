@@ -127,6 +127,8 @@ let cachedAccentTheme: AccentThemeMode = "spotify_green";
 let lastPinnedIndex = -1;
 let pinnedCycleSeq = 0;
 let lastToastTrackId = "";
+let lastAudioSinkEventKey = "";
+let lastAudioSinkEventAt = 0;
 
 export const applyThemeBusSync = () => {
   void syncThemeFromState({
@@ -256,6 +258,8 @@ export const resetModuleRuntimeState = () => {
   cachedAccentTheme = "spotify_green";
   runtimeState.cachedArtworkUrl = null;
   runtimeState.cachedAnimationsSuspended = false;
+  lastAudioSinkEventKey = "";
+  lastAudioSinkEventAt = 0;
   lastPinnedIndex = -1;
   runtimeState.likeRequestSeq = 0;
   pinnedCycleSeq = 0;
@@ -695,6 +699,41 @@ const resolveProxiedArtworkAsync = async (artwork?: string | null): Promise<stri
     return artwork;
   }
   return imgMemoryCache.get(artwork) ?? (await fetchWithQueueAndCache(artwork));
+};
+
+export const handleAudioSinkEvent = (payload: unknown) => {
+  if (!payload || typeof payload !== "object") return;
+  const ev = payload as { type?: unknown; sink?: unknown; sink_name?: unknown; message?: unknown };
+  const eventType = typeof ev.type === "string" ? ev.type : "";
+  const sink = typeof ev.sink === "string" ? ev.sink : "";
+  const sinkName = typeof ev.sink_name === "string" ? ev.sink_name : "";
+  const message =
+    typeof ev.message === "string" && ev.message.trim()
+      ? ev.message.trim()
+      : eventType === "disconnected"
+        ? "Audio output disconnected — paused"
+        : eventType === "connected" && sinkName
+          ? `Audio output connected (${sinkName}) — press Play to resume`
+          : "";
+  if (!message) return;
+
+  const dedupeKey = `${eventType}|${sink}|${message}`;
+  const now = Date.now();
+  if (dedupeKey === lastAudioSinkEventKey && now - lastAudioSinkEventAt < 2000) {
+    return;
+  }
+  lastAudioSinkEventKey = dedupeKey;
+  lastAudioSinkEventAt = now;
+
+  try {
+    toaster.toast({
+      title: "Deckify",
+      body: message,
+      duration: 3500,
+    });
+  } catch (err) {
+    console.warn("Deckify: audio_sink_event toast failed:", err);
+  }
 };
 
 const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: boolean) => {

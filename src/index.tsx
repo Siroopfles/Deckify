@@ -18,6 +18,7 @@ import {
   syncLibrespotEvent,
   syncNotificationSettings,
   syncRuntimeStatus,
+  handleAudioSinkEvent,
   handleTrackMetadataNotification,
 } from "./core/pluginRuntime";
 import type { EcoStatusInfo, TrackMeta } from "./contracts/types";
@@ -49,6 +50,9 @@ export default definePlugin(() => {
       runtimeState.cachedAnimationsSuspended = Boolean((ev as EcoStatusInfo).animations_suspended);
       applyThemeBusSync();
     }
+  });
+  const audioSinkSub = addEventListener<[unknown]>("audio_sink_event", (ev: unknown) => {
+    handleAudioSinkEvent(ev);
   });
 
   // 1. Register native full-screen route
@@ -158,6 +162,7 @@ export default definePlugin(() => {
         removeEventListener("settings_changed", settingsChangedSub);
         removeEventListener("librespot_event", librespotSub);
         removeEventListener("eco_status_changed", ecoStatusSub);
+        removeEventListener("audio_sink_event", audioSinkSub);
         if (typeof cleanupChords === "function") cleanupChords();
         resetModuleRuntimeState();
       } catch (e) {

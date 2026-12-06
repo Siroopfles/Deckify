@@ -321,6 +321,8 @@ export interface EngineSettings {
   spotify_client_id?: string;
   normalisation: boolean;
   normalisation_pregain?: number;
+  normalisation_gain_type?: "track" | "album" | "auto";
+  auto_pause_on_sink_loss?: boolean;
   gapless: boolean;
   crossfade_seconds?: number;
   autoplay: boolean;
