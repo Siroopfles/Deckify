@@ -53,14 +53,23 @@ class UninstallTests(unittest.TestCase):
         commands = [line.rstrip("\t").split("\t") for line in self.log.read_text().splitlines()] if self.log.exists() else []
         return result, commands
 
-    def test_default_uninstall_only_removes_plugin(self):
+    def test_default_uninstall_removes_plugin_and_cache_only(self):
+        settings_dir = self.home / "homebrew/settings/Deckify"
+        settings_dir.mkdir(parents=True)
+        (settings_dir / "settings.json").write_text("{}", encoding="utf-8")
+        (settings_dir / "tokens.json").write_text("{}", encoding="utf-8")
+        (settings_dir / "deckify.db").write_text("sqlite", encoding="utf-8")
+
         result, commands = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(commands, [
             ["systemctl", "stop", "plugin_loader"],
-            ["rm", "-rf", "--", shell_path(self.plugin)],
+            ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
             ["systemctl", "start", "plugin_loader"],
         ])
+        self.assertTrue((settings_dir / "settings.json").is_file())
+        self.assertTrue((settings_dir / "tokens.json").is_file())
+        self.assertTrue((settings_dir / "deckify.db").is_file())
 
     def test_purge_removes_only_current_and_legacy_deckify_data(self):
         result, commands = self.run_script("--purge")
@@ -71,7 +80,7 @@ class UninstallTests(unittest.TestCase):
         ]
         self.assertEqual(commands, [
             ["systemctl", "stop", "plugin_loader"],
-            ["rm", "-rf", "--", shell_path(self.plugin)],
+            ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
             ["rm", "-rf", "--", *[shell_path(self.home / target) for target in targets]],
             ["systemctl", "start", "plugin_loader"],
         ])
