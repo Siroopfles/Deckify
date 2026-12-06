@@ -4,6 +4,11 @@ exclude_dirs:
   - node_modules
   - dist
 
-# Keep all checks (including B602 shell=True, B104 hardcoded_bind_all_interfaces) active.
-# Verified-safe SteamOS patterns use inline `# nosec <ID> - <rationale>` annotations.
-skips: []
+# Keep security-relevant checks (B602 shell=True, B104 0.0.0.0, B108, B310, B101, B311, B105) active.
+# Skip low-signal style/noise rules: B110/B112 (try/except/pass|continue), B404/B603/B607 (subprocess argv lists).
+skips:
+  - B110
+  - B112
+  - B404
+  - B603
+  - B607

@@ -106,7 +106,7 @@ class TestMultiPlaylist(SoundtrackBase):
         self.assertEqual(p["rotation_index"], 1)
 
     def test_random(self):
-        with patch("py_modules.soundtrack.random.choice", side_effect=lambda seq: seq[1]):
+        with patch("py_modules.soundtrack.secrets.choice", side_effect=lambda seq: seq[1]):
             self.assertEqual(self.mgr.resolve_playlist(self.profile("random")), PL_B)
 
     def test_shuffle_single_and_pool(self):
