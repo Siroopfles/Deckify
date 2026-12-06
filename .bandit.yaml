@@ -1,0 +1,9 @@
+exclude_dirs:
+  - tests
+  - .planning
+  - node_modules
+  - dist
+
+# Keep all checks (including B602 shell=True, B104 hardcoded_bind_all_interfaces) active.
+# Verified-safe SteamOS patterns use inline `# nosec <ID> - <rationale>` annotations.
+skips: []
