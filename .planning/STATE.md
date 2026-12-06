@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 35
 current_phase_name: Frontend Engineering, Controller UX, Performance & i18n
 status: executing
-stopped_at: Phase 35 context gathered
-last_updated: "2026-12-06T16:47:11.046Z"
+stopped_at: Completed 35-02-PLAN.md
+last_updated: "2026-12-06T16:53:07.655Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 34 complete, transitioned to Phase 31
-state_head: f131c9c56323ec6e102c027e3d015d156adc604b
+last_activity_desc: Phase 35 execution started
+state_head: 9ff717b37f3aa06ab73774aeddebb94c52e7b2c3
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 33
-  completed_plans: 27
+  completed_plans: 28
   percent: 43
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 34 — Security, Privacy, Decky Store Compliance & GitHub Environment
+**Current focus:** Phase 35 — Frontend Engineering, Controller UX, Performance & i18n
 
 ## Current Position
 
-Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — READY TO EXECUTE
-Plan: 6
+Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-12-06 — Phase 34 complete, transitioned to Phase 31
+Last activity: 2026-12-06 — Phase 35 execution started
 
 Progress: [████░░░░░░] 43%
 
@@ -87,6 +87,7 @@ Progress: [████░░░░░░] 43%
 | Phase 34 P06 | 4min | 2 tasks | 5 files |
 | Phase 34 P08 | 3min | 2 tasks | 4 files |
 | Phase 34 P09 | 2 min | 2 tasks | 2 files |
+| Phase 35 P02 | 4min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -127,6 +128,8 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 34]: Published GitHub community health docs, CODEOWNERS (@Siroopfles), YAML Issue Forms, PR template, and Dependabot targeting Siroopfles/Deckify
 - [Phase 34]: SHA-pinned CI/Release workflows (gitleaks, bandit/semgrep SARIF, git-cliff [skip ci], SHA256SUMS.txt, SLSA provenance) targeting Siroopfles/Deckify
 - [Phase 34]: Unignored .agents/skills/github-workflow/ in .gitignore and registered github-workflow skill in GEMINI.md with TestGitHubSkill guardrails
+- [Phase 35]: Scoped themeBus.ts CSS variable updates to --deckify-accent, --deckify-accent-rgb, --deckify-accent-transition, and --deckify-focus-ring so CSS Loader backgrounds remain intact
+- [Phase 35]: Passed replace: true in pluginRuntime.tsx notifyMessage so explicit user-initiated chord confirmations bypass 4s dedup while background/track-change banners deduplicate
 
 ### Pending Todos
 
@@ -154,6 +157,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-06T16:33:10.016Z
-Stopped at: Phase 35 context gathered
-Resume file: C:/Users/djdje/Deckify/.planning/phases/35-frontend-engineering-controller-ux-performance-i18n/35-CONTEXT.md
+Last session: 2026-12-06T16:53:05.947Z
+Stopped at: Completed 35-02-PLAN.md
+Resume file: None

@@ -38,8 +38,8 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group D: UI/UX, Performance & Compatibility (Pillars 19â€“23)
 
-- [ ] **UI-01**: *(Pillar 19)* `@decky/ui` spatial navigation (`flow-children="horizontal"`), modal focus trapping/restoration, consistent A/B/X/Y/LB/RB legends, WCAG contrast, and 7" handheld (`1280x800`) vs. 1080p/4K TV (`TvSplitView`) scaling are standardized.
-- [ ] **UI-02**: *(Pillar 20)* Hardcoded colors/z-indexes are replaced with SteamOS semantic CSS variables for CSS Loader theme compatibility, verified by automated CDP visual regression screenshots.
+- [x] **UI-01**: *(Pillar 19)* `@decky/ui` spatial navigation (`flow-children="horizontal"`), modal focus trapping/restoration, consistent A/B/X/Y/LB/RB legends, WCAG contrast, and 7" handheld (`1280x800`) vs. 1080p/4K TV (`TvSplitView`) scaling are standardized.
+- [x] **UI-02**: *(Pillar 20)* Hardcoded colors/z-indexes are replaced with SteamOS semantic CSS variables for CSS Loader theme compatibility, verified by automated CDP visual regression screenshots.
 - [ ] **PERF-01**: *(Pillar 21)* Explicit budgets for single-bundle `dist/index.js` size, RAM, disk cache, and CPU/battery footprint are enforced with deferred tab mounting and React 19 re-render optimization.
 - [ ] **PERF-02**: *(Pillar 22)* React closure leaks, detached DOM nodes (`DeckifyOverlay`, `DeckifyExpandedModal`), and unbounded Python caches are profiled and eliminated across multi-hour sessions.
 - [ ] **I18N-01**: *(Pillar 23)* A lightweight typed `useTranslation()` i18n framework respects SteamOS/Decky locale, with automated CI checks keeping `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` synchronized.
@@ -76,7 +76,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **UX-02**: *(Pillar 42)* Standardized skeleton loading states, optimistic UI updates with RPC-failure rollback, and fixed aspect-ratio containers eliminate Cumulative Layout Shift (CLS).
 - [ ] **UX-03**: *(Pillar 43)* React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so a single panel error never crashes the Steam UI.
 - [ ] **UX-04**: *(Pillar 44)* Every interactive control supports Steam Deck touchscreen and Desktop/TV keyboard/mouse input alongside GamepadUI spatial focus.
-- [ ] **UX-05**: *(Pillar 45)* `bannerBus.ts` and Decky `toaster` deduplicate and prioritize notifications to prevent toast fatigue during active gameplay.
+- [x] **UX-05**: *(Pillar 45)* `bannerBus.ts` and Decky `toaster` deduplicate and prioritize notifications to prevent toast fatigue during active gameplay.
 
 ### Group I: Engineering Excellence, Verification & Operations (Pillars 46â€“50)
 
@@ -146,8 +146,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GH-02 | Phase 34 | Complete |
 | GH-03 | Phase 34 | Complete |
 | GH-04 | Phase 34 | Complete |
-| UI-01 | Phase 35 | Pending |
-| UI-02 | Phase 35 | Pending |
+| UI-01 | Phase 35 | Complete |
+| UI-02 | Phase 35 | Complete |
 | PERF-01 | Phase 35 | Pending |
 | PERF-02 | Phase 35 | Pending |
 | I18N-01 | Phase 35 | Pending |
@@ -155,7 +155,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UX-02 | Phase 35 | Pending |
 | UX-03 | Phase 35 | Pending |
 | UX-04 | Phase 35 | Pending |
-| UX-05 | Phase 35 | Pending |
+| UX-05 | Phase 35 | Complete |
 | DATA-01 | Phase 36 | Pending |
 | DATA-02 | Phase 36 | Pending |
 | DATA-04 | Phase 36 | Pending |
