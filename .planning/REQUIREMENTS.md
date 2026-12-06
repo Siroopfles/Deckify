@@ -72,9 +72,9 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group H: Frontend Engineering & UX Polish (Pillars 41â€“45)
 
-- [ ] **UX-01**: *(Pillar 41)* `@tanstack/react-virtual` (`useFlushSync: false`) with focus-pinned overscan renders 1,000+ track playlists/liked songs at 60fps in Steam CEF without D-pad focus loss.
-- [ ] **UX-02**: *(Pillar 42)* Standardized skeleton loading states, optimistic UI updates with RPC-failure rollback, and fixed aspect-ratio containers eliminate Cumulative Layout Shift (CLS).
-- [ ] **UX-03**: *(Pillar 43)* React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so a single panel error never crashes the Steam UI.
+- [x] **UX-01**: *(Pillar 41)* `@tanstack/react-virtual` (`useFlushSync: false`) with focus-pinned overscan renders 1,000+ track playlists/liked songs at 60fps in Steam CEF without D-pad focus loss.
+- [x] **UX-02**: *(Pillar 42)* Standardized skeleton loading states, optimistic UI updates with RPC-failure rollback, and fixed aspect-ratio containers eliminate Cumulative Layout Shift (CLS).
+- [x] **UX-03**: *(Pillar 43)* React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so a single panel error never crashes the Steam UI.
 - [ ] **UX-04**: *(Pillar 44)* Every interactive control supports Steam Deck touchscreen and Desktop/TV keyboard/mouse input alongside GamepadUI spatial focus.
 - [x] **UX-05**: *(Pillar 45)* `bannerBus.ts` and Decky `toaster` deduplicate and prioritize notifications to prevent toast fatigue during active gameplay.
 
@@ -151,9 +151,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PERF-01 | Phase 35 | Pending |
 | PERF-02 | Phase 35 | Complete |
 | I18N-01 | Phase 35 | Complete |
-| UX-01 | Phase 35 | Pending |
-| UX-02 | Phase 35 | Pending |
-| UX-03 | Phase 35 | Pending |
+| UX-01 | Phase 35 | Complete |
+| UX-02 | Phase 35 | Complete |
+| UX-03 | Phase 35 | Complete |
 | UX-04 | Phase 35 | Pending |
 | UX-05 | Phase 35 | Complete |
 | DATA-01 | Phase 36 | Pending |
