@@ -4,6 +4,7 @@ import heapq
 import itertools
 import json
 import os
+from pathlib import Path
 import re
 import threading
 import time
@@ -13,6 +14,7 @@ import urllib.request
 
 from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT, _API_SSL_CTX
+from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.romanize import enrich_lyrics_lines
 
 LYRICS_CACHE_DIR = os.path.join(DECK_HOME, ".cache", "deckify", "lyrics")
@@ -398,9 +400,14 @@ def _sanitize_track_id(track_id: str, artist: str, clean_title: str) -> str:
 
 def _is_safe_lrc_path(target: str) -> bool:
     """Ensure target path resolves strictly inside LYRICS_CACHE_DIR."""
-    real_dir = os.path.realpath(LYRICS_CACHE_DIR)
-    real_target = os.path.realpath(target)
-    return real_target.startswith(real_dir + os.sep)
+    try:
+        target_path = Path(target)
+        if target_path.parent.resolve() != Path(LYRICS_CACHE_DIR).resolve():
+            return False
+        resolve_safe_cache_path(LYRICS_CACHE_DIR, target_path.name)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _find_lrc_by_track_id(safe_id: str) -> str | None:
@@ -411,8 +418,11 @@ def _find_lrc_by_track_id(safe_id: str) -> str | None:
     try:
         with os.scandir(LYRICS_CACHE_DIR) as entries:
             for entry in entries:
-                if entry.is_file() and entry.name.endswith(suffix) and _is_safe_lrc_path(entry.path):
-                    return entry.path
+                if entry.is_file(follow_symlinks=False) and entry.name.endswith(suffix):
+                    try:
+                        return str(resolve_safe_cache_path(LYRICS_CACHE_DIR, entry.name))
+                    except ValueError:
+                        continue
     except Exception:
         return None
     return None
@@ -570,23 +580,27 @@ def _put_cached_lyrics(
             safe_artist = _sanitize_lrc_segment(artist)
             safe_title = _sanitize_lrc_segment(title)
             filename = f"{safe_artist} - {safe_title} [{key}].lrc"
-            target = os.path.join(LYRICS_CACHE_DIR, filename)
-            if not _is_safe_lrc_path(target):
+            try:
+                target = str(resolve_safe_cache_path(LYRICS_CACHE_DIR, filename))
+            except ValueError:
                 return
 
             suffix = f"[{key}].lrc"
             with os.scandir(LYRICS_CACHE_DIR) as entries:
                 for entry in entries:
                     if (
-                        entry.is_file()
+                        entry.is_file(follow_symlinks=False)
                         and entry.name.endswith(suffix)
-                        and entry.path != target
-                        and _is_safe_lrc_path(entry.path)
                     ):
                         try:
-                            os.remove(entry.path)
-                        except OSError:
-                            pass
+                            entry_target = str(resolve_safe_cache_path(LYRICS_CACHE_DIR, entry.name))
+                        except ValueError:
+                            continue
+                        if entry_target != target:
+                            try:
+                                os.remove(entry_target)
+                            except OSError:
+                                pass
 
             lrc_text = _format_lrc_content(
                 title=title,

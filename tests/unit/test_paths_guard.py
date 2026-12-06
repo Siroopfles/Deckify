@@ -8,7 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from py_modules.core.paths import resolve_safe_cache_path
+from py_modules.features.backup import ProfileBackupManager
 from py_modules.integrations.images import proxy
+from py_modules.integrations.spotify import client as spotify_client
 
 
 class TestPathsGuard(unittest.TestCase):
@@ -150,6 +152,63 @@ class TestPathsGuard(unittest.TestCase):
             uri = proxy.get_cached_image_file_uri(url)
             self.assertTrue(uri.startswith("file://"))
             spy.assert_called_once_with(str(cache_dir), f"{url_hash}.bin")
+
+    def test_lyrics_cache_uses_resolve_safe_cache_path_and_rejects_symlinks(self) -> None:
+        lyrics_dir = self.root / "lyrics"
+        lyrics_dir.mkdir()
+        with (
+            patch.object(spotify_client, "LYRICS_CACHE_DIR", str(lyrics_dir)),
+            patch.object(
+                spotify_client,
+                "resolve_safe_cache_path",
+                wraps=resolve_safe_cache_path,
+            ) as spy,
+        ):
+            spotify_client._put_cached_lyrics(
+                "track123",
+                {
+                    "ok": True,
+                    "source": "lrclib",
+                    "synced_lyrics": "[00:01.00] Hello",
+                    "plain_lyrics": "Hello",
+                },
+                artist="Artist",
+                title="Song",
+            )
+            self.assertGreaterEqual(spy.call_count, 1)
+            found = spotify_client._find_lrc_by_track_id("track123")
+            self.assertIsNotNone(found)
+            self.assertTrue(Path(found).is_relative_to(lyrics_dir.resolve()))
+
+            # Reject traversal via _is_safe_lrc_path
+            self.assertFalse(spotify_client._is_safe_lrc_path(str(self.root / "outside.lrc")))
+
+            # Reject inner symlink
+            with patch.object(Path, "is_symlink", return_value=True):
+                self.assertFalse(
+                    spotify_client._is_safe_lrc_path(str(lyrics_dir / "Artist - Song [track123].lrc"))
+                )
+
+    def test_backup_resolve_safe_backup_path_delegates_to_resolve_safe_cache_path(self) -> None:
+        backups_dir = self.root / "backups"
+        backups_dir.mkdir()
+        mgr = ProfileBackupManager(backups_dir=str(backups_dir))
+        valid_name = "deckify-backup-20261206-120000.json"
+
+        with patch(
+            "py_modules.features.backup.resolve_safe_cache_path",
+            wraps=resolve_safe_cache_path,
+        ) as spy:
+            resolved = mgr._resolve_safe_backup_path(valid_name)
+            self.assertEqual(Path(resolved), (backups_dir / valid_name).resolve())
+            spy.assert_called_once_with(str(backups_dir), valid_name)
+
+        with self.assertRaises(ValueError):
+            mgr._resolve_safe_backup_path("../escape.json")
+
+        with patch.object(Path, "is_symlink", return_value=True):
+            with self.assertRaises(ValueError):
+                mgr._resolve_safe_backup_path(valid_name)
 
 
 if __name__ == "__main__":
