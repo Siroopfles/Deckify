@@ -321,11 +321,11 @@ const DEDUP_WINDOW_MS = 4000;
 | A1 | Steam Beta / Decky `v4.0.0-pre*` exposes `--gpSystemDarkestGrey`, `--gpSystemDarkGrey`, `--gpColor-White` CSS variables in GamepadUI | Architecture Patterns (Semantic CSS) | Mitigated: every `--deckify-*` token includes an explicit dark-theme fallback value (`var(--gp..., #fallback)`), so missing `--gp*` vars degrade cleanly without visual breakage. |
 | A2 | `SteamClient.Settings.GetCurrentLanguage` or `LocalizationManager` returns Steam language identifiers (`schinese`, `brazilian`, `dutch`, etc.) | Architecture Patterns (i18n) | Mitigated: multi-source detection falls back to `navigator.language` and then `"en"`, plus manual `ui_language` override in `SettingsTab`. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Where should `ui_language` live in `SettingsV2`?**
+1. **Where should `ui_language` live in `SettingsV2`?** — **RESOLVED**
    - What we know: `SettingsV2` has 6 domain dataclasses (`audio`, `overlay`, `playback`, `features`, `chords`, `soundtracks`) in `py_modules/contracts/settings.py:296-306`, and `V1_TO_V2_MAP` auto-maps flat keys (`[VERIFIED: py_modules/contracts/settings.py:318-321]`).
-   - Recommendation: Place `ui_language` in `OverlaySettings` (which already holds UI/theme/hints like `accent_theme` and `show_controller_hints`) so no new top-level SettingsV2 domain is needed.
+   - **RESOLVED:** Place `ui_language` in `OverlaySettings` (which already holds UI/theme/hints like `accent_theme` and `show_controller_hints`) so no new top-level SettingsV2 domain is needed (wired in `35-03-PLAN.md` Task 1).
 
 ## Environment Availability
 
