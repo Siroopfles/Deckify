@@ -15,7 +15,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout librespot
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: librespot-org/librespot
           ref: ${{ env.LIBRESPOT_VERSION }}
@@ -31,11 +31,21 @@ jobs:
       - name: Build
         run: cargo build --release --no-default-features --features "pulseaudio-backend,with-libmdns,native-tls"
 
+      - name: Export Rust crate licenses
+        run: |
+          if cargo install --locked cargo-license && cargo license --json > librespot-licenses.json; then
+            echo "Exported licenses via cargo-license"
+          else
+            cargo metadata --format-version 1 | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps([{'name':p['name'],'version':p['version'],'license':p.get('license') or 'UNKNOWN','authors':', '.join(p.get('authors') or []),'repository':p.get('repository') or ''} for p in d.get('packages',[])]))" > librespot-licenses.json
+          fi
+
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: librespot
-          path: target/release/librespot
+          path: |
+            target/release/librespot
+            librespot-licenses.json
 
   build-frontend:
     name: Build frontend
@@ -43,22 +53,22 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: pnpm
 
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm run build
 
       - name: Upload plugin dist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: frontend
           path: dist/index.js
@@ -69,107 +79,105 @@ jobs:
     needs: [build-librespot, build-frontend]
     permissions:
       contents: write
+      id-token: write
+      attestations: write
       issues: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - name: Generate release notes
-        id: notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          PREV_TAG=$(git tag --sort=-v:refname | grep -A1 "^${TAG}$" | tail -1)
-          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "$TAG" ]; then
-            PREV_TAG=$(git rev-list --max-parents=0 HEAD)
-          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 9
 
-          echo "## What's Changed" > notes.md
-          echo "" >> notes.md
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: pnpm
 
-          # Categorize commits
-          FIXES=""
-          FEATURES=""
-          OTHER=""
-          while IFS= read -r line; do
-            HASH=$(echo "$line" | cut -d' ' -f1)
-            MSG=$(echo "$line" | cut -d' ' -f2-)
-            AUTHOR=$(git log -1 --format='%an' "$HASH")
-            ENTRY="- ${MSG} (\`${HASH}\`) — @${AUTHOR}"
-            case "$MSG" in
-              Fix*|fix*|Drop*|Strip*|Bypass*|Surface*) FIXES="${FIXES}${ENTRY}"$'\n' ;;
-              Add*|add*|Boost*|Implement*) FEATURES="${FEATURES}${ENTRY}"$'\n' ;;
-              *) OTHER="${OTHER}${ENTRY}"$'\n' ;;
-            esac
-          done < <(git log --pretty=format:"%h %s" "${PREV_TAG}..${TAG}")
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
 
-          if [ -n "$FEATURES" ]; then
-            echo "### New Features" >> notes.md
-            echo "$FEATURES" >> notes.md
-          fi
-          if [ -n "$FIXES" ]; then
-            echo "### Bug Fixes" >> notes.md
-            echo "$FIXES" >> notes.md
-          fi
-          if [ -n "$OTHER" ]; then
-            echo "### Other Changes" >> notes.md
-            echo "$OTHER" >> notes.md
-          fi
+      - run: pnpm install --frozen-lockfile
 
-          # Closed issues (extract from "Fixes #N" / "Closes #N" in commit bodies)
-          ISSUES=""
-          while IFS= read -r hash; do
-            for NUM in $(git log -1 --format='%B' "$hash" | grep -oiE '(fix(es)?|close[sd]?) #[0-9]+' | grep -oE '[0-9]+'); do
-              ISSUE_LINE=$(gh issue view "$NUM" --json title,author --jq '"- #'"$NUM"' \(.title) — @\(.author.login)"' 2>/dev/null)
-              if [ -n "$ISSUE_LINE" ]; then
-                ISSUES="${ISSUES}${ISSUE_LINE}"$'\n'
-              fi
-            done
-          done < <(git log --pretty=format:"%h" "${PREV_TAG}..${TAG}")
-          if [ -n "$ISSUES" ]; then
-            ISSUES=$(echo "$ISSUES" | sort -u)
-            echo "## Issues Closed" >> notes.md
-            echo "$ISSUES" >> notes.md
-            echo "" >> notes.md
-          fi
-
-          # Contributors
-          echo "## Contributors" >> notes.md
-          git log --pretty=format:"%an" "${PREV_TAG}..${TAG}" | sort -u | while read -r name; do
-            echo "- @${name}" >> notes.md
-          done
-          echo "" >> notes.md
+      - name: Verify Decky Store compliance
+        run: python3 scripts/check_decky_compliance.py --check --tag "${GITHUB_REF_NAME}"
 
       - name: Download librespot
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: librespot
           path: artifacts/librespot
 
       - name: Download frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend
           path: artifacts/frontend
 
-      - name: Assemble release
+      - name: Generate third-party licenses and NOTICE
+        run: python3 scripts/generate_licenses.py --rust-licenses artifacts/librespot/librespot-licenses.json
+
+      - name: Generate CHANGELOG.md with git-cliff
+        id: git_cliff
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4
+        with:
+          config: cliff.toml
+          args: --verbose --output CHANGELOG.md
+        env:
+          OUTPUT: notes.md
+          GITHUB_REPO: Siroopfles/Deckify
+
+      - name: Commit CHANGELOG.md back to main
         run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git add CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Assemble release archives and checksums
+        id: package
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          ZIP_NAME="Deckify-${TAG}.zip"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
           mkdir -p staging/Deckify/dist
           mkdir -p staging/Deckify/bin
           mkdir -p staging/Deckify/py_modules
 
-          cp plugin.json main.py package.json staging/Deckify/
+          cp plugin.json main.py package.json LICENSE THIRD_PARTY_LICENSES NOTICE staging/Deckify/
           cp -r py_modules/* staging/Deckify/py_modules/
           rm -rf staging/Deckify/py_modules/__pycache__
           cp artifacts/frontend/dist/index.js staging/Deckify/dist/
-          cp artifacts/librespot/librespot staging/Deckify/bin/
+          cp artifacts/librespot/target/release/librespot staging/Deckify/bin/
           chmod +x staging/Deckify/bin/librespot
 
-          cd staging && tar -czf ../Deckify.tar.gz Deckify
+          (cd staging && tar -czf ../Deckify.tar.gz Deckify)
+          (cd staging && zip -rq "../${ZIP_NAME}" Deckify)
+
+          sha256sum Deckify.tar.gz "${ZIP_NAME}" > SHA256SUMS.txt
+          (cd staging/Deckify && sha256sum bin/librespot) >> SHA256SUMS.txt
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            Deckify.tar.gz
+            ${{ steps.package.outputs.zip_name }}
+            SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: Deckify.tar.gz
+          files: |
+            Deckify.tar.gz
+            ${{ steps.package.outputs.zip_name }}
+            SHA256SUMS.txt
           body_path: notes.md
