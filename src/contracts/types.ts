@@ -348,6 +348,7 @@ export interface EngineSettings {
   romanize_display_style?: "dual" | "romanized_only";
   romanize_overlay_enabled?: boolean;
   overlay_autohide_duration_s?: number;
+  ui_language?: string;
   eq_preset?: EqualizerPreset;
   eq_custom_bands?: number[];
   spotify_client_installed?: boolean;
