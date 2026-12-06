@@ -259,7 +259,7 @@ class ProfileBackupManager:
 
     @staticmethod
     def _is_existing_safe_offline_dir(candidate: str) -> bool:
-        """Validate offline_storage_path against allowed user/media roots before stat."""
+        """Validate offline_storage_path against allowed roots via scandir without passing untrusted paths to stat."""
         if "\x00" in candidate or not os.path.isabs(candidate):
             return False
         normalized = os.path.normpath(candidate)
@@ -273,8 +273,29 @@ class ProfileBackupManager:
             "/run/media",
         )
         for root in allowed_roots:
-            if normalized == root or normalized.startswith(root + os.sep):
-                return os.path.isdir(normalized)
+            if not (normalized == root or normalized.startswith(root + os.sep)):
+                continue
+            if not os.path.isdir(root):
+                continue
+            rel = os.path.relpath(normalized, root)
+            parts = [] if rel == "." else [p for p in rel.split(os.sep) if p and p != "."]
+            if any(p == ".." for p in parts):
+                continue
+            cur = root
+            try:
+                for seg in parts:
+                    match = next(
+                        (e.path for e in os.scandir(cur) if e.name == seg and e.is_dir(follow_symlinks=False)),
+                        None,
+                    )
+                    if match is None:
+                        cur = None
+                        break
+                    cur = match
+            except OSError:
+                continue
+            if cur is not None:
+                return True
         return False
 
     def _sanitize_imported_settings(self, raw_settings: dict) -> dict:
