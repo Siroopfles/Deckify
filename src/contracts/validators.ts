@@ -4,7 +4,14 @@ import * as v from "valibot";
 export const RpcErrorSchema = v.strictObject({
   code: v.string(),
   message: v.string(),
+  retryable: v.optional(v.boolean()),
   details: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+});
+
+export const RpcEnvelopeSchema = v.strictObject({
+  ok: v.boolean(),
+  data: v.optional(v.nullable(v.unknown())),
+  error: v.optional(v.nullable(RpcErrorSchema)),
 });
 
 export const RpcResultSchema = v.strictObject({
@@ -86,6 +93,7 @@ export const StatusResponseSchema = v.strictObject({
   is_liked: v.optional(v.nullable(v.boolean())),
   context_uri: v.optional(v.nullable(v.string())),
   active_device: v.optional(v.nullable(SpotifyDeviceSchema)),
+  device_name: v.optional(v.nullable(v.string())),
   audio_stream_info: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
   engine_settings: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
   settings: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
@@ -220,6 +228,7 @@ export const AudioSettingsSchema = v.strictObject({
   bitrate: v.optional(v.number()),
   bit_perfect_clock: v.optional(v.boolean()),
   normalisation: v.optional(v.boolean()),
+  normalisation_gain_type: v.optional(v.picklist(["track", "album", "auto"])),
   normalisation_pregain: v.optional(v.number()),
   auto_ducking: v.optional(v.boolean()),
   auto_ducking_volume: v.optional(v.number()),
@@ -237,6 +246,7 @@ export const AudioSettingsSchema = v.strictObject({
   dock_respect_bluetooth: v.optional(v.boolean()),
   dock_pause_on_undock: v.optional(v.boolean()),
   dock_toast_enabled: v.optional(v.boolean()),
+  auto_pause_on_sink_loss: v.optional(v.boolean()),
 });
 
 export const OverlaySettingsSchema = v.strictObject({
@@ -372,6 +382,7 @@ export const DevicesResultSchema = v.strictObject({
   ok: v.boolean(),
   devices: v.optional(v.nullable(v.array(SpotifyDeviceSchema))),
   error: v.optional(v.nullable(v.string())),
+  local_device_name: v.optional(v.nullable(v.string())),
 });
 
 export const SettingMutationResultSchema = v.strictObject({

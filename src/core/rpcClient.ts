@@ -1,5 +1,6 @@
 import { callable } from "@decky/api";
 import * as v from "valibot";
+import { withAbortSignal } from "./coalesce";
 import type { StatusResponse as LegacyStatusResponse } from "../contracts/types";
 import type {
   AuthStatusResult,
@@ -105,6 +106,15 @@ export async function invokeValidated<TArgs extends unknown[], TReturn>(
   return raw as TReturn;
 }
 
+export async function invokeValidatedWithSignal<TArgs extends unknown[], TReturn>(
+  method: string,
+  schema: v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,
+  signal: AbortSignal | undefined,
+  ...args: TArgs
+): Promise<TReturn> {
+  return withAbortSignal(invokeValidated(method, schema, ...args), signal);
+}
+
 export const rpcClient = {
   getStatus: (): Promise<LegacyStatusResponse> =>
     invokeValidated<[], LegacyStatusResponse>(
@@ -118,8 +128,8 @@ export const rpcClient = {
   stopLibrespot: (): Promise<RpcResult> =>
     invokeValidated<[], RpcResult>("stop_librespot", RpcResultSchema),
 
-  startOAuth: (): Promise<StartOAuthResult> =>
-    invokeValidated<[], StartOAuthResult>("start_oauth", StartOAuthResultSchema),
+  startOAuth: (mode: "local" | "qr" = "local"): Promise<StartOAuthResult> =>
+    invokeValidated<[string], StartOAuthResult>("start_oauth", StartOAuthResultSchema, mode),
 
   getAuthStatus: (): Promise<AuthStatusResult> =>
     invokeValidated<[], AuthStatusResult>("get_auth_status", AuthStatusResultSchema),

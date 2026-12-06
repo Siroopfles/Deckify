@@ -58,6 +58,34 @@ def _update_spotify_prefs_content(
     return "\n".join(out_lines) + "\n"
 
 
+_SINK_NAME_RE = re.compile(r"^[A-Za-z0-9._:@/+=-]+$")
+
+
+def _is_valid_sink_name(sink_name: str) -> bool:
+    """Validate a PipeWire/PulseAudio sink name against strict allowlist and reject leading '-'."""
+    if not isinstance(sink_name, str):
+        return False
+    target = sink_name.strip()
+    if not target or target.startswith("-"):
+        return False
+    return bool(_SINK_NAME_RE.fullmatch(target))
+
+
+def _is_denied_ui_stream(low: str) -> bool:
+    """Return True if a pactl sink-input block belongs to Steam UI (steamwebhelper / Chromium)."""
+    if "steamwebhelper" in low:
+        return True
+    return any(
+        (
+            "application.name" in line
+            or "application.process.binary" in line
+            or "node.name" in line
+        )
+        and "chromium" in line
+        for line in low.splitlines()
+    )
+
+
 def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
     """Parse `pactl list sink-inputs` output for active Spotify or librespot audio stream details."""
     if not stdout:
@@ -68,6 +96,8 @@ def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
         if not block.strip():
             continue
         low = block.lower()
+        if _is_denied_ui_stream(low):
+            continue
         is_spotify = "com.spotify.client" in low or '"spotify"' in low
         is_librespot = "librespot" in low
         if not (is_spotify or is_librespot):
@@ -115,8 +145,11 @@ def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
 def _get_pactl_sinks() -> list[dict]:
     """Retrieve available audio output sinks via pactl."""
     try:
+        cmd, env = _build_deck_command(["pactl", "list", "short", "sinks"])
+        env.pop("LD_LIBRARY_PATH", None)
         proc = subprocess.run(
-            ["pactl", "list", "short", "sinks"],
+            cmd,
+            env=env,
             capture_output=True,
             text=True,
             timeout=3,
@@ -187,13 +220,7 @@ def resolve_spotify_sink_input_ids(
     filtered_blocks: list[tuple[str, str, str]] = []
     for sink_id, block in blocks:
         low = block.lower()
-        if "steamwebhelper" in low:
-            continue
-        if any(
-            ("application.name" in line or "application.process.binary" in line)
-            and "chromium" in line
-            for line in low.splitlines()
-        ):
+        if _is_denied_ui_stream(low):
             continue
         is_eq_out = _is_eq_output_block(low)
         if eq_output_only and not is_eq_out:
@@ -238,13 +265,12 @@ def _set_pactl_sink_input(
     eq_output_only: bool = False,
 ) -> bool:
     """Move active Spotify/Deckify sink inputs to target_sink without touching Steam UI or game audio."""
-    if not isinstance(target_sink, str) or not target_sink.strip() or target_sink.strip().startswith("-"):
+    if not _is_valid_sink_name(target_sink):
         return False
     target = target_sink.strip()
-    if not re.fullmatch(r"[A-Za-z0-9._:@/+=-]+", target):
-        return False
     try:
         cmd, env = _build_deck_command(["pactl", "list", "sink-inputs"])
+        env.pop("LD_LIBRARY_PATH", None)
         proc = subprocess.run(
             cmd,
             env=env,
@@ -268,6 +294,7 @@ def _set_pactl_sink_input(
             if not input_id.isdigit():
                 continue
             move_cmd, move_env = _build_deck_command(["pactl", "move-sink-input", input_id, target])
+            move_env.pop("LD_LIBRARY_PATH", None)
             m_proc = subprocess.run(
                 move_cmd,
                 env=move_env,

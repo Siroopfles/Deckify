@@ -21,6 +21,7 @@ esac
 
 DECKY_DIR="$HOME/homebrew"
 INSTALL_DIR="$DECKY_DIR/plugins/Deckify"
+CACHE_DIR="$HOME/.cache/deckify"
 
 if [ ! -d "$INSTALL_DIR" ] && [ "$PURGE" = false ]; then
   echo "Deckify is not installed."
@@ -28,12 +29,20 @@ if [ ! -d "$INSTALL_DIR" ] && [ "$PURGE" = false ]; then
   exit 0
 fi
 
+if [ "$PURGE" = false ] && [ -t 0 ]; then
+  printf "Also remove saved settings, login tokens, and database? [y/N] "
+  read -r REPLY || REPLY=""
+  case "$REPLY" in
+    [yY]|[yY][eE][sS]) PURGE=true ;;
+  esac
+fi
+
 echo "Stopping Decky plugin loader..."
 sudo systemctl stop plugin_loader
 trap 'sudo systemctl start plugin_loader' 0
 trap 'exit 1' HUP INT TERM
 
-sudo rm -rf -- "$INSTALL_DIR"
+sudo rm -rf -- "$INSTALL_DIR" "$CACHE_DIR"
 
 if [ "$PURGE" = true ]; then
   sudo rm -rf -- \

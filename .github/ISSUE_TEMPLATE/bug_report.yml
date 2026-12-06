@@ -1,0 +1,73 @@
+name: Bug Report
+description: Report a bug, playback issue, or GamepadUI navigation problem in Deckify
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please include your environment details below.
+        **Privacy reminder:** Use **Settings → Export Diagnostics Zip** to attach an anonymized bundle (`/home/deck/Downloads/deckify-diagnostics-*.zip`). **Never** attach raw `tokens.json` or unredacted `~/.config/deckify/` files.
+  - type: dropdown
+    id: hardware
+    attributes:
+      label: Hardware
+      description: Which device are you running Deckify on?
+      options:
+        - Steam Deck LCD
+        - Steam Deck OLED
+        - Steam Machine / SteamOS Desktop
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: steamos_version
+    attributes:
+      label: SteamOS Version
+      description: Your SteamOS version (found in Settings → System)
+      placeholder: "e.g., 3.6.20"
+    validations:
+      required: true
+  - type: input
+    id: decky_version
+    attributes:
+      label: Decky Loader Version
+      description: Your installed Decky Loader version
+      placeholder: "e.g., v3.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Playback Engine
+      description: Which Spotify Connect engine is selected in Deckify Settings?
+      options:
+        - librespot
+        - spotifyd
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the Bug
+      description: A clear and concise description of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Steps to reproduce the behavior
+      value: |
+        1. Open Deckify in GamepadUI
+        2. ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Anonymized Diagnostics Zip / Redacted Logs
+      description: Attach your anonymized Diagnostics Zip or paste relevant redacted log lines (never paste raw tokens.json).
+    validations:
+      required: false

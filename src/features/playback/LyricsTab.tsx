@@ -1,6 +1,7 @@
 import { FC, RefObject } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 
@@ -355,6 +356,32 @@ export const LyricsTab: FC<LyricsTabProps> = ({
   travelModeEnabled = false,
   featureStatuses,
 }) => {
+  let activeController: AbortController | null = null;
+
+  const safeNextLyricsSource = () => {
+    activeController?.abort();
+    const controller = new AbortController();
+    activeController = controller;
+    void withAbortSignal(Promise.resolve(handleNextLyricsSource()), controller.signal).catch((err) => {
+      if (!controller.signal.aborted && !isAbortError(err)) {
+        console.error("[Deckify LyricsTab] Next lyrics source error:", err);
+      }
+    });
+  };
+
+  const safeSelectLyricsSource = onSelectLyricsSource
+    ? (offset: number, label: string) => {
+        activeController?.abort();
+        const controller = new AbortController();
+        activeController = controller;
+        void withAbortSignal(Promise.resolve(onSelectLyricsSource(offset, label)), controller.signal).catch((err) => {
+          if (!controller.signal.aborted && !isAbortError(err)) {
+            console.error("[Deckify LyricsTab] Select lyrics source error:", err);
+          }
+        });
+      }
+    : undefined;
+
   const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
   const effectiveRomanizeEnabled = romanizeEnabled && romanizeModuleActive;
   return (
@@ -365,10 +392,10 @@ export const LyricsTab: FC<LyricsTabProps> = ({
         lyricsSource,
         lyricsCached,
         travelModeEnabled,
-        handleNextLyricsSource,
+        handleNextLyricsSource: safeNextLyricsSource,
       })}
 
-      {renderLyricsSourcesBar(lyricsSource, onSelectLyricsSource)}
+      {renderLyricsSourcesBar(lyricsSource, safeSelectLyricsSource)}
 
       <LyricsNudgeToolbar
         trackOffsetMs={trackOffsetMs}

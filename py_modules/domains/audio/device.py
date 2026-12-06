@@ -10,6 +10,7 @@ try:
 except ImportError:
     from py_modules.core.decky_shim import decky
 from py_modules.core.config import SSL_CERT, SSL_KEY
+from py_modules.core.process import spawn_deck_subprocess_env
 
 
 def resolve_device_hostname() -> str:
@@ -45,13 +46,19 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
         mdns_host = _get_mdns_host()
         os.makedirs(os.path.dirname(SSL_CERT), exist_ok=True)
         try:
-            result = subprocess.run([
-                "openssl", "req", "-x509", "-newkey", "rsa:2048",
-                "-keyout", SSL_KEY, "-out", SSL_CERT,
-                "-days", "3650", "-nodes",
-                "-subj", f"/CN={mdns_host}",
-                "-config", "/dev/null",
-            ], capture_output=True, text=True)
+            result = subprocess.run(  # nosec B603 B607 - fixed openssl x509 argv with sanitized env
+                [
+                    "openssl", "req", "-x509", "-newkey", "rsa:2048",
+                    "-keyout", SSL_KEY, "-out", SSL_CERT,
+                    "-days", "3650", "-nodes",
+                    "-subj", f"/CN={mdns_host}",
+                    "-config", "/dev/null",
+                ],
+                capture_output=True,
+                text=True,
+                env=spawn_deck_subprocess_env(),
+                check=False,
+            )
             if result.returncode != 0:
                 msg = f"openssl failed (code {result.returncode}): {result.stderr.strip()}"
                 decky.logger.error(msg)
@@ -74,7 +81,7 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
 
 def shutdown_system_sync() -> None:
     """Power off the Steam Deck cleanly."""
-    subprocess.Popen(["systemctl", "poweroff"])
+    subprocess.Popen(["systemctl", "poweroff"], shell=False)  # nosec B603 B607 - intentional root systemctl poweroff with fixed argv
 
 
 class SuspendResumeMonitor:

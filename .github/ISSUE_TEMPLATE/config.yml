@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report (Private)
+    url: https://github.com/Siroopfles/Deckify/security/advisories/new
+    about: Do not open public issues for security vulnerabilities. Report privately via SECURITY.md / GitHub Security Advisories.
+  - name: Questions, Troubleshooting & Discussions
+    url: https://github.com/Siroopfles/Deckify/discussions
+    about: Ask setup questions, troubleshoot issues, or discuss ideas (see SUPPORT.md).

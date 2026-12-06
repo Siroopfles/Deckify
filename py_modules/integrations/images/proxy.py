@@ -4,6 +4,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from py_modules.core.config import CACHE_DIR, MAX_IMAGE_BYTES, _API_SSL_CTX
+from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.core.storage import (
     DEFAULT_CACHE_TTL_SECONDS,
     StorageService,
@@ -73,8 +74,8 @@ def _clean_image_cache_lru(storage: StorageService | None = None) -> None:
         entries = []
         total_size = 0
         for entry in os.scandir(IMAGE_CACHE_DIR):
-            if entry.is_file():
-                stat = entry.stat()
+            if entry.is_file(follow_symlinks=False):
+                stat = entry.stat(follow_symlinks=False)
                 total_size += stat.st_size
                 entries.append((stat.st_atime, stat.st_size, entry.path))
         if total_size <= MAX_IMAGE_CACHE_BYTES:
@@ -98,8 +99,8 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
     active_storage = storage if storage is not None else get_active_storage()
     # Check disk cache
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
-    cache_path = os.path.join(IMAGE_CACHE_DIR, f"{url_hash}.bin")
-    meta_path = os.path.join(IMAGE_CACHE_DIR, f"{url_hash}.meta")
+    cache_path = str(resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.bin"))
+    meta_path = str(resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.meta"))
     if os.path.isfile(cache_path) and os.path.isfile(meta_path):
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
@@ -168,11 +169,11 @@ def get_cached_image_file_uri(url: str | None) -> str:
     if not cleaned:
         return ""
     url_hash = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
-    cache_path = os.path.join(IMAGE_CACHE_DIR, f"{url_hash}.bin")
     try:
-        if os.path.isfile(cache_path) and os.path.getsize(cache_path) > 0:
-            return Path(cache_path).resolve().as_uri()
-    except OSError:
+        cache_path_obj = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.bin")
+        if cache_path_obj.is_file() and cache_path_obj.stat().st_size > 0:
+            return cache_path_obj.as_uri()
+    except (OSError, ValueError):
         pass
     return cleaned
 

@@ -2,6 +2,7 @@ import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { callable } from "@decky/api";
 import { FaCompass, FaExclamationTriangle, FaLock, FaSync } from "react-icons/fa";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
   AlbumItem,
   ArtistItem,
@@ -173,6 +174,9 @@ interface AiDjCardProps {
 const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
   const [focused, setFocused] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>("");
+  const djAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => djAbortRef.current?.abort(), []);
 
   const handleFocus = (e: any) => {
     setFocused(true);
@@ -185,14 +189,19 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
       setStatusMsg("Requires Official Spotify Client");
       return;
     }
+    djAbortRef.current?.abort();
+    const controller = new AbortController();
+    djAbortRef.current = controller;
     try {
-      const res = await backendPlayAiDj(dj.uri);
+      const res = await withAbortSignal(backendPlayAiDj(dj.uri), controller.signal);
+      if (controller.signal.aborted) return;
       if (!res?.ok) {
         setStatusMsg(res?.error || "Failed to start AI DJ");
       } else {
         setStatusMsg("Playing AI DJ");
       }
     } catch (e: any) {
+      if (controller.signal.aborted || isAbortError(e)) return;
       setStatusMsg(e?.message || "Failed to start AI DJ");
     }
   };
@@ -367,43 +376,52 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
   const [refreshFocused, setRefreshFocused] = useState(false);
   const onFocusTrackRef = useRef(onFocusTrack);
   const onFocusCollectionRef = useRef(onFocusCollection);
+  const feedAbortRef = useRef<AbortController | null>(null);
   onFocusTrackRef.current = onFocusTrack;
   onFocusCollectionRef.current = onFocusCollection;
 
   const loadFeed = useCallback(async (range: DiscoveryTimeRange, forceRefresh = false) => {
+    feedAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
     setLoading(true);
     try {
-      const res = await backendGetDiscoveryFeed(range, forceRefresh);
+      const res = await withAbortSignal(backendGetDiscoveryFeed(range, forceRefresh), controller.signal);
+      if (controller.signal.aborted) return;
       setFeed(res);
     } catch (e: any) {
+      if (controller.signal.aborted || isAbortError(e)) return;
       setFeed({ ok: false, error: e?.message || "Failed to load Discovery feed" });
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let mounted = true;
+    feedAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
     setLoading(true);
     backendGetDiscoveryFeed(timeRange, false)
       .then((res) => {
-        if (mounted) {
+        if (!controller.signal.aborted) {
           setFeed(res);
         }
       })
       .catch((e: any) => {
-        if (mounted) {
-          setFeed({ ok: false, error: e?.message || "Failed to load Discovery feed" });
-        }
+        if (controller.signal.aborted || isAbortError(e)) return;
+        setFeed({ ok: false, error: e?.message || "Failed to load Discovery feed" });
       })
       .finally(() => {
-        if (mounted) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       });
 
     return () => {
-      mounted = false;
+      controller.abort();
       onFocusTrackRef.current(null);
       onFocusCollectionRef.current(null);
     };

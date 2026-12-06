@@ -4,6 +4,7 @@ import html
 import re
 import time
 
+from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import SPOTIFY_CDP_PORT, decky
 
 DEFAULT_CDP_TIMEOUT = 4.0
@@ -101,6 +102,11 @@ def evaluate_with_registry(
 
         eval_fn = _cdp_evaluate
 
+    breaker = get_breaker("steam_cdp")
+    if not breaker.allow_request():
+        decky.logger.debug("steam_cdp circuit breaker open; short-circuiting CDP evaluation")
+        return {"ok": False, "error": "CDP circuit breaker open"}
+
     expr = f"""
     (async () => {{
       try {{
@@ -114,9 +120,12 @@ def evaluate_with_registry(
     try:
         res = eval_fn(expr, port=port, timeout=timeout)
         if isinstance(res, dict):
+            breaker.record_success()
             return res
+        breaker.record_failure()
         return {"ok": False, "error": "CDP returned no result"}
     except Exception as e:
+        breaker.record_failure()
         decky.logger.debug("CDP evaluate_with_registry failed: %s", e)
         return {"ok": False, "error": str(e)}
 

@@ -880,6 +880,62 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(active["active_game_app_id"], 1091500)
         self.assertEqual(active["active_game_override"], info)
 
+    async def test_librespot_normalisation_gain_type_default_track_and_session_group(self):
+        fake_proc = MagicMock()
+        fake_proc.poll.return_value = None
+        fake_proc.pid = 42424
+
+        self.plugin._process = None
+        self.plugin._settings["audio_backend"] = "librespot"
+        self.plugin._settings["normalisation"] = True
+        self.plugin._settings.pop("normalisation_gain_type", None)
+
+        with (
+            patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
+            patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
+            patch.object(self.plugin, "_kill_stale_librespot"),
+            patch.object(self.plugin, "_write_pid"),
+            patch.object(self.plugin, "_start_monitor"),
+            patch.object(main.os.path, "isfile", return_value=True),
+            patch.object(main.os, "makedirs"),
+            patch.object(main.decky, "emit", new=AsyncMock()),
+            patch.object(main.subprocess, "Popen", return_value=fake_proc) as mock_popen,
+        ):
+            res = await self.plugin.start_librespot()
+
+        self.assertTrue(res["ok"])
+        cmd = mock_popen.call_args.args[0]
+        idx = cmd.index("--normalisation-gain-type")
+        self.assertEqual(cmd[idx + 1], "track")
+        self.assertTrue(mock_popen.call_args.kwargs.get("start_new_session"))
+
+        # Custom setting "album" is honored
+        self.plugin._process = None
+        self.plugin._settings["normalisation_gain_type"] = "album"
+        with (
+            patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
+            patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
+            patch.object(self.plugin, "_kill_stale_librespot"),
+            patch.object(self.plugin, "_write_pid"),
+            patch.object(self.plugin, "_start_monitor"),
+            patch.object(main.os.path, "isfile", return_value=True),
+            patch.object(main.os, "makedirs"),
+            patch.object(main.decky, "emit", new=AsyncMock()),
+            patch.object(main.subprocess, "Popen", return_value=fake_proc) as mock_popen2,
+        ):
+            res2 = await self.plugin.start_librespot()
+
+        self.assertTrue(res2["ok"])
+        cmd2 = mock_popen2.call_args.args[0]
+        idx2 = cmd2.index("--normalisation-gain-type")
+        self.assertEqual(cmd2[idx2 + 1], "album")
+
+    def test_filter_chain_conf_has_no_pipewire_quantum_overrides(self):
+        conf = equalizer.generate_filter_chain_conf([1.0] * 10, target_sink="alsa_output.pci-0000_04_00.6.acp5x")
+        self.assertIn("libpipewire-module-filter-chain", conf)
+        self.assertNotIn("quantum", conf.lower())
+        self.assertNotIn("node.latency", conf.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

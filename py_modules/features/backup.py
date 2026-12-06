@@ -17,6 +17,7 @@ from py_modules.core.config import (
     _sanitize_pinned_playlists,
     decky,
 )
+from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.soundtrack import SoundtrackManager, validate_app_id
 from py_modules.features.stats import StatsTracker
 
@@ -171,14 +172,7 @@ class ProfileBackupManager:
     def _resolve_safe_backup_path(self, filename: str) -> str:
         if not isinstance(filename, str) or not BACKUP_FILENAME_RE.fullmatch(filename):
             raise ValueError("Invalid backup filename")
-        target = os.path.join(self._backups_dir, filename)
-        if os.path.islink(target):
-            raise ValueError("Symlink backup files are not allowed")
-        real_dir = os.path.realpath(self._backups_dir)
-        real_target = os.path.realpath(target)
-        if not real_target.startswith(real_dir + os.sep):
-            raise ValueError("Backup path escapes backups directory")
-        return target
+        return str(resolve_safe_cache_path(self._backups_dir, filename))
 
     def create_backup(
         self,

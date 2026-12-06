@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaCompactDisc, FaPlay, FaThumbtack } from "react-icons/fa";
+import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { AlbumItem, OfflineDownloadItem, PinnedPlaylistItem, TrackItem } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
@@ -35,6 +36,8 @@ export interface AlbumsTabProps {
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
 }
 
+let activeAlbumRadioController: AbortController | null = null;
+
 export const AlbumsTab: FC<AlbumsTabProps> = ({
   savedAlbums,
   activeAlbum,
@@ -55,6 +58,19 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
   offlineDownloads,
   onToggleOfflineDownload,
 }) => {
+  const safeStartAlbumRadio = onStartAlbumRadio
+    ? (album: AlbumItem) => {
+        activeAlbumRadioController?.abort();
+        const controller = new AbortController();
+        activeAlbumRadioController = controller;
+        void withAbortSignal(Promise.resolve(onStartAlbumRadio(album)), controller.signal).catch((err) => {
+          if (!controller.signal.aborted && !isAbortError(err)) {
+            console.error("[Deckify AlbumsTab] Album radio error:", err);
+          }
+        });
+      }
+    : undefined;
+
   if (activeAlbum) {
     return (
       <div>
@@ -70,7 +86,7 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
           onFocusTrack,
           pinnedUris,
           onTogglePin,
-          onStartAlbumRadio,
+          onStartAlbumRadio: safeStartAlbumRadio,
           offlineDownloads,
           onToggleOfflineDownload,
         })}

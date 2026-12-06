@@ -47,6 +47,7 @@ yalc.lock
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/steam-machine-test/
+!.agents/skills/github-workflow/
 scripts/steam-machine-test.*
 test-results/
 steam-cdp-failure*.png

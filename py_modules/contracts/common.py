@@ -34,7 +34,18 @@ class RpcError:
 
     code: str
     message: str
+    retryable: bool = False
     details: dict[str, Any] | None = None
+
+
+@contract(passthrough=False)
+@dataclass
+class RpcEnvelope:
+    """Uniform RPC response envelope."""
+
+    ok: bool
+    data: Any | None = None
+    error: RpcError | None = None
 
 
 @contract(passthrough=False)

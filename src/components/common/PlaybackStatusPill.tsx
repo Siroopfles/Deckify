@@ -1,12 +1,14 @@
 import { FC } from "react";
 import { Focusable } from "@decky/ui";
-import { FaExclamationTriangle, FaSyncAlt, FaWifi } from "react-icons/fa";
+import { FaExclamationTriangle, FaHeadphones, FaSyncAlt, FaWifi } from "react-icons/fa";
 import type { FsmState } from "../../contracts/types";
 import { DeckifyPillButton } from "./InteractiveRow";
 
 export interface PlaybackStatusPillProps {
   state?: FsmState | null;
   reason?: string | null;
+  deviceScope?: "local" | "remote";
+  deviceName?: string | null;
   onRetry?: () => void;
   compact?: boolean;
 }
@@ -44,9 +46,50 @@ export function isDegradedFsmState(
 export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
   state,
   reason,
+  deviceScope,
+  deviceName,
   onRetry,
 }) => {
   if (!isDegradedFsmState(state)) {
+    const trimmedDevice = typeof deviceName === "string" ? deviceName.trim() : "";
+    if (deviceScope === "remote" && trimmedDevice.length > 0) {
+      const remoteLabel = `Playing on ${trimmedDevice}`;
+      return (
+        <Focusable
+          flow-children="horizontal"
+          data-testid="playback-remote-device-pill"
+          data-device-scope="remote"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 24,
+            padding: "4px 8px",
+            borderRadius: 999,
+            background: "rgba(255, 255, 255, 0.06)",
+            border: "1px solid rgba(255, 255, 255, 0.14)",
+            color: "rgba(255, 255, 255, 0.88)",
+            flexShrink: 0,
+          }}
+        >
+          <FaHeadphones size={11} style={{ flexShrink: 0 }} />
+          <span
+            aria-label={remoteLabel}
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              lineHeight: 1.5,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              maxWidth: 160,
+            }}
+          >
+            {remoteLabel}
+          </span>
+        </Focusable>
+      );
+    }
     return null;
   }
 

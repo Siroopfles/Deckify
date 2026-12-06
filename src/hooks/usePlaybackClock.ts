@@ -22,7 +22,7 @@ export interface PlaybackClockOptions {
   playbackSpeed?: number;
   driftThresholdMs?: number; // default: 1200ms (D-01)
   suppressServerWindowMs?: number; // default: 1800ms (aligned with backend 1.8s intent protection)
-  debounceSeekMs?: number; // default: 300ms (D-04)
+  debounceSeekMs?: number; // default: 220ms (D-04)
   tickIntervalMs?: number; // default: 250ms
   onSeekCommit?: (targetMs: number) => Promise<void> | void;
 }
@@ -72,7 +72,7 @@ export class PlaybackClockController {
     this.playbackSpeed = normalizePlaybackSpeed(options.playbackSpeed);
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
     this.suppressServerWindowMs = options.suppressServerWindowMs ?? DEFAULT_INTENT_PROTECTION_MS;
-    this.debounceSeekMs = options.debounceSeekMs ?? 300;
+    this.debounceSeekMs = options.debounceSeekMs ?? 220;
     this.tickIntervalMs = options.tickIntervalMs ?? 250;
     this.onSeekCommit = options.onSeekCommit;
 
@@ -120,7 +120,7 @@ export class PlaybackClockController {
     this.durationMs = options.durationMs;
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
     this.suppressServerWindowMs = options.suppressServerWindowMs ?? DEFAULT_INTENT_PROTECTION_MS;
-    this.debounceSeekMs = options.debounceSeekMs ?? 300;
+    this.debounceSeekMs = options.debounceSeekMs ?? 220;
     this.tickIntervalMs = options.tickIntervalMs ?? 250;
 
     const nextSpeed = normalizePlaybackSpeed(options.playbackSpeed);
@@ -173,13 +173,14 @@ export class PlaybackClockController {
 
     this.isScrubbing = true;
     this.scrubPosition = clamped;
+    this.lastSeekTime = Date.now();
     this.notify();
 
     if (this.seekTimer) {
       clearTimeout(this.seekTimer);
     }
 
-    // D-04: Debounce RPC commit by 300ms
+    // D-04: Debounce RPC commit by 220ms
     this.seekTimer = setTimeout(() => {
       this.commitSeek(this.scrubPosition);
     }, this.debounceSeekMs);
@@ -212,7 +213,17 @@ export class PlaybackClockController {
 
     if (this.onSeekCommit) {
       try {
-        this.onSeekCommit(targetMs);
+        const result = this.onSeekCommit(targetMs);
+        if (result && typeof (result as Promise<void>).then === "function") {
+          void (result as Promise<void>).then(
+            () => {
+              this.lastSeekTime = Date.now();
+            },
+            () => {
+              // Safe execution
+            },
+          );
+        }
       } catch {
         // Safe execution
       }
@@ -297,7 +308,17 @@ function useClockScrubActions(params: ClockScrubParams) {
 
       if (onSeekCommitRef.current) {
         try {
-          onSeekCommitRef.current(clamped);
+          const result = onSeekCommitRef.current(clamped);
+          if (result && typeof (result as Promise<void>).then === "function") {
+            void (result as Promise<void>).then(
+              () => {
+                lastSeekTimeRef.current = Date.now();
+              },
+              () => {
+                /* ignore */
+              },
+            );
+          }
         } catch {
           /* ignore */
         }
@@ -309,12 +330,13 @@ function useClockScrubActions(params: ClockScrubParams) {
   const scrubTo = useCallback(
     (targetMs: number) => {
       const clamped = clampPosition(targetMs, durationMs);
+      lastSeekTimeRef.current = Date.now();
       setIsScrubbing(true);
       setScrubPositionMs(clamped);
       if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
       seekTimerRef.current = setTimeout(() => commitSeek(clamped), debounceSeekMs);
     },
-    [durationMs, debounceSeekMs, commitSeek, setIsScrubbing, setScrubPositionMs]
+    [durationMs, debounceSeekMs, commitSeek, lastSeekTimeRef, setIsScrubbing, setScrubPositionMs]
   );
 
   const scrubDelta = useCallback(
@@ -442,7 +464,7 @@ export function usePlaybackClock({
   playbackSpeed = 1.0,
   driftThresholdMs = 1200,
   suppressServerWindowMs = DEFAULT_INTENT_PROTECTION_MS,
-  debounceSeekMs = 300,
+  debounceSeekMs = 220,
   tickIntervalMs = 250,
   onSeekCommit,
 }: PlaybackClockOptions): UsePlaybackClockResult {

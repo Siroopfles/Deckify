@@ -10,8 +10,11 @@ from py_modules.domains.audio.engine import _get_pactl_sinks
 from py_modules.features.equalizer import EQ_SINK_NAME
 
 DOCK_HOTPLUG_DEBOUNCE_S = 1.8
+DOCK_MONITOR_BACKOFF_BASE_S = 1.0
+DOCK_MONITOR_BACKOFF_MAX_S = 30.0
 
 _EQ_VIRTUAL_SINKS = (EQ_SINK_NAME, "effect_input.deckify_eq")
+_EXTERNAL_SINK_KINDS = ("bluetooth", "usb", "hdmi")
 
 
 def classify_sink(name: str) -> str:
@@ -143,6 +146,8 @@ class DockAudioSwitcher:
         self._pre_dock_sink: str | None = None
         self._manual_override: bool = False
         self._last_sinks: list[dict] = []
+        self._known_sink_names: set[str] | None = None
+        self._active_sink: str | None = None
         self._eval_lock = asyncio.Lock()
         self._running: bool = False
         self._monitor_task: asyncio.Task | None = None
@@ -198,11 +203,12 @@ class DockAudioSwitcher:
         self._debounce_task = asyncio.create_task(_debounced())
 
     async def _monitor_loop(self) -> None:
-        """Supervise `pactl subscribe` for sink/server hotplug events."""
+        """Supervise `pactl subscribe` for sink/server hotplug events with bounded backoff."""
         if not shutil.which("pactl"):
             decky.logger.debug("pactl not found on host; dock audio monitor inactive")
             return
 
+        backoff = DOCK_MONITOR_BACKOFF_BASE_S
         while self._running:
             try:
                 cmd, env = _build_deck_command(["pactl", "subscribe"])
@@ -220,6 +226,7 @@ class DockAudioSwitcher:
                     line = await self._proc.stdout.readline()
                     if not line:
                         break
+                    backoff = DOCK_MONITOR_BACKOFF_BASE_S
                     text = line.decode("utf-8", errors="ignore").lower()
                     if " on sink " in text or " on server " in text:
                         self._schedule_debounced_evaluate()
@@ -230,10 +237,11 @@ class DockAudioSwitcher:
             except asyncio.CancelledError:
                 break
             except Exception as err:
-                decky.logger.debug("Dock monitor error: %s, retrying in 5s", err)
+                decky.logger.debug("Dock monitor error: %s, retrying in %.1fs", err, backoff)
 
             if self._running:
-                await asyncio.sleep(5)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2.0, DOCK_MONITOR_BACKOFF_MAX_S)
 
     def on_manual_sink_selected(self, sink_name: str) -> None:
         """Mark a per-dock-session manual override when the user selects another sink while docked."""
@@ -350,6 +358,120 @@ class DockAudioSwitcher:
         self._manual_override = False
         self._status = "idle"
 
+    def _is_plugin_playing(self) -> bool:
+        """Check whether playback is currently active via PlaybackStateMachine or legacy state."""
+        from py_modules.domains.playback.fsm import get_playback_fsm
+
+        fsm = get_playback_fsm(self._plugin)
+        if fsm is not None:
+            state = getattr(fsm, "state", None)
+            if state == "playing":
+                return True
+            if state in ("paused", "idle", "stopped") and getattr(fsm, "seq", 0) > 0:
+                return False
+        if getattr(self._plugin, "_poll_play_state", None) == "playing":
+            return True
+        is_playing_attr = getattr(self._plugin, "_is_playing", None)
+        if callable(is_playing_attr):
+            try:
+                return bool(is_playing_attr())
+            except Exception:
+                return False
+        return bool(is_playing_attr)
+
+    def _resolve_current_active_sink(self, default_sink: str) -> str | None:
+        """Resolve the current active hardware sink name."""
+        if self._docked_sink:
+            return self._docked_sink
+        eq_mgr = getattr(self._plugin, "_equalizer_manager", None)
+        if eq_mgr is not None and getattr(eq_mgr, "is_active", False):
+            hw = getattr(eq_mgr, "_target_hardware_sink", None)
+            if hw and classify_sink(hw) != "eq_virtual":
+                return hw
+        if default_sink and classify_sink(default_sink) != "eq_virtual":
+            return default_sink
+        return None
+
+    async def _handle_sink_transitions(
+        self,
+        sinks: list[dict],
+        default_sink: str,
+        settings: dict,
+    ) -> bool:
+        """Handle sink-loss auto-pause (D-07) and paused reconnect binding (D-08)."""
+        current_names = {s.get("name") for s in sinks if s.get("name")}
+        non_null_sinks = [
+            s for s in sinks
+            if s.get("name") and "auto_null" not in str(s.get("name")).lower()
+        ]
+
+        if self._known_sink_names is None:
+            self._known_sink_names = set(current_names)
+            if self._active_sink is None:
+                self._active_sink = self._resolve_current_active_sink(default_sink)
+            return False
+
+        paused_on_sink_loss = False
+        prev_active = self._active_sink
+        active_lost = bool(
+            prev_active
+            and prev_active not in current_names
+            and classify_sink(prev_active) in _EXTERNAL_SINK_KINDS
+        )
+        all_sinks_lost = len(non_null_sinks) == 0 and bool(self._known_sink_names)
+
+        if (active_lost or all_sinks_lost) and self._is_plugin_playing():
+            if bool(settings.get("auto_pause_on_sink_loss", True)) and hasattr(self._plugin, "control_playback"):
+                try:
+                    await self._plugin.control_playback("pause")
+                    paused_on_sink_loss = True
+                except Exception as err:
+                    decky.logger.warning("Failed to auto-pause on sink loss: %s", err)
+                await decky.emit(
+                    "audio_sink_event",
+                    {
+                        "type": "disconnected",
+                        "sink": prev_active or "",
+                        "message": "Audio output disconnected — paused",
+                    },
+                )
+
+        added_names = current_names - self._known_sink_names
+        dock_auto_enabled = bool(settings.get("dock_auto_switch_enabled", False))
+        dock_target = (
+            select_dock_target(sinks, str(settings.get("dock_target_sink", "auto") or "auto"))
+            if dock_auto_enabled
+            else None
+        )
+        new_active: str | None = None
+        for sink in sinks:
+            sname = sink.get("name")
+            if not sname or sname not in added_names:
+                continue
+            if classify_sink(sname) not in _EXTERNAL_SINK_KINDS:
+                continue
+            if not self._is_plugin_playing() or paused_on_sink_loss:
+                if not (dock_target and dock_target.get("name") == sname):
+                    await volume.set_audio_sink(sname, plugin=self._plugin, is_auto_dock=True)
+                friendly = sink.get("description") or sname
+                await decky.emit(
+                    "audio_sink_event",
+                    {
+                        "type": "connected",
+                        "sink": sname,
+                        "sink_name": friendly,
+                        "message": f"Audio output connected ({friendly}) — press Play to resume",
+                    },
+                )
+                new_active = sname
+
+        self._known_sink_names = set(current_names)
+        if new_active is not None:
+            self._active_sink = new_active
+        else:
+            self._active_sink = self._resolve_current_active_sink(default_sink)
+        return paused_on_sink_loss
+
     async def evaluate_now(self) -> None:
         """Evaluate connected sinks and dock/undock Deckify's audio stream as needed."""
         async with self._eval_lock:
@@ -363,6 +485,7 @@ class DockAudioSwitcher:
                 sinks, default_sink = [], ""
             self._last_sinks = list(sinks or [])
             settings = getattr(self._plugin, "_settings", {}) or {}
+            paused_on_sink_loss = await self._handle_sink_transitions(sinks, default_sink, settings)
             if not bool(settings.get("dock_auto_switch_enabled", False)):
                 self._status = "disabled"
                 return
@@ -435,7 +558,7 @@ class DockAudioSwitcher:
 
             # No dock target present
             if self._docked_sink is not None:
-                await self._restore_pre_dock(sinks, default_sink)
+                await self._restore_pre_dock(sinks, default_sink, skip_pause=paused_on_sink_loss)
             else:
                 self._dock_session_sink = None
                 self._manual_override = False

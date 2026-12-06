@@ -34,6 +34,7 @@ import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
 import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
+import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import { SETTINGS_META } from "../../contracts/settingsMeta";
@@ -190,6 +191,10 @@ export const QuickAccessMenu: FC = () => {
   const [travelModeEnabled, setTravelModeEnabled] = useState<boolean>(false);
   const [fsmState, setFsmState] = useState<FsmState>("idle");
   const [fsmReason, setFsmReason] = useState<string | null>(null);
+  const [deviceScope, setDeviceScope] = useState<"local" | "remote">("local");
+  const [remoteDeviceName, setRemoteDeviceName] = useState<string | null>(null);
+  const [localDeviceName, setLocalDeviceName] = useState<string>("Deckify");
+  const [switchingToDeck, setSwitchingToDeck] = useState<boolean>(false);
   const lastStatusRef = useRef<StatusResponse | null>(null);
   const resilienceToastEnabledRef = useRef<boolean | undefined>(settings.resilience_toast_enabled);
   resilienceToastEnabledRef.current = settings.resilience_toast_enabled;
@@ -216,6 +221,8 @@ export const QuickAccessMenu: FC = () => {
       lastStatusRef.current = status;
       setFsmState(deriveFsmState(status));
       setFsmReason(status.error_message ?? null);
+      setDeviceScope(status.device_scope === "remote" ? "remote" : "local");
+      setRemoteDeviceName(status.device_name ?? status.active_device?.name ?? null);
       syncRuntimeStatus(status);
       setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
       if (status.settings) {
@@ -259,6 +266,10 @@ export const QuickAccessMenu: FC = () => {
       const res = await backendGetDevices();
       if (res.ok && res.devices) {
         setDevices(res.devices);
+        const resLocalName = (res as { local_device_name?: string }).local_device_name;
+        if (typeof resLocalName === "string" && resLocalName.trim()) {
+          setLocalDeviceName(resLocalName.trim());
+        }
         const act = res.devices.find((d) => d.is_active);
         if (act) setActiveDeviceId(act.id);
       }
@@ -518,19 +529,72 @@ export const QuickAccessMenu: FC = () => {
     }
   };
 
+  const showActionError = useCallback((message?: string | null) => {
+    toaster.toast({
+      title: "Deckify",
+      body: `Action failed: ${message || "Request failed"}. Try again in a moment.`,
+      duration: 3000,
+    });
+  }, []);
+
+  const refreshStatusRef = useRef(refreshStatus);
+  refreshStatusRef.current = refreshStatus;
+
+  const volumeCoalescerRef = useRef(
+    createTrailingCoalescer<number>(220, async (val) => {
+      try {
+        const res = await backendSetVolume(val);
+        if (res && res.ok === false) {
+          showActionError(res.error);
+        }
+      } catch (err: any) {
+        showActionError(err?.message || String(err));
+      }
+    }),
+  );
+
+  const trackStepAccumulatorRef = useRef(
+    createStepAccumulator(150, async (netSteps) => {
+      const action = netSteps > 0 ? "next" : "previous";
+      try {
+        const res = await backendControlPlayback(action, "");
+        if (res && res.ok === false) {
+          showActionError(res.error);
+        }
+      } catch (err: any) {
+        showActionError(err?.message || String(err));
+      }
+      void refreshStatusRef.current();
+    }),
+  );
+
+  useEffect(() => {
+    const volCoalescer = volumeCoalescerRef.current;
+    const stepAccumulator = trackStepAccumulatorRef.current;
+    return () => {
+      volCoalescer.cancel();
+      stepAccumulator.cancel();
+    };
+  }, []);
+
   const handlePlayPause = async () => {
-    await backendControlPlayback(isPlaying ? "pause" : "play", "");
+    try {
+      const res = await backendControlPlayback(isPlaying ? "pause" : "play", "");
+      if (res && res.ok === false) {
+        showActionError(res.error);
+      }
+    } catch (err: any) {
+      showActionError(err?.message || String(err));
+    }
     refreshStatus();
   };
 
-  const handleNext = async () => {
-    await backendControlPlayback("next", "");
-    refreshStatus();
+  const handleNext = () => {
+    trackStepAccumulatorRef.current.step(1);
   };
 
-  const handlePrev = async () => {
-    await backendControlPlayback("previous", "");
-    refreshStatus();
+  const handlePrev = () => {
+    trackStepAccumulatorRef.current.step(-1);
   };
 
   const handleSeek = (sec: number) => {
@@ -593,10 +657,52 @@ export const QuickAccessMenu: FC = () => {
     }
   };
 
-  const handleVolumeChange = async (val: number) => {
+  const handleVolumeChange = (val: number) => {
     setVolume(val);
     runtimeState.cachedVolume = val;
-    await backendSetVolume(val);
+    volumeCoalescerRef.current.trigger(val);
+  };
+
+  const handleSwitchToDeck = async () => {
+    if (switchingToDeck) return;
+    setSwitchingToDeck(true);
+    try {
+      let candidateDevices = devices;
+      let targetName = localDeviceName || settings.device_name || "Deckify";
+      if (!candidateDevices.length) {
+        const devRes = await backendGetDevices();
+        if (devRes.ok && devRes.devices) {
+          candidateDevices = devRes.devices;
+          setDevices(devRes.devices);
+        }
+        const devLocalName = (devRes as { local_device_name?: string }).local_device_name;
+        if (typeof devLocalName === "string" && devLocalName.trim()) {
+          targetName = devLocalName.trim();
+          setLocalDeviceName(targetName);
+        }
+      }
+      const normalizedTarget = targetName.trim().toLowerCase();
+      const localDevice =
+        candidateDevices.find((d) => d.name?.trim().toLowerCase() === normalizedTarget) ||
+        candidateDevices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
+        candidateDevices.find((d) => !d.is_active);
+      if (!localDevice?.id) {
+        showActionError("Local Deck device is not available");
+        return;
+      }
+      const res = await backendTransferPlayback(localDevice.id);
+      if (res && res.ok === false) {
+        showActionError(res.error);
+        return;
+      }
+      setActiveDeviceId(localDevice.id);
+      await refreshStatus();
+      await refreshDevices();
+    } catch (err: any) {
+      showActionError(err?.message || String(err));
+    } finally {
+      setSwitchingToDeck(false);
+    }
   };
 
   const handleTransfer = async (option: { data: string; label: string }) => {
@@ -607,7 +713,7 @@ export const QuickAccessMenu: FC = () => {
 
   const handleStartLogin = async () => {
     try {
-      const res = await backendStartOAuth();
+      const res = await backendStartOAuth("qr");
       if (res.ok && res.landing_url) {
         setQrUrl(res.landing_url);
       }
@@ -818,21 +924,53 @@ export const QuickAccessMenu: FC = () => {
       style={{ display: "contents", ...getThemeCssVars(accent, animationsSuspended) }}
     >
       <PanelSection title="Deckify">
-        {isDegradedFsmState(fsmState) && (
-          <PanelSectionRow>
-            <PlaybackStatusPill
-              state={fsmState}
-              reason={fsmReason}
-              onRetry={() => {
-                if (activeBackend === "spotify_client" || fsmState === "offline") {
-                  void refreshStatus();
-                } else {
-                  void handleToggleEngine(true);
-                }
-              }}
-              compact
-            />
-          </PanelSectionRow>
+        {(isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName))) && (
+          <>
+            <PanelSectionRow>
+              <PlaybackStatusPill
+                state={fsmState}
+                reason={fsmReason}
+                deviceScope={deviceScope}
+                deviceName={remoteDeviceName}
+                onRetry={() => {
+                  if (activeBackend === "spotify_client" || fsmState === "offline") {
+                    void refreshStatus();
+                  } else {
+                    void handleToggleEngine(true);
+                  }
+                }}
+                compact
+              />
+            </PanelSectionRow>
+            {!isDegradedFsmState(fsmState) && deviceScope === "remote" && Boolean(remoteDeviceName) && (
+              <PanelSectionRow>
+                <Focusable
+                  flow-children="horizontal"
+                  style={{ display: "flex", alignItems: "center", width: "100%" }}
+                >
+                  <DialogButton
+                    data-testid="qam-switch-to-deck-btn"
+                    aria-label="Switch to Deck"
+                    disabled={switchingToDeck}
+                    onClick={() => {
+                      void handleSwitchToDeck();
+                    }}
+                    style={{
+                      minHeight: 44,
+                      width: "100%",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      lineHeight: 1.5,
+                      border: "1px solid var(--deckify-accent, #1DB954)",
+                      background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
+                    }}
+                  >
+                    {switchingToDeck ? "Switching\u2026" : "Switch to Deck"}
+                  </DialogButton>
+                </Focusable>
+              </PanelSectionRow>
+            )}
+          </>
         )}
         {error && (
           <PanelSectionRow>
@@ -1014,9 +1152,10 @@ export const QuickAccessMenu: FC = () => {
             <PanelSectionRow>
               <Focusable
                 style={{ display: "flex", justifyContent: "center", gap: 8, alignItems: "center", width: "100%" }}
-                flow-children="right"
+                flow-children="horizontal"
               >
                 <DialogButton
+                  aria-label="Shuffle"
                   style={{ minWidth: "auto", padding: "8px 11px", color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();
@@ -1026,6 +1165,7 @@ export const QuickAccessMenu: FC = () => {
                   <FaRandom />
                 </DialogButton>
                 <DialogButton
+                  aria-label="Previous"
                   style={{ minWidth: "auto", padding: "10px 14px" }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();
@@ -1035,6 +1175,7 @@ export const QuickAccessMenu: FC = () => {
                   <FaStepBackward />
                 </DialogButton>
                 <DialogButton
+                  aria-label={isPlaying ? "Pause" : "Play"}
                   style={{ minWidth: "auto", padding: "10px 18px", color: "var(--deckify-accent, #1DB954)" }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();
@@ -1044,6 +1185,7 @@ export const QuickAccessMenu: FC = () => {
                   {isPlaying ? <FaPause /> : <FaPlay />}
                 </DialogButton>
                 <DialogButton
+                  aria-label="Next"
                   style={{ minWidth: "auto", padding: "10px 14px" }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();
@@ -1053,6 +1195,7 @@ export const QuickAccessMenu: FC = () => {
                   <FaStepForward />
                 </DialogButton>
                 <DialogButton
+                  aria-label="Repeat"
                   style={{ minWidth: "auto", padding: "8px 11px", color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();
@@ -1063,6 +1206,7 @@ export const QuickAccessMenu: FC = () => {
                   {repeatState === "track" && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
                 </DialogButton>
                 <DialogButton
+                  aria-label={isLiked ? "Unlike" : "Like"}
                   style={{ minWidth: "auto", padding: "8px 11px", color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined }}
                   onClick={(e: any) => {
                     e?.currentTarget?.blur?.();

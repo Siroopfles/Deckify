@@ -102,6 +102,8 @@ class TestSettingsV2Migration(unittest.TestCase):
 
             self.assertEqual(migrated["schema_version"], 2)
             self.assertEqual(migrated["audio"]["auto_ducking_volume"], 45)
+            self.assertTrue(migrated["audio"]["auto_pause_on_sink_loss"])
+            self.assertEqual(migrated["audio"]["normalisation_gain_type"], "track")
             self.assertEqual(migrated["playback"]["crossfade_seconds"], 12)
             self.assertTrue(migrated["overlay"]["overlay_enabled"])
 
@@ -152,6 +154,8 @@ class TestSettingsV2Migration(unittest.TestCase):
             fallback = load_settings_v2(settings_path, tokens_path)
             self.assertEqual(fallback["schema_version"], 2)
             self.assertEqual(fallback["audio"]["auto_ducking_volume"], 30)
+            self.assertTrue(fallback["audio"]["auto_pause_on_sink_loss"])
+            self.assertEqual(fallback["audio"]["normalisation_gain_type"], "track")
 
     def test_v2_and_deprecated_v1_keys_with_clamping_and_dedup_warnings(self) -> None:
         logger = MagicMock()

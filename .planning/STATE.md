@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.2-beta
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 33
-current_phase_name: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
-status: executing
-stopped_at: Phase 33 UI-SPEC approved
-last_updated: "2026-12-04T06:08:26.976Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 32 complete, transitioned to Phase 31
-state_head: 45242fd4b180f4ac9d59f195d9c2d41e729237c8
+current_phase: 34
+current_phase_name: Security, Privacy, Decky Store Compliance & GitHub Environment
+status: verifying
+stopped_at: Completed 34-08-PLAN.md
+last_updated: "2026-12-06T13:17:10.853Z"
+last_activity: 2026-12-06
+last_activity_desc: Phase 34 execution started
+state_head: ef7c887c8d442682059f168427f170d6ee6a7389
 progress:
   total_phases: 7
-  completed_phases: 1
-  total_plans: 18
-  completed_plans: 12
-  percent: 14
+  completed_phases: 2
+  total_plans: 26
+  completed_plans: 26
+  percent: 29
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 32 — Contracts, Playback FSM, Settings Schema & Unified Storage
+**Current focus:** Phase 34 — Security, Privacy, Decky Store Compliance & GitHub Environment
 
 ## Current Position
 
-Phase: 33 (Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening) — READY TO EXECUTE
-Plan: 6
-Status: Ready to execute
-Last activity: 2026-12-03 — Phase 32 complete, transitioned to Phase 31
+Phase: 34 (Security, Privacy, Decky Store Compliance & GitHub Environment) — EXECUTING
+Plan: 7 of 7
+Status: Phase complete — ready for verification
+Last activity: 2026-12-06 — Phase 34 execution started
 
-Progress: [█░░░░░░░░░] 14%
+Progress: [███░░░░░░░] 29%
 
 ## Performance Metrics
 
@@ -48,6 +48,7 @@ Progress: [█░░░░░░░░░] 14%
 |-------|-------|-------|----------|
 | 31–37 | - | - | - |
 | 32 | 6 | - | - |
+| 33 | 6 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -70,6 +71,20 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 32 P04 | 9min | 2 tasks | 9 files |
 | Phase 32 P05 | 6min | 2 tasks | 5 files |
 | Phase 32 P06 | 10min | 3 tasks | 11 files |
+| Phase 33 P01 | 7min | 3 tasks | 13 files |
+| Phase 33 P02 | 5 min | 2 tasks | 5 files |
+| Phase 33 P03 | 10min | 3 tasks | 7 files |
+| Phase 33 P04 | 7 min | 3 tasks | 6 files |
+| Phase 33 P05 | 6 min | 3 tasks | 12 files |
+| Phase 33 P06 | 12min | 3 tasks | 12 files |
+| Phase 34 P01 | 6min | 2 tasks | 5 files |
+| Phase 34 P02 | 8min | 3 tasks | 6 files |
+| Phase 34 P07 | 8min | 2 tasks | 10 files |
+| Phase 34 P03 | 6min | 3 tasks | 9 files |
+| Phase 34 P04 | 7min | 3 tasks tasks | 9 files files |
+| Phase 34 P05 | 1min | 2 tasks tasks | 10 files files |
+| Phase 34 P06 | 4min | 2 tasks | 5 files |
+| Phase 34 P08 | 3min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -91,6 +106,25 @@ Recent decisions affecting `v0.2-beta`:
 - [Phase 32]: SettingsV2 6-domain schema with generated SETTINGS_META, eager v1->v2 migration (.v1.bak + 0o600 tokens.json), and DeprecationRegistry
 - [Phase 32]: Unified StorageService (py_modules/core/storage.py) backed by SQLite WAL with pre-connect header check, PRAGMA quick_check quarantine, .migrated.bak import, and bounded LRU/TTL cache eviction
 - [Phase 32]: Aligned PlaybackClockController suppressServerWindowMs (1800ms) with backend PlaybackStateMachine, extracted _close_storage() in main.py, and bound SettingsTab controls to SETTINGS_META.
+- [Phase 33]: @rpc_safe preserves raw/legacy return values on success while wrapping unhandled exceptions in { ok: False, data: None, error: { code, message, retryable } }
+- [Phase 33]: evaluate_with_registry in py_modules/integrations/cdp/client.py guards CDP calls with get_breaker('steam_cdp')
+- [Phase 33]: TaskSupervisor quarantines per-task exceptions inside asyncio.TaskGroup and guards os.killpg with getpgid(pid) == pid
+- [Phase 33]: TokenBucketScheduler (capacity=15, refill=2.5/s, reserved_user_tokens=3) prioritizes PRIORITY_USER over poll/background calls
+- [Phase 33]: Polling pauses Spotify Web API requests while spotify_api breaker is open and surfaces device_name from PlaybackStateMachine
+- [Phase 33]: main.py _main/_unload manages background tasks via TaskSupervisor and protects all public RPCs with @rpc_safe
+- [Phase 33]: DockAudioSwitcher tracks _known_sink_names separately from _last_sinks and runs sink-loss auto-pause before dock_auto_switch_enabled early return
+- [Phase 33]: librespot defaults to --normalisation-gain-type track (SettingsV2) and launches with start_new_session=True
+- [Phase 33]: Kept AlbumsTab, ArtistsTab, and LyricsTab free of runtime react hook imports using closure AbortController instances for Vitest compatibility
+- [Phase 33]: Guarded DiscoveryTab useEffect directly with AbortController + isAbortError without extra Promise wrapper hop
+- [Phase 33]: Extended StatusResponse and EngineSettings in src/contracts/types.ts with device_name, normalisation_gain_type, and auto_pause_on_sink_loss while keeping generated DevicesResult strict
+- [Phase 34]: Wired resolve_safe_cache_path into proxy.py, integrations/spotify/client.py (.lrc cache), and features/backup.py
+- [Phase 34]: Pure-stdlib RedactingFilter rotating logging, factory_reset StorageService teardown, and TTY-gated uninstall.sh --purge
+- [Phase 34]: OAuth server defaults to 127.0.0.1 and restricts 0.0.0.0 to QR mode with 240s auto-shutdown; openssl strips LD_LIBRARY_PATH
+- [Phase 34]: Anonymized 0o600 Diagnostics Zip (export_diagnostics_zip) + SettingsTab PrivacyDiagnosticsCard + SHA256SUMS.txt install.sh check + check_decky_compliance.py
+- [Phase 34]: SAST configs (.gitleaks.toml, .bandit.yaml, .semgrep.yml), graceful .husky/pre-commit hooks, and deterministic scripts/generate_licenses.py --check
+- [Phase 34]: Published GitHub community health docs, CODEOWNERS (@Siroopfles), YAML Issue Forms, PR template, and Dependabot targeting Siroopfles/Deckify
+- [Phase 34]: SHA-pinned CI/Release workflows (gitleaks, bandit/semgrep SARIF, git-cliff [skip ci], SHA256SUMS.txt, SLSA provenance) targeting Siroopfles/Deckify
+- [Phase 34]: Unignored .agents/skills/github-workflow/ in .gitignore and registered github-workflow skill in GEMINI.md with TestGitHubSkill guardrails
 
 ### Pending Todos
 
@@ -117,6 +151,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-03T21:19:03.644Z
-Stopped at: Phase 33 UI-SPEC approved
-Resume file: .planning/phases/33-resilience-rate-limit-discipline-lifecycle-pipewire-audio-hardening/33-UI-SPEC.md
+Last session: 2026-12-06T13:17:09.371Z
+Stopped at: Completed 34-08-PLAN.md
+Resume file: None

@@ -174,8 +174,8 @@ describe("getScrubStepMs (D-03)", () => {
     });
   });
 
-  describe("Optimistic Scrubbing & 300ms Debounce (D-04)", () => {
-    it("updates position immediately and debounces onSeekCommit by 300ms", () => {
+  describe("Optimistic Scrubbing & 220ms Debounce (D-04)", () => {
+    it("updates position immediately and debounces onSeekCommit by 220ms", () => {
       const onSeekCommit = vi.fn();
       const clock = new PlaybackClockController({
         serverPositionMs: 10000,
@@ -198,17 +198,62 @@ describe("getScrubStepMs (D-03)", () => {
       // RPC not called yet
       expect(onSeekCommit).not.toHaveBeenCalled();
 
-      // Advance by 299ms: still debouncing
-      vi.advanceTimersByTime(299);
+      // Advance by 219ms: still debouncing
+      vi.advanceTimersByTime(219);
       expect(onSeekCommit).not.toHaveBeenCalled();
       expect(clock.isCurrentlyScrubbing).toBe(true);
 
-      // Advance 1ms (total 300ms): onSeekCommit fires once with 25000ms
+      // Advance 1ms (total 220ms): onSeekCommit fires once with 25000ms
       vi.advanceTimersByTime(1);
       expect(onSeekCommit).toHaveBeenCalledTimes(1);
       expect(onSeekCommit).toHaveBeenCalledWith(25000);
       expect(clock.isCurrentlyScrubbing).toBe(false);
       expect(clock.positionMs).toBe(25000);
+      clock.destroy();
+    });
+
+    it("refreshes lastSeekTime on every scrubDelta tap so stale polls do not overwrite mid-burst", () => {
+      const onSeekCommit = vi.fn();
+      const clock = new PlaybackClockController({
+        serverPositionMs: 10000,
+        isPlaying: true,
+        durationMs: 60000,
+        suppressServerWindowMs: 1800,
+        onSeekCommit,
+      });
+
+      // First tap at t=0
+      clock.scrubDelta(5000); // 15000
+      // Stale poll at t=150ms
+      vi.advanceTimersByTime(150);
+      clock.updateOptions({
+        serverPositionMs: 10150,
+        isPlaying: true,
+        durationMs: 60000,
+        suppressServerWindowMs: 1800,
+        onSeekCommit,
+      });
+      expect(clock.positionMs).toBe(15000);
+
+      // Second tap at t=150ms resets both 220ms debounce and 1800ms suppression window
+      clock.scrubDelta(5000); // 20000
+      vi.advanceTimersByTime(219);
+      expect(onSeekCommit).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(onSeekCommit).toHaveBeenCalledTimes(1);
+      expect(onSeekCommit).toHaveBeenCalledWith(20000);
+
+      // Stale poll at 1700ms after the second tap is still suppressed (< 1800ms)
+      vi.advanceTimersByTime(1480);
+      clock.updateOptions({
+        serverPositionMs: 10000,
+        isPlaying: true,
+        durationMs: 60000,
+        suppressServerWindowMs: 1800,
+        onSeekCommit,
+      });
+      expect(clock.positionMs).toBeGreaterThanOrEqual(20000);
       clock.destroy();
     });
 
@@ -227,7 +272,7 @@ describe("getScrubStepMs (D-03)", () => {
       clock.scrubDelta(-2000); // 15000 - 2000 = 13000
       expect(clock.positionMs).toBe(13000);
 
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(220);
       expect(onSeekCommit).toHaveBeenCalledTimes(1);
       expect(onSeekCommit).toHaveBeenCalledWith(13000);
       clock.destroy();

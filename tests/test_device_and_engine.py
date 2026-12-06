@@ -85,7 +85,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     def test_shutdown_system_sync(self):
         with patch("subprocess.Popen") as mock_popen:
             device.shutdown_system_sync()
-            mock_popen.assert_called_once_with(["systemctl", "poweroff"])
+            mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
 
     async def test_suspend_resume_monitor_lifecycle(self):
         on_sleep = AsyncMock()
@@ -336,3 +336,34 @@ class AdditionalCoverageTests(unittest.IsolatedAsyncioTestCase):
                 res = engine._cdp_call("Test.extended", params=large_params)
                 self.assertIsNotNone(res)
                 self.assertEqual(res["result"]["value"], "ok")
+
+    def test_resolve_spotify_sink_input_ids_denies_steamwebhelper_and_chromium(self):
+        stdout = """
+Sink Input #11
+    application.process.id = "999"
+    application.name = "steamwebhelper"
+    media.name = "Spotify"
+Sink Input #12
+    application.process.id = "999"
+    application.name = "Chromium"
+    media.name = "Spotify Web Player"
+Sink Input #13
+    application.process.binary = "chromium-browser"
+    media.name = "Spotify"
+Sink Input #14
+    node.name = "chromium.output"
+    media.name = "librespot"
+Sink Input #15
+    application.process.id = "1234"
+    application.name = "librespot"
+"""
+        ids = engine.resolve_spotify_sink_input_ids(stdout, pids={"999", "1234"})
+        self.assertEqual(ids, ["15"])
+
+    def test_sink_name_validation_rejects_flag_injection_and_shell_chars(self):
+        for bad in ("", "   ", "--version", "-bad", "sink; rm", "sink name", "sink\nname", "$(id)"):
+            self.assertFalse(engine._is_valid_sink_name(bad), f"Expected invalid: {bad!r}")
+            self.assertFalse(engine._set_pactl_sink_input(bad), f"Expected rejected: {bad!r}")
+
+        for good in ("@DEFAULT_SINK@", "alsa_output.pci-0000_04_00.6.acp5x", "bluez_output.AA_BB_CC.1"):
+            self.assertTrue(engine._is_valid_sink_name(good), f"Expected valid: {good!r}")

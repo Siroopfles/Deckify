@@ -72,6 +72,10 @@ vi.mock("@decky/ui", () => ({
     type: "DialogButton",
     props: { children, ...props },
   }),
+  DropdownItem: (props: any) => ({
+    type: "DropdownItem",
+    props,
+  }),
   Focusable: ({ children, ...props }: any) => ({
     type: "Focusable",
     props: { children, ...props },
@@ -996,8 +1000,14 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
       "Auto-Switch on Dock",
       "Respect Bluetooth Headphones",
       "Pause on Undock",
+      "Auto-Pause on Audio Disconnect",
       "Dock Switch Toasts",
     ]);
+
+    const autoPauseToggle = toggles.find((t) => t.props?.label === "Auto-Pause on Audio Disconnect");
+    expect(autoPauseToggle?.props?.checked).toBe(true);
+    await autoPauseToggle.props.onChange(false);
+    expect(mockSetSetting).toHaveBeenCalledWith("auto_pause_on_sink_loss", false);
 
     const autoSwitchToggle = toggles.find((t) => t.props?.label === "Auto-Switch on Dock");
     await autoSwitchToggle.props.onChange(true);

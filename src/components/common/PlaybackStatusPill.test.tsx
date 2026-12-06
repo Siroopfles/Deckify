@@ -33,6 +33,7 @@ vi.mock("@decky/ui", () => ({
 
 vi.mock("react-icons/fa", () => ({
   FaExclamationTriangle: (props: any) => ({ type: "FaExclamationTriangle", props }),
+  FaHeadphones: (props: any) => ({ type: "FaHeadphones", props }),
   FaSyncAlt: (props: any) => ({ type: "FaSyncAlt", props }),
   FaWifi: (props: any) => ({ type: "FaWifi", props }),
 }));
@@ -131,5 +132,51 @@ describe("PlaybackStatusPill", () => {
     const spanWithoutReason = findAll(withoutReason, (el) => el?.type === "span")[0];
     expect(spanWithoutReason.props.children).toBe("Playback Error");
     expect(spanWithoutReason.props["aria-label"]).toBe("Playback Error");
+  });
+
+  it("renders 'Reconnecting…' with #FFD54F warning styling and flow-children='horizontal'", () => {
+    const pill = PlaybackStatusPill({ state: "reconnecting" }) as any;
+    expect(pill.props["flow-children"]).toBe("horizontal");
+    expect(pill.props.style.color).toBe("#FFD54F");
+    const span = findAll(pill, (el) => el?.type === "span")[0];
+    expect(span.props.children).toBe("Reconnecting\u2026");
+  });
+
+  it("renders passive 'Playing on {deviceName}' indicator with truncation when deviceScope is remote and state is healthy", () => {
+    const pill = PlaybackStatusPill({
+      state: "playing",
+      deviceScope: "remote",
+      deviceName: "Living Room Speaker",
+    }) as any;
+    expect(pill).not.toBeNull();
+    expect(pill.props["data-testid"]).toBe("playback-remote-device-pill");
+    expect(pill.props["flow-children"]).toBe("horizontal");
+
+    const spans = findAll(pill, (el) => el?.type === "span");
+    expect(spans.length).toBe(1);
+    expect(spans[0].props.children).toBe("Playing on Living Room Speaker");
+    expect(spans[0].props["aria-label"]).toBe("Playing on Living Room Speaker");
+    expect(spans[0].props.style).toMatchObject({
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      maxWidth: 160,
+    });
+  });
+
+  it("prioritizes degraded FSM state over remote deviceScope and returns null for local healthy state", () => {
+    const degradedRemote = PlaybackStatusPill({
+      state: "reconnecting",
+      deviceScope: "remote",
+      deviceName: "Phone",
+    }) as any;
+    expect(degradedRemote.props["data-testid"]).toBe("playback-status-pill");
+
+    const localHealthy = PlaybackStatusPill({
+      state: "playing",
+      deviceScope: "local",
+      deviceName: "Deckify",
+    });
+    expect(localHealthy).toBeNull();
   });
 });

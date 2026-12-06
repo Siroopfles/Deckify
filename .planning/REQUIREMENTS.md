@@ -20,20 +20,20 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7â€“14)
 
-- [ ] **RESIL-01**: *(Pillar 7)* All RPC endpoints return uniform `{ ok, data, error: { code, message, retryable } }` envelopes without crashing the Decky event loop, backed by exponential backoff with jitter and circuit breakers for Spotify Web API, LRCLIB, and Steam CDP.
-- [ ] **RESIL-02**: *(Pillar 8)* A token-bucket priority-queue scheduler ensures user-initiated actions preempt background polling, honors `Retry-After` headers, and maximizes `librespot --onevent` push updates to prevent HTTP 429 bans.
-- [ ] **RESIL-03**: *(Pillar 9)* Frontend D-pad/trigger bursts (seeking, volume stepping, rapid tab/scroll navigation) are debounced, coalesced, and cancelled cleanly via `AbortController`.
-- [ ] **RESIL-04**: *(Pillar 10)* `asyncio.TaskGroup` / tracked task supervision guarantees deterministic `_unload` teardown and clean `sleep`/`wake`, Wi-Fi, and Bluetooth transitions with zero zombie `librespot`/`pactl` processes or leaked timers.
-- [ ] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
-- [ ] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
-- [ ] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
-- [ ] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
+- [x] **RESIL-01**: *(Pillar 7)* All RPC endpoints return uniform `{ ok, data, error: { code, message, retryable } }` envelopes without crashing the Decky event loop, backed by exponential backoff with jitter and circuit breakers for Spotify Web API, LRCLIB, and Steam CDP.
+- [x] **RESIL-02**: *(Pillar 8)* A token-bucket priority-queue scheduler ensures user-initiated actions preempt background polling, honors `Retry-After` headers, and maximizes `librespot --onevent` push updates to prevent HTTP 429 bans.
+- [x] **RESIL-03**: *(Pillar 9)* Frontend D-pad/trigger bursts (seeking, volume stepping, rapid tab/scroll navigation) are debounced, coalesced, and cancelled cleanly via `AbortController`.
+- [x] **RESIL-04**: *(Pillar 10)* `asyncio.TaskGroup` / tracked task supervision guarantees deterministic `_unload` teardown and clean `sleep`/`wake`, Wi-Fi, and Bluetooth transitions with zero zombie `librespot`/`pactl` processes or leaked timers.
+- [x] **RESIL-05**: *(Pillar 11)* Non-blocking startup and periodic watchdogs auto-recover from corrupt config/cache files, stale lockfiles, and crashed `librespot` daemons with bounded backoff.
+- [x] **AUDIO-01**: *(Pillar 12)* Native PipeWire/PulseAudio (`pulsectl` ABI spike or persistent `pactl subscribe` / `pw-mon`) and UID 1000 D-Bus/MPRIS integration handle Dock/HDMI/BT/USB hot-plug switching deterministically while strictly deny-listing `steamwebhelper` and `Chromium` streams.
+- [x] **AUDIO-02**: *(Pillar 13)* `librespot` flags, PipeWire quantum/buffer settings, ReplayGain normalization, 10-band EQ (`equalizer.py`), and crossfade behavior are benchmarked and tuned for latency, fidelity, and battery efficiency.
+- [x] **AUDIO-03**: *(Pillar 14)* Multi-device Spotify Connect handoff yields or reclaims active playback cleanly when external devices (phone, desktop, smart speaker) take over without split-brain state fights.
 
 ### Group C: Security, Privacy & Governance (Pillars 15â€“18)
 
-- [ ] **SEC-01**: *(Pillar 15)* OAuth/PKCE, token storage (`0600` perms), `_root` flag least-privilege audit, `core/process.py` subprocess calls, `~/.cache/deckify/images/` path-traversal guards, and `127.0.0.1`/`AF_UNIX` binds comply with RFC 8252 and OWASP desktop guidelines.
-- [ ] **SEC-02**: *(Pillar 16)* Automated SAST (`bandit`, `semgrep`) and secret scanning (`gitleaks`) run in Husky pre-commit hooks and GitHub CI to block `shell=True`, injection vectors, and leaked credentials.
-- [ ] **PRIV-01**: *(Pillar 17)* Local user data inventory, automated CI log-redaction tests (ensuring tokens/auth headers never log), cache TTLs, and a 1-click "Factory Reset / Clear All Local Data" action (UI + `uninstall.sh`) are enforced.
+- [x] **SEC-01**: *(Pillar 15)* OAuth/PKCE, token storage (`0600` perms), `_root` flag least-privilege audit, `core/process.py` subprocess calls, `~/.cache/deckify/images/` path-traversal guards, and `127.0.0.1`/`AF_UNIX` binds comply with RFC 8252 and OWASP desktop guidelines.
+- [x] **SEC-02**: *(Pillar 16)* Automated SAST (`bandit`, `semgrep`) and secret scanning (`gitleaks`) run in Husky pre-commit hooks and GitHub CI to block `shell=True`, injection vectors, and leaked credentials.
+- [x] **PRIV-01**: *(Pillar 17)* Local user data inventory, automated CI log-redaction tests (ensuring tokens/auth headers never log), cache TTLs, and a 1-click "Factory Reset / Clear All Local Data" action (UI + `uninstall.sh`) are enforced.
 - [x] **GOV-01**: *(Pillar 18)* Architecture Decision Records (`docs/adr/` covering Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, and `__name__ == "_"`) are documented alongside open-source governance docs.
 
 ### Group D: UI/UX, Performance & Compatibility (Pillars 19â€“23)
@@ -52,7 +52,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **TEST-04**: *(Pillar 27)* Sanitized offline VCR fixtures for Spotify Web API, LRCLIB, and Steam CDP allow 100% deterministic offline test execution in seconds.
 - [ ] **COMPAT-01**: *(Pillar 28)* An explicit compatibility matrix covers SteamOS 3.5â€“3.7+, Decky Loader API, Handheld vs. Steam Machine, and Steam Client Stable vs. Beta CDP selectors.
 - [ ] **DX-01**: *(Pillar 29)* `pyproject.toml` (`ruff`, `mypy`, `pytest`, coverage) aligns with strict `tsconfig.json`, `eslint.config.js`, custom TSX lint rules (missing i18n keys, `flow-children="row"`, raw `<img>`), and fast watch+SSH hot-reload.
-- [ ] **REL-01**: *(Pillar 30)* Full Decky Plugin Store compliance (`plugin.json` / `package.json` version sync, idempotent `install.sh`/`uninstall.sh`, SHA-256 `librespot` checksums), `pnpm audit`/`pip-audit`, structured rotating logs with correlation IDs, and a 1-click anonymized Diagnostics Zip export are implemented.
+- [x] **REL-01**: *(Pillar 30)* Full Decky Plugin Store compliance (`plugin.json` / `package.json` version sync, idempotent `install.sh`/`uninstall.sh`, SHA-256 `librespot` checksums), `pnpm audit`/`pip-audit`, structured rotating logs with correlation IDs, and a 1-click anonymized Diagnostics Zip export are implemented.
 
 ### Group F: Data Integrity, Offline & Sync (Pillars 31â€“35)
 
@@ -68,7 +68,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **PLAT-02**: *(Pillar 37)* Global controller chords (`chords.ts`, `input_watch.py`) validate against SteamOS system shortcuts, game overlays, and other Decky plugins to prevent collisions.
 - [ ] **PLAT-03**: *(Pillar 38)* `soundtrack.py` and `vdf_parser.py` handle Steam AppID changes, non-Steam shortcuts, and rapid game launch/exit transitions without flapping.
 - [ ] **PLAT-04**: *(Pillar 39)* Dock/undock and HDMI-CEC resolution/scaling changes transition `TvSplitView.tsx` vs. handheld layouts instantaneously without flicker.
-- [ ] **PLAT-05**: *(Pillar 40)* When no PipeWire audio sink exists (HDMI unplugged, Bluetooth disconnected mid-track), Deckify auto-pauses/recovers cleanly with clear UX feedback.
+- [x] **PLAT-05**: *(Pillar 40)* When no PipeWire audio sink exists (HDMI unplugged, Bluetooth disconnected mid-track), Deckify auto-pauses/recovers cleanly with clear UX feedback.
 
 ### Group H: Frontend Engineering & UX Polish (Pillars 41â€“45)
 
@@ -82,16 +82,16 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 - [ ] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
 - [ ] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
-- [ ] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
+- [x] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
 - [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
 - [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
 
 ### Group J: Complete GitHub Environment & Open-Source Automation
 
-- [ ] **GH-01**: Repository community health and governance files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/CODEOWNERS`) are published and accurate.
-- [ ] **GH-02**: `.github/ISSUE_TEMPLATE/` (bug report with SteamOS/Decky/Hardware fields, feature request, `config.yml`) and `.github/PULL_REQUEST_TEMPLATE.md` (with 8-Invariant & zero-feature-loss checklist) are configured.
-- [ ] **GH-03**: `.github/dependabot.yml` (npm, pip, github-actions) and upgraded `.github/workflows/ci.yml` (unit/contract/VCR tests, `ruff`, `mypy`, `tsc`, `eslint`, `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit`, license check, perf benchmarks) are active.
-- [ ] **GH-04**: `.github/workflows/release.yml` automates `git-cliff` `CHANGELOG.md` generation, `SHA256SUMS.txt`, SLSA build provenance (`actions/attest-build-provenance`), and Decky-compatible release ZIP packaging, paired with documented GitHub branch protection rulesets.
+- [x] **GH-01**: Repository community health and governance files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/CODEOWNERS`) are published and accurate.
+- [x] **GH-02**: `.github/ISSUE_TEMPLATE/` (bug report with SteamOS/Decky/Hardware fields, feature request, `config.yml`) and `.github/PULL_REQUEST_TEMPLATE.md` (with 8-Invariant & zero-feature-loss checklist) are configured.
+- [x] **GH-03**: `.github/dependabot.yml` (npm, pip, github-actions) and upgraded `.github/workflows/ci.yml` (unit/contract/VCR tests, `ruff`, `mypy`, `tsc`, `eslint`, `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit`, license check, perf benchmarks) are active.
+- [x] **GH-04**: `.github/workflows/release.yml` automates `git-cliff` `CHANGELOG.md` generation, `SHA256SUMS.txt`, SLSA build provenance (`actions/attest-build-provenance`), and Decky-compatible release ZIP packaging, paired with documented GitHub branch protection rulesets.
 
 ## Future Requirements
 
@@ -128,24 +128,24 @@ Which phases cover which requirements. Updated during roadmap creation.
 | STORAGE-01 | Phase 32 | Complete |
 | DATA-03 | Phase 32 | Complete |
 | ENG-04 | Phase 32 | Complete |
-| RESIL-01 | Phase 33 | Pending |
-| RESIL-02 | Phase 33 | Pending |
-| RESIL-03 | Phase 33 | Pending |
-| RESIL-04 | Phase 33 | Pending |
-| RESIL-05 | Phase 33 | Pending |
-| AUDIO-01 | Phase 33 | Pending |
-| AUDIO-02 | Phase 33 | Pending |
-| AUDIO-03 | Phase 33 | Pending |
-| PLAT-05 | Phase 33 | Pending |
-| SEC-01 | Phase 34 | Pending |
-| SEC-02 | Phase 34 | Pending |
-| PRIV-01 | Phase 34 | Pending |
-| REL-01 | Phase 34 | Pending |
-| ENG-03 | Phase 34 | Pending |
-| GH-01 | Phase 34 | Pending |
-| GH-02 | Phase 34 | Pending |
-| GH-03 | Phase 34 | Pending |
-| GH-04 | Phase 34 | Pending |
+| RESIL-01 | Phase 33 | Complete |
+| RESIL-02 | Phase 33 | Complete |
+| RESIL-03 | Phase 33 | Complete |
+| RESIL-04 | Phase 33 | Complete |
+| RESIL-05 | Phase 33 | Complete |
+| AUDIO-01 | Phase 33 | Complete |
+| AUDIO-02 | Phase 33 | Complete |
+| AUDIO-03 | Phase 33 | Complete |
+| PLAT-05 | Phase 33 | Complete |
+| SEC-01 | Phase 34 | Complete |
+| SEC-02 | Phase 34 | Complete |
+| PRIV-01 | Phase 34 | Complete |
+| REL-01 | Phase 34 | Complete |
+| ENG-03 | Phase 34 | Complete |
+| GH-01 | Phase 34 | Complete |
+| GH-02 | Phase 34 | Complete |
+| GH-03 | Phase 34 | Complete |
+| GH-04 | Phase 34 | Complete |
 | UI-01 | Phase 35 | Pending |
 | UI-02 | Phase 35 | Pending |
 | PERF-01 | Phase 35 | Pending |

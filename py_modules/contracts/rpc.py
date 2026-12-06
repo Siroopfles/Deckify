@@ -96,6 +96,7 @@ class DevicesResult:
     ok: bool
     devices: list[SpotifyDevice] | None = None
     error: str | None = None
+    local_device_name: str | None = None
 
 
 @contract(passthrough=False)
@@ -190,7 +191,7 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "control_playback": RpcMethodSpec("control_playback", ("str", "str"), "RpcResult"),
     "start_librespot": RpcMethodSpec("start_librespot", (), "StartEngineResult"),
     "stop_librespot": RpcMethodSpec("stop_librespot", (), "RpcResult"),
-    "start_oauth": RpcMethodSpec("start_oauth", (), "StartOAuthResult"),
+    "start_oauth": RpcMethodSpec("start_oauth", ("str",), "StartOAuthResult"),
     "get_auth_status": RpcMethodSpec("get_auth_status", (), "AuthStatusResult"),
     "set_volume": RpcMethodSpec("set_volume", ("int",), "RpcResult"),
     "seek_playback": RpcMethodSpec("seek_playback", ("int", "str"), "SeekResult"),

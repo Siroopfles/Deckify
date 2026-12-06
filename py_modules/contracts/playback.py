@@ -106,6 +106,7 @@ class StatusResponse:
     is_liked: bool | None = None
     context_uri: str | None = None
     active_device: SpotifyDevice | None = None
+    device_name: str | None = None
     audio_stream_info: dict[str, Any] | None = None
     engine_settings: dict[str, Any] | None = None
     settings: dict[str, Any] | None = None

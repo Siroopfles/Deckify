@@ -1,7 +1,10 @@
-from collections import OrderedDict, deque
+from collections import OrderedDict
 import hashlib
+import heapq
+import itertools
 import json
 import os
+from pathlib import Path
 import re
 import threading
 import time
@@ -9,10 +12,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT, _API_SSL_CTX
+from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.romanize import enrich_lyrics_lines
 
 LYRICS_CACHE_DIR = os.path.join(DECK_HOME, ".cache", "deckify", "lyrics")
+
+PRIORITY_USER = 0
+PRIORITY_POLL = 1
+PRIORITY_BACKGROUND = 2
 
 
 class SpotifyRateLimitError(RuntimeError):
@@ -25,7 +34,6 @@ class SpotifyRateLimitError(RuntimeError):
 
 _BREAKER_LOCK = threading.Lock()
 _BREAKER_FAILURES: int = 0
-_BREAKER_OPEN_UNTIL: float = 0.0
 _BREAKER_BASE_SECONDS: float = 5.0
 _BREAKER_MAX_SECONDS: float = 60.0
 
@@ -34,17 +42,113 @@ _GET_CACHE_MAX_SIZE: int = 128
 _GET_CACHE: OrderedDict[tuple, tuple[float, dict | None]] = OrderedDict()
 _INFLIGHT_GETS: dict[tuple, dict] = {}
 
-_RATE_LOCK = threading.Lock()
-_RATE_WINDOW: deque[float] = deque()
-_RATE_WINDOW_SECONDS: float = 10.0
-_RATE_WINDOW_MAX_REQUESTS: int = 25
-_RATE_PACE_MAX_SLEEP_S: float = 0.5
+
+class TokenBucketScheduler:
+    """Thread-safe priority-aware token bucket pacer for outgoing Spotify API calls."""
+
+    def __init__(
+        self,
+        capacity: float = 15.0,
+        refill_rate: float = 2.5,
+        reserved_user_tokens: float = 3.0,
+        max_wait_s: float = 0.5,
+    ) -> None:
+        self.capacity = float(capacity)
+        self.refill_rate = float(refill_rate)
+        self.reserved_user_tokens = max(0.0, float(reserved_user_tokens))
+        self.max_wait_s = max(0.0, float(max_wait_s))
+        self._cond = threading.Condition()
+        self._tokens = float(capacity)
+        self._last_refill = time.monotonic()
+        self._waiters: list[list] = []  # min-heap of [priority, seq, cancelled]
+        self._seq = itertools.count()
+
+    def _refill_locked(self, now: float) -> None:
+        elapsed = max(0.0, now - self._last_refill)
+        if elapsed > 0.0:
+            self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate)
+            self._last_refill = now
+
+    def _can_acquire_locked(self, priority: int) -> bool:
+        if priority <= PRIORITY_USER:
+            return self._tokens >= 1.0
+        return self._tokens >= (1.0 + self.reserved_user_tokens)
+
+    def _prune_cancelled_locked(self) -> None:
+        while self._waiters and self._waiters[0][2]:
+            heapq.heappop(self._waiters)
+
+    def _has_higher_priority_waiter_locked(self, priority: int, seq: int) -> bool:
+        self._prune_cancelled_locked()
+        if not self._waiters:
+            return False
+        head_prio, head_seq, _ = self._waiters[0]
+        return (head_prio, head_seq) < (priority, seq)
+
+    def acquire(self, priority: int = PRIORITY_BACKGROUND, timeout: float | None = None) -> bool:
+        """Acquire one request token, giving strict priority to PRIORITY_USER callers."""
+        wait_limit = self.max_wait_s if timeout is None else max(0.0, float(timeout))
+        with self._cond:
+            now = time.monotonic()
+            self._refill_locked(now)
+            self._prune_cancelled_locked()
+            if not self._waiters and self._can_acquire_locked(priority):
+                self._tokens -= 1.0
+                return True
+            if wait_limit <= 0.0:
+                if not any(not w[2] and w[0] < priority for w in self._waiters) and self._can_acquire_locked(priority):
+                    self._tokens -= 1.0
+                    return True
+                return False
+
+            seq = next(self._seq)
+            entry = [int(priority), seq, False]
+            heapq.heappush(self._waiters, entry)
+            deadline = now + wait_limit
+            try:
+                while True:
+                    now = time.monotonic()
+                    self._refill_locked(now)
+                    if not self._has_higher_priority_waiter_locked(int(priority), seq) and self._can_acquire_locked(priority):
+                        self._tokens -= 1.0
+                        entry[2] = True
+                        self._prune_cancelled_locked()
+                        self._cond.notify_all()
+                        return True
+                    remaining = deadline - now
+                    if remaining <= 0.0:
+                        entry[2] = True
+                        self._prune_cancelled_locked()
+                        self._cond.notify_all()
+                        return False
+                    needed = 1.0 if priority <= PRIORITY_USER else (1.0 + self.reserved_user_tokens)
+                    deficit = max(0.0, needed - self._tokens)
+                    refill_wait = (deficit / self.refill_rate) if self.refill_rate > 0.0 else remaining
+                    sleep_for = min(remaining, max(0.005, refill_wait))
+                    self._cond.wait(timeout=sleep_for)
+            finally:
+                if not entry[2]:
+                    entry[2] = True
+                    self._prune_cancelled_locked()
+                    self._cond.notify_all()
+
+    def reset(self) -> None:
+        """Reset token bucket to full capacity and clear any pending waiters."""
+        with self._cond:
+            self._tokens = self.capacity
+            self._last_refill = time.monotonic()
+            for w in self._waiters:
+                w[2] = True
+            self._waiters.clear()
+            self._cond.notify_all()
+
+
+_SCHEDULER = TokenBucketScheduler()
 
 
 def is_rate_limit_breaker_open() -> bool:
     """Return True if the global HTTP 429 circuit breaker is currently open."""
-    with _BREAKER_LOCK:
-        return time.monotonic() < _BREAKER_OPEN_UNTIL
+    return get_breaker("spotify_api").is_open()
 
 
 def _get_cache_ttl(endpoint: str) -> float:
@@ -64,34 +168,43 @@ def _make_get_cache_key(endpoint: str, token: str, params: dict | None) -> tuple
 
 def _reset_rate_limit_breaker() -> None:
     """Reset the global HTTP 429 circuit breaker, GET cache, and rate-limiter state."""
-    global _BREAKER_FAILURES, _BREAKER_OPEN_UNTIL
+    global _BREAKER_FAILURES
     with _BREAKER_LOCK:
         _BREAKER_FAILURES = 0
-        _BREAKER_OPEN_UNTIL = 0.0
+    get_breaker("spotify_api").reset()
+    get_breaker("lrclib").reset()
     with _CACHE_LOCK:
         _GET_CACHE.clear()
         _INFLIGHT_GETS.clear()
-    with _RATE_LOCK:
-        _RATE_WINDOW.clear()
+    _SCHEDULER.reset()
 
 
-def _pace_outgoing_request() -> None:
-    """Sliding-window pacer: cap burst rate to 25 requests per 10s with bounded sleep."""
-    wait_s = 0.0
-    with _RATE_LOCK:
-        now = time.monotonic()
-        while _RATE_WINDOW and (now - _RATE_WINDOW[0]) >= _RATE_WINDOW_SECONDS:
-            _RATE_WINDOW.popleft()
-        if len(_RATE_WINDOW) >= _RATE_WINDOW_MAX_REQUESTS:
-            oldest = _RATE_WINDOW[0]
-            wait_s = min(_RATE_PACE_MAX_SLEEP_S, max(0.0, _RATE_WINDOW_SECONDS - (now - oldest)))
-    if wait_s > 0.0:
-        time.sleep(wait_s)
-    with _RATE_LOCK:
-        now2 = time.monotonic()
-        while _RATE_WINDOW and (now2 - _RATE_WINDOW[0]) >= _RATE_WINDOW_SECONDS:
-            _RATE_WINDOW.popleft()
-        _RATE_WINDOW.append(now2)
+def _infer_request_priority(endpoint: str, method: str = "GET") -> int:
+    """Infer scheduling priority from Spotify Web API endpoint and HTTP method."""
+    ep = (endpoint or "").lstrip("/").split("?", 1)[0]
+    norm_method = (method or "GET").upper()
+    if ep in (
+        "me/player/play",
+        "me/player/pause",
+        "me/player/seek",
+        "me/player/next",
+        "me/player/previous",
+        "me/player/volume",
+        "me/player/repeat",
+        "me/player/shuffle",
+    ):
+        return PRIORITY_USER
+    if ep == "me/player" and norm_method == "PUT":
+        return PRIORITY_USER
+    if ep == "me/player" and norm_method == "GET":
+        return PRIORITY_POLL
+    return PRIORITY_BACKGROUND
+
+
+def _pace_outgoing_request(priority: int = PRIORITY_BACKGROUND) -> None:
+    """Priority-aware token-bucket pacer for outgoing Spotify API requests."""
+    timeout = _SCHEDULER.max_wait_s if priority <= PRIORITY_USER else 2.0
+    _SCHEDULER.acquire(priority=priority, timeout=timeout)
 
 
 def _spotify_api_request(
@@ -100,17 +213,17 @@ def _spotify_api_request(
     method: str = "GET",
     params: dict | None = None,
     body: dict | None = None,
+    priority: int | None = None,
 ) -> dict | None:
-    global _BREAKER_FAILURES, _BREAKER_OPEN_UNTIL
+    global _BREAKER_FAILURES
     norm_method = (method or "GET").upper()
-    with _BREAKER_LOCK:
-        now = time.monotonic()
-        if now < _BREAKER_OPEN_UNTIL:
-            remaining = max(0.1, _BREAKER_OPEN_UNTIL - now)
-            raise SpotifyRateLimitError(
-                f"Rate limit circuit breaker open ({remaining:.1f}s remaining)",
-                retry_after=remaining,
-            )
+    breaker = get_breaker("spotify_api")
+    if not breaker.allow_request():
+        remaining = max(0.1, breaker.remaining_cooldown_s())
+        raise SpotifyRateLimitError(
+            f"Rate limit circuit breaker open ({remaining:.1f}s remaining)",
+            retry_after=remaining,
+        )
 
     if norm_method in ("PUT", "POST", "DELETE"):
         with _CACHE_LOCK:
@@ -152,12 +265,13 @@ def _spotify_api_request(
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=norm_method)
+    effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
     try:
-        _pace_outgoing_request()
+        _pace_outgoing_request(priority=effective_priority)
         with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES = 0
-                _BREAKER_OPEN_UNTIL = 0.0
+            breaker.record_success()
             result: dict | None = None
             if resp.status != 204:
                 raw = resp.read()
@@ -189,7 +303,7 @@ def _spotify_api_request(
                 _BREAKER_FAILURES += 1
                 exp_backoff = _BREAKER_BASE_SECONDS * (2 ** min(_BREAKER_FAILURES - 1, 6))
                 cooldown = min(_BREAKER_MAX_SECONDS, max(retry_after, exp_backoff))
-                _BREAKER_OPEN_UNTIL = time.monotonic() + cooldown
+            breaker.open_for(cooldown)
             err_to_raise = SpotifyRateLimitError(
                 f"Spotify API rate limited (retry after {cooldown:.1f}s)",
                 retry_after=cooldown,
@@ -197,10 +311,13 @@ def _spotify_api_request(
             if is_leader and inflight_entry is not None:
                 inflight_entry["error"] = err_to_raise
             raise err_to_raise from e
+        if e.code >= 500:
+            breaker.record_failure()
         if is_leader and inflight_entry is not None:
             inflight_entry["error"] = err_to_raise
         raise
     except Exception as e:
+        breaker.record_failure()
         if is_leader and inflight_entry is not None:
             inflight_entry["error"] = e
         raise
@@ -283,9 +400,14 @@ def _sanitize_track_id(track_id: str, artist: str, clean_title: str) -> str:
 
 def _is_safe_lrc_path(target: str) -> bool:
     """Ensure target path resolves strictly inside LYRICS_CACHE_DIR."""
-    real_dir = os.path.realpath(LYRICS_CACHE_DIR)
-    real_target = os.path.realpath(target)
-    return real_target.startswith(real_dir + os.sep)
+    try:
+        target_path = Path(target)
+        if target_path.parent.resolve() != Path(LYRICS_CACHE_DIR).resolve():
+            return False
+        resolve_safe_cache_path(LYRICS_CACHE_DIR, target_path.name)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _find_lrc_by_track_id(safe_id: str) -> str | None:
@@ -296,8 +418,11 @@ def _find_lrc_by_track_id(safe_id: str) -> str | None:
     try:
         with os.scandir(LYRICS_CACHE_DIR) as entries:
             for entry in entries:
-                if entry.is_file() and entry.name.endswith(suffix) and _is_safe_lrc_path(entry.path):
-                    return entry.path
+                if entry.is_file(follow_symlinks=False) and entry.name.endswith(suffix):
+                    try:
+                        return str(resolve_safe_cache_path(LYRICS_CACHE_DIR, entry.name))
+                    except ValueError:
+                        continue
     except Exception:
         return None
     return None
@@ -455,23 +580,27 @@ def _put_cached_lyrics(
             safe_artist = _sanitize_lrc_segment(artist)
             safe_title = _sanitize_lrc_segment(title)
             filename = f"{safe_artist} - {safe_title} [{key}].lrc"
-            target = os.path.join(LYRICS_CACHE_DIR, filename)
-            if not _is_safe_lrc_path(target):
+            try:
+                target = str(resolve_safe_cache_path(LYRICS_CACHE_DIR, filename))
+            except ValueError:
                 return
 
             suffix = f"[{key}].lrc"
             with os.scandir(LYRICS_CACHE_DIR) as entries:
                 for entry in entries:
                     if (
-                        entry.is_file()
+                        entry.is_file(follow_symlinks=False)
                         and entry.name.endswith(suffix)
-                        and entry.path != target
-                        and _is_safe_lrc_path(entry.path)
                     ):
                         try:
-                            os.remove(entry.path)
-                        except OSError:
-                            pass
+                            entry_target = str(resolve_safe_cache_path(LYRICS_CACHE_DIR, entry.name))
+                        except ValueError:
+                            continue
+                        if entry_target != target:
+                            try:
+                                os.remove(entry_target)
+                            except OSError:
+                                pass
 
             lrc_text = _format_lrc_content(
                 title=title,
@@ -569,21 +698,36 @@ def _rank_candidate(item: dict, clean_title: str, artist: str, target_duration: 
 
 
 def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
-    """Execute HTTP GET to LRCLIB API with error handling."""
+    """Execute HTTP GET to LRCLIB API with CircuitBreaker and error handling."""
+    breaker = get_breaker("lrclib")
+    if not breaker.allow_request():
+        return None
     qs = urllib.parse.urlencode(params)
     url = f"https://lrclib.net{endpoint}?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:
             raw = resp.read().decode("utf-8")
-            return json.loads(raw)
+            data = json.loads(raw)
+            breaker.record_success()
+            return data
     except urllib.error.HTTPError as e:
         if e.code == 404:
+            breaker.record_success()
             return None
         if e.code == 429:
+            raw_retry = e.headers.get("Retry-After", 5) if e.headers else 5
+            try:
+                retry_after = max(1.0, float(raw_retry))
+            except (TypeError, ValueError):
+                retry_after = 5.0
+            breaker.record_failure(retry_after_s=min(60.0, retry_after))
             raise RuntimeError("LRCLIB rate limit exceeded")
+        if e.code >= 500:
+            breaker.record_failure()
         return None
     except Exception:
+        breaker.record_failure()
         return None
 
 

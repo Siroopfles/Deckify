@@ -246,7 +246,8 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         with patch("os.geteuid", return_value=0, create=True):
             cmd, env = main._build_deck_command(["flatpak", "run", "spotify"])
             self.assertIn("runuser", cmd[0])
-            self.assertIn("deck", cmd)
+            self.assertEqual(cmd[1], "-u")
+            self.assertTrue(bool(cmd[2]))
 
         # 4. _sync_spotify_client_quality_cdp exception
         mock_spot_proc = MagicMock(poll=MagicMock(return_value=None))

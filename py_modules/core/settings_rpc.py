@@ -4,7 +4,7 @@ import asyncio
 import os
 import sys
 
-from py_modules.core import config as common
+from py_modules.core import config as common, privacy
 from py_modules.core.config import (
     ALLOWED_PLAYBACK_SPEEDS,
     CHORD_ACTION_IDS,
@@ -72,6 +72,7 @@ async def get_status(self) -> dict:
         fsm_boot_id = fsm_snap["boot_id"]
         fsm_device_scope = fsm_snap["device_scope"]
         fsm_error_message = fsm_snap["error_message"]
+        fsm_device_name = fsm_snap.get("device_name")
         if fsm_seq > 0 or self._poll_play_state is None:
             is_playing = bool(fsm_snap["is_playing"])
             if not self._last_event:
@@ -83,6 +84,9 @@ async def get_status(self) -> dict:
         fsm_boot_id = None
         fsm_device_scope = "local"
         fsm_error_message = None
+        fsm_device_name = None
+    active_dev = getattr(self, "_active_device", None)
+    device_name = fsm_device_name or (active_dev.get("name") if isinstance(active_dev, dict) else None)
     public_keys = (
         "device_name", "audio_backend", "audio_quality", "bitrate",
         "bit_perfect_clock", "spotify_client_id", "normalisation",
@@ -157,6 +161,7 @@ async def get_status(self) -> dict:
         "track": self._track_meta,
         "volume": self._poll_volume,
         "active_device": self._active_device,
+        "device_name": device_name,
         "is_playing": is_playing,
         "play_state": self._poll_play_state,
         "state": fsm_state,
@@ -695,3 +700,13 @@ async def delete_profile_backup(self, filename: str) -> dict:
     except Exception as e:
         decky.logger.error("delete_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
+
+
+async def factory_reset(self, preserve_backups: bool = True) -> dict:
+    """Wipe local credentials, settings, database, and caches (optionally preserving backups)."""
+    return await privacy.factory_reset(self, preserve_backups=bool(preserve_backups))
+
+
+async def export_diagnostics_zip(self) -> dict:
+    """Export anonymized diagnostics zip bundle with 0o600 permissions."""
+    return await privacy.export_diagnostics_zip(self)

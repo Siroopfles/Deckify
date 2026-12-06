@@ -458,6 +458,16 @@
             }
           ]
         },
+        "device_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "audio_stream_info": {
           "anyOf": [
             {

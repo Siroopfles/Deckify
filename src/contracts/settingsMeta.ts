@@ -63,6 +63,17 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "normalisation",
     "default": true
   },
+  "audio.normalisation_gain_type": {
+    "section": "audio",
+    "key": "normalisation_gain_type",
+    "default": "track",
+    "options": [
+      "track",
+      "album",
+      "auto"
+    ],
+    "description": "ReplayGain normalization mode"
+  },
   "audio.normalisation_pregain": {
     "section": "audio",
     "key": "normalisation_pregain",
@@ -190,6 +201,12 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "audio",
     "key": "dock_toast_enabled",
     "default": true
+  },
+  "audio.auto_pause_on_sink_loss": {
+    "section": "audio",
+    "key": "auto_pause_on_sink_loss",
+    "default": true,
+    "description": "Auto-pause playback when active Bluetooth/HDMI/USB audio output disconnects"
   },
   "overlay.overlay_enabled": {
     "section": "overlay",
