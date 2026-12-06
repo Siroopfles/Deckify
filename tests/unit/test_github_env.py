@@ -102,6 +102,16 @@ class TestGitHubEnvironment(unittest.TestCase):
         self.assertIn("CHANGELOG.md", bp)
         self.assertIn("bypass", bp.lower())
 
+    def test_release_workflow_artifact_paths_handle_v4_prefix_stripping(self) -> None:
+        txt = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("cp artifacts/frontend/dist/index.js", txt)
+        self.assertNotIn("cp artifacts/librespot/target/release/librespot", txt)
+        self.assertIn("find artifacts/frontend", txt)
+        self.assertIn("find artifacts/librespot", txt)
+        self.assertIn('-name "index.js"', txt)
+        self.assertIn('-name "librespot"', txt)
+        self.assertIn('-name "librespot-licenses.json"', txt)
+
 
 if __name__ == "__main__":
     unittest.main()

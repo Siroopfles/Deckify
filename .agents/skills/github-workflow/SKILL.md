@@ -14,7 +14,7 @@ Standardized, fork-safe GitHub workflow for AI assistants working on Deckify (`S
   - `upstream` is `adv-inn/Deckify` (read-only reference).
 - **Pre-flight remote check:** Before any `git push`, `gh pr`, `gh issue`, `gh release`, or `gh run` command:
   1. Run `git remote -v` to confirm `origin` points to `Siroopfles/Deckify`.
-  2. Either run `gh repo set-default Siroopfles/Deckify` once or pass `-R Siroopfles/Deckify` explicitly to every `gh` command.
+  2. Either run `gh repo set-default Siroopfles/Deckify` once or pass `-R Siroopfles/Deckify` explicitly to every `gh` command (on Windows, check `C:\Program Files\GitHub CLI\gh.exe` if `gh` is not on `PATH`).
 - **Strict `upstream` prohibition:** NEVER push to `upstream` (`adv-inn/Deckify`) or open pull requests against `adv-inn/Deckify` unless explicitly instructed by the user.
 - **Safe `upstream` sync procedure:**
   1. Run `git fetch upstream` to inspect upstream changes without modifying local branches.
@@ -57,8 +57,8 @@ Standardized, fork-safe GitHub workflow for AI assistants working on Deckify (`S
 ## 5. Releases & Changelog
 
 - **Tag-triggered release pipeline (`.github/workflows/release.yml`):**
-  1. Ensure `package.json`, `plugin.json`, and `pyproject.toml` versions match the target `v*` tag (validated by `scripts/check_decky_compliance.py --check --tag`).
-  2. Push a `v*` tag to `origin` (`Siroopfles/Deckify`).
+  1. Ensure all release/CI fixes are merged into `main` first, then bump `package.json` `version` to match the target `v*` tag (validated together with `plugin.json` metadata by `scripts/check_decky_compliance.py --check --tag`).
+  2. Push `main` and the `v*` tag to `origin` (`Siroopfles/Deckify`).
   3. The `release.yml` workflow builds `librespot` and `dist/index.js`, bundles `THIRD_PARTY_LICENSES` and `NOTICE` (`scripts/generate_licenses.py`), generates `CHANGELOG.md` via `git-cliff` (`cliff.toml`), and commits `CHANGELOG.md` back to `main` with `[skip ci]` to avoid CI loops.
   4. Release artifacts include `SHA256SUMS.txt` checksums and SLSA build provenance (`actions/attest-build-provenance`).
 - **Branch protection bypass:** Verify `docs/branch-protection.md` release-bot bypass rules (`github-actions[bot]` / `RELEASE_BOT_TOKEN` in the `main` ruleset bypass list) are configured so `[skip ci]` changelog commits succeed without weakening PR protections.
