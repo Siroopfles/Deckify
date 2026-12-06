@@ -151,7 +151,9 @@ jobs:
             git add CHANGELOG.md
             if ! git diff --cached --quiet; then
               git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
-              git push origin main
+              if ! git push origin main; then
+                echo "::warning::Could not push CHANGELOG.md directly to main (branch protection active); continuing with release."
+              fi
             fi
           fi
 
