@@ -58,9 +58,10 @@ Standardized, fork-safe GitHub workflow for AI assistants working on Deckify (`S
 
 - **Tag-triggered release pipeline (`.github/workflows/release.yml`):**
   1. Ensure all release/CI fixes are merged into `main` first, then bump `package.json` `version` to match the target `v*` tag (validated together with `plugin.json` metadata by `scripts/check_decky_compliance.py --check --tag`).
-  2. Push `main` and the `v*` tag to `origin` (`Siroopfles/Deckify`).
-  3. The `release.yml` workflow builds `librespot` and `dist/index.js`, bundles `THIRD_PARTY_LICENSES` and `NOTICE` (`scripts/generate_licenses.py`), generates `CHANGELOG.md` via `git-cliff` (`cliff.toml`), and commits `CHANGELOG.md` back to `main` with `[skip ci]` to avoid CI loops.
-  4. Release artifacts include `SHA256SUMS.txt` checksums and SLSA build provenance (`actions/attest-build-provenance`).
+  2. When testing intermediate releases, always increment the pre-release number (e.g., `v0.8.0-beta.3` -> `v0.8.0-beta.4`) in `package.json` and the active milestone metadata before tagging; never reuse an already-published tag.
+  3. Push `main` and the `v*` tag to `origin` (`Siroopfles/Deckify`).
+  4. The `release.yml` workflow builds `librespot` and `dist/index.js`, bundles `THIRD_PARTY_LICENSES` and `NOTICE` (`scripts/generate_licenses.py`), generates `CHANGELOG.md` via `git-cliff` (`cliff.toml`), and commits `CHANGELOG.md` back to `main` with `[skip ci]` to avoid CI loops.
+  5. Release artifacts include `SHA256SUMS.txt` checksums and SLSA build provenance (`actions/attest-build-provenance`).
 - **Branch protection bypass:** Verify `docs/branch-protection.md` release-bot bypass rules (`github-actions[bot]` / `RELEASE_BOT_TOKEN` in the `main` ruleset bypass list) are configured so `[skip ci]` changelog commits succeed without weakening PR protections.
 
 ## 6. Security & Dependabot Triage

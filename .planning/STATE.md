@@ -1,6 +1,6 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.2-beta
+milestone: v0.8.0-beta.3
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 31
 current_phase_name: Foundation, Directory Layout & Monolith Decomposition
@@ -40,7 +40,7 @@ Progress: [████░░░░░░] 43%
 
 **Velocity:**
 - Total plans completed (prior milestones): 133 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7)
-- Active milestone (`v0.2-beta`): 0 plans completed
+- Active milestone (`v0.8.0-beta.3`): 27 plans completed
 
 **By Phase:**
 
@@ -93,7 +93,7 @@ Progress: [████░░░░░░] 43%
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting `v0.2-beta`:
+Recent decisions affecting `v0.8.0-beta.3`:
 
 - [Roadmap]: Preserve Zero Feature Loss across all 18+ `v0.7` user-facing features and enforce all 8 Hard Platform Invariants (pure-stdlib Python, UID 1000 `deck` split, CEF CSP Base64 proxy, `LD_LIBRARY_PATH` stripping, `__name__ == "_"` safety, no `bin/py_modules/`, `steamwebhelper` PipeWire isolation, Spotify rate-limit discipline).
 - [Roadmap]: Decompose the 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) into domain/feature packages under `AppContext` DI and `FeatureRegistry` kill-switches before layering contracts and resilience.
@@ -139,7 +139,7 @@ None yet.
 ### Roadmap Evolution
 
 - `v0.4` (Phases 1–5), `v0.5` (Phases 6–12), `v0.6` (Phases 13–18.1), `v0.7` (Phases 19–30.1) shipped and archived.
-- `v0.2-beta` (Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J.
+- `v0.8.0-beta.3` (formerly `v0.2-beta`, Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J; bump the beta suffix (e.g. `v0.8.0-beta.4`) whenever an intermediate release is tested.
 
 ### Quick Tasks Completed
 

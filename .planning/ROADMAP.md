@@ -6,7 +6,7 @@
 - ✅ **v0.5: In-Game Flow & Music Discovery** — Phases 6-12 (shipped 2026-11-15) — [Full Archive](.planning/milestones/v0.5-ROADMAP.md)
 - ✅ **v0.6: Audio DSP, Docked Flow & System Resilience** — Phases 13-18.1 (shipped 2026-11-18) — [Full Archive](.planning/milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7: Studio, Living Room TV, Offline Travel & Ultimate Immersion** — Phases 19-30.1 (shipped 2026-12-03) — [Full Archive](.planning/milestones/v0.7-ROADMAP.md)
-- 🚧 **v0.2-beta: Industry Standards Modernization & Beta Readiness** — Phases 31-37 (in progress)
+- 🚧 **v0.8.0-beta.3: Industry Standards Modernization & Beta Readiness** — Phases 31-37 (in progress)
 
 ## Phases
 
@@ -75,7 +75,7 @@
 
 </details>
 
-### 🚧 v0.2-beta: Industry Standards Modernization & Beta Readiness (In Progress)
+### 🚧 v0.8.0-beta.3: Industry Standards Modernization & Beta Readiness (In Progress)
 
 **Milestone Goal:** Benchmark Deckify against modern industry standards across all 51 pillars and Group J, decompose remaining monoliths with zero feature loss, enforce all 8 Hard Platform Invariants, and achieve rock-solid Beta readiness.
 
@@ -91,7 +91,7 @@
 
 ### Phase 31: Foundation, Directory Layout & Monolith Decomposition
 **Goal**: Establish the extensible domain directory layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`), `AppContext` DI, `FeatureRegistry` kill-switches, and decompose all 7 monoliths with zero feature loss and initial ADRs.
-**Depends on**: Nothing (first phase of `v0.2-beta`, continuing from `v0.7` Phase 30.1)
+**Depends on**: Nothing (first phase of `v0.8.0-beta.3`, continuing from `v0.7` Phase 30.1)
 **Requirements**: ARCH-01, ARCH-02, ARCH-03, GOV-01
 **Success Criteria** (what must be TRUE):
   1. Deckify builds and runs inside SteamOS GamepadUI with all root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and zero `bin/py_modules/` shadowing.
@@ -212,7 +212,7 @@ Plans:
 **UI hint**: yes
 
 ### Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
-**Goal**: Complete the modular test pyramid, unify contributor DX and custom lint guardrails, and certify `v0.2-beta` via offline VCRs, fuzzing, chaos/24h soak, mutation gates, and live Steam Machine canary runs.
+**Goal**: Complete the modular test pyramid, unify contributor DX and custom lint guardrails, and certify `v0.8.0-beta.3` via offline VCRs, fuzzing, chaos/24h soak, mutation gates, and live Steam Machine canary runs.
 **Depends on**: Phase 33, Phase 34, Phase 35, Phase 36
 **Requirements**: TEST-01, TEST-02, TEST-03, TEST-04, COMPAT-01, DX-01, ENG-01, ENG-02, ENG-05
 **Success Criteria** (what must be TRUE):
@@ -233,13 +233,13 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 6-12 | v0.5 | 22/22 | Complete | 2026-11-15 |
 | 13-18.1 | v0.6 | 14/14 | Complete | 2026-11-18 |
 | 19-30.1 | v0.7 | 98/98 | Complete | 2026-12-03 |
-| 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
-| 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 6/6 | Complete    | 2026-12-03 |
-| 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 6/6 | Complete    | 2026-12-06 |
-| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 9/9 | Complete    | 2026-12-06 |
-| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.2-beta | 0/? | Not started | - |
-| 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.2-beta | 0/? | Not started | - |
-| 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.2-beta | 0/? | Not started | - |
+| 31. Foundation, Directory Layout & Monolith Decomposition | v0.8.0-beta.3 | 6/6 | In Progress | - |
+| 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-03 |
+| 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
+| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
+| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 0/? | Not started | - |
+| 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 0/? | Not started | - |
+| 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 0/? | Not started | - |
 
 ---
 
