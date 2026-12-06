@@ -83,7 +83,7 @@
 - [x] **Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage** — Code-generated Python/TS/Valibot RPC contracts, deterministic `PlaybackStateMachine` SSOT, `v1 -> v2` settings schema & deprecation policy, and SQLite WAL + atomic JSON storage. (completed 2026-12-03)
 - [x] **Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening** — Uniform `{ ok, data, error }` envelopes, token-bucket priority scheduler + `--onevent` push, `AbortController`, `TaskGroup` sleep/wake supervision, and `steamwebhelper`-isolated PipeWire/Connect routing. (completed 2026-12-06)
 - [x] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation. (completed 2026-12-06)
-- [ ] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n.
+- [x] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n. (completed 2026-12-06)
 - [ ] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis.
 - [ ] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary.
 
@@ -196,7 +196,7 @@ Plans:
   2. React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so an individual panel failure never crashes Steam UI, while `bannerBus.ts` deduplicates gameplay notifications.
   3. Semantic SteamOS CSS variables replace hardcoded colors/z-indexes for CSS Loader compatibility, skeleton loaders/optimistic rollbacks eliminate layout shift, and single-bundle `dist/index.js` + RAM/GC budgets stay within targets across multi-hour sessions.
   4. Typed `useTranslation()` respects SteamOS/Decky locale, and CI verifies `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` remain synchronized.
-**Plans:** 6/6 plans executed
+**Plans:** 6/6 plans complete
 
 Plans:
 **Wave 1**
@@ -252,7 +252,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-03 |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
-| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 6/6 | In Progress | - |
+| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 0/? | Not started | - |
 | 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 0/? | Not started | - |
 
