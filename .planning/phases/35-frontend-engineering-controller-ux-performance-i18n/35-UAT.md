@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 35-frontend-engineering-controller-ux-performance-i18n
 source: [35-01-SUMMARY.md, 35-02-SUMMARY.md, 35-03-SUMMARY.md, 35-04-SUMMARY.md, 35-05-SUMMARY.md, 35-06-SUMMARY.md, 35-VERIFICATION.md]
 started: 2026-12-06T20:06:00+01:00
-updated: 2026-12-06T20:17:45+01:00
+updated: 2026-12-06T20:33:30+01:00
 ---
 
 ## Current Test
@@ -52,7 +52,9 @@ blocked: 0
 
 - gap_id: G-35-1
   truth: "QAM en Expanded Modal hebben gedefinieerde --deckify-* CSS tokens en ActionLegendBar toont volledige A/B/LB/RB-hints in live Steam CEF."
-  status: failed
+  status: resolved
+  resolved_by: 35-07-PLAN.md
+  resolved_at: "2026-12-06"
   reason: "User reported: 16-phase35-frontend-ux faalde in steam-cdp-verify.mjs: qamTokens en modalTokens (--deckify-*) zijn leeg ('') en ActionLegendBar hasB is false (screenshot: test-results/cdp/steam-cdp-failure-16-phase35-frontend-ux.png)."
   severity: major
   test: 1
@@ -73,7 +75,9 @@ blocked: 0
 
 - gap_id: G-35-2
   truth: "Het kiezen van een taal (zoals Nederlands) in SettingsTab -> UI Language schakelt de UI live om naar die taal."
-  status: failed
+  status: resolved
+  resolved_by: 35-08-PLAN.md
+  resolved_at: "2026-12-06"
   reason: "User reported: Via live CDP in SettingsTab 'Nederlands' geselecteerd in de UI Language dropdown, maar de UI bleef in het Engels ('Now Playing', 'Back to Steam (B)', 'Settings & Engine Features')."
   severity: major
   test: 4
