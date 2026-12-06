@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 35
 current_phase_name: Frontend Engineering, Controller UX, Performance & i18n
 status: executing
-stopped_at: Completed 35-01-PLAN.md
-last_updated: "2026-12-06T17:21:08.246Z"
+stopped_at: Completed 35-04-PLAN.md
+last_updated: "2026-12-06T17:34:13.390Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 35 execution started
-state_head: b987dab0b6f313b9c87479e752641ba51723dd6d
+state_head: eb1c2ded50903bb5030c6363c91a281e39257e87
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 33
-  completed_plans: 30
+  completed_plans: 31
   percent: 43
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-06 — Phase 35 execution started
 
@@ -90,6 +90,7 @@ Progress: [████░░░░░░] 43%
 | Phase 35 P02 | 4min | 3 tasks | 9 files |
 | Phase 35 P03 | 10min | 3 tasks | 23 files |
 | Phase 35 P01 | 4min | 3 tasks | 10 files |
+| Phase 35 P04 | 12m | 3 tasks | 27 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,7 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 35]: Scoped themeBus.ts CSS variable updates to --deckify-accent, --deckify-accent-rgb, --deckify-accent-transition, and --deckify-focus-ring so CSS Loader backgrounds remain intact
 - [Phase 35]: Passed replace: true in pluginRuntime.tsx notifyMessage so explicit user-initiated chord confirmations bypass 4s dedup while background/track-change banners deduplicate
 - [Phase 35]: Derived TranslationDictionary and TranslationKey directly from en.ts via mapped types and added _get_cached_liked/_set_cached_liked OrderedDict LRU+TTL helpers on Plugin
+- [Phase 35]: Removed useCallback from useTranslation() and used useRef in useVirtualListJump.ts for Vitest mock compatibility and zero-rerender D-pad focus tracking
 
 ### Pending Todos
 
@@ -160,6 +162,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-06T17:21:06.239Z
-Stopped at: Completed 35-01-PLAN.md
+Last session: 2026-12-06T17:34:11.156Z
+Stopped at: Completed 35-04-PLAN.md
 Resume file: None
