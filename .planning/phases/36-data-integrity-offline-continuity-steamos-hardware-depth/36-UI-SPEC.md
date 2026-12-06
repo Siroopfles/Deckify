@@ -1,7 +1,8 @@
 ---
 phase: "36"
 slug: "data-integrity-offline-continuity-steamos-hardware-depth"
-status: draft
+status: approved
+reviewed_at: "2026-12-06"
 shadcn_initialized: false
 preset: none
 created: "2026-12-06"
@@ -101,18 +102,21 @@ Phase-specific interactive copy:
 
 ## UI Considerations
 
-Applicable state considerations resolved: 8 covered, 0 backstop, 0 unresolved.
+Applicable state considerations resolved (probe: 27 items across `E1`–`E5`, 0 unclassified, 0 unresolved):
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
-| empty | Offline outbox section (QAM / Settings), Backup list | ✅ covered | Empty outbox renders the documented empty state heading and body without hiding the section header; empty backup list prompts the user to create a backup or check `~/Downloads` (`D-03`, `D-12`). |
-| loading | Backup preview modal, Offline sync replay, Cache usage readout | ✅ covered | Syncing and backup import disable duplicate triggers (`isBusy` state) and display inline progress text (`"Syncing..."` / `"Calculating..."`) inside fixed-height containers so layout does not shift. |
-| error | Failed offline mutations (`403`/`404`/`410`), Backup checksum/version mismatch, Hard-reserved chords | ✅ covered | Permanent API failures isolate into a dedicated Failed Items sub-list using the documented error state so remaining valid mutations still replay (`D-04`); checksum/version mismatches show the integrity warning with **Cancel** focused by default and explicit **Import Anyway** (`D-11`); hard-reserved combos block saving while soft conflicts show a non-blocking warning (`D-15`). |
-| populated | Offline outbox list, Cache quota slider (`250–1024 MB`), Backup preview diff | ✅ covered | Outbox displays compacted pending count (`D-04`), **Sync Now** and **Clear** actions; cache slider displays `"{usedMb} MB / {quotaMb} MB used"` with `64 MB` steps (`D-08`); backup preview displays source device, schema version, item counts, and **Merge** vs **Overwrite** buttons (`D-10`). |
-| transitions | Handheld ↔ `TvSplitView` Dock/HDMI-CEC layout switch | ✅ covered | Automatic layout switches on Dock/undock or `>= 1080p` external display, plus manual TV override toggle in QAM/Modal, preserve active tab, focus index, and playback state without unmounting or flickering (`D-14`). |
-| focus | Preview modal (`Merge` / `Overwrite` / `Import Anyway`), QAM outbox actions, Horizontal button rows | ✅ covered | All side-by-side action groups (`Sync Now` + `Clear`, `Merge` + `Overwrite`, `Cancel` + `Import Anyway`) strictly use `flow-children="horizontal"`; `RestoreBackupConfirmModal` traps focus on mount (defaulting to **Cancel** when checksum warning is active) and restores the originating row ref on `B`/Escape (`D-10`, `D-11`). |
-| notifications | Reconnect sync prompt (`bannerBus`), Sync completion & failure summary | ✅ covered | Reconnect prompt routes through `bannerBus` deduplication (`~4s` window) with quick **Sync** action; dismissing leaves items safely in SQLite outbox for manual QAM/Settings replay (`D-02`, `D-03`). |
-| long-text | Backup filenames, Failed mutation track/playlist names, Localized chord conflict notices | ✅ covered | Backup filenames and failed-item resource titles truncate cleanly with `text-overflow: ellipsis; white-space: nowrap` (`minWidth: 0`), while warning and preview descriptions wrap cleanly across all 9 locales and scale via `--deckify-scale`. |
+| empty | `E1` Offline outbox, `E3` Backup list, `E4` ChordBindingsCard | ✅ covered | Empty outbox renders the `## Copywriting Contract` empty state without hiding the section header; empty backup list prompts creating a backup or checking `~/Downloads` (`D-03`, `D-12`); unconfigured chord slots display `"Default"` / `"Unassigned"`. |
+| loading | `E1` Sync replay, `E2` Cache usage readout, `E3` Backup preview, `E4` Chord save, `E5` Layout switch | ✅ covered | Syncing and backup import disable duplicate triggers (`isBusy` state) and display inline progress text (`"Syncing..."` / `"Calculating..."`) inside fixed-height containers (`56px` rows) so layout does not shift. |
+| error | `E1` Failed mutations (`403`/`404`/`410`), `E2` Cache clear failure, `E3` Checksum/version mismatch, `E4` Hard-reserved chords, `E5` Display detection fallback | ✅ covered | Permanent API failures isolate into a dedicated Failed Items sub-list using `## Copywriting Contract` error copy (`D-04`); checksum/version mismatches show the integrity warning with **Cancel** focused by default and explicit **Import Anyway** (`D-11`); hard-reserved combos block saving while soft conflicts show a non-blocking warning (`D-15`); display detection failure falls back safely to Handheld layout. |
+| populated | `E1` Offline outbox list, `E2` Cache quota slider (`250–1024 MB`), `E3` Backup preview diff | ✅ covered | Outbox displays compacted pending count (`D-04`), **Sync Now** and **Clear** actions; cache slider displays `"{usedMb} MB / {quotaMb} MB used"` with `64 MB` steps (`D-08`); backup preview displays source device, schema version, item counts, and **Merge** vs **Overwrite** buttons (`D-10`). |
+| partial | `E1` Partial outbox metadata, `E3` Partial/older backup archive, `E4` Unbound secondary chords | ✅ covered | Outbox rows missing track art/album fall back to generic music icon; older/partial backup schemas display available counts and skip missing optional fields after preview confirmation (`D-11`); unbound chords fall back to default bindings. |
+| overflow | `E1` Outbox list, `E3` Backup list & preview diff | ✅ covered | Long lists virtualize/scroll inside fixed-height `56px` rows (`@tanstack/react-virtual`) with `flow-children` D-pad scroll preservation; modal diff summaries stay within scrollable `ModalRoot` bounds. |
+| zero-one-many | `E1` Outbox count, `E3` Backup items/counts | ✅ covered | Copy uses `{count}`-aware singular/plural keys via `useTranslation()` (`0` -> empty state, `1` -> singular item, `N` -> pluralized count). |
+| long-text | `E1`–`E5` All surfaces (9 locales) | ✅ covered | Backup filenames and failed-item resource titles truncate cleanly with `text-overflow: ellipsis; white-space: nowrap` (`minWidth: 0`), while warning and preview descriptions wrap cleanly across all 9 locales and scale via `--deckify-scale`. |
+| transitions | `E5` Handheld ↔ `TvSplitView` Dock/HDMI-CEC layout switch | ✅ covered | Automatic layout switches on Dock/undock or `>= 1080p` external display, plus manual TV override toggle in QAM/Modal, preserve active tab, focus index, and playback state without unmounting or flickering (`D-14`). |
+| focus | `E3` Preview modal (`Merge` / `Overwrite` / `Import Anyway`), `E1` Outbox actions, Horizontal button rows | ✅ covered | All side-by-side action groups (`Sync Now` + `Clear`, `Merge` + `Overwrite`, `Cancel` + `Import Anyway`) strictly use `flow-children="horizontal"`; `RestoreBackupConfirmModal` traps focus on mount (defaulting to **Cancel** when checksum warning is active) and restores the originating row ref on `B`/Escape (`D-10`, `D-11`). |
+| notifications | `E1` Reconnect sync prompt (`bannerBus`), Sync completion & failure summary | ✅ covered | Reconnect prompt routes through `bannerBus` deduplication (`~4s` window) with quick **Sync** action; dismissing leaves items safely in SQLite outbox for manual QAM/Settings replay (`D-02`, `D-03`). |
 
 ---
 
@@ -126,12 +130,12 @@ Applicable state considerations resolved: 8 covered, 0 backstop, 0 unresolved.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (non-blocking: consider adding nouns to single-word buttons like `"Clear"` -> `"Clear Queue"`)
+- [x] Dimension 2 Visuals: FLAG (non-blocking: consider explicit primary focal point for `TvSplitView`/`SettingsTab` and `aria-label` fallbacks)
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved
