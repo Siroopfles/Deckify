@@ -37,7 +37,7 @@ import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/
 import { deriveFsmState, shouldAcceptSeq } from "../../hooks/usePlaybackStatus";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
-import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { useTranslation } from "../../i18n";
 import { SETTINGS_META } from "../../contracts/settingsMeta";
@@ -920,11 +920,17 @@ export const QuickAccessMenu: FC = () => {
   );
 
   const { accent, animationsSuspended } = useAccentTheme();
+  const qamRootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return registerThemeDocument(qamRootRef.current?.ownerDocument);
+  }, []);
 
   const { t } = useTranslation();
 
   return (
     <div
+      ref={qamRootRef}
       data-deckify-qam-root="true"
       style={{ display: "contents", ...getSemanticThemeVars(), ...getThemeCssVars(accent, animationsSuspended) }}
     >

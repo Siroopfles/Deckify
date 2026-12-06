@@ -611,50 +611,70 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
     expect(mockScrubTo).toHaveBeenLastCalledWith(0);
   });
 
-  it("renders context-aware controller hint bar per tab and hides when show_controller_hints is false", () => {
+  it("renders ActionLegendBar with B back hint per tab, omits legacy controller-hint-bar, and hides when show_controller_hints is false", () => {
     const closeModal = vi.fn();
     DeckifyExpandedModal({ closeModal });
 
-    // now_playing -> Seek hint
+    // now_playing -> includes B Back, L2, R2, X, Y, LB, RB
     stateValues[0] = "now_playing";
     stateValues[1] = { settings: { show_controller_hints: true } };
     stateIdx = 0;
     refIdx = 0;
     let tree = DeckifyExpandedModal({ closeModal });
-    let hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar.props.children).toBe("L2/R2 Seek · X Like · Y Options · L1/R1 Tabs");
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")).toHaveLength(0);
+    let legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeDefined();
+    expect(legendBar.props.items.map((i: { button: string }) => i.button)).toEqual([
+      "B",
+      "L2",
+      "R2",
+      "X",
+      "Y",
+      "LB",
+      "RB",
+    ]);
 
-    // lyrics -> Seek + X/Y sync nudge hint
-    stateValues[0] = "lyrics";
+    // liked (default list branch) -> includes A, B Back, X, Y, L2, R2, LB, RB
+    stateValues[0] = "liked";
     stateIdx = 0;
     refIdx = 0;
     tree = DeckifyExpandedModal({ closeModal });
-    hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar.props.children).toBe("L2/R2 Seek · X -0.5s · Y +0.5s · L1/R1 Tabs");
+    legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeDefined();
+    expect(legendBar.props.items.map((i: { button: string }) => i.button)).toEqual([
+      "A",
+      "B",
+      "X",
+      "Y",
+      "L2",
+      "R2",
+      "LB",
+      "RB",
+    ]);
 
-    // playlists -> Page hint
+    // playlists -> default list branch includes B Back
     stateValues[0] = "playlists";
     stateIdx = 0;
     refIdx = 0;
     tree = DeckifyExpandedModal({ closeModal });
-    hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar.props.children).toBe("L2/R2 Page · X Like · Y Options · L1/R1 Tabs");
+    legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar.props.items.some((i: { button: string }) => i.button === "B")).toBe(true);
 
-    // engine -> L1/R1 Tabs · B Back
+    // engine -> includes A, B Back, LB, RB
     stateValues[0] = "engine";
     stateIdx = 0;
     refIdx = 0;
     tree = DeckifyExpandedModal({ closeModal });
-    hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar.props.children).toBe("L1/R1 Tabs · B Back");
+    legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar.props.items.map((i: { button: string }) => i.button)).toEqual(["A", "B", "LB", "RB"]);
 
     // Hidden when show_controller_hints === false
     stateValues[1] = { settings: { show_controller_hints: false } };
     stateIdx = 0;
     refIdx = 0;
     tree = DeckifyExpandedModal({ closeModal });
-    hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar).toBeUndefined();
+    legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeUndefined();
   });
 
   it("hydrates searchHistory from status.settings.search_history and passes it to SearchTab", () => {
@@ -709,8 +729,9 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
     refIdx = 0;
     tree = DeckifyExpandedModal({ closeModal });
 
-    const hintBar = findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")[0];
-    expect(hintBar.props.children).toBe("A Search · X/Y Remove · L1/R1 Tabs");
+    const legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeDefined();
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "controller-hint-bar")).toHaveLength(0);
 
     // Press gamepad X (3) -> removes "Daft Punk" via set_setting, does NOT call toggle_like
     downHandler!(3);
@@ -1688,16 +1709,6 @@ describe("Phase 26: Search stepwise B-button clear-search & hintText (26-04)", (
     runEffectsInTest = false;
   });
 
-  function textOf(node: any): string {
-    if (node === null || node === undefined || typeof node === "boolean") return "";
-    if (typeof node === "string" || typeof node === "number") return String(node);
-    if (Array.isArray(node)) return node.map(textOf).join("");
-    if (typeof node === "object" && node.props?.children !== undefined) {
-      return textOf(node.props.children);
-    }
-    return "";
-  }
-
   it("clears searchQuery on B when mode === 'search' and searchQuery is non-empty, and shows 'B Clear Search' hint", () => {
     const closeModal = vi.fn();
     // Initialize hooks first
@@ -1712,7 +1723,9 @@ describe("Phase 26: Search stepwise B-button clear-search & hintText (26-04)", (
     refIdx = 0;
     const tree = DeckifyExpandedModal({ closeModal });
 
-    expect(textOf(tree)).toContain("A Select · B Clear Search · L1/R1 Tabs");
+    const legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeDefined();
+    expect(legendBar.props.items.some((i: { button: string }) => i.button === "B")).toBe(true);
 
     const navDiv = findNodes(tree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
     const listeners: Record<string, (e: any) => void> = {};
@@ -1744,7 +1757,9 @@ describe("Phase 26: Search stepwise B-button clear-search & hintText (26-04)", (
     refIdx = 0;
     const tree = DeckifyExpandedModal({ closeModal });
 
-    expect(textOf(tree)).toContain("A Select · B Close · L1/R1 Tabs");
+    const legendBar = findNodes(tree, (n) => n.props?.["data-testid"] === "deckify-action-legend-bar")[0];
+    expect(legendBar).toBeDefined();
+    expect(legendBar.props.items.some((i: { button: string }) => i.button === "B")).toBe(true);
 
     const navDiv = findNodes(tree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
     const listeners: Record<string, (e: any) => void> = {};
@@ -2371,5 +2386,44 @@ describe("Phase 28: EngineSwitchDownloadModal, travel-mode-header-pill, and JamQ
     mockStartSpotifyJam.mockClear();
     await jamModal.props.onRetryJam();
     expect(mockStartSpotifyJam).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers modal root ownerDocument with themeBus when attachNav ref mounts", () => {
+    const closeModal = vi.fn();
+    const tree = DeckifyExpandedModal({ closeModal });
+    const navWrapper = findNodes(tree, (n) => n.type === "div" && typeof n.props?.ref === "function")[0];
+    expect(navWrapper).toBeDefined();
+
+    const styleMap = new Map<string, string>();
+    const appended: Array<{ id: string }> = [];
+    const byId = new Map<string, unknown>();
+    const mockBpmDoc = {
+      defaultView: {},
+      head: {
+        appendChild: (el: { id: string }) => {
+          appended.push(el);
+          byId.set(el.id, el);
+        },
+      },
+      documentElement: {
+        style: {
+          setProperty: (k: string, v: string) => styleMap.set(k, v),
+        },
+      },
+      getElementById: (id: string) => byId.get(id) ?? null,
+      createElement: () => ({ id: "", textContent: "" }),
+    } as unknown as Document;
+
+    const mockEl = {
+      ownerDocument: mockBpmDoc,
+      addEventListener: vi.fn(),
+    } as unknown as HTMLDivElement;
+
+    navWrapper.props.ref(mockEl);
+
+    expect(appended).toHaveLength(1);
+    expect(byId.has("deckify-semantic-tokens")).toBe(true);
+    expect(styleMap.get("--deckify-accent")).toBe("#1DB954");
+    expect(styleMap.get("--deckify-focus-ring")).toBe("2px solid #1DB954");
   });
 });

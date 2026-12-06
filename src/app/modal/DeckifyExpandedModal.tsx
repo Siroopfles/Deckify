@@ -58,7 +58,7 @@ import { QueueTab } from "../../components/tabs/QueueTab";
 import { DevicesTab } from "../../components/tabs/DevicesTab";
 import { SoundtracksTab } from "../../components/tabs/SoundtracksTab";
 import { SettingsTab } from "../../components/tabs/SettingsTab";
-import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { emitBanner, notifyToast } from "../../core/bannerBus";
 import { clearImageCache } from "../../components/common/imagePipeline";
@@ -2171,9 +2171,21 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     ),
   });
 
+  const themeUnregisterRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      themeUnregisterRef.current?.();
+      themeUnregisterRef.current = null;
+    };
+  }, []);
+
   // Breadcrumb B navigation handler
   const attachNav = useCallback((el: HTMLDivElement | null) => {
-    if (!el || (el as any).__deckifyNavAttached) return;
+    if (!el) return;
+    if (!themeUnregisterRef.current && el.ownerDocument) {
+      themeUnregisterRef.current = registerThemeDocument(el.ownerDocument);
+    }
+    if ((el as any).__deckifyNavAttached) return;
     (el as any).__deckifyNavAttached = true;
 
     el.addEventListener(
@@ -2349,6 +2361,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       ]
     : mode === "now_playing"
       ? [
+          { button: "B", label: t("legends.back") },
           { button: "L2", label: t("legends.pageUp") },
           { button: "R2", label: t("legends.pageDown") },
           { button: "X", label: t("legends.like") },
@@ -2365,6 +2378,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
           ]
         : [
             { button: "A", label: t("legends.play") },
+            { button: "B", label: t("legends.back") },
             { button: "X", label: t("legends.like") },
             { button: "Y", label: t("legends.options") },
             { button: "L2", label: t("legends.pageUp") },
@@ -2372,23 +2386,6 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
             { button: "LB", label: t("legends.prevTab") },
             { button: "RB", label: t("legends.nextTab") },
           ];
-  const hintText = isGrabbing
-    ? "↑/↓ Move · A Drop · B Cancel"
-    : mode === "now_playing"
-      ? "L2/R2 Seek · X Like · Y Options · L1/R1 Tabs"
-      : mode === "lyrics"
-      ? "L2/R2 Seek · X -0.5s · Y +0.5s · L1/R1 Tabs"
-      : mode === "discovery"
-      ? "A Play/Open · Y Options · L1/R1 Tabs"
-      : mode === "devices" || mode === "engine"
-      ? "L1/R1 Tabs · B Back"
-      : mode === "search" && focusedHistoryQuery
-      ? "A Search · X/Y Remove · L1/R1 Tabs"
-      : mode === "search" && searchQuery.trim().length > 0
-      ? "A Select · B Clear Search · L1/R1 Tabs"
-      : mode === "search"
-      ? "A Select · B Close · L1/R1 Tabs"
-      : "L2/R2 Page · X Like · Y Options · L1/R1 Tabs";
 
   return (
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
@@ -2935,27 +2932,10 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
           </Focusable>
           )}
 
-          {/* Context-Aware Controller Hint Bar & ActionLegendBar */}
+          {/* Context-Aware ActionLegendBar */}
           {showHints && (
             <div style={{ flexShrink: 0 }}>
-              <ActionLegendBar items={legendItems} />
-              <div
-                data-testid="controller-hint-bar"
-                style={{
-                  padding: "6px 24px",
-                  background: "var(--deckify-surface, rgba(0,0,0,0.65))",
-                  borderTop: "1px solid var(--deckify-surface-hover, rgba(255,255,255,0.08))",
-                  fontSize: "calc(12px * var(--deckify-scale, 1))",
-                  fontWeight: 700,
-                  color: "var(--deckify-text-muted, rgba(255,255,255,0.7))",
-                  textAlign: "center",
-                  flexShrink: 0,
-                  position: "relative",
-                  zIndex: 1,
-                }}
-              >
-                {hintText}
-              </div>
+              <ActionLegendBar items={legendItems} data-testid="deckify-action-legend-bar" />
             </div>
           )}
 
