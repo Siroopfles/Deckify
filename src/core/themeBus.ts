@@ -22,13 +22,14 @@ let currentAccent: AccentColor = CLASSIC_SPOTIFY_GREEN;
 let currentAnimationsSuspended = false;
 let activeRequestId = 0;
 const subscribers = new Set<() => void>();
+const registeredDocuments = new Set<Document>();
 
-function applyCssVariables(accent: AccentColor, suspended: boolean): void {
-  if (typeof document === "undefined" || !document.documentElement?.style) {
+function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: boolean): void {
+  ensureDeckifyStyles(doc);
+  const style = doc.documentElement?.style;
+  if (!style) {
     return;
   }
-  ensureDeckifyStyles();
-  const style = document.documentElement.style;
   style.setProperty("--deckify-accent", accent.hex);
   style.setProperty("--deckify-accent-rgb", accent.rgb);
   style.setProperty(
@@ -38,6 +39,43 @@ function applyCssVariables(accent: AccentColor, suspended: boolean): void {
   style.setProperty("--deckify-focus-ring", `2px solid ${accent.hex}`);
 }
 
+function applyCssVariables(accent: AccentColor, suspended: boolean): void {
+  const globalDoc = typeof document !== "undefined" ? document : null;
+  if (globalDoc) {
+    applyCssVariablesToDoc(globalDoc, accent, suspended);
+  }
+  for (const doc of Array.from(registeredDocuments)) {
+    if (doc === globalDoc) {
+      continue;
+    }
+    if (!doc.documentElement || doc.defaultView === null) {
+      registeredDocuments.delete(doc);
+      continue;
+    }
+    applyCssVariablesToDoc(doc, accent, suspended);
+  }
+}
+
+/**
+ * Registers a Steam CEF window Document (e.g. QuickAccess_uid2 or Steam Big Picture Mode)
+ * so it receives `<style id="deckify-semantic-tokens">` and `--deckify-*` `:root` CSS tokens
+ * immediately and on every subsequent themeBus sync.
+ * Returns an unregister cleanup function for unmount.
+ */
+export function registerThemeDocument(doc?: Document | null): () => void {
+  if (!doc) {
+    return () => {};
+  }
+  registeredDocuments.add(doc);
+  applyCssVariablesToDoc(doc, currentAccent, currentAnimationsSuspended);
+  return () => {
+    const globalDoc = typeof document !== "undefined" ? document : null;
+    if (doc !== globalDoc) {
+      registeredDocuments.delete(doc);
+    }
+  };
+}
+
 function notifySubscribers(): void {
   for (const cb of subscribers) {
     cb();
@@ -45,9 +83,6 @@ function notifySubscribers(): void {
 }
 
 function commitThemeState(accent: AccentColor, suspended: boolean): void {
-  if (typeof document !== "undefined") {
-    ensureDeckifyStyles();
-  }
   const changed =
     currentAccent.hex !== accent.hex ||
     currentAccent.rgb !== accent.rgb ||
@@ -167,4 +202,5 @@ export function resetThemeBusForTest(): void {
   currentAccent = CLASSIC_SPOTIFY_GREEN;
   currentAnimationsSuspended = false;
   subscribers.clear();
+  registeredDocuments.clear();
 }

@@ -31,20 +31,22 @@ export const DECKIFY_CSS_TOKENS = `:root {
 `;
 
 /**
- * Injects the singleton Deckify semantic CSS token stylesheet into document.head.
- * Safe no-op in non-DOM environments (Node/Vitest without jsdom).
+ * Injects the singleton Deckify semantic CSS token stylesheet into the target document's head
+ * (defaulting to global `document` when omitted).
+ * Safe no-op in non-DOM environments (Node/Vitest without jsdom) or documents without `<head>`.
  */
-export function ensureDeckifyStyles(): void {
-  if (typeof document === "undefined" || !document.head) {
+export function ensureDeckifyStyles(targetDoc?: Document | null): void {
+  const doc = targetDoc ?? (typeof document !== "undefined" ? document : null);
+  if (!doc || !doc.head) {
     return;
   }
-  if (document.getElementById(DECKIFY_STYLE_ELEMENT_ID)) {
+  if (doc.getElementById(DECKIFY_STYLE_ELEMENT_ID)) {
     return;
   }
-  const styleEl = document.createElement("style");
+  const styleEl = doc.createElement("style");
   styleEl.id = DECKIFY_STYLE_ELEMENT_ID;
   styleEl.textContent = DECKIFY_CSS_TOKENS;
-  document.head.appendChild(styleEl);
+  doc.head.appendChild(styleEl);
 }
 
 /**
