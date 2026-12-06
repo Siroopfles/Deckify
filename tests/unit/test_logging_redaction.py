@@ -1,5 +1,6 @@
 import logging
 import os
+import stat
 import tempfile
 import unittest
 
