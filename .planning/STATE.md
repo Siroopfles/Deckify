@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: 35
 current_phase_name: Frontend Engineering, Controller UX, Performance & i18n
 status: executing
-stopped_at: Completed 35-02-PLAN.md
-last_updated: "2026-12-06T16:53:07.655Z"
+stopped_at: Completed 35-03-PLAN.md
+last_updated: "2026-12-06T17:04:14.525Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 35 execution started
-state_head: 9ff717b37f3aa06ab73774aeddebb94c52e7b2c3
+state_head: 7c1b101e3e117219bf6fa4acfa611d8b3411cf71
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 33
-  completed_plans: 28
+  completed_plans: 29
   percent: 43
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-06 — Phase 35 execution started
 
@@ -88,6 +88,7 @@ Progress: [████░░░░░░] 43%
 | Phase 34 P08 | 3min | 2 tasks | 4 files |
 | Phase 34 P09 | 2 min | 2 tasks | 2 files |
 | Phase 35 P02 | 4min | 3 tasks | 9 files |
+| Phase 35 P03 | 10min | 3 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -130,6 +131,7 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 34]: Unignored .agents/skills/github-workflow/ in .gitignore and registered github-workflow skill in GEMINI.md with TestGitHubSkill guardrails
 - [Phase 35]: Scoped themeBus.ts CSS variable updates to --deckify-accent, --deckify-accent-rgb, --deckify-accent-transition, and --deckify-focus-ring so CSS Loader backgrounds remain intact
 - [Phase 35]: Passed replace: true in pluginRuntime.tsx notifyMessage so explicit user-initiated chord confirmations bypass 4s dedup while background/track-change banners deduplicate
+- [Phase 35]: Derived TranslationDictionary and TranslationKey directly from en.ts via mapped types and added _get_cached_liked/_set_cached_liked OrderedDict LRU+TTL helpers on Plugin
 
 ### Pending Todos
 
@@ -157,6 +159,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-06T16:53:05.947Z
-Stopped at: Completed 35-02-PLAN.md
+Last session: 2026-12-06T17:04:12.635Z
+Stopped at: Completed 35-03-PLAN.md
 Resume file: None

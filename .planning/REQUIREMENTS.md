@@ -41,8 +41,8 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **UI-01**: *(Pillar 19)* `@decky/ui` spatial navigation (`flow-children="horizontal"`), modal focus trapping/restoration, consistent A/B/X/Y/LB/RB legends, WCAG contrast, and 7" handheld (`1280x800`) vs. 1080p/4K TV (`TvSplitView`) scaling are standardized.
 - [x] **UI-02**: *(Pillar 20)* Hardcoded colors/z-indexes are replaced with SteamOS semantic CSS variables for CSS Loader theme compatibility, verified by automated CDP visual regression screenshots.
 - [ ] **PERF-01**: *(Pillar 21)* Explicit budgets for single-bundle `dist/index.js` size, RAM, disk cache, and CPU/battery footprint are enforced with deferred tab mounting and React 19 re-render optimization.
-- [ ] **PERF-02**: *(Pillar 22)* React closure leaks, detached DOM nodes (`DeckifyOverlay`, `DeckifyExpandedModal`), and unbounded Python caches are profiled and eliminated across multi-hour sessions.
-- [ ] **I18N-01**: *(Pillar 23)* A lightweight typed `useTranslation()` i18n framework respects SteamOS/Decky locale, with automated CI checks keeping `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` synchronized.
+- [x] **PERF-02**: *(Pillar 22)* React closure leaks, detached DOM nodes (`DeckifyOverlay`, `DeckifyExpandedModal`), and unbounded Python caches are profiled and eliminated across multi-hour sessions.
+- [x] **I18N-01**: *(Pillar 23)* A lightweight typed `useTranslation()` i18n framework respects SteamOS/Decky locale, with automated CI checks keeping `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` synchronized.
 
 ### Group E: Testing, DX, CI/CD & Release (Pillars 24â€“30)
 
@@ -149,8 +149,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UI-01 | Phase 35 | Complete |
 | UI-02 | Phase 35 | Complete |
 | PERF-01 | Phase 35 | Pending |
-| PERF-02 | Phase 35 | Pending |
-| I18N-01 | Phase 35 | Pending |
+| PERF-02 | Phase 35 | Complete |
+| I18N-01 | Phase 35 | Complete |
 | UX-01 | Phase 35 | Pending |
 | UX-02 | Phase 35 | Pending |
 | UX-03 | Phase 35 | Pending |
