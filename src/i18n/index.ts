@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { de } from "./locales/de";
 import { en } from "./locales/en";
 import { es } from "./locales/es";
@@ -271,20 +271,14 @@ export function useTranslation() {
   const locale: SupportedLocale =
     uiLanguage === "auto" ? detectSteamLocale() : uiLanguage;
 
-  const t = useCallback(
-    (key: TranslationKey, params?: Record<string, string | number>) =>
-      translate(key, params, locale),
-    [locale],
-  );
+  const t = (key: TranslationKey, params?: Record<string, string | number>) =>
+    translate(key, params, locale);
 
-  const plural = useCallback(
-    (
-      prefix: PluralPrefix,
-      count: number,
-      params?: Record<string, string | number>,
-    ) => formatPlural(prefix, count, params, locale),
-    [locale],
-  );
+  const plural = (
+    prefix: PluralPrefix,
+    count: number,
+    params?: Record<string, string | number>,
+  ) => formatPlural(prefix, count, params, locale);
 
   return {
     t,

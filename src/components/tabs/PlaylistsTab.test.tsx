@@ -697,6 +697,7 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
   it("renders TrackRowItem Like and Options (Y) as InteractiveRow when not in Grab/Move Mode and spans during Grab/Move Mode", () => {
     const track = { id: "t1", name: "Alpha", artist: "Artist", uri: "spotify:track:t1", duration_ms: 180000, is_liked: false };
     const onToggleLike = vi.fn();
+    vi.stubGlobal("navigator", { language: "en-US" });
     const onOpenActions = vi.fn();
 
     const normalTree = expandTree(
@@ -710,8 +711,8 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
       }),
     );
 
-    const likeBtn = findNodes(normalTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Toggle like")[0];
-    const optBtn = findNodes(normalTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Track options")[0];
+    const likeBtn = findNodes(normalTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Like")[0];
+    const optBtn = findNodes(normalTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "More actions")[0];
     expect(likeBtn).toBeDefined();
     expect(optBtn).toBeDefined();
 
@@ -734,10 +735,10 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
         hasActiveGrab: true,
       }),
     );
-    expect(findNodes(grabTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Toggle like")).toHaveLength(0);
-    expect(findNodes(grabTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Track options")).toHaveLength(0);
-    expect(findNodes(grabTree, (n) => n.type === "span" && n.props?.["aria-label"] === "Toggle like")).toHaveLength(1);
-    expect(findNodes(grabTree, (n) => n.type === "span" && n.props?.["aria-label"] === "Track options")).toHaveLength(1);
+    expect(findNodes(grabTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "Like")).toHaveLength(0);
+    expect(findNodes(grabTree, (n) => n.type === InteractiveRow && n.props?.["aria-label"] === "More actions")).toHaveLength(0);
+    expect(findNodes(grabTree, (n) => n.type === "span" && n.props?.["aria-label"] === "Like")).toHaveLength(1);
+    expect(findNodes(grabTree, (n) => n.type === "span" && n.props?.["aria-label"] === "More actions")).toHaveLength(1);
   });
 
   it("renders FolderTreeItem Rename and Delete buttons as focusable InteractiveRow controls", () => {

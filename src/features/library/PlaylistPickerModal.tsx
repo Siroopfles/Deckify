@@ -3,6 +3,7 @@ import { Focusable, ModalRoot, TextField, DialogButton } from "@decky/ui";
 import { callable } from "@decky/api";
 import { FaMusic, FaCompactDisc, FaSearch, FaTimes } from "react-icons/fa";
 import { AlbumItem, PlaylistItem, SoundtrackPlaylist } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { toSelection } from "../soundtracks/soundtrackUtils";
@@ -26,6 +27,8 @@ export interface PlaylistPickerModalProps {
   onSelect: (item: SoundtrackPlaylist) => void;
   initialPlaylists?: PlaylistItem[];
   initialAlbums?: AlbumItem[];
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
 }
 
 export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
@@ -35,6 +38,8 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
   onSelect,
   initialPlaylists,
   initialAlbums,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
 }) => {
   const [activeTab, setActiveTab] = useState<PickerTab>("playlists");
   const [playlists, setPlaylists] = useState<PlaylistItem[]>(initialPlaylists || []);
@@ -42,7 +47,65 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<(PlaylistItem | AlbumItem)[]>([]);
   const [loading, setLoading] = useState(false);
+  const { t } = useTranslation();
   const searchTimerRef = useRef<any>(null);
+  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef(onAfterCloseRestoreFocus);
+  afterCloseRef.current = onAfterCloseRestoreFocus;
+
+  useEffect(() => {
+    if (isOpen) {
+      if (!returnFocusRef.current) {
+        returnFocusRef.current =
+          returnFocusTarget ??
+          (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+      }
+      const rafId =
+        typeof requestAnimationFrame === "function"
+          ? requestAnimationFrame(() => {
+              const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
+              target?.focus?.();
+            })
+          : 0;
+      return () => {
+        if (rafId && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(rafId);
+        }
+      };
+    } else if (returnFocusRef.current) {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const run = () => {
+        target?.focus?.();
+        afterCloseRef.current?.();
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    }
+    return undefined;
+  }, [isOpen, returnFocusTarget]);
+
+  useEffect(() => {
+    return () => {
+      if (returnFocusRef.current) {
+        const target = returnFocusRef.current;
+        returnFocusRef.current = null;
+        const run = () => {
+          target?.focus?.();
+          afterCloseRef.current?.();
+        };
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(run);
+        } else {
+          run();
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -103,6 +166,19 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
   const handleClose = () => {
     closeModal?.();
     onClose?.();
+    if (returnFocusRef.current) {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const run = () => {
+        target?.focus?.();
+        afterCloseRef.current?.();
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    }
   };
 
   const handlePick = (item: PlaylistItem | AlbumItem) => {
@@ -112,7 +188,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
 
   const renderItems = (items: (PlaylistItem | AlbumItem)[], emptyMsg: string) => {
     if (loading) {
-      return <div style={{ padding: 20, textAlign: "center", opacity: 0.6, fontSize: 12 }}>Loading...</div>;
+      return <div style={{ padding: 20, textAlign: "center", opacity: 0.6, fontSize: 12 }}>{t("common.loading")}</div>;
     }
     if (items.length === 0) {
       return <div style={{ padding: 20, textAlign: "center", opacity: 0.5, fontSize: 12 }}>{emptyMsg}</div>;
@@ -167,8 +243,10 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
 
   return (
     <ModalRootAny onCancel={handleClose} closeModal={handleClose}>
+      <div ref={modalContainerRef}>
       <Focusable
         flow-children="column"
+        onCancelButton={handleClose}
         style={{
           padding: 16,
           minWidth: 420,
@@ -187,7 +265,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
             style={{ minWidth: 32, padding: "4px 8px", display: "flex", alignItems: "center", gap: 4 }}
           >
             <FaTimes size={12} />
-            <span>Close</span>
+            <span>{t("common.close")}</span>
           </DialogButton>
         </div>
 
@@ -242,6 +320,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
             )}
         </div>
       </Focusable>
+      </div>
     </ModalRootAny>
   );
 };

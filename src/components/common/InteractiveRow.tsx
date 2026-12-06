@@ -25,6 +25,7 @@ export interface InteractiveRowProps {
   style?: any;
   tabIndex?: number;
   onKeyDown?: (e: any) => void;
+  onContextMenu?: (e: any) => void;
   "data-deckify-list-item"?: string;
   "data-deckify-label"?: string;
   "data-row-key"?: string;
@@ -109,6 +110,7 @@ export function InteractiveRow({
   style,
   tabIndex,
   onKeyDown,
+  onContextMenu,
   "data-deckify-list-item": dataDeckifyListItem,
   "data-deckify-label": dataDeckifyLabel,
   "data-row-key": dataRowKey,
@@ -149,6 +151,7 @@ export function InteractiveRow({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
       tabIndex={tabIndex ?? 0}
       style={{
         display: "flex",

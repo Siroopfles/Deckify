@@ -106,6 +106,7 @@ const sampleAlbums = [
 describe("PlaylistPickerModal Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("navigator", { language: "en-US" });
     stateValues = [];
     stateIdx = 0;
     mockGetPlaylists.mockResolvedValue({ ok: true, playlists: samplePlaylists });
