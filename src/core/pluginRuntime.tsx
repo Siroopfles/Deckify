@@ -18,6 +18,7 @@ import {
 import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
 import { playNotificationChime } from "../shared/utils/chime";
 import { syncThemeFromState } from "./themeBus";
+import { setUiLanguage } from "../i18n";
 import type {
   AccentThemeMode,
   ChordActionId,
@@ -168,6 +169,9 @@ export const syncNotificationSettings = (settings?: Partial<EngineSettings> | nu
     cachedBindings = mergeChordBindings(settings.gamepad_chord_bindings);
     activeChordMatcher?.setBindings(cachedBindings);
   }
+  if (typeof settings.ui_language === "string" && settings.ui_language.length > 0) {
+    setUiLanguage(settings.ui_language);
+  }
 };
 
 export const syncRuntimeStatus = (
@@ -229,7 +233,7 @@ export const syncLibrespotEvent = (ev: unknown): void => {
 
 export const notifyMessage = (text: string, tone: BannerTone = "accent") => {
   if (silentBannerEnabled !== false) {
-    emitBanner({ text, tone });
+    emitBanner({ text, tone, replace: true });
     return;
   }
   try {

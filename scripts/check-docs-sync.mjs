@@ -1,0 +1,167 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+
+function readJson(relPath) {
+  const fullPath = path.join(ROOT, relPath);
+  return JSON.parse(fs.readFileSync(fullPath, "utf8"));
+}
+
+const packageJson = readJson("package.json");
+const canonicalVersion = packageJson.version;
+
+if (!canonicalVersion || typeof canonicalVersion !== "string") {
+  console.error("ERROR: package.json is missing a valid version string.");
+  process.exit(1);
+}
+
+const pluginJsonPath = path.join(ROOT, "plugin.json");
+if (fs.existsSync(pluginJsonPath)) {
+  const pluginJson = JSON.parse(fs.readFileSync(pluginJsonPath, "utf8"));
+  if (pluginJson.version !== undefined && pluginJson.version !== canonicalVersion) {
+    console.error(
+      `ERROR: plugin.json version (${pluginJson.version}) does not match package.json (${canonicalVersion}).`,
+    );
+    process.exit(1);
+  }
+}
+
+const DOC_TARGETS = [
+  {
+    file: "README.md",
+    sections: [
+      { label: "features", pattern: /^##\s+Features\b/m },
+      { label: "installation", pattern: /^##\s+Install\b/m },
+      { label: "controls/usage", pattern: /^##\s+(Device Name|Spotify Account Setup)\b/m },
+      { label: "license", pattern: /^##\s+License\b/m },
+    ],
+  },
+  {
+    file: "README_JP.md",
+    sections: [
+      { label: "features", pattern: /^##\s+機能/m },
+      { label: "installation", pattern: /^##\s+インストール/m },
+      { label: "controls/usage", pattern: /^##\s+(デバイス名|Spotify アカウント設定)/m },
+      { label: "license", pattern: /^##\s+ライセンス/m },
+    ],
+  },
+  {
+    file: "README_ZH.md",
+    sections: [
+      { label: "features", pattern: /^##\s+功能/m },
+      { label: "installation", pattern: /^##\s+安装/m },
+      { label: "controls/usage", pattern: /^##\s+(设备名称|Spotify 账户设置)/m },
+      { label: "license", pattern: /^##\s+许可证/m },
+    ],
+  },
+  {
+    file: "site/index.html",
+    sections: [
+      { label: "features", pattern: /data-i18n="features"/ },
+      { label: "installation", pattern: /data-i18n="install"/ },
+      { label: "controls/usage", pattern: /data-i18n="setup_title"/ },
+      { label: "license", pattern: /GPL-3\.0/ },
+    ],
+  },
+];
+
+function isRelativeTarget(target) {
+  if (!target) return false;
+  const trimmed = target.trim();
+  if (!trimmed) return false;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("mailto:") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("//")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function stripFragmentAndQuery(target) {
+  return target.split("#")[0].split("?")[0].trim();
+}
+
+function extractRelativeRefs(content, isMarkdown) {
+  const refs = [];
+
+  if (isMarkdown) {
+    // Strip fenced code blocks before matching Markdown links
+    const withoutCode = content.replace(/```[\s\S]*?```/g, "");
+    const mdLinkRe = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    let match;
+    while ((match = mdLinkRe.exec(withoutCode)) !== null) {
+      if (isRelativeTarget(match[1])) {
+        refs.push(stripFragmentAndQuery(match[1]));
+      }
+    }
+  }
+
+  // Match HTML src="..." and href="..." (skip <script> bodies in HTML)
+  const htmlSearchArea = isMarkdown ? content : content.replace(/<script[\s\S]*?<\/script>/gi, "");
+  const htmlAttrRe = /\b(?:src|href)=["']([^"']+)["']/gi;
+  let attrMatch;
+  while ((attrMatch = htmlAttrRe.exec(htmlSearchArea)) !== null) {
+    if (isRelativeTarget(attrMatch[1])) {
+      refs.push(stripFragmentAndQuery(attrMatch[1]));
+    }
+  }
+
+  return [...new Set(refs.filter(Boolean))];
+}
+
+const errors = [];
+
+for (const doc of DOC_TARGETS) {
+  const docPath = path.join(ROOT, doc.file);
+  if (!fs.existsSync(docPath)) {
+    errors.push(`Missing documentation file: ${doc.file}`);
+    continue;
+  }
+
+  const content = fs.readFileSync(docPath, "utf8");
+
+  if (!content.includes(canonicalVersion)) {
+    errors.push(`${doc.file}: missing canonical version "${canonicalVersion}"`);
+  }
+
+  for (const section of doc.sections) {
+    if (!section.pattern.test(content)) {
+      errors.push(`${doc.file}: missing required core section "${section.label}"`);
+    }
+  }
+
+  const isMarkdown = doc.file.endsWith(".md");
+  const refs = extractRelativeRefs(content, isMarkdown);
+  const docDir = path.dirname(docPath);
+
+  for (const relRef of refs) {
+    const fromDocDir = path.resolve(docDir, relRef);
+    const fromRoot = path.resolve(ROOT, relRef);
+    const exists =
+      fs.existsSync(fromDocDir) ||
+      (doc.file === "site/index.html" && fs.existsSync(fromRoot));
+    if (!exists) {
+      errors.push(`${doc.file}: broken relative link/image "${relRef}"`);
+    }
+  }
+}
+
+if (errors.length > 0) {
+  console.error("Docs sync check FAILED:");
+  for (const err of errors) {
+    console.error(`  - ${err}`);
+  }
+  process.exit(1);
+}
+
+console.log(
+  `Docs sync check PASSED: version ${canonicalVersion}, ${DOC_TARGETS.length} files verified, all core sections and relative links valid.`,
+);

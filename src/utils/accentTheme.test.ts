@@ -27,8 +27,10 @@ import {
   syncThemeFromState,
   getActiveAccent,
   getAnimationsSuspended,
+  registerThemeDocument,
   resetThemeBusForTest,
 } from "./themeBus";
+import { DECKIFY_STYLE_ELEMENT_ID, ensureDeckifyStyles } from "../core/styles";
 import { imgMemoryCache } from "../components/common/imagePipeline";
 
 describe("accentTheme", () => {
@@ -156,5 +158,89 @@ describe("themeBus", () => {
     expect(styleMap.get("--deckify-accent")).toBe("#1DB954");
     expect(styleMap.get("--deckify-accent-rgb")).toBe("29, 185, 84");
     expect(styleMap.get("--deckify-accent-transition")).toBe("none");
+  });
+
+  it("injects <style id='deckify-semantic-tokens'> into targetDoc.head once and guards missing head", () => {
+    const appended: unknown[] = [];
+    const byId = new Map<string, unknown>();
+    const mockDoc = {
+      head: {
+        appendChild: (el: { id: string }) => {
+          appended.push(el);
+          byId.set(el.id, el);
+        },
+      },
+      getElementById: (id: string) => byId.get(id) ?? null,
+      createElement: () => ({ id: "", textContent: "" }),
+    } as unknown as Document;
+
+    ensureDeckifyStyles(mockDoc);
+    ensureDeckifyStyles(mockDoc);
+    expect(appended).toHaveLength(1);
+    expect(byId.has(DECKIFY_STYLE_ELEMENT_ID)).toBe(true);
+
+    // No-op when head is missing
+    const noHeadDoc = { head: null } as unknown as Document;
+    expect(() => ensureDeckifyStyles(noHeadDoc)).not.toThrow();
+  });
+
+  it("registers secondary CEF ownerDocument, syncs CSS vars across windows, and prunes disconnected docs", async () => {
+    const createMockDoc = () => {
+      const styleMap = new Map<string, string>();
+      const appended: unknown[] = [];
+      const byId = new Map<string, unknown>();
+      const doc = {
+        defaultView: {},
+        head: {
+          appendChild: (el: { id: string }) => {
+            appended.push(el);
+            byId.set(el.id, el);
+          },
+        },
+        documentElement: {
+          style: {
+            setProperty: (k: string, v: string) => styleMap.set(k, v),
+          },
+        },
+        getElementById: (id: string) => byId.get(id) ?? null,
+        createElement: () => ({ id: "", textContent: "" }),
+      } as unknown as Document;
+      return { doc, styleMap, appended };
+    };
+
+    const qamDoc = createMockDoc();
+    const bpmDoc = createMockDoc();
+
+    const unregisterQam = registerThemeDocument(qamDoc.doc);
+    registerThemeDocument(bpmDoc.doc);
+
+    expect(qamDoc.appended).toHaveLength(1);
+    expect(qamDoc.styleMap.get("--deckify-accent")).toBe(CLASSIC_SPOTIFY_GREEN.hex);
+    expect(qamDoc.styleMap.get("--deckify-focus-ring")).toBe(`2px solid ${CLASSIC_SPOTIFY_GREEN.hex}`);
+    expect(bpmDoc.appended).toHaveLength(1);
+
+    await syncThemeFromState({
+      accentTheme: "steamos_blue",
+      artworkUrl: null,
+      animationsSuspended: false,
+    });
+
+    expect(qamDoc.styleMap.get("--deckify-accent")).toBe(STEAMOS_DECK_BLUE.hex);
+    expect(qamDoc.styleMap.get("--deckify-accent-rgb")).toBe(STEAMOS_DECK_BLUE.rgb);
+    expect(qamDoc.styleMap.get("--deckify-focus-ring")).toBe(`2px solid ${STEAMOS_DECK_BLUE.hex}`);
+    expect(bpmDoc.styleMap.get("--deckify-accent")).toBe(STEAMOS_DECK_BLUE.hex);
+
+    // Disconnect bpmDoc and unregister qamDoc -> neither should receive subsequent updates
+    (bpmDoc.doc as { defaultView: unknown }).defaultView = null;
+    unregisterQam();
+
+    await syncThemeFromState({
+      accentTheme: "spotify_green",
+      artworkUrl: null,
+      animationsSuspended: true,
+    });
+
+    expect(qamDoc.styleMap.get("--deckify-accent")).toBe(STEAMOS_DECK_BLUE.hex);
+    expect(bpmDoc.styleMap.get("--deckify-accent")).toBe(STEAMOS_DECK_BLUE.hex);
   });
 });

@@ -3,9 +3,14 @@ import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaUser } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { AlbumItem, ArtistItem, TrackItem } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
+import { VirtualList } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 
 export interface ArtistsTabProps {
   followedArtists: ArtistItem[];
@@ -25,6 +30,8 @@ export interface ArtistsTabProps {
   onFocusTrack?: (track: TrackItem) => void;
   onLoadMoreArtistTracks?: () => void;
   onStartArtistRadio?: (artist: ArtistItem) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
@@ -35,7 +42,17 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
     onOpenArtist,
     onLoadMoreArtistTracks,
     onStartArtistRadio,
+    initialFocusedIndex,
+    onFocusedIndexChange,
   } = props;
+  const { t } = useTranslation();
+  const artistsJump = useVirtualListJump({
+    labels: followedArtists.map((art) => art.name || ""),
+    enabled: !activeArtist && !loadingContent,
+    sortedAz: true,
+    initialFocusedIndex,
+    onFocusedIndexChange,
+  });
   let activeController: AbortController | null = null;
 
   const safeLoadMoreArtistTracks = onLoadMoreArtistTracks
@@ -69,12 +86,20 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
       <div>
         <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Followed Artists</h2>
         {loadingContent && followedArtists.length === 0 ? (
-          <p style={{ opacity: 0.5 }}>Loading artists...</p>
+          <SkeletonList count={8} />
         ) : (
-          <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {followedArtists.map((art) => (
+          <VirtualList
+            ref={artistsJump.virtualListRef}
+            items={followedArtists}
+            estimateSize={56}
+            overscan={6}
+            height={420}
+            getItemKey={(art, i) => art.id ?? i}
+            focusedIndex={artistsJump.focusedIndex}
+            onFocusedIndexChange={artistsJump.handleFocusedIndexChange}
+            emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
+            renderItem={(art) => (
               <InteractiveRow
-                key={art.id}
                 data-deckify-list-item="true"
                 data-deckify-label={art.name || ""}
                 onClick={() => onOpenArtist(art)}
@@ -85,10 +110,12 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
                 ) : (
                   <FaUser size={20} color="#888" />
                 )}
-                <span style={{ fontSize: 14, fontWeight: 700 }}>{art.name}</span>
+                <span style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {art.name}
+                </span>
               </InteractiveRow>
-            ))}
-          </Focusable>
+            )}
+          />
         )}
       </div>
     );
@@ -99,6 +126,8 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
     activeArtist,
     onLoadMoreArtistTracks: safeLoadMoreArtistTracks,
     onStartArtistRadio: safeStartArtistRadio,
+    emptyHeading: t("common.nothingHereYet"),
+    emptyBody: t("common.emptyBody"),
   });
 };
 
@@ -173,7 +202,13 @@ function renderArtistDetail({
   onFocusTrack,
   onLoadMoreArtistTracks,
   onStartArtistRadio,
-}: Omit<ArtistsTabProps, "activeArtist"> & { activeArtist: ArtistItem }) {
+  emptyHeading,
+  emptyBody,
+}: Omit<ArtistsTabProps, "activeArtist"> & {
+  activeArtist: ArtistItem;
+  emptyHeading: string;
+  emptyBody: string;
+}) {
   return (
     <div>
       {renderArtistHeader({ activeArtist, onCloseArtist, onStartArtistRadio })}
@@ -181,14 +216,20 @@ function renderArtistDetail({
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         Top Tracks
       </h3>
-      {artistTopTracks.length === 0 && !loadingContent ? (
-        <p style={{ opacity: 0.6, fontSize: 14, marginBottom: 20 }}>No Tracks Available</p>
+      {loadingContent && artistTopTracks.length === 0 ? (
+        <SkeletonList count={4} />
+      ) : artistTopTracks.length === 0 ? (
+        <EmptyStateBox heading={emptyHeading} body={emptyBody} />
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 24 }}>
-          {artistTopTracks.map((t, idx) => (
+        <VirtualList
+          items={artistTopTracks}
+          estimateSize={56}
+          overscan={6}
+          height={Math.min(280, Math.max(120, artistTopTracks.length * 56))}
+          getItemKey={(tr, i) => tr._rowKey ?? tr.uri ?? tr.id ?? i}
+          renderItem={(tr, idx) => (
             <TrackRowItem
-              key={t.id || t.uri || idx}
-              track={t}
+              track={tr}
               index={idx}
               allTracks={artistTopTracks}
               onPlayTrack={onPlayTrack}
@@ -196,8 +237,8 @@ function renderArtistDetail({
               onOpenActions={onOpenActions}
               onFocus={onFocusTrack}
             />
-          ))}
-        </Focusable>
+          )}
+        />
       )}
 
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
@@ -228,6 +269,8 @@ function renderArtistDetail({
         onOpenActions,
         onFocusTrack,
         onLoadMoreArtistTracks,
+        emptyHeading,
+        emptyBody,
       })}
     </div>
   );
@@ -243,6 +286,8 @@ function renderArtistAllTracks({
   onOpenActions,
   onFocusTrack,
   onLoadMoreArtistTracks,
+  emptyHeading,
+  emptyBody,
 }: {
   artistAllTracks: TrackItem[];
   hasMoreAllTracks: boolean;
@@ -253,28 +298,38 @@ function renderArtistAllTracks({
   onOpenActions: (track: TrackItem) => void;
   onFocusTrack?: (track: TrackItem) => void;
   onLoadMoreArtistTracks?: () => void;
+  emptyHeading: string;
+  emptyBody: string;
 }) {
   return (
     <div style={{ marginTop: 24 }}>
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         All Tracks
       </h3>
-      {artistAllTracks.length === 0 && !loadingContent && !loadingAllTracks ? (
-        <p style={{ opacity: 0.6, fontSize: 14 }}>No Tracks Available</p>
+      {loadingContent && artistAllTracks.length === 0 ? (
+        <SkeletonList count={6} />
+      ) : artistAllTracks.length === 0 && !loadingAllTracks ? (
+        <EmptyStateBox heading={emptyHeading} body={emptyBody} />
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {artistAllTracks.map((t, idx) => (
-            <TrackRowItem
-              key={t.id || t.uri || `all-${idx}`}
-              track={t}
-              index={idx}
-              allTracks={artistAllTracks}
-              onPlayTrack={onPlayTrack}
-              onToggleLike={onToggleLike}
-              onOpenActions={onOpenActions}
-              onFocus={onFocusTrack}
-            />
-          ))}
+        <div>
+          <VirtualList
+            items={artistAllTracks}
+            estimateSize={56}
+            overscan={6}
+            height={360}
+            getItemKey={(tr, i) => tr._rowKey ?? tr.uri ?? tr.id ?? `all-${i}`}
+            renderItem={(tr, idx) => (
+              <TrackRowItem
+                track={tr}
+                index={idx}
+                allTracks={artistAllTracks}
+                onPlayTrack={onPlayTrack}
+                onToggleLike={onToggleLike}
+                onOpenActions={onOpenActions}
+                onFocus={onFocusTrack}
+              />
+            )}
+          />
           {hasMoreAllTracks && onLoadMoreArtistTracks && (
             <InteractiveRow
               onClick={onLoadMoreArtistTracks}
@@ -283,7 +338,7 @@ function renderArtistAllTracks({
               <span>{loadingAllTracks ? "Loading more tracks..." : "Load More Tracks"}</span>
             </InteractiveRow>
           )}
-        </Focusable>
+        </div>
       )}
     </div>
   );

@@ -110,6 +110,15 @@ function depsChanged(prev?: unknown[], next?: unknown[]): boolean {
 }
 
 vi.mock("react", () => ({
+  Component: class {
+    props: unknown;
+    state: unknown;
+    constructor(props: unknown) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
   useState: (init: unknown) => {
     const idx = stateIdx++;
     if (!(idx in stateValues)) {
@@ -158,6 +167,11 @@ function expandTree(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(expandTree);
   if (!isVNode(node)) return node;
   if (typeof node.type === "function") {
+    const fn = node.type as any;
+    if (fn.prototype && typeof fn.prototype.render === "function") {
+      const inst = new fn(node.props);
+      return expandTree(inst.render());
+    }
     return expandTree((node.type as (p: Record<string, unknown>) => unknown)(node.props));
   }
   if (node.props?.children !== undefined) {
@@ -336,7 +350,7 @@ describe("TvSplitView", () => {
     const loadingTree = renderView(
       makeProps({ syncedLyrics: [], plainLyrics: null, loadingLyrics: true }),
     );
-    expect(collectText(loadingTree)).toContain("Loading lyrics…");
+    expect(findNodes(loadingTree, (n) => n.props?.["data-testid"] === "skeleton-lyrics").length).toBeGreaterThan(0);
   });
 
   it("collapses lyrics and expands Up Next up to 10 items when no lyrics exist, or shows Queue is empty", () => {

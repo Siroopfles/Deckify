@@ -17,7 +17,7 @@ Third-Party Engines & Components
 Production npm Dependencies
 --------------------------------------------------------------------------------
 
-Deckify bundles 9 production npm packages under the following licenses:
+Deckify bundles 13 production npm packages under the following licenses:
   0BSD, Apache-2.0, ISC, LGPL-2.1, MIT
 
 Full package-by-package attributions are maintained in THIRD_PARTY_LICENSES.

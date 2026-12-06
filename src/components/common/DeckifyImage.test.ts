@@ -7,7 +7,9 @@ vi.mock("@decky/api", () => ({
 import {
   ImageLruCache,
   ImageRequestQueue,
+  clearImageCache,
   imgMemoryCache,
+  imgPending,
   imgRequestQueue,
 } from "./imagePipeline";
 
@@ -174,6 +176,23 @@ describe("DeckifyImage Pipeline", () => {
       expect(res2).toBe("data:image/https://i.scdn.co/image/abc");
       expect(res3).toBe("data:image/https://i.scdn.co/image/abc");
       expect(backendFetchCount).toBe(1);
+    });
+  });
+
+  describe("Bounded cache and clearImageCache", () => {
+    it("caps imgMemoryCache at 150 entries and clears memory + pending via clearImageCache()", () => {
+      clearImageCache();
+      for (let i = 0; i < 160; i++) {
+        imgMemoryCache.set(`https://i.scdn.co/image/${i}`, `data:image/${i}`);
+      }
+      expect(imgMemoryCache.size).toBe(150);
+      expect(imgMemoryCache.has("https://i.scdn.co/image/0")).toBe(false);
+      expect(imgMemoryCache.has("https://i.scdn.co/image/159")).toBe(true);
+
+      imgPending.set("https://i.scdn.co/image/pending", Promise.resolve(null));
+      clearImageCache();
+      expect(imgMemoryCache.size).toBe(0);
+      expect(imgPending.size).toBe(0);
     });
   });
 });

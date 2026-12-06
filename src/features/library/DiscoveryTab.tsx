@@ -16,6 +16,8 @@ import {
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { focusHalo } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import { translate } from "../../i18n";
 
 const backendGetDiscoveryFeed = callable<[DiscoveryTimeRange, boolean?], DiscoveryFeedResponse>(
   "get_discovery_feed"
@@ -456,7 +458,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
     newReleases.length > 0;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
+    <div aria-label={translate("tabs.discovery")} style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
       {travelModeEnabled && (
         <TravelModeBanner
           message="Offline Travel Mode — showing cached Discovery mixes"
@@ -546,8 +548,8 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
       )}
 
       {loading && !feed && (
-        <div data-testid="discovery-loading" style={{ fontSize: 13, opacity: 0.7 }}>
-          Loading Discovery feed...
+        <div data-testid="discovery-loading">
+          <SkeletonList count={4} />
         </div>
       )}
 
@@ -556,7 +558,8 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
         <div
           data-testid="discovery-empty-state"
           style={{
-            background: "#1C1C1C",
+            background: "var(--deckify-surface, #1C1C1C)",
+            color: "var(--deckify-text, #FFFFFF)",
             borderRadius: 10,
             padding: 32,
             display: "flex",

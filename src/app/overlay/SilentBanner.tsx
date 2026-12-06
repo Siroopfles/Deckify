@@ -1,6 +1,8 @@
 import { FC, CSSProperties, useState, useEffect, useRef } from "react";
 import { BannerPayload, BannerTone, subscribeBanner } from "../../core/bannerBus";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getSemanticThemeVars } from "../../core/styles";
+import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 
 export const BANNER_DURATION_MS = 3500;
 export const BANNER_FADE_START_MS = 3250;
@@ -43,7 +45,7 @@ function resolveSafeCoverUrl(raw?: string | null): string | null {
 }
 
 function getToneAccentColor(tone?: BannerTone): string {
-  if (tone === "error") return "#E53935";
+  if (tone === "error") return "var(--deckify-danger, #E5484D)";
   if (tone === "neutral") return "rgba(255, 255, 255, 0.35)";
   return "var(--deckify-accent, #1DB954)";
 }
@@ -71,11 +73,11 @@ function buildBannerStyle(
     minHeight: 48,
     padding: "12px 16px",
     borderRadius: 8,
-    background: "rgba(18, 18, 18, 0.92)",
+    background: "var(--deckify-bg, rgba(18, 18, 18, 0.92))",
     border: "1px solid rgba(255, 255, 255, 0.12)",
     borderLeft: `3px solid ${getToneAccentColor(tone)}`,
     boxShadow: "0 8px 24px rgba(0, 0, 0, 0.6)",
-    color: "#fff",
+    color: "var(--deckify-text, #fff)",
     display: "flex",
     alignItems: "center",
     gap: 8,
@@ -217,11 +219,14 @@ export const SilentBanner: FC<SilentBannerProps> = ({
       data-testid="deckify-silent-banner"
       data-banner-id={payload.id}
       style={{
+        ...getSemanticThemeVars(),
         ...getThemeCssVars(accent, animationsSuspended),
         ...buildBannerStyle(corner, sameCornerHud, fading, payload.tone),
       }}
     >
-      {renderBannerContent(payload, safeCover)}
+      <DeckifyErrorBoundary mode="silent" label="SilentBanner">
+        {renderBannerContent(payload, safeCover)}
+      </DeckifyErrorBoundary>
     </div>
   );
 };

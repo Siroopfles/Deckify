@@ -3,6 +3,7 @@ import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences } from 
 import { callable } from "@decky/api";
 import { FaSlidersH, FaTimes, FaUndo } from "react-icons/fa";
 import { EqualizerPreset } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 import { focusHalo, InteractiveRow } from "../../shared/components/InteractiveRow";
 import {
   EQ_PRESET_CURVES,
@@ -61,6 +62,8 @@ export interface GameEqModalProps {
   onSave: (bands: number[]) => GameEqSaveResult | Promise<GameEqSaveResult>;
   onClose?: () => void;
   closeModal?: () => void;
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
 }
 
 export function resolveInitialModalBands(
@@ -95,7 +98,8 @@ function renderModalHeader(
   gameName: string,
   bands: number[],
   onDiscard: () => void,
-  focus: BtnFocusHandlers
+  focus: BtnFocusHandlers,
+  closeLabel: string,
 ) {
   const preamp = formatPreampReadout(bands);
   return (
@@ -163,7 +167,7 @@ function renderModalHeader(
         }}
       >
         <FaTimes size={12} />
-        <span>Close</span>
+        <span>{closeLabel}</span>
       </DialogButton>
     </Focusable>
   );
@@ -484,20 +488,67 @@ function useGameEqState({
   };
 }
 
-function useBodyInitialFocus(isOpen: boolean) {
+function useBodyInitialFocus(
+  isOpen: boolean,
+  returnFocusTarget?: HTMLElement | null,
+  onAfterCloseRestoreFocus?: () => void,
+) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef(onAfterCloseRestoreFocus);
+  afterCloseRef.current = onAfterCloseRestoreFocus;
+
   useEffect(() => {
-    if (!isOpen || typeof requestAnimationFrame !== "function") return;
-    const frameId = requestAnimationFrame(() => {
-      const target = bodyRef.current?.querySelector?.('[tabindex="0"]') as HTMLElement | null;
-      target?.focus?.();
-    });
+    if (isOpen) {
+      if (!returnFocusRef.current) {
+        returnFocusRef.current =
+          returnFocusTarget ??
+          (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+      }
+      if (typeof requestAnimationFrame !== "function") return;
+      const frameId = requestAnimationFrame(() => {
+        const target = bodyRef.current?.querySelector?.('[tabindex="0"]') as HTMLElement | null;
+        target?.focus?.();
+      });
+      return () => {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(frameId);
+        }
+      };
+    } else if (returnFocusRef.current) {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const run = () => {
+        target?.focus?.();
+        afterCloseRef.current?.();
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    }
+    return undefined;
+  }, [isOpen, returnFocusTarget]);
+
+  useEffect(() => {
     return () => {
-      if (typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(frameId);
+      if (returnFocusRef.current) {
+        const target = returnFocusRef.current;
+        returnFocusRef.current = null;
+        const run = () => {
+          target?.focus?.();
+          afterCloseRef.current?.();
+        };
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(run);
+        } else {
+          run();
+        }
       }
     };
-  }, [isOpen]);
+  }, []);
+
   return bodyRef;
 }
 
@@ -520,7 +571,10 @@ export const GameEqModal: FC<GameEqModalProps> = ({
   onSave,
   onClose,
   closeModal,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
 }) => {
+  const { t } = useTranslation();
   const {
     bands,
     activeSeedKey,
@@ -540,7 +594,7 @@ export const GameEqModal: FC<GameEqModalProps> = ({
     closeModal,
   });
   const btnFocus = useBtnFocus();
-  const bodyRef = useBodyInitialFocus(isOpen);
+  const bodyRef = useBodyInitialFocus(isOpen, returnFocusTarget, onAfterCloseRestoreFocus);
 
   if (!isOpen) return null;
 
@@ -548,6 +602,7 @@ export const GameEqModal: FC<GameEqModalProps> = ({
     <ModalRootCompat onCancel={handleDiscard} closeModal={handleDiscard}>
       <Focusable
         flow-children="column"
+        onCancelButton={handleDiscard}
         style={{
           width: "100%",
           maxWidth: "min(680px, 88vw)",
@@ -562,7 +617,7 @@ export const GameEqModal: FC<GameEqModalProps> = ({
           gap: 12,
         }}
       >
-        {renderModalHeader(gameName, bands, handleDiscard, btnFocus)}
+        {renderModalHeader(gameName, bands, handleDiscard, btnFocus, t("common.close"))}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
           {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus)}

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.3
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 35
-current_phase_name: Frontend Engineering, Controller UX, Performance & i18n
-status: executing
-stopped_at: Phase 35 context gathered
-last_updated: "2026-12-06T16:47:11.046Z"
+current_phase: 31
+current_phase_name: Foundation, Directory Layout & Monolith Decomposition
+status: verifying
+stopped_at: Phase 36 context gathered
+last_updated: "2026-12-06T19:37:50.694Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 34 complete, transitioned to Phase 31
-state_head: f131c9c56323ec6e102c027e3d015d156adc604b
+last_activity_desc: Phase 35 complete, transitioned to Phase 31
+state_head: 217a1e6e42dd73cc712cfe94d00e383b2b847c09
 progress:
   total_phases: 7
-  completed_phases: 3
-  total_plans: 33
-  completed_plans: 27
-  percent: 43
+  completed_phases: 4
+  total_plans: 35
+  completed_plans: 35
+  percent: 57
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 34 — Security, Privacy, Decky Store Compliance & GitHub Environment
+**Current focus:** Phase 35 — Frontend Engineering, Controller UX, Performance & i18n
 
 ## Current Position
 
-Phase: 35 (Frontend Engineering, Controller UX, Performance & i18n) — READY TO EXECUTE
+Phase: 31 — Foundation, Directory Layout & Monolith Decomposition
 Plan: 6
-Status: Ready to execute
-Last activity: 2026-12-06 — Phase 34 complete, transitioned to Phase 31
+Status: Phase complete — ready for verification
+Last activity: 2026-12-06 — Phase 35 complete, transitioned to Phase 31
 
-Progress: [████░░░░░░] 43%
+Progress: [██████░░░░] 57%
 
 ## Performance Metrics
 
@@ -50,6 +50,7 @@ Progress: [████░░░░░░] 43%
 | 32 | 6 | - | - |
 | 33 | 6 | - | - |
 | 34 | 9 | - | - |
+| 35 | 6 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -87,6 +88,12 @@ Progress: [████░░░░░░] 43%
 | Phase 34 P06 | 4min | 2 tasks | 5 files |
 | Phase 34 P08 | 3min | 2 tasks | 4 files |
 | Phase 34 P09 | 2 min | 2 tasks | 2 files |
+| Phase 35 P02 | 4min | 3 tasks | 9 files |
+| Phase 35 P03 | 10min | 3 tasks | 23 files |
+| Phase 35 P01 | 4min | 3 tasks | 10 files |
+| Phase 35 P04 | 12m | 3 tasks | 27 files |
+| Phase 35 P05 | 18m | 3 tasks | 22 files |
+| Phase 35 P06 | 4min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -127,6 +134,13 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 34]: Published GitHub community health docs, CODEOWNERS (@Siroopfles), YAML Issue Forms, PR template, and Dependabot targeting Siroopfles/Deckify
 - [Phase 34]: SHA-pinned CI/Release workflows (gitleaks, bandit/semgrep SARIF, git-cliff [skip ci], SHA256SUMS.txt, SLSA provenance) targeting Siroopfles/Deckify
 - [Phase 34]: Unignored .agents/skills/github-workflow/ in .gitignore and registered github-workflow skill in GEMINI.md with TestGitHubSkill guardrails
+- [Phase 35]: Scoped themeBus.ts CSS variable updates to --deckify-accent, --deckify-accent-rgb, --deckify-accent-transition, and --deckify-focus-ring so CSS Loader backgrounds remain intact
+- [Phase 35]: Passed replace: true in pluginRuntime.tsx notifyMessage so explicit user-initiated chord confirmations bypass 4s dedup while background/track-change banners deduplicate
+- [Phase 35]: Derived TranslationDictionary and TranslationKey directly from en.ts via mapped types and added _get_cached_liked/_set_cached_liked OrderedDict LRU+TTL helpers on Plugin
+- [Phase 35]: Removed useCallback from useTranslation() and used useRef in useVirtualListJump.ts for Vitest mock compatibility and zero-rerender D-pad focus tracking
+- [Phase 35]: Added usePlaybackClockController + leaf useClockPosition in usePlaybackClock.ts with hasOwnProperty fallback in usePlaybackStatus.ts
+- [Phase 35]: Wrapped DeckifyOverlay and SilentBanner inner trees in DeckifyErrorBoundary mode='silent' while preserving pointerEvents:'none' root containers
+- [Phase 35]: Resolved site/index.html relative asset links against both site/ and repo root in check-docs-sync.mjs and enforced 1.50 MB bundle budget in ci.yml
 
 ### Pending Todos
 
@@ -154,6 +168,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-06T16:33:10.016Z
-Stopped at: Phase 35 context gathered
-Resume file: C:/Users/djdje/Deckify/.planning/phases/35-frontend-engineering-controller-ux-performance-i18n/35-CONTEXT.md
+Last session: 2026-12-06T19:37:48.554Z
+Stopped at: Phase 36 context gathered
+Resume file: .planning/phases/36-data-integrity-offline-continuity-steamos-hardware-depth/36-CONTEXT.md

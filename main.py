@@ -1,4 +1,5 @@
 import asyncio
+from collections import OrderedDict
 import glob
 import math
 import os
@@ -107,6 +108,10 @@ _default_exec = _exec
 
 _validate_eq_bands = volume.validate_eq_bands
 
+_LIKED_CACHE_MAX_ENTRIES = 500
+_LIKED_CACHE_TTL_S = 300.0
+
+
 class Plugin:
     """Deckify Decky Loader plugin composition root."""
 
@@ -158,7 +163,7 @@ class Plugin:
     _sleep_timer_end_of_track: bool = False
     _sleep_timer_initial_track_id: str | None = None
     _sleep_timer_fading: bool = False
-    _liked_cache: dict[str, tuple[float, bool]] = {}
+    _liked_cache: OrderedDict[str, tuple[float, bool]] = OrderedDict()
     _volume_fader: volume.VolumeFader | None = None
     _voice_detector: volume.VoiceActivityDetector | None = None
     _soundtrack_manager: soundtrack.SoundtrackManager | None = None
@@ -172,6 +177,43 @@ class Plugin:
 
     @property
     def _is_playing(self) -> bool: return self._poll_play_state == "playing"
+
+    def _get_cached_liked(self, track_id: str, now: float | None = None) -> bool | None:
+        """Return cached liked status if present and within TTL, else evict and return None."""
+        cache = self._liked_cache
+        entry = cache.get(track_id)
+        if entry is None:
+            return None
+        ts, flag = entry
+        current = time.time() if now is None else now
+        if (current - ts) >= _LIKED_CACHE_TTL_S:
+            cache.pop(track_id, None)
+            return None
+        if isinstance(cache, OrderedDict):
+            cache.move_to_end(track_id)
+        return bool(flag)
+
+    def _set_cached_liked(
+        self, track_id: str, liked: bool, now: float | None = None
+    ) -> None:
+        """Store liked status with timestamp and enforce LRU + TTL bounds."""
+        cache = self._liked_cache
+        current = time.time() if now is None else now
+        expired = [
+            k for k, (ts, _) in list(cache.items())
+            if (current - ts) >= _LIKED_CACHE_TTL_S
+        ]
+        for k in expired:
+            cache.pop(k, None)
+        cache[track_id] = (current, bool(liked))
+        if isinstance(cache, OrderedDict):
+            cache.move_to_end(track_id)
+            while len(cache) > _LIKED_CACHE_MAX_ENTRIES:
+                cache.popitem(last=False)
+        else:
+            while len(cache) > _LIKED_CACHE_MAX_ENTRIES:
+                oldest_key = next(iter(cache))
+                cache.pop(oldest_key, None)
     def _create_bookmark_manager(self) -> resilience.SessionBookmarkManager:
         settings = getattr(self, "_settings", {}) or {}
         return resilience.SessionBookmarkManager(
@@ -195,7 +237,7 @@ class Plugin:
     def __init__(self):
         self._settings = {}
         self._crash_timestamps = []
-        self._liked_cache = {}
+        self._liked_cache = OrderedDict()
         self._pending_queue_override = None
         self._suppressed_queue_context_uri = None
         self._jam_session = {"active": False}

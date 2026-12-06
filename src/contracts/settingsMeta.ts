@@ -328,6 +328,24 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     ],
     "description": "UI accent theme"
   },
+  "overlay.ui_language": {
+    "section": "overlay",
+    "key": "ui_language",
+    "default": "auto",
+    "options": [
+      "auto",
+      "en",
+      "nl",
+      "de",
+      "fr",
+      "es",
+      "ja",
+      "zh-CN",
+      "ko",
+      "pt-BR"
+    ],
+    "description": "UI display language ('auto' follows SteamOS)"
+  },
   "overlay.show_controller_hints": {
     "section": "overlay",
     "key": "show_controller_hints",

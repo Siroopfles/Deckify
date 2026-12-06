@@ -36,6 +36,7 @@ let refValues: any[] = [];
 let refIdx = 0;
 
 vi.mock("react", () => ({
+  useState: (init: unknown) => [init, vi.fn()],
   useEffect: (fn: () => void | (() => void)) => {
     fn();
   },

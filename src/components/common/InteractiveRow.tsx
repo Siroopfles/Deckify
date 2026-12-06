@@ -10,7 +10,8 @@ export function focusHalo(focused: boolean) {
     transition: "box-shadow 0.1s ease, transform 0.1s ease",
     position: "relative" as const,
     zIndex: focused ? 2 : 0,
-    outline: "none",
+    outline: focused ? "var(--deckify-focus-ring, 2px solid #1DB954)" : "none",
+    outlineOffset: focused ? "1px" : undefined,
   };
 }
 
@@ -24,6 +25,7 @@ export interface InteractiveRowProps {
   style?: any;
   tabIndex?: number;
   onKeyDown?: (e: any) => void;
+  onContextMenu?: (e: any) => void;
   "data-deckify-list-item"?: string;
   "data-deckify-label"?: string;
   "data-row-key"?: string;
@@ -108,6 +110,7 @@ export function InteractiveRow({
   style,
   tabIndex,
   onKeyDown,
+  onContextMenu,
   "data-deckify-list-item": dataDeckifyListItem,
   "data-deckify-label": dataDeckifyLabel,
   "data-row-key": dataRowKey,
@@ -148,6 +151,7 @@ export function InteractiveRow({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
       tabIndex={tabIndex ?? 0}
       style={{
         display: "flex",

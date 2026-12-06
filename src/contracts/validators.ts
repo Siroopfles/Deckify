@@ -266,6 +266,7 @@ export const OverlaySettingsSchema = v.strictObject({
   silent_banner_enabled: v.optional(v.boolean()),
   silent_banner_position: v.optional(v.picklist(["top-left", "top-right", "bottom-left", "bottom-right"])),
   accent_theme: v.optional(v.picklist(["spotify_green", "dynamic_album", "steamos_blue"])),
+  ui_language: v.optional(v.picklist(["auto", "en", "nl", "de", "fr", "es", "ja", "zh-CN", "ko", "pt-BR"])),
   show_controller_hints: v.optional(v.boolean()),
   tv_auto_activate_mode: v.optional(v.picklist(["off", "on_open", "live_hotplug"])),
   tv_visualizer_enabled: v.optional(v.boolean()),

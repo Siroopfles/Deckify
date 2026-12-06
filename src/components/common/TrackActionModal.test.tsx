@@ -145,6 +145,7 @@ describe("TrackActionModal focus management (Gap 3)", () => {
     origCancelRaf = (globalThis as any).cancelAnimationFrame;
 
     (globalThis as any).document = { activeElement: null };
+    vi.stubGlobal("navigator", { language: "en-US" });
     (globalThis as any).requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
       const id = nextRafId++;
       rafQueue.push({ id, cb });
@@ -156,6 +157,7 @@ describe("TrackActionModal focus management (Gap 3)", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     (globalThis as any).document = origDoc;
     (globalThis as any).requestAnimationFrame = origRaf;
     (globalThis as any).cancelAnimationFrame = origCancelRaf;
@@ -254,6 +256,7 @@ describe("TrackActionModal spoken content labels (G-24-2)", () => {
     refIdx = 0;
     effectCleanups = [];
     (globalThis as any).document = { activeElement: null };
+    vi.stubGlobal("navigator", { language: "en-US" });
     (globalThis as any).requestAnimationFrame = vi.fn(() => 1);
     (globalThis as any).cancelAnimationFrame = vi.fn();
   });
@@ -319,6 +322,7 @@ describe("TrackActionModal Phase 27 Queue & Playlist actions (27-04)", () => {
     refIdx = 0;
     effectCleanups = [];
     (globalThis as any).document = { activeElement: null };
+    vi.stubGlobal("navigator", { language: "en-US" });
     (globalThis as any).requestAnimationFrame = vi.fn(() => 1);
     (globalThis as any).cancelAnimationFrame = vi.fn();
   });

@@ -71,6 +71,15 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 vi.mock("react", () => ({
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
   useState: (init: any) => [typeof init === "function" ? init() : init, vi.fn()],
   useEffect: () => {},
   useCallback: (fn: any) => fn,

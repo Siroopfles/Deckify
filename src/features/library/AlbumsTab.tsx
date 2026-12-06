@@ -1,9 +1,11 @@
-import { FC } from "react";
+import { FC, RefObject } from "react";
 import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaCompactDisc, FaPlay, FaThumbtack } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { AlbumItem, OfflineDownloadItem, PinnedPlaylistItem, TrackItem } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import {
   OfflineBadge,
@@ -13,7 +15,10 @@ import {
   TravelModeBanner,
   getItemOfflineInfo,
 } from "../../shared/components/OfflineStatusUI";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
+import { VirtualList, VirtualListHandle } from "../../shared/components/VirtualList";
+import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 
 export interface AlbumsTabProps {
   savedAlbums: AlbumItem[];
@@ -34,6 +39,8 @@ export interface AlbumsTabProps {
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  initialFocusedIndex?: number;
+  onFocusedIndexChange?: (idx: number) => void;
 }
 
 let activeAlbumRadioController: AbortController | null = null;
@@ -57,7 +64,26 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
   onExitTravelMode,
   offlineDownloads,
   onToggleOfflineDownload,
+  initialFocusedIndex,
+  onFocusedIndexChange,
 }) => {
+  const { t } = useTranslation();
+  const visibleAlbums = travelModeEnabled
+    ? savedAlbums.filter((alb) => getItemOfflineInfo(alb, offlineDownloads).state === "downloaded")
+    : savedAlbums;
+
+  const albumsJump = useVirtualListJump({
+    labels: visibleAlbums.map((alb) => alb.name || ""),
+    enabled: !activeAlbum && !loadingContent,
+    initialFocusedIndex,
+    onFocusedIndexChange,
+  });
+
+  const tracksJump = useVirtualListJump({
+    labels: albumTracks.map((tr) => tr.name || ""),
+    enabled: Boolean(activeAlbum) && !loadingContent,
+  });
+
   const safeStartAlbumRadio = onStartAlbumRadio
     ? (album: AlbumItem) => {
         activeAlbumRadioController?.abort();
@@ -89,22 +115,23 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
           onStartAlbumRadio: safeStartAlbumRadio,
           offlineDownloads,
           onToggleOfflineDownload,
+          tracksListRef: tracksJump.virtualListRef,
+          tracksFocusedIndex: tracksJump.focusedIndex,
+          onTracksFocusedIndexChange: tracksJump.handleFocusedIndexChange,
+          emptyHeading: t("common.nothingHereYet"),
+          emptyBody: t("common.emptyBody"),
         })}
       </div>
     );
   }
 
-  const visibleAlbums = travelModeEnabled
-    ? savedAlbums.filter((alb) => getItemOfflineInfo(alb, offlineDownloads).state === "downloaded")
-    : savedAlbums;
-
   return (
     <div>
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
       <div>
-        <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Saved Albums</h2>
+        <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>{t("tabs.albums")}</h2>
         {loadingContent && savedAlbums.length === 0 ? (
-          <p style={{ opacity: 0.5 }}>Loading albums...</p>
+          <SkeletonList count={8} />
         ) : travelModeEnabled && visibleAlbums.length === 0 ? (
           <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
             <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
@@ -113,12 +140,20 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
             </div>
           </div>
         ) : (
-          <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {visibleAlbums.map((alb) => {
+          <VirtualList
+            ref={albumsJump.virtualListRef}
+            items={visibleAlbums}
+            estimateSize={56}
+            overscan={6}
+            height={420}
+            getItemKey={(alb, i) => alb.uri ?? alb.id ?? i}
+            focusedIndex={albumsJump.focusedIndex}
+            onFocusedIndexChange={albumsJump.handleFocusedIndexChange}
+            emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
+            renderItem={(alb) => {
               const offlineInfo = getItemOfflineInfo(alb, offlineDownloads);
               return (
                 <InteractiveRow
-                  key={alb.id}
                   data-deckify-list-item="true"
                   data-deckify-label={alb.name || ""}
                   onClick={() => onOpenAlbum(alb)}
@@ -151,8 +186,8 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
                   )}
                 </InteractiveRow>
               );
-            })}
-          </Focusable>
+            }}
+          />
         )}
       </div>
     </div>
@@ -251,8 +286,18 @@ function renderAlbumDetail({
   onStartAlbumRadio,
   offlineDownloads,
   onToggleOfflineDownload,
+  tracksListRef,
+  tracksFocusedIndex,
+  onTracksFocusedIndexChange,
+  emptyHeading,
+  emptyBody,
 }: Omit<AlbumsTabProps, "savedAlbums" | "onOpenAlbum" | "onFocusCollection" | "activeAlbum"> & {
   activeAlbum: AlbumItem;
+  tracksListRef: RefObject<VirtualListHandle | null>;
+  tracksFocusedIndex: number;
+  onTracksFocusedIndexChange: (idx: number) => void;
+  emptyHeading: string;
+  emptyBody: string;
 }) {
   return (
     <div>
@@ -266,14 +311,23 @@ function renderAlbumDetail({
         offlineDownloads,
         onToggleOfflineDownload,
       })}
-      {albumTracks.length === 0 && !loadingContent ? (
-        <p style={{ opacity: 0.6, fontSize: 14 }}>No Tracks Available</p>
+      {loadingContent && albumTracks.length === 0 ? (
+        <SkeletonList count={8} />
+      ) : albumTracks.length === 0 ? (
+        <EmptyStateBox heading={emptyHeading} body={emptyBody} />
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {albumTracks.map((t, idx) => (
+        <VirtualList
+          ref={tracksListRef}
+          items={albumTracks}
+          estimateSize={56}
+          overscan={6}
+          height={400}
+          getItemKey={(tr, i) => tr._rowKey ?? tr.uri ?? tr.id ?? i}
+          focusedIndex={tracksFocusedIndex}
+          onFocusedIndexChange={onTracksFocusedIndexChange}
+          renderItem={(tr, idx) => (
             <TrackRowItem
-              key={t.id || t.uri || idx}
-              track={t}
+              track={tr}
               index={idx}
               contextUri={activeAlbum.uri}
               onPlayTrack={onPlayTrack}
@@ -281,8 +335,8 @@ function renderAlbumDetail({
               onOpenActions={onOpenActions}
               onFocus={onFocusTrack}
             />
-          ))}
-        </Focusable>
+          )}
+        />
       )}
     </div>
   );

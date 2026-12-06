@@ -4,6 +4,11 @@ vi.mock("@decky/api", () => ({
   callable: () => vi.fn().mockResolvedValue({ ok: true }),
 }));
 
+vi.mock("@decky/ui", () => ({
+  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
+  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
+}));
+
 vi.mock("react/jsx-dev-runtime", () => ({
   Fragment: "Fragment",
   jsxDEV: (type: any, props: any, key: any) => ({
@@ -38,6 +43,15 @@ let effectIndex = 0;
 let triggerRerender: (() => void) | null = null;
 
 vi.mock("react", () => ({
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState() {}
+  },
   useState: (initial: any) => {
     const idx = stateIndex++;
     if (stateSlots[idx] === undefined) {
@@ -243,7 +257,7 @@ describe("SilentBanner and bannerBus", () => {
       pointerEvents: "none",
       minWidth: 240,
       maxWidth: "min(420px, 40vw)",
-      background: "rgba(18, 18, 18, 0.92)",
+      background: "var(--deckify-bg, rgba(18, 18, 18, 0.92))",
       borderRadius: 8,
       padding: "12px 16px",
     });
@@ -281,13 +295,13 @@ describe("SilentBanner and bannerBus", () => {
 
   it("replaces active banner immediately with latest-wins semantics and resets 3500ms timer", () => {
     const { getTree } = render({ enabled: true });
-    const first = emitBanner("Banner A");
+    const first = emitBanner("Banner A")!;
     expect(getTree().props["data-banner-id"]).toBe(first.id);
 
     vi.advanceTimersByTime(2500);
     expect(getTree().props.style.opacity).toBe(1);
 
-    const second = emitBanner("Banner B");
+    const second = emitBanner("Banner B")!;
     expect(second.id).toBeGreaterThan(first.id);
     expect(getTree().props["data-banner-id"]).toBe(second.id);
     expect(getAllText(getTree())).toContain("Banner B");
@@ -352,7 +366,7 @@ describe("SilentBanner and bannerBus", () => {
     expect(getTree().props.style.borderLeft).toBe("3px solid var(--deckify-accent, #1DB954)");
 
     emitBanner({ text: "Error Banner", tone: "error" });
-    expect(getTree().props.style.borderLeft).toBe("3px solid #E53935");
+    expect(getTree().props.style.borderLeft).toBe("3px solid var(--deckify-danger, #E5484D)");
 
     emitBanner({ text: "Neutral Banner", tone: "neutral" });
     expect(getTree().props.style.borderLeft).toBe("3px solid rgba(255, 255, 255, 0.35)");
@@ -426,8 +440,8 @@ describe("SilentBanner and bannerBus", () => {
     const received: number[] = [];
     const unsub = subscribeBanner((b) => received.push(b.id));
 
-    const first = emitBanner("First");
-    const second = emitBanner({ text: "Second", tone: "neutral" });
+    const first = emitBanner("First")!;
+    const second = emitBanner({ text: "Second", tone: "neutral" })!;
     expect(first.id).toBe(1);
     expect(second.id).toBe(2);
     expect(second.tone).toBe("neutral");
@@ -438,7 +452,7 @@ describe("SilentBanner and bannerBus", () => {
     expect(received).toEqual([1, 2]);
 
     resetBannerBusForTests();
-    const afterReset = emitBanner("After Reset");
+    const afterReset = emitBanner("After Reset")!;
     expect(afterReset.id).toBe(1);
   });
 

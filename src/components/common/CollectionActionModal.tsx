@@ -11,6 +11,7 @@ import {
   FaThumbtack,
   FaTrash,
 } from "react-icons/fa";
+import { useTranslation } from "../../i18n";
 import { OfflineState, PinnedPlaylistItem } from "../../types";
 import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
@@ -34,6 +35,8 @@ export interface CollectionActionModalProps {
   onToggleOfflineDownload?: (collection: CollectionActionItem) => void;
   onEditPlaylist?: (collection: CollectionActionItem) => void;
   onDeletePlaylist?: (collection: CollectionActionItem) => void;
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
 }
 
 const TYPE_LABELS: Record<PinnedPlaylistItem["type"], string> = {
@@ -91,22 +94,36 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
   onToggleOfflineDownload,
   onEditPlaylist,
   onDeletePlaylist,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
 }) => {
+  const { t } = useTranslation();
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef(onAfterCloseRestoreFocus);
+  afterCloseRef.current = onAfterCloseRestoreFocus;
 
   useEffect(() => {
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const rafId = requestAnimationFrame(() => {
-      const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
-      target?.focus?.();
-    });
+    previousFocusRef.current =
+      returnFocusTarget ??
+      (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+    const rafId =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(() => {
+            const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
+            target?.focus?.();
+          })
+        : 0;
     return () => {
-      cancelAnimationFrame(rafId);
-      previousFocusRef.current?.focus?.();
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      const target = previousFocusRef.current;
       previousFocusRef.current = null;
+      target?.focus?.();
+      afterCloseRef.current?.();
     };
-  }, []);
+  }, [returnFocusTarget]);
 
   const pinLabel = isPinned ? "Unpin from QAM" : atLimit ? "Max 4 Pinned — Unpin One First" : "Pin to QAM";
   const isPlaylist = collection.type === "playlist";
@@ -131,6 +148,7 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
     >
       <Focusable
         flow-children="column"
+        onCancelButton={onClose}
         style={{
           background: "#1c1c1c", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
           padding: 20, width: 380, maxWidth: "90%", display: "flex", flexDirection: "column", gap: 8,
@@ -181,7 +199,7 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
         )}
 
         <InteractiveRow onClick={onClose} style={{ justifyContent: "center", marginTop: 4 }}>
-          <span>Close (B)</span>
+          <span>{`${t("common.close")} (B)`}</span>
         </InteractiveRow>
       </Focusable>
     </div>

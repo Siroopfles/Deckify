@@ -1,8 +1,10 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { getSemanticThemeVars } from "../../core/styles";
 
 export interface OverlayTrack {
   name?: string;
@@ -226,6 +228,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
   const isLeft = position.includes("left");
 
   const posStyle: React.CSSProperties = {
+    ...getSemanticThemeVars(),
     ...getThemeCssVars(accent, animationsSuspended),
     position: "fixed",
     zIndex: 9999,
@@ -235,7 +238,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
     bottom: !isTop ? 16 : undefined,
     left: isLeft ? 16 : undefined,
     right: !isLeft ? 16 : undefined,
-    background: "rgba(18, 18, 18, 0.88)",
+    background: "var(--deckify-bg, rgba(18, 18, 18, 0.88))",
     backdropFilter: "blur(12px)",
     border: "1px solid rgba(255, 255, 255, 0.12)",
     borderRadius: 10,
@@ -244,7 +247,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
     flexDirection: "column",
     gap: 6,
     boxShadow: "0 8px 24px rgba(0, 0, 0, 0.6)",
-    color: "#fff",
+    color: "var(--deckify-text, #fff)",
     maxWidth: 320,
     opacity: isVisible ? 1 : 0,
     transform: isVisible
@@ -293,6 +296,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
 
   return (
     <div style={posStyle} className="deckify-ingame-overlay">
+      <DeckifyErrorBoundary mode="silent" label="DeckifyOverlay">
       <div
         style={{
           position: "absolute",
@@ -466,6 +470,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
           />
         </div>
       )}
+      </DeckifyErrorBoundary>
     </div>
   );
 };

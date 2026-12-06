@@ -16,6 +16,8 @@ import {
 } from "react-icons/fa";
 import { DevicesResponse, JamSessionStatus, SpotifyDevice } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import { useTranslation } from "../../i18n";
 
 const backendGetDevices = callable<[], DevicesResponse>("get_devices");
 const backendTransferPlayback = callable<[string], { ok: boolean; error?: string }>("transfer_playback");
@@ -542,8 +544,10 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
   const showPullCta = !localDevice?.is_active && (devices.some((d) => d.is_active) || !engineRunning || engineSleeping);
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? devices.find((d) => d.is_active) ?? devices[0];
 
+  const { t } = useTranslation();
+
   return (
-    <div>
+    <div aria-label={t("tabs.devices")}>
       <Focusable
         flow-children="horizontal"
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12 }}
@@ -570,7 +574,9 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
 
       {renderDevicesJamBar({ jamSession, onOpenJamModal, onEndJam })}
 
-      {!isLoading && devices.length === 0 ? (
+      {isLoading && devices.length === 0 ? (
+        <SkeletonList count={4} />
+      ) : !isLoading && devices.length === 0 ? (
         <EmptyDevicesCard
           hardwareLabel={localHardwareLabel}
           isLoading={isLoading}

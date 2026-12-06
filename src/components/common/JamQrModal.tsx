@@ -2,6 +2,7 @@ import { FC, useEffect, useRef } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { FaQrcode, FaSignOutAlt, FaStopCircle, FaTimes, FaUser, FaUsers } from "react-icons/fa";
+import { useTranslation } from "../../i18n";
 import { AudioBackend, JamGuest, JamSessionStatus } from "../../types";
 import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
@@ -37,6 +38,8 @@ export interface JamQrModalProps {
   onLeaveJam?: () => void;
   onSwitchAndStartJam?: () => void;
   onRetryJam?: () => void;
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
 }
 
 function renderQrBody(qrUrl: string, loading: boolean, compact: boolean, errorMsg?: string | null) {
@@ -307,12 +310,14 @@ function renderModalActions({
   onClose,
   onEndJam,
   onLeaveJam,
+  closeLabel,
 }: {
   isActive: boolean;
   isHost: boolean;
   onClose: () => void;
   onEndJam?: () => void;
   onLeaveJam?: () => void;
+  closeLabel: string;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
@@ -330,7 +335,7 @@ function renderModalActions({
       )}
       <InteractiveRow tabIndex={isActive ? undefined : 0} onClick={onClose} style={{ justifyContent: "center", gap: 8 }}>
         <FaTimes size={12} />
-        <span>Close (B)</span>
+        <span>{`${closeLabel} (B)`}</span>
       </InteractiveRow>
     </div>
   );
@@ -347,22 +352,36 @@ export const JamQrModal: FC<JamQrModalProps> = ({
   onLeaveJam,
   onSwitchAndStartJam,
   onRetryJam,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
 }) => {
+  const { t } = useTranslation();
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef(onAfterCloseRestoreFocus);
+  afterCloseRef.current = onAfterCloseRestoreFocus;
 
   useEffect(() => {
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const rafId = requestAnimationFrame(() => {
-      const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
-      target?.focus?.();
-    });
+    previousFocusRef.current =
+      returnFocusTarget ??
+      (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+    const rafId =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(() => {
+            const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
+            target?.focus?.();
+          })
+        : 0;
     return () => {
-      cancelAnimationFrame(rafId);
-      previousFocusRef.current?.focus?.();
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      const target = previousFocusRef.current;
       previousFocusRef.current = null;
+      target?.focus?.();
+      afterCloseRef.current?.();
     };
-  }, []);
+  }, [returnFocusTarget]);
 
   const isActive = Boolean(jamSession?.active);
   const isHost = Boolean(jamSession?.is_host);
@@ -416,7 +435,7 @@ export const JamQrModal: FC<JamQrModalProps> = ({
 
         {isActive && renderParticipantsSection(jamSession)}
 
-        {renderModalActions({ isActive, isHost, onClose, onEndJam, onLeaveJam })}
+        {renderModalActions({ isActive, isHost, onClose, onEndJam, onLeaveJam, closeLabel: t("common.close") })}
       </Focusable>
     </div>
   );

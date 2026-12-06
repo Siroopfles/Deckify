@@ -70,6 +70,7 @@ let refIdx = 0;
 let effectCleanups: Array<() => void> = [];
 
 vi.mock("react", () => ({
+  useState: (init: unknown) => [init, vi.fn()],
   useEffect: (fn: () => void | (() => void)) => {
     const cleanup = fn();
     if (typeof cleanup === "function") effectCleanups.push(cleanup);
@@ -313,6 +314,7 @@ describe("JamQrModal focus & controls", () => {
     origCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame;
 
     (globalThis as Record<string, unknown>).document = { activeElement: null };
+    vi.stubGlobal("navigator", { language: "en-US" });
     (globalThis as Record<string, unknown>).requestAnimationFrame = vi.fn(
       (cb: FrameRequestCallback) => {
         const id = nextRafId++;
@@ -472,6 +474,7 @@ describe("JamQrModal focus restoration", () => {
     origRaf = (globalThis as Record<string, unknown>).requestAnimationFrame;
     origCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame;
     (globalThis as Record<string, unknown>).document = { activeElement: null };
+    vi.stubGlobal("navigator", { language: "en-US" });
     (globalThis as Record<string, unknown>).requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
       const id = nextRafId++;
       rafQueue.push({ id, cb });
@@ -503,8 +506,8 @@ describe("JamQrModal focus restoration", () => {
     rafQueue[0].cb(0);
     expect(firstTarget.focus).toHaveBeenCalledTimes(1);
 
-    expect(effectCleanups).toHaveLength(1);
-    effectCleanups[0]();
+    expect(effectCleanups.length).toBeGreaterThanOrEqual(1);
+    for (const cleanup of effectCleanups) cleanup();
     expect(prevEl.focus).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,6 @@
 import { FC, MutableRefObject, useEffect, useRef, useState } from "react";
 import { Focusable, TextField } from "@decky/ui";
+import { useTranslation } from "../../i18n";
 import {
   FaArrowsAltV,
   FaBroadcastTower,
@@ -75,6 +76,8 @@ export interface TrackActionModalProps {
   onCreatePlaylistWithTrack?: (name: string, description: string, trackUri: string) => Promise<void>;
   canReorderPlaylist?: boolean;
   isEditablePlaylist?: boolean;
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
 }
 
 const BACKDROP_STYLE = {
@@ -100,43 +103,64 @@ const CARD_STYLE = {
   flexDirection: "column" as const,
 };
 
+function restoreFocusSafely(target: HTMLElement | null, onAfter?: () => void) {
+  target?.focus?.();
+  onAfter?.();
+}
+
 function useTrackModalFocus(
   hasActionTrack: boolean,
   showAddToPlaylistModal: boolean,
   modalContainerRef: MutableRefObject<HTMLDivElement | null>,
   pickerContainerRef: MutableRefObject<HTMLDivElement | null>,
+  returnFocusTarget?: HTMLElement | null,
+  onAfterCloseRestoreFocus?: () => void,
 ) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef(onAfterCloseRestoreFocus);
+  afterCloseRef.current = onAfterCloseRestoreFocus;
 
   useEffect(() => {
     if (hasActionTrack) {
       if (!previousFocusRef.current) {
-        previousFocusRef.current = document.activeElement as HTMLElement | null;
+        previousFocusRef.current =
+          returnFocusTarget ??
+          (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
       }
-      const rafId = requestAnimationFrame(() => {
-        const container = showAddToPlaylistModal ? pickerContainerRef.current : modalContainerRef.current;
-        const target = container?.querySelector('[tabindex="0"]') as HTMLElement | null;
-        target?.focus?.();
-      });
-      return () => cancelAnimationFrame(rafId);
+      const rafId =
+        typeof requestAnimationFrame === "function"
+          ? requestAnimationFrame(() => {
+              const container = showAddToPlaylistModal ? pickerContainerRef.current : modalContainerRef.current;
+              const target = container?.querySelector('[tabindex="0"]') as HTMLElement | null;
+              target?.focus?.();
+            })
+          : 0;
+      return () => {
+        if (rafId && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(rafId);
+        }
+      };
     } else if (previousFocusRef.current) {
-      previousFocusRef.current?.focus?.();
+      const target = previousFocusRef.current;
       previousFocusRef.current = null;
+      restoreFocusSafely(target, afterCloseRef.current);
     }
     return undefined;
-  }, [hasActionTrack, showAddToPlaylistModal, modalContainerRef, pickerContainerRef]);
+  }, [hasActionTrack, showAddToPlaylistModal, modalContainerRef, pickerContainerRef, returnFocusTarget]);
 
   useEffect(() => {
     return () => {
       if (previousFocusRef.current) {
-        previousFocusRef.current?.focus?.();
+        const target = previousFocusRef.current;
         previousFocusRef.current = null;
+        restoreFocusSafely(target, afterCloseRef.current);
       }
     };
   }, []);
 }
 
 export const TrackActionModal: FC<TrackActionModalProps> = (props) => {
+  const { t } = useTranslation();
   const { actionTrack, showAddToPlaylistModal } = props;
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   const pickerContainerRef = useRef<HTMLDivElement | null>(null);
@@ -146,7 +170,14 @@ export const TrackActionModal: FC<TrackActionModalProps> = (props) => {
   const [newDescription, setNewDescription] = useState("");
   const [createError, setCreateError] = useState("");
 
-  useTrackModalFocus(Boolean(actionTrack), showAddToPlaylistModal, modalContainerRef, pickerContainerRef);
+  useTrackModalFocus(
+    Boolean(actionTrack),
+    showAddToPlaylistModal,
+    modalContainerRef,
+    pickerContainerRef,
+    props.returnFocusTarget,
+    props.onAfterCloseRestoreFocus,
+  );
 
   useEffect(() => {
     if (!showAddToPlaylistModal) {
@@ -172,12 +203,16 @@ export const TrackActionModal: FC<TrackActionModalProps> = (props) => {
           onRemoveFromPlaylist: props.onRemoveFromPlaylist, onToggleLike: props.onToggleLike,
           onMoveInQueue: props.onMoveInQueue, onRemoveFromQueue: props.onRemoveFromQueue,
           onMoveInPlaylist: props.onMoveInPlaylist,
+          playTrackLabel: t("common.playTrack"),
+          closeLabel: t("common.close"),
         })}
 
       {showAddToPlaylistModal &&
         renderPlaylistPickerOverlay({
           pickerContainerRef, actionTrack, allUserPlaylists: props.allUserPlaylists,
           pickerFilter, creatingNew, newName, newDescription, createError,
+          cancelLabel: t("common.cancel"),
+          backLabel: t("common.back"),
           onPickerFilterChange: setPickerFilter, onToggleCreatingNew: setCreatingNew,
           onNewNameChange: (val) => { setNewName(val); if (createError) setCreateError(""); },
           onNewDescriptionChange: setNewDescription,
@@ -218,6 +253,8 @@ interface TrackActionsOverlayArgs {
   onMoveInQueue?: (track: TrackItem) => void;
   onRemoveFromQueue?: (track: TrackItem) => void;
   onMoveInPlaylist?: (track: TrackItem) => void;
+  playTrackLabel: string;
+  closeLabel: string;
 }
 
 function renderTrackActionsHeader(actionTrack: TrackItem) {
@@ -336,11 +373,11 @@ function renderTrackActionsOverlay(args: TrackActionsOverlayArgs) {
   const isSpoken = isSpokenContent(actionTrack);
   return (
     <div ref={args.modalContainerRef} data-testid="track-action-modal" style={{ ...BACKDROP_STYLE, zIndex: 100 }}>
-      <Focusable flow-children="column" style={{ ...CARD_STYLE, gap: 8 }}>
+      <Focusable flow-children="column" onCancelButton={args.onClose} style={{ ...CARD_STYLE, gap: 8 }}>
         {renderTrackActionsHeader(actionTrack)}
         <InteractiveRow tabIndex={0} onClick={() => args.onPlayTrack(actionTrack.uri || "")} style={{ gap: 10 }}>
           <FaPlay size={12} color="var(--deckify-accent, #1DB954)" />
-          <span>{isSpoken ? "Play Episode" : "Play Track"}</span>
+          <span>{isSpoken ? "Play Episode" : args.playTrackLabel}</span>
         </InteractiveRow>
         <InteractiveRow onClick={() => args.onAddToQueue(actionTrack)} style={{ gap: 10 }}>
           <FaListUl size={12} />
@@ -369,7 +406,7 @@ function renderTrackActionsOverlay(args: TrackActionsOverlayArgs) {
           <span>Toggle Favorite (Like)</span>
         </InteractiveRow>
         <InteractiveRow onClick={args.onClose} style={{ justifyContent: "center", marginTop: 4 }}>
-          <span>Close (B)</span>
+          <span>{`${args.closeLabel} (B)`}</span>
         </InteractiveRow>
       </Focusable>
     </div>
@@ -384,6 +421,7 @@ function renderInlineNewPlaylistForm({
   onNewDescriptionChange,
   onSubmitCreate,
   onCancel,
+  backLabel,
 }: {
   newName: string;
   newDescription: string;
@@ -392,6 +430,7 @@ function renderInlineNewPlaylistForm({
   onNewDescriptionChange: (val: string) => void;
   onSubmitCreate: () => Promise<void>;
   onCancel: () => void;
+  backLabel: string;
 }) {
   return (
     <div
@@ -417,7 +456,7 @@ function renderInlineNewPlaylistForm({
           Create & Add
         </InteractiveRow>
         <InteractiveRow onClick={onCancel} style={{ padding: "6px 12px" }}>
-          Back
+          {backLabel}
         </InteractiveRow>
       </Focusable>
     </div>
@@ -440,6 +479,8 @@ function renderPlaylistPickerOverlay(args: {
   onSubmitCreate: () => Promise<void>;
   onAddTrackToPlaylist: (playlistId: string, playlistName: string) => void;
   onCloseAddToPlaylist: () => void;
+  cancelLabel: string;
+  backLabel: string;
 }) {
   const query = args.pickerFilter.trim().toLowerCase();
   const counts = getPlaylistAddCounts();
@@ -450,7 +491,7 @@ function renderPlaylistPickerOverlay(args: {
 
   return (
     <div ref={args.pickerContainerRef} data-testid="playlist-picker-overlay" style={{ ...BACKDROP_STYLE, zIndex: 101 }}>
-      <Focusable flow-children="column" style={{ ...CARD_STYLE, maxHeight: "75%" }}>
+      <Focusable flow-children="column" onCancelButton={args.onCloseAddToPlaylist} style={{ ...CARD_STYLE, maxHeight: "75%" }}>
         <h3 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 800 }}>Add to Playlist</h3>
         <p style={{ fontSize: 12, opacity: 0.6, margin: "0 0 10px 0" }}>Add &apos;{args.actionTrack.name}&apos; to:</p>
         <div style={{ marginBottom: 8 }}>
@@ -472,6 +513,7 @@ function renderPlaylistPickerOverlay(args: {
             onNewDescriptionChange: args.onNewDescriptionChange,
             onSubmitCreate: args.onSubmitCreate,
             onCancel: () => args.onToggleCreatingNew(false),
+            backLabel: args.backLabel,
           })}
         <Focusable flow-children="column" style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3, marginBottom: 12 }}>
           {editablePlaylists.map((pl, idx) => (
@@ -495,7 +537,7 @@ function renderPlaylistPickerOverlay(args: {
           )}
         </Focusable>
         <InteractiveRow tabIndex={!hasPlaylists ? 0 : undefined} onClick={args.onCloseAddToPlaylist} style={{ justifyContent: "center" }}>
-          <span>Cancel</span>
+          <span>{args.cancelLabel}</span>
         </InteractiveRow>
       </Focusable>
     </div>

@@ -1,5 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 
+vi.mock("react", () => ({
+  useState: (init: any) => [typeof init === "function" ? init() : init, vi.fn()],
+  useEffect: vi.fn(),
+  useRef: (init: any) => ({ current: init }),
+  useCallback: (fn: any) => fn,
+  useMemo: (fn: any) => fn(),
+}));
+
 vi.mock("react/jsx-dev-runtime", () => ({
   jsxDEV: (type: any, props: any, key: any) => ({
     type,
