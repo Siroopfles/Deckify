@@ -136,10 +136,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          git add CHANGELOG.md
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
-            git push origin HEAD:main
+          if ! git diff --quiet -- CHANGELOG.md; then
+            cp CHANGELOG.md /tmp/CHANGELOG.md.new
+            git checkout -B main origin/main
+            cp /tmp/CHANGELOG.md.new CHANGELOG.md
+            rm -f /tmp/CHANGELOG.md.new
+            git add CHANGELOG.md
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
+              git push origin main
+            fi
           fi
 
       - name: Assemble release archives and checksums

@@ -249,6 +249,16 @@
               "type": "null"
             }
           ]
+        },
+        "local_device_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

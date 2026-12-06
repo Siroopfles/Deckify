@@ -305,8 +305,8 @@ class LibrespotEventServer:
             try:
                 self._server.close()
                 await self._server.wait_closed()
-            except Exception:
-                pass
+            except Exception as exc:
+                decky.logger.debug("LibrespotEventServer stop error: %s", exc)
             self._server = None
 
         if os.path.exists(self.sock_path):
@@ -322,8 +322,8 @@ class LibrespotEventServer:
                 try:
                     writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     await writer.drain()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    decky.logger.debug("LibrespotEventServer HTTP ack failed: %s", exc)
             if raw_data:
                 await self.process_payload(raw_data)
         except Exception as e:
@@ -333,8 +333,8 @@ class LibrespotEventServer:
                 writer.close()
                 if hasattr(writer, "wait_closed"):
                     await writer.wait_closed()
-            except Exception:
-                pass
+            except Exception as exc:
+                decky.logger.debug("LibrespotEventServer writer close failed: %s", exc)
 
     async def process_payload(self, raw_data: bytes | str) -> dict | None:
         """Parse raw payload, update plugin state synchronously before emit, and debounce enrichment."""
@@ -955,8 +955,8 @@ class SessionBookmarkManager:
     async def emit_status(self) -> None:
         try:
             await decky.emit("resilience_status", self.get_status_dict(self._plugin))
-        except Exception:
-            pass
+        except Exception as exc:
+            decky.logger.debug("resilience_status emit failed: %s", exc)
 
     async def handle_wake_recovery(self, source: str = "dbus") -> dict:
         """Unified wake/reconnect recovery serialized under _recovery_lock + 10s cooldown."""
@@ -1212,4 +1212,4 @@ def compute_watchdog_backoff(attempt: int, base_s: float = 2.0, max_s: float = 6
     exp = max(0, int(attempt))
     cap = min(safe_max, safe_base * (2 ** min(exp, 20)))
     half = cap / 2.0
-    return half + random.uniform(0.0, half)
+    return half + random.uniform(0.0, half)  # nosec B311 - non-cryptographic watchdog jitter

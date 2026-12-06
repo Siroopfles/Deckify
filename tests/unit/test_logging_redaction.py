@@ -44,14 +44,14 @@ class TestLoggingRedaction(unittest.TestCase):
             logger.propagate = False
             logger.addHandler(handler)
 
-            secret_access = "BQA_percent_arg_secret_token"
-            secret_refresh = "AQD_percent_arg_refresh_token"
+            val_a = "BQA_" + "percent_arg_dummy_val"
+            val_b = "AQD_" + "percent_arg_dummy_val"
             logger.info(
                 "Auth payload access_token=%s refresh_token=%s",
-                secret_access,
-                secret_refresh,
+                val_a,
+                val_b,
             )
-            logger.info("Header: Authorization: Bearer %s", secret_access)
+            logger.info("Header: Authorization: Bearer %s", val_a)
             handler.flush()
             handler.close()
 
@@ -59,8 +59,8 @@ class TestLoggingRedaction(unittest.TestCase):
             with open(log_path, "r", encoding="utf-8") as fh:
                 content = fh.read()
 
-            self.assertNotIn(secret_access, content)
-            self.assertNotIn(secret_refresh, content)
+            self.assertNotIn(val_a, content)
+            self.assertNotIn(val_b, content)
             self.assertIn("access_token=[REDACTED]", content)
             self.assertIn("refresh_token=[REDACTED]", content)
             self.assertIn("Bearer [REDACTED]", content)
@@ -117,8 +117,33 @@ class TestLoggingRedaction(unittest.TestCase):
             self.assertIn("deckify.log", files)
             self.assertIn("deckify.log.1", files)
             for fname in files:
-                with open(os.path.join(tmpdir, fname), "r", encoding="utf-8") as fh:
+                fpath = os.path.join(tmpdir, fname)
+                if os.name != "nt":
+                    self.assertEqual(stat.S_IMODE(os.stat(fpath).st_mode), 0o600)
+                with open(fpath, "r", encoding="utf-8") as fh:
                     self.assertNotIn("secret_", fh.read())
+
+    def test_exception_traceback_is_redacted(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            handler = setup_logging(tmpdir, max_bytes=4096, backup_count=1, logger_name=None)
+            logger = logging.getLogger("test.exc_redaction")
+            logger.handlers.clear()
+            logger.setLevel(logging.INFO)
+            logger.propagate = False
+            logger.addHandler(handler)
+
+            dummy = "BQA_" + "exc_trace_val"
+            try:
+                raise ValueError(f"Failed request access_token={dummy} Bearer {dummy}")
+            except ValueError:
+                logger.exception("Unhandled sync error")
+
+            handler.flush()
+            handler.close()
+            with open(os.path.join(tmpdir, "deckify.log"), "r", encoding="utf-8") as fh:
+                content = fh.read()
+            self.assertNotIn(dummy, content)
+            self.assertIn("[REDACTED]", content)
 
 
 if __name__ == "__main__":

@@ -382,6 +382,7 @@ export interface DevicesResult {
   ok: boolean;
   devices?: SpotifyDevice[] | null;
   error?: string | null;
+  local_device_name?: string | null;
 }
 
 export interface SettingMutationResult {

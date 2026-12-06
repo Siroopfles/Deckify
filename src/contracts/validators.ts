@@ -382,6 +382,7 @@ export const DevicesResultSchema = v.strictObject({
   ok: v.boolean(),
   devices: v.optional(v.nullable(v.array(SpotifyDeviceSchema))),
   error: v.optional(v.nullable(v.string())),
+  local_device_name: v.optional(v.nullable(v.string())),
 });
 
 export const SettingMutationResultSchema = v.strictObject({

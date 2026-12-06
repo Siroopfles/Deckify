@@ -96,6 +96,7 @@ class DevicesResult:
     ok: bool
     devices: list[SpotifyDevice] | None = None
     error: str | None = None
+    local_device_name: str | None = None
 
 
 @contract(passthrough=False)

@@ -18,8 +18,8 @@ from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import DEFAULT_SETTINGS
 from py_modules.core.decky_shim import DECK_HOME, decky
 from py_modules.core.logging import redact_text
-from py_modules.core.process import _exec, spawn_deck_subprocess_env
-from py_modules.core.storage import get_active_storage, set_active_storage
+from py_modules.core.process import _build_deck_command, _exec, spawn_deck_subprocess_env
+from py_modules.core.storage import StorageService, get_active_storage, set_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.features.backup import REDACTED_SETTING_KEYS
 
@@ -162,6 +162,7 @@ async def factory_reset(
     paths: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Stop runtime tasks, release StorageService, and wipe local user data."""
+    had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
         stop_librespot = getattr(plugin, "_stop_librespot", None)
         if callable(stop_librespot):
@@ -179,31 +180,31 @@ async def factory_reset(
                     done_fn = getattr(task, "done", None)
                     if not callable(done_fn) or not done_fn():
                         task.cancel()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    decky.logger.debug("factory_reset: task cancel failed: %s", exc)
                 setattr(plugin, task_attr, None)
 
         close_storage = getattr(plugin, "_close_storage", None)
         if callable(close_storage):
             try:
                 close_storage()
-            except Exception:
-                pass
+            except Exception as exc:
+                decky.logger.debug("factory_reset: _close_storage failed: %s", exc)
 
         plugin_storage = getattr(plugin, "_storage", None)
         if plugin_storage is not None:
             try:
                 plugin_storage.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                decky.logger.debug("factory_reset: plugin._storage.close failed: %s", exc)
             plugin._storage = None
 
     active_storage = get_active_storage()
     if active_storage is not None:
         try:
             active_storage.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            decky.logger.debug("factory_reset: active_storage.close failed: %s", exc)
     set_active_storage(None)
 
     overrides = paths or {}
@@ -237,9 +238,18 @@ async def factory_reset(
                 shutil.rmtree(backups_dir)
                 cleared.append(backups_dir)
 
+    had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
         plugin._tokens = {}
+        if had_storage and paths is None:
+            try:
+                fresh_storage = StorageService(db_path=resolved["db_path"])
+                fresh_storage.initialize()
+                plugin._storage = fresh_storage
+                set_active_storage(fresh_storage)
+            except Exception as exc:
+                decky.logger.warning("factory_reset: failed to reinitialize StorageService: %s", exc)
 
     return {
         "ok": True,
@@ -278,25 +288,26 @@ def _read_plugin_version() -> str:
                 ver = data.get("version")
                 if ver:
                     return str(ver)
-            except Exception:
-                pass
+            except Exception as exc:
+                decky.logger.debug("_read_plugin_version: failed reading %s: %s", fpath, exc)
     return str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "")
 
 
 def _collect_pactl_info_sync() -> str:
     try:
-        proc = subprocess.run(  # nosec B603 B607 - fixed argv list with shell=False for diagnostics
-            ["pactl", "info"],
+        cmd, env = _build_deck_command(["pactl", "info"])
+        proc = subprocess.run(  # nosec B603 - fixed argv list with shell=False and UID 1000 drop for diagnostics
+            cmd,
             capture_output=True,
             text=True,
             timeout=3,
             shell=False,
-            env=spawn_deck_subprocess_env(),
+            env=env,
         )
         if proc.returncode == 0 and proc.stdout:
             return redact_text(proc.stdout.strip())
-    except Exception:
-        pass
+    except Exception as exc:
+        decky.logger.debug("_collect_pactl_info_sync failed: %s", exc)
     return ""
 
 

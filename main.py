@@ -3,7 +3,7 @@ import glob
 import math
 import os
 import socket
-import subprocess
+import subprocess  # nosec B404 - subprocess used only for fixed-argv SteamOS helpers with shell=False
 import sys
 import time
 import urllib.error
@@ -410,7 +410,7 @@ class Plugin:
                 await asyncio.sleep(45)
                 dock_sw = getattr(self, "_dock_switcher", None)
                 if dock_sw is not None and bool(self._settings.get("dock_auto_switch_enabled", False)):
-                    dock_task = getattr(dock_sw, "_task", None)
+                    dock_task = getattr(dock_sw, "_monitor_task", None)
                     if dock_task is not None and dock_task.done():
                         try:
                             await dock_sw.start()

@@ -36,6 +36,8 @@ export interface AlbumsTabProps {
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
 }
 
+let activeAlbumRadioController: AbortController | null = null;
+
 export const AlbumsTab: FC<AlbumsTabProps> = ({
   savedAlbums,
   activeAlbum,
@@ -56,13 +58,11 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
   offlineDownloads,
   onToggleOfflineDownload,
 }) => {
-  let activeController: AbortController | null = null;
-
   const safeStartAlbumRadio = onStartAlbumRadio
     ? (album: AlbumItem) => {
-        activeController?.abort();
+        activeAlbumRadioController?.abort();
         const controller = new AbortController();
-        activeController = controller;
+        activeAlbumRadioController = controller;
         void withAbortSignal(Promise.resolve(onStartAlbumRadio(album)), controller.signal).catch((err) => {
           if (!controller.signal.aborted && !isAbortError(err)) {
             console.error("[Deckify AlbumsTab] Album radio error:", err);

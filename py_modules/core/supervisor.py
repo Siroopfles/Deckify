@@ -7,7 +7,7 @@ import contextlib
 import inspect
 import os
 import signal
-import subprocess
+import subprocess  # nosec B404 - used for TimeoutExpired exception handling
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -126,8 +126,8 @@ class TaskSupervisor:
         await self._ready_event.wait()
 
     async def _run_group(self) -> None:
-        assert self._stop_event is not None
-        assert self._ready_event is not None
+        if self._stop_event is None or self._ready_event is None:
+            raise RuntimeError("TaskSupervisor events must be initialized before _run_group")
         try:
             async with asyncio.TaskGroup() as tg:
                 self._tg = tg
@@ -149,7 +149,8 @@ class TaskSupervisor:
         base_backoff_s: float,
         max_backoff_s: float,
     ) -> asyncio.Task[Any]:
-        assert self._tg is not None
+        if self._tg is None:
+            raise RuntimeError("TaskSupervisor TaskGroup is not active")
         existing = self._tasks.get(name)
         if existing is not None and not existing.done():
             existing.cancel()

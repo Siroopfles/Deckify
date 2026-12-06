@@ -77,17 +77,44 @@ class RedactingFilter(logging.Filter):
         return True
 
 
+class RedactingFormatter(logging.Formatter):
+    """Formatter that also redacts secrets in formatted exception tracebacks."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        formatted = super().format(record)
+        return redact_text(formatted)
+
+
+class SecureRotatingFileHandler(RotatingFileHandler):
+    """RotatingFileHandler that enforces 0o600 permissions on every new/rotated log file."""
+
+    def _open(self):  # type: ignore[override]
+        stream = super()._open()
+        try:
+            os.chmod(self.baseFilename, 0o600)
+        except OSError:
+            pass
+        return stream
+
+    def doRollover(self) -> None:
+        super().doRollover()
+        try:
+            os.chmod(self.baseFilename, 0o600)
+        except OSError:
+            pass
+
+
 def setup_logging(
     log_dir: str,
     max_bytes: int = 5 * 1024 * 1024,
     backup_count: int = 3,
     logger_name: str | None = "deckify",
 ) -> RotatingFileHandler:
-    """Configure a RotatingFileHandler with CorrelationIdFilter and RedactingFilter."""
+    """Configure a SecureRotatingFileHandler with CorrelationIdFilter, RedactingFilter, and RedactingFormatter."""
     os.makedirs(log_dir, mode=0o700, exist_ok=True)
     log_path = os.path.join(log_dir, "deckify.log")
 
-    handler = RotatingFileHandler(
+    handler = SecureRotatingFileHandler(
         log_path,
         maxBytes=max_bytes,
         backupCount=backup_count,
@@ -98,7 +125,7 @@ def setup_logging(
     except OSError:
         pass
 
-    handler.setFormatter(logging.Formatter(_LOG_FORMAT))
+    handler.setFormatter(RedactingFormatter(_LOG_FORMAT))
     handler.addFilter(CorrelationIdFilter())
     handler.addFilter(RedactingFilter())
 
