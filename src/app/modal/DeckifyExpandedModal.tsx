@@ -59,6 +59,8 @@ import { DevicesTab } from "../../components/tabs/DevicesTab";
 import { SoundtracksTab } from "../../components/tabs/SoundtracksTab";
 import { SettingsTab } from "../../components/tabs/SettingsTab";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
+import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
+import { backendGetDevices, backendTransferPlayback } from "../../core/pluginRuntime";
 
 // Backward-compatible re-exports
 export { DeckifyImage } from "../../components/common/DeckifyImage";
@@ -1248,20 +1250,106 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   // Playback Control Handlers
   const isPlaying = status?.is_playing;
+  const [switchingToDeck, setSwitchingToDeck] = useState(false);
+  const refreshStatusRef = useRef(refreshStatus);
+  refreshStatusRef.current = refreshStatus;
+
+  const showActionError = useCallback((message?: string | null) => {
+    toaster.toast({
+      title: "Deckify",
+      body: `Action failed: ${message || "Request failed"}. Try again in a moment.`,
+      duration: 3000,
+    });
+  }, []);
+
+  const modalTrackStepRef = useRef(
+    createStepAccumulator(150, async (netSteps) => {
+      const action = netSteps > 0 ? "next" : "previous";
+      try {
+        const res = await backendControlPlayback(action, "");
+        if (res && res.ok === false) {
+          showActionError(res.error);
+        }
+      } catch (err: any) {
+        showActionError(err?.message || String(err));
+      }
+      void refreshStatusRef.current();
+    }),
+  );
+
+  const modalVolumeCoalescerRef = useRef(
+    createTrailingCoalescer<number>(220, async (target) => {
+      try {
+        const res = await backendSetVolume(target);
+        if (res && res.ok === false) {
+          showActionError(res.error);
+        }
+      } catch (err: any) {
+        showActionError(err?.message || String(err));
+      }
+      void refreshStatusRef.current();
+    }),
+  );
+
+  useEffect(() => {
+    const stepAcc = modalTrackStepRef.current;
+    const volCoalescer = modalVolumeCoalescerRef.current;
+    return () => {
+      stepAcc.cancel();
+      volCoalescer.cancel();
+    };
+  }, []);
+
   const handlePlayPause = useCallback(async () => {
-    await backendControlPlayback(isPlaying ? "pause" : "play", "");
+    try {
+      const res = await backendControlPlayback(isPlaying ? "pause" : "play", "");
+      if (res && res.ok === false) {
+        showActionError(res.error);
+      }
+    } catch (err: any) {
+      showActionError(err?.message || String(err));
+    }
     refreshStatus();
-  }, [isPlaying, refreshStatus]);
+  }, [isPlaying, refreshStatus, showActionError]);
 
-  const handleNext = useCallback(async () => {
-    await backendControlPlayback("next", "");
-    refreshStatus();
-  }, [refreshStatus]);
+  const handleNext = useCallback(() => {
+    modalTrackStepRef.current.step(1);
+  }, []);
 
-  const handlePrev = useCallback(async () => {
-    await backendControlPlayback("previous", "");
-    refreshStatus();
-  }, [refreshStatus]);
+  const handlePrev = useCallback(() => {
+    modalTrackStepRef.current.step(-1);
+  }, []);
+
+  const handleSwitchToDeck = useCallback(async () => {
+    if (switchingToDeck) return;
+    setSwitchingToDeck(true);
+    try {
+      const devRes = await backendGetDevices();
+      const candidateDevices = devRes.ok && devRes.devices ? devRes.devices : [];
+      const devLocalName = (devRes as { local_device_name?: string }).local_device_name;
+      const targetName = (devLocalName || status?.settings?.device_name || "Deckify")
+        .trim()
+        .toLowerCase();
+      const localDevice =
+        candidateDevices.find((d) => d.name?.trim().toLowerCase() === targetName) ||
+        candidateDevices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
+        candidateDevices.find((d) => !d.is_active);
+      if (!localDevice?.id) {
+        showActionError("Local Deck device is not available");
+        return;
+      }
+      const res = await backendTransferPlayback(localDevice.id);
+      if (res && res.ok === false) {
+        showActionError(res.error);
+        return;
+      }
+      await refreshStatus();
+    } catch (err: any) {
+      showActionError(err?.message || String(err));
+    } finally {
+      setSwitchingToDeck(false);
+    }
+  }, [switchingToDeck, status?.settings?.device_name, refreshStatus, showActionError]);
 
   const handleTvControl = useCallback(
     (action: "play_pause" | "next" | "previous") => {
@@ -1446,13 +1534,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     clock.scrubTo(timeMs);
   }, [clock]);
 
-  const handleVolumeDelta = useCallback(async (delta: number) => {
+  const handleVolumeDelta = useCallback((delta: number) => {
     const cur = typeof status?.volume === "number" ? status.volume : 50;
     const target = Math.min(100, Math.max(0, cur + delta));
-    await backendSetVolume(target);
+    setStatus((prev) => (prev ? { ...prev, volume: target } : prev));
     showToast(`Volume: ${target}%`);
-    refreshStatus();
-  }, [status, showToast, refreshStatus]);
+    modalVolumeCoalescerRef.current.trigger(target);
+  }, [status, setStatus, showToast]);
 
   // Track Action Handlers
   const runStartRadio = useCallback(async (
@@ -2382,6 +2470,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   onOpenJamModal={handleOpenJamModal}
                   onEndJam={handleEndJam}
                   onEnterTvMode={handleEnterTvMode}
+                  onSwitchToDeck={handleSwitchToDeck}
+                  switchingToDeck={switchingToDeck}
                 />
               )}
 

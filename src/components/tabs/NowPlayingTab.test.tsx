@@ -119,6 +119,10 @@ vi.mock("../common/InteractiveRow", () => ({
   formatMs: (ms: number) => `${Math.floor(ms / 1000)}s`,
 }));
 
+vi.mock("@decky/api", () => ({
+  callable: () => async () => ({}),
+}));
+
 import { NowPlayingTab, NowPlayingTabProps, ProgressScrubBar } from "./NowPlayingTab";
 import { getScrubStepMs } from "../../hooks/usePlaybackClock";
 import { StatusResponse } from "../../types";

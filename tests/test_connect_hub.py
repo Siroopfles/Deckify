@@ -12,6 +12,7 @@ if "decky" not in sys.modules:
     sys.modules["decky"] = MagicMock()
 
 from py_modules import rpc_playback, volume  # noqa: E402
+from py_modules.domains.playback.fsm import PlaybackStateMachine  # noqa: E402
 
 
 def _make_plugin(**overrides):
@@ -286,6 +287,36 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["local_hardware_label"], "Steam Machine")
         self.assertEqual(res["local_hostname"], "bazzite")
+
+    async def test_passive_remote_device_scope_and_explicit_transfer_playback(self):
+        fsm = PlaybackStateMachine(boot_id="boot-1")
+        snap = fsm.apply_event(
+            "web_api",
+            state="playing",
+            position_ms=12000,
+            duration_ms=180000,
+            device_name="Living Room Speaker",
+            is_local_device=False,
+            track={"id": "trk-1", "name": "Song", "artist": "Artist"},
+        )
+        self.assertEqual(snap.device_scope, "remote")
+        self.assertEqual(fsm.snapshot()["device_name"], "Living Room Speaker")
+        self.assertEqual(snap.state, "playing")
+
+        plugin = _make_plugin()
+        mock_exec = AsyncMock(return_value={})
+        with patch.object(rpc_playback, "_exec", mock_exec):
+            res = await rpc_playback.transfer_playback(plugin, "deck-local-id")
+
+        self.assertEqual(res, {"ok": True})
+        mock_exec.assert_awaited_once_with(
+            rpc_playback._spotify_api_request,
+            "me/player",
+            "tok-123",
+            "PUT",
+            None,
+            {"device_ids": ["deck-local-id"]},
+        )
 
 
 if __name__ == "__main__":

@@ -447,6 +447,7 @@ export interface StatusResponse {
   state?: FsmState;
   seq?: number;
   device_scope?: DeviceScope;
+  device_name?: string | null;
   boot_id?: string | null;
   error_message?: string | null;
   authenticated: boolean;

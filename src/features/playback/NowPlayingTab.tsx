@@ -20,6 +20,8 @@ import {
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
+import { deriveFsmState } from "../../hooks/usePlaybackStatus";
 import { getScrubStepMs } from "../../shared/hooks/usePlaybackClock";
 import { isSpokenContent, PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/playback";
 
@@ -43,6 +45,8 @@ export interface NowPlayingTabProps {
   onOpenJamModal?: () => void;
   onEndJam?: () => void;
   onEnterTvMode?: () => void;
+  onSwitchToDeck?: () => void;
+  switchingToDeck?: boolean;
 }
 
 const TrackArtwork: FC<{ artwork?: string | null; isLossless?: boolean }> = ({
@@ -388,6 +392,7 @@ function renderTransportRow({
         onClick={() => onSetShuffle(!status?.shuffle_state)}
         active={status?.shuffle_state}
         size={42}
+        aria-label="Shuffle"
       >
         <FaRandom size={16} />
       </RoundBtn>
@@ -426,6 +431,7 @@ function renderTransportRow({
         onClick={handleToggleRepeat}
         active={status?.repeat_state !== undefined && status?.repeat_state !== "off"}
         size={42}
+        aria-label="Repeat"
       >
         <FaRedo size={15} />
         {status?.repeat_state === "track" && (
@@ -433,7 +439,12 @@ function renderTransportRow({
         )}
       </RoundBtn>
 
-      <RoundBtn onClick={() => handleToggleLike()} active={status?.is_liked} size={42}>
+      <RoundBtn
+        onClick={() => handleToggleLike()}
+        active={status?.is_liked}
+        size={42}
+        aria-label={status?.is_liked ? "Unlike" : "Like"}
+      >
         {status?.is_liked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
       </RoundBtn>
 
@@ -484,7 +495,7 @@ const VolumeBar: FC<{ volume: number; handleVolumeDelta: (delta: number) => void
   handleVolumeDelta,
 }) => (
   <div style={{ marginTop: 20, width: "100%", maxWidth: 360, display: "flex", alignItems: "center", gap: 10 }}>
-    <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32}>
+    <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32} aria-label="Volume Down">
       <FaVolumeMute size={12} />
     </RoundBtn>
     <InteractiveRow
@@ -497,7 +508,7 @@ const VolumeBar: FC<{ volume: number; handleVolumeDelta: (delta: number) => void
     >
       <div style={{ width: `${volume}%`, height: "100%", background: "var(--deckify-accent, #1DB954)" }} />
     </InteractiveRow>
-    <RoundBtn onClick={() => handleVolumeDelta(5)} size={32}>
+    <RoundBtn onClick={() => handleVolumeDelta(5)} size={32} aria-label="Volume Up">
       <FaVolumeUp size={12} />
     </RoundBtn>
   </div>
@@ -626,6 +637,8 @@ function renderJamActionBar({
   onOpenJamModal?: () => void;
   onEndJam?: () => void;
   onEnterTvMode?: () => void;
+  onSwitchToDeck?: () => void;
+  switchingToDeck?: boolean;
 }) {
   const isActive = Boolean(jamSession?.active);
   const guestCount = typeof jamSession?.guest_count === "number" ? jamSession.guest_count : 0;
@@ -712,11 +725,18 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
   onOpenJamModal,
   onEndJam,
   onEnterTvMode,
+  onSwitchToDeck,
+  switchingToDeck = false,
 }) => {
   const meta = resolveNowPlayingMeta(status, playbackSpeed);
   const { track, artwork, isPlaying, isLossless, isSpoken, isSpotifyClient, resolvedSpeed, volume } = meta;
   const aiDjActive = Boolean(status?.ai_dj_active);
   const aiDjSpeaking = Boolean(status?.ai_dj_speaking);
+  const fsmState = deriveFsmState(status);
+  const deviceScope = status?.device_scope ?? "local";
+  const remoteDeviceName = status?.device_name ?? status?.active_device?.name ?? null;
+  const showConnectBanner =
+    isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName));
 
   return (
     <div
@@ -733,6 +753,50 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
     >
       <TrackArtwork artwork={artwork} isLossless={isLossless} />
       {renderAiDjIndicator(aiDjActive, aiDjSpeaking)}
+      {showConnectBanner && (
+        <Focusable
+          flow-children="horizontal"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            marginBottom: 10,
+            flexWrap: "wrap",
+          }}
+        >
+          <PlaybackStatusPill
+            state={fsmState}
+            reason={status?.error_message ?? null}
+            deviceScope={deviceScope}
+            deviceName={remoteDeviceName}
+            compact
+          />
+          {!isDegradedFsmState(fsmState) &&
+            deviceScope === "remote" &&
+            Boolean(remoteDeviceName) &&
+            onSwitchToDeck && (
+              <DialogButton
+                data-testid="now-playing-switch-to-deck-btn"
+                aria-label="Switch to Deck"
+                disabled={switchingToDeck}
+                onClick={onSwitchToDeck}
+                style={{
+                  minHeight: 44,
+                  width: "auto",
+                  padding: "6px 14px",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  lineHeight: 1.5,
+                  border: "1px solid var(--deckify-accent, #1DB954)",
+                  background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
+                }}
+              >
+                {switchingToDeck ? "Switching\u2026" : "Switch to Deck"}
+              </DialogButton>
+            )}
+        </Focusable>
+      )}
       <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px 0", color: "#fff" }}>
         {track?.name || "Playback Idle"}
       </h1>
