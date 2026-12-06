@@ -262,18 +262,19 @@ class ProfileBackupManager:
         """Validate offline_storage_path against allowed user/media roots before stat."""
         if "\x00" in candidate or not os.path.isabs(candidate):
             return False
-        resolved = os.path.realpath(candidate)
+        normalized = os.path.normpath(candidate)
         allowed_roots = (
+            os.path.normpath(os.path.expanduser("~")),
             os.path.realpath(os.path.expanduser("~")),
+            os.path.normpath(tempfile.gettempdir()),
             os.path.realpath(tempfile.gettempdir()),
             "/home/deck",
             "/var/home/deck",
             "/run/media",
         )
         for root in allowed_roots:
-            root_real = os.path.realpath(root)
-            if resolved == root_real or resolved.startswith(root_real + os.sep):
-                return os.path.isdir(resolved)
+            if normalized == root or normalized.startswith(root + os.sep):
+                return os.path.isdir(normalized)
         return False
 
     def _sanitize_imported_settings(self, raw_settings: dict) -> dict:
