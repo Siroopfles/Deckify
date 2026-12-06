@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import tempfile
 
 from py_modules.core.config import (
     CHORD_ACTION_IDS,
@@ -262,23 +263,18 @@ class ProfileBackupManager:
         if "\x00" in candidate or not os.path.isabs(candidate):
             return False
         resolved = os.path.realpath(candidate)
-        allowed_roots = [
+        allowed_roots = (
             os.path.realpath(os.path.expanduser("~")),
+            os.path.realpath(tempfile.gettempdir()),
             "/home/deck",
             "/var/home/deck",
             "/run/media",
-        ]
-        in_allowed_root = False
+        )
         for root in allowed_roots:
-            try:
-                if os.path.commonpath([resolved, root]) == root:
-                    in_allowed_root = True
-                    break
-            except ValueError:
-                continue
-        if not in_allowed_root:
-            return False
-        return os.path.isdir(resolved)
+            root_real = os.path.realpath(root)
+            if resolved == root_real or resolved.startswith(root_real + os.sep):
+                return os.path.isdir(resolved)
+        return False
 
     def _sanitize_imported_settings(self, raw_settings: dict) -> dict:
         stripped = {
