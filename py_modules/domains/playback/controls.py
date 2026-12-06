@@ -235,11 +235,18 @@ async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[s
     result: dict[str, bool] = {}
     missing_ids: list[str] = []
     now = time.time()
+    get_liked = getattr(plugin, "_get_cached_liked", None)
+    set_liked = getattr(plugin, "_set_cached_liked", None)
     for tid in clean_ids:
-        if tid in plugin._liked_cache and (now - plugin._liked_cache[tid][0]) < 300:
+        if callable(get_liked):
+            cached_flag = get_liked(tid, now)
+            if cached_flag is not None:
+                result[tid] = cached_flag
+                continue
+        elif tid in plugin._liked_cache and (now - plugin._liked_cache[tid][0]) < 300:
             result[tid] = plugin._liked_cache[tid][1]
-        else:
-            missing_ids.append(tid)
+            continue
+        missing_ids.append(tid)
 
     if not missing_ids:
         return result
@@ -256,7 +263,10 @@ async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[s
                 for tid, flag in zip(chunk, res):
                     b_flag = bool(flag)
                     result[tid] = b_flag
-                    plugin._liked_cache[tid] = (now, b_flag)
+                    if callable(set_liked):
+                        set_liked(tid, b_flag, now)
+                    else:
+                        plugin._liked_cache[tid] = (now, b_flag)
         except Exception as e:
             decky.logger.warning("me/library/contains check failed: %s", e)
     return result
@@ -290,13 +300,17 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
     else:
         target_liked = bool(liked)
     method = "PUT" if target_liked else "DELETE"
+    set_liked = getattr(plugin, "_set_cached_liked", None)
     try:
         await _exec(
             _spotify_api_request, "me/library", token, method,
             {"uris": f"spotify:track:{target_id}"},
         )
         now = time.time()
-        plugin._liked_cache[target_id] = (now, target_liked)
+        if callable(set_liked):
+            set_liked(target_id, target_liked, now)
+        else:
+            plugin._liked_cache[target_id] = (now, target_liked)
         if target_id == plugin._poll_track_id:
             plugin._is_liked = target_liked
             if plugin._track_meta:
@@ -320,7 +334,10 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
                         target_liked,
                     )
                     if isinstance(cdp_res, dict) and cdp_res.get("ok"):
-                        plugin._liked_cache[target_id] = (time.time(), target_liked)
+                        if callable(set_liked):
+                            set_liked(target_id, target_liked)
+                        else:
+                            plugin._liked_cache[target_id] = (time.time(), target_liked)
                         if target_id == plugin._poll_track_id:
                             plugin._is_liked = target_liked
                             if plugin._track_meta:

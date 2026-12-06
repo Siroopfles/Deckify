@@ -268,7 +268,7 @@ def _spotify_api_request(
     effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
     try:
         _pace_outgoing_request(priority=effective_priority)
-        with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:  # nosec B310 - HTTPS Spotify API URL
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES = 0
             breaker.record_success()
@@ -372,6 +372,7 @@ def _parse_spotify_rootlist_folders(raw_bytes: bytes) -> list[dict]:
 _LYRICS_CACHE: OrderedDict[str, dict] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 _CACHE_MAX_ENTRIES = 100
+_LYRICS_CACHE_TTL_S = 3600.0
 _LRCLIB_USER_AGENT = "Deckify/0.3.0 (https://github.com/Siroopfles/Deckify)"
 _LRC_TIMESTAMP_LINE_RE = re.compile(r"^\s*(?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+")
 _LRC_META_TAG_RE = re.compile(r"^\[([a-zA-Z0-9_-]+):(.*)\]$")
@@ -484,7 +485,7 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         romalrc = decoded
-                except Exception:
+                except Exception:  # nosec B110 - optional romalrc base64 decode fallback
                     pass
             continue
         body_lines.append(line)
@@ -530,17 +531,23 @@ def _clear_lyrics_cache() -> None:
                                 os.remove(f.path)
                             except OSError:
                                 pass
-            except Exception:
+            except Exception:  # nosec B110 - best-effort lyrics cache directory cleanup
                 pass
 
 
 def _get_cached_lyrics(key: str) -> dict | None:
+    now = time.time()
     with _CACHE_LOCK:
         if key in _LYRICS_CACHE:
-            _LYRICS_CACHE.move_to_end(key)
-            hit = dict(_LYRICS_CACHE[key])
-            hit["cached"] = True
-            return hit
+            entry = _LYRICS_CACHE[key]
+            cached_at = entry.get("_cached_at", now)
+            if (now - cached_at) >= _LYRICS_CACHE_TTL_S:
+                del _LYRICS_CACHE[key]
+            else:
+                _LYRICS_CACHE.move_to_end(key)
+                hit = {k: v for k, v in entry.items() if k != "_cached_at"}
+                hit["cached"] = True
+                return hit
 
         disk_file = _find_lrc_by_track_id(key)
         if disk_file:
@@ -548,10 +555,14 @@ def _get_cached_lyrics(key: str) -> dict | None:
                 with open(disk_file, "r", encoding="utf-8") as f:
                     parsed = _parse_lrc_content(f.read())
                 if parsed:
-                    _LYRICS_CACHE[key] = dict(parsed)
+                    stored = dict(parsed)
+                    stored["_cached_at"] = now
+                    _LYRICS_CACHE[key] = stored
                     _LYRICS_CACHE.move_to_end(key)
+                    while len(_LYRICS_CACHE) > _CACHE_MAX_ENTRIES:
+                        _LYRICS_CACHE.popitem(last=False)
                     return dict(parsed)
-            except Exception:
+            except Exception:  # nosec B110 - corrupt LRC cache file falls back to fetch
                 pass
     return None
 
@@ -570,6 +581,7 @@ def _put_cached_lyrics(
     with _CACHE_LOCK:
         stored = dict(data)
         stored["cached"] = False
+        stored["_cached_at"] = time.time()
         _LYRICS_CACHE[key] = stored
         _LYRICS_CACHE.move_to_end(key)
         while len(_LYRICS_CACHE) > _CACHE_MAX_ENTRIES:
@@ -614,7 +626,7 @@ def _put_cached_lyrics(
             with open(tmp_path, "w", encoding="utf-8") as f:
                 f.write(lrc_text)
             os.replace(tmp_path, target)
-        except Exception:
+        except Exception:  # nosec B110 - best-effort disk LRC cache write
             pass
 
 
@@ -706,7 +718,7 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
     url = f"https://lrclib.net{endpoint}?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:  # nosec B310 - HTTPS LRCLIB API URL
             raw = resp.read().decode("utf-8")
             data = json.loads(raw)
             breaker.record_success()
@@ -751,7 +763,7 @@ def _fetch_spotify_cdp_lyrics() -> dict | None:
         val = _cdp_evaluate(expr, port=SPOTIFY_CDP_PORT, timeout=2.5)
         if isinstance(val, dict) and (val.get("syncedLyrics") or val.get("plainLyrics")):
             return val
-    except Exception:
+    except Exception:  # nosec B110 - optional LRCLIB lookup fallback
         pass
     return None
 
@@ -766,7 +778,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=3.5) as resp:
+        with urllib.request.urlopen(req, timeout=3.5) as resp:  # nosec B310 - HTTPS NetEase search URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
@@ -778,7 +790,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
 
         lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
         l_req = urllib.request.Request(lyric_url, headers=headers)
-        with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:
+        with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:  # nosec B310 - HTTPS NetEase lyric URL
             l_data = json.loads(l_resp.read().decode("utf-8", errors="ignore"))
 
         lrc_text = (l_data.get("lrc") or {}).get("lyric", "")
@@ -801,7 +813,7 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
         q = urllib.parse.urlencode({"track_name": clean_title, "artist_name": artist})
         url = f"https://api.textyl.co/api/lyrics?{q}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - HTTPS textyl.co lyrics URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         if isinstance(data, list) and data:
             # Array of {time: seconds, text: string}
@@ -814,7 +826,7 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
                 lines.append(f"[{m:02d}:{s:02d}.{ms:02d}]{item.get('text', '')}")
             if lines:
                 return {"syncedLyrics": "\n".join(lines), "plainLyrics": None}
-    except Exception:
+    except Exception:  # nosec B110 - optional synced lyrics fallback
         pass
     return None
 
@@ -826,12 +838,12 @@ def _fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | None:
         t_enc = urllib.parse.quote(clean_title)
         url = f"https://api.lyrics.ovh/v1/{a_enc}/{t_enc}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - HTTPS lyrics.ovh URL
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
         lyrics = data.get("lyrics")
         if lyrics and lyrics.strip():
             return {"syncedLyrics": None, "plainLyrics": lyrics.strip()}
-    except Exception:
+    except Exception:  # nosec B110 - optional plain-text lyrics fallback
         pass
     return None
 

@@ -4,7 +4,7 @@ export const backendGetImage = callable<[string], { ok: boolean; data_url?: stri
 
 export class ImageLruCache {
   private map = new Map<string, string>();
-  constructor(private capacity: number = 200) {}
+  constructor(private capacity: number = 150) {}
 
   get(key: string): string | undefined {
     const val = this.map.get(key);
@@ -83,9 +83,14 @@ export class ImageRequestQueue {
   }
 }
 
-export const imgMemoryCache = new ImageLruCache(200);
+export const imgMemoryCache = new ImageLruCache(150);
 export const imgRequestQueue = new ImageRequestQueue(4);
 export const imgPending = new Map<string, Promise<string | null>>();
+
+export function clearImageCache(): void {
+  imgMemoryCache.clear();
+  imgPending.clear();
+}
 
 export function fetchWithQueueAndCache(src: string): Promise<string | null> {
   let promise = imgPending.get(src);
