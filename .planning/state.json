@@ -36,12 +36,12 @@
     {
       "number": "33",
       "name": "Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "34",
       "name": "Security, Privacy, Decky Store Compliance & GitHub Environment",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "35",
@@ -62,7 +62,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step (verify)",
-    "reason": "Phase 3 of 7 · 14% · ready to verify"
+    "reason": "Phase 1 of 7 · 43% · ready to verify"
   },
-  "updated_at": "2026-12-06T11:29:25.881Z"
+  "updated_at": "2026-12-06T15:56:51.606Z"
 }

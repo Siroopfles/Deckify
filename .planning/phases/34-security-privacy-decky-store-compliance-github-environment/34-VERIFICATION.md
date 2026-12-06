@@ -1,7 +1,7 @@
 ---
 phase: 34-security-privacy-decky-store-compliance-github-environment
-verified: 2026-12-06T15:40:00Z
-status: human_needed
+verified: 2026-12-06T16:56:45Z
+status: passed
 score: 16/16 must-haves verified
 covered_files:
   - .agents/skills/github-workflow/SKILL.md
@@ -59,7 +59,7 @@ covered_files:
   - src/features/settings/SettingsTab.tsx
   - tests/unit/test_github_env.py
   - uninstall.sh
-covered_digest: "v4:sha256:9cf2504215a0a397a5674e93cad75bb5154010b2c3291126c51204a316e9cdbd"
+covered_digest: "v4:sha256:2366b4d0e0805ec91b98bc45ca3e39ac8538b8707956e79b84e8539c356a779a"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:

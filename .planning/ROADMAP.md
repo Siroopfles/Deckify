@@ -82,7 +82,7 @@
 - [ ] **Phase 31: Foundation, Directory Layout & Monolith Decomposition** — Domain package layout, `AppContext` DI, `FeatureRegistry` kill-switches, decomposition of all 7 monoliths with zero feature loss, and initial ADRs.
 - [x] **Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage** — Code-generated Python/TS/Valibot RPC contracts, deterministic `PlaybackStateMachine` SSOT, `v1 -> v2` settings schema & deprecation policy, and SQLite WAL + atomic JSON storage. (completed 2026-12-03)
 - [x] **Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening** — Uniform `{ ok, data, error }` envelopes, token-bucket priority scheduler + `--onevent` push, `AbortController`, `TaskGroup` sleep/wake supervision, and `steamwebhelper`-isolated PipeWire/Connect routing. (completed 2026-12-06)
-- [ ] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation.
+- [x] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation. (completed 2026-12-06)
 - [ ] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n.
 - [ ] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis.
 - [ ] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary.
@@ -163,7 +163,7 @@ Plans:
   2. Users can trigger a 1-click "Factory Reset / Clear All Local Data" (and `uninstall.sh` cleanup) and export a 1-click anonymized Diagnostics Zip with all tokens/secrets redacted.
   3. Decky Store compliance (`plugin.json`/`package.json` version sync, SHA-256 `librespot` checksums, `install.sh`/`uninstall.sh`), `pip-audit`/`pnpm audit`, and `THIRD_PARTY_LICENSES`/`NOTICE` checks pass in CI.
   4. GitHub community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `CODEOWNERS`), Issue/PR templates, `dependabot.yml`, upgraded `ci.yml`, and `release.yml` (`git-cliff` + `SHA256SUMS.txt` + SLSA provenance) are active.
-**Plans:** 9/9 plans executed
+**Plans:** 9/9 plans complete
 
 Plans:
 - [x] 34-08-PLAN.md
@@ -236,7 +236,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 31. Foundation, Directory Layout & Monolith Decomposition | v0.2-beta | 6/6 | In Progress | - |
 | 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.2-beta | 6/6 | Complete    | 2026-12-03 |
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.2-beta | 6/6 | Complete    | 2026-12-06 |
-| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 9/9 | In Progress | - |
+| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.2-beta | 9/9 | Complete    | 2026-12-06 |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.2-beta | 0/? | Not started | - |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.2-beta | 0/? | Not started | - |
 | 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.2-beta | 0/? | Not started | - |
