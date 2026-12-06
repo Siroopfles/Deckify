@@ -4,6 +4,21 @@ if [ -z "$STAGED_FILES" ]; then
   exit 0
 fi
 
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --config .gitleaks.toml
+else
+  echo "[pre-commit] WARNING: gitleaks not installed locally; skipping local secret scan (enforced in CI)."
+fi
+
+STAGED_PY=$(printf '%s\n' "$STAGED_FILES" | grep -E '\.py$' || true)
+if [ -n "$STAGED_PY" ]; then
+  if command -v bandit >/dev/null 2>&1; then
+    bandit -q -c .bandit.yaml $STAGED_PY
+  else
+    echo "[pre-commit] WARNING: bandit not installed locally; skipping local SAST scan (enforced in CI)."
+  fi
+fi
+
 HAS_CONTRACTS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(py_modules/contracts/|scripts/codegen\.py$|contracts/|src/contracts/)' || true)
 HAS_FRONTEND=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(src/|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|eslint\.config\.js$|rollup\.config\.js$)' || true)
 HAS_PYTHON=$(printf '%s\n' "$STAGED_FILES" | grep -E '^(main\.py$|py_modules/|tests/)' || true)

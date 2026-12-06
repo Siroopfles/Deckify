@@ -52,6 +52,20 @@ class TestSastConfigs(unittest.TestCase):
             self.assertTrue(rule.get("message"))
             self.assertTrue(rule.get("languages"))
 
+    def test_pre_commit_has_graceful_gitleaks_and_bandit_checks(self) -> None:
+        hook_path = REPO_ROOT / ".husky" / "pre-commit"
+        self.assertTrue(hook_path.is_file(), ".husky/pre-commit must exist")
+        content = hook_path.read_text(encoding="utf-8")
+        self.assertIn("command -v gitleaks", content)
+        self.assertIn("gitleaks protect --staged --config .gitleaks.toml", content)
+        self.assertIn("WARNING: gitleaks not installed locally", content)
+        self.assertIn("command -v bandit", content)
+        self.assertIn("bandit -q -c .bandit.yaml", content)
+        self.assertIn("WARNING: bandit not installed locally", content)
+        self.assertIn("HAS_CONTRACTS", content)
+        self.assertIn("HAS_FRONTEND", content)
+        self.assertIn("HAS_PYTHON", content)
+
 
 if __name__ == "__main__":
     unittest.main()
