@@ -183,6 +183,9 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 34-06-PLAN.md — CI Security/Compliance Gates (`ci.yml`) & SLSA Release Pipeline (`release.yml`, `cliff.toml`, `branch-protection.md`)
 
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 34-08-PLAN.md — AI GitHub Workflow Skill (`.agents/skills/github-workflow/SKILL.md`), Fork Safety (`Siroopfles/Deckify`) & Validation Tests
+
 ### Phase 35: Frontend Engineering, Controller UX, Performance & i18n
 **Goal**: Deliver 60fps virtualized GamepadUI navigation, crash-isolated Error Boundaries, CSS Loader semantic theming, memory/bundle budgets, and typed localization.
 **Depends on**: Phase 32
