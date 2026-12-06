@@ -1,10 +1,13 @@
 import asyncio
+import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import main
 from py_modules.core.config import OAUTH_SERVER_PORT
+from py_modules.domains.audio import device
 from py_modules.integrations.spotify import oauth_server
 
 
@@ -119,6 +122,27 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(res["ok"])
         mock_start.assert_awaited_once_with(plugin, mode="qr")
+
+    def test_ensure_ssl_cert_strips_ld_library_path(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path = os.path.join(tmpdir, "cert.pem")
+            key_path = os.path.join(tmpdir, "key.pem")
+            fake_result = MagicMock(returncode=1, stderr="mocked")
+
+            with (
+                patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/decky-lib"}, clear=False),
+                patch.object(device, "SSL_CERT", cert_path),
+                patch.object(device, "SSL_KEY", key_path),
+                patch("subprocess.run", return_value=fake_result) as mock_run,
+            ):
+                ctx, err = device._ensure_ssl_cert()
+
+            self.assertIsNone(ctx)
+            self.assertIn("openssl failed", err or "")
+            mock_run.assert_called_once()
+            passed_env = mock_run.call_args.kwargs.get("env")
+            self.assertIsNotNone(passed_env)
+            self.assertNotIn("LD_LIBRARY_PATH", passed_env)
 
 
 if __name__ == "__main__":

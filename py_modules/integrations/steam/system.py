@@ -133,7 +133,7 @@ async def shutdown_system() -> dict:
     """Power off the Steam Deck / Steam Machine cleanly."""
     try:
         def _poweroff():
-            subprocess.Popen(["systemctl", "poweroff"])
+            subprocess.Popen(["systemctl", "poweroff"], shell=False)  # nosec B603 B607 - intentional root systemctl poweroff with fixed argv
         await _exec(_poweroff, timeout=3)
         return {"ok": True}
     except Exception as e:

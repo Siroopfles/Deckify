@@ -375,7 +375,7 @@ class PyModulesDeviceTests(unittest.TestCase):
     @patch("subprocess.Popen")
     def test_shutdown_system_sync(self, mock_popen):
         device.shutdown_system_sync()
-        mock_popen.assert_called_once_with(["systemctl", "poweroff"])
+        mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
 
     @patch("ssl.SSLContext")
     @patch("os.path.isfile", return_value=True)

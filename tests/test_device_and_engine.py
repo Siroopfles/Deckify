@@ -85,7 +85,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     def test_shutdown_system_sync(self):
         with patch("subprocess.Popen") as mock_popen:
             device.shutdown_system_sync()
-            mock_popen.assert_called_once_with(["systemctl", "poweroff"])
+            mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
 
     async def test_suspend_resume_monitor_lifecycle(self):
         on_sleep = AsyncMock()
