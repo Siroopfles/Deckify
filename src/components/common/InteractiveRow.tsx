@@ -10,7 +10,8 @@ export function focusHalo(focused: boolean) {
     transition: "box-shadow 0.1s ease, transform 0.1s ease",
     position: "relative" as const,
     zIndex: focused ? 2 : 0,
-    outline: "none",
+    outline: focused ? "var(--deckify-focus-ring, 2px solid #1DB954)" : "none",
+    outlineOffset: focused ? "1px" : undefined,
   };
 }
 
