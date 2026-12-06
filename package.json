@@ -32,7 +32,7 @@
     "@decky/ui": "^4.11.1",
     "@eslint/js": "^10.0.1",
     "@rollup/rollup-linux-x64-musl": "^4.59.0",
-    "@types/react": "19.2.14",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.2.3",
     "@types/webpack": "^5.28.5",
     "@vitest/coverage-v8": "^5.1.0",
