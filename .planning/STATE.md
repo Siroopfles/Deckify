@@ -4,17 +4,17 @@ milestone: v0.8.0-beta.6
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.1"
 current_phase_name: "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup"
-status: executing
-stopped_at: Completed 37.1-06-PLAN.md
-last_updated: "2026-12-07T19:20:45.507Z"
+status: verifying
+stopped_at: Completed 37.1-07-PLAN.md
+last_updated: "2026-12-07T19:24:47.967Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37.1 execution started
-state_head: 27c65c1b0f688f46632f0e33e5c32c3f4ab09639
+state_head: 3b137177a01a9303c98bd43aee5aeec9380f3b33
 progress:
   total_phases: 8
   completed_phases: 7
   total_plans: 57
-  completed_plans: 56
+  completed_plans: 57
   percent: 88
 ---
 
@@ -31,7 +31,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 Phase: 37.1 (Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup) — EXECUTING
 Plan: 7 of 7
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-07 — Phase 37.1 execution started
 
 Progress: [█████████░] 88%
@@ -110,6 +110,7 @@ Progress: [█████████░] 88%
 | Phase 37.1 P04 | 7 min | 3 tasks | 2 files |
 | Phase 37.1 P05 | 1 min | 2 tasks | 8 files |
 | Phase 37.1 P06 | 1 min | 2 tasks | 11 files |
+| Phase 37.1 P07 | 2 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -163,6 +164,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.1]: Added GenericOkResult and passthrough RPC contracts in py_modules/contracts/rpc.py, expanded rpcClient.ts across all 79 remaining frontend RPCs, and migrated pluginRuntime.tsx, usePlaybackStatus.ts, imagePipeline.ts, and useFeatureStatuses.ts.
 - [Phase 37.1]: Migrated all 9 smaller feature components (DevicesTab, BackupManagerCard, PrivacyDiagnosticsCard, SoundtracksTab, GameEqModal, PlaylistPickerModal, SearchTab, DiscoveryTab, StatsTab) to rpcClient.* and aligned error?: string | null.
 - [Phase 37.1]: Migrated SettingsTab.tsx (24) and DeckifyExpandedModal.tsx (49) to rpcClient.* with 0 remaining callable() sites outside src/core/rpcClient.ts and rebuilt dist/index.js (1,279,737 bytes)
+- [Phase 37.1]: Promoted 31, 32, 36, 37, and 37.1 VALIDATION.md to status: validated / nyquist_compliant: true after all 8 automated verification gates passed.
 
 ### Pending Todos
 
@@ -191,6 +193,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-07T19:20:42.168Z
-Stopped at: Completed 37.1-06-PLAN.md
+Last session: 2026-12-07T19:24:44.681Z
+Stopped at: Completed 37.1-07-PLAN.md
 Resume file: None
