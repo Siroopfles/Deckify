@@ -1,9 +1,9 @@
 ---
 phase: "32"
 slug: "contracts-playback-fsm-settings-schema-unified-storage"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-03"
 ---
 
@@ -38,11 +38,11 @@ created: "2026-12-03"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 32-01-01 | 01 | 1 | DATA-03 | T-32-01 | Atomic `temp + fsync + os.replace` with `0o600` perms; no 0-byte truncation | unit | `py -m unittest tests/unit/test_atomic_io.py` | ❌ W0 | ⬜ pending |
-| 32-02-01 | 02 | 1 | CONTRACT-01 | T-32-02 | Valibot strict in dev/Vitest, warn+passthrough in prod | contract + unit | `pnpm run codegen:check && pnpm test -- src/core/rpcClient.test.ts` | ❌ W0 | ⬜ pending |
-| 32-03-01 | 03 | 2 | STATE-01 | — | Monotonic `seq`, engine-dependent priority, `device_scope`, intent window | unit | `py -m unittest tests/unit/test_playback_fsm.py` | ❌ W0 | ⬜ pending |
-| 32-04-01 | 04 | 2 | SETTINGS-01, ENG-04 | T-32-03 | `v1 -> v2` migration, `.v1.bak`, `tokens.json` (`0o600`), deduplicated warnings | unit | `py -m unittest tests/unit/test_settings_v2_migration.py tests/unit/test_deprecation.py` | ❌ W0 | ⬜ pending |
-| 32-05-01 | 05 | 2 | STORAGE-01 | T-32-04 | SQLite WAL + `quick_check` quarantine + parameterized queries + bounded eviction | unit + integration | `py -m unittest tests/unit/test_storage_service.py` | ❌ W0 | ⬜ pending |
+| 32-01-01 | 01 | 1 | DATA-03 | T-32-01 | Atomic `temp + fsync + os.replace` with `0o600` perms; no 0-byte truncation | unit | `py -m unittest tests/unit/test_atomic_io.py` | ❌ W0 | ✅ green |
+| 32-02-01 | 02 | 1 | CONTRACT-01 | T-32-02 | Valibot strict in dev/Vitest, warn+passthrough in prod | contract + unit | `pnpm run codegen:check && pnpm test -- src/core/rpcClient.test.ts` | ❌ W0 | ✅ green |
+| 32-03-01 | 03 | 2 | STATE-01 | — | Monotonic `seq`, engine-dependent priority, `device_scope`, intent window | unit | `py -m unittest tests/unit/test_playback_fsm.py` | ❌ W0 | ✅ green |
+| 32-04-01 | 04 | 2 | SETTINGS-01, ENG-04 | T-32-03 | `v1 -> v2` migration, `.v1.bak`, `tokens.json` (`0o600`), deduplicated warnings | unit | `py -m unittest tests/unit/test_settings_v2_migration.py tests/unit/test_deprecation.py` | ❌ W0 | ✅ green |
+| 32-05-01 | 05 | 2 | STORAGE-01 | T-32-04 | SQLite WAL + `quick_check` quarantine + parameterized queries + bounded eviction | unit + integration | `py -m unittest tests/unit/test_storage_service.py` | ❌ W0 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -70,11 +70,11 @@ created: "2026-12-03"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 15s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 15s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved

@@ -1,9 +1,9 @@
 ---
 phase: "31"
 slug: "foundation-directory-layout-monolith-decomposition"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-03"
 ---
 
@@ -38,12 +38,12 @@ created: "2026-12-03"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 31-01-01 | 01 | 1 | ARCH-01 | — | N/A | structure/unit | `py -m unittest tests/unit/test_architecture_layout.py -v` | ❌ W0 | ⬜ pending |
-| 31-01-02 | 01 | 1 | ARCH-02 | — | N/A | unit | `py -m unittest tests/unit/test_app_context.py -v` | ❌ W0 | ⬜ pending |
-| 31-01-03 | 01 | 1 | ARCH-03 | T-31-01 | Feature crash quarantines only that module | unit | `py -m unittest tests/unit/test_feature_registry.py -v` | ❌ W0 | ⬜ pending |
-| 31-01-04 | 01 | 1 | GOV-01 | — | N/A | structure | `py -m unittest tests/unit/test_architecture_layout.py -v` | ❌ W0 | ⬜ pending |
-| 31-02-01 | 02 | 2 | ARCH-01, ARCH-02 | — | N/A | regression | `py -m unittest discover -s tests -p "test_*.py"` | ✅ | ⬜ pending |
-| 31-03-01 | 03 | 2 | ARCH-01, ARCH-02, ARCH-03 | — | N/A | unit/build | `pnpm run typecheck && pnpm run lint && pnpm test && pnpm run build` | ✅ | ⬜ pending |
+| 31-01-01 | 01 | 1 | ARCH-01 | — | N/A | structure/unit | `py -m unittest tests/unit/test_architecture_layout.py -v` | ❌ W0 | ✅ green |
+| 31-01-02 | 01 | 1 | ARCH-02 | — | N/A | unit | `py -m unittest tests/unit/test_app_context.py -v` | ❌ W0 | ✅ green |
+| 31-01-03 | 01 | 1 | ARCH-03 | T-31-01 | Feature crash quarantines only that module | unit | `py -m unittest tests/unit/test_feature_registry.py -v` | ❌ W0 | ✅ green |
+| 31-01-04 | 01 | 1 | GOV-01 | — | N/A | structure | `py -m unittest tests/unit/test_architecture_layout.py -v` | ❌ W0 | ✅ green |
+| 31-02-01 | 02 | 2 | ARCH-01, ARCH-02 | — | N/A | regression | `py -m unittest discover -s tests -p "test_*.py"` | ✅ | ✅ green |
+| 31-03-01 | 03 | 2 | ARCH-01, ARCH-02, ARCH-03 | — | N/A | unit/build | `pnpm run typecheck && pnpm run lint && pnpm test && pnpm run build` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -68,11 +68,11 @@ created: "2026-12-03"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 95s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 95s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved
