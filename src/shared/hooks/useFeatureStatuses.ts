@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { addEventListener, callable, removeEventListener } from "@decky/api";
+import { addEventListener, removeEventListener } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FeatureStatus, normalizeFeatureStatuses } from "../../contracts/types";
 
-const backendGetFeatureStatuses = callable<[], FeatureStatus[] | { ok?: boolean; features?: FeatureStatus[] }>(
-  "get_feature_statuses"
-);
+const backendGetFeatureStatuses = rpcClient.getFeatureStatuses;
 
 export function useFeatureStatuses(externalStatuses?: FeatureStatus[]) {
   const [featureStatuses, setFeatureStatuses] = useState<FeatureStatus[]>(() => externalStatuses ?? []);

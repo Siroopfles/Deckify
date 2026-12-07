@@ -1,5 +1,5 @@
 import { showModal } from "@decky/ui";
-import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
 import { DeckifyExpandedModal } from "../components/DeckifyExpandedModal";
@@ -67,22 +67,10 @@ export const backendRestoreBookmark = rpcClient.restoreBookmark;
 export const backendDismissBookmark = rpcClient.dismissBookmark;
 export const backendSetPlaybackSpeed = rpcClient.setPlaybackSpeed;
 export const backendSetTravelMode = rpcClient.setTravelMode;
-export const backendReplayOfflineMutations = callable<
-  [],
-  { ok: boolean; replayed?: number; failed?: number; pending?: number; error?: string }
->("replay_offline_mutations");
-export const backendClearOfflineOutbox = callable<
-  [(string | null)?],
-  { ok: boolean; cleared?: number; error?: string }
->("clear_offline_outbox");
-export const backendGetOfflineOutboxState = callable<
-  [],
-  { ok?: boolean; pending_count?: number; failed_count?: number }
->("get_offline_outbox_state");
-export const backendGetSteamosMode = callable<
-  [],
-  { ok?: boolean; mode?: "gamepadui" | "desktop" | "headless" }
->("get_steamos_mode");
+export const backendReplayOfflineMutations = rpcClient.replayOfflineMutations;
+export const backendClearOfflineOutbox = rpcClient.clearOfflineOutbox;
+export const backendGetOfflineOutboxState = rpcClient.getOfflineOutboxState;
+export const backendGetSteamosMode = rpcClient.getSteamosMode;
 void backendDismissBookmark;
 
 export const activeGameListeners = new Set<(appId: number | null) => void>();

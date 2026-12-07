@@ -1,15 +1,13 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import * as deckyApi from "@decky/api";
-import { callable, toaster } from "@decky/api";
+import { toaster } from "@decky/api";
+import { rpcClient } from "../core/rpcClient";
 import { DeviceScope, FsmState, StatusResponse, TrackMeta } from "../types";
 import { DEFAULT_INTENT_PROTECTION_MS } from "./usePlaybackClock";
 import * as playbackClockMod from "./usePlaybackClock";
 
-export const backendGetStatus = callable<[], StatusResponse>("get_status");
-export const backendSeekPlayback = callable<
-  [number, string],
-  { ok: boolean; position_ms?: number; error?: string }
->("seek_playback");
+export const backendGetStatus = rpcClient.getStatus;
+export const backendSeekPlayback = rpcClient.seekPlayback;
 
 const VALID_FSM_STATES: ReadonlySet<string> = new Set([
   "idle",

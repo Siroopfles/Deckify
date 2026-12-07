@@ -1,6 +1,6 @@
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 
-export const backendGetImage = callable<[string], { ok: boolean; data_url?: string; error?: string }>("get_image");
+export const backendGetImage = rpcClient.getImage;
 
 export class ImageLruCache {
   private map = new Map<string, string>();
