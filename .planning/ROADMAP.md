@@ -252,11 +252,13 @@ Plans:
   2. `pyproject.toml` (`ruff`, `mypy`, `pytest`), strict `tsconfig.json`, and custom ESLint rules (banning `flow-children="row"`, raw `<img>`, missing i18n keys) pass with zero errors.
   3. `hypothesis` and `fast-check` property fuzzing, fault-injection chaos tests, a 24-hour Steam Machine memory/handle soak test, CI micro-benchmarks, and scoped `mutmut`/Stryker mutation gates pass on core modules.
   4. The SteamOS/Decky/CDP compatibility matrix is verified and `scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs` exit 0 with captured logs and screenshots on the live Steam Machine.
-**Plans**: 6/6 plans executed
+**Plans**: 7/8 plans executed
 
 Plans:
 **Wave 1**
 - [x] 37-01-PLAN.md — DX Foundation: pyproject.toml, requirements-dev.txt, custom ESLint AST rules, raw img migration, and dev-watch.mjs
+- [x] 37-07-PLAN.md — Gap Closure: StorageService cache_quota_mb init fix, soak PID matching & canary Playwright preflight
+- [ ] 37-08-PLAN.md — Gap Closure: Modal overflowX, DevicesTab nowrap, TvSplitView testid & CDP suite alignment + bundle rebuild
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 37-02-PLAN.md — Modular Test Pyramid, Monolith Splitting with Assertion Parity, and vitest.config.ts (>= 95% Core Coverage)
@@ -284,7 +286,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 6/8 | In Progress | - |
 | 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-07 |
-| 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 6/6 | In Progress | - |
+| 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 7/8 | In Progress | - |
 
 ---
 
