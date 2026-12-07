@@ -305,7 +305,7 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 **Goal:** Close all `v0.8.0-beta.6` milestone audit tech-debt items: align version/roadmap metadata on `v0.8.0-beta.6`, fix `StorageService` re-initialization on factory reset (`privacy.py`), migrate all 106 remaining frontend `callable()` sites to Valibot-validated `src/core/rpcClient.ts`, and complete `SUMMARY.md` / `VALIDATION.md` audit metadata.
 **Requirements**: CONTRACT-01, PRIV-01, REL-01, DEBT-01, DEBT-02
 **Depends on:** Phase 37
-**Plans:** 4/7 plans executed
+**Plans:** 5/7 plans executed
 
 Plans:
 **Wave 1**
@@ -321,7 +321,7 @@ Plans:
 - [x] 37.1-04-PLAN.md — Migrate `SettingsTab.tsx` (24) & `DeckifyExpandedModal.tsx` (49), rebuild bundle & full gate verification
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 37.1-05-PLAN.md — Backfill 8 Phase 33 & Phase 34 `SUMMARY.md` `requirements-completed` IDs
+- [x] 37.1-05-PLAN.md — Backfill 8 Phase 33 & Phase 34 `SUMMARY.md` `requirements-completed` IDs
 - [ ] 37.1-06-PLAN.md — Backfill 11 Phase 35 & Phase 37 `SUMMARY.md` `requirements-completed` IDs
 
 **Wave 6** *(blocked on Wave 5 completion)*
