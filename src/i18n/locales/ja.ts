@@ -78,6 +78,10 @@ export const ja: TranslationDictionary = {
     switching: "切り替え中…",
     pullPlayback: "再生を引き継ぐ",
     travelMode: "トラベルモード",
+    tvLayoutOverride: "TV分割ビューレイアウト",
+    tvLayoutAuto: "自動",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "携帯モード",
   },
   settings: {
     sectionGeneral: "一般",

@@ -78,6 +78,10 @@ export const ptBR: TranslationDictionary = {
     switching: "Alternando…",
     pullPlayback: "Puxar reprodução",
     travelMode: "Modo viagem",
+    tvLayoutOverride: "Layout da Visão dividida TV",
+    tvLayoutAuto: "Auto",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "Portátil",
   },
   settings: {
     sectionGeneral: "Geral",

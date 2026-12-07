@@ -78,6 +78,10 @@ export const zhCN: TranslationDictionary = {
     switching: "正在切换…",
     pullPlayback: "接管播放",
     travelMode: "旅行模式",
+    tvLayoutOverride: "电视分屏视图布局",
+    tvLayoutAuto: "自动",
+    tvLayoutTv: "电视",
+    tvLayoutHandheld: "掌机",
   },
   settings: {
     sectionGeneral: "常规",

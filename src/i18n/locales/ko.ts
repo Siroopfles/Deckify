@@ -78,6 +78,10 @@ export const ko: TranslationDictionary = {
     switching: "전환 중…",
     pullPlayback: "재생 가져오기",
     travelMode: "여행 모드",
+    tvLayoutOverride: "TV 분할 보기 레이아웃",
+    tvLayoutAuto: "자동",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "휴대용",
   },
   settings: {
     sectionGeneral: "일반",

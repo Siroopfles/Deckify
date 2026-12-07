@@ -76,6 +76,10 @@ export const en = {
     switching: "Switching…",
     pullPlayback: "Pull Playback",
     travelMode: "Travel Mode",
+    tvLayoutOverride: "TV Split-View Layout",
+    tvLayoutAuto: "Auto",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "Handheld",
   },
   settings: {
     sectionGeneral: "General",

@@ -78,6 +78,10 @@ export const de: TranslationDictionary = {
     switching: "Wird gewechselt…",
     pullPlayback: "Wiedergabe übernehmen",
     travelMode: "Reisemodus",
+    tvLayoutOverride: "TV-Split-Ansicht-Layout",
+    tvLayoutAuto: "Auto",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "Handheld",
   },
   settings: {
     sectionGeneral: "Allgemein",

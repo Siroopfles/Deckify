@@ -332,6 +332,8 @@ export interface EngineSettings {
   auto_ducking?: boolean;
   auto_ducking_volume?: number;
   gamepad_chords_enabled?: boolean;
+  desktop_chords_opt_in?: boolean;
+  cache_quota_mb?: number;
   silent_banner_enabled?: boolean;
   silent_banner_position?: string;
   gamepad_chord_bindings?: ChordBindingsMap;
@@ -396,6 +398,7 @@ export interface EngineSettings {
   offline_min_free_gb?: number;
   offline_storage_path?: string;
   tv_auto_activate_mode?: TvAutoActivateMode;
+  tv_layout_override?: TvLayoutOverride;
   tv_visualizer_enabled?: boolean;
   tv_visualizer_style?: TvVisualizerStyle;
   tv_burnin_guard_enabled?: boolean;
@@ -403,6 +406,7 @@ export interface EngineSettings {
 }
 
 export type TvAutoActivateMode = "off" | "on_open" | "live_hotplug";
+export type TvLayoutOverride = "auto" | "tv" | "handheld";
 export type TvVisualizerStyle = "left_bars" | "bottom_strip" | "mirrored_bars";
 
 export interface SpectrumBandsEvent {

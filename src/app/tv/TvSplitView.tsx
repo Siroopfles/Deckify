@@ -19,6 +19,7 @@ import {
   SyncedLine,
   TrackItem,
   TvVisualizerStyle,
+  ViewMode,
   isFeatureActive,
 } from "../../contracts/types";
 import { useAccentTheme } from "../../utils/themeBus";
@@ -91,6 +92,7 @@ export interface TvSplitViewProps {
   onCycleVisualizerStyle: () => void;
   onOpenJamModal: () => void;
   onExitTvMode: () => void;
+  activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
 }
 
@@ -284,6 +286,7 @@ interface TvTopBarProps {
   onCycleVisualizerStyle: () => void;
   onOpenJamModal: () => void;
   onExitTvMode: () => void;
+  activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
 }
 
@@ -707,7 +710,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
     romanizeEnabled, romanizeDisplayStyle = "dual", visualizerEnabled,
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
     onSeek, onSeekDelta, onPlayQueueItem, onToggleRomanize, onToggleVisualizer,
-    onCycleVisualizerStyle, onOpenJamModal, onExitTvMode, featureStatuses,
+    onCycleVisualizerStyle, onOpenJamModal, onExitTvMode, activeTab, featureStatuses,
   } = props;
   const spectrumActive = isFeatureActive(featureStatuses, "spectrum");
   const romanizeActive = isFeatureActive(featureStatuses, "romanize");
@@ -722,6 +725,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   return (
     <div
       data-testid="tv-split-view"
+      data-active-tab={activeTab}
       onKeyDown={resetIdleTimer}
       onPointerDown={resetIdleTimer}
       onMouseMove={resetIdleTimer}

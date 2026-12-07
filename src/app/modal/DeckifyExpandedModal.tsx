@@ -21,7 +21,7 @@ import {
   TrackItem,
   TrackMeta,
   StatusResponse,
-  TvAutoActivateMode,
+  TvLayoutOverride,
   TvVisualizerStyle,
   ViewMode,
   ALL_MODES,
@@ -207,6 +207,19 @@ function mergeQueueRowKeys(prev: TrackItem[], incoming: TrackItem[]): TrackItem[
   });
 }
 
+export function resolveTvModeActive(
+  tvOverride?: TvLayoutOverride | string | null,
+  isTvConnected?: boolean,
+  dockAudioSwitched?: boolean,
+  viewportWidth?: number,
+): boolean {
+  if (tvOverride === "tv") return true;
+  if (tvOverride === "handheld") return false;
+  const width =
+    typeof viewportWidth === "number" && Number.isFinite(viewportWidth) ? viewportWidth : 0;
+  return Boolean(isTvConnected || dockAudioSwitched || width >= 1920);
+}
+
 export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => {
   const closeModalRef = useRef(closeModal);
   closeModalRef.current = closeModal;
@@ -307,11 +320,20 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     image_url?: string | null;
   } | null>(null);
   const [travelPillFocused, setTravelPillFocused] = useState<boolean>(false);
-  const [tvModeActive, setTvModeActive] = useState<boolean>(false);
+  const [tvLayoutOverride, setTvLayoutOverride] = useState<TvLayoutOverride>("auto");
+  const [dockAudioSwitched, setDockAudioSwitched] = useState<boolean>(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1280,
+  );
+  const focusedIndexRef = useRef<number>(0);
+  const tvModeActive = resolveTvModeActive(
+    tvLayoutOverride,
+    Boolean(status?.tv_context?.is_tv_connected),
+    dockAudioSwitched,
+    viewportWidth,
+  );
   const tvModeActiveRef = useRef(tvModeActive);
   tvModeActiveRef.current = tvModeActive;
-  const tvAutoActivatedRef = useRef(false);
-  const hasAutoActivatedTvRef = useRef(false);
   const jamModalOpenRef = useRef(jamModalOpen);
   jamModalOpenRef.current = jamModalOpen;
   const pendingEngineSwitchDownloadRef = useRef(pendingEngineSwitchDownload);
@@ -1126,37 +1148,51 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     }
   }, [romanizeEnabled, refreshStatus, showToast]);
 
-  const tvAutoActivateMode: TvAutoActivateMode =
-    (status?.settings?.tv_auto_activate_mode as TvAutoActivateMode | undefined) ?? "off";
   const tvVisualizerEnabled = status?.settings?.tv_visualizer_enabled ?? true;
   const tvVisualizerStyle: TvVisualizerStyle =
     (status?.settings?.tv_visualizer_style as TvVisualizerStyle | undefined) ?? "left_bars";
   const tvBurnInGuardEnabled = Boolean(status?.settings?.tv_burnin_guard_enabled ?? false);
-  const tvAutoActivateModeRef = useRef<TvAutoActivateMode>("off");
-  tvAutoActivateModeRef.current = tvAutoActivateMode;
 
   useEffect(() => {
-    if (hasAutoActivatedTvRef.current || !status) return;
-    hasAutoActivatedTvRef.current = true;
-    if (
-      (tvAutoActivateMode === "on_open" || tvAutoActivateMode === "live_hotplug") &&
-      status.tv_context?.is_tv_connected
-    ) {
-      tvAutoActivatedRef.current = true;
-      setTvModeActive(true);
+    const rawOverride = status?.settings?.tv_layout_override;
+    if (rawOverride === "auto" || rawOverride === "tv" || rawOverride === "handheld") {
+      setTvLayoutOverride(rawOverride);
     }
-  }, [status, tvAutoActivateMode]);
+  }, [status?.settings?.tv_layout_override]);
+
+  useEffect(() => {
+    const onSettingsChanged = (st: any) => {
+      const rawOverride = st?.tv_layout_override;
+      if (rawOverride === "auto" || rawOverride === "tv" || rawOverride === "handheld") {
+        setTvLayoutOverride(rawOverride);
+      }
+    };
+    const listener = addEventListener<[any]>("settings_changed", onSettingsChanged);
+    return () => {
+      removeEventListener("settings_changed", listener);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateWidth = () => setViewportWidth(window.innerWidth);
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
+    const mql = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1920px)") : null;
+    mql?.addEventListener?.("change", updateWidth);
+    return () => {
+      window.removeEventListener("resize", updateWidth);
+      mql?.removeEventListener?.("change", updateWidth);
+    };
+  }, []);
 
   useEffect(() => {
     const handler = (payload: { action?: string }) => {
       const action = payload?.action;
-      if (action === "docked" && tvAutoActivateModeRef.current === "live_hotplug") {
-        tvAutoActivatedRef.current = true;
-        setTvModeActive(true);
-      } else if (action === "undocked" && tvAutoActivatedRef.current) {
-        tvAutoActivatedRef.current = false;
-        setTvModeActive(false);
-        setMode("now_playing");
+      if (action === "docked") {
+        setDockAudioSwitched(true);
+      } else if (action === "undocked") {
+        setDockAudioSwitched(false);
       }
     };
     const listener = addEventListener<[any]>("dock_audio_switched", handler);
@@ -1164,6 +1200,21 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       removeEventListener("dock_audio_switched", listener);
     };
   }, []);
+
+  const prevTvModeRef = useRef<boolean>(tvModeActive);
+  useEffect(() => {
+    const wasTv = prevTvModeRef.current;
+    prevTvModeRef.current = tvModeActive;
+    if (wasTv && !tvModeActive && typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        const container = contentPaneRef.current;
+        if (!container) return;
+        const items = container.querySelectorAll('[data-deckify-list-item="true"], [tabindex="0"]');
+        const target = (items[focusedIndexRef.current] ?? items[0]) as HTMLElement | undefined;
+        target?.focus?.();
+      });
+    }
+  }, [tvModeActive]);
 
   useEffect(() => {
     backendSetTvModeActive(tvModeActive).catch(() => {});
@@ -1176,15 +1227,22 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, []);
 
   const handleEnterTvMode = useCallback(() => {
-    tvAutoActivatedRef.current = false;
-    setTvModeActive(true);
+    setTvLayoutOverride("tv");
+    void backendSetSetting("tv_layout_override", "tv").catch(() => {});
   }, []);
 
   const handleExitTvMode = useCallback(() => {
-    tvAutoActivatedRef.current = false;
-    setTvModeActive(false);
-    setMode("now_playing");
+    setTvLayoutOverride("handheld");
+    void backendSetSetting("tv_layout_override", "handheld").catch(() => {});
   }, []);
+
+  const handleToggleTvMode = useCallback(() => {
+    if (tvModeActiveRef.current) {
+      handleExitTvMode();
+    } else {
+      handleEnterTvMode();
+    }
+  }, [handleEnterTvMode, handleExitTvMode]);
 
   const handleToggleTvVisualizer = useCallback(async () => {
     try {
@@ -2246,8 +2304,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         e.preventDefault();
         e.stopPropagation();
         (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        tvAutoActivatedRef.current = false;
-        setTvModeActive(false);
+        setTvLayoutOverride("handheld");
         setMode("now_playing");
         return;
       }
@@ -2391,6 +2448,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
       <div ref={attachNav} style={{ display: "contents" }}>
         <div
+          data-testid="deckify-modal-shell"
+          data-active-tab={mode}
+          data-tv-mode={tvModeActive ? "true" : "false"}
           style={{
             ...getSemanticThemeVars(),
             ...getThemeCssVars(accent, animationsSuspended),
@@ -2487,6 +2547,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 onCycleVisualizerStyle={handleCycleTvVisualizerStyle}
                 onOpenJamModal={handleOpenJamModal}
                 onExitTvMode={handleExitTvMode}
+                activeTab={mode}
                 featureStatuses={featureStatuses}
               />
               </DeckifyErrorBoundary>
@@ -2520,6 +2581,20 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
             <div
               ref={contentPaneRef}
               data-testid="content-pane"
+              onFocusCapture={(e) => {
+                const container = contentPaneRef.current;
+                if (!container) return;
+                const items = Array.from(
+                  container.querySelectorAll('[data-deckify-list-item="true"], [tabindex="0"]'),
+                );
+                const target = (e.target as HTMLElement | null)?.closest?.(
+                  '[data-deckify-list-item="true"], [tabindex="0"]',
+                );
+                const idx = target ? items.indexOf(target) : -1;
+                if (idx >= 0) {
+                  focusedIndexRef.current = idx;
+                }
+              }}
               style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
             >
               <Focusable
@@ -2934,8 +3009,26 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
           {/* Context-Aware ActionLegendBar */}
           {showHints && (
-            <div style={{ flexShrink: 0 }}>
-              <ActionLegendBar items={legendItems} data-testid="deckify-action-legend-bar" />
+            <div style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <ActionLegendBar items={legendItems} data-testid="deckify-action-legend-bar" />
+              </div>
+              <DialogButton
+                data-testid="modal-tv-toggle-btn"
+                onClick={handleToggleTvMode}
+                style={{
+                  width: "auto",
+                  minWidth: "auto",
+                  minHeight: 32,
+                  padding: "4px 10px",
+                  marginRight: 12,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
+                {tvModeActive ? t("qam.tvLayoutHandheld") : t("legends.tvMode")}
+              </DialogButton>
             </div>
           )}
 

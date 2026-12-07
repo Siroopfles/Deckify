@@ -45,12 +45,15 @@ import {
   activeGameListeners,
   applyThemeBusSync,
   backendBindCurrentMusicToGame,
+  backendClearOfflineOutbox,
   backendControlPlayback,
   backendGetAuthStatus,
   backendGetDevices,
   backendGetDuckingState,
+  backendGetOfflineOutboxState,
   backendGetStatus,
   backendQuickPlayPinned,
+  backendReplayOfflineMutations,
   backendRestoreBookmark,
   backendSeekPlayback,
   backendSetPlaybackSpeed,
@@ -79,6 +82,7 @@ import {
   type SpotifyDevice,
   type StatusResponse,
   type TrackMeta,
+  type TvLayoutOverride,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
 interface PinnedPillProps {
@@ -192,6 +196,9 @@ export const QuickAccessMenu: FC = () => {
   const { featureStatuses } = useFeatureStatuses();
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [travelModeEnabled, setTravelModeEnabled] = useState<boolean>(false);
+  const [outboxPendingCount, setOutboxPendingCount] = useState<number>(0);
+  const [outboxFailedCount, setOutboxFailedCount] = useState<number>(0);
+  const [outboxBusy, setOutboxBusy] = useState<boolean>(false);
   const [fsmState, setFsmState] = useState<FsmState>("idle");
   const [fsmReason, setFsmReason] = useState<string | null>(null);
   const [deviceScope, setDeviceScope] = useState<"local" | "remote">("local");
@@ -279,14 +286,25 @@ export const QuickAccessMenu: FC = () => {
     } catch {}
   }, []);
 
+  const refreshOutboxState = useCallback(async () => {
+    try {
+      const res = await backendGetOfflineOutboxState();
+      if (res && typeof res === "object") {
+        setOutboxPendingCount(Number(res.pending_count ?? 0));
+        setOutboxFailedCount(Number(res.failed_count ?? 0));
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     refreshStatus();
     refreshDevices();
+    refreshOutboxState();
     const interval = setInterval(() => {
       refreshStatus();
     }, 3000);
     return () => clearInterval(interval);
-  }, [refreshStatus, refreshDevices]);
+  }, [refreshStatus, refreshDevices, refreshOutboxState]);
 
   useEffect(() => {
     backendGetDuckingState().then((state) => {
@@ -416,6 +434,18 @@ export const QuickAccessMenu: FC = () => {
       }
     });
 
+    const syncOutboxCounts = (data: any) => {
+      if (!data || typeof data !== "object") return;
+      if (typeof data.pending_count === "number") {
+        setOutboxPendingCount(Math.max(0, data.pending_count));
+      }
+      if (typeof data.failed_count === "number") {
+        setOutboxFailedCount(Math.max(0, data.failed_count));
+      }
+    };
+    const unsubOutboxReady = addEventListener<[any]>("offline_outbox_ready", syncOutboxCounts);
+    const unsubOutboxUpdated = addEventListener<[any]>("offline_outbox_updated", syncOutboxCounts);
+
     return () => {
       activeGameListeners.delete(setActiveGameAppId);
       removeEventListener("ducking_state_changed", unsubDucking);
@@ -428,6 +458,8 @@ export const QuickAccessMenu: FC = () => {
       removeEventListener("session_restored", unsubRestored);
       removeEventListener("playback_speed_changed", unsubPlaybackSpeed);
       removeEventListener("travel_mode_changed", unsubTravelMode);
+      removeEventListener("offline_outbox_ready", unsubOutboxReady);
+      removeEventListener("offline_outbox_updated", unsubOutboxUpdated);
     };
   }, []);
 
@@ -776,6 +808,147 @@ export const QuickAccessMenu: FC = () => {
     </PanelSectionRow>
   );
 
+  const handleSyncOutboxNow = async () => {
+    if (outboxBusy) return;
+    setOutboxBusy(true);
+    try {
+      const res = await backendReplayOfflineMutations();
+      await refreshOutboxState();
+      if (res?.ok) {
+        toaster.toast({
+          title: "Deckify",
+          body: `Synced ${res.replayed ?? 0} change(s)`,
+          duration: 3000,
+        });
+      } else if (res?.error) {
+        toaster.toast({ title: "Deckify", body: res.error, duration: 3500 });
+      }
+    } catch {
+      toaster.toast({ title: "Deckify", body: "Offline sync failed", duration: 3000 });
+    } finally {
+      setOutboxBusy(false);
+    }
+  };
+
+  const handleClearOutbox = async () => {
+    if (outboxBusy) return;
+    setOutboxBusy(true);
+    try {
+      await backendClearOfflineOutbox(null);
+      await refreshOutboxState();
+    } catch {
+      toaster.toast({ title: "Deckify", body: "Failed to clear offline queue", duration: 3000 });
+    } finally {
+      setOutboxBusy(false);
+    }
+  };
+
+  const renderOfflineOutboxSection = () =>
+    outboxPendingCount > 0 || outboxFailedCount > 0 ? (
+      <PanelSectionRow>
+        <div
+          data-testid="qam-offline-outbox"
+          style={{
+            padding: "10px 12px",
+            borderRadius: 8,
+            background: "rgba(255, 255, 255, 0.06)",
+            border: outboxFailedCount > 0
+              ? "1px solid rgba(229, 72, 77, 0.45)"
+              : "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            width: "100%",
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--deckify-accent, #1DB954)" }}>
+            {t("settings.offlineQueueTitle")}
+          </div>
+          <div style={{ fontSize: 12, opacity: 0.85 }}>
+            {outboxFailedCount > 0
+              ? t("settings.offlineQueueFailedError", { count: outboxFailedCount })
+              : t("settings.offlineQueuePendingSummary", { count: outboxPendingCount })}
+          </div>
+          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, width: "100%" }}>
+            <DialogButton
+              data-testid="qam-outbox-sync-btn"
+              disabled={outboxBusy || outboxPendingCount === 0}
+              onClick={() => void handleSyncOutboxNow()}
+              style={{
+                flex: 1,
+                minHeight: 38,
+                fontSize: 12,
+                fontWeight: 700,
+                color: "var(--deckify-accent, #1DB954)",
+              }}
+            >
+              {outboxBusy ? t("settings.offlineQueueSyncing") : t("settings.offlineQueueSyncNow")}
+            </DialogButton>
+            <DialogButton
+              data-testid="qam-outbox-clear-btn"
+              disabled={outboxBusy}
+              onClick={() => void handleClearOutbox()}
+              style={{
+                minWidth: "auto",
+                minHeight: 38,
+                padding: "0 12px",
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              {t("settings.offlineQueueClear")}
+            </DialogButton>
+          </Focusable>
+        </div>
+      </PanelSectionRow>
+    ) : null;
+
+  const currentTvOverride: TvLayoutOverride =
+    settings.tv_layout_override === "tv" || settings.tv_layout_override === "handheld"
+      ? settings.tv_layout_override
+      : "auto";
+
+  const renderTvLayoutOverride = () => (
+    <PanelSectionRow>
+      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ fontSize: 13, fontWeight: 600 }}>{t("qam.tvLayoutOverride")}</div>
+        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+          {(
+            [
+              { id: "auto", label: t("qam.tvLayoutAuto") },
+              { id: "tv", label: t("qam.tvLayoutTv") },
+              { id: "handheld", label: t("qam.tvLayoutHandheld") },
+            ] as Array<{ id: TvLayoutOverride; label: string }>
+          ).map((opt) => {
+            const active = currentTvOverride === opt.id;
+            return (
+              <DialogButton
+                key={opt.id}
+                data-testid={`qam-tv-override-${opt.id}`}
+                onClick={async () => {
+                  setSettings((prev) => ({ ...prev, tv_layout_override: opt.id }));
+                  await backendSetSetting("tv_layout_override", opt.id);
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: "auto",
+                  minHeight: 36,
+                  padding: "4px 8px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  background: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.08)",
+                  color: active ? "#000" : "#fff",
+                }}
+              >
+                {opt.label}
+              </DialogButton>
+            );
+          })}
+        </Focusable>
+      </div>
+    </PanelSectionRow>
+  );
+
   const renderBindButton = () =>
     activeGameAppId !== null ? (
       <PanelSectionRow>
@@ -1074,6 +1247,8 @@ export const QuickAccessMenu: FC = () => {
           </PanelSectionRow>
         )}
 
+        {renderOfflineOutboxSection()}
+
         {/* Primary Top Zone: Compact Mini-Player */}
         {trackMeta?.name && (
           <>
@@ -1353,6 +1528,7 @@ export const QuickAccessMenu: FC = () => {
             {controlsExpanded && (
               <>
                 {renderDeviceDropdown()}
+                {renderTvLayoutOverride()}
                 {renderOverlayControls()}
                 {renderEngineToggle()}
                 {renderOpenFullScreenButton()}
@@ -1364,6 +1540,7 @@ export const QuickAccessMenu: FC = () => {
             {renderOpenFullScreenButton()}
             {renderEngineToggle()}
             {renderTravelModeToggle()}
+            {renderTvLayoutOverride()}
             {renderBindButton()}
             {renderDeviceDropdown()}
             {renderOverlayControls()}

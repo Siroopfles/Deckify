@@ -179,7 +179,6 @@ export interface ChordMatcher {
 }
 
 const GUIDE_ID_SET = new Set<number>(GUIDE_BUTTON_IDS);
-const RESERVED_TARGET_SET = new Set<number>(RESERVED_VALVE_TARGET_BUTTONS);
 
 const BUTTON_LABELS: Record<number, string> = {
   1: "A",

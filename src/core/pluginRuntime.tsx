@@ -1,9 +1,9 @@
 import { showModal } from "@decky/ui";
-import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
 import { DeckifyExpandedModal } from "../components/DeckifyExpandedModal";
-import { emitBanner, BannerTone } from "./bannerBus";
+import { emitBanner, notifyToast, BannerTone } from "./bannerBus";
 import {
   CHORD_ACTIONS,
   DEFAULT_CHORD_BINDINGS,
@@ -39,6 +39,7 @@ export const runtimeState = {
   cachedArtworkUrl: null as string | null,
   cachedAnimationsSuspended: false,
   likeRequestSeq: 0,
+  steamosMode: "gamepadui" as "gamepadui" | "desktop" | "headless",
 };
 export const backendStart = rpcClient.startLibrespot;
 export const backendStop = rpcClient.stopLibrespot;
@@ -65,6 +66,22 @@ export const backendRestoreBookmark = rpcClient.restoreBookmark;
 export const backendDismissBookmark = rpcClient.dismissBookmark;
 export const backendSetPlaybackSpeed = rpcClient.setPlaybackSpeed;
 export const backendSetTravelMode = rpcClient.setTravelMode;
+export const backendReplayOfflineMutations = callable<
+  [],
+  { ok: boolean; replayed?: number; failed?: number; pending?: number; error?: string }
+>("replay_offline_mutations");
+export const backendClearOfflineOutbox = callable<
+  [(string | null)?],
+  { ok: boolean; cleared?: number; error?: string }
+>("clear_offline_outbox");
+export const backendGetOfflineOutboxState = callable<
+  [],
+  { ok?: boolean; pending_count?: number; failed_count?: number }
+>("get_offline_outbox_state");
+export const backendGetSteamosMode = callable<
+  [],
+  { ok?: boolean; mode?: "gamepadui" | "desktop" | "headless" }
+>("get_steamos_mode");
 void backendDismissBookmark;
 
 export const activeGameListeners = new Set<(appId: number | null) => void>();
@@ -268,6 +285,7 @@ export const resetModuleRuntimeState = () => {
   runtimeState.likeRequestSeq = 0;
   pinnedCycleSeq = 0;
   lastToastTrackId = "";
+  runtimeState.steamosMode = "gamepadui";
   setChordRecordingActive(false);
   setModalOpenState(false);
 };
@@ -738,6 +756,61 @@ export const handleAudioSinkEvent = (payload: unknown) => {
   } catch (err) {
     console.warn("Deckify: audio_sink_event toast failed:", err);
   }
+};
+
+export const steamosModeListeners = new Set<(mode: "gamepadui" | "desktop" | "headless") => void>();
+
+export const handleOfflineOutboxReady = (payload: unknown): void => {
+  if (!payload || typeof payload !== "object") return;
+  const ev = payload as { pending_count?: unknown };
+  const pendingCount =
+    typeof ev.pending_count === "number" && Number.isFinite(ev.pending_count)
+      ? Math.max(0, Math.floor(ev.pending_count))
+      : 0;
+  if (pendingCount <= 0) return;
+
+  const promptText = `${pendingCount} offline changes ready to sync?`;
+  const triggerSync = () => {
+    void backendReplayOfflineMutations().catch(() => {});
+  };
+
+  emitBanner({
+    key: "offline_sync_prompt",
+    text: promptText,
+    secondaryText: "Sync",
+    tone: "accent",
+    priority: "normal",
+    replace: true,
+    action: {
+      label: "Sync",
+      onAction: triggerSync,
+    },
+  });
+
+  notifyToast(
+    "offline_sync_prompt",
+    () => {
+      try {
+        toaster.toast({
+          title: "Deckify",
+          body: promptText,
+          duration: 5000,
+          onClick: triggerSync,
+        });
+      } catch (err) {
+        console.warn("Deckify: offline_outbox_ready toast failed:", err);
+      }
+    },
+    "normal",
+  );
+};
+
+export const handleSteamosModeChanged = (payload: unknown): void => {
+  if (!payload || typeof payload !== "object") return;
+  const rawMode = (payload as { mode?: unknown }).mode;
+  if (rawMode !== "gamepadui" && rawMode !== "desktop" && rawMode !== "headless") return;
+  runtimeState.steamosMode = rawMode;
+  steamosModeListeners.forEach((cb) => cb(rawMode));
 };
 
 const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: boolean) => {

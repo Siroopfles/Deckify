@@ -19,6 +19,8 @@ import {
   syncNotificationSettings,
   syncRuntimeStatus,
   handleAudioSinkEvent,
+  handleOfflineOutboxReady,
+  handleSteamosModeChanged,
   handleTrackMetadataNotification,
 } from "./core/pluginRuntime";
 import type { EcoStatusInfo, TrackMeta } from "./contracts/types";
@@ -53,6 +55,12 @@ export default definePlugin(() => {
   });
   const audioSinkSub = addEventListener<[unknown]>("audio_sink_event", (ev: unknown) => {
     handleAudioSinkEvent(ev);
+  });
+  const offlineOutboxSub = addEventListener<[unknown]>("offline_outbox_ready", (ev: unknown) => {
+    handleOfflineOutboxReady(ev);
+  });
+  const steamosModeSub = addEventListener<[unknown]>("steamos_mode_changed", (ev: unknown) => {
+    handleSteamosModeChanged(ev);
   });
 
   // 1. Register native full-screen route
@@ -163,6 +171,8 @@ export default definePlugin(() => {
         removeEventListener("librespot_event", librespotSub);
         removeEventListener("eco_status_changed", ecoStatusSub);
         removeEventListener("audio_sink_event", audioSinkSub);
+        removeEventListener("offline_outbox_ready", offlineOutboxSub);
+        removeEventListener("steamos_mode_changed", steamosModeSub);
         if (typeof cleanupChords === "function") cleanupChords();
         resetModuleRuntimeState();
       } catch (e) {

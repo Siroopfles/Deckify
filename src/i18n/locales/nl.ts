@@ -78,6 +78,10 @@ export const nl: TranslationDictionary = {
     switching: "Overschakelen…",
     pullPlayback: "Afspelen overnemen",
     travelMode: "Reismodus",
+    tvLayoutOverride: "TV Split-View-indeling",
+    tvLayoutAuto: "Automatisch",
+    tvLayoutTv: "TV",
+    tvLayoutHandheld: "Handheld",
   },
   settings: {
     sectionGeneral: "Algemeen",

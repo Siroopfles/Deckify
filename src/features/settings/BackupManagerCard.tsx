@@ -96,7 +96,7 @@ export function formatBackupTimestamp(iso?: string): string {
 
 export interface RestoreBackupConfirmModalProps {
   backup: ProfileBackupEntry;
-  preview: ProfileBackupPreviewResult | null;
+  preview?: ProfileBackupPreviewResult | null;
   previewLoading?: boolean;
   isBusy: boolean;
   onCancel: () => void;
@@ -105,7 +105,7 @@ export interface RestoreBackupConfirmModalProps {
 
 export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   backup,
-  preview,
+  preview = null,
   previewLoading = false,
   isBusy,
   onCancel,
@@ -242,15 +242,16 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
           flow-children="horizontal"
           style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}
         >
-          <DeckifyPillButton
-            ref={cancelBtnRef as any}
-            data-testid="cancel-restore-backup-btn"
-            disabled={isBusy}
-            style={{ minHeight: 44 }}
-            onClick={() => onCancel()}
-          >
-            {t("common.cancel")}
-          </DeckifyPillButton>
+          <span ref={cancelBtnRef as any} style={{ display: "inline-flex" }}>
+            <DeckifyPillButton
+              data-testid="cancel-restore-backup-btn"
+              disabled={isBusy}
+              style={{ minHeight: 44 }}
+              onClick={() => onCancel()}
+            >
+              {t("common.cancel")}
+            </DeckifyPillButton>
+          </span>
           {hasIntegrityWarning && !overrideUnlocked ? (
             <DeckifyPillButton
               data-testid="import-anyway-backup-btn"
