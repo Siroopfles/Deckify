@@ -1,6 +1,7 @@
 import { FC, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences } from "@decky/ui";
-import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaPlane } from "react-icons/fa";
 // Note: Child views render heart icons: FaHeart, FaRegHeart
 import {
@@ -8,7 +9,6 @@ import {
   ArtistItem,
   EpisodeItem,
   FolderItem,
-  JamGuest,
   JamSessionStatus,
   NavHistoryEntry,
   OfflineDownloadItem,
@@ -81,75 +81,6 @@ const FULL_BLEED = {
   marginLeft: "calc((100% - 96vw) / 2)",
   boxSizing: "border-box" as const,
 };
-
-// RPC Callables
-const backendPlayTracks = callable<[string | null, string | null, string[] | null, number], { ok: boolean; error?: string }>("play_tracks");
-const backendControlPlayback = callable<[string, string], { ok: boolean; error?: string }>("control_playback");
-const backendSetVolume = callable<[number], { ok: boolean; error?: string }>("set_volume");
-const backendSetRepeat = callable<[string, string], { ok: boolean; error?: string }>("set_repeat");
-const backendSetShuffle = callable<[boolean, string], { ok: boolean; error?: string }>("set_shuffle");
-const backendToggleLike = callable<[string, string | null], { ok: boolean; is_liked?: boolean; error?: string }>("toggle_like");
-const backendStartRadio = callable<[string, string, string, string, string], { ok: boolean; count?: number; error?: string }>("start_radio");
-const backendGetArtistAllTracks = callable<[string, number, number], { ok: boolean; tracks?: TrackItem[]; next_album_offset?: number; has_more?: boolean; error?: string }>("get_artist_all_tracks");
-const backendGetArtistInfo = callable<[string], { ok: boolean; artist?: ArtistItem; error?: string }>("get_artist_info");
-const backendAddToQueue = callable<[string, string], { ok: boolean; error?: string }>("add_to_queue");
-const backendReorderQueueTrack = callable<[number, number, TrackItem[]], { ok: boolean; error?: string }>("reorder_queue_track");
-const backendRemoveQueueTrack = callable<[number, string, string, TrackItem[]], { ok: boolean; error?: string }>("remove_queue_track");
-const backendClearQueue = callable<[], { ok: boolean; error?: string }>("clear_queue");
-const backendAddTrackToPlaylist = callable<[string, string], { ok: boolean; error?: string }>("add_track_to_playlist");
-const backendRemoveTrackFromPlaylist = callable<[string, string, number | null, string], { ok: boolean; error?: string }>("remove_track_from_playlist");
-const backendCreatePlaylist = callable<[string, boolean, string], { ok: boolean; playlist?: PlaylistItem; error?: string }>("create_playlist");
-const backendUpdatePlaylistDetails = callable<[string, string, string], { ok: boolean; error?: string }>("update_playlist_details");
-const backendDeletePlaylist = callable<[string], { ok: boolean; playlist_id?: string; pinned_playlists?: PinnedPlaylistItem[]; folders?: FolderItem[]; error?: string }>("delete_playlist");
-const backendReorderPlaylistTracks = callable<[string, number, number, number, string, string, string], { ok: boolean; error?: string }>("reorder_playlist_tracks");
-const backendManagePlaylistFolder = callable<[string, string, string, string], { ok: boolean; error?: string }>("manage_playlist_folder");
-const backendGetPlaylistFolders = callable<[], { ok: boolean; folders?: FolderItem[]; error?: string }>("get_playlist_folders");
-const backendGetPlaylists = callable<[number], { ok: boolean; playlists?: PlaylistItem[]; total?: number; error?: string }>("get_playlists");
-const backendGetPlaylistTracks = callable<[string, number, boolean], { ok: boolean; tracks?: TrackItem[]; is_mixed?: boolean; playlist_name?: string; playlist_description?: string; error?: string }>("get_playlist_tracks");
-const backendPlayAiDj = callable<[string?], { ok: boolean; requires_spotify_client?: boolean; error?: string }>("play_ai_dj");
-const backendGetSavedAlbums = callable<[number], { ok: boolean; albums?: AlbumItem[]; total?: number; error?: string }>("get_saved_albums");
-const backendGetAlbumTracks = callable<[string, number], { ok: boolean; tracks?: TrackItem[]; error?: string }>("get_album_tracks");
-const backendGetFollowedArtists = callable<[], { ok: boolean; artists?: ArtistItem[]; total?: number; error?: string }>("get_followed_artists");
-const backendGetArtistTopTracks = callable<[string], { ok: boolean; tracks?: TrackItem[]; error?: string }>("get_artist_top_tracks");
-const backendGetArtistAlbums = callable<[string, number], { ok: boolean; albums?: AlbumItem[]; error?: string }>("get_artist_albums");
-const backendGetLikedTracks = callable<[number, boolean], { ok: boolean; tracks?: TrackItem[]; total?: number; error?: string }>("get_liked_tracks");
-const backendGetRecentlyPlayed = callable<[number], { ok: boolean; tracks?: TrackItem[]; error?: string }>("get_recently_played");
-const backendGetSavedEpisodes = callable<[number], { ok: boolean; episodes?: EpisodeItem[]; total?: number; error?: string }>("get_saved_episodes");
-const backendGetSavedShows = callable<[number], { ok: boolean; shows?: any[]; total?: number; error?: string }>("get_saved_shows");
-const backendGetQueue = callable<[], { ok: boolean; queue?: TrackItem[]; error?: string }>("get_queue");
-const backendGetLyrics = callable<
-  [string, string, number, number?, string?, boolean?],
-  {
-    ok: boolean;
-    synced_lyrics?: string;
-    plain_lyrics?: string;
-    source?: string;
-    cached?: boolean;
-    romanized_lines?: SyncedLine[];
-    romanized_plain?: (string | null)[];
-    error?: string;
-  }
->("get_lyrics");
-const backendGetTrackLyricsOffset = callable<[string], { ok: boolean; offset_ms?: number }>("get_track_lyrics_offset");
-const backendSetTrackLyricsOffset = callable<[string, number], { ok: boolean; offset_ms?: number; error?: string }>("set_track_lyrics_offset");
-const backendSetNativeMix = callable<[string, boolean, boolean], { ok: boolean; error?: string }>("set_native_mix");
-const backendSetSetting = callable<[string, unknown], { ok: boolean; settings?: any; error?: string }>("set_setting");
-const backendSetPlaybackSpeed = callable<[number], { ok: boolean; speed?: number; unsupported_backend?: boolean; error?: string }>("set_playback_speed");
-const backendGetShowEpisodes = callable<[string, number], { ok: boolean; episodes?: EpisodeItem[]; total?: number; error?: string }>("get_show_episodes");
-const backendGetOfflineDownloadsList = callable<[], { ok: boolean; items?: OfflineDownloadItem[]; error?: string }>("get_offline_downloads_list");
-const backendToggleOfflineDownload = callable<
-  [string, boolean, { name?: string; type?: string; image_url?: string | null }?],
-  { ok: boolean; success?: boolean; low_disk_space?: boolean; min_free_gb?: number; error?: string }
->("toggle_offline_download");
-const backendSetTravelMode = callable<
-  [boolean, boolean?, boolean?],
-  { ok: boolean; travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
->("set_travel_mode");
-const backendStartSpotifyJam = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; guests?: JamGuest[]; error?: string }>("start_spotify_jam");
-const backendGetJamStatus = callable<[], { ok: boolean; active?: boolean; join_url?: string | null; guest_count?: number; is_host?: boolean; guests?: JamGuest[]; error?: string }>("get_jam_status");
-const backendEndSpotifyJam = callable<[], { ok: boolean; error?: string }>("end_spotify_jam");
-const backendSwitchAudioBackend = callable<[string], { ok: boolean; error?: string }>("switch_audio_backend");
-const backendSetTvModeActive = callable<[boolean], { ok: boolean }>("set_tv_mode_active");
 
 function escapeCssAttr(val: string): string {
   if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
@@ -381,7 +312,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const handleUpdateSearchHistory = useCallback(async (next: string[]) => {
     setSearchHistory(next);
     try {
-      await backendSetSetting("search_history", next);
+      await rpcClient.setSetting("search_history", next);
     } catch (err) {
       console.error("Failed to persist search_history:", err);
     }
@@ -482,9 +413,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   // Library Loaders
   const loadFolders = useCallback(async () => {
     try {
-      const res = await backendGetPlaylistFolders();
+      const res = await rpcClient.getPlaylistFolders();
       if (res.ok && res.folders) setFolders(res.folders);
-      const plRes = await backendGetPlaylists(0);
+      const plRes = await rpcClient.getPlaylists(0);
       if (plRes.ok && plRes.playlists) setAllUserPlaylists(plRes.playlists);
     } catch {}
   }, []);
@@ -493,7 +424,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setLoadingContent(true);
     try {
       const offset = more ? likedTracks.length : 0;
-      const res = await backendGetLikedTracks(offset, false);
+      const res = await rpcClient.getLikedTracks(offset, false);
       if (res.ok && res.tracks) {
         setLikedTracks((prev) => (more ? [...prev, ...res.tracks!] : res.tracks!));
         if (res.total) setLikedTotal(res.total);
@@ -505,7 +436,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const loadAlbums = useCallback(async () => {
     setLoadingContent(true);
     try {
-      const res = await backendGetSavedAlbums(0);
+      const res = await rpcClient.getSavedAlbums(0);
       if (res.ok && res.albums) setSavedAlbums(res.albums);
     } catch {}
     setLoadingContent(false);
@@ -514,7 +445,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const loadArtists = useCallback(async () => {
     setLoadingContent(true);
     try {
-      const res = await backendGetFollowedArtists();
+      const res = await rpcClient.getFollowedArtists();
       if (res.ok && res.artists) setFollowedArtists(res.artists);
     } catch {}
     setLoadingContent(false);
@@ -523,7 +454,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const loadRecent = useCallback(async (silent = false) => {
     if (!silent) setLoadingContent(true);
     try {
-      const res = await backendGetRecentlyPlayed(40);
+      const res = await rpcClient.getRecentlyPlayed(40);
       if (res.ok && res.tracks) setRecentlyPlayed(res.tracks);
     } catch {}
     if (!silent) setLoadingContent(false);
@@ -533,8 +464,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setLoadingContent(true);
     try {
       const [epRes, showRes] = await Promise.all([
-        backendGetSavedEpisodes(0),
-        backendGetSavedShows(0),
+        rpcClient.getSavedEpisodes(0),
+        rpcClient.getSavedShows(0),
       ]);
       if (epRes.ok && epRes.episodes) setSavedEpisodes(epRes.episodes);
       if (showRes.ok && showRes.shows) setSavedShows(showRes.shows);
@@ -545,10 +476,10 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const loadQueue = useCallback(async () => {
     if (isGrabbingRef.current) return;
     try {
-      const res = await backendGetQueue();
+      const res = await rpcClient.getQueue();
       if (isGrabbingRef.current) return;
       if (res.ok && res.queue) {
-        setQueueTracks((prev) => assignStableRowKeys(mergeQueueRowKeys(prev, res.queue!), "q"));
+        setQueueTracks((prev) => assignStableRowKeys(mergeQueueRowKeys(prev, res.queue as TrackItem[]), "q"));
       }
     } catch {}
   }, []);
@@ -582,7 +513,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setMode("playlists");
     setLoadingContent(true);
     try {
-      const res = await backendGetPlaylistTracks(pl.id, 0, true);
+      const res = await rpcClient.getPlaylistTracks(pl.id, 0, true);
       if (res.ok && res.tracks) {
         setPlaylistTracks(assignStableRowKeys(res.tracks, "pl"));
         setActivePlaylist((prev) =>
@@ -611,7 +542,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setMode("albums");
     setLoadingContent(true);
     try {
-      const res = await backendGetAlbumTracks(alb.id, 0);
+      const res = await rpcClient.getAlbumTracks(alb.id, 0);
       if (res.ok && res.tracks) setAlbumTracks(res.tracks);
     } catch {}
     setLoadingContent(false);
@@ -629,9 +560,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setLoadingContent(true);
     try {
       const [topRes, albRes, allRes] = await Promise.all([
-        backendGetArtistTopTracks(art.id),
-        backendGetArtistAlbums(art.id, 0),
-        backendGetArtistAllTracks(art.id, 0, 3),
+        rpcClient.getArtistTopTracks(art.id),
+        rpcClient.getArtistAlbums(art.id, 0),
+        rpcClient.getArtistAllTracks(art.id, 0, 3),
       ]);
       if (topRes.ok && topRes.tracks) setArtistTopTracks(topRes.tracks);
       if (albRes.ok && albRes.albums) setArtistAlbums(albRes.albums);
@@ -644,7 +575,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         showToast("Failed to load artist details — check your connection and try again.");
       }
       if (!art.image_url && art.id) {
-        backendGetArtistInfo(art.id)
+        rpcClient.getArtistInfo(art.id)
           .then((infoRes) => {
             if (infoRes?.ok && infoRes.artist) {
               setActiveArtist((prev) => (prev && prev.id === art.id ? { ...prev, ...infoRes.artist } : prev));
@@ -663,7 +594,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     if (!art?.id || loadingAllTracks) return;
     setLoadingAllTracks(true);
     try {
-      const res = await backendGetArtistAllTracks(art.id, artistAllTracksOffset, 3);
+      const res = await rpcClient.getArtistAllTracks(art.id, artistAllTracksOffset, 3);
       if (res?.ok) {
         if (Array.isArray(res.tracks) && res.tracks.length > 0) {
           setArtistAllTracks((prev) => [...prev, ...res.tracks!]);
@@ -687,7 +618,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setMode("episodes");
     setLoadingShowEpisodes(true);
     try {
-      const res = await backendGetShowEpisodes(show.id, 0);
+      const res = await rpcClient.getShowEpisodes(show.id, 0);
       if (res.ok && res.episodes) {
         setShowEpisodes(res.episodes);
       } else {
@@ -701,7 +632,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleSetPlaybackSpeed = useCallback(async (speed: number) => {
     try {
-      const res = await backendSetPlaybackSpeed(speed);
+      const res = await rpcClient.setPlaybackSpeed(speed);
       if (res?.ok) {
         refreshStatus();
       } else if (res?.unsupported_backend) {
@@ -720,7 +651,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       return;
     }
     try {
-      const res = await backendPlayAiDj("spotify:playlist:37i9dQZF1EYkqdzj48dyYq");
+      const res = await rpcClient.playAiDj("spotify:playlist:37i9dQZF1EYkqdzj48dyYq");
       if (res?.ok) {
         showToast("Starting AI DJ");
       } else if (res?.requires_spotify_client) {
@@ -735,7 +666,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const loadOfflineDownloads = useCallback(async () => {
     try {
-      const res = await backendGetOfflineDownloadsList();
+      const res = await rpcClient.getOfflineDownloadsList();
       if (res?.ok && Array.isArray(res.items)) {
         const next: Record<string, OfflineDownloadItem> = {};
         for (const item of res.items) {
@@ -797,7 +728,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const handleToggleTravelMode = useCallback(
     async (enabled: boolean, manual = true, autoEnabled?: boolean) => {
       try {
-        const res = await backendSetTravelMode(enabled, manual, autoEnabled);
+        const res = await rpcClient.setTravelMode(enabled, manual, autoEnabled);
         if (res?.ok) {
           const nextEnabled = Boolean(res.travel_mode_enabled ?? enabled);
           setTravelModeEnabled(nextEnabled);
@@ -840,7 +771,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       const currentBackend = status?.audio_backend || status?.settings?.audio_backend || "librespot";
       if (item.isDownloaded) {
         try {
-          const res = await backendToggleOfflineDownload(item.uri, false);
+          const res = await rpcClient.toggleOfflineDownload(item.uri, false);
           if (res?.ok) {
             await loadOfflineDownloads();
             showToast("Removed offline download");
@@ -862,7 +793,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         return;
       }
       try {
-        const res = await backendToggleOfflineDownload(item.uri, true, {
+        const res = await rpcClient.toggleOfflineDownload(item.uri, true, {
           name: item.name,
           type: item.type,
           image_url: item.image_url,
@@ -890,13 +821,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setPendingEngineSwitchDownload(null);
     showToast("Switching to Official Spotify Client...");
     try {
-      const switchRes = await backendSwitchAudioBackend("spotify_client");
+      const switchRes = await rpcClient.switchAudioBackend("spotify_client");
       if (!switchRes?.ok) {
         showToast(switchRes?.error || "Failed to switch to Official Spotify Client.");
         return;
       }
       refreshStatus();
-      const dlRes = await backendToggleOfflineDownload(pending.uri, true, {
+      const dlRes = await rpcClient.toggleOfflineDownload(pending.uri, true, {
         name: pending.name,
         type: pending.type,
         image_url: pending.image_url,
@@ -923,13 +854,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     if (currentBackend !== "spotify_client") return;
     setJamLoading(true);
     try {
-      const res = await backendStartSpotifyJam();
+      const res = await rpcClient.startSpotifyJam();
       if (res?.ok) {
         setJamSession({
           active: Boolean(res.join_url && (res.active ?? true)),
           join_url: res.join_url,
-          guest_count: res.guest_count,
-          is_host: res.is_host,
+          guest_count: res.guest_count ?? undefined,
+          is_host: res.is_host ?? undefined,
           guests: res.guests,
           error: res.error,
         });
@@ -945,7 +876,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleEndJam = useCallback(async () => {
     try {
-      const res = await backendEndSpotifyJam();
+      const res = await rpcClient.endSpotifyJam();
       if (res?.ok) {
         setJamSession({ active: false });
         setJamModalOpen(false);
@@ -961,19 +892,19 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const handleSwitchToSpotifyClientAndStartJam = useCallback(async () => {
     setJamLoading(true);
     try {
-      const switchRes = await backendSwitchAudioBackend("spotify_client");
+      const switchRes = await rpcClient.switchAudioBackend("spotify_client");
       if (!switchRes?.ok) {
         showToast(switchRes?.error || "Failed to switch to Official Spotify Client.");
         return;
       }
       refreshStatus();
-      const jamRes = await backendStartSpotifyJam();
+      const jamRes = await rpcClient.startSpotifyJam();
       if (jamRes?.ok) {
         setJamSession({
           active: Boolean(jamRes.join_url && (jamRes.active ?? true)),
           join_url: jamRes.join_url,
-          guest_count: jamRes.guest_count,
-          is_host: jamRes.is_host,
+          guest_count: jamRes.guest_count ?? undefined,
+          is_host: jamRes.is_host ?? undefined,
           guests: jamRes.guests,
           error: jamRes.error,
         });
@@ -1022,7 +953,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setLoadingLyrics(true);
     const keepExistingOnFailure = (forceRefresh || offset > 0) && hasLyricsRef.current;
     try {
-      const res = await backendGetLyrics(
+      const res = await rpcClient.getLyrics(
         trackName,
         artistName,
         durationSec,
@@ -1086,7 +1017,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       return;
     }
     let cancelled = false;
-    backendGetTrackLyricsOffset(activeTrackId)
+    rpcClient.getTrackLyricsOffset(activeTrackId)
       .then((res) => {
         if (!cancelled && res.ok && typeof res.offset_ms === "number") {
           setTrackOffsetMs(Math.max(-10000, Math.min(10000, res.offset_ms)));
@@ -1117,7 +1048,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       setTrackOffsetMs(clamped);
       if (!activeTrackId) return;
       try {
-        const res = await backendSetTrackLyricsOffset(activeTrackId, clamped);
+        const res = await rpcClient.setTrackLyricsOffset(activeTrackId, clamped);
         if (!res.ok) {
           showToast("Failed to save lyric sync offset — please try again.");
         }
@@ -1141,7 +1072,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleToggleRomanize = useCallback(async () => {
     try {
-      await backendSetSetting("romanize_lyrics_enabled", !romanizeEnabled);
+      await rpcClient.setSetting("romanize_lyrics_enabled", !romanizeEnabled);
       refreshStatus();
     } catch {
       showToast("Failed to update romanization setting.");
@@ -1217,23 +1148,23 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [tvModeActive]);
 
   useEffect(() => {
-    backendSetTvModeActive(tvModeActive).catch(() => {});
+    rpcClient.setTvModeActive(tvModeActive).catch(() => {});
   }, [tvModeActive]);
 
   useEffect(() => {
     return () => {
-      backendSetTvModeActive(false).catch(() => {});
+      rpcClient.setTvModeActive(false).catch(() => {});
     };
   }, []);
 
   const handleEnterTvMode = useCallback(() => {
     setTvLayoutOverride("tv");
-    void backendSetSetting("tv_layout_override", "tv").catch(() => {});
+    void rpcClient.setSetting("tv_layout_override", "tv").catch(() => {});
   }, []);
 
   const handleExitTvMode = useCallback(() => {
     setTvLayoutOverride("handheld");
-    void backendSetSetting("tv_layout_override", "handheld").catch(() => {});
+    void rpcClient.setSetting("tv_layout_override", "handheld").catch(() => {});
   }, []);
 
   const handleToggleTvMode = useCallback(() => {
@@ -1246,7 +1177,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleToggleTvVisualizer = useCallback(async () => {
     try {
-      await backendSetSetting("tv_visualizer_enabled", !tvVisualizerEnabled);
+      await rpcClient.setSetting("tv_visualizer_enabled", !tvVisualizerEnabled);
       refreshStatus();
     } catch {
       showToast("Failed to toggle visualizer");
@@ -1257,7 +1188,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     const order: TvVisualizerStyle[] = ["left_bars", "bottom_strip", "mirrored_bars"];
     const next = order[(order.indexOf(tvVisualizerStyle) + 1) % order.length];
     try {
-      await backendSetSetting("tv_visualizer_style", next);
+      await rpcClient.setSetting("tv_visualizer_style", next);
       refreshStatus();
     } catch {
       showToast("Failed to update visualizer style");
@@ -1307,7 +1238,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     const targetMix = !activePlaylist.is_mixed;
     const pid = activePlaylist.uri || activePlaylist.id || "";
     try {
-      const res = await backendSetNativeMix(pid, targetMix, true);
+      const res = await rpcClient.setNativeMix(pid, targetMix, true);
       if (res.ok) {
         setActivePlaylist((prev) => (prev ? { ...prev, is_mixed: targetMix } : null));
         showToast(targetMix ? "Native Mix activated!" : "Native Mix deactivated.");
@@ -1339,7 +1270,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     createStepAccumulator(150, async (netSteps) => {
       const action = netSteps > 0 ? "next" : "previous";
       try {
-        const res = await backendControlPlayback(action, "");
+        const res = await rpcClient.controlPlayback(action, "");
         if (res && res.ok === false) {
           showActionError(res.error);
         }
@@ -1353,7 +1284,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const modalVolumeCoalescerRef = useRef(
     createTrailingCoalescer<number>(220, async (target) => {
       try {
-        const res = await backendSetVolume(target);
+        const res = await rpcClient.setVolume(target);
         if (res && res.ok === false) {
           showActionError(res.error);
         }
@@ -1375,7 +1306,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handlePlayPause = useCallback(async () => {
     try {
-      const res = await backendControlPlayback(isPlaying ? "pause" : "play", "");
+      const res = await rpcClient.controlPlayback(isPlaying ? "pause" : "play", "");
       if (res && res.ok === false) {
         showActionError(res.error);
       }
@@ -1479,7 +1410,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     };
 
     try {
-      const res = await backendToggleLike(tid, null);
+      const res = await rpcClient.toggleLike(tid, null);
       if (seq !== likeSeqRef.current) return;
       if (res?.ok) {
         showToast(res.is_liked ? "Added to Liked Songs" : "Removed from Liked Songs");
@@ -1504,7 +1435,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       emitBanner({ tone: "error", priority: "critical", key: "repeat-error", text: errText });
     };
     try {
-      const res = await backendSetRepeat(next, "");
+      const res = await rpcClient.setRepeat(next, "");
       if (seq !== repeatSeqRef.current) return;
       if (res && res.ok === false) {
         rollback(res.error || "Failed to update Repeat");
@@ -1528,7 +1459,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       emitBanner({ tone: "error", priority: "critical", key: "shuffle-error", text: errText });
     };
     try {
-      const res = await backendSetShuffle(state, "");
+      const res = await rpcClient.setShuffle(state, "");
       if (seq !== shuffleSeqRef.current) return;
       if (res && res.ok === false) {
         rollback(res.error || "Failed to update Shuffle");
@@ -1544,11 +1475,11 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const handlePlayTrack = useCallback(async (uri: string, contextUri?: string, allUris?: string[], startIdx?: number) => {
     let res;
     if (contextUri) {
-      res = await backendPlayTracks(contextUri, uri || null, null, startIdx ?? 0);
+      res = await rpcClient.playTracks(contextUri, uri || null, null, startIdx ?? 0);
     } else if (allUris && allUris.length > 0) {
-      res = await backendPlayTracks(null, uri || null, allUris, startIdx ?? 0);
+      res = await rpcClient.playTracks(null, uri || null, allUris, startIdx ?? 0);
     } else {
-      res = await backendPlayTracks(null, uri || null, null, 0);
+      res = await rpcClient.playTracks(null, uri || null, null, 0);
     }
     if (res && res.ok === false) {
       showToast(res.error || "Playback failed");
@@ -1593,7 +1524,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
     const uris = queueTracks.slice(idx).map((x) => x.uri).filter(Boolean) as string[];
     try {
-      const res = await backendPlayTracks(null, null, uris, 0);
+      const res = await rpcClient.playTracks(null, null, uris, 0);
       if (res && !res.ok && res.error) {
         showToast(res.error);
       } else {
@@ -1628,7 +1559,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         emitBanner({ tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
       };
       try {
-        const res = await backendReorderQueueTrack(fromIndex, toIndex, preGrabTracks ?? nextTracks);
+        const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, preGrabTracks ?? nextTracks);
         if (!res?.ok) {
           rollback(res?.error || "Failed to reorder queue");
           return false;
@@ -1657,7 +1588,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         emitBanner({ tone: "error", priority: "critical", key: "queue-remove-error", text: errText });
       };
       try {
-        const res = await backendRemoveQueueTrack(index, track.uri || "", track.uid || "", prevTracks);
+        const res = await rpcClient.removeQueueTrack(index, track.uri || "", track.uid || "", prevTracks);
         if (!res?.ok) {
           rollback(res?.error || "Failed to remove from queue");
           return;
@@ -1674,7 +1605,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     const prevTracks = queueTracks;
     setQueueTracks([]);
     try {
-      const res = await backendClearQueue();
+      const res = await rpcClient.clearQueue();
       if (!res?.ok) {
         setQueueTracks(prevTracks);
         showToast(res?.error || "Failed to clear queue");
@@ -1714,7 +1645,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   ) => {
     if (!seedId && !seedUri) return;
     try {
-      const res = await backendStartRadio(seedType, seedId, seedUri, seedName, seedArtist);
+      const res = await rpcClient.startRadio(seedType, seedId, seedUri, seedName, seedArtist);
       if (res?.ok) {
         showToast(successMsg);
         refreshStatus();
@@ -1742,7 +1673,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleAddToQueue = useCallback(async (t: TrackItem) => {
     if (!t.uri) return;
-    const res = await backendAddToQueue(t.uri, "");
+    const res = await rpcClient.addToQueue(t.uri, "");
     if (res.ok) showToast(`Added to queue: ${t.name}`);
     else showToast(`Queue error: ${res.error || "Failed"}`);
     setActionTrack(null);
@@ -1750,7 +1681,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleAddTrackToPlaylist = useCallback(async (playlistId: string, playlistName: string) => {
     if (!actionTrack?.uri) return;
-    const res = await backendAddTrackToPlaylist(playlistId, actionTrack.uri);
+    const res = await rpcClient.addTrackToPlaylist(playlistId, actionTrack.uri);
     if (res.ok) {
       recordPlaylistAddCount(playlistId);
       showToast(`Added to ${playlistName}`);
@@ -1768,7 +1699,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         ),
       );
       try {
-        const res = await backendRemoveTrackFromPlaylist(
+        const res = await rpcClient.removeTrackFromPlaylist(
           playlistId,
           track.uri || "",
           originalIndex,
@@ -1801,7 +1732,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   // Playlist/Folder Management
   const handleCreatePlaylist = useCallback(async (name: string, description?: string) => {
-    const res = await backendCreatePlaylist(name, false, description || "");
+    const res = await rpcClient.createPlaylist(name, false, description || "");
     if (res?.ok) {
       if (res.playlist) {
         setAllUserPlaylists((prev) => [res.playlist!, ...prev]);
@@ -1814,13 +1745,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleCreatePlaylistWithTrack = useCallback(
     async (name: string, description: string, trackUri: string): Promise<void> => {
-      const res = await backendCreatePlaylist(name, false, description || "");
+      const res = await rpcClient.createPlaylist(name, false, description || "");
       if (!res?.ok || !res.playlist) {
         showToast(`Error: ${res?.error || "Failed to create playlist"}`);
         return;
       }
       setAllUserPlaylists((prev) => [res.playlist!, ...prev]);
-      const addRes = await backendAddTrackToPlaylist(res.playlist.id, trackUri);
+      const addRes = await rpcClient.addTrackToPlaylist(res.playlist.id, trackUri);
       if (addRes?.ok) {
         recordPlaylistAddCount(res.playlist.id);
         showToast(`Created '${name}' and added track`);
@@ -1833,7 +1764,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleUpdatePlaylistDetails = useCallback(
     async (playlistId: string, name: string, description: string): Promise<boolean> => {
-      const res = await backendUpdatePlaylistDetails(playlistId, name, description);
+      const res = await rpcClient.updatePlaylistDetails(playlistId, name, description);
       if (!res?.ok) {
         showToast(res?.error || "Failed to update playlist");
         return false;
@@ -1852,7 +1783,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   const handleDeletePlaylist = useCallback(
     async (playlist: PlaylistItem): Promise<boolean> => {
-      const res = await backendDeletePlaylist(playlist.id);
+      const res = await rpcClient.deletePlaylist(playlist.id);
       if (!res?.ok) {
         showToast(res?.error || "Failed to delete playlist");
         return false;
@@ -1897,7 +1828,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       const targetUid = prevTracks[toIndex]?.uid || "";
       setPlaylistTracks(nextTracks);
       try {
-        const res = await backendReorderPlaylistTracks(
+        const res = await rpcClient.reorderPlaylistTracks(
           playlistId,
           fromIndex,
           toIndex,
@@ -1922,7 +1853,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   );
 
   const handleCreateFolder = useCallback(async (name: string) => {
-    const res = await backendManagePlaylistFolder("create", "", name, "");
+    const res = await rpcClient.managePlaylistFolder("create", "", name, "");
     if (res.ok) {
       showToast(`Folder '${name}' created`);
       loadFolders();
@@ -1932,7 +1863,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [showToast, loadFolders]);
 
   const handleRenameFolder = useCallback(async (folderId: string, newName: string) => {
-    const res = await backendManagePlaylistFolder("rename", folderId, newName, "");
+    const res = await rpcClient.managePlaylistFolder("rename", folderId, newName, "");
     if (res.ok) {
       showToast("Folder renamed");
       loadFolders();
@@ -1942,7 +1873,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [showToast, loadFolders]);
 
   const handleDeleteFolder = useCallback(async (folderId: string, folderName: string) => {
-    const res = await backendManagePlaylistFolder("delete", folderId, "", "");
+    const res = await rpcClient.managePlaylistFolder("delete", folderId, "", "");
     if (res.ok) {
       showToast(`Folder '${folderName}' deleted`);
       loadFolders();
@@ -1960,15 +1891,15 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       const exists = pinnedPlaylists.some((p) => p.uri === item.uri);
       if (exists) {
         const next = pinnedPlaylists.filter((p) => p.uri !== item.uri);
-        const res = await backendSetSetting("pinned_playlists", next);
+        const res = await rpcClient.setSetting("pinned_playlists", next);
         if (res?.ok) {
           setStatus((prev) =>
             prev
               ? {
                   ...prev,
-                  settings: res.settings
-                    ? { ...prev.settings, ...res.settings }
-                    : { ...(prev.settings || {}), pinned_playlists: next },
+                  settings: (res.settings
+                    ? { ...(prev.settings || {}), ...(res.settings as Partial<StatusResponse["settings"]>) }
+                    : { ...(prev.settings || {}), pinned_playlists: next }) as StatusResponse["settings"],
                 }
               : prev
           );
@@ -1987,15 +1918,15 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       }
 
       const next = [...pinnedPlaylists, item];
-      const res = await backendSetSetting("pinned_playlists", next);
+      const res = await rpcClient.setSetting("pinned_playlists", next);
       if (res?.ok) {
         setStatus((prev) =>
           prev
             ? {
                 ...prev,
-                settings: res.settings
-                  ? { ...prev.settings, ...res.settings }
-                  : { ...(prev.settings || {}), pinned_playlists: next },
+                settings: (res.settings
+                  ? { ...(prev.settings || {}), ...(res.settings as Partial<StatusResponse["settings"]>) }
+                  : { ...(prev.settings || {}), pinned_playlists: next }) as StatusResponse["settings"],
               }
             : prev
         );
@@ -2368,13 +2299,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     let cancelled = false;
     const pollJamStatus = async () => {
       try {
-        const res = await backendGetJamStatus();
+        const res = await rpcClient.getJamStatus();
         if (cancelled || !res?.ok) return;
         setJamSession({
           active: Boolean(res.join_url && (res.active ?? true)),
           join_url: res.join_url,
-          guest_count: res.guest_count,
-          is_host: res.is_host,
+          guest_count: res.guest_count ?? undefined,
+          is_host: res.is_host ?? undefined,
           guests: res.guests,
           error: res.error,
         });
@@ -2645,7 +2576,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                       onFocus: () => setTravelPillFocused(true),
                       onBlur: () => setTravelPillFocused(false),
                     } as Record<string, unknown>)}
-                    onClick={() => void handleToggleTravelMode(!travelModeEnabled, true)}
+                    onClick={() => handleToggleTravelMode(!travelModeEnabled, true)}
                     style={{
                       width: "auto",
                       minWidth: "auto",
