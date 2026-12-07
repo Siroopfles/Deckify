@@ -647,3 +647,22 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(emitted_meta2["name"], "Up next")
         self.assertEqual(emitted_meta2["artist"], "Late Night Indie")
         self.assertEqual(emitted_meta2["media_type"], "dj_interlude")
+
+    def test_all_rpc_specs_exposed_on_plugin(self):
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        missing = [name for name in RPC_SPECS if not callable(getattr(main.Plugin, name, None))]
+        self.assertEqual(missing, [])
+
+    async def test_get_deprecation_warnings_via_plugin_rpc(self):
+        from py_modules.core.deprecation import DeprecationRegistry
+
+        registry = DeprecationRegistry()
+        registry.warn_once("settings", "legacy_key", "replacement_key")
+        self.plugin._deprecation_registry = registry
+        res = await self.plugin.get_deprecation_warnings()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["unique_count"], 1)
+        self.assertEqual(res["total_count"], 1)
+        self.assertIsInstance(res["entries"], list)
+        self.assertEqual(len(res["entries"]), 1)

@@ -705,6 +705,8 @@ class Plugin:
     def _public_settings_payload(self) -> dict: return settings_rpc._public_settings_payload(self)
     @rpc_safe
     async def set_setting(self, key: str, value) -> dict: return await settings_rpc.set_setting(self, key, value)
+    @rpc_safe
+    async def get_deprecation_warnings(self) -> dict: return await settings_rpc.get_deprecation_warnings(self)
     # ── Playback Control & Speed ───────────────────────────────
 
     @rpc_safe
