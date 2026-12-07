@@ -139,6 +139,7 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
 
             plugin = SimpleNamespace(
                 _storage=storage,
+                _ctx=SimpleNamespace(services={"storage": storage}),
                 _settings={"device_name": "Custom"},
                 _tokens={"access_token": "abc"},
             )
@@ -151,6 +152,7 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(plugin._storage, StorageService)
             self.assertIsNot(plugin._storage, storage)
             self.assertIs(get_active_storage(), plugin._storage)
+            self.assertIs(plugin._ctx.services["storage"], plugin._storage)
 
             # When plugin._storage was None before reset, it remains None
             plugin._storage.close()

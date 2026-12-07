@@ -1,6 +1,6 @@
 [project]
 name = "deckify"
-version = "0.8.0b5"
+version = "0.8.0b6"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

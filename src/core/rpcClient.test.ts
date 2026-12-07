@@ -251,4 +251,20 @@ describe("rpcClient contract validation", () => {
     expect(likeRes.ok).toBe(true);
     expect(likeRes.is_liked).toBe(true);
   });
+
+  it("rpcClient.clearOfflineOutbox forwards status filter when provided and omits args otherwise", async () => {
+    const calls: unknown[][] = [];
+    mockCallableHandlers.set("clear_offline_outbox", async (...args) => {
+      calls.push(args);
+      return { ok: true, cleared: args[0] === "failed" ? 2 : 5 };
+    });
+
+    const filtered = await rpcClient.clearOfflineOutbox("failed");
+    expect(filtered).toEqual({ ok: true, cleared: 2 });
+
+    const all = await rpcClient.clearOfflineOutbox();
+    expect(all).toEqual({ ok: true, cleared: 5 });
+
+    expect(calls).toEqual([["failed"], []]);
+  });
 });

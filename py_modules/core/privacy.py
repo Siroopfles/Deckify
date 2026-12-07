@@ -247,6 +247,9 @@ async def factory_reset(
                 fresh_storage.initialize()
                 plugin._storage = fresh_storage
                 set_active_storage(fresh_storage)
+                ctx = getattr(plugin, "_ctx", None)
+                if isinstance(getattr(ctx, "services", None), dict):
+                    ctx.services["storage"] = fresh_storage
             except Exception as exc:
                 decky.logger.warning("factory_reset: failed to reinitialize StorageService: %s", exc)
 

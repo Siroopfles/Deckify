@@ -553,9 +553,9 @@ export const rpcClient = {
     GenericOkResult & { replayed?: number; failed?: number; skipped?: number; remaining_pending?: number; pending?: number }
   > => invokeOk("replay_offline_mutations"),
 
-  clearOfflineOutbox: (mutationId?: string | null): Promise<GenericOkResult & { cleared?: number }> =>
-    mutationId !== undefined
-      ? invokeOk("clear_offline_outbox", mutationId)
+  clearOfflineOutbox: (status?: string | null): Promise<GenericOkResult & { cleared?: number }> =>
+    status !== undefined
+      ? invokeOk("clear_offline_outbox", status)
       : invokeOk("clear_offline_outbox"),
 
   getOfflineOutboxState: (): Promise<
