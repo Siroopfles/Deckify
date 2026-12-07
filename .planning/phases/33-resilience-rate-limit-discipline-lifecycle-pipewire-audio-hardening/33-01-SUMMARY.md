@@ -47,6 +47,7 @@ actuals:
   tokens: 7349
   tasks: 3
   commits: 3
+requirements-completed: [RESIL-01]
 ---
 
 # Phase 33 Plan 01: Resilience Foundation & Contract Extensions Summary

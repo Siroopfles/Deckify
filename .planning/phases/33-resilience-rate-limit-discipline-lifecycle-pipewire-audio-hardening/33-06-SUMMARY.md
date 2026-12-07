@@ -51,6 +51,7 @@ actuals:
   tokens: 10730
   tasks: 3
   commits: 3
+requirements-completed: [RESIL-01, RESIL-03, AUDIO-03, PLAT-05]
 ---
 
 # Phase 33 Plan 06: Frontend Resilience & Connect Handoff Integration Summary
