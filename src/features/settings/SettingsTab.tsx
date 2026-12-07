@@ -1,6 +1,7 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
 import { DialogButton, DropdownItem, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
-import { callable, addEventListener, removeEventListener } from "@decky/api";
+import { addEventListener, removeEventListener } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd, FaTv } from "react-icons/fa";
 import {
   AccentThemeMode,
@@ -16,7 +17,6 @@ import {
   OPTIONAL_FEATURE_LABELS,
   ResilienceStatusInfo,
   StatusResponse,
-  SleepTimerStatus,
   TvAutoActivateMode,
   TvVisualizerStyle,
   isFeatureActive,
@@ -64,84 +64,6 @@ const EQ_PRESET_ROWS: Array<Array<{ id: EqualizerPreset; label: string }>> = [
     { id: "custom", label: "Custom" },
   ],
 ];
-
-const backendSetSetting = callable<[string, unknown], { ok: boolean; settings?: any; error?: string }>("set_setting");
-const backendClearLyricsCache = callable<[], { ok: boolean; deleted?: number; error?: string }>("clear_lyrics_cache");
-const backendSetEqBands = callable<[number[]], { ok: boolean; error?: string }>("set_eq_bands");
-const backendGetAudioSinks = callable<[], { ok: boolean; sinks?: AudioSinkInfo[]; error?: string }>("get_audio_sinks");
-const backendSetAudioSink = callable<[string], { ok: boolean; error?: string }>("set_audio_sink");
-const backendGetSpotifyClientAuthStatus = callable<
-  [],
-  { ok: boolean; running: boolean; logged_in: boolean; auth_url?: string; error?: string }
->("get_spotify_client_auth_status");
-const backendSetSleepTimer = callable<
-  [number | null, boolean, boolean],
-  { ok: boolean; sleep_timer?: SleepTimerStatus; error?: string }
->("set_sleep_timer");
-const backendRestoreBookmark = callable<[], { ok: boolean; error?: string }>("restore_bookmark");
-const backendDismissBookmark = callable<[], { ok: boolean }>("dismiss_bookmark");
-const backendGetOfflineDownloadsList = callable<
-  [],
-  { ok: boolean; items?: OfflineDownloadItem[]; disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string }; error?: string }
->("get_offline_downloads_list");
-const backendToggleOfflineDownload = callable<
-  [string, boolean],
-  { ok: boolean; success?: boolean; error?: string }
->("toggle_offline_download");
-const backendRemoveAllOfflineDownloads = callable<
-  [],
-  { ok: boolean; success?: boolean; removed?: number; error?: string }
->("remove_all_offline_downloads");
-const backendSetOfflineStoragePath = callable<
-  [string],
-  { ok: boolean; success?: boolean; path?: string; disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string }; error?: string }
->("set_offline_storage_path");
-const backendSetTravelMode = callable<
-  [boolean, boolean?, (boolean | null)?],
-  { ok: boolean; travel_mode_enabled?: boolean; travel_mode_manual?: boolean; travel_mode_auto_enabled?: boolean; error?: string }
->("set_travel_mode");
-const backendGetFeatureStatuses = callable<
-  [],
-  FeatureStatus[] | { ok?: boolean; features?: FeatureStatus[] }
->("get_feature_statuses");
-const backendSetFeatureEnabled = callable<
-  [string, boolean],
-  { ok: boolean; status?: FeatureStatus; error?: string }
->("set_feature_enabled");
-const backendGetDeprecationWarnings = callable<
-  [],
-  { ok: boolean; count?: number; warnings?: Array<{ category: string; key: string; replacement?: string; message?: string }> }
->("get_deprecation_warnings");
-const backendGetCacheUsage = callable<
-  [],
-  { ok: boolean; used_bytes?: number; used_mb?: number; quota_mb?: number; entry_count?: number; error?: string }
->("get_cache_usage");
-const backendClearAllCache = callable<
-  [],
-  { ok: boolean; cleared_entries?: number; freed_bytes?: number; error?: string }
->("clear_all_cache");
-const backendGetOfflineOutboxState = callable<
-  [],
-  {
-    ok?: boolean;
-    pending_count?: number;
-    failed_count?: number;
-    pending?: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
-    failed?: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
-  }
->("get_offline_outbox_state");
-const backendReplayOfflineMutations = callable<
-  [],
-  { ok: boolean; replayed?: number; failed?: number; skipped?: number; remaining_pending?: number; error?: string }
->("replay_offline_mutations");
-const backendClearOfflineOutbox = callable<
-  [(string | null)?],
-  { ok: boolean; cleared?: number; error?: string }
->("clear_offline_outbox");
-const backendDismissFailedOutboxItems = callable<
-  [],
-  { ok: boolean; dismissed?: number; error?: string }
->("dismiss_failed_outbox_items");
 
 function getSettingMeta(key: string): SettingFieldMeta | undefined {
   return SETTINGS_META[key];
@@ -636,7 +558,7 @@ export const OfflineTravelSection: FC<{
 
   const loadDownloads = useCallback(async () => {
     try {
-      const res = await backendGetOfflineDownloadsList();
+      const res = await rpcClient.getOfflineDownloadsList();
       if (res?.ok) {
         setState({
           items: Array.isArray(res.items) ? res.items : [],
@@ -649,7 +571,7 @@ export const OfflineTravelSection: FC<{
 
   const loadCacheAndOutbox = useCallback(async () => {
     try {
-      const usage = await backendGetCacheUsage();
+      const usage = await rpcClient.getCacheUsage();
       if (usage?.ok) {
         setCacheUsage({
           usedMb: Number(usage.used_mb ?? 0),
@@ -658,7 +580,7 @@ export const OfflineTravelSection: FC<{
       }
     } catch {}
     try {
-      const outbox = await backendGetOfflineOutboxState();
+      const outbox = await rpcClient.getOfflineOutboxState();
       if (outbox) {
         setOutboxState({
           pendingCount: Number(outbox.pending_count ?? 0),
@@ -679,7 +601,7 @@ export const OfflineTravelSection: FC<{
     if (isClearingCache) return;
     setIsClearingCache(true);
     try {
-      const res = await backendClearAllCache();
+      const res = await rpcClient.clearAllCache();
       if (res?.ok) {
         showToast(t("settings.clearCacheSuccess", { count: String(res.cleared_entries ?? 0) }));
         await loadCacheAndOutbox();
@@ -697,7 +619,7 @@ export const OfflineTravelSection: FC<{
     if (isSyncingOutbox) return;
     setIsSyncingOutbox(true);
     try {
-      const res = await backendReplayOfflineMutations();
+      const res = await rpcClient.replayOfflineMutations();
       if (res?.ok) {
         showToast(`Synced ${res.replayed ?? 0} offline change(s)`);
       } else {
@@ -716,7 +638,7 @@ export const OfflineTravelSection: FC<{
     if (isSyncingOutbox) return;
     setIsSyncingOutbox(true);
     try {
-      const res = await backendClearOfflineOutbox(null);
+      const res = await rpcClient.clearOfflineOutbox(null);
       if (res?.ok) {
         showToast(`Cleared ${res.cleared ?? 0} queued item(s)`);
       } else {
@@ -734,7 +656,7 @@ export const OfflineTravelSection: FC<{
     if (isSyncingOutbox) return;
     setIsSyncingOutbox(true);
     try {
-      const res = await backendDismissFailedOutboxItems();
+      const res = await rpcClient.dismissFailedOutboxItems();
       if (res?.ok) {
         showToast(`Dismissed ${res.dismissed ?? 0} failed item(s)`);
       }
@@ -751,7 +673,7 @@ export const OfflineTravelSection: FC<{
       await onToggleTravelMode(val, true);
       return;
     }
-    const res = await backendSetTravelMode(val, true);
+    const res = await rpcClient.setTravelMode(val, true);
     showToast(res?.ok ? (val ? "Offline Travel Mode enabled" : "Offline Travel Mode disabled") : (res?.error || "Failed to update Travel Mode"));
     refreshStatus();
   };
@@ -760,7 +682,7 @@ export const OfflineTravelSection: FC<{
     if (onToggleTravelMode) {
       await onToggleTravelMode(travelModeEnabled, false, val);
     } else {
-      await backendSetTravelMode(travelModeEnabled, false, val);
+      await rpcClient.setTravelMode(travelModeEnabled, false, val);
     }
     await onUpdateSetting("travel_mode_auto_enabled", val);
     showToast(val ? "Auto Travel Mode enabled" : "Auto Travel Mode disabled");
@@ -774,7 +696,7 @@ export const OfflineTravelSection: FC<{
     }
     setIsApplyingPath(true);
     try {
-      const res = await backendSetOfflineStoragePath(trimmed);
+      const res = await rpcClient.setOfflineStoragePath(trimmed);
       if (res?.ok || res?.success) {
         showToast(`Offline storage path updated: ${res.path || trimmed}`);
         await loadDownloads();
@@ -792,7 +714,7 @@ export const OfflineTravelSection: FC<{
 
   const handleRemoveSingle = async (item: OfflineDownloadItem) => {
     try {
-      const res = await backendToggleOfflineDownload(item.uri, false);
+      const res = await rpcClient.toggleOfflineDownload(item.uri, false);
       if (res?.ok || res?.success) {
         showToast(`Removed offline download: ${item.name}`);
         await loadDownloads();
@@ -808,7 +730,7 @@ export const OfflineTravelSection: FC<{
   const handleConfirmBulkDelete = async () => {
     setIsBulkDeleting(true);
     try {
-      const res = await backendRemoveAllOfflineDownloads();
+      const res = await rpcClient.removeAllOfflineDownloads();
       if (res?.ok || res?.success) {
         showToast("All offline downloads removed");
         setShowBulkDeleteModal(false);
@@ -838,13 +760,13 @@ export const OfflineTravelSection: FC<{
           label={translate("settings.travelMode")}
           description="Filter library views to locally downloaded playlists, albums, and episodes"
           checked={travelModeEnabled}
-          onChange={(val: boolean) => void handleTravelToggle(val)}
+          onChange={handleTravelToggle}
         />
         <ToggleField
           label="Auto-Activate on Wi-Fi Disconnect"
           description="Automatically enter Travel Mode when Wi-Fi drops (respects a 10-second wake-from-suspend grace window)"
           checked={travelModeAutoEnabled}
-          onChange={(val: boolean) => void handleAutoTravelToggle(val)}
+          onChange={handleAutoTravelToggle}
         />
         <ToggleField
           label="Show Travel Mode Button When Online"
@@ -1124,7 +1046,7 @@ export const CrossfadeSettingRow: FC<{
           }
           timerRef.current = setTimeout(async () => {
             try {
-              const res = await backendSetSetting("crossfade_seconds", clamped);
+              const res = await rpcClient.setSetting("crossfade_seconds", clamped);
               if (res?.ok) {
                 refreshStatus();
               } else {
@@ -1141,10 +1063,6 @@ export const CrossfadeSettingRow: FC<{
     </div>
   );
 };
-
-const backendResetListeningStats = callable<[], { ok: boolean; error?: string }>(
-  "reset_listening_stats"
-);
 
 export const SettingsTab: FC<SettingsTabProps> = ({
   status,
@@ -1168,14 +1086,14 @@ export const SettingsTab: FC<SettingsTabProps> = ({
   const handleToggleFeature = useCallback(
     async (featureId: string, enabled: boolean) => {
       try {
-        const res = await backendSetFeatureEnabled(featureId, enabled);
+        const res = await rpcClient.setFeatureEnabled(featureId, enabled);
         if (res && res.ok === false) {
           showToast(res.error || `Failed to toggle ${featureId}`);
           return;
         }
         let nextStatuses: FeatureStatus[] = [];
         try {
-          nextStatuses = normalizeFeatureStatuses(await backendGetFeatureStatuses());
+          nextStatuses = normalizeFeatureStatuses(await rpcClient.getFeatureStatuses());
         } catch {
           nextStatuses = [];
         }
@@ -1243,16 +1161,16 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
   const loadAudioSinks = useCallback(async () => {
     try {
-      const res = await backendGetAudioSinks();
+      const res = await rpcClient.getAudioSinks();
       if (res.ok && res.sinks) setAudioSinks(res.sinks);
     } catch {}
   }, []);
 
   const checkOfficialClient = useCallback(async () => {
     try {
-      const res = await backendGetSpotifyClientAuthStatus();
+      const res = await rpcClient.getSpotifyClientAuthStatus();
       if (res.ok) {
-        setOfficialClientStatus({ running: res.running, logged_in: res.logged_in });
+        setOfficialClientStatus({ running: Boolean(res.running), logged_in: Boolean(res.logged_in) });
       }
     } catch {}
   }, []);
@@ -1276,7 +1194,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
     setLocalBands(nextBands);
     setLocalCustomBands(nextBands);
     setLocalEqPreset("custom");
-    const res = await backendSetEqBands(nextBands);
+    const res = await rpcClient.setEqBands(nextBands);
     if (res && res.ok === false) {
       showToast("Equalizer engine unavailable — routed directly to hardware output");
     }
@@ -1415,7 +1333,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         (status?.settings as Record<string, unknown> | undefined)?.[key];
       setLocalSettings((prev) => ({ ...prev, [key]: value }));
       try {
-        const res = await backendSetSetting(key, value);
+        const res = await rpcClient.setSetting(key, value);
         if (res && res.ok === false) {
           setLocalSettings((prev) => ({ ...prev, [key]: previous }));
           showToast("Failed to save setting — please try again.");
@@ -1438,7 +1356,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
     async (key: string, value: unknown) => {
       setLocalSettings((prev) => ({ ...prev, [key]: value }));
       try {
-        const res = await backendSetSetting(key, value);
+        const res = await rpcClient.setSetting(key, value);
         if (res && res.ok === false) {
           showToast("Failed to save setting — please try again.");
           return;
@@ -1475,7 +1393,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       const fullNext = buildFullChordBindings(next, prevBindings);
       setLocalSettings((prev) => ({ ...prev, gamepad_chord_bindings: fullNext }));
       try {
-        const res = await backendSetSetting("gamepad_chord_bindings", fullNext);
+        const res = await rpcClient.setSetting("gamepad_chord_bindings", fullNext);
         if (!res?.ok) {
           setLocalSettings((prev) => ({ ...prev, gamepad_chord_bindings: prevBindings }));
           showToast("Failed to save chord bindings — try again.");
@@ -1512,7 +1430,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
       return;
     }
     let cancelled = false;
-    backendGetDeprecationWarnings()
+    rpcClient.getDeprecationWarnings()
       .then((res) => {
         if (!cancelled && res?.ok && Array.isArray(res.warnings)) {
           setDeprecationWarnings(res.warnings);
@@ -1566,7 +1484,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           <InteractiveRow
             onClick={async () => {
-              await backendSetSetting("audio_backend", "librespot");
+              await rpcClient.setSetting("audio_backend", "librespot");
               showToast("Switched to Librespot");
               refreshStatus();
             }}
@@ -1578,7 +1496,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
 
           <InteractiveRow
             onClick={async () => {
-              await backendSetSetting("audio_backend", "spotify_client");
+              await rpcClient.setSetting("audio_backend", "spotify_client");
               showToast("Switched to Official Spotify Client");
               refreshStatus();
               checkOfficialClient();
@@ -1632,7 +1550,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 key={q}
                 onClick={async () => {
                   if (disabled) return;
-                  await backendSetSetting("audio_quality", q);
+                  await rpcClient.setSetting("audio_quality", q);
                   showToast(`Quality set to ${q === "lossless" ? "FLAC Lossless" : q + " kbps"}`);
                   refreshStatus();
                 }}
@@ -1663,7 +1581,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.bit_perfect_clock ?? true;
-            await backendSetSetting("bit_perfect_clock", !cur);
+            await rpcClient.setSetting("bit_perfect_clock", !cur);
             showToast(!cur ? "Bit-Perfect Clock enabled" : "Bit-Perfect Clock disabled");
             refreshStatus();
           }}
@@ -1689,7 +1607,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.gapless ?? true;
-            await backendSetSetting("gapless", !cur);
+            await rpcClient.setSetting("gapless", !cur);
             showToast(!cur ? "Gapless playback enabled" : "Gapless playback disabled");
             refreshStatus();
           }}
@@ -1715,7 +1633,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.autoplay ?? true;
-            await backendSetSetting("autoplay", !cur);
+            await rpcClient.setSetting("autoplay", !cur);
             showToast(!cur ? "Autoplay enabled" : "Autoplay disabled");
             refreshStatus();
           }}
@@ -1741,7 +1659,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.normalisation ?? true;
-            await backendSetSetting("normalisation", !cur);
+            await rpcClient.setSetting("normalisation", !cur);
             showToast(!cur ? "Volume Normalisation enabled" : "Volume Normalisation disabled");
             refreshStatus();
           }}
@@ -1774,7 +1692,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 <InteractiveRow
                   key={gain}
                   onClick={async () => {
-                    await backendSetSetting("normalisation_pregain", gain);
+                    await rpcClient.setSetting("normalisation_pregain", gain);
                     showToast(`Pre-gain: ${gain > 0 ? "+" : ""}${gain} dB`);
                     refreshStatus();
                   }}
@@ -1911,7 +1829,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                   localBandsRef.current = resolved;
                   setLocalBands(resolved);
                   lastSyncedEqRef.current = `${eq.id}:${localCustomBands.join(",")}`;
-                  const res = await backendSetSetting("eq_preset", eq.id);
+                  const res = await rpcClient.setSetting("eq_preset", eq.id);
                   if (res && res.ok === false) {
                     showToast("Equalizer engine unavailable — routed directly to hardware output");
                   } else {
@@ -1944,7 +1862,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 <InteractiveRow
                   key={s.name}
                   onClick={async () => {
-                    const res = await backendSetAudioSink(s.name);
+                    const res = await rpcClient.setAudioSink(s.name);
                     if (res?.ok !== false) {
                       showToast(`Output set to ${s.description || s.name}`);
                     } else {
@@ -2273,7 +2191,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                   <DialogButton
                     style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12, color: "var(--deckify-accent, #1DB954)" }}
                     onClick={async () => {
-                      const res = await backendRestoreBookmark();
+                      const res = await rpcClient.restoreBookmark();
                       if (res?.ok) {
                         setLiveResilienceStatus((prev) =>
                           prev ? { ...prev, held_bookmark: null, held_reason: null } : prev
@@ -2290,7 +2208,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                   <DialogButton
                     style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12 }}
                     onClick={async () => {
-                      await backendDismissBookmark();
+                      await rpcClient.dismissBookmark();
                       setLiveResilienceStatus((prev) =>
                         prev ? { ...prev, held_bookmark: null, held_reason: null } : prev
                       );
@@ -2397,7 +2315,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             <InteractiveRow
               key={mins}
               onClick={async () => {
-                await backendSetSleepTimer(mins, status?.sleep_timer?.shutdown_on_finish || false, false);
+                await rpcClient.setSleepTimer(mins, status?.sleep_timer?.shutdown_on_finish || false, false);
                 showToast(`Sleep timer set to ${mins} minutes`);
                 refreshStatus();
               }}
@@ -2408,7 +2326,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           ))}
           <InteractiveRow
             onClick={async () => {
-              await backendSetSleepTimer(null, false, true);
+              await rpcClient.setSleepTimer(null, false, true);
               showToast("Sleep timer: End of track");
               refreshStatus();
             }}
@@ -2418,7 +2336,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           </InteractiveRow>
           <InteractiveRow
             onClick={async () => {
-              await backendSetSleepTimer(null, false, false);
+              await rpcClient.setSleepTimer(null, false, false);
               showToast("Sleep timer cancelled");
               refreshStatus();
             }}
@@ -2433,7 +2351,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
           onClick={async () => {
             const curShutdown = status?.sleep_timer?.shutdown_on_finish || false;
             const remaining = status?.sleep_timer?.active ? Math.ceil((status.sleep_timer.remaining_seconds || 0) / 60) : 30;
-            await backendSetSleepTimer(remaining, !curShutdown, false);
+            await rpcClient.setSleepTimer(remaining, !curShutdown, false);
             showToast(!curShutdown ? "Power off Deck enabled" : "Power off Deck disabled");
             refreshStatus();
           }}
@@ -2493,7 +2411,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.auto_ducking ?? true;
-            await backendSetSetting("auto_ducking", !cur);
+            await rpcClient.setSetting("auto_ducking", !cur);
             showToast(!cur ? "Audio Ducking enabled" : "Audio Ducking disabled");
             refreshStatus();
           }}
@@ -2523,7 +2441,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                     <InteractiveRow
                       key={mode}
                       onClick={async () => {
-                        await backendSetSetting("ducking_mode", mode);
+                        await rpcClient.setSetting("ducking_mode", mode);
                         showToast(`Ducking mode: ${label}`);
                         refreshStatus();
                       }}
@@ -2605,7 +2523,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             <InteractiveRow
               onClick={async () => {
                 const cur = status?.settings?.voice_ducking_enabled ?? true;
-                await backendSetSetting("voice_ducking_enabled", !cur);
+                await rpcClient.setSetting("voice_ducking_enabled", !cur);
                 showToast(!cur ? "Voice Chat Ducking enabled" : "Voice Chat Ducking disabled");
                 refreshStatus();
               }}
@@ -2721,7 +2639,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.overlay_enabled || false;
-            await backendSetSetting("overlay_enabled", !cur);
+            await rpcClient.setSetting("overlay_enabled", !cur);
             showToast(!cur ? "Overlay HUD enabled" : "Overlay HUD disabled");
             refreshStatus();
           }}
@@ -2740,7 +2658,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
                 <InteractiveRow
                   key={pos}
                   onClick={async () => {
-                    await backendSetSetting("overlay_position", pos);
+                    await rpcClient.setSetting("overlay_position", pos);
                     showToast(`Overlay position: ${pos}`);
                     refreshStatus();
                   }}
@@ -2757,7 +2675,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
               onClick={async () => {
                 const cur = status?.settings?.overlay_autohide || false;
                 const autoHideSec = status?.settings?.overlay_autohide_duration_s ?? 6;
-                await backendSetSetting("overlay_autohide", !cur);
+                await rpcClient.setSetting("overlay_autohide", !cur);
                 showToast(!cur ? `Auto-hide enabled (${autoHideSec}s)` : "Auto-hide disabled (Permanent)");
                 refreshStatus();
               }}
@@ -2776,7 +2694,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
             <InteractiveRow
               onClick={async () => {
                 const cur = status?.settings?.overlay_show_progress || false;
-                await backendSetSetting("overlay_show_progress", !cur);
+                await rpcClient.setSetting("overlay_show_progress", !cur);
                 showToast(!cur ? "Progress line enabled" : "Progress line disabled");
                 refreshStatus();
               }}
@@ -2915,7 +2833,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <DialogButton
           onClick={async () => {
             try {
-              const res = await backendClearLyricsCache();
+              const res = await rpcClient.clearLyricsCache();
               if (res.ok) {
                 showToast("Lyrics cache cleared.");
               } else {
@@ -2951,7 +2869,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.toast_enabled ?? true;
-            await backendSetSetting("toast_enabled", !cur);
+            await rpcClient.setSetting("toast_enabled", !cur);
             showToast(!cur ? "Track change toasts enabled" : "Track change toasts disabled");
             refreshStatus();
           }}
@@ -2977,7 +2895,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.toast_sound_enabled ?? false;
-            await backendSetSetting("toast_sound_enabled", !cur);
+            await rpcClient.setSetting("toast_sound_enabled", !cur);
             showToast(!cur ? "Notification sound enabled" : "Notification sound muted");
             refreshStatus();
           }}
@@ -3034,7 +2952,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         <InteractiveRow
           onClick={async () => {
             const cur = status?.settings?.gamepad_chords_enabled ?? true;
-            await backendSetSetting("gamepad_chords_enabled", !cur);
+            await rpcClient.setSetting("gamepad_chords_enabled", !cur);
             showToast(!cur ? "Gamepad chords enabled" : "Gamepad chords disabled");
             refreshStatus();
           }}
@@ -3149,7 +3067,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({
               onConfirm={async () => {
                 setResettingStats(true);
                 try {
-                  const res = await backendResetListeningStats();
+                  const res = await rpcClient.resetListeningStats();
                   if (res?.ok) {
                     setShowResetStatsModal(false);
                     showToast("Listening stats reset");
