@@ -76,6 +76,7 @@ class SoundtrackManager:
     def __init__(self, plugin):
         self.plugin = plugin
         self._active_game_app_id: int | None = None
+        self._pending_launch_app_id: int | None = None
         self._launch_task: asyncio.Task | None = None
         self._exit_task: asyncio.Task | None = None
         self._pre_game_snapshot: dict | None = None
@@ -355,13 +356,18 @@ class SoundtrackManager:
         self._cancel(self._exit_task)
         self._launch_task = None
         self._exit_task = None
+        self._pending_launch_app_id = None
 
     async def handle_app_lifecycle(self, app_id: int, running: bool) -> None:
         if running:
             self._cancel(self._exit_task)
             self._cancel(self._launch_task)
             self._exit_task = None
-            self._active_game_app_id = app_id
+            self._launch_task = None
+            if self._active_game_app_id == app_id:
+                self._pending_launch_app_id = None
+                return
+            self._pending_launch_app_id = app_id
             self._user_paused_in_game = False
             if self._pre_game_snapshot is None:
                 state = await self.get_player_state()
@@ -370,13 +376,25 @@ class SoundtrackManager:
                     self._playback_altered = False
             self._launch_task = asyncio.create_task(self._delayed_launch(app_id))
         else:
+            launch_was_pending = (
+                self._pending(self._launch_task) or self._pending_launch_app_id == app_id
+            )
             self._cancel(self._launch_task)
-            self._cancel(self._exit_task)
             self._launch_task = None
+            self._pending_launch_app_id = None
+            if launch_was_pending and self._active_game_app_id != app_id:
+                if self._active_game_app_id is None:
+                    self._pre_game_snapshot = None
+                    self._user_paused_in_game = False
+                    self._playback_altered = False
+                return
+            self._cancel(self._exit_task)
             self._exit_task = asyncio.create_task(self._delayed_exit(app_id))
 
     async def _delayed_launch(self, app_id: int) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_launch_debounce", 3.5))
+        self._active_game_app_id = app_id
+        self._pending_launch_app_id = None
         await self._run_launch(app_id)
 
     async def _delayed_exit(self, app_id: int) -> None:

@@ -22,8 +22,9 @@ _TYPE_INT64 = 7
 _TYPE_END = 8
 
 _MAX_DEPTH = 32
+_MAX_VDF_BYTES = 8 * 1024 * 1024
 _CACHE_TTL = 30.0
-_games_cache: dict = {"ts": 0.0, "games": None}
+_games_cache: dict = {"ts": 0.0, "games": None, "shortcuts_mtimes": {}}
 
 
 def _read_cstring(data: bytes, pos: int) -> tuple[str, int]:
@@ -72,13 +73,44 @@ def parse_binary_vdf(data: bytes) -> dict:
     return root
 
 
+def normalize_appid(raw_appid) -> int | None:
+    """Normalize a signed or unsigned 32-bit AppID into unsigned 32-bit range."""
+    if isinstance(raw_appid, bool) or raw_appid is None:
+        return None
+    try:
+        return int(raw_appid) & 0xFFFFFFFF
+    except (TypeError, ValueError):
+        return None
+
+
 def compute_non_steam_appid(exe: str, app_name: str, raw_appid: int | None = None) -> int:
     """Return the unsigned 32-bit AppID for a Non-Steam shortcut."""
     if raw_appid:
         # shortcuts.vdf stores appid as signed int32; repack as unsigned to avoid sign inversion
-        return int(raw_appid) & 0xFFFFFFFF
+        normalized = normalize_appid(raw_appid)
+        if normalized is not None:
+            return normalized
     crc = zlib.crc32(f"{exe}{app_name}".encode("utf-8")) & 0xFFFFFFFF
     return (crc | 0x80000000) & 0xFFFFFFFF
+
+
+def normalize_game_token(value: str | None) -> str:
+    """Normalize a game title or executable token for fuzzy fallback matching."""
+    if not isinstance(value, str):
+        return ""
+    cleaned = value.strip().strip('"').strip("'")
+    return re.sub(r"[^a-z0-9]+", "", cleaned.lower())
+
+
+def _normalize_exe_basename(exe: str | None) -> str:
+    if not isinstance(exe, str):
+        return ""
+    cleaned = exe.strip().strip('"').strip("'").replace("\\", "/")
+    base = os.path.basename(cleaned)
+    stem, ext = os.path.splitext(base)
+    if ext.lower() in (".exe", ".sh", ".appimage", ".bin", ".bat", ".cmd"):
+        base = stem
+    return normalize_game_token(base)
 
 
 def _iter_vdf_tokens(content: str):
@@ -258,47 +290,102 @@ def _resolve_non_steam_grid_cover(config_dir: str, app_id: int, icon_path: str =
     return ""
 
 
-def _scan_non_steam_games() -> list[dict]:
-    games: dict[int, dict] = {}
+def _shortcuts_paths() -> list[str]:
+    paths: list[str] = []
     for root in _steam_roots():
         for path in glob.glob(os.path.join(root, "userdata", "*", "config", "shortcuts.vdf")):
+            if not os.path.islink(path):
+                paths.append(path)
+    return sorted(set(paths))
+
+
+def _collect_shortcuts_mtimes() -> dict[str, int]:
+    mtimes: dict[str, int] = {}
+    for path in _shortcuts_paths():
+        try:
+            st = os.lstat(path)
+            mtimes[path] = int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000)))
+        except OSError:
+            continue
+    return mtimes
+
+
+def _read_bounded_vdf(path: str) -> bytes | None:
+    if os.path.islink(path):
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if st.st_size > _MAX_VDF_BYTES:
+            return None
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
+            data = f.read(_MAX_VDF_BYTES + 1)
+    except OSError:
+        return None
+    finally:
+        if fd >= 0:
             try:
-                with open(path, "rb") as f:
-                    data = f.read()
+                os.close(fd)
             except OSError:
-                continue
-            config_dir = os.path.dirname(path)
+                pass
+    if len(data) > _MAX_VDF_BYTES:
+        return None
+    return data
+
+
+def _scan_non_steam_games() -> list[dict]:
+    games: dict[int, dict] = {}
+    for path in _shortcuts_paths():
+        data = _read_bounded_vdf(path)
+        if data is None:
+            continue
+        config_dir = os.path.dirname(path)
+        try:
             parsed = parse_binary_vdf(data)
-            shortcuts = parsed.get("shortcuts") or {}
-            if not isinstance(shortcuts, dict):
+        except (struct.error, OSError):
+            continue
+        shortcuts = parsed.get("shortcuts") or {}
+        if not isinstance(shortcuts, dict):
+            continue
+        for entry in shortcuts.values():
+            if not isinstance(entry, dict):
                 continue
-            for entry in shortcuts.values():
-                if not isinstance(entry, dict):
-                    continue
-                lower = {str(k).lower(): v for k, v in entry.items()}
-                name = lower.get("appname")
-                if not name:
-                    continue
-                exe = lower.get("exe", "") or ""
-                icon_path = lower.get("icon", "") or ""
-                raw = lower.get("appid")
-                app_id = compute_non_steam_appid(exe, name, raw if isinstance(raw, int) else None)
-                games.setdefault(app_id, {
-                    "app_id": app_id,
-                    "name": name,
-                    "exe": exe,
-                    "is_steam": False,
-                    "is_non_steam": True,
-                    "icon_url": _resolve_non_steam_grid_cover(config_dir, app_id, icon_path),
-                })
+            lower = {str(k).lower(): v for k, v in entry.items()}
+            name = lower.get("appname")
+            if not name:
+                continue
+            exe = lower.get("exe", "") or ""
+            icon_path = lower.get("icon", "") or ""
+            raw = lower.get("appid")
+            app_id = compute_non_steam_appid(exe, name, raw if isinstance(raw, int) else None)
+            games.setdefault(app_id, {
+                "app_id": app_id,
+                "name": name,
+                "exe": exe,
+                "is_steam": False,
+                "is_non_steam": True,
+                "icon_url": _resolve_non_steam_grid_cover(config_dir, app_id, icon_path),
+            })
     return list(games.values())
 
 
 def get_installed_games(force_refresh: bool = False) -> list[dict]:
-    """Aggregate Steam + Non-Steam games, cached for 30s."""
+    """Aggregate Steam + Non-Steam games, cached for 30s or until shortcuts.vdf mtime changes."""
     now = time.monotonic()
     cached = _games_cache["games"]
-    if not force_refresh and cached is not None and (now - _games_cache["ts"]) < _CACHE_TTL:
+    current_mtimes = _collect_shortcuts_mtimes()
+    mtimes_changed = current_mtimes != _games_cache.get("shortcuts_mtimes")
+    if (
+        not force_refresh
+        and not mtimes_changed
+        and cached is not None
+        and (now - _games_cache["ts"]) < _CACHE_TTL
+    ):
         return list(cached)
     try:
         games = _scan_steam_games() + _scan_non_steam_games()
@@ -308,4 +395,39 @@ def get_installed_games(force_refresh: bool = False) -> list[dict]:
     games.sort(key=lambda g: g["name"].lower())
     _games_cache["games"] = games
     _games_cache["ts"] = now
+    _games_cache["shortcuts_mtimes"] = current_mtimes
     return list(games)
+
+
+def match_non_steam_game(
+    app_id: int | None,
+    title: str | None = None,
+    exe: str | None = None,
+    games: list[dict] | None = None,
+) -> dict | None:
+    """Match a Non-Steam game by unsigned 32-bit AppID, falling back to normalized title/exe."""
+    game_list = games if games is not None else get_installed_games()
+    target_appid = normalize_appid(app_id)
+    if target_appid is not None:
+        for game in game_list:
+            if normalize_appid(game.get("app_id")) == target_appid:
+                return game
+
+    target_title = normalize_game_token(title)
+    if target_title:
+        for game in game_list:
+            if not game.get("is_non_steam"):
+                continue
+            if normalize_game_token(game.get("name")) == target_title:
+                return game
+
+    target_exe = _normalize_exe_basename(exe)
+    if target_exe:
+        for game in game_list:
+            if not game.get("is_non_steam"):
+                continue
+            if _normalize_exe_basename(game.get("exe")) == target_exe:
+                return game
+            if normalize_game_token(game.get("name")) == target_exe:
+                return game
+    return None
