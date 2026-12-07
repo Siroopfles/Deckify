@@ -1,12 +1,15 @@
-"""Secret-redacted JSON Profile Backup & Restore manager (Phase 30)."""
+"""Secret-redacted, checksummed JSON Profile Backup & Restore manager (Phase 30 / Phase 36 v2)."""
 from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
+import hashlib
+import hmac
 import json
 import math
 import os
 import re
+import stat
 import tempfile
 
 from py_modules.core.config import (
@@ -23,6 +26,8 @@ from py_modules.features.soundtrack import SoundtrackManager, validate_app_id
 from py_modules.features.stats import StatsTracker
 
 BACKUPS_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "backups")
+DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
+BACKUP_SCHEMA_VERSION = 2
 BACKUP_FILENAME_RE = re.compile(
     r"^deckify-backup-\d{8}-\d{6}(?:-[A-Za-z0-9_-]+)?\.json$"
 )
@@ -42,7 +47,38 @@ PRESERVED_LOCAL_SETTING_KEYS = (
     "spotify_client_id",
     "scopes_version",
     "active_game_override_snapshot",
+    "dock_target_sink",
+    "dock_auto_switch_enabled",
+    "dock_respect_bluetooth",
+    "dock_pause_on_undock",
+    "offline_storage_path",
+    "device_name",
+    "device_name_customized",
+    "tv_auto_activate_mode",
+    "tv_layout_override",
+    "audio_backend",
 )
+
+
+def _compute_backup_sha256(envelope_without_checksum: dict) -> str:
+    """Compute canonical SHA-256 hex digest over a backup envelope without its checksum."""
+    canonical = json.dumps(
+        envelope_without_checksum,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _detect_source_device() -> str:
+    """Best-effort detection of the host hardware label ('Steam Deck', 'Steam Machine', etc.)."""
+    try:
+        from py_modules.domains.playback.controls import detect_host_hardware_label
+
+        return str(detect_host_hardware_label() or "Local Device")
+    except Exception:
+        return "Local Device"
 
 
 def _clamp_eq_bands(raw_bands) -> list[float]:
@@ -160,28 +196,84 @@ def _write_json_0600(target_path: str, payload: dict) -> None:
 
 
 class ProfileBackupManager:
-    """Manages secret-redacted JSON profile backups and Replace/Merge restores."""
+    """Manages secret-redacted, checksummed JSON profile backups and Replace/Merge restores."""
 
     def __init__(
         self,
         backups_dir: str | None = None,
         stats_tracker: StatsTracker | None = None,
+        downloads_dir: str | None = None,
     ):
         self._backups_dir = backups_dir or BACKUPS_DIR
+        self._downloads_dir = downloads_dir or DOWNLOADS_DIR
         self._stats_tracker = stats_tracker
 
-    def _resolve_safe_backup_path(self, filename: str) -> str:
+    def _get_source_dir(self, source: str = "backups") -> str:
+        if source == "backups":
+            return self._backups_dir
+        if source == "downloads":
+            return self._downloads_dir
+        raise ValueError("source must be 'backups' or 'downloads'")
+
+    def _resolve_safe_backup_path(self, filename: str, source: str = "backups") -> str:
         if not isinstance(filename, str) or not BACKUP_FILENAME_RE.fullmatch(filename):
             raise ValueError("Invalid backup filename")
-        return str(resolve_safe_cache_path(self._backups_dir, filename))
+        base_dir = self._get_source_dir(source)
+        return str(resolve_safe_cache_path(base_dir, filename))
+
+    @staticmethod
+    def _read_backup_json(target: str) -> tuple[dict | None, str | None]:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(target, flags)
+        except FileNotFoundError:
+            return None, "Backup file not found"
+        except OSError as e:
+            return None, f"Unable to open backup file: {e}"
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None, "Backup path is not a regular file"
+            if st.st_size > MAX_BACKUP_BYTES:
+                return None, "Backup file exceeds 10 MB limit"
+            with os.fdopen(fd, "r", encoding="utf-8") as f:
+                fd = -1
+                payload = json.load(f)
+        except Exception as e:
+            return None, f"Invalid backup JSON: {e}"
+        finally:
+            if fd != -1:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        if not isinstance(payload, dict):
+            return None, "Backup root must be a JSON object"
+        return payload, None
+
+    @staticmethod
+    def _verify_envelope(payload: dict) -> tuple[bool, bool, object]:
+        raw_version = payload.get("schema_version")
+        version_mismatch = isinstance(raw_version, bool) or raw_version != BACKUP_SCHEMA_VERSION
+        stored_sha = payload.get("sha256")
+        checksum_valid = False
+        if isinstance(stored_sha, str) and len(stored_sha) == 64:
+            envelope_body = {k: v for k, v in payload.items() if k != "sha256"}
+            expected_sha = _compute_backup_sha256(envelope_body)
+            checksum_valid = hmac.compare_digest(stored_sha.lower(), expected_sha)
+        return checksum_valid, version_mismatch, raw_version
 
     def create_backup(
         self,
         settings: dict,
         lyrics_offsets: dict | None = None,
         deckify_version: str = "",
+        source: str = "backups",
+        tag: str = "",
+        source_device: str | None = None,
     ) -> dict:
-        os.makedirs(self._backups_dir, exist_ok=True)
+        target_dir = self._get_source_dir(source)
+        os.makedirs(target_dir, exist_ok=True)
         clean_settings = {
             k: copy.deepcopy(v)
             for k, v in (settings or {}).items()
@@ -200,17 +292,21 @@ class ProfileBackupManager:
             "listening_hours": _compute_listening_hours(stats_data),
         }
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        filename = f"deckify-backup-{stamp}.json"
-        target = self._resolve_safe_backup_path(filename)
+        clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "-", str(tag or "")).strip("-")
+        base_stem = f"deckify-backup-{stamp}-{clean_tag}" if clean_tag else f"deckify-backup-{stamp}"
+        filename = f"{base_stem}.json"
+        target = self._resolve_safe_backup_path(filename, source=source)
         suffix = 1
         while os.path.exists(target):
-            filename = f"deckify-backup-{stamp}-{suffix}.json"
-            target = self._resolve_safe_backup_path(filename)
+            filename = f"{base_stem}-{suffix}.json"
+            target = self._resolve_safe_backup_path(filename, source=source)
             suffix += 1
 
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        resolved_device = str(source_device or _detect_source_device() or "Local Device")
         payload = {
-            "schema_version": 1,
+            "schema_version": BACKUP_SCHEMA_VERSION,
+            "source_device": resolved_device,
             "created_at": created_at,
             "deckify_version": str(deckify_version or ""),
             "summary": summary,
@@ -218,42 +314,56 @@ class ProfileBackupManager:
             "lyrics_offsets": clean_offsets,
             "listening_stats": stats_data,
         }
+        payload["sha256"] = _compute_backup_sha256(payload)
         _write_json_0600(target, payload)
         return {
             "ok": True,
             "filename": filename,
+            "source": source,
+            "schema_version": BACKUP_SCHEMA_VERSION,
+            "source_device": resolved_device,
+            "sha256": payload["sha256"],
             "created_at": created_at,
             "size_bytes": os.path.getsize(target),
             "summary": summary,
         }
 
-    def list_backups(self) -> list[dict]:
-        if not os.path.isdir(self._backups_dir):
+    export_profile_backup = create_backup
+
+    def list_backups(self, source: str = "backups") -> list[dict]:
+        target_dir = self._get_source_dir(source)
+        if not os.path.isdir(target_dir):
             return []
         items: list[dict] = []
-        for name in os.listdir(self._backups_dir):
-            if not BACKUP_FILENAME_RE.fullmatch(name):
-                continue
-            path = os.path.join(self._backups_dir, name)
-            if os.path.islink(path) or not os.path.isfile(path):
-                continue
-            try:
-                size_bytes = os.path.getsize(path)
-                if size_bytes > MAX_BACKUP_BYTES:
+        with os.scandir(target_dir) as entries:
+            for entry in entries:
+                name = entry.name
+                if not BACKUP_FILENAME_RE.fullmatch(name):
                     continue
-                with open(path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if not isinstance(data, dict):
+                if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
                     continue
-                items.append({
-                    "filename": name,
-                    "created_at": str(data.get("created_at") or ""),
-                    "size_bytes": size_bytes,
-                    "deckify_version": str(data.get("deckify_version") or ""),
-                    "summary": data.get("summary") if isinstance(data.get("summary"), dict) else {},
-                })
-            except Exception:
-                continue
+                try:
+                    size_bytes = entry.stat(follow_symlinks=False).st_size
+                    if size_bytes > MAX_BACKUP_BYTES:
+                        continue
+                    data, err = self._read_backup_json(entry.path)
+                    if err or data is None:
+                        continue
+                    checksum_valid, version_mismatch, raw_version = self._verify_envelope(data)
+                    items.append({
+                        "filename": name,
+                        "source": source,
+                        "created_at": str(data.get("created_at") or ""),
+                        "size_bytes": size_bytes,
+                        "deckify_version": str(data.get("deckify_version") or ""),
+                        "schema_version": raw_version,
+                        "source_device": str(data.get("source_device") or ""),
+                        "checksum_valid": checksum_valid,
+                        "version_mismatch": version_mismatch,
+                        "summary": data.get("summary") if isinstance(data.get("summary"), dict) else {},
+                    })
+                except Exception:
+                    continue
         items.sort(key=lambda x: (x["created_at"], x["filename"]), reverse=True)
         return items
 
@@ -284,10 +394,12 @@ class ProfileBackupManager:
             cur = root
             try:
                 for seg in parts:
-                    match = next(
-                        (e.path for e in os.scandir(cur) if e.name == seg and e.is_dir(follow_symlinks=False)),
-                        None,
-                    )
+                    match = None
+                    with os.scandir(cur) as entries:
+                        for e in entries:
+                            if e.name == seg and e.is_dir(follow_symlinks=False):
+                                match = e.path
+                                break
                     if match is None:
                         cur = None
                         break
@@ -330,37 +442,131 @@ class ProfileBackupManager:
         )
         return validated
 
-    def restore_backup(
+    def preview_profile_backup(
         self,
         filename: str,
-        current_settings: dict,
-        mode: str = "replace",
+        current_settings: dict | None = None,
         current_offsets: dict | None = None,
+        source: str = "backups",
     ) -> dict:
-        if mode not in ("replace", "merge"):
-            return {"ok": False, "error": "mode must be 'replace' or 'merge'"}
         try:
-            target = self._resolve_safe_backup_path(filename)
+            target = self._resolve_safe_backup_path(filename, source=source)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
 
-        if not os.path.isfile(target):
-            return {"ok": False, "error": "Backup file not found"}
-        if os.path.getsize(target) > MAX_BACKUP_BYTES:
-            return {"ok": False, "error": "Backup file exceeds 10 MB limit"}
-
-        try:
-            with open(target, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-        except Exception as e:
-            return {"ok": False, "error": f"Invalid backup JSON: {e}"}
-
-        if not isinstance(payload, dict):
-            return {"ok": False, "error": "Backup root must be a JSON object"}
+        payload, err = self._read_backup_json(target)
+        if err or payload is None:
+            return {"ok": False, "error": err or "Unable to read backup"}
 
         raw_settings = payload.get("settings")
         if not isinstance(raw_settings, dict):
             return {"ok": False, "error": "Backup missing settings object"}
+
+        checksum_valid, version_mismatch, raw_version = self._verify_envelope(payload)
+        imported_profiles = _sanitize_game_profiles(raw_settings.get("game_audio_profiles"))
+        imported_pinned = _sanitize_pinned_playlists(raw_settings.get("pinned_playlists"))
+        imported_offsets = _sanitize_lyrics_offsets(payload.get("lyrics_offsets"))
+        imported_stats = payload.get("listening_stats")
+        stats_hours = _compute_listening_hours(imported_stats if isinstance(imported_stats, dict) else {})
+
+        cur = current_settings if isinstance(current_settings, dict) else {}
+        cur_profiles = _sanitize_game_profiles(cur.get("game_audio_profiles"))
+        cur_pinned_uris = {
+            p.get("uri")
+            for p in _sanitize_pinned_playlists(cur.get("pinned_playlists"))
+            if isinstance(p, dict) and p.get("uri")
+        }
+        cur_offsets = _sanitize_lyrics_offsets(current_offsets)
+
+        summary = {
+            "profiles": len(imported_profiles),
+            "pinned": len(imported_pinned),
+            "offsets": len(imported_offsets),
+            "stats_hours": stats_hours,
+        }
+        diff = {
+            "added_profiles": sum(1 for k in imported_profiles if k not in cur_profiles),
+            "updated_profiles": sum(1 for k in imported_profiles if k in cur_profiles),
+            "added_pinned": sum(
+                1 for p in imported_pinned if isinstance(p, dict) and p.get("uri") not in cur_pinned_uris
+            ),
+            "added_offsets": sum(1 for k in imported_offsets if k not in cur_offsets),
+            "updated_offsets": sum(1 for k in imported_offsets if k in cur_offsets),
+            "preserved_local_keys": [k for k in PRESERVED_LOCAL_SETTING_KEYS if k in cur],
+        }
+        return {
+            "ok": True,
+            "filename": filename,
+            "source": source,
+            "source_device": str(payload.get("source_device") or "Unknown Device"),
+            "schema_version": raw_version,
+            "checksum_valid": checksum_valid,
+            "version_mismatch": version_mismatch,
+            "created_at": str(payload.get("created_at") or ""),
+            "deckify_version": str(payload.get("deckify_version") or ""),
+            "summary": summary,
+            "diff": diff,
+        }
+
+    def restore_backup(
+        self,
+        filename: str,
+        current_settings: dict | None = None,
+        mode: str = "replace",
+        current_offsets: dict | None = None,
+        source: str = "backups",
+        allow_unverified: bool = False,
+    ) -> dict:
+        if mode not in ("replace", "merge"):
+            return {"ok": False, "error": "mode must be 'replace' or 'merge'"}
+        try:
+            target = self._resolve_safe_backup_path(filename, source=source)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+
+        payload, err = self._read_backup_json(target)
+        if err or payload is None:
+            return {"ok": False, "error": err or "Unable to read backup"}
+
+        raw_settings = payload.get("settings")
+        if not isinstance(raw_settings, dict):
+            return {"ok": False, "error": "Backup missing settings object"}
+
+        checksum_valid, version_mismatch, raw_version = self._verify_envelope(payload)
+        if not allow_unverified:
+            if version_mismatch:
+                return {
+                    "ok": False,
+                    "error": "version_mismatch",
+                    "message": (
+                        f"Backup schema_version {raw_version!r} does not match supported version "
+                        f"{BACKUP_SCHEMA_VERSION}."
+                    ),
+                    "checksum_valid": checksum_valid,
+                    "version_mismatch": True,
+                    "schema_version": raw_version,
+                }
+            if not checksum_valid:
+                return {
+                    "ok": False,
+                    "error": "checksum_mismatch",
+                    "message": "Backup SHA-256 checksum verification failed.",
+                    "checksum_valid": False,
+                    "version_mismatch": version_mismatch,
+                    "schema_version": raw_version,
+                }
+
+        cur = copy.deepcopy(current_settings) if isinstance(current_settings, dict) else copy.deepcopy(DEFAULT_SETTINGS)
+        safety_backup_filename: str | None = None
+        if mode == "replace" or allow_unverified:
+            safety_res = self.create_backup(
+                cur,
+                lyrics_offsets=current_offsets,
+                source="backups",
+                tag="pre-import",
+            )
+            if safety_res.get("ok"):
+                safety_backup_filename = safety_res.get("filename")
 
         sanitized_imported = self._sanitize_imported_settings(raw_settings)
         imported_offsets = _sanitize_lyrics_offsets(payload.get("lyrics_offsets"))
@@ -369,7 +575,10 @@ class ProfileBackupManager:
             imported_stats = {"version": 1, "days": {}}
 
         warnings: list[str] = []
-        cur = copy.deepcopy(current_settings) if isinstance(current_settings, dict) else copy.deepcopy(DEFAULT_SETTINGS)
+        if allow_unverified and (not checksum_valid or version_mismatch):
+            warnings.append(
+                "Imported unverified backup (checksum/version check overridden by user)."
+            )
 
         if mode == "replace":
             raw_offline_path = raw_settings.get("offline_storage_path")
@@ -426,17 +635,39 @@ class ProfileBackupManager:
         return {
             "ok": True,
             "mode": mode,
+            "source": source,
             "settings": next_settings,
             "lyrics_offsets": next_offsets,
             "warnings": warnings,
+            "checksum_valid": checksum_valid,
+            "version_mismatch": version_mismatch,
+            "safety_backup_filename": safety_backup_filename,
         }
 
-    def delete_backup(self, filename: str) -> dict:
+    def restore_profile_backup(
+        self,
+        filename: str,
+        mode: str = "merge",
+        source: str = "backups",
+        allow_unverified: bool = False,
+        current_settings: dict | None = None,
+        current_offsets: dict | None = None,
+    ) -> dict:
+        return self.restore_backup(
+            filename,
+            current_settings=current_settings,
+            mode=mode,
+            current_offsets=current_offsets,
+            source=source,
+            allow_unverified=allow_unverified,
+        )
+
+    def delete_backup(self, filename: str, source: str = "backups") -> dict:
         try:
-            target = self._resolve_safe_backup_path(filename)
+            target = self._resolve_safe_backup_path(filename, source=source)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         if not os.path.isfile(target):
             return {"ok": False, "error": "Backup file not found"}
         os.unlink(target)
-        return {"ok": True, "filename": filename}
+        return {"ok": True, "filename": filename, "source": source}

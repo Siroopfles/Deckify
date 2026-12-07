@@ -26,9 +26,23 @@ class ProfileBackupManagerTests(unittest.TestCase):
     def _make_managers(self, tmp_dir: str):
         stats_file = os.path.join(tmp_dir, "listening_stats.json")
         backups_dir = os.path.join(tmp_dir, "backups")
+        downloads_dir = os.path.join(tmp_dir, "downloads")
         tracker = stats.StatsTracker(stats_file)
-        mgr = backup.ProfileBackupManager(backups_dir=backups_dir, stats_tracker=tracker)
+        mgr = backup.ProfileBackupManager(
+            backups_dir=backups_dir,
+            stats_tracker=tracker,
+            downloads_dir=downloads_dir,
+        )
         return tracker, mgr, backups_dir
+
+    @staticmethod
+    def _seal_v2(payload: dict) -> dict:
+        sealed = dict(payload)
+        sealed["schema_version"] = backup.BACKUP_SCHEMA_VERSION
+        sealed.setdefault("source_device", "Steam Deck")
+        sealed.pop("sha256", None)
+        sealed["sha256"] = backup._compute_backup_sha256(sealed)
+        return sealed
 
     def test_create_backup_redacts_secrets_and_sets_0600_permissions(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -103,8 +117,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
             tracker, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261201-120000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = {
-                "schema_version": 1,
+            payload = self._seal_v2({
                 "created_at": "2026-12-01T12:00:00+00:00",
                 "settings": {
                     "access_token": "ATTACKER_TOKEN",
@@ -123,7 +136,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
                         "2026-12-01": {"music_ms": 5000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}}
                     },
                 },
-            }
+            })
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -161,8 +174,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
 
             fname = "deckify-backup-20261201-130000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = {
-                "schema_version": 1,
+            payload = self._seal_v2({
                 "settings": {
                     "game_audio_profiles": {"200": {"app_id": 200, "app_name": "Game B"}},
                     "pinned_playlists": [
@@ -181,7 +193,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
                         "2026-12-01": {"music_ms": 3000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}}
                     },
                 },
-            }
+            })
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -210,14 +222,13 @@ class ProfileBackupManagerTests(unittest.TestCase):
             _, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261201-140000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = {
-                "schema_version": 1,
+            payload = self._seal_v2({
                 "settings": {
                     "offline_storage_path": "/nonexistent/deckify/path/12345",
                 },
                 "lyrics_offsets": {},
                 "listening_stats": {"version": 1, "days": {}},
-            }
+            })
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -251,11 +262,190 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 restored = asyncio.run(plugin.restore_profile_backup(created["filename"], "replace"))
                 self.assertTrue(restored["ok"])
                 plugin._equalizer_manager.apply_preset.assert_awaited()
+                listed_after = asyncio.run(plugin.list_profile_backups())
+                self.assertTrue(any("-pre-import" in b["filename"] for b in listed_after["backups"]))
 
-                deleted = asyncio.run(plugin.delete_profile_backup(created["filename"]))
-                self.assertTrue(deleted["ok"])
+                for b in listed_after["backups"]:
+                    deleted = asyncio.run(plugin.delete_profile_backup(b["filename"]))
+                    self.assertTrue(deleted["ok"])
                 listed2 = asyncio.run(plugin.list_profile_backups())
                 self.assertEqual(listed2["backups"], [])
+
+    def test_v2_envelope_and_sha256_determinism(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            res = mgr.export_profile_backup(
+                dict(common.DEFAULT_SETTINGS),
+                lyrics_offsets={"trk1": 120},
+                deckify_version="0.8.0-beta.3",
+                source_device="Steam Deck",
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["schema_version"], 2)
+            self.assertEqual(res["source_device"], "Steam Deck")
+            self.assertEqual(len(res["sha256"]), 64)
+
+            with open(os.path.join(backups_dir, res["filename"]), "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            body = {k: v for k, v in raw.items() if k != "sha256"}
+            self.assertEqual(backup._compute_backup_sha256(body), raw["sha256"])
+            self.assertEqual(backup._compute_backup_sha256(body), backup._compute_backup_sha256(dict(reversed(list(body.items())))))
+
+    def test_cross_device_hardware_fields_preserved_and_uninstalled_profiles_kept(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            fname = "deckify-backup-20261207-100000.json"
+            os.makedirs(backups_dir, exist_ok=True)
+            payload = self._seal_v2({
+                "source_device": "Steam Deck",
+                "settings": {
+                    "dock_target_sink": "alsa_output.pci-deck-speaker",
+                    "dock_auto_switch_enabled": False,
+                    "dock_respect_bluetooth": False,
+                    "dock_pause_on_undock": False,
+                    "offline_storage_path": "/home/deck/.cache/deckify/offline",
+                    "device_name": "My Steam Deck",
+                    "device_name_customized": True,
+                    "tv_auto_activate_mode": "never",
+                    "tv_layout_override": "handheld",
+                    "audio_backend": "spotifyd",
+                    "eq_preset": "bass",
+                    "game_audio_profiles": {
+                        "9999999": {"app_id": 9999999, "app_name": "Uninstalled Game"},
+                    },
+                },
+                "lyrics_offsets": {"trk9": 400},
+                "listening_stats": {"version": 1, "days": {}},
+            })
+            with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+
+            target_machine_settings = {
+                **dict(common.DEFAULT_SETTINGS),
+                "dock_target_sink": "alsa_output.hdmi-stereo",
+                "dock_auto_switch_enabled": True,
+                "dock_respect_bluetooth": True,
+                "dock_pause_on_undock": True,
+                "offline_storage_path": "/var/home/deck/ssd-cache",
+                "device_name": "Living Room Steam Machine",
+                "device_name_customized": True,
+                "tv_auto_activate_mode": "always",
+                "tv_layout_override": "tv",
+                "audio_backend": "librespot",
+            }
+            res = mgr.restore_profile_backup(
+                fname,
+                mode="replace",
+                current_settings=target_machine_settings,
+            )
+            self.assertTrue(res["ok"])
+            restored = res["settings"]
+            self.assertEqual(restored["dock_target_sink"], "alsa_output.hdmi-stereo")
+            self.assertTrue(restored["dock_auto_switch_enabled"])
+            self.assertTrue(restored["dock_respect_bluetooth"])
+            self.assertTrue(restored["dock_pause_on_undock"])
+            self.assertEqual(restored["offline_storage_path"], "/var/home/deck/ssd-cache")
+            self.assertEqual(restored["device_name"], "Living Room Steam Machine")
+            self.assertTrue(restored["device_name_customized"])
+            self.assertEqual(restored["tv_auto_activate_mode"], "always")
+            self.assertEqual(restored["tv_layout_override"], "tv")
+            self.assertEqual(restored["audio_backend"], "librespot")
+            # Portable preferences and uninstalled game soundtrack profiles are migrated
+            self.assertEqual(restored["eq_preset"], "bass")
+            self.assertIn("9999999", restored["game_audio_profiles"])
+
+    def test_downloads_source_export_list_preview_restore_and_traversal_guard(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, _ = self._make_managers(tmp_dir)
+            settings = {
+                **dict(common.DEFAULT_SETTINGS),
+                "game_audio_profiles": {"1091500": {"app_id": 1091500, "app_name": "Cyberpunk 2077"}},
+                "pinned_playlists": [{"uri": "spotify:playlist:1", "name": "Favs", "type": "playlist"}],
+            }
+            exp = mgr.export_profile_backup(settings, lyrics_offsets={"trk1": 100}, source="downloads", source_device="Steam Machine")
+            self.assertTrue(exp["ok"])
+            self.assertEqual(exp["source"], "downloads")
+
+            listed = mgr.list_backups(source="downloads")
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["filename"], exp["filename"])
+            self.assertTrue(listed[0]["checksum_valid"])
+
+            preview = mgr.preview_profile_backup(exp["filename"], source="downloads")
+            self.assertTrue(preview["ok"])
+            self.assertTrue(preview["checksum_valid"])
+            self.assertFalse(preview["version_mismatch"])
+            self.assertEqual(preview["source_device"], "Steam Machine")
+            self.assertEqual(preview["summary"]["profiles"], 1)
+            self.assertEqual(preview["summary"]["pinned"], 1)
+            self.assertEqual(preview["summary"]["offsets"], 1)
+
+            for bad_name in ("../etc/passwd", "../deckify-backup-20261207-100000.json", "evil.json"):
+                self.assertFalse(mgr.preview_profile_backup(bad_name, source="downloads")["ok"])
+                self.assertFalse(mgr.restore_profile_backup(bad_name, mode="merge", source="downloads")["ok"])
+
+            # Symlink inside downloads is rejected
+            dl_dir = mgr._get_source_dir("downloads")
+            sym_path = os.path.join(dl_dir, "deckify-backup-20261207-999999.json")
+            os.symlink(os.path.join(dl_dir, exp["filename"]), sym_path)
+            self.assertFalse(mgr.preview_profile_backup("deckify-backup-20261207-999999.json", source="downloads")["ok"])
+
+    def test_tampered_or_version_mismatched_backup_rejected_unless_allow_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            fname = "deckify-backup-20261207-110000.json"
+            os.makedirs(backups_dir, exist_ok=True)
+            payload = self._seal_v2({
+                "settings": {
+                    "eq_custom_bands": [42.0, -42.0, 1.0, 0, 0, 0, 0, 0, 0, 0],
+                },
+                "lyrics_offsets": {"trk1": 99999},
+                "listening_stats": {"version": 1, "days": {}},
+            })
+            # Tamper with payload after sealing
+            payload["settings"]["eq_preset"] = "rock"
+            fpath = os.path.join(backups_dir, fname)
+            with open(fpath, "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+
+            preview = mgr.preview_profile_backup(fname)
+            self.assertTrue(preview["ok"])
+            self.assertFalse(preview["checksum_valid"])
+
+            refused = mgr.restore_profile_backup(fname, mode="merge", current_settings=dict(common.DEFAULT_SETTINGS))
+            self.assertFalse(refused["ok"])
+            self.assertEqual(refused["error"], "checksum_mismatch")
+
+            overridden = mgr.restore_profile_backup(
+                fname,
+                mode="merge",
+                current_settings=dict(common.DEFAULT_SETTINGS),
+                allow_unverified=True,
+            )
+            self.assertTrue(overridden["ok"])
+            self.assertIsNotNone(overridden["safety_backup_filename"])
+            self.assertIn("-pre-import", overridden["safety_backup_filename"])
+            self.assertEqual(overridden["settings"]["eq_custom_bands"][0], 12.0)
+            self.assertEqual(overridden["settings"]["eq_custom_bands"][1], -12.0)
+            self.assertEqual(overridden["lyrics_offsets"]["trk1"], 10000)
+
+            # Version mismatch check
+            v1_fname = "deckify-backup-20261207-110001.json"
+            v1_payload = {
+                "schema_version": 1,
+                "settings": {"eq_preset": "flat"},
+                "lyrics_offsets": {},
+                "listening_stats": {"version": 1, "days": {}},
+            }
+            with open(os.path.join(backups_dir, v1_fname), "w", encoding="utf-8") as f:
+                json.dump(v1_payload, f)
+
+            v1_preview = mgr.preview_profile_backup(v1_fname)
+            self.assertTrue(v1_preview["ok"])
+            self.assertTrue(v1_preview["version_mismatch"])
+            v1_refused = mgr.restore_profile_backup(v1_fname, mode="merge", current_settings=dict(common.DEFAULT_SETTINGS))
+            self.assertFalse(v1_refused["ok"])
+            self.assertEqual(v1_refused["error"], "version_mismatch")
 
 
 if __name__ == "__main__":
