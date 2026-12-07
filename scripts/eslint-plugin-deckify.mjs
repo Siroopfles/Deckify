@@ -109,6 +109,45 @@ const deckifyPlugin = {
         };
       },
     },
+    "no-flow-children-row": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Ban flow-children='row' in favor of flow-children='horizontal' for GamepadUI spatial navigation",
+        },
+        schema: [],
+        messages: {
+          banRow: "Use flow-children='horizontal' for GamepadUI spatial navigation",
+        },
+      },
+      create(context) {
+        return {
+          "JSXAttribute[name.name='flow-children'][value.value='row']"(node) {
+            context.report({ node, messageId: "banRow" });
+          },
+        };
+      },
+    },
+    "no-raw-img": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Ban raw <img> JSX elements in favor of <DeckifyImage> for Steam CEF CSP Base64 proxying",
+        },
+        schema: [],
+        messages: {
+          banImg:
+            "Use <DeckifyImage> for Steam CEF CSP Base64 proxying; raw <img> is only allowed inside DeckifyImage.tsx or test stubs with eslint-disable-next-line",
+        },
+      },
+      create(context) {
+        return {
+          "JSXOpeningElement[name.name='img']"(node) {
+            context.report({ node, messageId: "banImg" });
+          },
+        };
+      },
+    },
   },
 };
 

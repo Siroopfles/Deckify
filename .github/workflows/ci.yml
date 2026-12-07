@@ -95,7 +95,7 @@ jobs:
       - name: Run pytest pyramid with >= 95% core coverage
         run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov=py_modules/core --cov=py_modules/contracts --cov=py_modules/domains --cov-fail-under=95
       - name: Run PR hypothesis fuzz & chaos tests
-        run: python3 -m pytest tests/fuzz tests/chaos
+        run: python3 -m pytest -m "fuzz or chaos"
 
   secret-scan:
     name: Secret Scan (Gitleaks)
@@ -248,7 +248,7 @@ jobs:
         env:
           DECKIFY_FUZZ_PROFILE: nightly
         run: |
-          python3 -m pytest tests/fuzz
+          python3 -m pytest -m fuzz
           pnpm exec vitest run src/core/fuzz.test.ts
       - name: Run scoped mutation gates (>= 80% score)
         run: pnpm run test:mutation

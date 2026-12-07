@@ -102,7 +102,7 @@ export function DeckifyImage({
 
   if (dataUrl) {
     return (
-      // eslint-disable-next-line no-restricted-syntax -- DeckifyImage is the CSP Base64 image proxy wrapper
+      // eslint-disable-next-line deckify/no-raw-img -- DeckifyImage is the CSP Base64 image proxy wrapper
       <img
         src={dataUrl}
         width={width}
