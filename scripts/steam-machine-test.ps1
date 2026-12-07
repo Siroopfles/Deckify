@@ -154,7 +154,17 @@ try {
 const fs = require("node:fs");
 const path = require("node:path");
 (async () => {
-  const { chromium } = await import("playwright");
+  let chromium;
+  try {
+    ({ chromium } = await import("playwright"));
+  } catch (err) {
+    if (err && (err.code === "ERR_MODULE_NOT_FOUND" || err.code === "MODULE_NOT_FOUND")) {
+      console.error("ERROR: Local 'playwright' package is not installed in node_modules.");
+      console.error("Either install it locally (e.g. pnpm add -D playwright) or run scripts/steam-cdp-verify.mjs via Playwright MCP (browser_run_code_unsafe).");
+      process.exit(1);
+    }
+    throw err;
+  }
   const verifySrc = fs.readFileSync(path.resolve("scripts/steam-cdp-verify.mjs"), "utf8");
   const verifyFn = eval("(" + verifySrc + ")");
   const browser = await chromium.launch({ headless: true });
@@ -174,9 +184,15 @@ const path = require("node:path");
   process.exit(1);
 });
 '@
-        & node -e $nodeScript $CanaryDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "CDP verification failed with exit code $LASTEXITCODE"
+        $runnerPath = Join-Path $CanaryDir "run-cdp-verify.cjs"
+        Set-Content -Path $runnerPath -Value $nodeScript -Encoding UTF8
+        try {
+            & node $runnerPath $CanaryDir
+            if ($LASTEXITCODE -ne 0) {
+                throw "CDP verification failed with exit code $LASTEXITCODE"
+            }
+        } finally {
+            Remove-Item -Path $runnerPath -Force -ErrorAction SilentlyContinue
         }
     } finally {
         Pop-Location

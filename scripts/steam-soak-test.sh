@@ -98,7 +98,10 @@ while [[ "$(date +%s)" -lt "$END_EPOCH" ]]; do
   NOW_EPOCH="$(date +%s)"
   SAMPLE_LINE="$(ssh "${SSH_OPTS[@]}" "$TARGET" 'bash -s' <<'REMOTE_EOF'
 set -euo pipefail
-PID="$(pgrep -f "plugin_loader" | head -n1 || true)"
+PID="$(pgrep -fi "plugin_loader|PluginLoader" | head -n1 || true)"
+if [[ -z "$PID" ]]; then
+  PID="$(pgrep -f "Deckify" | head -n1 || true)"
+fi
 if [[ -z "$PID" ]]; then
   echo '{"error":"plugin_loader_not_running","rss_kb":0,"open_fds":0,"cache_bytes":0}'
   exit 0
