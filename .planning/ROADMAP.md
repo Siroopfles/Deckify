@@ -88,6 +88,7 @@
 - [x] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary. (completed 2026-12-07)
 - [x] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup** (completed 2026-12-07)
 - [x] **Phase 37.2: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata** (completed 2026-12-07)
+- [ ] **Phase 37.3: Close gap: rpcClient toggle_like and set_native_mix RPC names**
 
 ## Phase Details
 
@@ -337,6 +338,16 @@ Plans:
 
 Plans:
 - [x] 37.2-01-PLAN.md — Expose `Plugin.get_deprecation_warnings`, fix `DockAudioSwitcher` watchdog sync call & `_running` reset, and close remaining audit warnings (`privacy.py`, `rpcClient.ts`, `pyproject.toml`)
+
+### Phase 37.3: Close gap: rpcClient toggle_like and set_native_mix RPC names (INSERTED)
+
+**Goal:** Align `src/core/rpcClient.ts` (`toggleLike`, `setNativeMix`) and `py_modules/contracts/rpc.py` (`RPC_SPECS`) to canonical `main.Plugin` methods (`toggle_like_track`, `set_native_playlist_mix`), enforce 1:1 wire-name parity via cross-layer contract tests, update affected Vitest mocks, and rebuild `dist/index.js`.
+**Requirements**: CONTRACT-01, UI-01
+**Depends on:** Phase 37
+**Plans:** 1 plan
+
+Plans:
+- [ ] 37.3-01-PLAN.md — Align `rpcClient` (`toggleLike`, `setNativeMix`) and `RPC_SPECS` to canonical `toggle_like_track` / `set_native_playlist_mix`, add cross-layer contract test, update Vitest mocks, and rebuild `dist/index.js`
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
