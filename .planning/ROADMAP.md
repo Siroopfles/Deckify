@@ -86,7 +86,7 @@
 - [x] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n. (completed 2026-12-07)
 - [x] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis. (completed 2026-12-07)
 - [x] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary. (completed 2026-12-07)
-- [ ] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup**
+- [x] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup** (completed 2026-12-07)
 
 ## Phase Details
 
@@ -305,7 +305,7 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 **Goal:** Close all `v0.8.0-beta.6` milestone audit tech-debt items: align version/roadmap metadata on `v0.8.0-beta.6`, fix `StorageService` re-initialization on factory reset (`privacy.py`), migrate all 106 remaining frontend `callable()` sites to Valibot-validated `src/core/rpcClient.ts`, and complete `SUMMARY.md` / `VALIDATION.md` audit metadata.
 **Requirements**: CONTRACT-01, PRIV-01, REL-01, DEBT-01, DEBT-02
 **Depends on:** Phase 37
-**Plans:** 7/7 plans executed
+**Plans:** 7/7 plans complete
 
 Plans:
 **Wave 1**
