@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 37-verification-pyramid-dx-chaos-soak-fuzzing-live-canary
 source: [37-01-SUMMARY.md, 37-02-SUMMARY.md, 37-03-SUMMARY.md, 37-04-SUMMARY.md, 37-05-SUMMARY.md, 37-06-SUMMARY.md, 37-07-SUMMARY.md, 37-08-SUMMARY.md, 37-VERIFICATION.md]
 started: 2026-12-07T18:47:20+01:00
@@ -50,6 +50,18 @@ blocked: 0
   severity: major
   test: 2
   artifacts:
+    - main.py
+    - py_modules/features/dock.py
+    - py_modules/core/settings_rpc.py
+    - src/features/playback/DevicesTab.tsx
+    - src/app/modal/DeckifyExpandedModal.tsx
+    - src/features/soundtracks/SoundtracksTab.tsx
+    - scripts/cdp-tests/07-phase19-22-uat.mjs
     - test-results/cdp/steam-cdp-failure-05-tv-split-view.png
     - test-results/cdp/steam-cdp-failure-07-phase19-22-uat.png
-  missing: []
+  root_cause: "1) DockAudioSwitcher (py_modules/features/dock.py) mist on_tv_mode_changed, waardoor set_tv_mode_active (main.py:673) faalt met AttributeError voordat _spectrum_analyzer.set_tv_open() draait (oorzaak van zowel de live RPC_ERROR als spectrumLiveCheck.playingNonIdle=0 in 05-tv-split-view). 2) DevicesTab.tsx:133 engineStatus <span> mist whiteSpace: 'nowrap' (badgesNowrap=false). 3) SoundtracksTab.tsx en DevicesTab.tsx veroorzaken echte child scrollWidth > clientWidth in content-pane (overflowX: hidden zat alleen op content-pane-focusable en verkleint scrollWidth niet)."
+  missing:
+    - "Implementeer async def on_tv_mode_changed(self, active: bool) op DockAudioSwitcher in py_modules/features/dock.py en maak main.py set_tv_mode_active foutbestendig zodat _spectrum_analyzer.set_tv_open altijd wordt aangeroepen (en verwijder/verzoen stale set_tv_mode_active in py_modules/core/settings_rpc.py)."
+    - "Voeg whiteSpace: 'nowrap' toe aan de engineStatus <span> in src/features/playback/DevicesTab.tsx en verfijn indien nodig badgeEls in scripts/cdp-tests/07-phase19-22-uat.mjs."
+    - "Los echte child scrollWidth > clientWidth overflow op in SoundtracksTab.tsx, DevicesTab.tsx en content-pane/content-pane-focusable in DeckifyExpandedModal.tsx zodat pane.scrollWidth <= pane.clientWidth + 2 slaagt."
+  debug_session: ".planning/debug/phase-37-cdp-and-rpc-gaps.md"

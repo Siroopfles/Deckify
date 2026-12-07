@@ -252,13 +252,14 @@ Plans:
   2. `pyproject.toml` (`ruff`, `mypy`, `pytest`), strict `tsconfig.json`, and custom ESLint rules (banning `flow-children="row"`, raw `<img>`, missing i18n keys) pass with zero errors.
   3. `hypothesis` and `fast-check` property fuzzing, fault-injection chaos tests, a 24-hour Steam Machine memory/handle soak test, CI micro-benchmarks, and scoped `mutmut`/Stryker mutation gates pass on core modules.
   4. The SteamOS/Decky/CDP compatibility matrix is verified and `scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs` exit 0 with captured logs and screenshots on the live Steam Machine.
-**Plans**: 8/8 plans executed
+**Plans**: 8/9 plans executed
 
 Plans:
 **Wave 1**
 - [x] 37-01-PLAN.md — DX Foundation: pyproject.toml, requirements-dev.txt, custom ESLint AST rules, raw img migration, and dev-watch.mjs
 - [x] 37-07-PLAN.md — Gap Closure: StorageService cache_quota_mb init fix, soak PID matching & canary Playwright preflight
 - [x] 37-08-PLAN.md — Gap Closure: Modal overflowX, DevicesTab nowrap, TvSplitView testid & CDP suite alignment + bundle rebuild
+- [ ] 37-09-PLAN.md — Gap Closure: DockAudioSwitcher.on_tv_mode_changed, DevicesTab/SoundtracksTab overflow & nowrap, live 11/11 CDP canary
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 37-02-PLAN.md — Modular Test Pyramid, Monolith Splitting with Assertion Parity, and vitest.config.ts (>= 95% Core Coverage)

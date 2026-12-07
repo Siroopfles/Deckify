@@ -1,0 +1,1 @@
+No external API integration: Verification pyramid, fuzzing, chaos/soak, and live canary phase; uses offline VCR/MSW replay cassettes for existing contracts without adding any new external API surface.

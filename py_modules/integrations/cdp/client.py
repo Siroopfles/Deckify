@@ -1,7 +1,10 @@
 """CDP WebSocket/HTTP transport, Platform.Registry preamble, and sanitization helpers."""
 
 import html
-from html.parser import HTMLParser
+try:
+    from html.parser import HTMLParser
+except ImportError:  # Decky Loader frozen Python omits html.parser
+    HTMLParser = None  # type: ignore[assignment,misc]
 import re
 import time
 
@@ -11,28 +14,49 @@ from py_modules.core.config import SPOTIFY_CDP_PORT, decky
 DEFAULT_CDP_TIMEOUT = 4.0
 
 
-class _HtmlTextExtractor(HTMLParser):
-    """Linear-time HTML tag stripper (avoids regex polynomial backtracking)."""
+if HTMLParser is not None:
 
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self._parts: list[str] = []
+    class _HtmlTextExtractor(HTMLParser):
+        """Linear-time HTML tag stripper (avoids regex polynomial backtracking)."""
 
-    def handle_data(self, data: str) -> None:
-        self._parts.append(data)
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self._parts: list[str] = []
 
-    def get_text(self) -> str:
-        return "".join(self._parts)
+        def handle_data(self, data: str) -> None:
+            self._parts.append(data)
+
+        def get_text(self) -> str:
+            return "".join(self._parts)
+
+
+def _strip_html_linear(raw: str) -> str:
+    """Pure-Python O(n) HTML tag stripper fallback when html.parser is absent."""
+    parts: list[str] = []
+    in_tag = False
+    for ch in raw:
+        if ch == "<":
+            in_tag = True
+        elif ch == ">" and in_tag:
+            in_tag = False
+        elif not in_tag:
+            parts.append(ch)
+    return "".join(parts)
 
 
 def _strip_html(text: str | None) -> str:
     """Strip HTML tags and decode HTML entities, normalizing whitespace."""
     if text is None:
         return ""
-    extractor = _HtmlTextExtractor()
-    extractor.feed(str(text))
-    extractor.close()
-    cleaned = html.unescape(extractor.get_text())
+    raw = str(text)
+    if HTMLParser is not None:
+        extractor = _HtmlTextExtractor()
+        extractor.feed(raw)
+        extractor.close()
+        stripped = extractor.get_text()
+    else:
+        stripped = _strip_html_linear(raw)
+    cleaned = html.unescape(stripped)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
