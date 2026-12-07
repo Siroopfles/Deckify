@@ -50,7 +50,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **TEST-02**: *(Pillar 25)* Automated fault-injection chaos tests (429 bursts, Wi-Fi drops, corrupt JSON/VDF/cache, rapid sleep/wake) and a 24-hour Steam Machine memory/handle soak test verify long-session stability.
 - [x] **TEST-03**: *(Pillar 26)* Property-based fuzzing (`hypothesis` for Python, `fast-check` for TypeScript) covers `vdf_parser.py`, `romanize.py`, `cjk_tables.py`, LRC parsers, and untrusted API/CDP payloads.
 - [x] **TEST-04**: *(Pillar 27)* Sanitized offline VCR fixtures for Spotify Web API, LRCLIB, and Steam CDP allow 100% deterministic offline test execution in seconds.
-- [ ] **COMPAT-01**: *(Pillar 28)* An explicit compatibility matrix covers SteamOS 3.5â€“3.7+, Decky Loader API, Handheld vs. Steam Machine, and Steam Client Stable vs. Beta CDP selectors.
+- [x] **COMPAT-01**: *(Pillar 28)* An explicit compatibility matrix covers SteamOS 3.5â€“3.7+, Decky Loader API, Handheld vs. Steam Machine, and Steam Client Stable vs. Beta CDP selectors.
 - [x] **DX-01**: *(Pillar 29)* `pyproject.toml` (`ruff`, `mypy`, `pytest`, coverage) aligns with strict `tsconfig.json`, `eslint.config.js`, custom TSX lint rules (missing i18n keys, `flow-children="row"`, raw `<img>`), and fast watch+SSH hot-reload.
 - [x] **REL-01**: *(Pillar 30)* Full Decky Plugin Store compliance (`plugin.json` / `package.json` version sync, idempotent `install.sh`/`uninstall.sh`, SHA-256 `librespot` checksums), `pnpm audit`/`pip-audit`, structured rotating logs with correlation IDs, and a 1-click anonymized Diagnostics Zip export are implemented.
 
@@ -84,7 +84,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [x] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
 - [x] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
 - [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
-- [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
+- [x] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
 
 ### Group J: Complete GitHub Environment & Open-Source Automation
 
@@ -168,11 +168,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TEST-02 | Phase 37 | Complete |
 | TEST-03 | Phase 37 | Complete |
 | TEST-04 | Phase 37 | Complete |
-| COMPAT-01 | Phase 37 | Pending |
+| COMPAT-01 | Phase 37 | Complete |
 | DX-01 | Phase 37 | Complete |
 | ENG-01 | Phase 37 | Complete |
 | ENG-02 | Phase 37 | Complete |
-| ENG-05 | Phase 37 | Pending |
+| ENG-05 | Phase 37 | Complete |
 
 **Coverage:**
 - 0.2-beta requirements: 55 total (all 51 pillars + 4 GitHub environment requirements)
