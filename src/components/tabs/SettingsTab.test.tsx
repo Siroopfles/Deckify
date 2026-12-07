@@ -2169,9 +2169,9 @@ describe("SettingsTab Deck Wrapped & BackupManagerCard (STATS-01 / STATS-02)", (
       const mergeBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "merge-restore-backup-btn")[0];
       const replaceBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "replace-restore-backup-btn")[0];
       mergeBtn.props.onClick();
-      expect(onConfirm).toHaveBeenCalledWith("merge");
+      expect(onConfirm).toHaveBeenCalledWith("merge", false);
       replaceBtn.props.onClick();
-      expect(onConfirm).toHaveBeenCalledWith("replace");
+      expect(onConfirm).toHaveBeenCalledWith("replace", false);
     } finally {
       globalThis.requestAnimationFrame = origRaf;
       globalThis.cancelAnimationFrame = origCancelRaf;

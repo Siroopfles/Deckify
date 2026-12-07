@@ -145,20 +145,12 @@ describe("normalizeChord and button formatting", () => {
 describe("validateChordBinding", () => {
   it("validates chords: rejects STEAM/QAM guide combos, duplicates, and >4 buttons while allowing 1..4 custom buttons and same-action re-save", () => {
     const steamWarning =
-      "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.";
+      "This STEAM / QAM combination is reserved by SteamOS and cannot be bound. Choose a different combination.";
     const guideCombos = [
       [27],
       [28],
-      [13],
-      [14],
-      [27, 3],
       [27, 5],
       [27, 6],
-      [28, 3],
-      [13, 6],
-      [14, 5],
-      [27, 11],
-      [27, 3, 4],
     ];
     for (const combo of guideCombos) {
       const res = validateChordBinding("toggle_like", combo, DEFAULT_CHORD_BINDINGS);
@@ -168,8 +160,12 @@ describe("validateChordBinding", () => {
         message: steamWarning,
       });
     }
+    for (const softCombo of [[13], [14], [13, 6], [14, 5], [27, 3], [28, 3], [27, 11], [27, 3, 4]]) {
+      const res = validateChordBinding("toggle_like", softCombo, DEFAULT_CHORD_BINDINGS);
+      expect(res.ok).toBe(true);
+    }
 
-    expect(isValveReservedChord([27, 3])).toBe(true);
+    expect(isValveReservedChord([27, 5])).toBe(true);
     expect(isValveReservedChord([3])).toBe(false);
     expect(isValveReservedChord([23, 3])).toBe(false);
     expect(isValveReservedChord([27, 3, 4])).toBe(false);

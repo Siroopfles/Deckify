@@ -379,7 +379,7 @@ describe("SilentBanner and bannerBus", () => {
       text: "Data Cover Song",
       imageUrl: "data:image/jpeg;base64,ABC123",
     });
-    let imgs = findNodes(getTree(), (n) => n.type === "img");
+    let imgs = findNodes(getTree(), (n) => n.type?.name === "DeckifyImage" || n.type === "DeckifyImage" || n.type === "img");
     expect(imgs).toHaveLength(1);
     expect(imgs[0].props).toMatchObject({
       src: "data:image/jpeg;base64,ABC123",
@@ -391,7 +391,7 @@ describe("SilentBanner and bannerBus", () => {
       text: "Loopback Cover Song",
       imageUrl: "http://127.0.0.1:39281/art.jpg",
     });
-    imgs = findNodes(getTree(), (n) => n.type === "img");
+    imgs = findNodes(getTree(), (n) => n.type?.name === "DeckifyImage" || n.type === "DeckifyImage" || n.type === "img");
     expect(imgs).toHaveLength(1);
     expect(imgs[0].props.src).toBe("http://127.0.0.1:39281/art.jpg");
 
@@ -399,7 +399,7 @@ describe("SilentBanner and bannerBus", () => {
       text: "External CDN Song",
       imageUrl: "https://i.scdn.co/image/blocked",
     });
-    imgs = findNodes(getTree(), (n) => n.type === "img");
+    imgs = findNodes(getTree(), (n) => n.type?.name === "DeckifyImage" || n.type === "DeckifyImage" || n.type === "img");
     expect(imgs).toHaveLength(0);
   });
 
@@ -407,7 +407,7 @@ describe("SilentBanner and bannerBus", () => {
     const { getTree } = render({ enabled: true });
 
     emitBanner({ text: "♥ Liked: Single Line" });
-    const imgs = findNodes(getTree(), (n) => n.type === "img");
+    const imgs = findNodes(getTree(), (n) => n.type?.name === "DeckifyImage" || n.type === "DeckifyImage" || n.type === "img");
     expect(imgs).toHaveLength(0);
     expect(getAllText(getTree())).toEqual(["♥ Liked: Single Line"]);
 

@@ -461,7 +461,7 @@ describe("ChordBindingsCard press-to-record capture, cancel, and timeout cleanup
 describe("ChordBindingsCard validation rejections, Clear/Reset, disabled state, and Reset All", () => {
   it("immediately cancels recording and warns on STEAM/QAM button press, and rejects duplicates and >4 buttons without calling onSaveBindings", () => {
     const steamWarning =
-      "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.";
+      "This STEAM / QAM combination is reserved by SteamOS and cannot be bound. Choose a different combination.";
     const onSaveBindings = vi.fn();
     const customBindings = {
       ...cloneDefaultBindings(),
@@ -471,13 +471,13 @@ describe("ChordBindingsCard validation rejections, Clear/Reset, disabled state, 
 
     clickButton(findButton(getTree(), "Record Chord", 5));
     expect(isChordRecordingActive()).toBe(true);
-    gamepad.pressDown(GAMEPAD_BUTTON.STEAM_GUIDE);
+    gamepad.pressChord(GAMEPAD_BUTTON.STEAM_GUIDE);
     expect(isChordRecordingActive()).toBe(false);
     expect(findText(findNodes(getTree(), (n) => n.props.role === "alert")[0])).toBe(steamWarning);
 
     clickButton(findButton(getTree(), "Record Chord", 5));
     expect(isChordRecordingActive()).toBe(true);
-    gamepad.pressDown(GAMEPAD_BUTTON.STEAM_QUICK_MENU);
+    gamepad.pressChord(GAMEPAD_BUTTON.STEAM_QUICK_MENU);
     expect(isChordRecordingActive()).toBe(false);
     expect(findText(findNodes(getTree(), (n) => n.props.role === "alert")[0])).toBe(steamWarning);
 

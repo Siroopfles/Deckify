@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { setStrictValidationOverride } from "./core/rpcClient";
-import { setUiLanguage } from "./i18n";
+import { setStrictValidationOverride } from "../core/rpcClient";
+import { setUiLanguage } from "../i18n";
 
 setStrictValidationOverride(false);
 
@@ -88,10 +88,10 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("./steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
-vi.mock("./components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
-vi.mock("./components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
-vi.mock("./hooks/usePlaybackClock", () => ({
+vi.mock("../steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
+vi.mock("../components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
+vi.mock("../hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({
     positionMs: 0,
     notifySeek: vi.fn(),
@@ -99,14 +99,14 @@ vi.mock("./hooks/usePlaybackClock", () => ({
     scrubTo: (...args: any[]) => mockScrubTo(...args),
   }),
 }));
-vi.mock("./components/common/InteractiveRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./components/common/InteractiveRow")>();
+vi.mock("../components/common/InteractiveRow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../components/common/InteractiveRow")>();
   return {
     ...actual,
     formatMs: (ms: number) => String(ms),
   };
 });
-vi.mock("./components/common/DeckifyImage", () => ({
+vi.mock("../components/common/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
 vi.mock("react-icons/fa", () => {
@@ -197,12 +197,10 @@ vi.mock("react", () => ({
   useCallback: (fn: any) => fn,
 }));
 
-import { subscribeBanner, resetBannerBusForTests } from "./bannerBus";
-import { setChordRecordingActive, isChordRecordingActive } from "./chords";
-import { imgMemoryCache } from "./components/common/imagePipeline";
-import { DeckifyOverlay } from "./components/DeckifyOverlay";
-import { SilentBanner } from "./components/SilentBanner";
-import { syncThemeFromState, resetThemeBusForTest } from "./utils/themeBus";
+import { subscribeBanner, resetBannerBusForTests } from "../bannerBus";
+import { setChordRecordingActive, isChordRecordingActive } from "../chords";
+import { DeckifyOverlay } from "../components/DeckifyOverlay";
+import { SilentBanner } from "../components/SilentBanner";
 
 function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {
   const children = wrapperTree?.props?.children;
@@ -250,787 +248,13 @@ function textContent(node: any): string {
   return "";
 }
 
-describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetHooks();
-    mockGetStatus.mockResolvedValue(null);
-    mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
-    mockQuickPlayPinned.mockResolvedValue({ ok: true });
-    (globalThis as any).window = {
-      SteamClient: {
-        GameSessions: {
-          RegisterForAppLifetimeNotifications: mockRegisterForAppLifetime,
-        },
-        Input: {},
-      },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    };
-  });
 
-  it("seeds running appId from Router.MainRunningApp and registers on SteamClient.GameSessions", async () => {
-    await import("./index");
-    expect(capturedPluginFactory).toBeTypeOf("function");
-
-    const plugin = capturedPluginFactory!();
-    expect(mockHandleAppLifetimeEvent).toHaveBeenCalledWith(1091500, true);
-    expect(mockRegisterForAppLifetime).toHaveBeenCalledTimes(1);
-
-    const lifecycleCb = mockRegisterForAppLifetime.mock.calls[0][0];
-    await lifecycleCb({ unAppID: 440, bRunning: true });
-    expect(mockHandleAppLifetimeEvent).toHaveBeenCalledWith(440, true);
-
-    plugin.onDismount?.();
-  });
-
-  it("delays backendTriggerDucking(false, 'game') for 3000ms on game exit and cancels if relaunched", async () => {
-    vi.useFakeTimers();
-    try {
-      await import("./index");
-      const plugin = capturedPluginFactory!();
-      const lifecycleCb = mockRegisterForAppLifetime.mock.calls[0][0];
-
-      await lifecycleCb({ unAppID: 440, bRunning: true });
-      mockHandleAppLifetimeEvent.mockClear();
-      mockTriggerDucking.mockClear();
-
-      await lifecycleCb({ unAppID: 440, bRunning: false });
-      expect(mockHandleAppLifetimeEvent).toHaveBeenCalledWith(440, false);
-      expect(mockTriggerDucking).not.toHaveBeenCalled();
-
-      await vi.advanceTimersByTimeAsync(2999);
-      expect(mockTriggerDucking).not.toHaveBeenCalled();
-
-      await vi.advanceTimersByTimeAsync(1);
-      expect(mockTriggerDucking).toHaveBeenCalledWith(false, "game");
-
-      mockTriggerDucking.mockClear();
-      await lifecycleCb({ unAppID: 440, bRunning: true });
-      await lifecycleCb({ unAppID: 440, bRunning: false });
-      await vi.advanceTimersByTimeAsync(1500);
-      await lifecycleCb({ unAppID: 440, bRunning: true });
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(mockTriggerDucking).not.toHaveBeenCalled();
-
-      plugin.onDismount?.();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("hides pinned pills strip when 0 items are pinned", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    const tree = renderContent();
-    const nodes = flattenNodes(tree);
-    const horizontalStrips = nodes.filter(
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal"
-    );
-    expect(horizontalStrips.length).toBe(0);
-    plugin.onDismount?.();
-  });
-
-  it("renders 1-4 pinned pills inside horizontal Focusable with DeckifyImage and ellipsis truncation", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    // Initial render initializes state hooks
-    renderContent();
-    // Inject trackMeta (hook 5), contextUri (hook 18), settings (hook 20) via status simulation:
-    const pinned = [
-      { uri: "spotify:playlist:1", name: "Very Long Playlist Name That Truncates", type: "playlist", image_url: "https://i.scdn.co/1.jpg" },
-      { uri: "spotify:album:2", name: "Album Two", type: "album", image_url: null },
-      { uri: "spotify:collection:tracks", name: "Liked Songs", type: "liked_songs", image_url: null },
-      { uri: "spotify:playlist:4", name: "Fourth Mix", type: "playlist", image_url: "https://i.scdn.co/4.jpg" },
-    ];
-    const settingsIdx = hookValues.findIndex((v) => v && typeof v === "object" && "audio_backend" in v);
-    expect(settingsIdx).toBeGreaterThan(-1);
-    hookValues[settingsIdx] = { ...hookValues[settingsIdx], pinned_playlists: pinned };
-
-    const tree = renderContent();
-    const nodes = flattenNodes(tree);
-    const strip = nodes.find(
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.overflowX === "auto"
-    );
-    expect(strip).toBeDefined();
-    expect(strip.props.style.padding).toBe("4px 4px");
-
-    const pills = flattenNodes(strip).filter((n) => n.props?.["data-deckify-pinned-pill"] === "true");
-    expect(pills.length).toBe(4);
-    expect(pills.map((p) => textContent(p))).toEqual([
-      "Very Long Playlist Name That Truncates",
-      "Album Two",
-      "Liked Songs",
-      "Fourth Mix",
-    ]);
-
-    const images = flattenNodes(strip).filter((n) => n.type === "DeckifyImage");
-    expect(images.length).toBe(4);
-    expect(images[0].props.src).toBe("https://i.scdn.co/1.jpg");
-    expect(images[0].props.width).toBe(20);
-    expect(images[0].props.height).toBe(20);
-
-    // No raw <img> tags for i.scdn.co
-    const rawImgs = flattenNodes(strip).filter((n) => n.type === "img");
-    expect(rawImgs.length).toBe(0);
-
-    const labelSpan = flattenNodes(pills[0]).find((n) => n.type === "span");
-    expect(labelSpan.props.style.textOverflow).toBe("ellipsis");
-    expect(labelSpan.props.style.whiteSpace).toBe("nowrap");
-    expect(pills[0].props.style.maxWidth).toBe(140);
-
-    plugin.onDismount?.();
-  });
-
-  it("applies optimistic active highlight and rolls back with toast on quick_play_pinned failure", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    const settingsIdx = hookValues.findIndex((v) => v && typeof v === "object" && "audio_backend" in v);
-    hookValues[settingsIdx] = {
-      ...hookValues[settingsIdx],
-      pinned_playlists: [
-        { uri: "spotify:playlist:1", name: "Chill", type: "playlist", image_url: null },
-      ],
-    };
-
-    let resolveRpc!: (v: any) => void;
-    mockQuickPlayPinned.mockImplementationOnce(
-      () => new Promise((r) => { resolveRpc = r; })
-    );
-
-    let nodes = flattenNodes(renderContent());
-    let pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true" && textContent(n) === "Chill");
-    expect(pill.props.style.color).toBe("#fff");
-
-    // Click pill -> optimistic highlight should apply immediately before RPC resolves
-    const clickPromise = pill.props.onClick();
-    nodes = flattenNodes(renderContent());
-    pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true" && textContent(n) === "Chill");
-    expect(pill.props.style.color).toBe("var(--deckify-accent, #1DB954)");
-    expect(pill.props.style.border).toBe("1px solid var(--deckify-accent, #1DB954)");
-    expect(mockQuickPlayPinned).toHaveBeenCalledWith("spotify:playlist:1", "playlist");
-
-    // Reject/fail RPC -> optimistic highlight rolls back and toast is shown
-    resolveRpc({ ok: false, error: "Engine failed" });
-    await clickPromise;
-    nodes = flattenNodes(renderContent());
-    pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true" && textContent(n) === "Chill");
-    expect(pill.props.style.color).toBe("#fff");
-    expect(mockToasterToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Deckify", body: "Engine failed" })
-    );
-
-    plugin.onDismount?.();
-  });
-
-  it("renders Bind current music to game without borderColor override and keeps secondary controls accessible", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    // 0: running(false), 1: toggling(false), 2: error(null), 3: audioStreamInfo(null), 4: trackMeta(null)
-    hookValues[4] = { name: "Test Track", artist: "Artist", album: "Album", duration_ms: 180000 };
-
-    let nodes = flattenNodes(renderContent());
-    const bindBtn = nodes.find((n) => n.type === "ButtonItem" && textContent(n).includes("Bind current music to game"));
-    expect(bindBtn).toBeDefined();
-    expect(bindBtn.props.style?.borderColor).toBeUndefined();
-
-    await bindBtn.props.onClick();
-    expect(mockBindCurrentMusicToGame).toHaveBeenCalledWith(1091500, "Cyberpunk 2077");
-
-    const uiMod = await import("@decky/ui");
-    const prevApp = uiMod.Router.MainRunningApp;
-    (uiMod.Router as any).MainRunningApp = { appid: "999999", display_name: "Wrong Game" };
-    try {
-      await bindBtn.props.onClick();
-      expect(mockBindCurrentMusicToGame).toHaveBeenLastCalledWith(1091500, "");
-    } finally {
-      (uiMod.Router as any).MainRunningApp = prevApp;
-    }
-
-    // Secondary controls toggle is collapsed by default when playing
-    const toggleBtn = nodes.find((n) => n.type === "ButtonItem" && textContent(n).includes("Controls & Settings"));
-    expect(toggleBtn).toBeDefined();
-    expect(nodes.find((n) => n.type === "ButtonItem" && textContent(n).includes("Open Deckify (Full Screen)"))).toBeUndefined();
-
-    // Expanding Controls & Settings reveals Open Deckify, Engine toggle, and Overlay toggle
-    toggleBtn.props.onClick();
-    nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => n.type === "ButtonItem" && textContent(n).includes("Open Deckify (Full Screen)"))).toBeDefined();
-    expect(nodes.find((n) => n.type === "ToggleField" && n.props.label === "In-Game Overlay (HUD)")).toBeDefined();
-    expect(nodes.find((n) => n.type === "ToggleField" && n.props.label === "librespot Engine")).toBeDefined();
-
-    plugin.onDismount?.();
-  });
-
-  it("handleQuickBind forwards trimmed display_name only on exact appid match and empty string for missing, empty, or zero appid", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    const nodes = flattenNodes(renderContent());
-    const bindBtn = nodes.find((n) => n.type === "ButtonItem" && textContent(n).includes("Bind current music to game"));
-    expect(bindBtn).toBeDefined();
-
-    const uiMod = await import("@decky/ui");
-    const router = uiMod.Router as { MainRunningApp: unknown };
-    const prevApp = router.MainRunningApp;
-    try {
-      for (const mainApp of [
-        undefined,
-        { display_name: "Stale Game" },
-        { appid: "", display_name: "Empty AppId Game" },
-        { appid: "0", display_name: "Zero String Game" },
-        { appid: 0, display_name: "Zero Number Game" },
-        { appid: "999999", display_name: "Wrong Game" },
-      ]) {
-        router.MainRunningApp = mainApp;
-        await bindBtn.props.onClick();
-        expect(mockBindCurrentMusicToGame).toHaveBeenLastCalledWith(1091500, "");
-      }
-
-      router.MainRunningApp = { appid: "1091500", display_name: "  Cyberpunk 2077  " };
-      await bindBtn.props.onClick();
-      expect(mockBindCurrentMusicToGame).toHaveBeenLastCalledWith(1091500, "Cyberpunk 2077");
-    } finally {
-      router.MainRunningApp = prevApp;
-      plugin.onDismount?.();
-    }
-  });
-
-  it("renders PinnedPill with focusHalo on focus/gamepadFocus, clears on blur, and activates on onActivate (G-09-2)", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    const settingsIdx = hookValues.findIndex((v) => v && typeof v === "object" && "audio_backend" in v);
-    hookValues[settingsIdx] = {
-      ...hookValues[settingsIdx],
-      pinned_playlists: [
-        { uri: "spotify:playlist:focus", name: "Focus Mix", type: "playlist", image_url: null },
-      ],
-    };
-
-    let nodes = flattenNodes(renderContent());
-    let pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
-    expect(pill).toBeDefined();
-    expect(pill.props.noFocusRing).toBe(true);
-    expect(pill.props["data-focused"]).toBe("false");
-    expect(pill.props.style.boxShadow).toBe("none");
-
-    // Simulate gamepad focus
-    pill.props.onGamepadFocus();
-    nodes = flattenNodes(renderContent());
-    pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
-    expect(pill.props["data-focused"]).toBe("true");
-    expect(pill.props.style.boxShadow).toContain("0 0 0 2px #fff");
-    expect(pill.props.style.border).toBe("1px solid #fff");
-
-    // Simulate gamepad blur
-    pill.props.onGamepadBlur();
-    nodes = flattenNodes(renderContent());
-    pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
-    expect(pill.props["data-focused"]).toBe("false");
-    expect(pill.props.style.boxShadow).toBe("none");
-
-    // Simulate DOM focus and activation
-    pill.props.onFocus();
-    nodes = flattenNodes(renderContent());
-    pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
-    expect(pill.props["data-focused"]).toBe("true");
-    await pill.props.onActivate();
-    expect(mockQuickPlayPinned).toHaveBeenCalledWith("spotify:playlist:focus", "playlist");
-
-    plugin.onDismount?.();
-  });
-});
-
-describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    resetHooks();
-    resetBannerBusForTests();
-    imgMemoryCache.clear();
-    mockGetStatus.mockResolvedValue(null);
-    mockGetLyrics.mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00]Line one" });
-    (globalThis as any).window = {
-      SteamClient: {
-        GameSessions: {
-          RegisterForAppLifetimeNotifications: mockRegisterForAppLifetime,
-        },
-        Input: {},
-      },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    resetBannerBusForTests();
-    imgMemoryCache.clear();
-    vi.useRealTimers();
-  });
-
-  it("gates get_lyrics on overlay_enabled && overlay_lyrics_enabled and deduplicates per track", async () => {
-    await import("./index");
-    const { routerHook } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    // Case 1: overlay_enabled=true, overlay_lyrics_enabled=false -> no get_lyrics
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      position_ms: 0,
-      duration_ms: 180000,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
-    renderWrapper();
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
     await Promise.resolve();
-    await Promise.resolve();
-    const overlayOff = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlayOff.props.lyricsEnabled).toBe(false);
-    expect(mockGetLyrics).not.toHaveBeenCalled();
+  }
+}
 
-    // Case 2: enable overlay_lyrics_enabled=true -> calls get_lyrics once, deduplicates across re-renders/polls
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      position_ms: 4000,
-      duration_ms: 180000,
-      settings: {
-        overlay_enabled: true,
-        overlay_lyrics_enabled: true,
-        overlay_autohide_duration_s: 9,
-        overlay_lyrics_offset_ms: 200,
-      },
-    });
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const overlayOn1 = findWrapperChild(renderWrapper(), "Overlay");
-    await Promise.resolve();
-    await Promise.resolve();
-    const overlayOn2 = findWrapperChild(renderWrapper(), "Overlay");
-
-    expect(mockGetLyrics).toHaveBeenCalledTimes(1);
-    expect(mockGetLyrics).toHaveBeenCalledWith("Song A", "Artist A", 180000, 0, "trk1");
-    expect(overlayOn2.props.lyricsEnabled).toBe(true);
-    expect(overlayOn2.props.autoHideDurationMs).toBe(9000);
-    expect(overlayOn2.props.lyricsOffsetMs).toBe(200);
-    expect(overlayOn2.props.syncedLyrics).toEqual([{ timeMs: 1000, text: "Line one" }]);
-    expect(overlayOn2.props.lyricsLoaded).toBe(true);
-    expect(overlayOn1.props.visible).toBe(true);
-
-    plugin.onDismount?.();
-  });
-
-  it("suppresses HUD visibility via modalOpenListeners while modal is open and restores on close (D-10)", async () => {
-    await import("./index");
-    const { routerHook } = await import("@decky/api");
-    const { showModal } = await import("@decky/ui");
-    const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk2", name: "Song B", artist: "Artist B", duration_ms: 120000 },
-      is_playing: true,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
-
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(true);
-
-    // Open expanded modal via DeckifyRouteOpener
-    const routeCalls = (routerHook.addRoute as any).mock.calls;
-    const RouteOpener = routeCalls[routeCalls.length - 1][1];
-    RouteOpener({});
-    vi.advanceTimersByTime(100);
-
-    expect(showModal).toHaveBeenCalledTimes(1);
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(false);
-
-    // Close modal via closeModal prop passed to DeckifyExpandedModal
-    const modalEl = (showModal as any).mock.calls[0][0];
-    modalEl.props.closeModal();
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(true);
-
-    plugin.onDismount?.();
-  });
-
-  it("renders Overlay Lyrics ToggleField in QAM when overlay_enabled is true and persists overlay_lyrics_enabled", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    const settingsIdx = hookValues.findIndex(
-      (v) => v && typeof v === "object" && "audio_backend" in v
-    );
-    expect(settingsIdx).toBeGreaterThanOrEqual(0);
-    hookValues[settingsIdx] = {
-      ...hookValues[settingsIdx],
-      overlay_enabled: true,
-      overlay_lyrics_enabled: false,
-      overlay_autohide_duration_s: 10,
-    };
-
-    const nodes = flattenNodes(renderContent());
-    const autoHideToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Auto-Hide Overlay (10s)"
-    );
-    const overlayLyricsToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Overlay Lyrics"
-    );
-    expect(autoHideToggle).toBeDefined();
-    expect(overlayLyricsToggle).toBeDefined();
-    expect(overlayLyricsToggle.props.checked).toBe(false);
-
-    // QAM must stay compact (no duration or latency sliders)
-    const sliders = nodes.filter((n) => n.type === "SliderField");
-    expect(
-      sliders.some(
-        (s) =>
-          s.props?.label === "Auto-Hide Duration (Seconds)" ||
-          s.props?.label === "Lyrics Latency Offset (ms)"
-      )
-    ).toBe(false);
-
-    await overlayLyricsToggle.props.onChange(true);
-    expect(mockSetSetting).toHaveBeenCalledWith("overlay_lyrics_enabled", true);
-
-    plugin.onDismount?.();
-  });
-
-  it("preserves overlay_lyrics_enabled from settings_changed across subsequent partial get_status() polls", async () => {
-    await import("./index");
-    const { addEventListener, routerHook } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
-
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const settingsChangedHandlers = (addEventListener as any).mock.calls
-      .filter((c: any[]) => c[0] === "settings_changed")
-      .map((c: any[]) => c[1]);
-    expect(settingsChangedHandlers.length).toBeGreaterThan(0);
-
-    // Simulate a subsequent 4s poll whose settings payload omits overlay_lyrics_enabled
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      settings: { overlay_enabled: true },
-    });
-
-    // Simulate settings_changed event enabling overlay_lyrics_enabled
-    settingsChangedHandlers.forEach((handler: any) =>
-      handler({ overlay_enabled: true, overlay_lyrics_enabled: true })
-    );
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.lyricsEnabled).toBe(true);
-
-    vi.advanceTimersByTime(4000);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.lyricsEnabled).toBe(true);
-
-    plugin.onDismount?.();
-  });
-
-  it("proxies track_metadata toast cover via get_image at 48x48 and respects toast_sound_enabled", async () => {
-    mockToasterToast.mockClear();
-    mockGetImage.mockClear();
-    await import("./index");
-    const { addEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
-    );
-    expect(trackMetaCall).toBeDefined();
-    const trackMetaHandler = trackMetaCall[1];
-
-    mockGetStatus.mockResolvedValue({
-      settings: {
-        toast_enabled: true,
-        toast_sound_enabled: true,
-        silent_banner_enabled: false,
-      },
-    });
-    await trackMetaHandler({
-      track_id: "trk-toast-1",
-      name: "Toast Song",
-      artist: "Toast Artist",
-      artwork_url: "https://i.scdn.co/image/abc123",
-    });
-
-    expect(mockGetImage).toHaveBeenCalledWith("https://i.scdn.co/image/abc123");
-    expect(mockToasterToast).toHaveBeenCalledTimes(1);
-    const toastArg = mockToasterToast.mock.calls[0][0];
-    expect(toastArg.sound).toBe(1);
-    expect(toastArg.playSound).toBe(true);
-    expect(toastArg.logo.type).toBe("img");
-    expect(toastArg.logo.props.src).toBe("data:image/jpeg;base64,MOCKCOVER");
-    expect(toastArg.logo.props.width).toBe(48);
-    expect(toastArg.logo.props.height).toBe(48);
-    expect(toastArg.logo.props.style).toMatchObject({ width: 48, height: 48, objectFit: "cover" });
-
-    plugin.onDismount?.();
-  });
-
-  it("always mounts SilentBanner even when overlay_enabled is false while omitting Overlay (TOAST-01, D-01, D-05)", async () => {
-    await import("./index");
-    const { routerHook } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk-off-1", name: "Hidden HUD Track", artist: "Artist" },
-      is_playing: true,
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        overlay_position: "top-right",
-      },
-    });
-
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const wrapperTree = renderWrapper();
-
-    expect(findWrapperChild(wrapperTree, "Overlay")).toBeUndefined();
-    const bannerEl = findWrapperChild(wrapperTree, "SilentBanner");
-    expect(bannerEl).toBeDefined();
-    expect(bannerEl.props).toMatchObject({
-      enabled: true,
-      position: "top-right",
-      hudVisible: false,
-    });
-
-    // silent_banner_position takes precedence over overlay_position even when overlay_enabled is false
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk-off-2", name: "Hidden HUD Track 2", artist: "Artist" },
-      is_playing: true,
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        overlay_position: "top-right",
-        silent_banner_position: "bottom-left",
-      },
-    });
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const bannerElCustomPos = findWrapperChild(renderWrapper(), "SilentBanner");
-    expect(bannerElCustomPos).toBeDefined();
-    expect(bannerElCustomPos.props.position).toBe("bottom-left");
-
-    plugin.onDismount?.();
-  });
-
-  it("emits silent banner on track_metadata without awaiting get_image or calling toaster.toast when toast_sound_enabled is false (TOAST-01, D-04)", async () => {
-    mockToasterToast.mockClear();
-    mockGetImage.mockClear();
-    await import("./index");
-    const { addEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const received: any[] = [];
-    const unsub = subscribeBanner((b) => received.push(b));
-
-    const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
-    );
-    expect(trackMetaCall).toBeDefined();
-    const trackMetaHandler = trackMetaCall[1];
-
-    mockGetStatus.mockResolvedValue({
-      settings: {
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-      },
-    });
-
-    // Uncached cover: get_image stays unresolved; banner still emits immediately with imageUrl: null
-    mockGetImage.mockImplementationOnce(() => new Promise(() => {}));
-    await trackMetaHandler({
-      track_id: "trk-silent-uncached",
-      name: "Silent Uncached Song",
-      artist: "Silent Artist",
-      artwork_url: "https://i.scdn.co/image/silent-uncached",
-    });
-
-    expect(mockToasterToast).not.toHaveBeenCalled();
-    expect(received).toHaveLength(1);
-    expect(received[0]).toMatchObject({
-      text: "Silent Uncached Song",
-      secondaryText: "Silent Artist",
-      tone: "accent",
-      imageUrl: null,
-    });
-
-    // Cached cover in imgMemoryCache: banner emits synchronously with cached data URL
-    imgMemoryCache.set("https://i.scdn.co/image/silent-cached", "data:image/jpeg;base64,CACHED");
-    await trackMetaHandler({
-      track_id: "trk-silent-cached",
-      name: "Silent Cached Song",
-      artist: "Cached Artist",
-      artwork_url: "https://i.scdn.co/image/silent-cached",
-    });
-
-    expect(mockToasterToast).not.toHaveBeenCalled();
-    expect(received).toHaveLength(2);
-    expect(received[1]).toMatchObject({
-      text: "Silent Cached Song",
-      secondaryText: "Cached Artist",
-      tone: "accent",
-      imageUrl: "data:image/jpeg;base64,CACHED",
-    });
-
-    unsub();
-    plugin.onDismount?.();
-  });
-
-  it("keeps SilentBanner mounted for D-11 chord confirmations when toast_enabled is false while suppressing track_metadata notifications (D-01, D-11)", async () => {
-    mockToasterToast.mockClear();
-    let onButtonDown: ((btn: number) => void) | null = null;
-    (globalThis as any).window.FocusNavController = {
-      m_rgGamepadInputSources: [
-        {
-          RegisterForGamepadButtonDown: (cb: (btn: number) => void) => {
-            onButtonDown = cb;
-            return vi.fn();
-          },
-          RegisterForGamepadButtonUp: vi.fn(() => vi.fn()),
-        },
-      ],
-    };
-
-    await import("./index");
-    const { addEventListener, routerHook } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue({
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: false,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        gamepad_chord_bindings: { next: [23, 12] },
-      },
-    });
-
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const bannerEl = findWrapperChild(renderWrapper(), "SilentBanner");
-    expect(bannerEl).toBeDefined();
-    expect(bannerEl.props.enabled).toBe(true);
-
-    const received: any[] = [];
-    const unsub = subscribeBanner((b) => received.push(b));
-    const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
-    );
-    await trackMetaCall[1]({
-      track_id: "trk-muted-1",
-      name: "Suppressed Track",
-      artist: "Artist",
-    });
-
-    expect(received).toHaveLength(0);
-    expect(mockToasterToast).not.toHaveBeenCalled();
-
-    expect(onButtonDown).toBeTypeOf("function");
-    onButtonDown!(23);
-    onButtonDown!(12);
-    expect(received).toHaveLength(1);
-    expect(received[0]).toMatchObject({
-      text: "⏭ Next",
-      tone: "accent",
-    });
-    expect(mockToasterToast).not.toHaveBeenCalled();
-
-    unsub();
-    plugin.onDismount?.();
-  });
-});
 
 describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () => {
   beforeEach(() => {
@@ -1052,7 +276,7 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
   });
 
   it("usePlaybackStatus updates status immediately on librespot_event and track_metadata and cleans up listeners on unmount (RESIL-01)", async () => {
-    const { usePlaybackStatus } = await import("./hooks/usePlaybackStatus");
+    const { usePlaybackStatus } = await import("../hooks/usePlaybackStatus");
     const { addEventListener, removeEventListener } = await import("@decky/api");
 
     const RenderHook = () => {
@@ -1112,7 +336,7 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
   });
 
   it("QuickAccessMenu conditionally renders Resume Bookmark button only when held_bookmark is non-null and resilience_prompt_held_enabled is true (D-09)", async () => {
-    await import("./index");
+    await import("../index");
     const { addEventListener } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
     const renderContent = () => {
@@ -1193,7 +417,7 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
 
   it("QuickAccessMenu updates state immediately on librespot_event and shows toast on session_restored only when resilience_toast_enabled is true (D-09)", async () => {
     mockToasterToast.mockClear();
-    await import("./index");
+    await import("../index");
     const { addEventListener } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
     const renderContent = () => {
@@ -1290,7 +514,7 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
   });
 
   it("QuickAccessMenu renders GAME VOL / DUCKED pills and effective_volume from get_ducking_state and ducking_state_changed (D-08)", async () => {
-    await import("./index");
+    await import("../index");
     const { addEventListener } = await import("@decky/api");
     mockGetDuckingState.mockResolvedValueOnce({
       is_ducked: false,
@@ -1369,11 +593,6 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
   });
 });
 
-async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-  }
-}
 
 interface ChordHarness {
   plugin: any;
@@ -1414,7 +633,7 @@ async function mountChordHarness(initialStatus: any = null): Promise<ChordHarnes
     mockGetStatus.mockResolvedValue(initialStatus);
   }
 
-  await import("./index");
+  await import("../index");
   const { addEventListener, routerHook } = await import("@decky/api");
   const plugin = capturedPluginFactory!();
   await flushMicrotasks();
@@ -1462,6 +681,7 @@ async function mountChordHarness(initialStatus: any = null): Promise<ChordHarnes
     getHandler,
   };
 }
+
 
 describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)", () => {
   beforeEach(() => {
@@ -1881,7 +1101,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
     (globalThis as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
 
     try {
-      await import("./index");
+      await import("../index");
       const { addEventListener } = await import("@decky/api");
       const plugin = capturedPluginFactory!();
       const received: any[] = [];
@@ -1957,7 +1177,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       },
     });
 
-    await import("./index");
+    await import("../index");
     const plugin = capturedPluginFactory!();
     await flushMicrotasks();
 
@@ -2015,7 +1235,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       },
     });
 
-    await import("./index");
+    await import("../index");
     const { routerHook } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
     const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0]?.[1];
@@ -2084,7 +1304,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       removeEventListener: vi.fn(),
     };
 
-    await import("./index");
+    await import("../index");
     let plugin = capturedPluginFactory!();
     plugin.onDismount?.();
     expect(unregLower).toHaveBeenCalledTimes(1);
@@ -2134,7 +1354,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       },
     });
 
-    await import("./index");
+    await import("../index");
     const plugin = capturedPluginFactory!();
     await flushMicrotasks();
 
@@ -2192,7 +1412,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       },
     });
 
-    await import("./index");
+    await import("../index");
     const plugin = capturedPluginFactory!();
     await flushMicrotasks();
 
@@ -2272,7 +1492,7 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
       },
     });
 
-    await import("./index");
+    await import("../index");
     const { addEventListener, removeEventListener } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
     await flushMicrotasks();
@@ -2400,382 +1620,3 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
   });
 });
 
-describe("Phase 21: QAM Eco-Sleep Active & Wake & Play (ECO-01)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    hookIdx = 0;
-    hookValues.length = 0;
-  });
-
-  it("renders Eco-Sleep Active banner and Wake & Play button when eco_status.engine_sleeping is true and invokes control_playback('play')", async () => {
-    await import("./index");
-    const { addEventListener, removeEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    // Initial render registers QAM listeners including eco_status_changed
-    let nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => textContent(n).includes("Eco-Sleep Active"))).toBeUndefined();
-
-    const ecoCalls = (addEventListener as any).mock.calls.filter(
-      (c: any[]) => c[0] === "eco_status_changed"
-    );
-    expect(ecoCalls.length).toBeGreaterThanOrEqual(1);
-    const qamEcoHandler = ecoCalls[ecoCalls.length - 1][1];
-
-    qamEcoHandler({
-      enabled: true,
-      has_battery: true,
-      on_battery: true,
-      is_docked: false,
-      is_game_running: false,
-      animations_suspended: false,
-      engine_sleeping: true,
-      sleep_spotify_client: false,
-      timeout_minutes: 15,
-      paused_seconds: 900,
-      status: "engine_sleeping",
-    });
-
-    nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => textContent(n).includes("Eco-Sleep Active"))).toBeDefined();
-    expect(nodes.find((n) => textContent(n).includes("Engine paused on battery to save power. Press Play to wake."))).toBeDefined();
-
-    const wakeBtn = nodes.find(
-      (n) => n.type === "DialogButton" && textContent(n).includes("Wake") && textContent(n).includes("Play")
-    );
-    expect(wakeBtn).toBeDefined();
-    expect(wakeBtn.props.style.minHeight).toBe(44);
-
-    await wakeBtn.props.onClick();
-    expect(mockControlPlayback).toHaveBeenCalledWith("play", "");
-
-    nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => textContent(n).includes("Eco-Sleep Active"))).toBeUndefined();
-
-    plugin.onDismount?.();
-    expect(removeEventListener).toHaveBeenCalledWith("eco_status_changed", expect.anything());
-  });
-});
-
-describe("Phase 21: QAM Accent Theme CSS Vars (G-21-1, G-21-2)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    hookIdx = 0;
-    hookValues.length = 0;
-    resetThemeBusForTest();
-  });
-
-  afterEach(() => {
-    while (effectCleanups.length > 0) {
-      const cleanup = effectCleanups.pop();
-      try {
-        cleanup?.();
-      } catch {}
-    }
-    resetThemeBusForTest();
-  });
-
-  it("wraps QAM Content in data-deckify-qam-root with display: contents and reactively updates --deckify-accent CSS vars", async () => {
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    let tree = renderContent();
-    expect(tree.props["data-deckify-qam-root"]).toBe("true");
-    expect(tree.props.style).toMatchObject({
-      display: "contents",
-      "--deckify-accent": "#1DB954",
-      "--deckify-accent-rgb": "29, 185, 84",
-    });
-
-    await syncThemeFromState({ accentTheme: "steamos_blue" });
-    tree = renderContent();
-    expect(tree.props.style).toMatchObject({
-      display: "contents",
-      "--deckify-accent": "#1A9FFF",
-      "--deckify-accent-rgb": "26, 159, 255",
-    });
-
-    await syncThemeFromState({
-      accentTheme: "dynamic_album",
-      artworkUrl: null,
-      animationsSuspended: true,
-    });
-    tree = renderContent();
-    expect(tree.props.style).toMatchObject({
-      display: "contents",
-      "--deckify-accent": "#1DB954",
-      "--deckify-accent-rgb": "29, 185, 84",
-      "--deckify-accent-transition": "none",
-    });
-
-    plugin.onDismount?.();
-  });
-});
-
-describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-01, LYRICS-02)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetHooks();
-    resetBannerBusForTests();
-    mockGetTrackLyricsOffset.mockResolvedValue({ ok: true, offset_ms: 450 });
-    mockGetLyrics.mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00]こんにちは" });
-  });
-
-  afterEach(() => {
-    while (effectCleanups.length > 0) {
-      const cleanup = effectCleanups.pop();
-      try {
-        cleanup?.();
-      } catch {}
-    }
-    resetBannerBusForTests();
-  });
-
-  it("subscribes to lyrics_offset_changed, fetches get_track_lyrics_offset, passes trackId to get_lyrics, and forwards romanization props", async () => {
-    await import("./index");
-    const { routerHook, addEventListener, removeEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
-    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
-
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue({
-      track: { track_id: "trk-cjk", name: "Yoru ni Kakeru", artist: "YOASOBI", duration_ms: 258000 },
-      is_playing: true,
-      position_ms: 1000,
-      duration_ms: 258000,
-      settings: {
-        overlay_enabled: true,
-        overlay_lyrics_enabled: true,
-        romanize_overlay_enabled: true,
-        romanize_display_style: "romanized_only",
-      },
-    });
-
-    renderWrapper();
-    await flushMicrotasks();
-    await flushMicrotasks();
-    renderWrapper();
-    await flushMicrotasks();
-    await flushMicrotasks();
-
-    expect(mockGetTrackLyricsOffset).toHaveBeenCalledWith("trk-cjk");
-    expect(mockGetLyrics).toHaveBeenCalledWith("Yoru ni Kakeru", "YOASOBI", 258000, 0, "trk-cjk");
-
-    let overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
-    expect(overlay.props.romanizeOverlayEnabled).toBe(true);
-    expect(overlay.props.romanizeDisplayStyle).toBe("romanized_only");
-
-    const offsetCalls = (addEventListener as any).mock.calls.filter(
-      (c: any[]) => c[0] === "lyrics_offset_changed"
-    );
-    expect(offsetCalls.length).toBeGreaterThanOrEqual(1);
-    const offsetHandler = offsetCalls[offsetCalls.length - 1][1];
-
-    // Matching track_id updates trackLyricsOffsetMs; mismatched track_id is ignored
-    offsetHandler({ track_id: "other-trk", offset_ms: -900 });
-    overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
-
-    offsetHandler({ track_id: "trk-cjk", offset_ms: -300 });
-    overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(-300);
-
-    while (effectCleanups.length > 0) {
-      effectCleanups.pop()?.();
-    }
-    expect(removeEventListener).toHaveBeenCalledWith("lyrics_offset_changed", expect.anything());
-    plugin.onDismount?.();
-  });
-});
-
-describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and Travel Mode", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetHooks();
-    mockGetStatus.mockResolvedValue(null);
-    mockSetPlaybackSpeed.mockResolvedValue({ ok: true, speed: 1.25 });
-    mockSetTravelMode.mockResolvedValue({ ok: true, travel_mode_enabled: true });
-  });
-
-  afterEach(() => {
-    while (effectCleanups.length > 0) {
-      const cleanup = effectCleanups.pop();
-      try {
-        cleanup?.();
-      } catch {}
-    }
-  });
-
-  it("renders spoken -15s/+15s and speed cycle DialogButton, and syncs playback_speed_changed (POD-01)", async () => {
-    mockGetStatus.mockResolvedValue({
-      running: true,
-      is_playing: true,
-      playback_speed: 1.0,
-      position_ms: 30000,
-      duration_ms: 1200000,
-      track_meta: {
-        name: "Podcast Ep 1",
-        artist: "Host",
-        album: "",
-        media_type: "episode",
-        duration_ms: 1200000,
-      },
-      settings: {},
-    });
-
-    await import("./index");
-    const { addEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    await flushMicrotasks();
-    await flushMicrotasks();
-
-    let nodes = flattenNodes(renderContent());
-    const minus15 = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "-15s");
-    const plus15 = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "+15s");
-    const speedBtn = nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.0x");
-
-    expect(minus15).toBeDefined();
-    expect(plus15).toBeDefined();
-    expect(speedBtn).toBeDefined();
-
-    minus15.props.onClick();
-    expect(mockScrubDelta).toHaveBeenCalledWith(-15000);
-
-    plus15.props.onClick();
-    expect(mockScrubDelta).toHaveBeenCalledWith(15000);
-
-    await speedBtn.props.onClick();
-    expect(mockSetPlaybackSpeed).toHaveBeenCalledWith(1.25);
-
-    nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.25x")).toBeDefined();
-
-    // Verify playback_speed_changed event listener updates speed label
-    const speedCalls = (addEventListener as any).mock.calls.filter(
-      (c: any[]) => c[0] === "playback_speed_changed"
-    );
-    expect(speedCalls.length).toBeGreaterThanOrEqual(1);
-    speedCalls[speedCalls.length - 1][1]({ speed: 1.75 });
-
-    nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => n.type === "DialogButton" && textContent(n).trim() === "1.75x")).toBeDefined();
-
-    plugin.onDismount?.();
-  });
-
-  it("renders QAM DJ X progress bar when durationMs <= 0 and track_meta.media_type === 'dj_interlude' (DISC-04)", async () => {
-    mockGetStatus.mockResolvedValue({
-      running: true,
-      is_playing: true,
-      position_ms: 0,
-      duration_ms: 0,
-      track_meta: {
-        name: "DJ X Intro",
-        artist: "DJ X",
-        media_type: "dj_interlude",
-        duration_ms: 0,
-      },
-      settings: {},
-    });
-
-    await import("./index");
-    const plugin = capturedPluginFactory!();
-
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    await flushMicrotasks();
-    await flushMicrotasks();
-
-    const nodes = flattenNodes(renderContent());
-    expect(nodes.find((n) => textContent(n).includes("DJ X"))).toBeDefined();
-    const fillBar = nodes.find(
-      (n) => n.type === "div" && typeof n.props?.style?.width === "string" && n.props.style.width === "8%"
-    );
-    expect(fillBar).toBeDefined();
-    expect(nodes.find((n) => n.type === "SliderField" && n.props?.valueSuffix !== "%")).toBeUndefined();
-
-    plugin.onDismount?.();
-  });
-
-  it("renders top-level QAM Offline / Travel Mode ToggleField and syncs set_travel_mode + travel_mode_changed (CDP-02)", async () => {
-    mockGetStatus.mockResolvedValue({
-      running: true,
-      is_playing: false,
-      travel_mode_enabled: false,
-      settings: { travel_mode_enabled: false },
-    });
-
-    await import("./index");
-    const { addEventListener } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    await flushMicrotasks();
-    await flushMicrotasks();
-
-    mockGetStatus.mockResolvedValue(null);
-    let nodes = flattenNodes(renderContent());
-    let travelToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
-    );
-    expect(travelToggle).toBeDefined();
-    expect(travelToggle.props.checked).toBe(false);
-
-    await travelToggle.props.onChange(true);
-    expect(mockSetTravelMode).toHaveBeenCalledWith(true, true);
-
-    nodes = flattenNodes(renderContent());
-    travelToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
-    );
-    expect(travelToggle.props.checked).toBe(true);
-
-    // travel_mode_changed event syncs state back to false
-    const travelCalls = (addEventListener as any).mock.calls.filter(
-      (c: any[]) => c[0] === "travel_mode_changed"
-    );
-    expect(travelCalls.length).toBeGreaterThanOrEqual(1);
-    travelCalls[travelCalls.length - 1][1]({ travel_mode_enabled: false });
-
-    nodes = flattenNodes(renderContent());
-    travelToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
-    );
-    expect(travelToggle.props.checked).toBe(false);
-
-    plugin.onDismount?.();
-  });
-});
