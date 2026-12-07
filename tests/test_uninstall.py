@@ -48,7 +48,7 @@ class UninstallTests(unittest.TestCase):
         result = subprocess.run(
             [SHELL, "-c", 'PATH="$TEST_BIN:$PATH"; HOME="$TEST_HOME"; export PATH HOME; . "$TEST_SCRIPT"',
              "uninstall-test", *args],
-            env=env, capture_output=True, text=True, timeout=10,
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
         )
         commands = [line.rstrip("\t").split("\t") for line in self.log.read_text().splitlines()] if self.log.exists() else []
         return result, commands
