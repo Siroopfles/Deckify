@@ -66,10 +66,15 @@ class StorageService:
         *,
         auto_initialize: bool = True,
         cache_root: str | None = None,
+        cache_quota_mb: int | None = None,
     ) -> None:
         self._db_path = os.path.abspath(db_path)
         self._cache_root = os.path.abspath(cache_root) if cache_root else None
-        self._cache_quota_mb = DEFAULT_CACHE_QUOTA_MB
+        self._cache_quota_mb = (
+            self._clamp_quota_mb(cache_quota_mb)
+            if cache_quota_mb is not None
+            else DEFAULT_CACHE_QUOTA_MB
+        )
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
         self._initialized = False

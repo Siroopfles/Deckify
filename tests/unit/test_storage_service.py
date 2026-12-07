@@ -10,7 +10,12 @@ import time
 import unittest
 from unittest import mock
 
-from py_modules.core.storage import StorageService
+from py_modules.core.storage import (
+    DEFAULT_CACHE_QUOTA_MB,
+    MAX_CACHE_QUOTA_MB,
+    MIN_CACHE_QUOTA_MB,
+    StorageService,
+)
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.features.stats import StatsTracker
 from py_modules.integrations.images import proxy as image_proxy
@@ -273,6 +278,32 @@ class TestStorageService(unittest.TestCase):
                 self.assertEqual(entry["size_bytes"], 64)
             finally:
                 storage.close()
+
+    def test_cache_quota_mb_init_and_clamping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s_explicit = StorageService(os.path.join(tmp, "explicit.db"), cache_quota_mb=750)
+            try:
+                self.assertEqual(s_explicit.get_cache_usage()["quota_mb"], 750)
+            finally:
+                s_explicit.close()
+
+            s_low = StorageService(os.path.join(tmp, "low.db"), cache_quota_mb=100)
+            try:
+                self.assertEqual(s_low.get_cache_usage()["quota_mb"], MIN_CACHE_QUOTA_MB)
+            finally:
+                s_low.close()
+
+            s_high = StorageService(os.path.join(tmp, "high.db"), cache_quota_mb=2048)
+            try:
+                self.assertEqual(s_high.get_cache_usage()["quota_mb"], MAX_CACHE_QUOTA_MB)
+            finally:
+                s_high.close()
+
+            s_default = StorageService(os.path.join(tmp, "default.db"))
+            try:
+                self.assertEqual(s_default.get_cache_usage()["quota_mb"], DEFAULT_CACHE_QUOTA_MB)
+            finally:
+                s_default.close()
 
 
 if __name__ == "__main__":
