@@ -134,6 +134,38 @@ export const ja: TranslationDictionary = {
     sleepOfficialClient: "公式Spotifyクライアントを休止",
     enableMpris: "MPRIS2 メディアコントロールを有効化",
     autoStartMprisProxy: "BlueZ mpris-proxy を自動起動",
+    chordConflictWarning:
+      "SteamOS / プラグインのショートカット ({{conflictName}}) と競合します。このまま保持するか、別の組み合わせを選択できます。",
+    chordReservedError:
+      "この STEAM / QAM の組み合わせは SteamOS で予約されているため割り当てできません。別の組み合わせを選択してください。",
+    desktopChordsOptIn: "デスクトップモードでコードを有効化",
+    desktopChordsOptInDesc:
+      "SteamOS の KDE デスクトップモードでもコントローラーのクイックコードを有効にします（既定では一時停止）。",
+    cacheQuotaLabel: "ディスクキャッシュ上限",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB 使用中",
+    clearCacheBtn: "キャッシュを消去",
+    clearCacheSuccess: "{{count}} 件のキャッシュ項目を消去しました。",
+    offlineQueueTitle: "オフライン同期キュー",
+    offlineQueueEmptyHeading: "保留中のオフライン変更はありません",
+    offlineQueueEmptyBody:
+      "オフラインまたはトラベルモードで行ったいいね、プレイリスト編集、歌詞オフセットは同期されるまでここに表示されます。",
+    offlineQueuePendingSummary: "{{count}} 件のオフライン変更を同期できます。",
+    offlineQueueFailedError:
+      "{{count}} 件の同期に失敗しました — Spotify が対象リソースを拒否または削除しました。下の失敗項目を確認するか破棄して続行してください。",
+    offlineQueueSyncNow: "今すぐ同期",
+    offlineQueueSyncing: "同期中...",
+    offlineQueueClear: "消去",
+    offlineQueueDismissFailed: "失敗項目を破棄",
+    backupSourceLabel: "バックアップ場所",
+    backupSourceBackups: "プラグインバックアップ",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "元デバイス: {{device}} · スキーマ v{{version}} · ゲームプロファイル {{profiles}} · ピン留め {{playlists}} · 歌詞オフセット {{offsets}} · 統計 {{hours}}h。ローカルの PipeWire 出力とパスは保持されます。",
+    backupIntegrityWarning:
+      "整合性警告: バックアップのチェックサムまたはスキーマバージョンが一致しません。無効なフィールドはスキップされる場合があります。インポート前に安全バックアップが作成されます。",
+    backupMerge: "統合",
+    backupOverwrite: "上書き",
+    backupImportAnyway: "このままインポート",
   },
   plurals: {
     trackCount_one: "{{count}} 曲",

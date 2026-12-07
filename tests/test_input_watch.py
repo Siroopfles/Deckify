@@ -317,6 +317,34 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
         with patch.object(main.decky, "emit", new_callable=AsyncMock, side_effect=RuntimeError("ipc down")):
             await plugin._on_controller_input_event(1, False, "evdev")
 
+    async def test_desktop_mode_pauses_chords_unless_opt_in(self):
+        from py_modules import input_watch
+
+        events: list[tuple[int, bool, str]] = []
+
+        async def on_btn(btn: int, pressed: bool, source: str):
+            events.append((btn, pressed, source))
+
+        watcher = input_watch.ControllerInputWatcher(
+            on_button_event=on_btn,
+            desktop_chords_opt_in=False,
+            mode_detector=lambda: "desktop",
+        )
+        self.assertFalse(watcher.is_emission_allowed())
+        await watcher._emit_transition(27, True, "hidraw")
+        self.assertEqual(events, [])
+
+        watcher.set_desktop_opt_in(True)
+        self.assertTrue(watcher.is_emission_allowed())
+        await watcher._emit_transition(27, True, "hidraw")
+        self.assertEqual(events, [(27, True, "hidraw")])
+
+        watcher.set_desktop_opt_in(False)
+        watcher.set_steamos_mode("gamepadui")
+        self.assertTrue(watcher.is_emission_allowed())
+        await watcher._emit_transition(1, True, "evdev")
+        self.assertEqual(events, [(27, True, "hidraw"), (1, True, "evdev")])
+
 
 if __name__ == "__main__":
     unittest.main()

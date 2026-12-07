@@ -134,6 +134,38 @@ export const fr: TranslationDictionary = {
     sleepOfficialClient: "Mettre en veille le client Spotify officiel",
     enableMpris: "Activer les contrôles multimédia MPRIS2",
     autoStartMprisProxy: "Démarrer automatiquement BlueZ mpris-proxy",
+    chordConflictWarning:
+      "Conflit avec un raccourci SteamOS / plugin ({{conflictName}}). Vous pouvez conserver ce raccourci ou choisir une autre combinaison.",
+    chordReservedError:
+      "Cette combinaison STEAM / QAM est réservée par SteamOS et ne peut pas être assignée. Choisissez une autre combinaison.",
+    desktopChordsOptIn: "Activer les raccourcis en mode Bureau",
+    desktopChordsOptInDesc:
+      "Garder les raccourcis manette actifs en mode Bureau KDE de SteamOS (en pause par défaut).",
+    cacheQuotaLabel: "Quota du cache disque",
+    cacheUsageReadout: "{{usedMb}} Mo / {{quotaMb}} Mo utilisés",
+    clearCacheBtn: "Vider le cache",
+    clearCacheSuccess: "{{count}} éléments en cache supprimés.",
+    offlineQueueTitle: "File de synchronisation hors ligne",
+    offlineQueueEmptyHeading: "Aucune modification hors ligne en attente",
+    offlineQueueEmptyBody:
+      "Les J'aime, modifications de playlists et décalages de paroles effectués hors ligne ou en mode Voyage apparaîtront ici jusqu'à leur synchronisation.",
+    offlineQueuePendingSummary: "{{count}} modification(s) hors ligne prête(s) à être synchronisée(s).",
+    offlineQueueFailedError:
+      "Échec de synchronisation pour {{count}} élément(s) — Spotify a rejeté ou supprimé la ressource cible. Vérifiez ci-dessous ou ignorez-les pour continuer.",
+    offlineQueueSyncNow: "Synchroniser",
+    offlineQueueSyncing: "Synchronisation...",
+    offlineQueueClear: "Vider",
+    offlineQueueDismissFailed: "Ignorer les échecs",
+    backupSourceLabel: "Emplacement des sauvegardes",
+    backupSourceBackups: "Sauvegardes du plugin",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Source : {{device}} · Schéma v{{version}} · {{profiles}} profils de jeu · {{playlists}} épinglées · {{offsets}} décalages · {{hours}}h stats. Les sorties PipeWire et chemins locaux seront préservés.",
+    backupIntegrityWarning:
+      "Avertissement d'intégrité : La somme de contrôle ou la version du schéma ne correspond pas. Les champs invalides peuvent être ignorés ; une sauvegarde de sécurité sera créée au préalable.",
+    backupMerge: "Fusionner",
+    backupOverwrite: "Écraser",
+    backupImportAnyway: "Importer quand même",
   },
   plurals: {
     trackCount_one: "{{count}} titre",

@@ -91,7 +91,7 @@ from py_modules.integrations.spotify.client import (
     _spotify_api_request,
     is_rate_limit_breaker_open,
 )
-from py_modules.integrations.steam import input_watch, system, vdf_parser
+from py_modules.integrations.steam import input_watch, mode as steamos_mode, system, vdf_parser
 
 _INTERNAL_SETTING_KEYS = settings_rpc._INTERNAL_SETTING_KEYS
 
@@ -344,7 +344,10 @@ class Plugin:
             decky.logger.debug("Startup stale runtime cleanup failed: %s", exc)
         settings_dir = os.path.dirname(os.path.abspath(SETTINGS_FILE))
         try:
-            storage = StorageService(os.path.join(settings_dir, "deckify.db"))
+            storage = StorageService(
+                os.path.join(settings_dir, "deckify.db"),
+                cache_quota_mb=int(self._settings.get("cache_quota_mb", 500) or 500),
+            )
             storage.initialize()
             storage.migrate_legacy_json(settings_dir)
             storage.evict_cache()
@@ -541,6 +544,16 @@ class Plugin:
         await self._kill_spotify_client()
         await self._stop_oauth_server()
         await self._stop_api_poll()
+        if getattr(self, "_stats_tracker", None) is not None and hasattr(self._stats_tracker, "flush"):
+            try:
+                self._stats_tracker.flush(reason="unload")
+            except Exception as exc:
+                decky.logger.debug("Unload stats flush failed: %s", exc)
+        if getattr(self, "_storage", None) is not None and hasattr(self._storage, "flush_all_coalesced"):
+            try:
+                self._storage.flush_all_coalesced(reason="unload")
+            except Exception as exc:
+                decky.logger.debug("Unload coalesced flush failed: %s", exc)
         self._close_storage()
 
     async def _on_controller_input_event(self, button: int, pressed: bool, source: str) -> None:
@@ -556,6 +569,16 @@ class Plugin:
         decky.logger.info("Deck entering sleep")
         if getattr(self, "_bookmark_manager", None):
             self._bookmark_manager.flush_snapshot()
+        if getattr(self, "_stats_tracker", None) is not None and hasattr(self._stats_tracker, "flush"):
+            try:
+                self._stats_tracker.flush(reason="sleep")
+            except Exception as exc:
+                decky.logger.debug("Sleep stats flush failed: %s", exc)
+        if getattr(self, "_storage", None) is not None and hasattr(self._storage, "flush_all_coalesced"):
+            try:
+                self._storage.flush_all_coalesced(reason="sleep")
+            except Exception as exc:
+                decky.logger.debug("Sleep coalesced flush failed: %s", exc)
 
     async def _on_deck_resume(self):
         decky.logger.info("Deck resumed from suspend - recovering token and audio state")
@@ -589,6 +612,16 @@ class Plugin:
         await self._kill_spotify_client()
         await self._stop_oauth_server()
         await self._stop_api_poll()
+        if getattr(self, "_stats_tracker", None) is not None and hasattr(self._stats_tracker, "flush"):
+            try:
+                self._stats_tracker.flush(reason="unload")
+            except Exception as exc:
+                decky.logger.debug("Unload stats flush failed: %s", exc)
+        if getattr(self, "_storage", None) is not None and hasattr(self._storage, "flush_all_coalesced"):
+            try:
+                self._storage.flush_all_coalesced(reason="unload")
+            except Exception as exc:
+                decky.logger.debug("Unload coalesced flush failed: %s", exc)
         self._close_storage()
 
     async def _migration(self):
@@ -646,6 +679,22 @@ class Plugin:
     async def get_tv_context(self) -> dict:
         ctx = await dock.get_tv_hardware_context(self)
         return {"ok": True, **ctx}
+
+    @rpc_safe
+    async def get_steamos_mode(self) -> dict:
+        detector = steamos_mode.SteamOSModeDetector()
+        snap = detector.snapshot()
+        return {
+            "ok": True,
+            "mode": snap.mode,
+            "drm_connected": snap.drm_connected,
+            "has_battery": snap.has_battery,
+            "overlay_active": snap.overlay_active,
+            "cdp_polling_active": snap.cdp_polling_active,
+            "chords_default_active": snap.chords_default_active,
+            "audio_daemon_active": snap.audio_daemon_active,
+            "desktop_chords_opt_in": bool(self._settings.get("desktop_chords_opt_in", False)),
+        }
 
     @rpc_safe
     async def get_settings(self) -> dict: return await settings_rpc.get_settings(self)
@@ -922,13 +971,48 @@ class Plugin:
     @rpc_safe
     async def reset_listening_stats(self) -> dict: return await settings_rpc.reset_listening_stats(self)
     @rpc_safe
-    async def create_profile_backup(self) -> dict: return await settings_rpc.create_profile_backup(self)
+    async def create_profile_backup(self, source: str = "backups") -> dict: return await settings_rpc.create_profile_backup(self, source=source)
     @rpc_safe
-    async def list_profile_backups(self) -> dict: return await settings_rpc.list_profile_backups(self)
+    async def list_profile_backups(self, source: str = "backups") -> dict: return await settings_rpc.list_profile_backups(self, source=source)
     @rpc_safe
-    async def restore_profile_backup(self, filename: str, mode: str = "replace") -> dict: return await settings_rpc.restore_profile_backup(self, filename, mode=mode)
+    async def preview_profile_backup(self, filename: str, source: str = "backups") -> dict: return await settings_rpc.preview_profile_backup(self, filename, source=source)
     @rpc_safe
-    async def delete_profile_backup(self, filename: str) -> dict: return await settings_rpc.delete_profile_backup(self, filename)
+    async def restore_profile_backup(
+        self,
+        filename: str,
+        mode: str = "merge",
+        source: str = "backups",
+        allow_unverified: bool = False,
+    ) -> dict:
+        return await settings_rpc.restore_profile_backup(
+            self, filename, mode=mode, source=source, allow_unverified=allow_unverified
+        )
+
+    @rpc_safe
+    async def delete_profile_backup(self, filename: str, source: str = "backups") -> dict: return await settings_rpc.delete_profile_backup(self, filename, source=source)
+    @rpc_safe
+    async def get_cache_usage(self) -> dict:
+        quota_mb = int(self._settings.get("cache_quota_mb", 500) or 500)
+        storage = getattr(self, "_storage", None)
+        if storage is None:
+            return {
+                "ok": False,
+                "error": "Storage not initialized",
+                "used_bytes": 0,
+                "used_mb": 0.0,
+                "quota_mb": quota_mb,
+                "entry_count": 0,
+            }
+        usage = storage.get_cache_usage(quota_mb=quota_mb)
+        return {"ok": True, **usage}
+
+    @rpc_safe
+    async def clear_all_cache(self) -> dict:
+        storage = getattr(self, "_storage", None)
+        if storage is None:
+            return {"ok": False, "error": "Storage not initialized", "cleared_entries": 0, "freed_bytes": 0}
+        res = storage.clear_all_cache()
+        return {"ok": True, **res}
     @rpc_safe
     async def factory_reset(self, preserve_backups: bool = True) -> dict: return await settings_rpc.factory_reset(self, preserve_backups=preserve_backups)
     @rpc_safe

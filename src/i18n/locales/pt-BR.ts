@@ -134,6 +134,38 @@ export const ptBR: TranslationDictionary = {
     sleepOfficialClient: "Suspender cliente oficial do Spotify",
     enableMpris: "Ativar controles de mídia MPRIS2",
     autoStartMprisProxy: "Iniciar BlueZ mpris-proxy automaticamente",
+    chordConflictWarning:
+      "Conflita com o atalho do SteamOS / plugin ({{conflictName}}). Você pode manter esta combinação ou escolher outra.",
+    chordReservedError:
+      "Esta combinação STEAM / QAM é reservada pelo SteamOS e não pode ser vinculada. Escolha outra combinação.",
+    desktopChordsOptIn: "Ativar atalhos no Modo Desktop",
+    desktopChordsOptInDesc:
+      "Manter os atalhos rápidos do controle ativos no Modo Desktop KDE do SteamOS (pausado por padrão).",
+    cacheQuotaLabel: "Cota de cache em disco",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB usados",
+    clearCacheBtn: "Limpar cache",
+    clearCacheSuccess: "{{count}} itens em cache removidos.",
+    offlineQueueTitle: "Fila de sincronização offline",
+    offlineQueueEmptyHeading: "Nenhuma alteração offline pendente",
+    offlineQueueEmptyBody:
+      "Curtidas, edições de playlists e ajustes de letras feitos offline ou no Modo Viagem aparecerão aqui até sincronizar.",
+    offlineQueuePendingSummary: "{{count}} alteração(ões) offline pronta(s) para sincronizar.",
+    offlineQueueFailedError:
+      "Falha ao sincronizar {{count}} item(ns) — o Spotify rejeitou ou removeu o recurso. Revise abaixo ou descarte para continuar.",
+    offlineQueueSyncNow: "Sincronizar agora",
+    offlineQueueSyncing: "Sincronizando...",
+    offlineQueueClear: "Limpar",
+    offlineQueueDismissFailed: "Descartar falhos",
+    backupSourceLabel: "Local do backup",
+    backupSourceBackups: "Backups do plugin",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Origem: {{device}} · Esquema v{{version}} · {{profiles}} perfis de jogo · {{playlists}} fixadas · {{offsets}} ajustes de letra · {{hours}}h estatísticas. Saídas PipeWire e caminhos locais serão preservados.",
+    backupIntegrityWarning:
+      "Aviso de integridade: A soma de verificação ou versão do esquema não corresponde. Campos inválidos podem ser ignorados; um backup de segurança será criado antes.",
+    backupMerge: "Mesclar",
+    backupOverwrite: "Sobrescrever",
+    backupImportAnyway: "Importar mesmo assim",
   },
   plurals: {
     trackCount_one: "{{count}} faixa",

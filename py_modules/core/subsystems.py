@@ -90,6 +90,10 @@ def register_all_subsystems(plugin, registry: FeatureRegistry) -> None:
                 logger=plugin._ctx.logger,
             )
         plugin._input_watcher.set_enabled(bool(plugin._settings.get("gamepad_chords_enabled", True)))
+        if hasattr(plugin._input_watcher, "set_desktop_opt_in"):
+            plugin._input_watcher.set_desktop_opt_in(
+                bool(plugin._settings.get("desktop_chords_opt_in", False))
+            )
         await plugin._input_watcher.start()
 
     async def _stop_input_chords() -> None:

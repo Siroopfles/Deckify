@@ -118,9 +118,9 @@ async def get_status(self) -> dict:
         "preferred_podcast_speed", "search_history",
         "travel_mode_enabled", "travel_mode_manual", "travel_mode_auto_enabled",
         "offline_min_free_gb", "offline_storage_path",
-        "tv_auto_activate_mode", "tv_visualizer_enabled",
+        "tv_auto_activate_mode", "tv_layout_override", "tv_visualizer_enabled",
         "tv_visualizer_style", "tv_burnin_guard_enabled",
-        "stats_tracking_enabled",
+        "stats_tracking_enabled", "cache_quota_mb", "desktop_chords_opt_in",
     )
     bm = getattr(self, "_bookmark_manager", None)
     travel_state = (
@@ -336,10 +336,12 @@ async def set_setting(self, key: str, value) -> dict:
         value = bool(value)
         if not value and hasattr(self, "_volume_fader") and self._volume_fader:
             asyncio.create_task(self._volume_fader.set_ducking(False, reason="game"))
-    elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled", "stats_tracking_enabled"):
+    elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "desktop_chords_opt_in", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled", "stats_tracking_enabled"):
         value = bool(value)
         if key == "gamepad_chords_enabled" and getattr(self, "_input_watcher", None):
             self._input_watcher.set_enabled(value)
+        elif key == "desktop_chords_opt_in" and getattr(self, "_input_watcher", None) and hasattr(self._input_watcher, "set_desktop_opt_in"):
+            self._input_watcher.set_desktop_opt_in(value)
     elif key == "romanize_display_style":
         if not isinstance(value, str):
             return {"ok": False, "error": "romanize_display_style must be a string"}
@@ -361,6 +363,28 @@ async def set_setting(self, key: str, value) -> dict:
         if val not in ("off", "on_open", "live_hotplug"):
             return {"ok": False, "error": f"Invalid tv_auto_activate_mode: {value}"}
         value = val
+    elif key == "tv_layout_override":
+        if not isinstance(value, str):
+            return {"ok": False, "error": "tv_layout_override must be a string"}
+        val = value.strip().lower()
+        if val not in ("auto", "tv", "handheld"):
+            return {"ok": False, "error": f"Invalid tv_layout_override: {value}"}
+        value = val
+    elif key == "cache_quota_mb":
+        if isinstance(value, bool):
+            return {"ok": False, "error": "cache_quota_mb must be an integer between 250 and 1024"}
+        try:
+            raw_int = int(value)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "cache_quota_mb must be an integer between 250 and 1024"}
+        value = max(250, min(1024, raw_int))
+        storage = getattr(self, "_storage", None)
+        if storage is not None:
+            try:
+                storage.set_cache_quota_mb(value)
+                storage.evict_cache(cache_quota_mb=value)
+            except Exception as exc:
+                decky.logger.debug("cache_quota_mb update error: %s", exc)
     elif key == "tv_visualizer_style":
         if not isinstance(value, str):
             return {"ok": False, "error": "tv_visualizer_style must be a string"}
@@ -603,7 +627,7 @@ async def reset_listening_stats(self) -> dict:
         return {"ok": False, "error": str(e)}
 
 
-async def create_profile_backup(self) -> dict:
+async def create_profile_backup(self, source: str = "backups") -> dict:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
@@ -611,7 +635,12 @@ async def create_profile_backup(self) -> dict:
 
     def _run():
         offsets = lyrics_offsets.load_track_offsets()
-        return mgr.create_backup(self._settings, lyrics_offsets=offsets, deckify_version=ver)
+        return mgr.create_backup(
+            self._settings,
+            lyrics_offsets=offsets,
+            deckify_version=ver,
+            source=source,
+        )
 
     try:
         return await _m("_exec", _exec)(_run)
@@ -620,26 +649,61 @@ async def create_profile_backup(self) -> dict:
         return {"ok": False, "error": str(e)}
 
 
-async def list_profile_backups(self) -> dict:
+async def list_profile_backups(self, source: str = "backups") -> dict:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized", "backups": []}
     try:
-        backups = await _m("_exec", _exec)(mgr.list_backups)
+        backups = await _m("_exec", _exec)(lambda: mgr.list_backups(source=source))
         return {"ok": True, "backups": backups}
     except Exception as e:
         decky.logger.error("list_profile_backups failed: %s", e)
         return {"ok": False, "error": str(e), "backups": []}
 
 
-async def restore_profile_backup(self, filename: str, mode: str = "replace") -> dict:
+async def preview_profile_backup(self, filename: str, source: str = "backups") -> dict:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
 
     def _run():
         cur_offsets = lyrics_offsets.load_track_offsets()
-        res = mgr.restore_backup(filename, self._settings, mode=mode, current_offsets=cur_offsets)
+        return mgr.preview_profile_backup(
+            filename,
+            current_settings=self._settings,
+            current_offsets=cur_offsets,
+            source=source,
+        )
+
+    try:
+        return await _m("_exec", _exec)(_run)
+    except Exception as e:
+        decky.logger.error("preview_profile_backup failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def restore_profile_backup(
+    self,
+    filename: str,
+    mode: str = "merge",
+    source: str = "backups",
+    allow_unverified: bool = False,
+) -> dict:
+    mgr = getattr(self, "_backup_manager", None)
+    if mgr is None:
+        return {"ok": False, "error": "Backup manager not initialized"}
+    normalized_mode = "replace" if mode == "overwrite" else mode
+
+    def _run():
+        cur_offsets = lyrics_offsets.load_track_offsets()
+        res = mgr.restore_backup(
+            filename,
+            self._settings,
+            mode=normalized_mode,
+            current_offsets=cur_offsets,
+            source=source,
+            allow_unverified=bool(allow_unverified),
+        )
         if res.get("ok"):
             _m("_save_settings", _save_settings)(res["settings"])
             with lyrics_offsets._OFFSETS_LOCK:
@@ -666,6 +730,10 @@ async def restore_profile_backup(self, filename: str, mode: str = "replace") -> 
     try:
         if getattr(self, "_input_watcher", None):
             self._input_watcher.set_enabled(bool(self._settings.get("gamepad_chords_enabled", True)))
+            if hasattr(self._input_watcher, "set_desktop_opt_in"):
+                self._input_watcher.set_desktop_opt_in(
+                    bool(self._settings.get("desktop_chords_opt_in", False))
+                )
         if getattr(self, "_bookmark_manager", None):
             self._bookmark_manager.set_auto_travel_mode_enabled(
                 bool(self._settings.get("travel_mode_auto_enabled", True))
@@ -688,15 +756,22 @@ async def restore_profile_backup(self, filename: str, mode: str = "replace") -> 
         await decky.emit("settings_changed", public_settings)
     except Exception:
         pass
-    return {"ok": True, "mode": res.get("mode", mode), "warnings": res.get("warnings", [])}
+    return {
+        "ok": True,
+        "mode": res.get("mode", normalized_mode),
+        "warnings": res.get("warnings", []),
+        "checksum_valid": res.get("checksum_valid", True),
+        "version_mismatch": res.get("version_mismatch", False),
+        "safety_backup_filename": res.get("safety_backup_filename"),
+    }
 
 
-async def delete_profile_backup(self, filename: str) -> dict:
+async def delete_profile_backup(self, filename: str, source: str = "backups") -> dict:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
     try:
-        return await _m("_exec", _exec)(mgr.delete_backup, filename)
+        return await _m("_exec", _exec)(lambda: mgr.delete_backup(filename, source=source))
     except Exception as e:
         decky.logger.error("delete_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}

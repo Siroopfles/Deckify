@@ -134,6 +134,38 @@ export const es: TranslationDictionary = {
     sleepOfficialClient: "Pausar cliente oficial de Spotify",
     enableMpris: "Activar controles multimedia MPRIS2",
     autoStartMprisProxy: "Iniciar BlueZ mpris-proxy automáticamente",
+    chordConflictWarning:
+      "Conflicto con atajo de SteamOS / plugin ({{conflictName}}). Puedes mantener esta combinación o elegir otra.",
+    chordReservedError:
+      "Esta combinación STEAM / QAM está reservada por SteamOS y no se puede asignar. Elige otra combinación.",
+    desktopChordsOptIn: "Activar atajos en modo Escritorio",
+    desktopChordsOptInDesc:
+      "Mantener activos los atajos del mando en el modo Escritorio KDE de SteamOS (pausados por defecto).",
+    cacheQuotaLabel: "Cuota de caché en disco",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB usados",
+    clearCacheBtn: "Limpiar caché",
+    clearCacheSuccess: "Se limpiaron {{count}} elementos en caché.",
+    offlineQueueTitle: "Cola de sincronización sin conexión",
+    offlineQueueEmptyHeading: "No hay cambios sin conexión pendientes",
+    offlineQueueEmptyBody:
+      "Los Me gusta, cambios de listas y ajustes de letras realizados sin conexión o en modo Viaje aparecerán aquí hasta sincronizarse.",
+    offlineQueuePendingSummary: "{{count}} cambio(s) sin conexión listo(s) para sincronizar.",
+    offlineQueueFailedError:
+      "Error al sincronizar {{count}} elemento(s) — Spotify rechazó o eliminó el recurso. Revísalos abajo o descártalos para continuar.",
+    offlineQueueSyncNow: "Sincronizar ahora",
+    offlineQueueSyncing: "Sincronizando...",
+    offlineQueueClear: "Limpiar",
+    offlineQueueDismissFailed: "Descartar fallidos",
+    backupSourceLabel: "Ubicación de copias",
+    backupSourceBackups: "Copias del plugin",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Origen: {{device}} · Esquema v{{version}} · {{profiles}} perfiles · {{playlists}} fijadas · {{offsets}} ajustes de letra · {{hours}}h estadísticas. Se conservarán las salidas PipeWire y rutas locales.",
+    backupIntegrityWarning:
+      "Advertencia de integridad: La suma de verificación o versión del esquema no coincide. Pueden omitirse campos inválidos; se creará una copia de seguridad previa.",
+    backupMerge: "Combinar",
+    backupOverwrite: "Sobrescribir",
+    backupImportAnyway: "Importar de todos modos",
   },
   plurals: {
     trackCount_one: "{{count}} pista",

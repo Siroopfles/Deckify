@@ -121,6 +121,18 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
             plugin._poll_play_state = "playing"
         elif action == "pause":
             plugin._poll_play_state = "paused"
+            storage = getattr(plugin, "_storage", None) or get_active_storage()
+            if storage is not None and hasattr(storage, "flush_all_coalesced"):
+                try:
+                    storage.flush_all_coalesced(reason="pause")
+                except Exception as exc:
+                    decky.logger.debug("Pause coalesced flush failed: %s", exc)
+            stats_tracker = getattr(plugin, "_stats_tracker", None)
+            if stats_tracker is not None and hasattr(stats_tracker, "flush"):
+                try:
+                    stats_tracker.flush(reason="pause")
+                except Exception as exc:
+                    decky.logger.debug("Pause stats flush failed: %s", exc)
         elif action in ("next", "previous"):
             _invalidate_optimistic_queue(plugin)
         mpris_bridge = getattr(plugin, "_mpris_bridge", None)

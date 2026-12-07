@@ -132,6 +132,38 @@ export const en = {
     sleepOfficialClient: "Sleep Official Spotify Client",
     enableMpris: "Enable MPRIS2 Media Controls",
     autoStartMprisProxy: "Auto-Start BlueZ mpris-proxy",
+    chordConflictWarning:
+      "Conflicts with SteamOS / plugin shortcut ({{conflictName}}). You can keep this binding, or choose another combination.",
+    chordReservedError:
+      "This STEAM / QAM combination is reserved by SteamOS and cannot be bound. Choose a different combination.",
+    desktopChordsOptIn: "Enable Chords in Desktop Mode",
+    desktopChordsOptInDesc:
+      "Keep controller quick chords active when SteamOS is in KDE Desktop Mode (paused by default).",
+    cacheQuotaLabel: "Disk Cache Quota",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB used",
+    clearCacheBtn: "Clear Cache",
+    clearCacheSuccess: "Cleared {{count}} cached items.",
+    offlineQueueTitle: "Offline Sync Queue",
+    offlineQueueEmptyHeading: "No pending offline changes",
+    offlineQueueEmptyBody:
+      "Likes, playlist edits, and lyrics offsets made offline or in Travel Mode will appear here until synced.",
+    offlineQueuePendingSummary: "{{count}} pending offline change(s) ready to sync.",
+    offlineQueueFailedError:
+      "Sync failed for {{count}} item(s) — Spotify rejected or removed the target resource. Review failed items below or dismiss them to continue.",
+    offlineQueueSyncNow: "Sync Now",
+    offlineQueueSyncing: "Syncing...",
+    offlineQueueClear: "Clear",
+    offlineQueueDismissFailed: "Dismiss Failed",
+    backupSourceLabel: "Backup Location",
+    backupSourceBackups: "Plugin Backups",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Source: {{device}} · Schema v{{version}} · {{profiles}} game profiles · {{playlists}} pinned · {{offsets}} lyric offsets · {{hours}}h stats. Local PipeWire sinks and paths will be preserved.",
+    backupIntegrityWarning:
+      "Integrity check warning: Backup checksum or schema version does not match. Importing may skip invalid fields; a pre-import safety backup will be created first.",
+    backupMerge: "Merge",
+    backupOverwrite: "Overwrite",
+    backupImportAnyway: "Import Anyway",
   },
   plurals: {
     trackCount_one: "{{count}} track",

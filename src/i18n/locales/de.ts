@@ -134,6 +134,38 @@ export const de: TranslationDictionary = {
     sleepOfficialClient: "Offiziellen Spotify-Client pausieren",
     enableMpris: "MPRIS2-Mediensteuerung aktivieren",
     autoStartMprisProxy: "BlueZ mpris-proxy automatisch starten",
+    chordConflictWarning:
+      "Konflikt mit SteamOS-/Plugin-Kurzbefehl ({{conflictName}}). Du kannst diese Belegung behalten oder eine andere Kombination wählen.",
+    chordReservedError:
+      "Diese STEAM-/QAM-Kombination ist für SteamOS reserviert und kann nicht belegt werden. Wähle eine andere Kombination.",
+    desktopChordsOptIn: "Chords im Desktop-Modus aktivieren",
+    desktopChordsOptInDesc:
+      "Controller-Kurzbefehle auch im KDE-Desktop-Modus von SteamOS aktiv halten (standardmäßig pausiert).",
+    cacheQuotaLabel: "Festplatten-Cache-Limit",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB belegt",
+    clearCacheBtn: "Cache leeren",
+    clearCacheSuccess: "{{count}} zwischengespeicherte Elemente geleert.",
+    offlineQueueTitle: "Offline-Synchronisationswarteschlange",
+    offlineQueueEmptyHeading: "Keine ausstehenden Offline-Änderungen",
+    offlineQueueEmptyBody:
+      "Likes, Playlist-Bearbeitungen und Songtext-Offsets aus dem Offline- oder Reisemodus erscheinen hier bis zur Synchronisation.",
+    offlineQueuePendingSummary: "{{count}} ausstehende Offline-Änderung(en) bereit zur Synchronisation.",
+    offlineQueueFailedError:
+      "Synchronisation für {{count}} Element(e) fehlgeschlagen — Spotify hat die Zielressource abgelehnt oder entfernt. Prüfe fehlgeschlagene Elemente unten oder verwirf sie.",
+    offlineQueueSyncNow: "Jetzt synchronisieren",
+    offlineQueueSyncing: "Synchronisiere...",
+    offlineQueueClear: "Leeren",
+    offlineQueueDismissFailed: "Fehlgeschlagene verwerfen",
+    backupSourceLabel: "Backup-Speicherort",
+    backupSourceBackups: "Plugin-Backups",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Quelle: {{device}} · Schema v{{version}} · {{profiles}} Spielprofile · {{playlists}} angeheftet · {{offsets}} Text-Offsets · {{hours}}h Statistik. Lokale PipeWire-Ausgänge und Pfade bleiben erhalten.",
+    backupIntegrityWarning:
+      "Integritätswarnung: Prüfsumme oder Schemaversion des Backups stimmt nicht überein. Ungültige Felder werden ggf. übersprungen; zuvor wird ein Sicherheits-Backup erstellt.",
+    backupMerge: "Zusammenführen",
+    backupOverwrite: "Überschreiben",
+    backupImportAnyway: "Trotzdem importieren",
   },
   plurals: {
     trackCount_one: "{{count}} Titel",

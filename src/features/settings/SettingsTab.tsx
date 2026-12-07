@@ -112,6 +112,36 @@ const backendGetDeprecationWarnings = callable<
   [],
   { ok: boolean; count?: number; warnings?: Array<{ category: string; key: string; replacement?: string; message?: string }> }
 >("get_deprecation_warnings");
+const backendGetCacheUsage = callable<
+  [],
+  { ok: boolean; used_bytes?: number; used_mb?: number; quota_mb?: number; entry_count?: number; error?: string }
+>("get_cache_usage");
+const backendClearAllCache = callable<
+  [],
+  { ok: boolean; cleared_entries?: number; freed_bytes?: number; error?: string }
+>("clear_all_cache");
+const backendGetOfflineOutboxState = callable<
+  [],
+  {
+    ok?: boolean;
+    pending_count?: number;
+    failed_count?: number;
+    pending?: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
+    failed?: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
+  }
+>("get_offline_outbox_state");
+const backendReplayOfflineMutations = callable<
+  [],
+  { ok: boolean; replayed?: number; failed?: number; skipped?: number; remaining_pending?: number; error?: string }
+>("replay_offline_mutations");
+const backendClearOfflineOutbox = callable<
+  [(string | null)?],
+  { ok: boolean; cleared?: number; error?: string }
+>("clear_offline_outbox");
+const backendDismissFailedOutboxItems = callable<
+  [],
+  { ok: boolean; dismissed?: number; error?: string }
+>("dismiss_failed_outbox_items");
 
 function getSettingMeta(key: string): SettingFieldMeta | undefined {
   return SETTINGS_META[key];
@@ -558,6 +588,7 @@ export const OfflineTravelSection: FC<{
   travelModeShowWhenOnline?: boolean;
   offlineMinFreeGb: number;
   offlineStoragePath: string;
+  cacheQuotaMb?: number;
   onToggleTravelMode?: (enabled: boolean, manual?: boolean, autoEnabled?: boolean) => void | Promise<void>;
   onUpdateSetting: (key: string, value: unknown) => Promise<void>;
   onReloadOfflineDownloads?: () => void;
@@ -569,12 +600,14 @@ export const OfflineTravelSection: FC<{
   travelModeShowWhenOnline,
   offlineMinFreeGb,
   offlineStoragePath,
+  cacheQuotaMb = 500,
   onToggleTravelMode,
   onUpdateSetting,
   onReloadOfflineDownloads,
   showToast,
   refreshStatus,
 }) => {
+  const { t } = useTranslation();
   const [state, setState] = useState<{
     items: OfflineDownloadItem[];
     freeGb: number | null;
@@ -584,6 +617,18 @@ export const OfflineTravelSection: FC<{
   const [isApplyingPath, setIsApplyingPath] = useState(false);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [cacheUsage, setCacheUsage] = useState<{ usedMb: number; quotaMb: number }>({
+    usedMb: 0,
+    quotaMb: cacheQuotaMb,
+  });
+  const [isClearingCache, setIsClearingCache] = useState(false);
+  const [outboxState, setOutboxState] = useState<{
+    pendingCount: number;
+    failedCount: number;
+    pending: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
+    failed: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
+  }>({ pendingCount: 0, failedCount: 0, pending: [], failed: [] });
+  const [isSyncingOutbox, setIsSyncingOutbox] = useState(false);
 
   useEffect(() => {
     setPathInput(offlineStoragePath);
@@ -602,9 +647,104 @@ export const OfflineTravelSection: FC<{
     } catch {}
   }, []);
 
+  const loadCacheAndOutbox = useCallback(async () => {
+    try {
+      const usage = await backendGetCacheUsage();
+      if (usage?.ok) {
+        setCacheUsage({
+          usedMb: Number(usage.used_mb ?? 0),
+          quotaMb: Number(usage.quota_mb ?? cacheQuotaMb),
+        });
+      }
+    } catch {}
+    try {
+      const outbox = await backendGetOfflineOutboxState();
+      if (outbox) {
+        setOutboxState({
+          pendingCount: Number(outbox.pending_count ?? 0),
+          failedCount: Number(outbox.failed_count ?? 0),
+          pending: Array.isArray(outbox.pending) ? outbox.pending : [],
+          failed: Array.isArray(outbox.failed) ? outbox.failed : [],
+        });
+      }
+    } catch {}
+  }, [cacheQuotaMb]);
+
   useEffect(() => {
     void loadDownloads();
-  }, [loadDownloads]);
+    void loadCacheAndOutbox();
+  }, [loadDownloads, loadCacheAndOutbox]);
+
+  const handleClearAllCache = async () => {
+    if (isClearingCache) return;
+    setIsClearingCache(true);
+    try {
+      const res = await backendClearAllCache();
+      if (res?.ok) {
+        showToast(t("settings.clearCacheSuccess", { count: String(res.cleared_entries ?? 0) }));
+        await loadCacheAndOutbox();
+      } else {
+        showToast(res?.error || "Failed to clear cache");
+      }
+    } catch {
+      showToast("Failed to clear cache");
+    } finally {
+      setIsClearingCache(false);
+    }
+  };
+
+  const handleSyncNowOutbox = async () => {
+    if (isSyncingOutbox) return;
+    setIsSyncingOutbox(true);
+    try {
+      const res = await backendReplayOfflineMutations();
+      if (res?.ok) {
+        showToast(`Synced ${res.replayed ?? 0} offline change(s)`);
+      } else {
+        showToast(res?.error || "Failed to sync offline queue");
+      }
+      await loadCacheAndOutbox();
+      refreshStatus();
+    } catch {
+      showToast("Failed to sync offline queue");
+    } finally {
+      setIsSyncingOutbox(false);
+    }
+  };
+
+  const handleClearOutbox = async () => {
+    if (isSyncingOutbox) return;
+    setIsSyncingOutbox(true);
+    try {
+      const res = await backendClearOfflineOutbox(null);
+      if (res?.ok) {
+        showToast(`Cleared ${res.cleared ?? 0} queued item(s)`);
+      } else {
+        showToast(res?.error || "Failed to clear offline queue");
+      }
+      await loadCacheAndOutbox();
+    } catch {
+      showToast("Failed to clear offline queue");
+    } finally {
+      setIsSyncingOutbox(false);
+    }
+  };
+
+  const handleDismissFailedOutbox = async () => {
+    if (isSyncingOutbox) return;
+    setIsSyncingOutbox(true);
+    try {
+      const res = await backendDismissFailedOutboxItems();
+      if (res?.ok) {
+        showToast(`Dismissed ${res.dismissed ?? 0} failed item(s)`);
+      }
+      await loadCacheAndOutbox();
+    } catch {
+      showToast("Failed to dismiss failed items");
+    } finally {
+      setIsSyncingOutbox(false);
+    }
+  };
 
   const handleTravelToggle = async (val: boolean) => {
     if (onToggleTravelMode) {
@@ -740,6 +880,43 @@ export const OfflineTravelSection: FC<{
           }
         />
 
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+          <SliderField
+            label={t("settings.cacheQuotaLabel")}
+            description={getSettingMeta("features.cache_quota_mb")?.description}
+            min={getSettingMeta("features.cache_quota_mb")?.min ?? 250}
+            max={getSettingMeta("features.cache_quota_mb")?.max ?? 1024}
+            step={getSettingMeta("features.cache_quota_mb")?.step ?? 64}
+            showValue
+            valueSuffix=" MB"
+            value={cacheQuotaMb}
+            onChange={(val: number) => {
+              const clamped = clampFromMeta("features.cache_quota_mb", val);
+              setCacheUsage((prev) => ({ ...prev, quotaMb: clamped }));
+              void onUpdateSetting("cache_quota_mb", clamped);
+            }}
+          />
+          <Focusable
+            flow-children="horizontal"
+            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}
+          >
+            <span data-testid="cache-usage-readout" style={{ fontSize: 12, opacity: 0.78 }}>
+              {t("settings.cacheUsageReadout", {
+                usedMb: cacheUsage.usedMb.toFixed(1),
+                quotaMb: String(cacheQuotaMb),
+              })}
+            </span>
+            <DialogButton
+              data-testid="clear-cache-btn"
+              disabled={isClearingCache}
+              onClick={() => void handleClearAllCache()}
+              style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "8px 14px", fontSize: 12 }}
+            >
+              {isClearingCache ? t("common.loading") : t("settings.clearCacheBtn")}
+            </DialogButton>
+          </Focusable>
+        </div>
+
         <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "flex-end", gap: 8, marginTop: 8, marginBottom: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <TextField
@@ -799,6 +976,91 @@ export const OfflineTravelSection: FC<{
             Remove All Offline Downloads
           </DialogButton>
         </Focusable>
+      </div>
+
+      {/* Offline Sync Queue (DATA-01, D-03, D-04) */}
+      <div
+        data-testid="offline-sync-queue-card"
+        style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
+      >
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 8px 0" }}>
+          {t("settings.offlineQueueTitle")}
+        </h3>
+
+        {outboxState.pendingCount === 0 && outboxState.failedCount === 0 ? (
+          <div data-testid="offline-sync-queue-empty" style={{ padding: "8px 0" }}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
+              {t("settings.offlineQueueEmptyHeading")}
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.72, lineHeight: 1.45 }}>
+              {t("settings.offlineQueueEmptyBody")}
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {outboxState.pendingCount > 0 && (
+              <div style={{ fontSize: 13, fontWeight: 600 }}>
+                {t("settings.offlineQueuePendingSummary", { count: String(outboxState.pendingCount) })}
+              </div>
+            )}
+            {outboxState.failedCount > 0 && (
+              <div
+                role="alert"
+                data-testid="offline-sync-queue-failed"
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "rgba(229, 72, 77, 0.14)",
+                  border: "1px solid rgba(229, 72, 77, 0.45)",
+                  color: "#FF8A8A",
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                }}
+              >
+                <div>{t("settings.offlineQueueFailedError", { count: String(outboxState.failedCount) })}</div>
+                {outboxState.failed.slice(0, 4).map((item) => (
+                  <div key={item.id} style={{ marginTop: 4, opacity: 0.9 }}>
+                    {`${item.mutation_type} · ${item.target_uri}${item.http_status ? ` (HTTP ${item.http_status})` : ""}`}
+                  </div>
+                ))}
+              </div>
+            )}
+            <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              {outboxState.failedCount > 0 && (
+                <DialogButton
+                  data-testid="dismiss-failed-outbox-btn"
+                  disabled={isSyncingOutbox}
+                  onClick={() => void handleDismissFailedOutbox()}
+                  style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "8px 14px", fontSize: 12 }}
+                >
+                  {t("settings.offlineQueueDismissFailed")}
+                </DialogButton>
+              )}
+              <DialogButton
+                data-testid="clear-outbox-btn"
+                disabled={isSyncingOutbox}
+                onClick={() => void handleClearOutbox()}
+                style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "8px 14px", fontSize: 12, color: "#FF5555" }}
+              >
+                {t("settings.offlineQueueClear")}
+              </DialogButton>
+              <DialogButton
+                data-testid="sync-now-outbox-btn"
+                disabled={isSyncingOutbox || outboxState.pendingCount === 0}
+                onClick={() => void handleSyncNowOutbox()}
+                style={{
+                  ...COMPACT_BTN_STYLE,
+                  minHeight: 44,
+                  padding: "8px 14px",
+                  fontSize: 12,
+                  border: "1px solid var(--deckify-accent, #1DB954)",
+                }}
+              >
+                {isSyncingOutbox ? t("settings.offlineQueueSyncing") : t("settings.offlineQueueSyncNow")}
+              </DialogButton>
+            </Focusable>
+          </div>
+        )}
       </div>
 
       {showBulkDeleteModal && (
@@ -2795,20 +3057,34 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         </InteractiveRow>
 
         {isFeatureActive(effectiveFeatureStatuses, "input_chords") && (
-          <ChordBindingsCard
-            silentBannerEnabled={
-              localSettings.silent_banner_enabled ?? status?.settings?.silent_banner_enabled ?? true
-            }
-            chordsEnabled={
-              localSettings.gamepad_chords_enabled ?? status?.settings?.gamepad_chords_enabled ?? true
-            }
-            bindings={currentChordBindings}
-            onToggleSilentBanner={async (val: boolean) => {
-              showToast(val ? "Silent HUD banner enabled" : "Silent HUD banner disabled");
-              await updateSetting("silent_banner_enabled", val);
-            }}
-            onSaveBindings={handleSaveChordBindings}
-          />
+          <>
+            <ToggleField
+              label={t("settings.desktopChordsOptIn")}
+              description={t("settings.desktopChordsOptInDesc")}
+              checked={Boolean(
+                localSettings.desktop_chords_opt_in ??
+                  status?.settings?.desktop_chords_opt_in ??
+                  false
+              )}
+              onChange={(val: boolean) => {
+                void updateSetting("desktop_chords_opt_in", val);
+              }}
+            />
+            <ChordBindingsCard
+              silentBannerEnabled={
+                localSettings.silent_banner_enabled ?? status?.settings?.silent_banner_enabled ?? true
+              }
+              chordsEnabled={
+                localSettings.gamepad_chords_enabled ?? status?.settings?.gamepad_chords_enabled ?? true
+              }
+              bindings={currentChordBindings}
+              onToggleSilentBanner={async (val: boolean) => {
+                showToast(val ? "Silent HUD banner enabled" : "Silent HUD banner disabled");
+                await updateSetting("silent_banner_enabled", val);
+              }}
+              onSaveBindings={handleSaveChordBindings}
+            />
+          </>
         )}
       </div>
 
@@ -2819,6 +3095,12 @@ export const SettingsTab: FC<SettingsTabProps> = ({
         travelModeShowWhenOnline={Boolean(localSettings.travel_mode_show_when_online ?? status?.settings?.travel_mode_show_when_online ?? false)}
         offlineMinFreeGb={Number(offlineMinFreeGb ?? localSettings.offline_min_free_gb ?? status?.settings?.offline_min_free_gb ?? 3.0)}
         offlineStoragePath={String(offlineStoragePath ?? localSettings.offline_storage_path ?? status?.settings?.offline_storage_path ?? "~/.local/share/spotify")}
+        cacheQuotaMb={Number(
+          localSettings.cache_quota_mb ??
+            status?.settings?.cache_quota_mb ??
+            (getSettingMeta("features.cache_quota_mb")?.default as number) ??
+            500
+        )}
         onToggleTravelMode={onToggleTravelMode}
         onUpdateSetting={updateSetting}
         onReloadOfflineDownloads={onReloadOfflineDownloads}

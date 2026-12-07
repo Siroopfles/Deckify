@@ -18,6 +18,8 @@ import struct
 import time
 from typing import Awaitable, Callable
 
+from py_modules.integrations.steam.mode import detect_steamos_mode
+
 VALVE_VENDOR_ID = 0x28DE
 DECK_PRODUCT_ID = 0x1205
 TRITON_PRODUCT_IDS = frozenset({0x1302, 0x1303, 0x1304, 0x1305})
@@ -231,11 +233,16 @@ class ControllerInputWatcher:
         on_button_event: Callable[[int, bool, str], Awaitable[None] | None],
         logger=None,
         sysfs_root: str = "/sys",
+        desktop_chords_opt_in: bool = False,
+        mode_detector: Callable[[], str] | None = None,
     ) -> None:
         self._on_button_event = on_button_event
         self._logger = logger
         self._sysfs_root = sysfs_root
         self._enabled = True
+        self._desktop_chords_opt_in = bool(desktop_chords_opt_in)
+        self._mode_detector = mode_detector or detect_steamos_mode
+        self._mode_override: str | None = None
         self._running = False
         self._open_devices: dict[str, _OpenDevice] = {}
         self._recent_events: dict[tuple[int, bool], float] = {}
@@ -243,6 +250,23 @@ class ControllerInputWatcher:
 
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
+
+    def set_desktop_opt_in(self, opt_in: bool) -> None:
+        self._desktop_chords_opt_in = bool(opt_in)
+
+    def set_steamos_mode(self, mode: str | None) -> None:
+        self._mode_override = mode
+
+    def is_emission_allowed(self) -> bool:
+        if not self._enabled:
+            return False
+        try:
+            mode = self._mode_override if self._mode_override is not None else self._mode_detector()
+        except Exception:
+            mode = "gamepadui"
+        if mode == "desktop" and not self._desktop_chords_opt_in:
+            return False
+        return True
 
     def discover_devices(self) -> list[DiscoveredDevice]:
         hidraw_devices: list[DiscoveredDevice] = []
@@ -413,7 +437,7 @@ class ControllerInputWatcher:
             self._close_device(path)
             return
 
-        if not self._enabled or not transitions:
+        if not self.is_emission_allowed() or not transitions:
             return
 
         try:
@@ -425,7 +449,7 @@ class ControllerInputWatcher:
             loop.create_task(self._emit_transition(btn_id, pressed, dev.kind))
 
     async def _emit_transition(self, button: int, pressed: bool, source: str) -> None:
-        if not self._enabled:
+        if not self.is_emission_allowed():
             return
         now = time.monotonic()
         key = (int(button), bool(pressed))

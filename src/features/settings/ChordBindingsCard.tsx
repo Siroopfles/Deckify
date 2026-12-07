@@ -1,21 +1,22 @@
 import { FC, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ToggleField } from "@decky/ui";
-import { FaCircle, FaGamepad, FaTimes, FaUndo } from "react-icons/fa";
+import { FaCircle, FaExclamationTriangle, FaGamepad, FaTimes, FaUndo } from "react-icons/fa";
 import {
   CHORD_ACTIONS,
   ChordActionMeta,
   DEFAULT_CHORD_BINDINGS,
   GAMEPAD_BUTTON,
-  GUIDE_BUTTON_IDS,
   MAX_BUTTON_ID,
   MAX_CHORD_BUTTONS,
   MIN_BUTTON_ID,
+  findSoftConflict,
   formatChordChips,
   normalizeChord,
   setChordRecordingActive,
   validateChordBinding,
 } from "../../core/chords";
 import type { ChordActionId, ChordBindingsMap } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 
 export interface ChordBindingsCardProps {
   silentBannerEnabled: boolean;
@@ -130,14 +131,6 @@ function handleRecordedButtonDown(btn: number, ctx: AttachCallbacks): void {
   const { actionId, runtime, stopRecording, setLiveButtons, setInlineError } = ctx;
   if (runtime.recordingAction !== actionId) return;
   if (!Number.isInteger(btn) || btn < MIN_BUTTON_ID || btn > MAX_BUTTON_ID) return;
-  if ((GUIDE_BUTTON_IDS as readonly number[]).includes(btn)) {
-    stopRecording();
-    setInlineError(
-      actionId,
-      "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",
-    );
-    return;
-  }
   if (btn === GAMEPAD_BUTTON.CANCEL && runtime.peakSet.size === 0) {
     stopRecording();
     return;
@@ -358,6 +351,7 @@ interface ActionRowRenderOpts {
   secondsLeft: number;
   liveButtons: number[];
   errorMessage: string | null;
+  warningMessage: string | null;
   onStartRecord: (actionId: ChordActionId) => void;
   onCancelRecord: () => void;
   onClearAction: (actionId: ChordActionId) => void;
@@ -530,6 +524,29 @@ function renderActionRow(opts: ActionRowRenderOpts) {
           {`Hold your button combination… (${secondsLeft}s)`}
         </div>
       ) : null}
+      {opts.warningMessage ? (
+        <div
+          role="status"
+          data-testid={`chord-warning-${action.id}`}
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            lineHeight: 1.4,
+            color: "#FBBF24",
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            borderRadius: 6,
+            padding: "6px 8px",
+            marginTop: 6,
+          }}
+        >
+          <FaExclamationTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{opts.warningMessage}</span>
+        </div>
+      ) : null}
       {opts.errorMessage ? (
         <div
           role="alert"
@@ -633,6 +650,7 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
   onToggleSilentBanner,
   onSaveBindings,
 }) => {
+  const { t } = useTranslation();
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const recorder = useChordRecorder({ chordsEnabled, bindings, onSaveBindings });
 
@@ -673,6 +691,10 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
         {CHORD_ACTIONS.map((action) => {
           const raw = bindings[action.id];
           const savedButtons = Array.isArray(raw) ? normalizeChord(raw) : [];
+          const softConflict = savedButtons.length > 0 ? findSoftConflict(savedButtons) : null;
+          const warningMessage = softConflict
+            ? t("settings.chordConflictWarning", { conflictName: softConflict.conflictName })
+            : null;
           const errorMessage =
             recorder.rowError?.actionId === action.id ? recorder.rowError.message : null;
           return renderActionRow({
@@ -683,6 +705,7 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
             secondsLeft: recorder.secondsLeft,
             liveButtons: recorder.liveButtons,
             errorMessage,
+            warningMessage,
             onStartRecord: handleStartRecord,
             onCancelRecord: recorder.stopRecording,
             onClearAction: handleClearAction,

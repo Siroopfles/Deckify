@@ -128,8 +128,34 @@ export function mapControllerInputButton(btn: number): number | null {
 
 export type ChordValidationFailureReason = "over_limit" | "reserved" | "duplicate";
 
+export interface SoftConflictShortcut {
+  buttons: readonly number[];
+  conflictName: string;
+}
+
+export const HARD_RESERVED_CHORDS: ReadonlyArray<readonly number[]> = [
+  [GAMEPAD_BUTTON.STEAM_GUIDE],
+  [GAMEPAD_BUTTON.CANCEL, GAMEPAD_BUTTON.STEAM_GUIDE],
+  [GAMEPAD_BUTTON.BUMPER_LEFT, GAMEPAD_BUTTON.STEAM_GUIDE],
+  [GAMEPAD_BUTTON.BUMPER_RIGHT, GAMEPAD_BUTTON.STEAM_GUIDE],
+];
+
+export const SOFT_CONFLICT_SHORTCUTS: ReadonlyArray<SoftConflictShortcut> = [
+  { buttons: [GAMEPAD_BUTTON.DIR_UP, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Brightness Up" },
+  { buttons: [GAMEPAD_BUTTON.DIR_DOWN, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Brightness Down" },
+  { buttons: [GAMEPAD_BUTTON.SECONDARY, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS On-Screen Keyboard" },
+  { buttons: [GAMEPAD_BUTTON.OPTIONS, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Overlay" },
+  { buttons: [GAMEPAD_BUTTON.START, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Game Menu" },
+  { buttons: [GAMEPAD_BUTTON.SELECT, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS View" },
+  { buttons: [GAMEPAD_BUTTON.TRIGGER_LEFT, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Magnifier" },
+  { buttons: [GAMEPAD_BUTTON.TRIGGER_RIGHT, GAMEPAD_BUTTON.STEAM_GUIDE], conflictName: "SteamOS Screenshot" },
+  { buttons: [GAMEPAD_BUTTON.SELECT, GAMEPAD_BUTTON.START], conflictName: "Game / RetroArch Menu" },
+  { buttons: [GAMEPAD_BUTTON.BUMPER_LEFT, GAMEPAD_BUTTON.BUMPER_RIGHT], conflictName: "In-Game Shoulder Combo" },
+  { buttons: [GAMEPAD_BUTTON.LSTICK_CLICK, GAMEPAD_BUTTON.RSTICK_CLICK], conflictName: "Decky Plugin / Overlay Toggle" },
+];
+
 export type ChordValidationResult =
-  | { ok: true; normalized: number[] }
+  | { ok: true; normalized: number[]; warning?: string; conflictName?: string }
   | {
       ok: false;
       reason: ChordValidationFailureReason;
@@ -216,10 +242,40 @@ export function normalizeChord(buttons: readonly number[]): number[] {
 
 export function isValveReservedChord(buttons: readonly number[]): boolean {
   const normalized = normalizeChord(buttons);
+  if (normalized.length === 1 && normalized[0] === CANONICAL_GUIDE_ID) return true;
   if (normalized.length !== 2) return false;
-  const hasGuide = normalized.some((b) => GUIDE_ID_SET.has(b));
-  const hasReservedTarget = normalized.some((b) => RESERVED_TARGET_SET.has(b));
-  return hasGuide && hasReservedTarget;
+  const hasGuide = normalized.includes(CANONICAL_GUIDE_ID);
+  const hasHardTarget =
+    normalized.includes(GAMEPAD_BUTTON.CANCEL) ||
+    normalized.includes(GAMEPAD_BUTTON.BUMPER_LEFT) ||
+    normalized.includes(GAMEPAD_BUTTON.BUMPER_RIGHT);
+  return hasGuide && hasHardTarget;
+}
+
+export function isHardReservedChord(buttons: readonly number[]): boolean {
+  const normalized = normalizeChord(buttons);
+  return HARD_RESERVED_CHORDS.some((reserved) => chordsEqual(normalized, normalizeChord(reserved)));
+}
+
+export function findSoftConflict(buttons: readonly number[]): SoftConflictShortcut | null {
+  const normalized = normalizeChord(buttons);
+  if (normalized.length === 0 || isHardReservedChord(normalized)) return null;
+  for (const entry of SOFT_CONFLICT_SHORTCUTS) {
+    if (chordsEqual(normalized, normalizeChord(entry.buttons))) {
+      return entry;
+    }
+  }
+  if (
+    normalized.includes(CANONICAL_GUIDE_ID) ||
+    normalized.includes(GAMEPAD_BUTTON.SELECT) ||
+    normalized.includes(GAMEPAD_BUTTON.START)
+  ) {
+    return {
+      buttons: normalized,
+      conflictName: "SteamOS / Decky Plugin Shortcut",
+    };
+  }
+  return null;
 }
 
 function chordsEqual(a: readonly number[], b: readonly number[]): boolean {
@@ -235,19 +291,12 @@ export function validateChordBinding(
   if (normalized.length > MAX_CHORD_BUTTONS) {
     return { ok: false, reason: "over_limit", message: "Chords support up to 4 buttons." };
   }
-  if (normalized.some((b) => GUIDE_ID_SET.has(b))) {
+  if (isHardReservedChord(normalized)) {
     return {
       ok: false,
       reason: "reserved",
       message:
-        "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",
-    };
-  }
-  if (isValveReservedChord(normalized)) {
-    return {
-      ok: false,
-      reason: "reserved",
-      message: "That combination is reserved by Steam. Choose a different one.",
+        "This STEAM / QAM combination is reserved by SteamOS and cannot be bound. Choose a different combination.",
     };
   }
   if (normalized.length > 0) {
@@ -264,6 +313,15 @@ export function validateChordBinding(
         };
       }
     }
+  }
+  const soft = findSoftConflict(normalized);
+  if (soft) {
+    return {
+      ok: true,
+      normalized,
+      conflictName: soft.conflictName,
+      warning: `Conflicts with SteamOS / plugin shortcut (${soft.conflictName}). You can keep this binding, or choose another combination.`,
+    };
   }
   return { ok: true, normalized };
 }

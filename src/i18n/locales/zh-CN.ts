@@ -134,6 +134,38 @@ export const zhCN: TranslationDictionary = {
     sleepOfficialClient: "休眠官方 Spotify 客户端",
     enableMpris: "启用 MPRIS2 媒体控制",
     autoStartMprisProxy: "自动启动 BlueZ mpris-proxy",
+    chordConflictWarning:
+      "与 SteamOS / 插件快捷键 ({{conflictName}}) 冲突。您可以保留此绑定，或选择其他组合。",
+    chordReservedError:
+      "此 STEAM / QAM 组合已被 SteamOS 保留，无法绑定。请选择其他组合。",
+    desktopChordsOptIn: "在桌面模式启用组合键",
+    desktopChordsOptInDesc:
+      "在 SteamOS KDE 桌面模式下保持手柄快捷组合键激活（默认暂停）。",
+    cacheQuotaLabel: "磁盘缓存配额",
+    cacheUsageReadout: "已使用 {{usedMb}} MB / {{quotaMb}} MB",
+    clearCacheBtn: "清除缓存",
+    clearCacheSuccess: "已清除 {{count}} 个缓存项。",
+    offlineQueueTitle: "离线同步队列",
+    offlineQueueEmptyHeading: "没有待处理的离线更改",
+    offlineQueueEmptyBody:
+      "离线或旅行模式下进行的点赞、歌单编辑和歌词偏移将在此保留，直至同步。",
+    offlineQueuePendingSummary: "{{count}} 项离线更改已准备好同步。",
+    offlineQueueFailedError:
+      "{{count}} 项同步失败 — Spotify 拒绝或移除了目标资源。请在下方查看失败项或将其忽略以继续。",
+    offlineQueueSyncNow: "立即同步",
+    offlineQueueSyncing: "正在同步...",
+    offlineQueueClear: "清空",
+    offlineQueueDismissFailed: "忽略失败项",
+    backupSourceLabel: "备份位置",
+    backupSourceBackups: "插件备份",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "来源：{{device}} · 架构 v{{version}} · {{profiles}} 个游戏配置 · {{playlists}} 个置顶 · {{offsets}} 个歌词偏移 · {{hours}} 小时统计。本地 PipeWire 输出与路径将保留。",
+    backupIntegrityWarning:
+      "完整性警告：备份校验和或架构版本不匹配。导入可能会跳过无效字段；将先创建导入前安全备份。",
+    backupMerge: "合并",
+    backupOverwrite: "覆盖",
+    backupImportAnyway: "仍然导入",
   },
   plurals: {
     trackCount_one: "{{count}} 首曲目",

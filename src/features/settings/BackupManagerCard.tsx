@@ -8,9 +8,39 @@ import {
   ProfileBackupRestoreResult,
   ProfileBackupSummary,
 } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
+
+export type BackupSource = "backups" | "downloads";
+
+export interface ProfileBackupPreviewResult {
+  ok: boolean;
+  filename?: string;
+  source?: BackupSource;
+  source_device?: string;
+  schema_version?: unknown;
+  checksum_valid?: boolean;
+  version_mismatch?: boolean;
+  created_at?: string;
+  deckify_version?: string;
+  summary?: {
+    profiles?: number;
+    pinned?: number;
+    offsets?: number;
+    stats_hours?: number;
+  };
+  diff?: {
+    added_profiles?: number;
+    updated_profiles?: number;
+    added_pinned?: number;
+    added_offsets?: number;
+    updated_offsets?: number;
+    preserved_local_keys?: string[];
+  };
+  error?: string;
+}
 
 const backendCreateProfileBackup = callable<
-  [],
+  [BackupSource?],
   {
     ok: boolean;
     filename?: string;
@@ -22,17 +52,22 @@ const backendCreateProfileBackup = callable<
 >("create_profile_backup");
 
 const backendListProfileBackups = callable<
-  [],
+  [BackupSource?],
   { ok: boolean; backups?: ProfileBackupEntry[]; error?: string }
 >("list_profile_backups");
 
+const backendPreviewProfileBackup = callable<
+  [string, BackupSource?],
+  ProfileBackupPreviewResult
+>("preview_profile_backup");
+
 const backendRestoreProfileBackup = callable<
-  [string, "replace" | "merge"],
+  [string, "replace" | "merge", BackupSource?, boolean?],
   ProfileBackupRestoreResult
 >("restore_profile_backup");
 
 const backendDeleteProfileBackup = callable<
-  [string],
+  [string, BackupSource?],
   { ok: boolean; error?: string }
 >("delete_profile_backup");
 
@@ -61,21 +96,36 @@ export function formatBackupTimestamp(iso?: string): string {
 
 export interface RestoreBackupConfirmModalProps {
   backup: ProfileBackupEntry;
+  preview: ProfileBackupPreviewResult | null;
+  previewLoading?: boolean;
   isBusy: boolean;
   onCancel: () => void;
-  onConfirm: (mode: "merge" | "replace") => void;
+  onConfirm: (mode: "merge" | "replace", allowUnverified: boolean) => void;
 }
 
 export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   backup,
+  preview,
+  previewLoading = false,
   isBusy,
   onCancel,
   onConfirm,
 }) => {
+  const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
+
+  const hasIntegrityWarning = Boolean(
+    preview && (preview.checksum_valid === false || preview.version_mismatch === true)
+  );
+  const [overrideUnlocked, setOverrideUnlocked] = useState(false);
+
+  useEffect(() => {
+    setOverrideUnlocked(false);
+  }, [backup.filename, hasIntegrityWarning]);
 
   useEffect(() => {
     previousFocusRef.current =
@@ -83,6 +133,10 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
+            if (hasIntegrityWarning && cancelBtnRef.current) {
+              cancelBtnRef.current.focus();
+              return;
+            }
             const target = modalRef.current?.querySelector('button, [tabindex="0"]') as HTMLElement | null;
             target?.focus?.();
           })
@@ -107,7 +161,18 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, []);
+  }, [hasIntegrityWarning]);
+
+  const previewSummaryText = preview?.ok
+    ? t("settings.backupPreviewSummary", {
+        device: preview.source_device || "Local Device",
+        version: String(preview.schema_version ?? "?"),
+        profiles: String(preview.summary?.profiles ?? 0),
+        playlists: String(preview.summary?.pinned ?? 0),
+        offsets: String(preview.summary?.offsets ?? 0),
+        hours: Number(preview.summary?.stats_hours ?? 0).toFixed(1),
+      })
+    : `Restoring ${backup.filename} (${formatBackupTimestamp(backup.created_at)}) — ${formatBackupSummary(backup.summary)}.`;
 
   return (
     <div
@@ -120,7 +185,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        zIndex: 200,
+        zIndex: 250,
       }}
     >
       <Focusable
@@ -132,7 +197,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
           border: "1px solid rgba(255,255,255,0.15)",
           borderRadius: 14,
           padding: 24,
-          width: 460,
+          width: 480,
           maxWidth: "92%",
           display: "flex",
           flexDirection: "column",
@@ -142,35 +207,85 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#FFFFFF" }}>
           Restore Profile Backup?
         </h3>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>
-          {`Restoring ${backup.filename} (${formatBackupTimestamp(backup.created_at)}) — ${formatBackupSummary(backup.summary)}. Choose Replace to overwrite settings and stats, or Merge to combine them with your current setup. Your Spotify login tokens are preserved.`}
-        </p>
+        {previewLoading ? (
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.75 }}>
+            {t("common.loading")}
+          </p>
+        ) : (
+          <p data-testid="backup-preview-summary" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>
+            {previewSummaryText}
+          </p>
+        )}
+        {preview?.ok && preview.diff && (
+          <div style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.4 }}>
+            {`+${preview.diff.added_profiles ?? 0} new / ${preview.diff.updated_profiles ?? 0} updated profiles · +${preview.diff.added_pinned ?? 0} pinned · +${preview.diff.added_offsets ?? 0} / ${preview.diff.updated_offsets ?? 0} offsets`}
+          </div>
+        )}
+        {hasIntegrityWarning && (
+          <div
+            role="alert"
+            data-testid="backup-integrity-warning"
+            style={{
+              padding: "10px 12px",
+              borderRadius: 8,
+              background: "rgba(229, 72, 77, 0.16)",
+              border: "1px solid rgba(229, 72, 77, 0.5)",
+              color: "#FF8A8A",
+              fontSize: 13,
+              lineHeight: 1.45,
+            }}
+          >
+            {t("settings.backupIntegrityWarning")}
+          </div>
+        )}
         <Focusable
           flow-children="horizontal"
-          style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
+          style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}
         >
           <DeckifyPillButton
+            ref={cancelBtnRef as any}
             data-testid="cancel-restore-backup-btn"
             disabled={isBusy}
+            style={{ minHeight: 44 }}
             onClick={() => onCancel()}
           >
-            Cancel
+            {t("common.cancel")}
           </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="merge-restore-backup-btn"
-            disabled={isBusy}
-            onClick={() => onConfirm("merge")}
-          >
-            {isBusy ? "Restoring..." : "Merge"}
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="replace-restore-backup-btn"
-            active
-            disabled={isBusy}
-            onClick={() => onConfirm("replace")}
-          >
-            {isBusy ? "Restoring..." : "Replace"}
-          </DeckifyPillButton>
+          {hasIntegrityWarning && !overrideUnlocked ? (
+            <DeckifyPillButton
+              data-testid="import-anyway-backup-btn"
+              disabled={isBusy || previewLoading}
+              style={{
+                minHeight: 44,
+                background: "rgba(229, 72, 77, 0.2)",
+                color: "#FF8A8A",
+                border: "1px solid rgba(229, 72, 77, 0.5)",
+              }}
+              onClick={() => setOverrideUnlocked(true)}
+            >
+              {t("settings.backupImportAnyway")}
+            </DeckifyPillButton>
+          ) : (
+            <>
+              <DeckifyPillButton
+                data-testid="merge-restore-backup-btn"
+                disabled={isBusy || previewLoading}
+                style={{ minHeight: 44 }}
+                onClick={() => onConfirm("merge", hasIntegrityWarning)}
+              >
+                {isBusy ? "Restoring..." : t("settings.backupMerge")}
+              </DeckifyPillButton>
+              <DeckifyPillButton
+                data-testid="replace-restore-backup-btn"
+                active
+                disabled={isBusy || previewLoading}
+                style={{ minHeight: 44 }}
+                onClick={() => onConfirm("replace", hasIntegrityWarning)}
+              >
+                {isBusy ? "Restoring..." : t("settings.backupOverwrite")}
+              </DeckifyPillButton>
+            </>
+          )}
         </Focusable>
       </Focusable>
     </div>
@@ -301,11 +416,15 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
   refreshStatus,
   showToast,
 }) => {
+  const { t } = useTranslation();
+  const [source, setSource] = useState<BackupSource>("backups");
   const [backups, setBackups] = useState<ProfileBackupEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [creating, setCreating] = useState<boolean>(false);
   const [busyAction, setBusyAction] = useState<"restoring" | "deleting" | null>(null);
   const [pendingRestore, setPendingRestore] = useState<ProfileBackupEntry | null>(null);
+  const [restorePreview, setRestorePreview] = useState<ProfileBackupPreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [pendingDelete, setPendingDelete] = useState<ProfileBackupEntry | null>(null);
   const [warningBanner, setWarningBanner] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -313,7 +432,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
   const loadBackups = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await backendListProfileBackups();
+      const res = await backendListProfileBackups(source);
       if (res?.ok) {
         setBackups(Array.isArray(res.backups) ? res.backups : []);
         setErrorText(null);
@@ -328,18 +447,32 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [source]);
 
   useEffect(() => {
     void loadBackups();
   }, [loadBackups]);
+
+  const handleOpenRestorePreview = async (entry: ProfileBackupEntry) => {
+    setPendingRestore(entry);
+    setRestorePreview(null);
+    setPreviewLoading(true);
+    try {
+      const prev = await backendPreviewProfileBackup(entry.filename, source);
+      setRestorePreview(prev ?? null);
+    } catch {
+      setRestorePreview(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
 
   const handleCreateBackup = async () => {
     if (creating || busyAction !== null) return;
     setCreating(true);
     setErrorText(null);
     try {
-      const res = await backendCreateProfileBackup();
+      const res = await backendCreateProfileBackup(source);
       if (res?.ok) {
         showToast(`Backup saved: ${res.filename ?? "snapshot"}`);
         await loadBackups();
@@ -359,14 +492,20 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     }
   };
 
-  const handleConfirmRestore = async (mode: "merge" | "replace") => {
+  const handleConfirmRestore = async (mode: "merge" | "replace", allowUnverified = false) => {
     if (!pendingRestore || busyAction !== null) return;
     setBusyAction("restoring");
     setErrorText(null);
     try {
-      const res = await backendRestoreProfileBackup(pendingRestore.filename, mode);
+      const res = await backendRestoreProfileBackup(
+        pendingRestore.filename,
+        mode,
+        source,
+        allowUnverified
+      );
       if (res?.ok) {
         setPendingRestore(null);
+        setRestorePreview(null);
         await refreshStatus();
         if (Array.isArray(res.warnings) && res.warnings.length > 0) {
           const warnMsg = res.warnings.join(" ");
@@ -398,7 +537,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     setBusyAction("deleting");
     setErrorText(null);
     try {
-      const res = await backendDeleteProfileBackup(filename);
+      const res = await backendDeleteProfileBackup(filename, source);
       if (res?.ok) {
         setPendingDelete(null);
         showToast(`Deleted ${filename}`);
@@ -466,8 +605,33 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
       </div>
 
       <p style={{ margin: "0 0 12px 0", fontSize: 14, opacity: 0.72, lineHeight: 1.5 }}>
-        Save a secret-redacted JSON snapshot of your settings, game profiles, lyric offsets, pinned playlists, and Deck Wrapped stats to ~/.config/deckify/backups/.
+        Save a secret-redacted JSON snapshot of your settings, game profiles, lyric offsets, pinned playlists, and Deck Wrapped stats to ~/.config/deckify/backups/ or ~/Downloads.
       </p>
+
+      <Focusable
+        flow-children="horizontal"
+        style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}
+      >
+        <span style={{ fontSize: 12, opacity: 0.75 }}>{t("settings.backupSourceLabel")}:</span>
+        <DeckifyPillButton
+          data-testid="backup-source-backups-btn"
+          active={source === "backups"}
+          disabled={loading || busyAction !== null}
+          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
+          onClick={() => setSource("backups")}
+        >
+          {t("settings.backupSourceBackups")}
+        </DeckifyPillButton>
+        <DeckifyPillButton
+          data-testid="backup-source-downloads-btn"
+          active={source === "downloads"}
+          disabled={loading || busyAction !== null}
+          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
+          onClick={() => setSource("downloads")}
+        >
+          {t("settings.backupSourceDownloads")}
+        </DeckifyPillButton>
+      </Focusable>
 
       {warningBanner && (
         <div
@@ -567,7 +731,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
                 <DeckifyPillButton
                   data-testid={`restore-backup-btn-${entry.filename}`}
                   disabled={busyAction !== null || creating}
-                  onClick={() => setPendingRestore(entry)}
+                  onClick={() => void handleOpenRestorePreview(entry)}
                   style={{ padding: "6px 12px", fontSize: 12 }}
                 >
                   <FaUndo size={11} /> Restore
@@ -595,9 +759,14 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
       {pendingRestore && (
         <RestoreBackupConfirmModal
           backup={pendingRestore}
+          preview={restorePreview}
+          previewLoading={previewLoading}
           isBusy={busyAction === "restoring"}
-          onCancel={() => setPendingRestore(null)}
-          onConfirm={(mode) => void handleConfirmRestore(mode)}
+          onCancel={() => {
+            setPendingRestore(null);
+            setRestorePreview(null);
+          }}
+          onConfirm={(mode, allowUnverified) => void handleConfirmRestore(mode, allowUnverified)}
         />
       )}
 

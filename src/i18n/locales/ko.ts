@@ -134,6 +134,38 @@ export const ko: TranslationDictionary = {
     sleepOfficialClient: "공식 Spotify 클라이언트 절전",
     enableMpris: "MPRIS2 미디어 제어 사용",
     autoStartMprisProxy: "BlueZ mpris-proxy 자동 시작",
+    chordConflictWarning:
+      "SteamOS / 플러그인 단축키({{conflictName}})와 충돌합니다. 이 바인딩을 유지하거나 다른 조합을 선택할 수 있습니다.",
+    chordReservedError:
+      "이 STEAM / QAM 조합은 SteamOS에서 예약되어 있어 바인딩할 수 없습니다. 다른 조합을 선택하세요.",
+    desktopChordsOptIn: "데스크톱 모드에서 조합키 사용",
+    desktopChordsOptInDesc:
+      "SteamOS KDE 데스크톱 모드에서도 컨트롤러 빠른 조합키를 활성 상태로 유지합니다(기본값은 일시중지).",
+    cacheQuotaLabel: "디스크 캐시 한도",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB 사용됨",
+    clearCacheBtn: "캐시 지우기",
+    clearCacheSuccess: "캐시된 항목 {{count}}개를 지웠습니다.",
+    offlineQueueTitle: "오프라인 동기화 대기열",
+    offlineQueueEmptyHeading: "대기 중인 오프라인 변경 사항 없음",
+    offlineQueueEmptyBody:
+      "오프라인 또는 여행 모드에서 수행한 좋아요, 플레이리스트 편집 및 가사 오프셋이 동기화될 때까지 여기에 표시됩니다.",
+    offlineQueuePendingSummary: "{{count}}개의 오프라인 변경 사항을 동기화할 수 있습니다.",
+    offlineQueueFailedError:
+      "{{count}}개 항목 동기화 실패 — Spotify가 대상 리소스를 거부하거나 삭제했습니다. 아래 실패 항목을 검토하거나 무시하고 계속하세요.",
+    offlineQueueSyncNow: "지금 동기화",
+    offlineQueueSyncing: "동기화 중...",
+    offlineQueueClear: "비우기",
+    offlineQueueDismissFailed: "실패 항목 무시",
+    backupSourceLabel: "백업 위치",
+    backupSourceBackups: "플러그인 백업",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "출처: {{device}} · 스키마 v{{version}} · 게임 프로필 {{profiles}}개 · 고정 {{playlists}}개 · 가사 오프셋 {{offsets}}개 · 통계 {{hours}}h. 로컬 PipeWire 출력과 경로는 유지됩니다.",
+    backupIntegrityWarning:
+      "무결성 경고: 백업 체크섬 또는 스키마 버전이 일치하지 않습니다. 잘못된 필드는 건너뛸 수 있으며, 가져오기 전에 안전 백업이 먼저 생성됩니다.",
+    backupMerge: "병합",
+    backupOverwrite: "덮어쓰기",
+    backupImportAnyway: "그래도 가져오기",
   },
   plurals: {
     trackCount_one: "{{count}}곡",

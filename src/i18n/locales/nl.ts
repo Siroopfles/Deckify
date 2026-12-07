@@ -134,6 +134,38 @@ export const nl: TranslationDictionary = {
     sleepOfficialClient: "Officiële Spotify-client pauzeren",
     enableMpris: "MPRIS2-mediabediening inschakelen",
     autoStartMprisProxy: "BlueZ mpris-proxy automatisch starten",
+    chordConflictWarning:
+      "Botst met SteamOS- / plug-in-snelkoppeling ({{conflictName}}). Je kunt deze toewijzing behouden of een andere combinatie kiezen.",
+    chordReservedError:
+      "Deze STEAM / QAM-combinatie is gereserveerd door SteamOS en kan niet worden toegewezen. Kies een andere combinatie.",
+    desktopChordsOptIn: "Sneltoetsen in Bureaubladmodus inschakelen",
+    desktopChordsOptInDesc:
+      "Houd controllersneltoetsen actief wanneer SteamOS in KDE-bureaubladmodus staat (standaard gepauzeerd).",
+    cacheQuotaLabel: "Schijfcachequotum",
+    cacheUsageReadout: "{{usedMb}} MB / {{quotaMb}} MB gebruikt",
+    clearCacheBtn: "Cache wissen",
+    clearCacheSuccess: "{{count}} gecachte items gewist.",
+    offlineQueueTitle: "Offline synchronisatiewachtrij",
+    offlineQueueEmptyHeading: "Geen openstaande offline wijzigingen",
+    offlineQueueEmptyBody:
+      "Likes, afspeellijstbewerkingen en songtekst-offsets die offline of in de Reismodus zijn gemaakt, verschijnen hier totdat ze zijn gesynchroniseerd.",
+    offlineQueuePendingSummary: "{{count}} openstaande offline wijziging(en) klaar om te synchroniseren.",
+    offlineQueueFailedError:
+      "Synchronisatie mislukt voor {{count}} item(s) — Spotify heeft de doelbron geweigerd of verwijderd. Bekijk mislukte items hieronder of negeer ze om door te gaan.",
+    offlineQueueSyncNow: "Nu synchroniseren",
+    offlineQueueSyncing: "Synchroniseren...",
+    offlineQueueClear: "Wissen",
+    offlineQueueDismissFailed: "Mislukte negeren",
+    backupSourceLabel: "Back-uplocatie",
+    backupSourceBackups: "Plug-inback-ups",
+    backupSourceDownloads: "~/Downloads",
+    backupPreviewSummary:
+      "Bron: {{device}} · Schema v{{version}} · {{profiles}} gameprofielen · {{playlists}} vastgepind · {{offsets}} songtekst-offsets · {{hours}}u statistieken. Lokale PipeWire-uitgangen en paden blijven behouden.",
+    backupIntegrityWarning:
+      "Integriteitswaarschuwing: De controlesom of schemaversie van de back-up komt niet overeen. Importeren kan ongeldige velden overslaan; er wordt eerst een veiligheidsback-up gemaakt.",
+    backupMerge: "Samenvoegen",
+    backupOverwrite: "Overschrijven",
+    backupImportAnyway: "Toch importeren",
   },
   plurals: {
     trackCount_one: "{{count}} nummer",

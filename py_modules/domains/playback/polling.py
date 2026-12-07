@@ -10,11 +10,12 @@ from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.audio.engine import _cdp_set_playback_speed
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.controls import check_tracks_liked
 from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.domains.playback.queue import flush_pending_queue_override
+from py_modules.domains.playback.queue import _schedule_prefetch, flush_pending_queue_override
 from py_modules import cdp_bridge
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
 from py_modules.integrations.images.proxy import _image_url
@@ -330,6 +331,22 @@ async def _poll_playback(self) -> bool:
     if track_id != self._poll_track_id:
         prev_track_id = self._poll_track_id
         self._poll_track_id = track_id
+        storage = getattr(self, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "flush_all_coalesced"):
+            try:
+                storage.flush_all_coalesced(reason="track_change")
+            except Exception as exc:
+                decky.logger.debug("Track-change coalesced flush failed: %s", exc)
+        if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):
+            try:
+                await _m("_exec", _exec)(lambda: self._stats_tracker.flush(reason="track_change"))
+            except Exception as exc:
+                decky.logger.debug("Track-change stats flush failed: %s", exc)
+        cached_q = getattr(self, "_last_queue_items", None)
+        if isinstance(cached_q, list) and cached_q:
+            remaining_q = [q for q in cached_q if isinstance(q, dict) and q.get("id") != track_id]
+            if remaining_q:
+                _schedule_prefetch(self, remaining_q)
         if prev_track_id and getattr(self, "_pending_queue_override", None):
             try:
                 await rpc_playback.flush_pending_queue_override(self, prev_track_id)
@@ -454,6 +471,18 @@ async def _poll_playback(self) -> bool:
         await decky.emit("librespot_event", event)
     prev_play_state = self._poll_play_state
     self._poll_play_state = new_state
+    if new_state == "paused" and prev_play_state != "paused":
+        storage = getattr(self, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "flush_all_coalesced"):
+            try:
+                storage.flush_all_coalesced(reason="pause")
+            except Exception as exc:
+                decky.logger.debug("Poll-pause coalesced flush failed: %s", exc)
+        if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):
+            try:
+                await _m("_exec", _exec)(lambda: self._stats_tracker.flush(reason="pause"))
+            except Exception as exc:
+                decky.logger.debug("Poll-pause stats flush failed: %s", exc)
     if prev_play_state != self._poll_play_state and getattr(self, "_spectrum_analyzer", None):
         await self._spectrum_analyzer.evaluate_state()
 
@@ -519,6 +548,13 @@ async def _poll_playback(self) -> bool:
 
     if getattr(self, "_mpris_bridge", None):
         await self._mpris_bridge.sync_from_plugin()
+
+    storage = getattr(self, "_storage", None) or get_active_storage()
+    if storage is not None and hasattr(storage, "maybe_flush_coalesced"):
+        try:
+            storage.maybe_flush_coalesced()
+        except Exception as exc:
+            decky.logger.debug("Periodic coalesced flush failed: %s", exc)
 
     return True
 

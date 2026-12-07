@@ -1,5 +1,6 @@
 """Playback queue CRUD and optimistic queue snapshot handlers."""
 
+import asyncio
 import time
 import urllib.error
 
@@ -12,6 +13,34 @@ from py_modules.integrations.spotify.client import (
     _parse_spotify_error,
     _spotify_api_request,
 )
+
+def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
+    if plugin is None or not queue_items:
+        return
+    try:
+        from py_modules.domains.library.offline import is_offline_or_travel_mode
+        from py_modules.domains.playback.prefetch import PrefetchCoordinator
+
+        coord = getattr(plugin, "_prefetch_coordinator", None)
+        if coord is None:
+            coord = PrefetchCoordinator()
+            plugin._prefetch_coordinator = coord
+        settings = getattr(plugin, "_settings", {}) or {}
+        eco_active = bool(getattr(getattr(plugin, "_power_governor", None), "is_eco_active", False)) or bool(
+            settings.get("eco_mode_enabled", False) and getattr(getattr(plugin, "_power_governor", None), "_on_battery", False)
+        )
+        is_offline = is_offline_or_travel_mode(plugin)
+        asyncio.create_task(
+            _exec(
+                coord.prefetch_upcoming,
+                list(queue_items),
+                eco_active=eco_active,
+                is_offline=is_offline,
+            )
+        )
+    except Exception:
+        pass
+
 
 def _invalidate_optimistic_queue(plugin) -> None:
     """Clear any cached optimistic queue snapshot and deferred override."""
@@ -130,8 +159,10 @@ async def get_queue(plugin) -> dict:
                 queue_items.append(formatted)
         curr = _fmt(data.get("currently_playing"))
         plugin._last_queue_currently_playing = curr
+        plugin._last_queue_items = list(queue_items)
         all_to_check = ([curr] if curr else []) + queue_items
         await plugin._annotate_tracks_liked(token, all_to_check)
+        _schedule_prefetch(plugin, queue_items)
         return {
             "ok": True,
             "currently_playing": curr,
