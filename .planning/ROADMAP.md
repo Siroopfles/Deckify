@@ -333,10 +333,10 @@ Plans:
 **Goal:** Close all remaining milestone `v0.8.0-beta.6` integration blockers and audit warnings (`Plugin.get_deprecation_warnings` exposure, synchronous `dock_sw.start()` watchdog call + `_monitor_loop` `_running` reset, `factory_reset` `_ctx.services["storage"]` rebind, `clearOfflineOutbox` parameter alignment, and `pyproject.toml` `0.8.0b6` version sync).
 **Requirements**: CONTRACT-01, SETTINGS-01, ENG-04, RESIL-04, RESIL-05, AUDIO-01, PRIV-01, ARCH-02, DATA-01
 **Depends on:** Phase 37.1
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 37.2-01-PLAN.md — Expose `Plugin.get_deprecation_warnings`, fix `DockAudioSwitcher` watchdog sync call & `_running` reset, and close remaining audit warnings (`privacy.py`, `rpcClient.ts`, `pyproject.toml`)
+- [x] 37.2-01-PLAN.md — Expose `Plugin.get_deprecation_warnings`, fix `DockAudioSwitcher` watchdog sync call & `_running` reset, and close remaining audit warnings (`privacy.py`, `rpcClient.ts`, `pyproject.toml`)
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
