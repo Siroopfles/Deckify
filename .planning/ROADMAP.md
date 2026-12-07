@@ -86,6 +86,7 @@
 - [ ] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n. (gap closure in progress)
 - [x] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis. (completed 2026-12-07)
 - [x] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary. (completed 2026-12-07)
+- [ ] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup**
 
 ## Phase Details
 
@@ -298,6 +299,33 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 - **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
 - **SCROBBLE-01**: Built-in **Last.fm** and **ListenBrainz** scrobbling (50% / 4-minute rule with offline retry queue — deferred from v0.7 Phase 30 per `30-CONTEXT.md` D-08).
+
+### Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup (INSERTED)
+
+**Goal:** Close all `v0.8.0-beta.6` milestone audit tech-debt items: align version/roadmap metadata on `v0.8.0-beta.6`, fix `StorageService` re-initialization on factory reset (`privacy.py`), migrate all 106 remaining frontend `callable()` sites to Valibot-validated `src/core/rpcClient.ts`, and complete `SUMMARY.md` / `VALIDATION.md` audit metadata.
+**Requirements**: CONTRACT-01, PRIV-01, REL-01, DEBT-01, DEBT-02
+**Depends on:** Phase 37
+**Plans:** 7 plans
+
+Plans:
+**Wave 1**
+- [ ] 37.1-01-PLAN.md — `privacy.py` `had_storage` reset fix + test, `v0.8.0-beta.6` version/roadmap sync & `pnpm install`
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 37.1-02-PLAN.md — End-to-end RPC contract tracer (`rpc.py` + `codegen` + `rpcClient.ts`) & 4 core/hook/pipeline migrations
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 37.1-03-PLAN.md — Migrate 9 smaller feature files from raw `callable()` to `rpcClient.*`
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 37.1-04-PLAN.md — Migrate `SettingsTab.tsx` (24) & `DeckifyExpandedModal.tsx` (49), rebuild bundle & full gate verification
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 37.1-05-PLAN.md — Backfill 8 Phase 33 & Phase 34 `SUMMARY.md` `requirements-completed` IDs
+- [ ] 37.1-06-PLAN.md — Backfill 11 Phase 35 & Phase 37 `SUMMARY.md` `requirements-completed` IDs
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 37.1-07-PLAN.md — Run full verification suite & promote Phases 31, 32, 36, 37, 37.1 `VALIDATION.md`
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

@@ -238,7 +238,6 @@ async def factory_reset(
                 shutil.rmtree(backups_dir)
                 cleared.append(backups_dir)
 
-    had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
         plugin._tokens = {}

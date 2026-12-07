@@ -387,7 +387,10 @@ class ProfileBackupManagerTests(unittest.TestCase):
             # Symlink inside downloads is rejected
             dl_dir = mgr._get_source_dir("downloads")
             sym_path = os.path.join(dl_dir, "deckify-backup-20261207-999999.json")
-            os.symlink(os.path.join(dl_dir, exp["filename"]), sym_path)
+            try:
+                os.symlink(os.path.join(dl_dir, exp["filename"]), sym_path)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks not supported on this filesystem")
             self.assertFalse(mgr.preview_profile_backup("deckify-backup-20261207-999999.json", source="downloads")["ok"])
 
     def test_tampered_or_version_mismatched_backup_rejected_unless_allow_unverified(self):

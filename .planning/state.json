@@ -56,13 +56,13 @@
     {
       "number": "37",
       "name": "Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step (verify)",
-    "reason": "Phase 7 of 7 · 57% · ready to verify"
+    "reason": "Phase 1 of 8 · 71% · ready to verify"
   },
-  "updated_at": "2026-12-07T17:36:22.109Z"
+  "updated_at": "2026-12-07T18:27:39.871Z"
 }

@@ -2,20 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.3
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 31
-current_phase_name: Foundation, Directory Layout & Monolith Decomposition
+current_phase: "37.1"
 status: verifying
 stopped_at: Phase 37 complete, ready to verify Phase 31
-last_updated: "2026-12-07T18:22:08.589Z"
+last_updated: "2026-12-07T18:28:06.597Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37 complete, transitioned to Phase 31
-state_head: 7c3bb884724b599afb3cd7f0262373b97bf45fc2
+state_head: 349a941a0a9ade95929fc7cd0e3b29902101f333
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 5
   total_plans: 50
   completed_plans: 50
-  percent: 71
+  percent: 63
 ---
 
 # Project State
@@ -29,12 +28,12 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 31 — Foundation, Directory Layout & Monolith Decomposition
+Phase: 37.1
 Plan: 6
 Status: Phase complete — ready for verification
 Last activity: 2026-12-07 — Phase 37 complete, transitioned to Phase 31
 
-Progress: [███████░░░] 71%
+Progress: [██████░░░░] 63%
 
 ## Performance Metrics
 
@@ -167,6 +166,7 @@ None yet.
 
 - `v0.4` (Phases 1–5), `v0.5` (Phases 6–12), `v0.6` (Phases 13–18.1), `v0.7` (Phases 19–30.1) shipped and archived.
 - `v0.8.0-beta.3` (formerly `v0.2-beta`, Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J; bump the beta suffix (e.g. `v0.8.0-beta.4`) whenever an intermediate release is tested.
+- Phase 37.1 inserted after Phase 37: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup (URGENT)
 
 ### Quick Tasks Completed
 

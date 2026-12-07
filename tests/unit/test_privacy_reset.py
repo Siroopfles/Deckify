@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from py_modules.core.config import DEFAULT_SETTINGS
 from py_modules.core.privacy import factory_reset, get_local_data_inventory
@@ -130,6 +130,42 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             result = await factory_reset(plugin, preserve_backups=False, paths=paths)
             self.assertTrue(result["ok"])
             self.assertEqual(result["cleared"], [])
+
+    async def test_factory_reset_reinitializes_storage_when_paths_none(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paths = self._make_tree(tmpdir)
+            storage = StorageService(paths["db_path"])
+            set_active_storage(storage)
+
+            plugin = SimpleNamespace(
+                _storage=storage,
+                _settings={"device_name": "Custom"},
+                _tokens={"access_token": "abc"},
+            )
+
+            with patch("py_modules.core.privacy._resolve_paths", return_value=paths):
+                result = await factory_reset(plugin, preserve_backups=True, paths=None)
+
+            self.assertTrue(result["ok"])
+            self.assertIsNotNone(plugin._storage)
+            self.assertIsInstance(plugin._storage, StorageService)
+            self.assertIsNot(plugin._storage, storage)
+            self.assertIs(get_active_storage(), plugin._storage)
+
+            # When plugin._storage was None before reset, it remains None
+            plugin._storage.close()
+            set_active_storage(None)
+            plugin_without_storage = SimpleNamespace(
+                _storage=None,
+                _settings={},
+                _tokens={},
+            )
+            with patch("py_modules.core.privacy._resolve_paths", return_value=paths):
+                result2 = await factory_reset(plugin_without_storage, preserve_backups=True, paths=None)
+
+            self.assertTrue(result2["ok"])
+            self.assertIsNone(plugin_without_storage._storage)
+            self.assertIsNone(get_active_storage())
 
 
 if __name__ == "__main__":
