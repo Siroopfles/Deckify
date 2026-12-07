@@ -230,6 +230,14 @@
         },
         "tv_burnin_guard_enabled": {
           "type": "boolean"
+        },
+        "tv_layout_override": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "tv",
+            "handheld"
+          ]
         }
       },
       "required": []
@@ -341,6 +349,9 @@
         "offline_storage_path": {
           "type": "string"
         },
+        "cache_quota_mb": {
+          "type": "integer"
+        },
         "stats_tracking_enabled": {
           "type": "boolean"
         }
@@ -352,6 +363,9 @@
       "additionalProperties": false,
       "properties": {
         "gamepad_chords_enabled": {
+          "type": "boolean"
+        },
+        "desktop_chords_opt_in": {
           "type": "boolean"
         },
         "gamepad_chord_bindings": {

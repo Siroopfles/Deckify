@@ -272,6 +272,7 @@ export const OverlaySettingsSchema = v.strictObject({
   tv_visualizer_enabled: v.optional(v.boolean()),
   tv_visualizer_style: v.optional(v.picklist(["left_bars", "bottom_strip", "mirrored_bars"])),
   tv_burnin_guard_enabled: v.optional(v.boolean()),
+  tv_layout_override: v.optional(v.picklist(["auto", "tv", "handheld"])),
 });
 
 export const PlaybackSettingsSchema = v.strictObject({
@@ -306,11 +307,13 @@ export const FeaturesSettingsSchema = v.strictObject({
   travel_mode_show_when_online: v.optional(v.boolean()),
   offline_min_free_gb: v.optional(v.number()),
   offline_storage_path: v.optional(v.string()),
+  cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
 });
 
 export const ChordsSettingsSchema = v.strictObject({
   gamepad_chords_enabled: v.optional(v.boolean()),
+  desktop_chords_opt_in: v.optional(v.boolean()),
   gamepad_chord_bindings: v.optional(v.record(v.string(), v.array(v.number()))),
   trigger_nav_enabled: v.optional(v.boolean()),
   trigger_seek_seconds: v.optional(v.number()),

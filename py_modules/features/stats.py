@@ -438,10 +438,18 @@ class StatsTracker:
             if self._dirty:
                 self._save_unlocked()
 
-    def flush(self) -> None:
+    def flush(self, reason: str = "manual") -> None:
         with self._lock:
             if self._dirty:
                 self._save_unlocked()
+        if self._storage is not None and reason in (
+            "pause",
+            "track_change",
+            "sleep",
+            "unload",
+            "close",
+        ):
+            self._storage.flush_all_coalesced(reason=reason)
 
     def get_stats(self, time_range: str = "all_time", game_catalog: dict | None = None) -> dict:
         if time_range not in ("week", "month", "all_time"):

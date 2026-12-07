@@ -4,18 +4,25 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import os
+from pathlib import Path
 import sqlite3
 import threading
 import time
 from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
+from py_modules.core.config import CACHE_DIR
 from py_modules.core.decky_shim import decky
+from py_modules.core.paths import resolve_safe_cache_path
 
 SCHEMA_VERSION = 2
-DEFAULT_TOTAL_CACHE_BYTES = 500 * 1024 * 1024  # 500 MB
+DEFAULT_CACHE_QUOTA_MB = 500
+MIN_CACHE_QUOTA_MB = 250
+MAX_CACHE_QUOTA_MB = 1024
+DEFAULT_TOTAL_CACHE_BYTES = DEFAULT_CACHE_QUOTA_MB * 1024 * 1024  # 500 MB
 DEFAULT_IMAGE_CACHE_BYTES = 50 * 1024 * 1024  # 50 MB
 DEFAULT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
+COALESCE_FLUSH_INTERVAL_S = 45.0
 MAX_OUTBOX_ROWS = 1000
 ALLOWED_OUTBOX_MUTATION_TYPES = frozenset({
     "like_track",
@@ -53,11 +60,24 @@ def get_active_storage() -> StorageService | None:
 class StorageService:
     """Thread-safe SQLite WAL storage service for Deckify persistent state."""
 
-    def __init__(self, db_path: str, *, auto_initialize: bool = True) -> None:
+    def __init__(
+        self,
+        db_path: str,
+        *,
+        auto_initialize: bool = True,
+        cache_root: str | None = None,
+    ) -> None:
         self._db_path = os.path.abspath(db_path)
+        self._cache_root = os.path.abspath(cache_root) if cache_root else None
+        self._cache_quota_mb = DEFAULT_CACHE_QUOTA_MB
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
         self._initialized = False
+        self._dirty_cache_touches: dict[str, tuple[str, str | None, int, float, float | None]] = {}
+        self._dirty_bookmark: dict | None = None
+        self._dirty_bookmark_pending: bool = False
+        self._dirty_queue_meta: dict[str, tuple[str, float]] = {}
+        self._last_coalesce_flush_mono: float = time.monotonic()
         if auto_initialize:
             self.initialize()
 
@@ -251,9 +271,13 @@ class StorageService:
         return self._conn
 
     def close(self) -> None:
-        """Run PRAGMA wal_checkpoint(TRUNCATE) and close the SQLite connection cleanly."""
+        """Flush coalesced writes, run PRAGMA wal_checkpoint(TRUNCATE), and close cleanly."""
         with self._lock:
             if self._conn is not None:
+                try:
+                    self.flush_all_coalesced(reason="unload")
+                except Exception:
+                    pass
                 try:
                     self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                 except sqlite3.Error:
@@ -461,6 +485,142 @@ class StorageService:
                 conn.execute("DELETE FROM queue_metadata WHERE key = ?", (key.strip(),))
 
     # ------------------------------------------------------------------
+    # SSD Write Coalescing Buffer (DATA-05, D-07)
+    # ------------------------------------------------------------------
+
+    def queue_coalesced_write(self, kind: str, *args: Any, **kwargs: Any) -> None:
+        """Buffer frequent bookmark, cache-touch, or queue-metadata writes in memory."""
+        with self._lock:
+            if kind in ("session_bookmark", "bookmark"):
+                payload = args[0] if args else kwargs.get("payload")
+                if not isinstance(payload, dict):
+                    raise ValueError("session_bookmark payload must be a dict")
+                self._dirty_bookmark = dict(payload)
+                self._dirty_bookmark_pending = True
+            elif kind in ("cache_touch", "touch_cache_entry"):
+                cache_key = args[0] if len(args) > 0 else kwargs["cache_key"]
+                category = args[1] if len(args) > 1 else kwargs["category"]
+                file_path = args[2] if len(args) > 2 else kwargs.get("file_path")
+                size_bytes = args[3] if len(args) > 3 else kwargs.get("size_bytes", 0)
+                ttl_seconds = (
+                    args[4]
+                    if len(args) > 4
+                    else kwargs.get("ttl_seconds", DEFAULT_CACHE_TTL_SECONDS)
+                )
+                now_val = args[5] if len(args) > 5 else kwargs.get("now")
+                if not isinstance(cache_key, str) or not cache_key.strip():
+                    raise ValueError("cache_key must be a non-empty string")
+                ts = float(now_val if now_val is not None else time.time())
+                expires_at = (ts + float(ttl_seconds)) if ttl_seconds is not None else None
+                size_val = max(0, int(size_bytes))
+                self._dirty_cache_touches[cache_key.strip()] = (
+                    category,
+                    file_path,
+                    size_val,
+                    ts,
+                    expires_at,
+                )
+            elif kind in ("queue_metadata", "queue_meta"):
+                key = args[0] if len(args) > 0 else kwargs["key"]
+                payload = args[1] if len(args) > 1 else kwargs.get("payload")
+                if not isinstance(key, str) or not key.strip():
+                    raise ValueError("key must be a non-empty string")
+                self._dirty_queue_meta[key.strip()] = (json.dumps(payload), time.time())
+            else:
+                raise ValueError(f"Unsupported coalesced write kind: {kind!r}")
+
+    def maybe_flush_coalesced(self, now: float | None = None) -> dict[str, Any]:
+        """Flush coalesced writes if COALESCE_FLUSH_INTERVAL_S has elapsed."""
+        current_mono = float(now if now is not None else time.monotonic())
+        with self._lock:
+            has_dirty = bool(
+                self._dirty_cache_touches
+                or self._dirty_bookmark_pending
+                or self._dirty_queue_meta
+            )
+            if not has_dirty or (current_mono - self._last_coalesce_flush_mono) < COALESCE_FLUSH_INTERVAL_S:
+                return {
+                    "flushed_cache_touches": 0,
+                    "flushed_bookmark": 0,
+                    "flushed_queue_meta": 0,
+                    "reason": "deferred",
+                }
+            return self.flush_all_coalesced(reason="periodic", now=current_mono)
+
+    def flush_all_coalesced(
+        self,
+        reason: str = "periodic",
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """Flush all buffered dirty writes to SQLite in a single transaction."""
+        current_mono = float(now if now is not None else time.monotonic())
+        with self._lock:
+            flushed_touches = len(self._dirty_cache_touches)
+            flushed_bookmark = 1 if self._dirty_bookmark_pending else 0
+            flushed_meta = len(self._dirty_queue_meta)
+            if not (flushed_touches or flushed_bookmark or flushed_meta):
+                self._last_coalesce_flush_mono = current_mono
+                return {
+                    "flushed_cache_touches": 0,
+                    "flushed_bookmark": 0,
+                    "flushed_queue_meta": 0,
+                    "reason": reason,
+                }
+
+            conn = self._require_conn()
+            wall_now = time.time()
+            with conn:
+                if self._dirty_bookmark_pending and self._dirty_bookmark is not None:
+                    conn.execute(
+                        """
+                        INSERT INTO session_bookmarks (id, payload_json, updated_at)
+                        VALUES (?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET
+                            payload_json = excluded.payload_json,
+                            updated_at = excluded.updated_at
+                        """,
+                        (1, json.dumps(self._dirty_bookmark), wall_now),
+                    )
+                for cache_key, (category, file_path, size_val, ts, expires_at) in self._dirty_cache_touches.items():
+                    conn.execute(
+                        """
+                        INSERT INTO cache_index (cache_key, category, file_path, size_bytes, last_accessed_at, expires_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(cache_key) DO UPDATE SET
+                            category = excluded.category,
+                            file_path = excluded.file_path,
+                            size_bytes = excluded.size_bytes,
+                            last_accessed_at = excluded.last_accessed_at,
+                            expires_at = excluded.expires_at
+                        """,
+                        (cache_key, category, file_path, size_val, ts, expires_at),
+                    )
+                for meta_key, (raw_json, updated_at) in self._dirty_queue_meta.items():
+                    conn.execute(
+                        """
+                        INSERT INTO queue_metadata (key, payload_json, updated_at)
+                        VALUES (?, ?, ?)
+                        ON CONFLICT(key) DO UPDATE SET
+                            payload_json = excluded.payload_json,
+                            updated_at = excluded.updated_at
+                        """,
+                        (meta_key, raw_json, updated_at),
+                    )
+
+            self._dirty_bookmark = None
+            self._dirty_bookmark_pending = False
+            self._dirty_cache_touches.clear()
+            self._dirty_queue_meta.clear()
+            self._last_coalesce_flush_mono = current_mono
+
+            return {
+                "flushed_cache_touches": flushed_touches,
+                "flushed_bookmark": flushed_bookmark,
+                "flushed_queue_meta": flushed_meta,
+                "reason": reason,
+            }
+
+    # ------------------------------------------------------------------
     # Cache Index & Bounded LRU/TTL Eviction
     # ------------------------------------------------------------------
 
@@ -510,23 +670,114 @@ class StorageService:
             return dict(row) if row is not None else None
 
     @staticmethod
-    def _unlink_if_exists(file_path: str | None) -> None:
-        if not file_path:
+    def _clamp_quota_mb(quota_mb: int) -> int:
+        return max(MIN_CACHE_QUOTA_MB, min(MAX_CACHE_QUOTA_MB, int(quota_mb)))
+
+    def set_cache_quota_mb(self, quota_mb: int) -> int:
+        """Configure the active cache disk quota (clamped to 250..1024 MB)."""
+        clamped = self._clamp_quota_mb(quota_mb)
+        with self._lock:
+            self._cache_quota_mb = clamped
+        return clamped
+
+    def get_cache_usage(self, quota_mb: int | None = None) -> dict[str, Any]:
+        """Return live disk cache usage statistics for the Settings UI."""
+        with self._lock:
+            resolved_quota = (
+                self._clamp_quota_mb(quota_mb)
+                if quota_mb is not None
+                else self._cache_quota_mb
+            )
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes, COUNT(*) AS entry_count FROM cache_index"
+            ).fetchone()
+            used_bytes = int(row["total_bytes"]) if row is not None else 0
+            entry_count = int(row["entry_count"]) if row is not None else 0
+            return {
+                "used_bytes": used_bytes,
+                "used_mb": round(used_bytes / (1024 * 1024), 2),
+                "quota_mb": resolved_quota,
+                "entry_count": entry_count,
+            }
+
+    def _allowed_cache_roots(self) -> tuple[Path, ...]:
+        roots: list[Path] = []
+        if CACHE_DIR:
+            roots.append(Path(CACHE_DIR).resolve())
+        if self._cache_root:
+            roots.append(Path(self._cache_root).resolve())
+        else:
+            roots.append(Path(self._db_path).resolve().parent)
+        return tuple(roots)
+
+    def _is_safe_cache_file(self, file_path: str | None) -> Path | None:
+        if not file_path or not isinstance(file_path, str):
+            return None
+        try:
+            candidate = Path(file_path)
+            if candidate.is_symlink():
+                return None
+            resolved = candidate.resolve()
+            for root in self._allowed_cache_roots():
+                if resolved != root and resolved.is_relative_to(root):
+                    rel = resolved.relative_to(root)
+                    safe_target = resolve_safe_cache_path(resolved.parent, resolved.name)
+                    if safe_target == resolved and rel.parts:
+                        return resolved
+        except (OSError, ValueError):
+            return None
+        return None
+
+    def _unlink_if_exists(self, file_path: str | None) -> None:
+        safe_path = self._is_safe_cache_file(file_path)
+        if safe_path is None:
             return
         try:
-            if os.path.isfile(file_path):
-                os.remove(file_path)
+            if safe_path.is_file():
+                os.remove(safe_path)
         except OSError:
             pass
 
+    def clear_all_cache(self) -> dict[str, int]:
+        """Clear all indexed cache entries and safely unlink files within Deckify's cache dir."""
+        paths_to_unlink: list[str | None] = []
+        freed_bytes = 0
+        cleared_entries = 0
+        with self._lock:
+            self._dirty_cache_touches.clear()
+            conn = self._require_conn()
+            with conn:
+                rows = conn.execute("SELECT file_path, size_bytes FROM cache_index").fetchall()
+                for row in rows:
+                    paths_to_unlink.append(row["file_path"])
+                    freed_bytes += int(row["size_bytes"] or 0)
+                    cleared_entries += 1
+                conn.execute("DELETE FROM cache_index")
+        for path in paths_to_unlink:
+            self._unlink_if_exists(path)
+        return {
+            "cleared_entries": cleared_entries,
+            "freed_bytes": freed_bytes,
+        }
+
     def evict_cache(
         self,
-        max_bytes: int = DEFAULT_TOTAL_CACHE_BYTES,
+        max_bytes: int | None = None,
         category: str | None = None,
         ttl_seconds: float | None = DEFAULT_CACHE_TTL_SECONDS,
         now: float | None = None,
+        cache_quota_mb: int | None = None,
     ) -> dict[str, int]:
         """Evict expired and LRU cache entries beyond max_bytes, unlinking files from disk."""
+        if max_bytes is None:
+            if cache_quota_mb is not None:
+                effective_max_bytes = self._clamp_quota_mb(cache_quota_mb) * 1024 * 1024
+            else:
+                effective_max_bytes = self._cache_quota_mb * 1024 * 1024
+        else:
+            effective_max_bytes = int(max_bytes)
+
         current_time = float(now if now is not None else time.time())
         cutoff_accessed = (current_time - float(ttl_seconds)) if ttl_seconds is not None else None
         evicted_expired = 0
@@ -590,7 +841,7 @@ class StorageService:
                         (category,),
                     ).fetchone()
                     total_bytes = int(total_row["total"]) if total_row is not None else 0
-                    if total_bytes > max_bytes:
+                    if total_bytes > effective_max_bytes:
                         candidates = conn.execute(
                             """
                             SELECT cache_key, file_path, size_bytes FROM cache_index
@@ -606,7 +857,7 @@ class StorageService:
                         "SELECT COALESCE(SUM(size_bytes), 0) AS total FROM cache_index"
                     ).fetchone()
                     total_bytes = int(total_row["total"]) if total_row is not None else 0
-                    if total_bytes > max_bytes:
+                    if total_bytes > effective_max_bytes:
                         candidates = conn.execute(
                             """
                             SELECT cache_key, file_path, size_bytes FROM cache_index
@@ -617,7 +868,7 @@ class StorageService:
                         candidates = []
 
                 for row in candidates:
-                    if total_bytes <= max_bytes:
+                    if total_bytes <= effective_max_bytes:
                         break
                     sz = int(row["size_bytes"] or 0)
                     conn.execute("DELETE FROM cache_index WHERE cache_key = ?", (row["cache_key"],))

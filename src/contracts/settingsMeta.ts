@@ -383,6 +383,17 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "tv_burnin_guard_enabled",
     "default": false
   },
+  "overlay.tv_layout_override": {
+    "section": "overlay",
+    "key": "tv_layout_override",
+    "default": "auto",
+    "options": [
+      "auto",
+      "tv",
+      "handheld"
+    ],
+    "description": "TV Split-View layout override"
+  },
   "playback.spotify_client_id": {
     "section": "playback",
     "key": "spotify_client_id",
@@ -556,6 +567,15 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "offline_storage_path",
     "default": ""
   },
+  "features.cache_quota_mb": {
+    "section": "features",
+    "key": "cache_quota_mb",
+    "default": 500,
+    "min": 250,
+    "max": 1024,
+    "step": 64,
+    "description": "Local cover art and cache disk quota (MB)"
+  },
   "features.stats_tracking_enabled": {
     "section": "features",
     "key": "stats_tracking_enabled",
@@ -565,6 +585,11 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "chords",
     "key": "gamepad_chords_enabled",
     "default": true
+  },
+  "chords.desktop_chords_opt_in": {
+    "section": "chords",
+    "key": "desktop_chords_opt_in",
+    "default": false
   },
   "chords.gamepad_chord_bindings": {
     "section": "chords",

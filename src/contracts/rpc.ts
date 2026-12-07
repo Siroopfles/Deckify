@@ -272,6 +272,7 @@ export interface OverlaySettings {
   tv_visualizer_enabled?: boolean;
   tv_visualizer_style?: "left_bars" | "bottom_strip" | "mirrored_bars";
   tv_burnin_guard_enabled?: boolean;
+  tv_layout_override?: "auto" | "tv" | "handheld";
 }
 
 export interface PlaybackSettings {
@@ -306,11 +307,13 @@ export interface FeaturesSettings {
   travel_mode_show_when_online?: boolean;
   offline_min_free_gb?: number;
   offline_storage_path?: string;
+  cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
 }
 
 export interface ChordsSettings {
   gamepad_chords_enabled?: boolean;
+  desktop_chords_opt_in?: boolean;
   gamepad_chord_bindings?: Record<string, number[]>;
   trigger_nav_enabled?: boolean;
   trigger_seek_seconds?: number;
