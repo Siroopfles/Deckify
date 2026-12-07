@@ -169,7 +169,7 @@ const RemoteVolumeSection: FC<RemoteVolumeSectionProps> = ({ device, volumeValue
       >
         <FaVolumeMute size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
         <div>
-          <div style={{ fontSize: 13, fontWeight: 700 }}>Fixed Volume</div>
+          <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Fixed Volume</div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>This device does not support remote volume control.</div>
         </div>
       </div>

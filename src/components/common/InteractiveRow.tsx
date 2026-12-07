@@ -48,6 +48,7 @@ export interface RoundBtnProps {
   size?: number;
   accent?: boolean;
   "aria-label"?: string;
+  "data-testid"?: string;
 }
 
 export function RoundBtn({
@@ -57,12 +58,14 @@ export function RoundBtn({
   size = 46,
   accent,
   "aria-label": ariaLabel,
+  "data-testid": testId,
 }: RoundBtnProps) {
   const [focused, setFocused] = useState(false);
   return (
     <Focusable
       noFocusRing
       aria-label={ariaLabel}
+      data-testid={testId}
       onClick={onClick}
       onActivate={onClick}
       onFocus={() => setFocused(true)}

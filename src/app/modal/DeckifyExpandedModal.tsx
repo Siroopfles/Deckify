@@ -2607,6 +2607,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   padding: "20px 28px",
                   display: "flex",
                   flexDirection: "column",
+                  overflowX: "hidden",
                   overflowY: "auto",
                 }}
               >

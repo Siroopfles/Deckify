@@ -388,7 +388,7 @@ const TvTransportBar: FC<TvTransportBarProps> = ({ isPlaying, isLiked, trackId, 
     <RoundBtn size={48} aria-label="Previous track" onClick={() => onControl("previous")}>
       <FaStepBackward size={18} />
     </RoundBtn>
-    <RoundBtn size={56} accent aria-label={isPlaying ? "Pause" : "Play"} onClick={() => onControl("play_pause")}>
+    <RoundBtn size={56} accent data-testid="tv-play-pause-btn" aria-label={isPlaying ? "Pause" : "Play"} onClick={() => onControl("play_pause")}>
       {isPlaying ? <FaPause size={22} /> : <FaPlay size={22} />}
     </RoundBtn>
     <RoundBtn size={48} aria-label="Next track" onClick={() => onControl("next")}>
