@@ -16,6 +16,7 @@ import {
   type ChordMatcher,
 } from "./chords";
 import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
+import { DeckifyImage } from "../shared/components/DeckifyImage";
 import { playNotificationChime } from "../shared/utils/chime";
 import { syncThemeFromState } from "./themeBus";
 import { setUiLanguage } from "../i18n";
@@ -822,7 +823,7 @@ const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: 
     playSound: withSound,
     onClick: openExpandedView,
     logo: resolvedArtwork ? (
-      <img
+      <DeckifyImage
         src={resolvedArtwork}
         width={48}
         height={48}

@@ -351,9 +351,9 @@ describe("StatsTab (Deck Wrapped)", () => {
       gamesSection,
       (n) => n.props?.["data-testid"] === "stats-game-row-999999999"
     )[0];
-    const rawImgs = findNodes(nonSteamRow, (n) => n.type === "img");
-    expect(rawImgs.length).toBe(1);
-    expect(rawImgs[0].props.src).toBe("data:image/png;base64,AAAA");
+    const nonSteamImgs = findNodes(nonSteamRow, (n) => n.props?.src === "data:image/png;base64,AAAA");
+    expect(nonSteamImgs.length).toBe(1);
+    expect(nonSteamImgs[0].props.src).toBe("data:image/png;base64,AAAA");
   });
 
   it("invokes onPlayTrack, onOpenActions, and onOpenArtist from interactive rows", async () => {

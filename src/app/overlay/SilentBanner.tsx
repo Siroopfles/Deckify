@@ -3,6 +3,7 @@ import { BannerPayload, BannerTone, subscribeBanner } from "../../core/bannerBus
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
+import { DeckifyImage } from "../../components/common/DeckifyImage";
 
 export const BANNER_DURATION_MS = 3500;
 export const BANNER_FADE_START_MS = 3250;
@@ -98,9 +99,8 @@ function renderBannerContent(payload: BannerPayload, safeCover: string | null) {
   return (
     <>
       {safeCover ? (
-        <img
+        <DeckifyImage
           src={safeCover}
-          alt=""
           width={40}
           height={40}
           style={{

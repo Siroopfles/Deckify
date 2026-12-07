@@ -216,21 +216,6 @@ function renderGameArtwork(pairing: StatsGamePairingEntry) {
       </div>
     );
   }
-  if (pairing.icon_url.startsWith("data:image/")) {
-    return (
-      <img
-        src={pairing.icon_url}
-        alt={pairing.name}
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 6,
-          objectFit: "cover",
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
   return (
     <DeckifyImage
       src={pairing.icon_url}

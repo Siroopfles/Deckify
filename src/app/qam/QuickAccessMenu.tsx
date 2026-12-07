@@ -1258,7 +1258,7 @@ export const QuickAccessMenu: FC = () => {
                 description={`${trackMeta.artist || "Unknown"}${trackMeta.album ? ` — ${trackMeta.album}` : ""}`}
                 icon={
                   trackMeta.artwork_url || trackMeta.image_url ? (
-                    <img
+                    <DeckifyImage
                       src={trackMeta.artwork_url || trackMeta.image_url!}
                       width={38}
                       height={38}
