@@ -305,11 +305,11 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 **Goal:** Close all `v0.8.0-beta.6` milestone audit tech-debt items: align version/roadmap metadata on `v0.8.0-beta.6`, fix `StorageService` re-initialization on factory reset (`privacy.py`), migrate all 106 remaining frontend `callable()` sites to Valibot-validated `src/core/rpcClient.ts`, and complete `SUMMARY.md` / `VALIDATION.md` audit metadata.
 **Requirements**: CONTRACT-01, PRIV-01, REL-01, DEBT-01, DEBT-02
 **Depends on:** Phase 37
-**Plans:** 7 plans
+**Plans:** 1/7 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 37.1-01-PLAN.md — `privacy.py` `had_storage` reset fix + test, `v0.8.0-beta.6` version/roadmap sync & `pnpm install`
+- [x] 37.1-01-PLAN.md — `privacy.py` `had_storage` reset fix + test, `v0.8.0-beta.6` version/roadmap sync & `pnpm install`
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 37.1-02-PLAN.md — End-to-end RPC contract tracer (`rpc.py` + `codegen` + `rpcClient.ts`) & 4 core/hook/pipeline migrations
