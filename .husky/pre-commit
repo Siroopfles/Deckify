@@ -56,5 +56,9 @@ if [ -n "$HAS_FRONTEND" ]; then
 fi
 
 if [ -n "$HAS_PYTHON" ]; then
-  python3 -m unittest discover -s tests -p "test_*.py" 2>/dev/null || python -m unittest discover -s tests -p "test_*.py" 2>/dev/null || py -m unittest discover -s tests -p "test_*.py"
+  if python3 -m pytest --version >/dev/null 2>&1; then
+    python3 -m pytest tests/unit tests/contract -q
+  else
+    python3 -m unittest discover -s tests/unit -p "test_*.py" -q && python3 -m unittest discover -s tests/contract -p "test_*.py" -q
+  fi
 fi
