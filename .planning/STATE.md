@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.1"
 current_phase_name: "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup"
 status: executing
-stopped_at: Completed 37.1-03-PLAN.md
-last_updated: "2026-12-07T19:08:01.861Z"
+stopped_at: Completed 37.1-04-PLAN.md
+last_updated: "2026-12-07T19:16:44.799Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37.1 execution started
-state_head: 845b2a72b44e4afc03645cee0e28727c8882bd33
+state_head: 7ac68d1b79c1d15748ce97ea2116eb1c313f5877
 progress:
   total_phases: 8
   completed_phases: 7
   total_plans: 57
-  completed_plans: 53
+  completed_plans: 54
   percent: 88
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 37.1 (Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 37.1 execution started
 
@@ -107,6 +107,7 @@ Progress: [█████████░] 88%
 | Phase 37.1 P01 | 6 min | 2 tasks | 12 files |
 | Phase 37.1 P02 | 11 min | 2 tasks | 12 files |
 | Phase 37.1 P03 | 5 min | 2 tasks tasks | 10 files files |
+| Phase 37.1 P04 | 7 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -159,6 +160,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37]: Accepted keyword-only cache_quota_mb in StorageService.__init__ with 250..1024 MB clamping and added Playwright MCP fallback guidance to canary wrappers
 - [Phase 37.1]: Added GenericOkResult and passthrough RPC contracts in py_modules/contracts/rpc.py, expanded rpcClient.ts across all 79 remaining frontend RPCs, and migrated pluginRuntime.tsx, usePlaybackStatus.ts, imagePipeline.ts, and useFeatureStatuses.ts.
 - [Phase 37.1]: Migrated all 9 smaller feature components (DevicesTab, BackupManagerCard, PrivacyDiagnosticsCard, SoundtracksTab, GameEqModal, PlaylistPickerModal, SearchTab, DiscoveryTab, StatsTab) to rpcClient.* and aligned error?: string | null.
+- [Phase 37.1]: Migrated SettingsTab.tsx (24) and DeckifyExpandedModal.tsx (49) to rpcClient.* with 0 remaining callable() sites outside src/core/rpcClient.ts and rebuilt dist/index.js (1,279,737 bytes)
 
 ### Pending Todos
 
@@ -187,6 +189,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-07T19:07:50.423Z
-Stopped at: Completed 37.1-03-PLAN.md
+Last session: 2026-12-07T19:16:41.399Z
+Stopped at: Completed 37.1-04-PLAN.md
 Resume file: None
