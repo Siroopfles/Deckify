@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.6
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: "37.2"
-status: completed
+current_phase: "37.3"
+status: Not started
 stopped_at: Phase 37.2 complete — all phases complete
-last_updated: "2026-12-07T20:09:19.833Z"
+last_updated: "2026-12-07T20:20:30.380Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37.2 complete
-state_head: 0affb8c0b529124923f1cab1705e2ca766974f01
+state_head: 816cc577081186cb33d89d4ddd87a28e8695adb5
 progress:
-  total_phases: 9
+  total_phases: 10
   completed_phases: 7
   total_plans: 58
   completed_plans: 58
-  percent: 78
+  percent: 70
 ---
 
 # Project State
@@ -28,12 +28,12 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 37.2
+Phase: 37.3
 Plan: Not started
-Status: All phases complete
+Status: Not started
 Last activity: 2026-12-07 — Phase 37.2 complete
 
-Progress: [████████░░] 78%
+Progress: [███████░░░] 70%
 
 ## Performance Metrics
 
@@ -183,6 +183,7 @@ None yet.
 - `v0.8.0-beta.3` (formerly `v0.2-beta`, Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J; bump the beta suffix (e.g. `v0.8.0-beta.4`) whenever an intermediate release is tested.
 - Phase 37.1 inserted after Phase 37: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup (URGENT)
 - Phase 37.2 inserted after Phase 37: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata (URGENT)
+- Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
 
 ### Quick Tasks Completed
 
