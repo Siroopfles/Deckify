@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.1"
 current_phase_name: "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup"
 status: executing
-stopped_at: Completed 37.1-02-PLAN.md
-last_updated: "2026-12-07T19:02:24.405Z"
+stopped_at: Completed 37.1-03-PLAN.md
+last_updated: "2026-12-07T19:08:01.861Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37.1 execution started
-state_head: e53acaadcfc3bec7f63a3c11e7415529da593460
+state_head: 845b2a72b44e4afc03645cee0e28727c8882bd33
 progress:
   total_phases: 8
   completed_phases: 7
   total_plans: 57
-  completed_plans: 52
+  completed_plans: 53
   percent: 88
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 37.1 (Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup) — EXECUTING
-Plan: 3 of 7
+Plan: 4 of 7
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 37.1 execution started
 
@@ -106,6 +106,7 @@ Progress: [█████████░] 88%
 | Phase 37 P08 | 2min | 2 tasks | 9 files |
 | Phase 37.1 P01 | 6 min | 2 tasks | 12 files |
 | Phase 37.1 P02 | 11 min | 2 tasks | 12 files |
+| Phase 37.1 P03 | 5 min | 2 tasks tasks | 10 files files |
 
 ## Accumulated Context
 
@@ -157,6 +158,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37]: Implemented --verify-only / -VerifyOnly offline preflight mode in both canary wrappers to validate bundle readiness, .gitignore, and syntax without requiring a live Steam Machine SSH connection.
 - [Phase 37]: Accepted keyword-only cache_quota_mb in StorageService.__init__ with 250..1024 MB clamping and added Playwright MCP fallback guidance to canary wrappers
 - [Phase 37.1]: Added GenericOkResult and passthrough RPC contracts in py_modules/contracts/rpc.py, expanded rpcClient.ts across all 79 remaining frontend RPCs, and migrated pluginRuntime.tsx, usePlaybackStatus.ts, imagePipeline.ts, and useFeatureStatuses.ts.
+- [Phase 37.1]: Migrated all 9 smaller feature components (DevicesTab, BackupManagerCard, PrivacyDiagnosticsCard, SoundtracksTab, GameEqModal, PlaylistPickerModal, SearchTab, DiscoveryTab, StatsTab) to rpcClient.* and aligned error?: string | null.
 
 ### Pending Todos
 
@@ -185,6 +187,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-07T19:02:21.060Z
-Stopped at: Completed 37.1-02-PLAN.md
+Last session: 2026-12-07T19:07:50.423Z
+Stopped at: Completed 37.1-03-PLAN.md
 Resume file: None
