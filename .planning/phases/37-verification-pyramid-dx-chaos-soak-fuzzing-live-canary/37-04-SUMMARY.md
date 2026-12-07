@@ -35,6 +35,7 @@ actuals:
   tokens: 8731
   tasks: 3
   commits: 3
+requirements-completed: [ENG-01, ENG-02]
 ---
 
 # Phase 37 Plan 04: Scoped Mutation Testing, Micro-Benchmarks & CI Pyramid Wiring Summary

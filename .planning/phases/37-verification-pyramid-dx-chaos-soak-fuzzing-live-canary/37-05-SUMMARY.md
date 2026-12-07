@@ -41,6 +41,7 @@ actuals:
   tokens: 6322
   tasks: 3
   commits: 3
+requirements-completed: [COMPAT-01, ENG-05]
 ---
 
 # Phase 37 Plan 05: Compatibility Matrix, CDP Selector Resilience & Live Steam Machine Canary Summary

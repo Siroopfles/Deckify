@@ -69,6 +69,7 @@ actuals:
   tokens: 4500
   tasks: 3
   commits: 2
+requirements-completed: [DX-01]
 ---
 
 # Phase 37 Plan 01: Unified DX, Static Guardrails & Dev Sync Summary

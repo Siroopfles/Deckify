@@ -36,6 +36,7 @@ actuals:
   tokens: 8093
   tasks: 3
   commits: 3
+requirements-completed: [TEST-02, TEST-03]
 ---
 
 # Phase 37 Plan 03: Property Fuzzing, Chaos Fault-Injection & 24h Soak Harness Summary
