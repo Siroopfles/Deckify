@@ -76,3 +76,6 @@ nul
 # Local graphify/GSD graph caches
 graphify-out/
 .planning/graphs/
+
+# Phase 37 verification artifacts (live canary logs, CDP screenshots)
+artifacts/

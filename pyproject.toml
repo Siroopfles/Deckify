@@ -1,0 +1,60 @@
+[project]
+name = "deckify"
+version = "0.8.0b5"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+asyncio_mode = "auto"
+markers = [
+  "unit: fast isolated unit tests",
+  "contract: schema and RPC contract tests",
+  "integration: offline VCR and subsystem integration tests",
+  "e2e: end-to-end flow tests",
+  "fuzz: property-based fuzzing tests",
+  "chaos: fault-injection chaos tests",
+]
+
+[tool.coverage.run]
+source = ["py_modules", "main"]
+omit = ["tests/*", "*/node_modules/*"]
+
+[tool.coverage.report]
+fail_under = 95
+exclude_lines = [
+  "pragma: no cover",
+  "def __repr__",
+  "raise AssertionError",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+  "except ImportError:",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = ["dist", "node_modules", "artifacts", "scripts/steam-cdp-verify.mjs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = ["py_modules.contracts.*", "py_modules.core.*"]
+strict = true
+
+[tool.mutmut]
+paths_to_mutate = [
+  "py_modules/domains/playback/fsm.py",
+  "py_modules/integrations/spotify/auth.py",
+  "py_modules/core/resilience.py",
+  "py_modules/integrations/steam/vdf_parser.py",
+  "py_modules/domains/playback/lyrics.py",
+]
+tests_dir = ["tests/unit/"]
