@@ -12,6 +12,7 @@ from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.audio.engine import _cdp_set_playback_speed, _cdp_toggle_like_track
 from py_modules.domains.playback.queue import _invalidate_optimistic_queue
@@ -283,24 +284,56 @@ async def annotate_tracks_liked(plugin, token: str, tracks: list[dict]) -> None:
 
 async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = None) -> dict:
     """Save or remove track from user's Liked Songs library."""
-    token = await plugin._ensure_token()
-    if not token:
-        return {"ok": False, "error": "Not authenticated"}
     target_id = (track_id or plugin._poll_track_id or "").strip()
     if target_id.startswith("spotify:track:"):
         target_id = target_id.split(":")[-1]
     if not target_id:
         return {"ok": False, "error": "No active track"}
+
+    from py_modules.domains.library.offline import (
+        enqueue_offline_mutation,
+        is_offline_or_travel_mode,
+    )
+
+    offline = is_offline_or_travel_mode(plugin)
+    token = None if offline else await plugin._ensure_token()
+    if not offline and not token:
+        return {"ok": False, "error": "Not authenticated"}
+
     if liked is None:
         if target_id == plugin._poll_track_id:
             target_liked = not plugin._is_liked
+        elif offline:
+            get_cached = getattr(plugin, "_get_cached_liked", None)
+            cached_val = get_cached(target_id) if callable(get_cached) else None
+            target_liked = not bool(cached_val)
         else:
             checked = await plugin._check_tracks_liked(token, [target_id])
             target_liked = not checked.get(target_id, False)
     else:
         target_liked = bool(liked)
-    method = "PUT" if target_liked else "DELETE"
+
     set_liked = getattr(plugin, "_set_cached_liked", None)
+    if offline and get_active_storage() is not None:
+        mutation_type = "like_track" if target_liked else "unlike_track"
+        enqueue_offline_mutation(
+            mutation_type,
+            f"track:{target_id}",
+            {"track_id": target_id, "liked": target_liked},
+        )
+        now = time.time()
+        if callable(set_liked):
+            set_liked(target_id, target_liked, now)
+        else:
+            plugin._liked_cache[target_id] = (now, target_liked)
+        if target_id == plugin._poll_track_id:
+            plugin._is_liked = target_liked
+            if plugin._track_meta:
+                plugin._track_meta["is_liked"] = target_liked
+                await decky.emit("track_metadata", plugin._track_meta)
+        return {"ok": True, "queued": True, "track_id": target_id, "is_liked": target_liked}
+
+    method = "PUT" if target_liked else "DELETE"
     try:
         await _exec(
             _spotify_api_request, "me/library", token, method,

@@ -10,8 +10,13 @@ from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import SPOTIFY_CDP_PORT, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.audio.engine import _cdp_get_playlist_tracks, _fetch_spotify_cdp_folder_tree
-from py_modules.domains.library.offline import annotate_offline_metadata
+from py_modules.domains.library.offline import (
+    annotate_offline_metadata,
+    enqueue_offline_mutation,
+    is_offline_or_travel_mode,
+)
 from py_modules.domains.playback.controls import annotate_tracks_liked
 from py_modules.integrations.cdp import (
     client as cdp_client,
@@ -422,9 +427,6 @@ async def get_playlist_tracks(
 
 async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dict:
     """Add a track URI to a playlist via Spotify's /playlists/{id}/items endpoint with CDP fallback."""
-    token = await plugin._ensure_token()
-    if not token:
-        return {"ok": False, "error": "Not authenticated"}
     pid = (playlist_id or "").strip()
     if pid.startswith("spotify:playlist:"):
         pid = pid.split(":")[-1]
@@ -433,6 +435,16 @@ async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dic
         uri = f"spotify:track:{uri}"
     if not pid or not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
+    if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
+        enqueue_offline_mutation(
+            "playlist_add",
+            f"playlist:{pid}:track:{uri}",
+            {"playlist_id": pid, "track_uri": uri},
+        )
+        return {"ok": True, "queued": True, "playlist_id": pid, "track_uri": uri}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
     try:
         try:
             await _exec(
@@ -879,15 +891,27 @@ async def remove_track_from_playlist(
     uid: str = "",
 ) -> dict:
     """Remove a track URI (or single instance by position/uid) from a playlist."""
-    token = await plugin._ensure_token()
-    if not token:
-        return {"ok": False, "error": "Not authenticated"}
     pid = _normalize_playlist_id(playlist_id)
     uri = (track_uri or "").strip()
     if uri and not uri.startswith("spotify:"):
         uri = f"spotify:track:{uri}"
     if not pid or not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
+    if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
+        enqueue_offline_mutation(
+            "playlist_remove",
+            f"playlist:{pid}:track:{uri}",
+            {
+                "playlist_id": pid,
+                "track_uri": uri,
+                "position": position,
+                "uid": uid,
+            },
+        )
+        return {"ok": True, "queued": True, "playlist_id": pid, "track_uri": uri}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
 
     item_obj: dict = {"uri": uri}
     if position is not None:

@@ -828,6 +828,11 @@ class SessionBookmarkManager:
         if self._network_lost_session:
             self._wifi_drop_started_at = None
             self._network_lost_session = False
+            try:
+                from py_modules.domains.library.offline import notify_outbox_ready_if_pending
+                await notify_outbox_ready_if_pending()
+            except Exception as exc:
+                decky.logger.debug("notify_outbox_ready_if_pending failed: %s", exc)
             return await self.handle_wake_recovery(source="wifi")
 
         if self._wifi_drop_started_at is not None:

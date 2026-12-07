@@ -55,20 +55,36 @@ async def get_track_lyrics_offset(track_id: str) -> dict:
         return {"ok": False, "error": str(e), "offset_ms": 0}
 
 
-async def set_track_lyrics_offset(track_id: str, offset_ms: int) -> dict:
+async def set_track_lyrics_offset(
+    track_id: str,
+    offset_ms: int,
+    plugin_or_ctx=None,
+) -> dict:
     """Persist clamped per-track lyric sync offset in ms and emit change event."""
     if not isinstance(track_id, str) or not track_id.strip():
         return {"ok": False, "error": "track_id is required"}
     if isinstance(offset_ms, bool):
         return {"ok": False, "error": "offset_ms must be an integer"}
+    from py_modules.domains.library.offline import is_offline_or_travel_mode
+
     tid = track_id.strip()
+    offline = is_offline_or_travel_mode(plugin_or_ctx)
     try:
-        clamped = await _exec(lyrics_offsets.set_track_offset, tid, int(offset_ms))
+        clamped = await _exec(
+            lambda: lyrics_offsets.set_track_offset(
+                tid,
+                int(offset_ms),
+                queue_offline=offline,
+            )
+        )
         try:
             await decky.emit("lyrics_offset_changed", {"track_id": tid, "offset_ms": clamped})
         except Exception:
             pass
-        return {"ok": True, "track_id": tid, "offset_ms": clamped}
+        result = {"ok": True, "track_id": tid, "offset_ms": clamped}
+        if offline:
+            result["queued"] = True
+        return result
     except Exception as e:
         decky.logger.warning("set_track_lyrics_offset failed: %s", e)
         return {"ok": False, "error": str(e)}

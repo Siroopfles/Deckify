@@ -12,10 +12,18 @@ from typing import Any
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.decky_shim import decky
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_TOTAL_CACHE_BYTES = 500 * 1024 * 1024  # 500 MB
 DEFAULT_IMAGE_CACHE_BYTES = 50 * 1024 * 1024  # 50 MB
 DEFAULT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
+MAX_OUTBOX_ROWS = 1000
+ALLOWED_OUTBOX_MUTATION_TYPES = frozenset({
+    "like_track",
+    "unlike_track",
+    "playlist_add",
+    "playlist_remove",
+    "lyrics_offset",
+})
 
 LEGACY_JSON_FILES = (
     "listening_stats.json",
@@ -172,6 +180,30 @@ class StorageService:
                 conn.execute(
                     "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (1, time.time()),
+                )
+
+            if current_version < 2:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS offline_mutation_outbox (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        mutation_type TEXT NOT NULL,
+                        resource_key TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        last_error TEXT,
+                        http_status INTEGER
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON offline_mutation_outbox (status, created_at)"
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                    (2, time.time()),
                 )
 
     def initialize(self) -> None:
@@ -700,3 +732,267 @@ class StorageService:
                 statuses[fname] = "quarantined"
 
         return statuses
+
+    # ------------------------------------------------------------------
+    # Offline Mutation Outbox (Schema v2, DATA-01)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _row_to_outbox_dict(row: sqlite3.Row) -> dict[str, Any]:
+        raw_payload = row["payload_json"]
+        try:
+            payload = json.loads(raw_payload) if raw_payload else {}
+            if not isinstance(payload, dict):
+                payload = {}
+        except (ValueError, TypeError):
+            payload = {}
+        return {
+            "id": int(row["id"]),
+            "mutation_type": str(row["mutation_type"]),
+            "resource_key": str(row["resource_key"]),
+            "payload": payload,
+            "created_at": float(row["created_at"]),
+            "status": str(row["status"]),
+            "attempts": int(row["attempts"] or 0),
+            "last_error": row["last_error"],
+            "http_status": int(row["http_status"]) if row["http_status"] is not None else None,
+        }
+
+    @staticmethod
+    def _compact_outbox_unlocked(conn: sqlite3.Connection) -> dict[str, int]:
+        rows = conn.execute(
+            """
+            SELECT id, mutation_type, resource_key, created_at
+            FROM offline_mutation_outbox
+            WHERE status = 'pending'
+            ORDER BY created_at ASC, id ASC
+            """
+        ).fetchall()
+
+        grouped: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            grouped.setdefault(str(row["resource_key"]), []).append(row)
+
+        ids_to_delete: list[int] = []
+        for _, group in grouped.items():
+            if len(group) < 2:
+                continue
+            types = [str(r["mutation_type"]) for r in group]
+            if all(t in ("like_track", "unlike_track") for t in types):
+                if types[0] != types[-1]:
+                    ids_to_delete.extend(int(r["id"]) for r in group)
+                else:
+                    ids_to_delete.extend(int(r["id"]) for r in group[:-1])
+            elif all(t in ("playlist_add", "playlist_remove") for t in types):
+                if types[0] != types[-1]:
+                    ids_to_delete.extend(int(r["id"]) for r in group)
+                else:
+                    ids_to_delete.extend(int(r["id"]) for r in group[:-1])
+            elif all(t == "lyrics_offset" for t in types):
+                ids_to_delete.extend(int(r["id"]) for r in group[:-1])
+            else:
+                ids_to_delete.extend(int(r["id"]) for r in group[:-1])
+
+        if ids_to_delete:
+            conn.executemany(
+                "DELETE FROM offline_mutation_outbox WHERE id = ?",
+                [(mid,) for mid in ids_to_delete],
+            )
+
+        remaining_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM offline_mutation_outbox WHERE status = 'pending'"
+        ).fetchone()
+        remaining = int(remaining_row["cnt"]) if remaining_row is not None else 0
+        return {"removed": len(ids_to_delete), "remaining": remaining}
+
+    def enqueue_outbox_mutation(
+        self,
+        mutation_type: str,
+        resource_key: str,
+        payload: dict[str, Any] | None = None,
+        created_at: float | None = None,
+    ) -> int:
+        if not isinstance(mutation_type, str) or mutation_type not in ALLOWED_OUTBOX_MUTATION_TYPES:
+            raise ValueError(f"Unsupported outbox mutation_type: {mutation_type!r}")
+        if not isinstance(resource_key, str) or not resource_key.strip():
+            raise ValueError("resource_key must be a non-empty string")
+        key = resource_key.strip()
+        payload_json = json.dumps(payload if isinstance(payload, dict) else {}, sort_keys=True)
+        ts = float(created_at) if created_at is not None else time.time()
+
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM offline_mutation_outbox").fetchone()
+                total_rows = int(cnt_row["cnt"]) if cnt_row is not None else 0
+                if total_rows >= MAX_OUTBOX_ROWS:
+                    self._compact_outbox_unlocked(conn)
+                    cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM offline_mutation_outbox").fetchone()
+                    total_rows = int(cnt_row["cnt"]) if cnt_row is not None else 0
+                    if total_rows >= MAX_OUTBOX_ROWS:
+                        raise RuntimeError(f"Offline mutation outbox full (max {MAX_OUTBOX_ROWS})")
+                cur = conn.execute(
+                    """
+                    INSERT INTO offline_mutation_outbox
+                        (mutation_type, resource_key, payload_json, created_at, status, attempts)
+                    VALUES (?, ?, ?, ?, 'pending', 0)
+                    """,
+                    (mutation_type, key, payload_json, ts),
+                )
+                return int(cur.lastrowid)
+
+    def list_outbox_mutations(
+        self,
+        status: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), MAX_OUTBOX_ROWS))
+        if status is not None and status not in ("pending", "failed"):
+            raise ValueError(f"Invalid outbox status filter: {status!r}")
+        with self._lock:
+            conn = self._require_conn()
+            if status is not None:
+                rows = conn.execute(
+                    """
+                    SELECT id, mutation_type, resource_key, payload_json, created_at,
+                           status, attempts, last_error, http_status
+                    FROM offline_mutation_outbox
+                    WHERE status = ?
+                    ORDER BY created_at ASC, id ASC
+                    LIMIT ?
+                    """,
+                    (status, safe_limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, mutation_type, resource_key, payload_json, created_at,
+                           status, attempts, last_error, http_status
+                    FROM offline_mutation_outbox
+                    ORDER BY created_at ASC, id ASC
+                    LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+            return [self._row_to_outbox_dict(r) for r in rows]
+
+    def compact_outbox_mutations(self) -> dict[str, int]:
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                return self._compact_outbox_unlocked(conn)
+
+    def mark_outbox_failed(
+        self,
+        mutation_id: int,
+        http_status: int | None,
+        last_error: str,
+    ) -> bool:
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                cur = conn.execute(
+                    """
+                    UPDATE offline_mutation_outbox
+                    SET status = 'failed',
+                        attempts = attempts + 1,
+                        http_status = ?,
+                        last_error = ?
+                    WHERE id = ?
+                    """,
+                    (int(http_status) if http_status is not None else None, str(last_error or ""), int(mutation_id)),
+                )
+                return cur.rowcount > 0
+
+    def increment_outbox_attempt(
+        self,
+        mutation_id: int,
+        last_error: str = "",
+        http_status: int | None = None,
+    ) -> bool:
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                cur = conn.execute(
+                    """
+                    UPDATE offline_mutation_outbox
+                    SET attempts = attempts + 1,
+                        http_status = ?,
+                        last_error = ?
+                    WHERE id = ?
+                    """,
+                    (int(http_status) if http_status is not None else None, str(last_error or ""), int(mutation_id)),
+                )
+                return cur.rowcount > 0
+
+    def delete_outbox_mutation(self, mutation_id: int) -> bool:
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                cur = conn.execute(
+                    "DELETE FROM offline_mutation_outbox WHERE id = ?",
+                    (int(mutation_id),),
+                )
+                return cur.rowcount > 0
+
+    def clear_outbox_mutations(self, status: str | None = None) -> int:
+        if status is not None and status not in ("pending", "failed"):
+            raise ValueError(f"Invalid outbox status filter: {status!r}")
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                if status is not None:
+                    cur = conn.execute(
+                        "DELETE FROM offline_mutation_outbox WHERE status = ?",
+                        (status,),
+                    )
+                else:
+                    cur = conn.execute("DELETE FROM offline_mutation_outbox")
+                return int(cur.rowcount)
+
+    def get_outbox_summary(self, limit: int = 200) -> dict[str, Any]:
+        safe_limit = max(1, min(int(limit), MAX_OUTBOX_ROWS))
+        with self._lock:
+            conn = self._require_conn()
+            counts = conn.execute(
+                """
+                SELECT status, COUNT(*) AS cnt
+                FROM offline_mutation_outbox
+                GROUP BY status
+                """
+            ).fetchall()
+            pending_count = 0
+            failed_count = 0
+            for row in counts:
+                if row["status"] == "pending":
+                    pending_count = int(row["cnt"])
+                elif row["status"] == "failed":
+                    failed_count = int(row["cnt"])
+            pending_rows = conn.execute(
+                """
+                SELECT id, mutation_type, resource_key, payload_json, created_at,
+                       status, attempts, last_error, http_status
+                FROM offline_mutation_outbox
+                WHERE status = 'pending'
+                ORDER BY created_at ASC, id ASC
+                LIMIT ?
+                """,
+                (safe_limit,),
+            ).fetchall()
+            failed_rows = conn.execute(
+                """
+                SELECT id, mutation_type, resource_key, payload_json, created_at,
+                       status, attempts, last_error, http_status
+                FROM offline_mutation_outbox
+                WHERE status = 'failed'
+                ORDER BY created_at ASC, id ASC
+                LIMIT ?
+                """,
+                (safe_limit,),
+            ).fetchall()
+            return {
+                "pending_count": pending_count,
+                "failed_count": failed_count,
+                "pending_items": [self._row_to_outbox_dict(r) for r in pending_rows],
+                "failed_items": [self._row_to_outbox_dict(r) for r in failed_rows],
+            }

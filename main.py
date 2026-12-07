@@ -233,6 +233,11 @@ class Plugin:
             await decky.emit("travel_mode_changed", state)
         except Exception as e:
             decky.logger.debug("travel_mode_changed emit failed: %s", e)
+        if not state.get("travel_mode_enabled"):
+            try:
+                await library_offline.notify_outbox_ready_if_pending()
+            except Exception as e:
+                decky.logger.debug("offline_outbox_ready notify failed: %s", e)
 
     def __init__(self):
         self._settings = {}
@@ -958,7 +963,19 @@ class Plugin:
     @rpc_safe
     async def get_track_lyrics_offset(self, track_id: str) -> dict: return await playback_lyrics.get_track_lyrics_offset(track_id)
     @rpc_safe
-    async def set_track_lyrics_offset(self, track_id: str, offset_ms: int) -> dict: return await playback_lyrics.set_track_lyrics_offset(track_id, offset_ms)
+    async def set_track_lyrics_offset(self, track_id: str, offset_ms: int) -> dict: return await playback_lyrics.set_track_lyrics_offset(track_id, offset_ms, plugin_or_ctx=self)
+
+    @rpc_safe
+    async def get_offline_outbox_state(self) -> dict: return library_offline.get_offline_outbox_state()
+
+    @rpc_safe
+    async def replay_offline_mutations(self) -> dict: return await library_offline.replay_offline_mutations(self)
+
+    @rpc_safe
+    async def clear_offline_outbox(self, status: str | None = None) -> dict: return library_offline.clear_offline_outbox(status=status)
+
+    @rpc_safe
+    async def dismiss_failed_outbox_items(self) -> dict: return library_offline.dismiss_failed_outbox_items()
     @rpc_safe
     async def clear_lyrics_cache(self) -> dict: return await playback_lyrics.clear_lyrics_cache()
     @rpc_safe

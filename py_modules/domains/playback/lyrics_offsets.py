@@ -94,6 +94,8 @@ def set_track_offset(
     offset_ms: int,
     path: str = LYRICS_OFFSETS_FILE,
     storage: StorageService | None = None,
+    *,
+    queue_offline: bool = False,
 ) -> int:
     """Clamp offset_ms to [-10000, 10000], prune 0ms entries, and persist atomically."""
     if not isinstance(track_id, str) or not track_id.strip():
@@ -103,7 +105,14 @@ def set_track_offset(
 
     active_storage = _resolve_storage(path, storage)
     if active_storage is not None:
-        return active_storage.set_lyrics_offset(tid, clamped)
+        persisted = active_storage.set_lyrics_offset(tid, clamped)
+        if queue_offline:
+            active_storage.enqueue_outbox_mutation(
+                "lyrics_offset",
+                f"lyrics:{tid}",
+                {"track_id": tid, "offset_ms": clamped},
+            )
+        return persisted
 
     with _OFFSETS_LOCK:
         offsets = _load_unlocked(path)
