@@ -252,13 +252,6 @@ async def get_status(self) -> dict:
         ),
     }
 
-async def set_tv_mode_active(self, active: bool) -> dict:
-    """Notify SpectrumAnalyzer when TvSplitView opens or closes."""
-    analyzer = getattr(self, "_spectrum_analyzer", None)
-    if analyzer is not None:
-        await analyzer.set_tv_open(bool(active))
-    return {"ok": True, "active": bool(active)}
-
 async def get_tv_context(self) -> dict:
     """Return live TV/Dock hardware context for Steam Deck and Steam Machine."""
     ctx = await dock.get_tv_hardware_context(self)

@@ -150,6 +150,7 @@ class DockAudioSwitcher:
         self._active_sink: str | None = None
         self._eval_lock = asyncio.Lock()
         self._running: bool = False
+        self._tv_mode_active: bool = False
         self._monitor_task: asyncio.Task | None = None
         self._debounce_task: asyncio.Task | None = None
         self._proc: asyncio.subprocess.Process | None = None
@@ -250,6 +251,16 @@ class DockAudioSwitcher:
             self._docked_sink = None
             self._docked_sink_label = ""
             self._status = "manual_override"
+
+    async def on_tv_mode_changed(self, active: bool) -> None:
+        """Record TV split-view state and re-evaluate dock audio if the monitor is running."""
+        self._tv_mode_active = bool(active)
+        if not self._running:
+            return
+        try:
+            await self.evaluate_now()
+        except Exception as err:
+            decky.logger.warning("Dock TV mode evaluation failed: %s", err)
 
     async def on_settings_changed(self, key: str, value) -> None:
         """React to dock_* or bit_perfect_clock setting changes."""

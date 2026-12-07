@@ -819,3 +819,31 @@ class TestSinkLossAndWatchdog(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("LD_LIBRARY_PATH", env)
         self.assertEqual(len(sleep_calls), 2)
         self.assertGreater(sleep_calls[1], sleep_calls[0])
+
+
+class TestDockTvModeHook(unittest.IsolatedAsyncioTestCase):
+    async def test_on_tv_mode_changed_records_state_and_evaluates_only_when_running(self):
+        plugin = SimpleNamespace(_settings={}, _equalizer_manager=None)
+        switcher = dock.DockAudioSwitcher(plugin)
+        self.assertFalse(switcher._tv_mode_active)
+
+        with patch.object(switcher, "evaluate_now", new=AsyncMock()) as m_eval:
+            await switcher.on_tv_mode_changed(True)
+            self.assertTrue(switcher._tv_mode_active)
+            m_eval.assert_not_awaited()
+
+            switcher._running = True
+            await switcher.on_tv_mode_changed(False)
+            self.assertFalse(switcher._tv_mode_active)
+            m_eval.assert_awaited_once()
+
+    async def test_on_tv_mode_changed_swallows_evaluate_now_exception(self):
+        plugin = SimpleNamespace(_settings={}, _equalizer_manager=None)
+        switcher = dock.DockAudioSwitcher(plugin)
+        switcher._running = True
+
+        with patch.object(switcher, "evaluate_now", new=AsyncMock(side_effect=RuntimeError("pactl failed"))):
+            await switcher.on_tv_mode_changed(True)
+
+        self.assertTrue(switcher._tv_mode_active)
+

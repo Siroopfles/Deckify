@@ -669,8 +669,12 @@ class Plugin:
     @rpc_safe
     async def set_tv_mode_active(self, active: bool) -> dict:
         self._tv_mode_active = bool(active)
-        if getattr(self, "_dock_switcher", None) is not None:
-            await self._dock_switcher.on_tv_mode_changed(self._tv_mode_active)
+        dock_switcher = getattr(self, "_dock_switcher", None)
+        if dock_switcher is not None and callable(getattr(dock_switcher, "on_tv_mode_changed", None)):
+            try:
+                await dock_switcher.on_tv_mode_changed(self._tv_mode_active)
+            except Exception as err:
+                decky.logger.warning("Dock TV mode hook failed: %s", err)
         if getattr(self, "_spectrum_analyzer", None) is not None:
             await self._spectrum_analyzer.set_tv_open(self._tv_mode_active)
         return {"ok": True, "active": self._tv_mode_active}

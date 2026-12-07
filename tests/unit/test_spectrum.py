@@ -363,6 +363,38 @@ class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ctrl_res, {"ok": True})
             plugin._spectrum_analyzer.evaluate_state.assert_awaited_once()
 
+    async def test_set_tv_mode_active_with_real_dock_switcher_and_fault_isolation(self):
+        from py_modules.core import settings_rpc
+
+        self.assertFalse(hasattr(settings_rpc, "set_tv_mode_active"))
+
+        plugin = main.Plugin()
+        plugin._settings = dict(common.DEFAULT_SETTINGS)
+        plugin._dock_switcher = dock.DockAudioSwitcher(plugin)
+        plugin._spectrum_analyzer = MagicMock()
+        plugin._spectrum_analyzer.set_tv_open = AsyncMock()
+
+        res_on = await plugin.set_tv_mode_active(True)
+        self.assertEqual(res_on, {"ok": True, "active": True})
+        self.assertTrue(plugin._dock_switcher._tv_mode_active)
+        plugin._spectrum_analyzer.set_tv_open.assert_awaited_once_with(True)
+
+        res_off = await plugin.set_tv_mode_active(False)
+        self.assertEqual(res_off, {"ok": True, "active": False})
+        self.assertFalse(plugin._dock_switcher._tv_mode_active)
+        self.assertEqual(plugin._spectrum_analyzer.set_tv_open.await_count, 2)
+
+        plugin._spectrum_analyzer.set_tv_open.reset_mock()
+        with patch.object(
+            plugin._dock_switcher,
+            "on_tv_mode_changed",
+            new=AsyncMock(side_effect=RuntimeError("dock hook boom")),
+        ):
+            res_fault = await plugin.set_tv_mode_active(True)
+
+        self.assertEqual(res_fault, {"ok": True, "active": True})
+        plugin._spectrum_analyzer.set_tv_open.assert_awaited_once_with(True)
+
 
 if __name__ == "__main__":
     unittest.main()
