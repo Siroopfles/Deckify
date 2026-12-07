@@ -1,0 +1,214 @@
+<#
+.SYNOPSIS
+Non-destructive live Steam Machine canary wrapper (ENG-05, D-13, D-14, D-16).
+
+.DESCRIPTION
+Snapshots remote settings.json before any changes, waits for plugin_loader active,
+opens SSH CDP tunnel (18080 -> 8080), runs scripts/steam-cdp-verify.mjs, captures
+logs and screenshots into artifacts/canary/<timestamp>/, and restores settings.json
+in finally.
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File scripts/steam-machine-test.ps1 -VerifyOnly
+powershell -ExecutionPolicy Bypass -File scripts/steam-machine-test.ps1 -Build
+#>
+param(
+    [switch]$Build,
+    [switch]$VerifyOnly,
+    [string]$OutDir = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent $ScriptDir
+$SettingsFile = Join-Path $RepoRoot ".vscode\settings.json"
+
+$DeckIp = "steamdeck.local"
+$DeckPort = "22"
+$DeckUser = "deck"
+$DeckDir = "/home/deck"
+$PluginName = "Deckify"
+
+if (Test-Path $SettingsFile) {
+    $cfg = Get-Content $SettingsFile -Raw | ConvertFrom-Json
+    if ($cfg.deckip) { $DeckIp = $cfg.deckip }
+    if ($cfg.deckport) { $DeckPort = "$($cfg.deckport)" }
+    if ($cfg.deckuser) { $DeckUser = $cfg.deckuser }
+    if ($cfg.deckdir) { $DeckDir = $cfg.deckdir }
+    if ($cfg.pluginname) { $PluginName = $cfg.pluginname }
+}
+
+$Remote = "${DeckUser}@${DeckIp}"
+$RemoteSettingsPath = "${DeckDir}/homebrew/settings/${PluginName}/settings.json"
+$RemoteLogsDir = "${DeckDir}/homebrew/logs/${PluginName}"
+
+$UtcTs = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+$CanaryDir = if ($OutDir) { $OutDir } else { Join-Path $RepoRoot "artifacts\canary\$UtcTs" }
+
+if ($VerifyOnly) {
+    Write-Output "=== Steam Machine Canary Preflight (-VerifyOnly) ==="
+    $BundlePath = Join-Path $RepoRoot "scripts\steam-cdp-verify.mjs"
+    if (-not (Test-Path $BundlePath)) {
+        throw "scripts/steam-cdp-verify.mjs missing. Run: pnpm run cdp:bundle"
+    }
+    $BundleText = Get-Content $BundlePath -Raw
+    if ($BundleText -notmatch "18-compat-selectors") {
+        throw "18-compat-selectors missing from scripts/steam-cdp-verify.mjs. Run: pnpm run cdp:bundle"
+    }
+    $GitignorePath = Join-Path $RepoRoot ".gitignore"
+    if (-not ((Get-Content $GitignorePath -Raw) -match "(?m)^artifacts/")) {
+        throw "artifacts/ is not gitignored in .gitignore"
+    }
+    & node --check (Join-Path $RepoRoot "scripts\build-cdp-bundle.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/build-cdp-bundle.mjs" }
+    Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, gitignore=ok"
+    exit 0
+}
+
+$ScreenshotsDir = Join-Path $CanaryDir "screenshots"
+$LogsDir = Join-Path $CanaryDir "logs"
+New-Item -ItemType Directory -Force -Path $ScreenshotsDir, $LogsDir | Out-Null
+
+$BackupFile = Join-Path $CanaryDir "settings.backup.json"
+$SnapshotTaken = $false
+$TunnelProc = $null
+$SshBaseArgs = @("-p", $DeckPort, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5")
+$ScpBaseArgs = @("-P", $DeckPort, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5")
+
+try {
+    Write-Output "=== Deckify Live Steam Machine Canary ==="
+    Write-Output "Target:    $Remote (port $DeckPort)"
+    Write-Output "Artifacts: $CanaryDir"
+
+    # 1. Snapshot remote settings.json before any changes
+    & scp @ScpBaseArgs "${Remote}:${RemoteSettingsPath}" $BackupFile 2>$null
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $BackupFile)) {
+        $SnapshotTaken = $true
+        Write-Output "[SNAPSHOT] Saved remote settings.json -> $BackupFile"
+    } else {
+        Write-Output "[SNAPSHOT] No remote settings.json found (skipping restore)"
+    }
+
+    # 2. Optional build & deploy
+    if ($Build) {
+        Write-Output "--- Building & Deploying ---"
+        Push-Location $RepoRoot
+        try {
+            & pnpm run build
+            if ($LASTEXITCODE -ne 0) { throw "pnpm run build failed" }
+            & pnpm run cdp:bundle
+            if ($LASTEXITCODE -ne 0) { throw "pnpm run cdp:bundle failed" }
+            & bash ./deploy.sh
+            if ($LASTEXITCODE -ne 0) { throw "deploy.sh failed" }
+        } finally {
+            Pop-Location
+        }
+    }
+
+    # 3. Wait for plugin_loader active BEFORE opening CDP tunnel
+    Write-Output "--- Waiting for plugin_loader active (timeout 20s) ---"
+    $PluginActive = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        $status = (& ssh @SshBaseArgs $Remote "systemctl is-active plugin_loader" 2>$null) -join ""
+        if ($status.Trim() -eq "active") {
+            $PluginActive = $true
+            break
+        }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $PluginActive) {
+        throw "plugin_loader did not become active within 20s"
+    }
+    Write-Output "[PASS] plugin_loader is active"
+
+    # 4. Open SSH CDP tunnel (18080 -> 127.0.0.1:8080)
+    $TunnelArgs = @("-N", "-o", "ExitOnForwardFailure=yes") + $SshBaseArgs + @("-L", "18080:127.0.0.1:8080", $Remote)
+    $TunnelProc = Start-Process -FilePath "ssh" -ArgumentList $TunnelArgs -PassThru -WindowStyle Hidden
+
+    $Deadline = (Get-Date).AddSeconds(10)
+    $TunnelReady = $false
+    while ((Get-Date) -lt $Deadline) {
+        if ($TunnelProc.HasExited) {
+            throw "SSH CDP tunnel exited prematurely with code $($TunnelProc.ExitCode)"
+        }
+        try {
+            $tcp = New-Object System.Net.Sockets.TcpClient("127.0.0.1", 18080)
+            $tcp.Close()
+            $TunnelReady = $true
+            break
+        } catch {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    if (-not $TunnelReady) {
+        throw "Timed out waiting for SSH CDP tunnel on 127.0.0.1:18080"
+    }
+    Write-Output "[PASS] SSH CDP tunnel active on 127.0.0.1:18080"
+
+    # 5. Run bundled CDP verifier (scripts/steam-cdp-verify.mjs)
+    Write-Output "--- Running scripts/steam-cdp-verify.mjs ---"
+    Push-Location $RepoRoot
+    try {
+        $nodeScript = @'
+const fs = require("node:fs");
+const path = require("node:path");
+(async () => {
+  const { chromium } = await import("playwright");
+  const verifySrc = fs.readFileSync(path.resolve("scripts/steam-cdp-verify.mjs"), "utf8");
+  const verifyFn = eval("(" + verifySrc + ")");
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const result = await verifyFn(page);
+    fs.writeFileSync(path.join(process.argv[1], "results.json"), JSON.stringify(result, null, 2));
+    console.log((result.summaryReport || []).join("\n"));
+    if (!result.ok || (result.pageErrors && result.pageErrors.length > 0)) {
+      process.exitCode = 1;
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+'@
+        & node -e $nodeScript $CanaryDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "CDP verification failed with exit code $LASTEXITCODE"
+        }
+    } finally {
+        Pop-Location
+    }
+
+    Write-Output "[PASS] Live Steam Machine canary passed with 0 errors"
+} finally {
+    Write-Output ""
+    Write-Output "--- Canary Cleanup ---"
+
+    if ($TunnelProc -and -not $TunnelProc.HasExited) {
+        Stop-Process -Id $TunnelProc.Id -Force -ErrorAction SilentlyContinue
+        Write-Output "[CLEANUP] Closed SSH CDP tunnel (PID $($TunnelProc.Id))"
+    }
+
+    if ($SnapshotTaken -and (Test-Path $BackupFile)) {
+        & scp @ScpBaseArgs $BackupFile "${Remote}:${RemoteSettingsPath}" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output "[CLEANUP] Restored remote settings.json from $BackupFile"
+        } else {
+            Write-Warning "Failed to restore remote settings.json from $BackupFile"
+        }
+    }
+
+    $JournalFile = Join-Path $LogsDir "plugin_loader.journal.log"
+    & ssh @SshBaseArgs $Remote "journalctl -u plugin_loader -n 150 --no-pager" *> $JournalFile
+    & scp -r @ScpBaseArgs "${Remote}:${RemoteLogsDir}/." $LogsDir 2>$null
+
+    $CdpShotsDir = Join-Path $RepoRoot "test-results\cdp"
+    if (Test-Path $CdpShotsDir) {
+        Copy-Item -Path (Join-Path $CdpShotsDir "*.png") -Destination $ScreenshotsDir -Force -ErrorAction SilentlyContinue
+    }
+
+    Write-Output "[ARTIFACTS] Saved to $CanaryDir"
+}
