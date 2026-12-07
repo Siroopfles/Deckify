@@ -11,10 +11,10 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 ## Current State
 
 - **Current Version:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
-- **Active Milestone:** v0.8.0-beta.3 — Industry Standards Modernization & Beta Readiness (bump beta suffix for any intermediate test releases)
+- **Active Milestone:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (bump beta suffix for any intermediate test releases)
 - **Codebase Health:** Modular TypeScript frontend (`src/`, 48,477 LOC) and Python backend (`main.py` + `py_modules/`, 22,105 LOC), 846 Python `unittest` tests, 475 Vitest tests across 36 files, zero TypeScript errors, zero ESLint errors.
 
-## Current Milestone: v0.8.0-beta.3 Industry Standards Modernization & Beta Readiness
+## Current Milestone: v0.8.0-beta.6 Industry Standards Modernization & Beta Readiness
 
 **Goal:** Benchmark Deckify against modern industry standards across all 51 pillars, decompose remaining monoliths with zero feature loss, and build a prioritized refactoring/modernization roadmap toward a rock-solid Beta.
 
@@ -132,4 +132,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-06 after setting active milestone to v0.8.0-beta.3*
+*Last updated: 2026-12-07 after setting active milestone to v0.8.0-beta.6*

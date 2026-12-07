@@ -1,18 +1,19 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.8.0-beta.3
+milestone: v0.8.0-beta.6
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.1"
-status: verifying
+current_phase_name: "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup"
+status: executing
 stopped_at: Phase 37 complete, ready to verify Phase 31
-last_updated: "2026-12-07T18:28:06.597Z"
+last_updated: "2026-12-07T18:40:37.175Z"
 last_activity: 2026-12-07
-last_activity_desc: Phase 37 complete, transitioned to Phase 31
+last_activity_desc: Phase 37.1 execution started
 state_head: 349a941a0a9ade95929fc7cd0e3b29902101f333
 progress:
   total_phases: 8
   completed_phases: 5
-  total_plans: 50
+  total_plans: 57
   completed_plans: 50
   percent: 63
 ---
@@ -24,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 37 — Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
+**Current focus:** Phase 37.1 — Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup
 
 ## Current Position
 
-Phase: 37.1
-Plan: 6
-Status: Phase complete — ready for verification
-Last activity: 2026-12-07 — Phase 37 complete, transitioned to Phase 31
+Phase: 37.1 (Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup) — EXECUTING
+Plan: 1 of 7
+Status: Executing Phase 37.1
+Last activity: 2026-12-07 — Phase 37.1 execution started
 
 Progress: [██████░░░░] 63%
 
@@ -39,7 +40,7 @@ Progress: [██████░░░░] 63%
 
 **Velocity:**
 - Total plans completed (prior milestones): 133 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7)
-- Active milestone (`v0.8.0-beta.3`): 27 plans completed
+- Active milestone (`v0.8.0-beta.6`): 27 plans completed
 
 **By Phase:**
 
@@ -109,7 +110,7 @@ Progress: [██████░░░░] 63%
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting `v0.8.0-beta.3`:
+Recent decisions affecting `v0.8.0-beta.6`:
 
 - [Roadmap]: Preserve Zero Feature Loss across all 18+ `v0.7` user-facing features and enforce all 8 Hard Platform Invariants (pure-stdlib Python, UID 1000 `deck` split, CEF CSP Base64 proxy, `LD_LIBRARY_PATH` stripping, `__name__ == "_"` safety, no `bin/py_modules/`, `steamwebhelper` PipeWire isolation, Spotify rate-limit discipline).
 - [Roadmap]: Decompose the 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) into domain/feature packages under `AppContext` DI and `FeatureRegistry` kill-switches before layering contracts and resilience.

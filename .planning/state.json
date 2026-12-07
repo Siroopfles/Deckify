@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.8.0-beta.3 — Industry Standards Modernization & Beta Readiness (In Progress)",
+  "milestone": "v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (In Progress)",
   "phases": [
     {
       "number": "1",
@@ -26,7 +26,7 @@
     {
       "number": "31",
       "name": "Foundation, Directory Layout & Monolith Decomposition",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "32",
@@ -46,7 +46,7 @@
     {
       "number": "35",
       "name": "Frontend Engineering, Controller UX, Performance & i18n",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "36",
@@ -61,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 1 of 8 · 71% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 8 of 8 · 63% · executing"
   },
-  "updated_at": "2026-12-07T18:27:39.871Z"
+  "updated_at": "2026-12-07T18:40:37.285Z"
 }
