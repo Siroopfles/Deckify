@@ -56,9 +56,21 @@ if [ -n "$HAS_FRONTEND" ]; then
 fi
 
 if [ -n "$HAS_PYTHON" ]; then
-  if python3 -m pytest --version >/dev/null 2>&1; then
-    python3 -m pytest tests/unit tests/contract -q
+  PY_BIN=""
+  if python3 -c "import sys" >/dev/null 2>&1; then
+    PY_BIN="python3"
+  elif python -c "import sys" >/dev/null 2>&1; then
+    PY_BIN="python"
+  elif py -c "import sys" >/dev/null 2>&1; then
+    PY_BIN="py"
+  fi
+  if [ -n "$PY_BIN" ]; then
+    if "$PY_BIN" -m pytest --version >/dev/null 2>&1; then
+      "$PY_BIN" -m pytest tests/unit tests/contract -q
+    else
+      "$PY_BIN" -m unittest discover -s tests/unit -p "test_*.py" -q && "$PY_BIN" -m unittest discover -s tests/contract -p "test_*.py" -q
+    fi
   else
-    python3 -m unittest discover -s tests/unit -p "test_*.py" -q && python3 -m unittest discover -s tests/contract -p "test_*.py" -q
+    echo "[pre-commit] WARNING: Python not found; skipping Python test suite."
   fi
 fi

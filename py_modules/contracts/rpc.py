@@ -78,17 +78,80 @@ class RepeatResult:
     error: str | None = None
 
 
-@contract(passthrough=False)
+@contract(passthrough=True)
+@dataclass
+class GenericOkResult:
+    """Flexible { ok, error } response allowing endpoint-specific extra fields."""
+
+    ok: bool
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class ImageResult:
+    """Result from get_image."""
+
+    ok: bool
+    data_url: str | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SteamosModeResult:
+    """Result from get_steamos_mode."""
+
+    ok: bool | None = None
+    mode: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class OfflineOutboxStateResult:
+    """Result from get_offline_outbox_state."""
+
+    ok: bool | None = None
+    pending_count: int | None = None
+    failed_count: int | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SpotifyClientAuthStatusResult:
+    """Result from get_spotify_client_auth_status."""
+
+    ok: bool
+    running: bool | None = None
+    logged_in: bool | None = None
+    auth_url: str | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class JamStatusResult:
+    """Result from start_spotify_jam and get_jam_status."""
+
+    ok: bool
+    active: bool | None = None
+    join_url: str | None = None
+    guest_count: int | None = None
+    is_host: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
 @dataclass
 class ToggleLikeResult:
-    """Result from toggle_like_track."""
+    """Result from toggle_like_track and toggle_like."""
 
     ok: bool
     is_liked: bool | None = None
     error: str | None = None
 
 
-@contract(passthrough=False)
+@contract(passthrough=True)
 @dataclass
 class DevicesResult:
     """Result from get_devices."""
@@ -167,7 +230,7 @@ class TravelModeResult:
     error: str | None = None
 
 
-@contract(passthrough=False)
+@contract(passthrough=True)
 @dataclass
 class QueueResult:
     """Result from get_queue."""
@@ -178,12 +241,13 @@ class QueueResult:
     error: str | None = None
 
 
-@contract(passthrough=False)
+@contract(passthrough=True)
 @dataclass
 class FeatureStatusesResult:
     """Result from get_feature_statuses."""
 
-    features: list[FeatureStatus]
+    ok: bool | None = None
+    features: list[FeatureStatus] | None = None
 
 
 RPC_SPECS: dict[str, RpcMethodSpec] = {
@@ -215,4 +279,83 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "set_playback_speed": RpcMethodSpec("set_playback_speed", ("float",), "PlaybackSpeedResult"),
     "set_travel_mode": RpcMethodSpec("set_travel_mode", ("bool", "bool | None", "bool | None"), "TravelModeResult"),
     "get_feature_statuses": RpcMethodSpec("get_feature_statuses", (), "FeatureStatusesResult"),
+    "get_image": RpcMethodSpec("get_image", ("str",), "ImageResult"),
+    "toggle_like": RpcMethodSpec("toggle_like", ("str", "str | bool | None"), "ToggleLikeResult"),
+    "play_tracks": RpcMethodSpec("play_tracks", ("str | None", "str | None", "list[str] | None", "int"), "GenericOkResult"),
+    "start_radio": RpcMethodSpec("start_radio", ("str", "str", "str", "str", "str"), "GenericOkResult"),
+    "get_artist_all_tracks": RpcMethodSpec("get_artist_all_tracks", ("str", "int", "int"), "GenericOkResult"),
+    "get_artist_info": RpcMethodSpec("get_artist_info", ("str",), "GenericOkResult"),
+    "add_to_queue": RpcMethodSpec("add_to_queue", ("str", "str"), "GenericOkResult"),
+    "reorder_queue_track": RpcMethodSpec("reorder_queue_track", ("int", "int", "list[Any]"), "GenericOkResult"),
+    "remove_queue_track": RpcMethodSpec("remove_queue_track", ("int", "str", "str", "list[Any]"), "GenericOkResult"),
+    "clear_queue": RpcMethodSpec("clear_queue", (), "GenericOkResult"),
+    "add_track_to_playlist": RpcMethodSpec("add_track_to_playlist", ("str", "str"), "GenericOkResult"),
+    "remove_track_from_playlist": RpcMethodSpec("remove_track_from_playlist", ("str", "str", "int | None", "str"), "GenericOkResult"),
+    "create_playlist": RpcMethodSpec("create_playlist", ("str", "bool", "str"), "GenericOkResult"),
+    "update_playlist_details": RpcMethodSpec("update_playlist_details", ("str", "str", "str"), "GenericOkResult"),
+    "delete_playlist": RpcMethodSpec("delete_playlist", ("str",), "GenericOkResult"),
+    "reorder_playlist_tracks": RpcMethodSpec("reorder_playlist_tracks", ("str", "int", "int", "int", "str", "str", "str"), "GenericOkResult"),
+    "manage_playlist_folder": RpcMethodSpec("manage_playlist_folder", ("str", "str", "str", "str"), "GenericOkResult"),
+    "get_playlist_folders": RpcMethodSpec("get_playlist_folders", (), "GenericOkResult"),
+    "get_playlists": RpcMethodSpec("get_playlists", ("int",), "GenericOkResult"),
+    "get_playlist_tracks": RpcMethodSpec("get_playlist_tracks", ("str", "int", "bool"), "GenericOkResult"),
+    "play_ai_dj": RpcMethodSpec("play_ai_dj", ("str | None",), "GenericOkResult"),
+    "get_saved_albums": RpcMethodSpec("get_saved_albums", ("int",), "GenericOkResult"),
+    "get_album_tracks": RpcMethodSpec("get_album_tracks", ("str", "int"), "GenericOkResult"),
+    "get_followed_artists": RpcMethodSpec("get_followed_artists", (), "GenericOkResult"),
+    "get_artist_top_tracks": RpcMethodSpec("get_artist_top_tracks", ("str",), "GenericOkResult"),
+    "get_artist_albums": RpcMethodSpec("get_artist_albums", ("str", "int"), "GenericOkResult"),
+    "get_liked_tracks": RpcMethodSpec("get_liked_tracks", ("int", "bool"), "GenericOkResult"),
+    "get_recently_played": RpcMethodSpec("get_recently_played", ("int",), "GenericOkResult"),
+    "get_saved_episodes": RpcMethodSpec("get_saved_episodes", ("int",), "GenericOkResult"),
+    "get_saved_shows": RpcMethodSpec("get_saved_shows", ("int",), "GenericOkResult"),
+    "set_track_lyrics_offset": RpcMethodSpec("set_track_lyrics_offset", ("str", "int"), "GenericOkResult"),
+    "set_native_mix": RpcMethodSpec("set_native_mix", ("str", "bool", "bool"), "GenericOkResult"),
+    "get_show_episodes": RpcMethodSpec("get_show_episodes", ("str", "int"), "GenericOkResult"),
+    "get_offline_downloads_list": RpcMethodSpec("get_offline_downloads_list", (), "GenericOkResult"),
+    "toggle_offline_download": RpcMethodSpec("toggle_offline_download", ("str", "bool", "dict[str, Any] | None"), "GenericOkResult"),
+    "start_spotify_jam": RpcMethodSpec("start_spotify_jam", (), "JamStatusResult"),
+    "get_jam_status": RpcMethodSpec("get_jam_status", (), "JamStatusResult"),
+    "end_spotify_jam": RpcMethodSpec("end_spotify_jam", (), "GenericOkResult"),
+    "switch_audio_backend": RpcMethodSpec("switch_audio_backend", ("str",), "GenericOkResult"),
+    "set_tv_mode_active": RpcMethodSpec("set_tv_mode_active", ("bool",), "GenericOkResult"),
+    "replay_offline_mutations": RpcMethodSpec("replay_offline_mutations", (), "GenericOkResult"),
+    "clear_offline_outbox": RpcMethodSpec("clear_offline_outbox", ("str | None",), "GenericOkResult"),
+    "get_offline_outbox_state": RpcMethodSpec("get_offline_outbox_state", (), "OfflineOutboxStateResult"),
+    "get_steamos_mode": RpcMethodSpec("get_steamos_mode", (), "SteamosModeResult"),
+    "get_discovery_feed": RpcMethodSpec("get_discovery_feed", ("str", "bool | None"), "GenericOkResult"),
+    "search_spotify": RpcMethodSpec("search_spotify", ("str", "str", "int", "int | None"), "GenericOkResult"),
+    "get_search_browse_categories": RpcMethodSpec("get_search_browse_categories", (), "GenericOkResult"),
+    "get_browse_category_playlists": RpcMethodSpec("get_browse_category_playlists", ("str", "str | None"), "GenericOkResult"),
+    "pull_playback_to_deck": RpcMethodSpec("pull_playback_to_deck", (), "GenericOkResult"),
+    "set_device_volume": RpcMethodSpec("set_device_volume", ("str", "int"), "GenericOkResult"),
+    "start_spotify_client": RpcMethodSpec("start_spotify_client", (), "GenericOkResult"),
+    "create_profile_backup": RpcMethodSpec("create_profile_backup", ("str | None",), "GenericOkResult"),
+    "list_profile_backups": RpcMethodSpec("list_profile_backups", ("str | None",), "GenericOkResult"),
+    "preview_profile_backup": RpcMethodSpec("preview_profile_backup", ("str", "str | None"), "GenericOkResult"),
+    "restore_profile_backup": RpcMethodSpec("restore_profile_backup", ("str", "str", "str | None", "bool | None"), "GenericOkResult"),
+    "delete_profile_backup": RpcMethodSpec("delete_profile_backup", ("str", "str | None"), "GenericOkResult"),
+    "factory_reset": RpcMethodSpec("factory_reset", ("bool",), "GenericOkResult"),
+    "export_diagnostics_zip": RpcMethodSpec("export_diagnostics_zip", (), "GenericOkResult"),
+    "clear_lyrics_cache": RpcMethodSpec("clear_lyrics_cache", (), "GenericOkResult"),
+    "set_eq_bands": RpcMethodSpec("set_eq_bands", ("list[int]",), "GenericOkResult"),
+    "get_audio_sinks": RpcMethodSpec("get_audio_sinks", (), "GenericOkResult"),
+    "set_audio_sink": RpcMethodSpec("set_audio_sink", ("str",), "GenericOkResult"),
+    "get_spotify_client_auth_status": RpcMethodSpec("get_spotify_client_auth_status", (), "SpotifyClientAuthStatusResult"),
+    "set_sleep_timer": RpcMethodSpec("set_sleep_timer", ("int | None", "bool", "bool"), "GenericOkResult"),
+    "remove_all_offline_downloads": RpcMethodSpec("remove_all_offline_downloads", (), "GenericOkResult"),
+    "set_offline_storage_path": RpcMethodSpec("set_offline_storage_path", ("str",), "GenericOkResult"),
+    "set_feature_enabled": RpcMethodSpec("set_feature_enabled", ("str", "bool"), "GenericOkResult"),
+    "get_deprecation_warnings": RpcMethodSpec("get_deprecation_warnings", (), "GenericOkResult"),
+    "get_cache_usage": RpcMethodSpec("get_cache_usage", (), "GenericOkResult"),
+    "clear_all_cache": RpcMethodSpec("clear_all_cache", (), "GenericOkResult"),
+    "dismiss_failed_outbox_items": RpcMethodSpec("dismiss_failed_outbox_items", (), "GenericOkResult"),
+    "reset_listening_stats": RpcMethodSpec("reset_listening_stats", (), "GenericOkResult"),
+    "preview_eq_bands": RpcMethodSpec("preview_eq_bands", ("list[int]",), "GenericOkResult"),
+    "clear_eq_preview": RpcMethodSpec("clear_eq_preview", (), "GenericOkResult"),
+    "get_installed_games": RpcMethodSpec("get_installed_games", ("bool | None",), "list[dict[str, Any]]"),
+    "get_game_soundtrack_profiles": RpcMethodSpec("get_game_soundtrack_profiles", (), "dict[str, Any]"),
+    "save_game_soundtrack_profile": RpcMethodSpec("save_game_soundtrack_profile", ("int", "dict[str, Any]"), "GenericOkResult"),
+    "delete_game_soundtrack_profile": RpcMethodSpec("delete_game_soundtrack_profile", ("int",), "GenericOkResult"),
+    "get_listening_stats": RpcMethodSpec("get_listening_stats", ("str",), "GenericOkResult"),
 }

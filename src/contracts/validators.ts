@@ -376,13 +376,52 @@ export const RepeatResultSchema = v.strictObject({
   error: v.optional(v.nullable(v.string())),
 });
 
-export const ToggleLikeResultSchema = v.strictObject({
+export const GenericOkResultSchema = v.looseObject({
+  ok: v.boolean(),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ImageResultSchema = v.looseObject({
+  ok: v.boolean(),
+  data_url: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SteamosModeResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  mode: v.optional(v.nullable(v.string())),
+});
+
+export const OfflineOutboxStateResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  pending_count: v.optional(v.nullable(v.number())),
+  failed_count: v.optional(v.nullable(v.number())),
+});
+
+export const SpotifyClientAuthStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  running: v.optional(v.nullable(v.boolean())),
+  logged_in: v.optional(v.nullable(v.boolean())),
+  auth_url: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const JamStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active: v.optional(v.nullable(v.boolean())),
+  join_url: v.optional(v.nullable(v.string())),
+  guest_count: v.optional(v.nullable(v.number())),
+  is_host: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ToggleLikeResultSchema = v.looseObject({
   ok: v.boolean(),
   is_liked: v.optional(v.nullable(v.boolean())),
   error: v.optional(v.nullable(v.string())),
 });
 
-export const DevicesResultSchema = v.strictObject({
+export const DevicesResultSchema = v.looseObject({
   ok: v.boolean(),
   devices: v.optional(v.nullable(v.array(SpotifyDeviceSchema))),
   error: v.optional(v.nullable(v.string())),
@@ -433,13 +472,14 @@ export const TravelModeResultSchema = v.strictObject({
   error: v.optional(v.nullable(v.string())),
 });
 
-export const QueueResultSchema = v.strictObject({
+export const QueueResultSchema = v.looseObject({
   ok: v.boolean(),
   currently_playing: v.optional(v.nullable(QueueItemSchema)),
   queue: v.optional(v.nullable(v.array(QueueItemSchema))),
   error: v.optional(v.nullable(v.string())),
 });
 
-export const FeatureStatusesResultSchema = v.strictObject({
-  features: v.array(FeatureStatusSchema),
+export const FeatureStatusesResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  features: v.optional(v.nullable(v.array(FeatureStatusSchema))),
 });

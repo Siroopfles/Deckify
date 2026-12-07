@@ -376,6 +376,45 @@ export interface RepeatResult {
   error?: string | null;
 }
 
+export interface GenericOkResult {
+  ok: boolean;
+  error?: string | null;
+}
+
+export interface ImageResult {
+  ok: boolean;
+  data_url?: string | null;
+  error?: string | null;
+}
+
+export interface SteamosModeResult {
+  ok?: boolean | null;
+  mode?: string | null;
+}
+
+export interface OfflineOutboxStateResult {
+  ok?: boolean | null;
+  pending_count?: number | null;
+  failed_count?: number | null;
+}
+
+export interface SpotifyClientAuthStatusResult {
+  ok: boolean;
+  running?: boolean | null;
+  logged_in?: boolean | null;
+  auth_url?: string | null;
+  error?: string | null;
+}
+
+export interface JamStatusResult {
+  ok: boolean;
+  active?: boolean | null;
+  join_url?: string | null;
+  guest_count?: number | null;
+  is_host?: boolean | null;
+  error?: string | null;
+}
+
 export interface ToggleLikeResult {
   ok: boolean;
   is_liked?: boolean | null;
@@ -441,5 +480,6 @@ export interface QueueResult {
 }
 
 export interface FeatureStatusesResult {
-  features: FeatureStatus[];
+  ok?: boolean | null;
+  features?: FeatureStatus[] | null;
 }

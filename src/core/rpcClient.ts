@@ -1,15 +1,72 @@
 import { callable } from "@decky/api";
 import * as v from "valibot";
 import { withAbortSignal } from "./coalesce";
-import type { StatusResponse as LegacyStatusResponse } from "../contracts/types";
+import type {
+  AlbumItem,
+  ArtistItem,
+  AudioSinkInfo,
+  BrowseCategoryPlaylistsResponse,
+  DiscoveryFeedResponse,
+  DiscoveryTimeRange,
+  EpisodeItem,
+  FeatureStatus,
+  FolderItem,
+  InstalledGame,
+  JamGuest,
+  ListeningStatsResponse,
+  OfflineDownloadItem,
+  PinnedPlaylistItem,
+  PlaylistItem,
+  ProfileBackupEntry,
+  ProfileBackupRestoreResult,
+  ProfileBackupSummary,
+  SearchBrowseCategoriesResponse,
+  ShowItem,
+  SleepTimerStatus,
+  SoundtrackProfile,
+  SpotifyDevice as LegacySpotifyDevice,
+  StatsTimeRange,
+  StatusResponse as LegacyStatusResponse,
+  TrackItem,
+} from "../contracts/types";
+
+export type RpcBackupSource = "backups" | "downloads";
+
+export interface RpcProfileBackupPreviewResult extends GenericOkResult {
+  filename?: string;
+  source?: RpcBackupSource;
+  source_device?: string;
+  schema_version?: unknown;
+  checksum_valid?: boolean;
+  version_mismatch?: boolean;
+  created_at?: string;
+  deckify_version?: string;
+  summary?: {
+    profiles?: number;
+    pinned?: number;
+    offsets?: number;
+    stats_hours?: number;
+  };
+  diff?: {
+    added_profiles?: number;
+    updated_profiles?: number;
+    added_pinned?: number;
+    added_offsets?: number;
+    [key: string]: unknown;
+  };
+}
 import type {
   AuthStatusResult,
   DevicesResult,
   DuckingMutationResult,
   DuckingState,
   FeatureStatusesResult,
+  GenericOkResult,
+  ImageResult,
+  JamStatusResult,
   LyricsOffsetResult,
   LyricsResult,
+  OfflineOutboxStateResult,
   PlaybackSpeedResult,
   QueueResult,
   RepeatResult,
@@ -17,8 +74,10 @@ import type {
   SeekResult,
   SettingMutationResult,
   ShuffleResult,
+  SpotifyClientAuthStatusResult,
   StartEngineResult,
   StartOAuthResult,
+  SteamosModeResult,
   ToggleLikeResult,
   TravelModeResult,
 } from "../contracts/rpc";
@@ -27,9 +86,14 @@ import {
   DevicesResultSchema,
   DuckingMutationResultSchema,
   DuckingStateSchema,
+  FeatureStatusSchema,
   FeatureStatusesResultSchema,
+  GenericOkResultSchema,
+  ImageResultSchema,
+  JamStatusResultSchema,
   LyricsOffsetResultSchema,
   LyricsResultSchema,
+  OfflineOutboxStateResultSchema,
   PlaybackSpeedResultSchema,
   QueueResultSchema,
   RepeatResultSchema,
@@ -37,9 +101,11 @@ import {
   SeekResultSchema,
   SettingMutationResultSchema,
   ShuffleResultSchema,
+  SpotifyClientAuthStatusResultSchema,
   StartEngineResultSchema,
   StartOAuthResultSchema,
   StatusResponseSchema,
+  SteamosModeResultSchema,
   ToggleLikeResultSchema,
   TravelModeResultSchema,
 } from "../contracts/validators";
@@ -114,6 +180,34 @@ export async function invokeValidatedWithSignal<TArgs extends unknown[], TReturn
 ): Promise<TReturn> {
   return withAbortSignal(invokeValidated(method, schema, ...args), signal);
 }
+
+const invokeOk = <TArgs extends unknown[], TReturn = GenericOkResult>(
+  method: string,
+  ...args: TArgs
+): Promise<TReturn> =>
+  invokeValidated<TArgs, TReturn>(
+    method,
+    GenericOkResultSchema as unknown as v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,
+    ...args,
+  );
+
+const FeatureStatusesUnionSchema = v.union([
+  v.array(FeatureStatusSchema),
+  FeatureStatusesResultSchema,
+]);
+
+const ImageResultUnionSchema = v.union([
+  ImageResultSchema,
+  v.string(),
+  v.null(),
+]);
+
+const InstalledGamesSchema = v.union([
+  v.array(v.record(v.string(), v.unknown())),
+  GenericOkResultSchema,
+]);
+
+const SoundtrackProfilesSchema = v.record(v.string(), v.unknown());
 
 export const rpcClient = {
   getStatus: (): Promise<LegacyStatusResponse> =>
@@ -211,6 +305,485 @@ export const rpcClient = {
       ...args,
     ),
 
-  getFeatureStatuses: (): Promise<FeatureStatusesResult> =>
-    invokeValidated<[], FeatureStatusesResult>("get_feature_statuses", FeatureStatusesResultSchema),
+  getFeatureStatuses: (): Promise<FeatureStatus[] | FeatureStatusesResult> =>
+    invokeValidated<[], FeatureStatus[] | FeatureStatusesResult>(
+      "get_feature_statuses",
+      FeatureStatusesUnionSchema as unknown as v.BaseSchema<
+        unknown,
+        FeatureStatus[] | FeatureStatusesResult,
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  getImage: (url: string): Promise<ImageResult> =>
+    invokeValidated<[string], ImageResult>(
+      "get_image",
+      ImageResultUnionSchema as unknown as v.BaseSchema<unknown, ImageResult, v.BaseIssue<unknown>>,
+      url,
+    ),
+
+  toggleLike: (trackId: string, like: string | boolean | null): Promise<ToggleLikeResult> =>
+    invokeValidated<[string, string | boolean | null], ToggleLikeResult>(
+      "toggle_like",
+      ToggleLikeResultSchema,
+      trackId,
+      like,
+    ),
+
+  playTracks: (
+    contextUri: string | null,
+    trackUri: string | null,
+    uris: string[] | null,
+    offset: number,
+  ): Promise<GenericOkResult> =>
+    invokeOk("play_tracks", contextUri, trackUri, uris, offset),
+
+  startRadio: (
+    seedType: string,
+    seedId: string,
+    seedName: string,
+    seedArtist: string,
+    seedUri: string,
+  ): Promise<GenericOkResult & { count?: number }> =>
+    invokeOk("start_radio", seedType, seedId, seedName, seedArtist, seedUri),
+
+  getArtistAllTracks: (
+    artistId: string,
+    albumOffset: number,
+    limit: number,
+  ): Promise<GenericOkResult & { tracks?: TrackItem[]; next_album_offset?: number; has_more?: boolean }> =>
+    invokeOk("get_artist_all_tracks", artistId, albumOffset, limit),
+
+  getArtistInfo: (artistId: string): Promise<GenericOkResult & { artist?: ArtistItem }> =>
+    invokeOk("get_artist_info", artistId),
+
+  addToQueue: (uri: string, backend: string): Promise<GenericOkResult> =>
+    invokeOk("add_to_queue", uri, backend),
+
+  reorderQueueTrack: (
+    fromIndex: number,
+    toIndex: number,
+    tracks: TrackItem[],
+  ): Promise<GenericOkResult> =>
+    invokeOk("reorder_queue_track", fromIndex, toIndex, tracks),
+
+  removeQueueTrack: (
+    index: number,
+    uri: string,
+    backend: string,
+    tracks: TrackItem[],
+  ): Promise<GenericOkResult> =>
+    invokeOk("remove_queue_track", index, uri, backend, tracks),
+
+  clearQueue: (): Promise<GenericOkResult> =>
+    invokeOk("clear_queue"),
+
+  addTrackToPlaylist: (playlistId: string, trackUri: string): Promise<GenericOkResult> =>
+    invokeOk("add_track_to_playlist", playlistId, trackUri),
+
+  removeTrackFromPlaylist: (
+    playlistId: string,
+    trackUri: string,
+    position: number | null,
+    snapshotId: string,
+  ): Promise<GenericOkResult> =>
+    invokeOk("remove_track_from_playlist", playlistId, trackUri, position, snapshotId),
+
+  createPlaylist: (
+    name: string,
+    isPublic: boolean,
+    description: string,
+  ): Promise<GenericOkResult & { playlist?: PlaylistItem }> =>
+    invokeOk("create_playlist", name, isPublic, description),
+
+  updatePlaylistDetails: (
+    playlistId: string,
+    name: string,
+    description: string,
+  ): Promise<GenericOkResult> =>
+    invokeOk("update_playlist_details", playlistId, name, description),
+
+  deletePlaylist: (
+    playlistId: string,
+  ): Promise<GenericOkResult & { playlist_id?: string; pinned_playlists?: PinnedPlaylistItem[]; folders?: FolderItem[] }> =>
+    invokeOk("delete_playlist", playlistId),
+
+  reorderPlaylistTracks: (
+    playlistId: string,
+    rangeStart: number,
+    insertBefore: number,
+    rangeLength: number,
+    snapshotId: string,
+    trackUri: string,
+    direction: string,
+  ): Promise<GenericOkResult> =>
+    invokeOk("reorder_playlist_tracks", playlistId, rangeStart, insertBefore, rangeLength, snapshotId, trackUri, direction),
+
+  managePlaylistFolder: (
+    action: string,
+    folderId: string,
+    name: string,
+    playlistId: string,
+  ): Promise<GenericOkResult> =>
+    invokeOk("manage_playlist_folder", action, folderId, name, playlistId),
+
+  getPlaylistFolders: (): Promise<GenericOkResult & { folders?: FolderItem[] }> =>
+    invokeOk("get_playlist_folders"),
+
+  getPlaylists: (
+    offset: number,
+  ): Promise<GenericOkResult & { playlists?: PlaylistItem[]; total?: number }> =>
+    invokeOk("get_playlists", offset),
+
+  getPlaylistTracks: (
+    playlistId: string,
+    offset: number,
+    includeMix: boolean,
+  ): Promise<GenericOkResult & { tracks?: TrackItem[]; is_mixed?: boolean; playlist_name?: string; playlist_description?: string }> =>
+    invokeOk("get_playlist_tracks", playlistId, offset, includeMix),
+
+  playAiDj: (
+    deviceId?: string,
+  ): Promise<GenericOkResult & { requires_spotify_client?: boolean }> =>
+    deviceId !== undefined ? invokeOk("play_ai_dj", deviceId) : invokeOk("play_ai_dj"),
+
+  getSavedAlbums: (
+    offset: number,
+  ): Promise<GenericOkResult & { albums?: AlbumItem[]; total?: number }> =>
+    invokeOk("get_saved_albums", offset),
+
+  getAlbumTracks: (
+    albumId: string,
+    offset: number,
+  ): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
+    invokeOk("get_album_tracks", albumId, offset),
+
+  getFollowedArtists: (): Promise<GenericOkResult & { artists?: ArtistItem[]; total?: number }> =>
+    invokeOk("get_followed_artists"),
+
+  getArtistTopTracks: (artistId: string): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
+    invokeOk("get_artist_top_tracks", artistId),
+
+  getArtistAlbums: (
+    artistId: string,
+    offset: number,
+  ): Promise<GenericOkResult & { albums?: AlbumItem[] }> =>
+    invokeOk("get_artist_albums", artistId, offset),
+
+  getLikedTracks: (
+    offset: number,
+    forceRefresh: boolean,
+  ): Promise<GenericOkResult & { tracks?: TrackItem[]; total?: number }> =>
+    invokeOk("get_liked_tracks", offset, forceRefresh),
+
+  getRecentlyPlayed: (limit: number): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
+    invokeOk("get_recently_played", limit),
+
+  getSavedEpisodes: (
+    offset: number,
+  ): Promise<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }> =>
+    invokeOk("get_saved_episodes", offset),
+
+  getSavedShows: (
+    offset: number,
+  ): Promise<GenericOkResult & { shows?: ShowItem[]; total?: number }> =>
+    invokeOk("get_saved_shows", offset),
+
+  setTrackLyricsOffset: (
+    trackId: string,
+    offsetMs: number,
+  ): Promise<GenericOkResult & { offset_ms?: number }> =>
+    invokeOk("set_track_lyrics_offset", trackId, offsetMs),
+
+  setNativeMix: (playlistId: string, enable: boolean, shuffle: boolean): Promise<GenericOkResult> =>
+    invokeOk("set_native_mix", playlistId, enable, shuffle),
+
+  getShowEpisodes: (
+    showId: string,
+    offset: number,
+  ): Promise<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }> =>
+    invokeOk("get_show_episodes", showId, offset),
+
+  getOfflineDownloadsList: (): Promise<
+    GenericOkResult & {
+      items?: OfflineDownloadItem[];
+      disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
+    }
+  > => invokeOk("get_offline_downloads_list"),
+
+  toggleOfflineDownload: (
+    uri: string,
+    download: boolean,
+    meta?: { name?: string; type?: string; image_url?: string | null },
+  ): Promise<GenericOkResult & { success?: boolean; low_disk_space?: boolean; min_free_gb?: number }> =>
+    meta !== undefined
+      ? invokeOk("toggle_offline_download", uri, download, meta)
+      : invokeOk("toggle_offline_download", uri, download),
+
+  startSpotifyJam: (): Promise<JamStatusResult & { guests?: JamGuest[] }> =>
+    invokeValidated<[], JamStatusResult & { guests?: JamGuest[] }>(
+      "start_spotify_jam",
+      JamStatusResultSchema as unknown as v.BaseSchema<
+        unknown,
+        JamStatusResult & { guests?: JamGuest[] },
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  getJamStatus: (): Promise<JamStatusResult & { guests?: JamGuest[] }> =>
+    invokeValidated<[], JamStatusResult & { guests?: JamGuest[] }>(
+      "get_jam_status",
+      JamStatusResultSchema as unknown as v.BaseSchema<
+        unknown,
+        JamStatusResult & { guests?: JamGuest[] },
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  endSpotifyJam: (): Promise<GenericOkResult> =>
+    invokeOk("end_spotify_jam"),
+
+  switchAudioBackend: (backend: string): Promise<GenericOkResult> =>
+    invokeOk("switch_audio_backend", backend),
+
+  setTvModeActive: (active: boolean): Promise<GenericOkResult> =>
+    invokeOk("set_tv_mode_active", active),
+
+  replayOfflineMutations: (): Promise<
+    GenericOkResult & { replayed?: number; failed?: number; skipped?: number; remaining_pending?: number; pending?: number }
+  > => invokeOk("replay_offline_mutations"),
+
+  clearOfflineOutbox: (mutationId?: string | null): Promise<GenericOkResult & { cleared?: number }> =>
+    mutationId !== undefined
+      ? invokeOk("clear_offline_outbox", mutationId)
+      : invokeOk("clear_offline_outbox"),
+
+  getOfflineOutboxState: (): Promise<
+    OfflineOutboxStateResult & {
+      pending?: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
+      failed?: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
+    }
+  > =>
+    invokeValidated(
+      "get_offline_outbox_state",
+      OfflineOutboxStateResultSchema as unknown as v.BaseSchema<
+        unknown,
+        OfflineOutboxStateResult & {
+          pending?: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
+          failed?: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
+        },
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  getSteamosMode: (): Promise<SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" }> =>
+    invokeValidated(
+      "get_steamos_mode",
+      SteamosModeResultSchema as unknown as v.BaseSchema<
+        unknown,
+        SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" },
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  getDiscoveryFeed: (
+    timeRange: DiscoveryTimeRange,
+    forceRefresh?: boolean,
+  ): Promise<DiscoveryFeedResponse> =>
+    forceRefresh !== undefined
+      ? invokeOk("get_discovery_feed", timeRange, forceRefresh)
+      : invokeOk("get_discovery_feed", timeRange),
+
+  searchSpotify: (
+    query: string,
+    type: string,
+    limit: number,
+    offset?: number,
+  ): Promise<
+    GenericOkResult & {
+      tracks?: TrackItem[];
+      artists?: ArtistItem[];
+      albums?: AlbumItem[];
+      playlists?: PlaylistItem[];
+      shows?: ShowItem[];
+      episodes?: EpisodeItem[];
+    }
+  > =>
+    offset !== undefined
+      ? invokeOk("search_spotify", query, type, limit, offset)
+      : invokeOk("search_spotify", query, type, limit),
+
+  getSearchBrowseCategories: (): Promise<SearchBrowseCategoriesResponse> =>
+    invokeOk("get_search_browse_categories"),
+
+  getBrowseCategoryPlaylists: (
+    categoryId: string,
+    categoryName?: string,
+  ): Promise<BrowseCategoryPlaylistsResponse> =>
+    categoryName !== undefined
+      ? invokeOk("get_browse_category_playlists", categoryId, categoryName)
+      : invokeOk("get_browse_category_playlists", categoryId),
+
+  pullPlaybackToDeck: (): Promise<GenericOkResult & { device?: LegacySpotifyDevice }> =>
+    invokeOk("pull_playback_to_deck"),
+
+  setDeviceVolume: (
+    deviceId: string,
+    volumePercent: number,
+  ): Promise<GenericOkResult & { volume_percent?: number }> =>
+    invokeOk("set_device_volume", deviceId, volumePercent),
+
+  startSpotifyClient: (): Promise<GenericOkResult> =>
+    invokeOk("start_spotify_client"),
+
+  createProfileBackup: (
+    source?: RpcBackupSource,
+  ): Promise<
+    GenericOkResult & {
+      filename?: string;
+      created_at?: string;
+      size_bytes?: number;
+      summary?: ProfileBackupSummary;
+    }
+  > =>
+    source !== undefined
+      ? invokeOk("create_profile_backup", source)
+      : invokeOk("create_profile_backup"),
+
+  listProfileBackups: (
+    source?: RpcBackupSource,
+  ): Promise<GenericOkResult & { backups?: ProfileBackupEntry[] }> =>
+    source !== undefined
+      ? invokeOk("list_profile_backups", source)
+      : invokeOk("list_profile_backups"),
+
+  previewProfileBackup: (
+    filename: string,
+    source?: RpcBackupSource,
+  ): Promise<RpcProfileBackupPreviewResult> =>
+    source !== undefined
+      ? invokeOk("preview_profile_backup", filename, source)
+      : invokeOk("preview_profile_backup", filename),
+
+  restoreProfileBackup: (
+    filename: string,
+    mode: "replace" | "merge",
+    source?: RpcBackupSource,
+    dryRun?: boolean,
+  ): Promise<ProfileBackupRestoreResult> =>
+    invokeOk("restore_profile_backup", filename, mode, source, dryRun),
+
+  deleteProfileBackup: (filename: string, source?: RpcBackupSource): Promise<GenericOkResult> =>
+    source !== undefined
+      ? invokeOk("delete_profile_backup", filename, source)
+      : invokeOk("delete_profile_backup", filename),
+
+  factoryReset: (
+    preserveBackups: boolean,
+  ): Promise<GenericOkResult & { cleared?: string[]; preserved_backups?: boolean }> =>
+    invokeOk("factory_reset", preserveBackups),
+
+  exportDiagnosticsZip: (): Promise<
+    GenericOkResult & { path?: string; size_bytes?: number; manifest?: string[] }
+  > => invokeOk("export_diagnostics_zip"),
+
+  clearLyricsCache: (): Promise<GenericOkResult & { deleted?: number }> =>
+    invokeOk("clear_lyrics_cache"),
+
+  setEqBands: (bands: number[]): Promise<GenericOkResult> =>
+    invokeOk("set_eq_bands", bands),
+
+  getAudioSinks: (): Promise<GenericOkResult & { sinks?: AudioSinkInfo[] }> =>
+    invokeOk("get_audio_sinks"),
+
+  setAudioSink: (sinkName: string): Promise<GenericOkResult> =>
+    invokeOk("set_audio_sink", sinkName),
+
+  getSpotifyClientAuthStatus: (): Promise<SpotifyClientAuthStatusResult> =>
+    invokeValidated<[], SpotifyClientAuthStatusResult>(
+      "get_spotify_client_auth_status",
+      SpotifyClientAuthStatusResultSchema,
+    ),
+
+  setSleepTimer: (
+    minutes: number | null,
+    endOfTrack: boolean,
+    fadeOut: boolean,
+  ): Promise<GenericOkResult & { sleep_timer?: SleepTimerStatus }> =>
+    invokeOk("set_sleep_timer", minutes, endOfTrack, fadeOut),
+
+  removeAllOfflineDownloads: (): Promise<GenericOkResult & { success?: boolean; removed?: number }> =>
+    invokeOk("remove_all_offline_downloads"),
+
+  setOfflineStoragePath: (
+    path: string,
+  ): Promise<
+    GenericOkResult & {
+      success?: boolean;
+      path?: string;
+      disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
+    }
+  > => invokeOk("set_offline_storage_path", path),
+
+  setFeatureEnabled: (
+    featureId: string,
+    enabled: boolean,
+  ): Promise<GenericOkResult & { status?: FeatureStatus }> =>
+    invokeOk("set_feature_enabled", featureId, enabled),
+
+  getDeprecationWarnings: (): Promise<
+    GenericOkResult & {
+      count?: number;
+      warnings?: Array<{ category: string; key: string; replacement?: string; message?: string }>;
+    }
+  > => invokeOk("get_deprecation_warnings"),
+
+  getCacheUsage: (): Promise<
+    GenericOkResult & { used_bytes?: number; used_mb?: number; quota_mb?: number; entry_count?: number }
+  > => invokeOk("get_cache_usage"),
+
+  clearAllCache: (): Promise<
+    GenericOkResult & { cleared_entries?: number; freed_bytes?: number }
+  > => invokeOk("clear_all_cache"),
+
+  dismissFailedOutboxItems: (): Promise<GenericOkResult & { dismissed?: number }> =>
+    invokeOk("dismiss_failed_outbox_items"),
+
+  resetListeningStats: (): Promise<GenericOkResult> =>
+    invokeOk("reset_listening_stats"),
+
+  previewEqBands: (bands: number[]): Promise<GenericOkResult> =>
+    invokeOk("preview_eq_bands", bands),
+
+  clearEqPreview: (): Promise<GenericOkResult & { restored?: boolean }> =>
+    invokeOk("clear_eq_preview"),
+
+  getInstalledGames: (includeNonSteam?: boolean): Promise<InstalledGame[]> =>
+    invokeValidated<[boolean?], InstalledGame[]>(
+      "get_installed_games",
+      InstalledGamesSchema as unknown as v.BaseSchema<unknown, InstalledGame[], v.BaseIssue<unknown>>,
+      includeNonSteam,
+    ),
+
+  getGameSoundtrackProfiles: (): Promise<Record<string, SoundtrackProfile>> =>
+    invokeValidated<[], Record<string, SoundtrackProfile>>(
+      "get_game_soundtrack_profiles",
+      SoundtrackProfilesSchema as unknown as v.BaseSchema<
+        unknown,
+        Record<string, SoundtrackProfile>,
+        v.BaseIssue<unknown>
+      >,
+    ),
+
+  saveGameSoundtrackProfile: (
+    appId: number,
+    profile: SoundtrackProfile,
+  ): Promise<GenericOkResult> =>
+    invokeOk("save_game_soundtrack_profile", appId, profile),
+
+  deleteGameSoundtrackProfile: (appId: number): Promise<GenericOkResult> =>
+    invokeOk("delete_game_soundtrack_profile", appId),
+
+  getListeningStats: (range: StatsTimeRange): Promise<ListeningStatsResponse> =>
+    invokeOk("get_listening_stats", range),
 };

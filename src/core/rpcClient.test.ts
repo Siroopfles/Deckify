@@ -56,6 +56,7 @@ import {
   DuckingStateSchema,
   EpisodeItemSchema,
   FeatureStatusSchema,
+  GenericOkResultSchema,
   PlaybackStateSchema,
   PlaylistItemSchema,
   PodcastShowSchema,
@@ -192,5 +193,62 @@ describe("rpcClient contract validation", () => {
     }));
     const res = await backendControlPlayback("play", "librespot");
     expect(res.ok).toBe(true);
+  });
+
+  it("GenericOkResultSchema accepts { ok: true } and passthrough extra fields", () => {
+    const parsed = v.safeParse(GenericOkResultSchema, {
+      ok: true,
+      count: 10,
+      extra_nested: { foo: "bar" },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.output).toMatchObject({
+        ok: true,
+        count: 10,
+        extra_nested: { foo: "bar" },
+      });
+    }
+  });
+
+  it("rpcClient.getFeatureStatuses validates both FeatureStatus[] and { ok?: boolean; features?: FeatureStatus[] }", async () => {
+    const sampleFeature = {
+      feature_id: "eco",
+      label: "Handheld Battery Eco-Mode",
+      enabled: true,
+      running: false,
+    };
+
+    mockCallableHandlers.set("get_feature_statuses", async () => [sampleFeature]);
+    const arrayRes = await rpcClient.getFeatureStatuses();
+    expect(arrayRes).toEqual([sampleFeature]);
+
+    mockCallableHandlers.set("get_feature_statuses", async () => ({
+      ok: true,
+      features: [sampleFeature],
+    }));
+    const objRes = await rpcClient.getFeatureStatuses();
+    expect(objRes).toEqual({ ok: true, features: [sampleFeature] });
+  });
+
+  it("rpcClient.getImage and rpcClient.toggleLike route through invokeValidated with get_image and toggle_like", async () => {
+    mockCallableHandlers.set("get_image", async (url) => ({
+      ok: true,
+      data_url: `data:image/png;base64,${String(url)}`,
+    }));
+    const imgRes = await rpcClient.getImage("https://i.scdn.co/image/test");
+    expect(imgRes).toEqual({
+      ok: true,
+      data_url: "data:image/png;base64,https://i.scdn.co/image/test",
+    });
+
+    mockCallableHandlers.set("toggle_like", async (trackId, like) => ({
+      ok: true,
+      is_liked: like === null ? true : Boolean(like),
+      track_id: trackId,
+    }));
+    const likeRes = await rpcClient.toggleLike("track-123", null);
+    expect(likeRes.ok).toBe(true);
+    expect(likeRes.is_liked).toBe(true);
   });
 });
