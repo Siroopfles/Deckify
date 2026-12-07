@@ -38,7 +38,7 @@ export async function run(ctx) {
 
   let spectrumLiveCheck = { tested: false };
   if (tvLayout.mounted) {
-    const togglePlay = () => ctx.clickByBounds('[data-testid="tv-split-view"]', 52, 62);
+    const togglePlay = () => ctx.clickBySelector('[data-testid="tv-play-pause-btn"]', 400);
 
     const getNonIdle = () =>
       ctx.bpm.evaluate(() => {

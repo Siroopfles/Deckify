@@ -462,14 +462,14 @@ async (page) => {
         return isTimeAdvancing();
       };
   
-      let playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+      let playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
   
       if (!playing) {
         await clickSidebarTab("Devices", 1000);
         const pickedDevice = await clickFirstContentItem();
         if (pickedDevice) {
           await sleep(1200);
-          playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+          playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
         }
       }
   
@@ -537,7 +537,7 @@ async (page) => {
       "Liked Songs",
       "Albums",
       "Artists",
-      "Recently Played",
+      "Recent",
       "Podcasts",
       "Devices",
       "Settings",
@@ -546,7 +546,7 @@ async (page) => {
     const CONTENT_CHECK_TABS = new Set([
       "Albums",
       "Artists",
-      "Recently Played",
+      "Recent",
       "Podcasts",
       "Soundtracks",
     ]);
@@ -559,7 +559,7 @@ async (page) => {
       "Liked Songs",
       "Albums",
       "Artists",
-      "Recently Played",
+      "Recent",
       "Podcasts",
       "Deck Wrapped",
       "Search",
@@ -678,10 +678,7 @@ async (page) => {
       );
     
       // Open Options (Y) modal on first track result
-      const openedOptions = await ctx.clickButtonByText("Options (Y)", {
-        leafSelector: "button, div, span",
-        waitMs: 600,
-      });
+      const openedOptions = await ctx.clickBySelector('[data-testid="track-row-more-actions"]', 600);
     
       let modalVisible = false;
       let closedCleanly = true;
@@ -789,7 +786,7 @@ async (page) => {
     
       let spectrumLiveCheck = { tested: false };
       if (tvLayout.mounted) {
-        const togglePlay = () => ctx.clickByBounds('[data-testid="tv-split-view"]', 52, 62);
+        const togglePlay = () => ctx.clickBySelector('[data-testid="tv-play-pause-btn"]', 400);
     
         const getNonIdle = () =>
           ctx.bpm.evaluate(() => {

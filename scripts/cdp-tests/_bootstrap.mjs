@@ -456,14 +456,14 @@ export async function connectAndBootstrap(page) {
       return isTimeAdvancing();
     };
 
-    let playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+    let playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
 
     if (!playing) {
       await clickSidebarTab("Devices", 1000);
       const pickedDevice = await clickFirstContentItem();
       if (pickedDevice) {
         await sleep(1200);
-        playing = (await tryPlayFromTab("Recently Played")) || (await tryPlayFromTab("Liked Songs"));
+        playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
       }
     }
 
