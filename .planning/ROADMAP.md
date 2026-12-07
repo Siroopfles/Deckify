@@ -252,15 +252,16 @@ Plans:
   2. `pyproject.toml` (`ruff`, `mypy`, `pytest`), strict `tsconfig.json`, and custom ESLint rules (banning `flow-children="row"`, raw `<img>`, missing i18n keys) pass with zero errors.
   3. `hypothesis` and `fast-check` property fuzzing, fault-injection chaos tests, a 24-hour Steam Machine memory/handle soak test, CI micro-benchmarks, and scoped `mutmut`/Stryker mutation gates pass on core modules.
   4. The SteamOS/Decky/CDP compatibility matrix is verified and `scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs` exit 0 with captured logs and screenshots on the live Steam Machine.
-**Plans**: 5 plans
+**Plans**: 6 plans
 
 Plans:
 **Wave 1**
 - [ ] 37-01-PLAN.md — DX Foundation: pyproject.toml, requirements-dev.txt, custom ESLint AST rules, raw img migration, and dev-watch.mjs
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 37-02-PLAN.md — Modular Test Pyramid, Monolith Splitting with Assertion Parity, and Offline VCR/MSW Cassettes
+- [ ] 37-02-PLAN.md — Modular Test Pyramid, Monolith Splitting with Assertion Parity, and vitest.config.ts (>= 95% Core Coverage)
 - [ ] 37-03-PLAN.md — Property-Based Fuzzing (hypothesis + fast-check), Chaos Fault-Injection, and 24h Soak Harness
+- [ ] 37-06-PLAN.md — Deterministic Offline VCR/MSW Cassettes (Spotify, LRCLIB, Steam CDP) and Fast Pre-Commit Wiring
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 37-04-PLAN.md — Scoped Mutation Gates (mutmut + Stryker), CI Micro-Benchmarks, and CI/Release Workflow Integration
