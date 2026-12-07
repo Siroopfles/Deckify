@@ -157,7 +157,7 @@ class DockAudioSwitcher:
 
     def start(self) -> None:
         """Start the background `pactl subscribe` hotplug monitor."""
-        if self._running:
+        if self._running and self._monitor_task is not None and not self._monitor_task.done():
             return
         self._running = True
         self._monitor_task = asyncio.create_task(self._monitor_loop())
@@ -205,44 +205,47 @@ class DockAudioSwitcher:
 
     async def _monitor_loop(self) -> None:
         """Supervise `pactl subscribe` for sink/server hotplug events with bounded backoff."""
-        if not shutil.which("pactl"):
-            decky.logger.debug("pactl not found on host; dock audio monitor inactive")
-            return
+        try:
+            if not shutil.which("pactl"):
+                decky.logger.debug("pactl not found on host; dock audio monitor inactive")
+                return
 
-        backoff = DOCK_MONITOR_BACKOFF_BASE_S
-        while self._running:
-            try:
-                cmd, env = _build_deck_command(["pactl", "subscribe"])
-                env.pop("LD_LIBRARY_PATH", None)
-                self._proc = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    env=env,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
-                )
-                if not self._proc.stdout:
-                    break
-
-                while self._running:
-                    line = await self._proc.stdout.readline()
-                    if not line:
+            backoff = DOCK_MONITOR_BACKOFF_BASE_S
+            while self._running:
+                try:
+                    cmd, env = _build_deck_command(["pactl", "subscribe"])
+                    env.pop("LD_LIBRARY_PATH", None)
+                    self._proc = await asyncio.create_subprocess_exec(
+                        *cmd,
+                        env=env,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    if not self._proc.stdout:
                         break
-                    backoff = DOCK_MONITOR_BACKOFF_BASE_S
-                    text = line.decode("utf-8", errors="ignore").lower()
-                    if " on sink " in text or " on server " in text:
-                        self._schedule_debounced_evaluate()
 
-                if self._proc:
-                    await self._proc.wait()
-                    self._proc = None
-            except asyncio.CancelledError:
-                break
-            except Exception as err:
-                decky.logger.debug("Dock monitor error: %s, retrying in %.1fs", err, backoff)
+                    while self._running:
+                        line = await self._proc.stdout.readline()
+                        if not line:
+                            break
+                        backoff = DOCK_MONITOR_BACKOFF_BASE_S
+                        text = line.decode("utf-8", errors="ignore").lower()
+                        if " on sink " in text or " on server " in text:
+                            self._schedule_debounced_evaluate()
 
-            if self._running:
-                await asyncio.sleep(backoff)
-                backoff = min(backoff * 2.0, DOCK_MONITOR_BACKOFF_MAX_S)
+                    if self._proc:
+                        await self._proc.wait()
+                        self._proc = None
+                except asyncio.CancelledError:
+                    break
+                except Exception as err:
+                    decky.logger.debug("Dock monitor error: %s, retrying in %.1fs", err, backoff)
+
+                if self._running:
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2.0, DOCK_MONITOR_BACKOFF_MAX_S)
+        finally:
+            self._running = False
 
     def on_manual_sink_selected(self, sink_name: str) -> None:
         """Mark a per-dock-session manual override when the user selects another sink while docked."""

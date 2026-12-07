@@ -463,7 +463,7 @@ class Plugin:
                     dock_task = getattr(dock_sw, "_monitor_task", None)
                     if dock_task is not None and dock_task.done():
                         try:
-                            await dock_sw.start()
+                            dock_sw.start()
                             attempts["dock"] = 0
                         except Exception as exc:
                             attempts["dock"] += 1
