@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -60,10 +63,12 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - run: pnpm exec vitest run --coverage
+      - name: Run PR fast-check fuzzing
+        run: pnpm exec vitest run src/core/fuzz.test.ts
 
   test-backend:
-    name: Python Unit Tests
+    name: Python Verification Pyramid
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -80,8 +85,17 @@ jobs:
         with:
           python-version: "3.11"
       - run: pnpm install --frozen-lockfile
-      - run: python3 -m pip install --no-cache-dir pyyaml
-      - run: python3 -m unittest discover -s tests -p "test_*.py"
+      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt pytest-cov
+      - name: Lint Python (ruff)
+        run: ruff check .
+      - name: Typecheck Python core & contracts (mypy)
+        run: mypy py_modules/contracts py_modules/core
+      - name: Check test parity
+        run: python3 scripts/check_test_parity.py
+      - name: Run pytest pyramid with >= 95% core coverage
+        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov=py_modules/core --cov=py_modules/contracts --cov=py_modules/domains --cov-fail-under=95
+      - name: Run PR hypothesis fuzz & chaos tests
+        run: python3 -m pytest tests/fuzz tests/chaos
 
   secret-scan:
     name: Secret Scan (Gitleaks)
@@ -186,10 +200,63 @@ jobs:
       - name: Check license attribution drift
         run: python3 scripts/generate_licenses.py --check
 
+  micro-benchmarks:
+    name: Micro-Benchmarks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Run micro-benchmarks and publish Step Summary
+        run: |
+          python3 scripts/bench_suite.py --check --markdown-out bench-summary.md
+          cat bench-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+  nightly-deep-gates:
+    name: Nightly Deep Fuzz & Mutation Gates
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - run: pnpm install --frozen-lockfile
+      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt
+      - name: Run nightly deep fuzzing (5000+ runs)
+        env:
+          DECKIFY_FUZZ_PROFILE: nightly
+        run: |
+          python3 -m pytest tests/fuzz
+          pnpm exec vitest run src/core/fuzz.test.ts
+      - name: Run scoped mutation gates (>= 80% score)
+        run: pnpm run test:mutation
+
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, test-frontend, test-backend, secret-scan, sast, dependency-audit, compliance]
+    needs: [lint, typecheck, test-frontend, test-backend, secret-scan, sast, dependency-audit, compliance, micro-benchmarks]
     permissions:
       contents: read
     steps:
