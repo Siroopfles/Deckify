@@ -5,16 +5,16 @@ milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.1"
 current_phase_name: "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup"
 status: executing
-stopped_at: Completed 37.1-01-PLAN.md
-last_updated: "2026-12-07T18:48:35.940Z"
+stopped_at: Completed 37.1-02-PLAN.md
+last_updated: "2026-12-07T19:02:24.405Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 37.1 execution started
-state_head: e9cbe45ed517b8f4258183a789703e1378cd5102
+state_head: e53acaadcfc3bec7f63a3c11e7415529da593460
 progress:
   total_phases: 8
   completed_phases: 7
   total_plans: 57
-  completed_plans: 51
+  completed_plans: 52
   percent: 88
 ---
 
@@ -30,7 +30,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 ## Current Position
 
 Phase: 37.1 (Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 37.1 execution started
 
@@ -105,6 +105,7 @@ Progress: [█████████░] 88%
 | Phase 37 P07 | 3m | 2 tasks | 5 files |
 | Phase 37 P08 | 2min | 2 tasks | 9 files |
 | Phase 37.1 P01 | 6 min | 2 tasks | 12 files |
+| Phase 37.1 P02 | 11 min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -155,6 +156,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37]: Removed obsolete scripts/steam-machine-test.* ignore rule from .gitignore so the planned Bash and PowerShell canary wrappers are tracked in git.
 - [Phase 37]: Implemented --verify-only / -VerifyOnly offline preflight mode in both canary wrappers to validate bundle readiness, .gitignore, and syntax without requiring a live Steam Machine SSH connection.
 - [Phase 37]: Accepted keyword-only cache_quota_mb in StorageService.__init__ with 250..1024 MB clamping and added Playwright MCP fallback guidance to canary wrappers
+- [Phase 37.1]: Added GenericOkResult and passthrough RPC contracts in py_modules/contracts/rpc.py, expanded rpcClient.ts across all 79 remaining frontend RPCs, and migrated pluginRuntime.tsx, usePlaybackStatus.ts, imagePipeline.ts, and useFeatureStatuses.ts.
 
 ### Pending Todos
 
@@ -183,6 +185,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-07T18:48:32.526Z
-Stopped at: Completed 37.1-01-PLAN.md
+Last session: 2026-12-07T19:02:21.060Z
+Stopped at: Completed 37.1-02-PLAN.md
 Resume file: None
