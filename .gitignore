@@ -78,3 +78,10 @@ graphify-out/
 
 # Phase 37 verification artifacts (live canary logs, CDP screenshots)
 artifacts/
+
+# Local runtime & test artifacts generated in repo root
+/cache/
+/deckify.db
+/librespot-event.sh
+/session_bookmark.json
+/session_bookmark.json.migrated.bak
