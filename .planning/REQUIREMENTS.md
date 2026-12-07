@@ -80,8 +80,8 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group I: Engineering Excellence, Verification & Operations (Pillars 46â€“50)
 
-- [ ] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
-- [ ] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
+- [x] **ENG-01**: *(Pillar 46)* Mutation testing (`mutmut` for Python, `@stryker-mutator/vitest-runner` for TypeScript) gates critical core modules (Playback FSM, OAuth, rate limiter, VDF/LRC parsers).
+- [x] **ENG-02**: *(Pillar 47)* Automated CI micro-benchmarks track plugin startup (`_main`), RPC latency, Base64 image proxy throughput, and JS bundle parse time across commits.
 - [x] **ENG-03**: *(Pillar 48)* `THIRD_PARTY_LICENSES` / `NOTICE` generation and verification run automatically in CI covering Python, npm, and `librespot`/`spotifyd` binaries.
 - [x] **ENG-04**: *(Pillar 49)* A formal deprecation policy governs internal APIs, CLI/deploy scripts, and settings keys with structured warnings and migration helpers.
 - [ ] **ENG-05**: *(Pillar 50)* Non-destructive live smoke-test and CDP canary (`scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs`) enforce deterministic pass/fail exit codes with log/screenshot capture before any release tag.
@@ -170,8 +170,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TEST-04 | Phase 37 | Complete |
 | COMPAT-01 | Phase 37 | Pending |
 | DX-01 | Phase 37 | Complete |
-| ENG-01 | Phase 37 | Pending |
-| ENG-02 | Phase 37 | Pending |
+| ENG-01 | Phase 37 | Complete |
+| ENG-02 | Phase 37 | Complete |
 | ENG-05 | Phase 37 | Pending |
 
 **Coverage:**
