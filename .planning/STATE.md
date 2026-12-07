@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.3
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 36
-current_phase_name: Data Integrity, Offline Continuity & SteamOS Hardware Depth
-status: executing
-stopped_at: Phase 36 UI-SPEC approved
-last_updated: "2026-12-06T20:03:33.346Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 35 complete, transitioned to Phase 31
-state_head: 6474d775234f36852b30b6225a83210f41451eca
+current_phase: 31
+current_phase_name: Foundation, Directory Layout & Monolith Decomposition
+status: verifying
+stopped_at: Phase 36 complete, ready to verify Phase 31
+last_updated: "2026-12-07T08:49:47.006Z"
+last_activity: 2026-12-07
+last_activity_desc: Phase 36 complete, transitioned to Phase 31
+state_head: 5d6fa53a8dc1226e51f56015c8bab5d546f5648c
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 41
-  completed_plans: 35
+  completed_plans: 41
   percent: 57
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 35 — Frontend Engineering, Controller UX, Performance & i18n
+**Current focus:** Phase 36 — Data Integrity, Offline Continuity & SteamOS Hardware Depth
 
 ## Current Position
 
-Phase: 36 (Data Integrity, Offline Continuity & SteamOS Hardware Depth) — READY TO EXECUTE
+Phase: 31 — Foundation, Directory Layout & Monolith Decomposition
 Plan: 6
-Status: Ready to execute
-Last activity: 2026-12-06 — Phase 35 complete, transitioned to Phase 31
+Status: Phase complete — ready for verification
+Last activity: 2026-12-07 — Phase 36 complete, transitioned to Phase 31
 
 Progress: [██████░░░░] 57%
 
@@ -51,6 +51,7 @@ Progress: [██████░░░░] 57%
 | 33 | 6 | - | - |
 | 34 | 9 | - | - |
 | 35 | 6 | - | - |
+| 36 | 6 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -169,5 +170,5 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 ## Session Continuity
 
 Last session: 2026-12-06T19:45:28.994Z
-Stopped at: Phase 36 UI-SPEC approved
+Stopped at: Phase 36 complete, ready to verify Phase 31
 Resume file: C:\Users\djdje\Deckify\.planning\phases\36-data-integrity-offline-continuity-steamos-hardware-depth\36-UI-SPEC.md

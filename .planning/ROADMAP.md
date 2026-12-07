@@ -84,7 +84,7 @@
 - [x] **Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening** — Uniform `{ ok, data, error }` envelopes, token-bucket priority scheduler + `--onevent` push, `AbortController`, `TaskGroup` sleep/wake supervision, and `steamwebhelper`-isolated PipeWire/Connect routing. (completed 2026-12-06)
 - [x] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation. (completed 2026-12-06)
 - [ ] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n. (gap closure in progress)
-- [ ] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis.
+- [x] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis. (completed 2026-12-07)
 - [ ] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary.
 
 ## Phase Details
@@ -225,22 +225,22 @@ Plans:
   2. Checksummed, schema-versioned `backup.py` archives export from Steam Deck and import cleanly onto Steam Machine (and vice versa), while disk quotas and write coalescing bound SSD writes.
   3. Deckify detects GamepadUI vs. Desktop Mode vs. headless Steam Machine, transitions `TvSplitView` vs. handheld layouts cleanly on Dock/HDMI-CEC changes, and avoids chord collisions with SteamOS shortcuts.
   4. Game launches, exits, and Non-Steam VDF shortcuts trigger soundtrack/profile switches without flapping during rapid Proton/launcher transitions.
-**Plans**: 6 plans
+**Plans**: 6/6 plans complete
 
 Plans:
 **Wave 1**
-- [ ] 36-01-PLAN.md — SQLite v2 offline mutation outbox, LWW compaction, and 403/404/410 failure isolation (`DATA-01`)
-- [ ] 36-03-PLAN.md — Backup v2 SHA-256 checksums, Steam Deck ↔ Steam Machine hardware preservation, Merge/Overwrite & `~/Downloads` (`DATA-04`)
-- [ ] 36-04-PLAN.md — SteamOS mode detector (`gamepadui`/`desktop`/`headless`), `soundtrack.py` symmetric hysteresis & `vdf_parser.py` hardening (`PLAT-01`, `PLAT-03`)
+- [x] 36-01-PLAN.md — SQLite v2 offline mutation outbox, LWW compaction, and 403/404/410 failure isolation (`DATA-01`)
+- [x] 36-03-PLAN.md — Backup v2 SHA-256 checksums, Steam Deck ↔ Steam Machine hardware preservation, Merge/Overwrite & `~/Downloads` (`DATA-04`)
+- [x] 36-04-PLAN.md — SteamOS mode detector (`gamepadui`/`desktop`/`headless`), `soundtrack.py` symmetric hysteresis & `vdf_parser.py` hardening (`PLAT-01`, `PLAT-03`)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 36-02-PLAN.md — `SettingsV2` + `codegen`, battery-aware N+1/N+2 prefetching, SSD write coalescing & cache-quota eviction (`DATA-02`, `DATA-05`)
+- [x] 36-02-PLAN.md — `SettingsV2` + `codegen`, battery-aware N+1/N+2 prefetching, SSD write coalescing & cache-quota eviction (`DATA-02`, `DATA-05`)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 36-05-PLAN.md — Backend RPCs, sleep/unload flushes, Desktop Mode chord gating, chord collision warnings & Settings/Backup UI (`DATA-01`, `DATA-04`, `DATA-05`, `PLAT-01`, `PLAT-02`)
+- [x] 36-05-PLAN.md — Backend RPCs, sleep/unload flushes, Desktop Mode chord gating, chord collision warnings & Settings/Backup UI (`DATA-01`, `DATA-04`, `DATA-05`, `PLAT-01`, `PLAT-02`)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 36-06-PLAN.md — Reconnect `bannerBus` sync prompt, QAM outbox/TV override, state-preserving `TvSplitView` transitions, 9-locale i18n & CDP suite (`DATA-01`, `PLAT-01`, `PLAT-02`, `PLAT-04`)
+- [x] 36-06-PLAN.md — Reconnect `bannerBus` sync prompt, QAM outbox/TV override, state-preserving `TvSplitView` transitions, 9-locale i18n & CDP suite (`DATA-01`, `PLAT-01`, `PLAT-02`, `PLAT-04`)
 **UI hint**: yes
 
 ### Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
@@ -270,7 +270,7 @@ Phases execute in numeric order with parallel opportunities where dependencies a
 | 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
 | 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
 | 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 6/8 | In Progress | - |
-| 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 0/? | Not started | - |
+| 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-07 |
 | 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 0/? | Not started | - |
 
 ---

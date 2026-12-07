@@ -56,18 +56,18 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 
 ### Group F: Data Integrity, Offline & Sync (Pillars 31â€“35)
 
-- [ ] **DATA-01**: *(Pillar 31)* User mutations made offline or in Travel Mode (likes, playlist edits, lyrics offsets) queue in SQLite and replay idempotently with deterministic conflict resolution on reconnect.
-- [ ] **DATA-02**: *(Pillar 32)* Next-in-queue Base64 cover art and LRCLIB lyrics prefetch deterministically in a battery-aware, rate-limit-safe manner.
+- [x] **DATA-01**: *(Pillar 31)* User mutations made offline or in Travel Mode (likes, playlist edits, lyrics offsets) queue in SQLite and replay idempotently with deterministic conflict resolution on reconnect.
+- [x] **DATA-02**: *(Pillar 32)* Next-in-queue Base64 cover art and LRCLIB lyrics prefetch deterministically in a battery-aware, rate-limit-safe manner.
 - [x] **DATA-03**: *(Pillar 33)* All critical local persistence (`tokens`, `settings`, `backups`, `stats`, `offsets`, SQLite WAL) enforces `write-to-temp + fsync + os.replace` crash-safe atomic I/O.
-- [ ] **DATA-04**: *(Pillar 34)* `backup.py` exports/imports include schema versioning and SHA-256 checksums for reliable Steam Deck â†” Steam Machine portability.
-- [ ] **DATA-05**: *(Pillar 35)* Explicit disk-usage quotas and in-memory write coalescing protect Steam Deck eMMC/NVMe SSD longevity.
+- [x] **DATA-04**: *(Pillar 34)* `backup.py` exports/imports include schema versioning and SHA-256 checksums for reliable Steam Deck â†” Steam Machine portability.
+- [x] **DATA-05**: *(Pillar 35)* Explicit disk-usage quotas and in-memory write coalescing protect Steam Deck eMMC/NVMe SSD longevity.
 
 ### Group G: SteamOS, Hardware & Platform Depth (Pillars 36â€“40)
 
-- [ ] **PLAT-01**: *(Pillar 36)* Deckify reliably detects and adapts to GamepadUI (`gamescope-session`), Desktop Mode, and headless Steam Machine environments.
-- [ ] **PLAT-02**: *(Pillar 37)* Global controller chords (`chords.ts`, `input_watch.py`) validate against SteamOS system shortcuts, game overlays, and other Decky plugins to prevent collisions.
-- [ ] **PLAT-03**: *(Pillar 38)* `soundtrack.py` and `vdf_parser.py` handle Steam AppID changes, non-Steam shortcuts, and rapid game launch/exit transitions without flapping.
-- [ ] **PLAT-04**: *(Pillar 39)* Dock/undock and HDMI-CEC resolution/scaling changes transition `TvSplitView.tsx` vs. handheld layouts instantaneously without flicker.
+- [x] **PLAT-01**: *(Pillar 36)* Deckify reliably detects and adapts to GamepadUI (`gamescope-session`), Desktop Mode, and headless Steam Machine environments.
+- [x] **PLAT-02**: *(Pillar 37)* Global controller chords (`chords.ts`, `input_watch.py`) validate against SteamOS system shortcuts, game overlays, and other Decky plugins to prevent collisions.
+- [x] **PLAT-03**: *(Pillar 38)* `soundtrack.py` and `vdf_parser.py` handle Steam AppID changes, non-Steam shortcuts, and rapid game launch/exit transitions without flapping.
+- [x] **PLAT-04**: *(Pillar 39)* Dock/undock and HDMI-CEC resolution/scaling changes transition `TvSplitView.tsx` vs. handheld layouts instantaneously without flicker.
 - [x] **PLAT-05**: *(Pillar 40)* When no PipeWire audio sink exists (HDMI unplugged, Bluetooth disconnected mid-track), Deckify auto-pauses/recovers cleanly with clear UX feedback.
 
 ### Group H: Frontend Engineering & UX Polish (Pillars 41â€“45)
@@ -156,14 +156,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UX-03 | Phase 35 | Complete |
 | UX-04 | Phase 35 | Complete |
 | UX-05 | Phase 35 | Complete |
-| DATA-01 | Phase 36 | Pending |
-| DATA-02 | Phase 36 | Pending |
-| DATA-04 | Phase 36 | Pending |
-| DATA-05 | Phase 36 | Pending |
-| PLAT-01 | Phase 36 | Pending |
-| PLAT-02 | Phase 36 | Pending |
-| PLAT-03 | Phase 36 | Pending |
-| PLAT-04 | Phase 36 | Pending |
+| DATA-01 | Phase 36 | Complete |
+| DATA-02 | Phase 36 | Complete |
+| DATA-04 | Phase 36 | Complete |
+| DATA-05 | Phase 36 | Complete |
+| PLAT-01 | Phase 36 | Complete |
+| PLAT-02 | Phase 36 | Complete |
+| PLAT-03 | Phase 36 | Complete |
+| PLAT-04 | Phase 36 | Complete |
 | TEST-01 | Phase 37 | Pending |
 | TEST-02 | Phase 37 | Pending |
 | TEST-03 | Phase 37 | Pending |
