@@ -51,7 +51,7 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 - [ ] **TEST-03**: *(Pillar 26)* Property-based fuzzing (`hypothesis` for Python, `fast-check` for TypeScript) covers `vdf_parser.py`, `romanize.py`, `cjk_tables.py`, LRC parsers, and untrusted API/CDP payloads.
 - [ ] **TEST-04**: *(Pillar 27)* Sanitized offline VCR fixtures for Spotify Web API, LRCLIB, and Steam CDP allow 100% deterministic offline test execution in seconds.
 - [ ] **COMPAT-01**: *(Pillar 28)* An explicit compatibility matrix covers SteamOS 3.5â€“3.7+, Decky Loader API, Handheld vs. Steam Machine, and Steam Client Stable vs. Beta CDP selectors.
-- [ ] **DX-01**: *(Pillar 29)* `pyproject.toml` (`ruff`, `mypy`, `pytest`, coverage) aligns with strict `tsconfig.json`, `eslint.config.js`, custom TSX lint rules (missing i18n keys, `flow-children="row"`, raw `<img>`), and fast watch+SSH hot-reload.
+- [x] **DX-01**: *(Pillar 29)* `pyproject.toml` (`ruff`, `mypy`, `pytest`, coverage) aligns with strict `tsconfig.json`, `eslint.config.js`, custom TSX lint rules (missing i18n keys, `flow-children="row"`, raw `<img>`), and fast watch+SSH hot-reload.
 - [x] **REL-01**: *(Pillar 30)* Full Decky Plugin Store compliance (`plugin.json` / `package.json` version sync, idempotent `install.sh`/`uninstall.sh`, SHA-256 `librespot` checksums), `pnpm audit`/`pip-audit`, structured rotating logs with correlation IDs, and a 1-click anonymized Diagnostics Zip export are implemented.
 
 ### Group F: Data Integrity, Offline & Sync (Pillars 31â€“35)
@@ -169,7 +169,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TEST-03 | Phase 37 | Pending |
 | TEST-04 | Phase 37 | Pending |
 | COMPAT-01 | Phase 37 | Pending |
-| DX-01 | Phase 37 | Pending |
+| DX-01 | Phase 37 | Complete |
 | ENG-01 | Phase 37 | Pending |
 | ENG-02 | Phase 37 | Pending |
 | ENG-05 | Phase 37 | Pending |
