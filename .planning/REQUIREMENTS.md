@@ -47,8 +47,8 @@ Requirements for `v0.2-beta` across all **51 pillars** (Groups Aâ€“I) and *
 ### Group E: Testing, DX, CI/CD & Release (Pillars 24â€“30)
 
 - [x] **TEST-01**: *(Pillar 24)* Coupled test monoliths (`src/index.test.tsx`, `DeckifyExpandedModal.test.tsx`) are refactored into a modular pyramid (`tests/{unit,contract,integration,e2e}/` + `scripts/cdp-tests/`) without losing existing assertions.
-- [ ] **TEST-02**: *(Pillar 25)* Automated fault-injection chaos tests (429 bursts, Wi-Fi drops, corrupt JSON/VDF/cache, rapid sleep/wake) and a 24-hour Steam Machine memory/handle soak test verify long-session stability.
-- [ ] **TEST-03**: *(Pillar 26)* Property-based fuzzing (`hypothesis` for Python, `fast-check` for TypeScript) covers `vdf_parser.py`, `romanize.py`, `cjk_tables.py`, LRC parsers, and untrusted API/CDP payloads.
+- [x] **TEST-02**: *(Pillar 25)* Automated fault-injection chaos tests (429 bursts, Wi-Fi drops, corrupt JSON/VDF/cache, rapid sleep/wake) and a 24-hour Steam Machine memory/handle soak test verify long-session stability.
+- [x] **TEST-03**: *(Pillar 26)* Property-based fuzzing (`hypothesis` for Python, `fast-check` for TypeScript) covers `vdf_parser.py`, `romanize.py`, `cjk_tables.py`, LRC parsers, and untrusted API/CDP payloads.
 - [ ] **TEST-04**: *(Pillar 27)* Sanitized offline VCR fixtures for Spotify Web API, LRCLIB, and Steam CDP allow 100% deterministic offline test execution in seconds.
 - [ ] **COMPAT-01**: *(Pillar 28)* An explicit compatibility matrix covers SteamOS 3.5â€“3.7+, Decky Loader API, Handheld vs. Steam Machine, and Steam Client Stable vs. Beta CDP selectors.
 - [x] **DX-01**: *(Pillar 29)* `pyproject.toml` (`ruff`, `mypy`, `pytest`, coverage) aligns with strict `tsconfig.json`, `eslint.config.js`, custom TSX lint rules (missing i18n keys, `flow-children="row"`, raw `<img>`), and fast watch+SSH hot-reload.
@@ -165,8 +165,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PLAT-03 | Phase 36 | Complete |
 | PLAT-04 | Phase 36 | Complete |
 | TEST-01 | Phase 37 | Complete |
-| TEST-02 | Phase 37 | Pending |
-| TEST-03 | Phase 37 | Pending |
+| TEST-02 | Phase 37 | Complete |
+| TEST-03 | Phase 37 | Complete |
 | TEST-04 | Phase 37 | Pending |
 | COMPAT-01 | Phase 37 | Pending |
 | DX-01 | Phase 37 | Complete |
