@@ -45,6 +45,7 @@ actuals:
   tokens: 5064
   tasks: 2
   commits: 2
+requirements-completed: [GH-01, GH-02, GH-03]
 ---
 
 # Phase 34 Plan 05: GitHub Community Health, Templates & Dependabot Summary
