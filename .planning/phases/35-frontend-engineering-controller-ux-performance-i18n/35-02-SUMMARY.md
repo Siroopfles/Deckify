@@ -44,6 +44,7 @@ actuals:
 commits: 3
 plan_head_before: b207ca708839ccfdba17b1530909aa917b2131c3
 plan_head_after: 9ff717b37f3aa06ab73774aeddebb94c52e7b2c3
+requirements-completed: [UI-01, UI-02, UX-05]
 ---
 
 # Phase 35 Plan 02: Semantic CSS Tokens, Controller Legend & Banner Deduplication Summary

@@ -47,6 +47,7 @@ actuals:
   tokens: 16442
   tasks: 3
   commits: 2
+requirements-completed: [UX-01, UX-02, UX-03]
 ---
 
 # Phase 35 Plan 01: Core UI Primitives & VirtualList Tracer Summary

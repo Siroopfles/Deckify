@@ -62,6 +62,7 @@ actuals:
 commits: 3
 plan_head_before: dcedc4b49f906ed4608b040a7b486db33efe1138
 plan_head_after: 7c1b101e3e117219bf6fa4acfa611d8b3411cf71
+requirements-completed: [I18N-01, PERF-02]
 ---
 
 # Phase 35 Plan 03: SettingsV2 `ui_language`, Typed `useTranslation()` & Bounded Caches Summary

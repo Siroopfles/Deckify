@@ -48,6 +48,7 @@ key-files:
     - src/components/tabs/PlaylistsTab.test.tsx
     - src/components/tabs/AlbumsTab.test.tsx
     - src/components/tabs/ArtistsTab.test.tsx
+requirements-completed: [UX-01, UX-02, UX-04, UI-01]
     - src/components/tabs/SearchTab.test.tsx
     - src/components/tabs/PodcastsTab.test.tsx
     - src/components/DeckifyExpandedModal.test.tsx
