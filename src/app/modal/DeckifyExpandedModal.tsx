@@ -2595,7 +2595,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   focusedIndexRef.current = idx;
                 }
               }}
-              style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
+              style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", overflowX: "hidden", maxWidth: "100%", boxSizing: "border-box" }}
             >
               <Focusable
                 data-testid="content-pane-focusable"
@@ -2604,6 +2604,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 style={{
                   flex: 1,
                   minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "20px 28px",
                   display: "flex",
                   flexDirection: "column",

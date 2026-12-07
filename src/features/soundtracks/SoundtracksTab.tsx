@@ -784,6 +784,9 @@ function renderGameCard(opts: {
         display: "flex",
         flexDirection: "column",
         gap: 12,
+        minWidth: 0,
+        maxWidth: "100%",
+        boxSizing: "border-box",
       }}
     >
       {renderGameHeader({ game, profile, isRunning, onToggle: onToggleExpand })}
@@ -1145,7 +1148,7 @@ function renderGamesList(opts: {
     btnFocus,
   } = opts;
   return (
-    <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}>
       {visibleGames.map((game) => {
         const existingProfile = profiles[String(game.app_id)];
         const profile = existingProfile
@@ -1240,7 +1243,11 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
   const { t } = useTranslation();
 
   return (
-    <Focusable aria-label={t("tabs.soundtracks")} flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <Focusable
+      aria-label={t("tabs.soundtracks")}
+      flow-children="column"
+      style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", overflowX: "hidden" }}
+    >
       {renderTabHeader()}
       {renderSearchBar(searchQuery, setSearchQuery)}
       {renderStatusBanner(loading, games.length, visibleGames.length)}

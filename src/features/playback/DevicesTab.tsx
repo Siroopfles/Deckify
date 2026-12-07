@@ -130,7 +130,7 @@ const LocalDeckStatusCard: FC<LocalDeckStatusCardProps> = ({
             </span>
           </div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>
-            {`${hardwareLabel} Engine`} · <span style={{ color: statusColor, fontWeight: 600 }}>{engineStatus}</span>
+            {`${hardwareLabel} Engine`} · <span style={{ color: statusColor, fontWeight: 600, whiteSpace: "nowrap" }}>{engineStatus}</span>
           </div>
         </div>
       </div>
@@ -165,10 +165,13 @@ const RemoteVolumeSection: FC<RemoteVolumeSectionProps> = ({ device, volumeValue
           display: "flex",
           alignItems: "center",
           gap: 10,
+          minWidth: 0,
+          maxWidth: "100%",
+          boxSizing: "border-box",
         }}
       >
         <FaVolumeMute size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Fixed Volume</div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>This device does not support remote volume control.</div>
         </div>
@@ -547,10 +550,13 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
   const { t } = useTranslation();
 
   return (
-    <div aria-label={t("tabs.devices")}>
+    <div
+      aria-label={t("tabs.devices")}
+      style={{ minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", overflowX: "hidden" }}
+    >
       <Focusable
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12 }}
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12, flexWrap: "wrap", minWidth: 0 }}
       >
         <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Spotify Connect Devices</h2>
         <DialogButton
@@ -584,7 +590,7 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
           onRefresh={loadDevices}
         />
       ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, maxWidth: "100%" }}>
           {remoteDevices.map((d) => (
             <DeviceRow
               key={d.id}
