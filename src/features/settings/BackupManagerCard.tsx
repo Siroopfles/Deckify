@@ -1,11 +1,10 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaHdd, FaTrashAlt, FaUndo } from "react-icons/fa";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import {
   ProfileBackupEntry,
-  ProfileBackupRestoreResult,
   ProfileBackupSummary,
 } from "../../contracts/types";
 import { useTranslation } from "../../i18n";
@@ -36,40 +35,8 @@ export interface ProfileBackupPreviewResult {
     updated_offsets?: number;
     preserved_local_keys?: string[];
   };
-  error?: string;
+  error?: string | null;
 }
-
-const backendCreateProfileBackup = callable<
-  [BackupSource?],
-  {
-    ok: boolean;
-    filename?: string;
-    created_at?: string;
-    size_bytes?: number;
-    summary?: ProfileBackupSummary;
-    error?: string;
-  }
->("create_profile_backup");
-
-const backendListProfileBackups = callable<
-  [BackupSource?],
-  { ok: boolean; backups?: ProfileBackupEntry[]; error?: string }
->("list_profile_backups");
-
-const backendPreviewProfileBackup = callable<
-  [string, BackupSource?],
-  ProfileBackupPreviewResult
->("preview_profile_backup");
-
-const backendRestoreProfileBackup = callable<
-  [string, "replace" | "merge", BackupSource?, boolean?],
-  ProfileBackupRestoreResult
->("restore_profile_backup");
-
-const backendDeleteProfileBackup = callable<
-  [string, BackupSource?],
-  { ok: boolean; error?: string }
->("delete_profile_backup");
 
 const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0 } as const;
 
@@ -433,7 +400,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
   const loadBackups = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await backendListProfileBackups(source);
+      const res = await rpcClient.listProfileBackups(source);
       if (res?.ok) {
         setBackups(Array.isArray(res.backups) ? res.backups : []);
         setErrorText(null);
@@ -459,7 +426,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     setRestorePreview(null);
     setPreviewLoading(true);
     try {
-      const prev = await backendPreviewProfileBackup(entry.filename, source);
+      const prev = await rpcClient.previewProfileBackup(entry.filename, source);
       setRestorePreview(prev ?? null);
     } catch {
       setRestorePreview(null);
@@ -473,7 +440,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     setCreating(true);
     setErrorText(null);
     try {
-      const res = await backendCreateProfileBackup(source);
+      const res = await rpcClient.createProfileBackup(source);
       if (res?.ok) {
         showToast(`Backup saved: ${res.filename ?? "snapshot"}`);
         await loadBackups();
@@ -498,7 +465,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     setBusyAction("restoring");
     setErrorText(null);
     try {
-      const res = await backendRestoreProfileBackup(
+      const res = await rpcClient.restoreProfileBackup(
         pendingRestore.filename,
         mode,
         source,
@@ -538,7 +505,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
     setBusyAction("deleting");
     setErrorText(null);
     try {
-      const res = await backendDeleteProfileBackup(filename, source);
+      const res = await rpcClient.deleteProfileBackup(filename, source);
       if (res?.ok) {
         setPendingDelete(null);
         showToast(`Deleted ${filename}`);
@@ -594,7 +561,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
         <DialogButton
           data-testid="create-backup-btn"
           disabled={creating || busyAction !== null}
-          onClick={() => void handleCreateBackup()}
+          onClick={() => handleCreateBackup()}
           style={{
             ...COMPACT_BTN_STYLE,
             border: "1px solid var(--deckify-accent, #1DB954)",

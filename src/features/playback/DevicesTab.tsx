@@ -1,6 +1,6 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
 import { DialogButton, Focusable, SliderField } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import {
   FaCar,
   FaDesktop,
@@ -18,17 +18,6 @@ import { DevicesResponse, JamSessionStatus, SpotifyDevice } from "../../contract
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
-
-const backendGetDevices = callable<[], DevicesResponse>("get_devices");
-const backendTransferPlayback = callable<[string], { ok: boolean; error?: string }>("transfer_playback");
-const backendPullPlaybackToDeck = callable<[], { ok: boolean; device?: SpotifyDevice; error?: string }>(
-  "pull_playback_to_deck",
-);
-const backendSetDeviceVolume = callable<[string, number], { ok: boolean; volume_percent?: number; error?: string }>(
-  "set_device_volume",
-);
-const backendStartLibrespot = callable<[], { ok: boolean; error?: string }>("start_librespot");
-const backendStartSpotifyClient = callable<[], { ok: boolean; error?: string }>("start_spotify_client");
 
 export interface DevicesTabProps {
   showToast: (msg: string) => void;
@@ -339,7 +328,7 @@ function useDebouncedDeviceVolume(showToast: (msg: string) => void) {
     volumeTimersRef.current[device.id] = setTimeout(async () => {
       delete volumeTimersRef.current[device.id];
       try {
-        const res = await backendSetDeviceVolume(device.id, val);
+        const res = await rpcClient.setDeviceVolume(device.id, val);
         if (!res.ok) {
           setOptimisticVolumes((cur) => ({ ...cur, [device.id]: fallbackVol }));
           showToast("Failed to adjust device volume — the device may be offline or restricted.");
@@ -370,7 +359,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const loadDevices = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await backendGetDevices();
+      const res = (await rpcClient.getDevices()) as unknown as DevicesResponse;
       if (res.ok) {
         setDevices(res.devices ?? []);
         if (res.local_device_name) setLocalDeviceName(res.local_device_name);
@@ -396,7 +385,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handlePullPlayback = async () => {
     setIsPulling(true);
     try {
-      const res = await backendPullPlaybackToDeck();
+      const res = await rpcClient.pullPlaybackToDeck();
       showToast(
         res.ok
           ? `Playback pulled to ${localHardwareLabel}`
@@ -412,7 +401,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
 
   const handleWakeEngine = async () => {
     try {
-      const res = audioBackend === "spotify_client" ? await backendStartSpotifyClient() : await backendStartLibrespot();
+      const res = audioBackend === "spotify_client" ? await rpcClient.startSpotifyClient() : await rpcClient.startLibrespot();
       if (!res.ok) showToast(res.error || "Failed to wake local engine");
       await loadDevices();
     } catch {
@@ -423,7 +412,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handleSelectDevice = async (device: SpotifyDevice) => {
     setSelectedDeviceId(device.id);
     try {
-      const res = await backendTransferPlayback(device.id);
+      const res = await rpcClient.transferPlayback(device.id);
       showToast(res.ok ? `Transferred to ${device.name}` : res.error || `Failed to transfer to ${device.name}`);
       loadDevices();
     } catch {

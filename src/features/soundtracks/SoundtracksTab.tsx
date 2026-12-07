@@ -20,7 +20,7 @@ import {
 } from "@decky/ui";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaGamepad, FaPlus, FaTimes, FaTrash, FaSearch, FaMusic, FaSlidersH } from "react-icons/fa";
 import {
   EqualizerPreset,
@@ -65,15 +65,6 @@ const TextFieldCompat = TextField as unknown as FC<TextFieldPropsLike>;
 
 const SAVE_ERROR_MESSAGE =
   "Failed to save game audio profile — verify Decky storage permissions and try again.";
-
-const backendGetInstalledGames = callable<[boolean?], InstalledGame[]>("get_installed_games");
-const backendGetProfiles = callable<[], Record<string, SoundtrackProfile>>("get_game_soundtrack_profiles");
-const backendSaveProfile = callable<[number, SoundtrackProfile], { ok: boolean; error?: string }>(
-  "save_game_soundtrack_profile"
-);
-const backendDeleteProfile = callable<[number], { ok: boolean; error?: string }>(
-  "delete_game_soundtrack_profile"
-);
 
 export interface SoundtracksTabProps {
   runningAppId?: number | null;
@@ -135,8 +126,8 @@ function executeSaveProfile(
   appId: number,
   updated: SoundtrackProfile,
   showToast?: (msg: string) => void
-): Promise<{ ok: boolean; error?: string }> {
-  return backendSaveProfile(appId, updated)
+): Promise<{ ok: boolean; error?: string | null }> {
+  return rpcClient.saveGameSoundtrackProfile(appId, updated)
     .then((res) => {
       if (!res?.ok) {
         showToast?.(SAVE_ERROR_MESSAGE);
@@ -913,7 +904,7 @@ function useProfileSaveActions(opts: {
       clearPendingSaveTimer(saveTimersRef.current, key);
       delete pendingSavesRef.current[key];
       try {
-        const res = await backendDeleteProfile(appId);
+        const res = await rpcClient.deleteGameSoundtrackProfile(appId);
         if (!res?.ok) {
           showToast?.(SAVE_ERROR_MESSAGE);
           return;
@@ -957,7 +948,7 @@ function useGameModalActions(opts: {
   globalEqPreset: EqualizerPreset;
   globalEqCustomBands?: number[];
   scheduleSave: (appId: number, updated: SoundtrackProfile) => void;
-  saveImmediate: (appId: number, updated: SoundtrackProfile) => Promise<{ ok: boolean; error?: string }>;
+  saveImmediate: (appId: number, updated: SoundtrackProfile) => Promise<{ ok: boolean; error?: string | null }>;
   showToast?: (msg: string) => void;
   onPickerOpenChangeRef: MutableRefObject<((open: boolean) => void) | undefined>;
 }) {
@@ -1056,8 +1047,8 @@ function useInitialSoundtrackLoad(opts: {
     const pickerOpenRef = onPickerOpenChangeRef;
     const toastRef = showToastRef;
     Promise.all([
-      backendGetInstalledGames(false).catch(() => []),
-      backendGetProfiles().catch(() => ({})),
+      rpcClient.getInstalledGames(false).catch(() => []),
+      rpcClient.getGameSoundtrackProfiles().catch(() => ({})),
     ]).then(([fetchedGames, fetchedProfiles]) => {
       if (!mounted) return;
       const gamesList = Array.isArray(fetchedGames) ? fetchedGames : [];

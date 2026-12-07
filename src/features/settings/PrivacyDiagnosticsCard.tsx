@@ -1,18 +1,8 @@
 import { FC, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ToggleField } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaFileArchive, FaShieldAlt, FaTrashAlt } from "react-icons/fa";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
-
-const backendFactoryReset = callable<
-  [boolean],
-  { ok: boolean; cleared?: string[]; preserved_backups?: boolean; error?: string }
->("factory_reset");
-
-const backendExportDiagnosticsZip = callable<
-  [],
-  { ok: boolean; path?: string; size_bytes?: number; manifest?: string[]; error?: string }
->("export_diagnostics_zip");
 
 const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0 } as const;
 
@@ -165,7 +155,7 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
     setExporting(true);
     setErrorText(null);
     try {
-      const res = await backendExportDiagnosticsZip();
+      const res = await rpcClient.exportDiagnosticsZip();
       if (res?.ok && res.path) {
         const sizeBytes = Number(res.size_bytes ?? 0);
         const manifest = Array.isArray(res.manifest) ? res.manifest : [];
@@ -190,7 +180,7 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
     setResetting(true);
     setErrorText(null);
     try {
-      const res = await backendFactoryReset(preserveBackups);
+      const res = await rpcClient.factoryReset(preserveBackups);
       if (res?.ok) {
         setShowResetModal(false);
         setDiagResult(null);
