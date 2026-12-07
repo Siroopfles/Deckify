@@ -20,10 +20,7 @@ with patch.dict(
 ):
     from py_modules import common
 
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
+from tests.unit.test_token_refresh import main
 
 
 class TestChordSettings(unittest.IsolatedAsyncioTestCase):

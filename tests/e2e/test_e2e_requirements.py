@@ -41,7 +41,7 @@ import py_modules.common as common
 import py_modules.engine as engine
 import py_modules.spotify as spotify
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 # ============================================================================

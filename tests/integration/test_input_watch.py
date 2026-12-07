@@ -230,7 +230,7 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
         try:
             from test_token_refresh import main
         except ImportError:
-            from tests.test_token_refresh import main
+            from tests.unit.test_token_refresh import main
 
         plugin = main.Plugin()
         mock_watcher = MagicMock()
@@ -282,7 +282,7 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
         try:
             from test_token_refresh import main
         except ImportError:
-            from tests.test_token_refresh import main
+            from tests.unit.test_token_refresh import main
 
         plugin = main.Plugin()
         plugin._settings = {"gamepad_chords_enabled": True}

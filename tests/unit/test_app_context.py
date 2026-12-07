@@ -1,21 +1,20 @@
 import os
+import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
-with patch.dict(
-    "sys.modules",
-    {
-        "decky": SimpleNamespace(
-            DECKY_PLUGIN_SETTINGS_DIR=".",
-            DECKY_PLUGIN_DIR=".",
-            DECKY_PLUGIN_RUNTIME_DIR=".",
-            logger=MagicMock(),
-            emit=AsyncMock(),
-        )
-    },
-):
-    from py_modules.core.app_context import AppContext
+sys.modules.setdefault(
+    "decky",
+    SimpleNamespace(
+        DECKY_PLUGIN_SETTINGS_DIR=".",
+        DECKY_PLUGIN_DIR=".",
+        DECKY_PLUGIN_RUNTIME_DIR=".",
+        logger=MagicMock(),
+        emit=AsyncMock(),
+    ),
+)
+from py_modules.core.app_context import AppContext
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 

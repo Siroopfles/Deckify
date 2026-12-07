@@ -38,7 +38,7 @@ class UninstallTests(unittest.TestCase):
         )
         sudo.chmod(0o755)
         self.script = self.directory / "uninstall.sh"
-        source = Path(__file__).resolve().parents[1] / "uninstall.sh"
+        source = Path(__file__).resolve().parents[2] / "uninstall.sh"
         self.script.write_text(source.read_text(), encoding="utf-8", newline="\n")
 
     def run_script(self, *args, **overrides):
