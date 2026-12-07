@@ -664,5 +664,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["unique_count"], 1)
         self.assertEqual(res["total_count"], 1)
+        self.assertEqual(res["count"], 1)
         self.assertIsInstance(res["entries"], list)
         self.assertEqual(len(res["entries"]), 1)
+        self.assertEqual(res["warnings"], res["entries"])

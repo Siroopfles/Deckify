@@ -268,7 +268,13 @@ async def get_settings_v2(self) -> dict:
 
 async def get_deprecation_warnings(self) -> dict:
     """Return deduplicated session deprecation warnings for diagnostics/dev-mode banner."""
-    return {"ok": True, **_get_deprecation_registry(self).get_summary()}
+    summary = _get_deprecation_registry(self).get_summary()
+    return {
+        "ok": True,
+        "count": summary["unique_count"],
+        "warnings": summary["entries"],
+        **summary,
+    }
 
 
 def _public_settings_payload(self) -> dict:
