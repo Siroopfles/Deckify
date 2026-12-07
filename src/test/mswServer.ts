@@ -91,7 +91,7 @@ export interface VcrServerHandle {
 }
 
 /**
- * Creates an MSW Node server with strict `onUnhandledRequest: "error"` offline enforcement.
+ * Creates an MSW Node server with strict `onUnhandledRequest: "error"` / `onUnhandledFrame: "error"` offline enforcement.
  */
 export function createVcrServer(
   handlers: RequestHandler[] = defaultHandlers,
@@ -99,7 +99,11 @@ export function createVcrServer(
   const server = setupServer(...handlers);
   return {
     server,
-    listen: () => server.listen({ onUnhandledRequest: "error" }),
+    listen: () =>
+      server.listen({
+        onUnhandledFrame: "error",
+        onUnhandledRequest: "error",
+      }),
     reset: () => server.resetHandlers(),
     close: () => server.close(),
   };

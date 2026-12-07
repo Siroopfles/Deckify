@@ -1,6 +1,7 @@
 declare module "msw/node" {
   export interface SetupServer {
     listen: (options?: {
+      onUnhandledFrame?: "bypass" | "warn" | "error" | ((frame: unknown) => void);
       onUnhandledRequest?: "bypass" | "warn" | "error" | ((req: Request) => void);
     }) => void;
     close: () => void;
