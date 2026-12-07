@@ -1,6 +1,6 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaCompass, FaExclamationTriangle, FaLock, FaSync } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
@@ -18,14 +18,6 @@ import { focusHalo } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { translate } from "../../i18n";
-
-const backendGetDiscoveryFeed = callable<[DiscoveryTimeRange, boolean?], DiscoveryFeedResponse>(
-  "get_discovery_feed"
-);
-const backendPlayAiDj = callable<
-  [string?],
-  { ok: boolean; requires_spotify_client?: boolean; error?: string }
->("play_ai_dj");
 
 const TIME_RANGES: { id: DiscoveryTimeRange; label: string }[] = [
   { id: "short_term", label: "4 Weeks" },
@@ -195,7 +187,7 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
     const controller = new AbortController();
     djAbortRef.current = controller;
     try {
-      const res = await withAbortSignal(backendPlayAiDj(dj.uri), controller.signal);
+      const res = await withAbortSignal(rpcClient.playAiDj(dj.uri), controller.signal);
       if (controller.signal.aborted) return;
       if (!res?.ok) {
         setStatusMsg(res?.error || "Failed to start AI DJ");
@@ -388,7 +380,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
     feedAbortRef.current = controller;
     setLoading(true);
     try {
-      const res = await withAbortSignal(backendGetDiscoveryFeed(range, forceRefresh), controller.signal);
+      const res = await withAbortSignal(rpcClient.getDiscoveryFeed(range, forceRefresh), controller.signal);
       if (controller.signal.aborted) return;
       setFeed(res);
     } catch (e: any) {
@@ -406,7 +398,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
     const controller = new AbortController();
     feedAbortRef.current = controller;
     setLoading(true);
-    backendGetDiscoveryFeed(timeRange, false)
+    rpcClient.getDiscoveryFeed(timeRange, false)
       .then((res) => {
         if (!controller.signal.aborted) {
           setFeed(res);

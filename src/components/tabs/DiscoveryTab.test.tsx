@@ -218,6 +218,7 @@ describe("DiscoveryTab", () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
 
     // Re-render after promise resolves (loading=false) and click Refresh Feed
     mockGetDiscoveryFeed.mockClear();

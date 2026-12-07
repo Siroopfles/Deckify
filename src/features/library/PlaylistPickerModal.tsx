@@ -1,6 +1,6 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { Focusable, ModalRoot, TextField, DialogButton } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaMusic, FaCompactDisc, FaSearch, FaTimes } from "react-icons/fa";
 import { AlbumItem, PlaylistItem, SoundtrackPlaylist } from "../../contracts/types";
 import { useTranslation } from "../../i18n";
@@ -10,13 +10,6 @@ import { toSelection } from "../soundtracks/soundtrackUtils";
 
 const ModalRootAny = ModalRoot as any;
 const TextFieldAny = TextField as any;
-
-const backendGetPlaylists = callable<[number], { ok: boolean; playlists?: PlaylistItem[] }>("get_playlists");
-const backendGetSavedAlbums = callable<[number], { ok: boolean; albums?: AlbumItem[] }>("get_saved_albums");
-const backendSearchSpotify = callable<
-  [string, string, number],
-  { ok: boolean; playlists?: PlaylistItem[]; albums?: AlbumItem[]; error?: string }
->("search_spotify");
 
 export type PickerTab = "playlists" | "albums" | "search";
 
@@ -111,7 +104,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
     if (!isOpen) return;
     if (activeTab === "playlists" && playlists.length === 0) {
       setLoading(true);
-      backendGetPlaylists(0)
+      rpcClient.getPlaylists(0)
         .then((res) => {
           if (res?.ok && Array.isArray(res.playlists)) {
             setPlaylists(res.playlists);
@@ -121,7 +114,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
         .finally(() => setLoading(false));
     } else if (activeTab === "albums" && albums.length === 0) {
       setLoading(true);
-      backendGetSavedAlbums(0)
+      rpcClient.getSavedAlbums(0)
         .then((res) => {
           if (res?.ok && Array.isArray(res.albums)) {
             setAlbums(res.albums);
@@ -143,7 +136,7 @@ export const PlaylistPickerModal: FC<PlaylistPickerModalProps> = ({
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     searchTimerRef.current = setTimeout(() => {
       setLoading(true);
-      backendSearchSpotify(q, "playlist,album", 20)
+      rpcClient.searchSpotify(q, "playlist,album", 20)
         .then((res) => {
           if (res?.ok) {
             const combined: (PlaylistItem | AlbumItem)[] = [

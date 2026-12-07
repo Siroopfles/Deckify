@@ -1,6 +1,6 @@
 import { FC, ReactNode, useState, useEffect, useRef, useCallback } from "react";
 import { Focusable, TextField } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
   FaArrowLeft,
@@ -22,11 +22,9 @@ import {
 import {
   AlbumItem,
   ArtistItem,
-  BrowseCategoryPlaylistsResponse,
   EpisodeItem,
   OfflineDownloadItem,
   PlaylistItem,
-  SearchBrowseCategoriesResponse,
   SearchBrowseCategory,
   SearchFilterTab,
   SearchResults,
@@ -42,29 +40,6 @@ import { VirtualList } from "../../shared/components/VirtualList";
 import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
 import { useTranslation } from "../../i18n";
 import { EpisodeRow } from "./PodcastsTab";
-
-const backendSearchSpotify = callable<
-  [string, string, number, number?],
-  {
-    ok: boolean;
-    tracks?: TrackItem[];
-    artists?: ArtistItem[];
-    albums?: AlbumItem[];
-    playlists?: PlaylistItem[];
-    shows?: ShowItem[];
-    episodes?: EpisodeItem[];
-    error?: string;
-  }
->("search_spotify");
-
-const getSearchBrowseCategories = callable<[], SearchBrowseCategoriesResponse>(
-  "get_search_browse_categories",
-);
-
-const backendGetBrowseCategoryPlaylists = callable<
-  [string, string?],
-  BrowseCategoryPlaylistsResponse
->("get_browse_category_playlists");
 
 const SEARCH_TYPES = "track,artist,album,playlist,show,episode";
 const SEARCH_PAGE_LIMIT = 10;
@@ -761,7 +736,7 @@ async function executeSearchQuery(
   if (!trimmed) return null;
   try {
     const res = await withAbortSignal(
-      backendSearchSpotify(trimmed, types, SEARCH_PAGE_LIMIT, offset),
+      rpcClient.searchSpotify(trimmed, types, SEARCH_PAGE_LIMIT, offset),
       signal,
     );
     if (res.ok) return { ok: true as const, res, trimmed };
@@ -1207,7 +1182,7 @@ function useCategoryDrillDown(hasQuery: boolean) {
     setCategoryError(null);
     try {
       const res = await withAbortSignal(
-        backendGetBrowseCategoryPlaylists(cat.id, cat.name),
+        rpcClient.getBrowseCategoryPlaylists(cat.id, cat.name),
         controller.signal,
       );
       if (controller.signal.aborted || reqId !== reqIdRef.current) return;
@@ -1442,7 +1417,7 @@ function useBrowseCategories(
 
     (async () => {
       try {
-        const promise = getSearchBrowseCategories?.();
+        const promise = rpcClient.getSearchBrowseCategories();
         if (!promise) return;
         const res = await withAbortSignal(promise, controller.signal);
         if (controller.signal.aborted) return;

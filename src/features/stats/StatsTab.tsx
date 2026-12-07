@@ -1,6 +1,6 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
 import {
@@ -25,10 +25,6 @@ import {
 } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, InteractiveRow } from "../../shared/components/InteractiveRow";
-
-const backendGetListeningStats = callable<[StatsTimeRange], ListeningStatsResponse>(
-  "get_listening_stats"
-);
 
 const TIME_RANGES: { id: StatsTimeRange; label: string }[] = [
   { id: "week", label: "Week" },
@@ -246,7 +242,7 @@ export const StatsTab: FC<StatsTabProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await backendGetListeningStats(range);
+      const res = await rpcClient.getListeningStats(range);
       if (requestId !== requestIdRef.current) return;
       if (res?.ok) {
         setStats(res);
