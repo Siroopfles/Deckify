@@ -89,6 +89,7 @@
 - [x] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup** (completed 2026-12-07)
 - [x] **Phase 37.2: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata** (completed 2026-12-07)
 - [x] **Phase 37.3: Close gap: rpcClient toggle_like and set_native_mix RPC names** (completed 2026-12-08)
+- [ ] **Phase 37.4: Address tech debt: ESLint warnings & transitional shims**
 
 ## Phase Details
 
@@ -348,6 +349,16 @@ Plans:
 
 Plans:
 - [x] 37.3-01-PLAN.md — Align `rpcClient` (`toggleLike`, `setNativeMix`) and `RPC_SPECS` to canonical `toggle_like_track` / `set_native_playlist_mix`, add cross-layer contract test, update Vitest mocks, and rebuild `dist/index.js`
+
+### Phase 37.4: Address tech debt: ESLint warnings & transitional shims (INSERTED)
+
+**Goal:** [Urgent work - to be planned]
+**Requirements**: TBD
+**Depends on:** Phase 37
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 37.4 to break down)
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

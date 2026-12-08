@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.6
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: "37.3"
-status: completed
+current_phase: "37.4"
+status: Not started
 stopped_at: Phase 37.3 complete — all phases complete
-last_updated: "2026-12-08T06:31:35.883Z"
+last_updated: "2026-12-08T06:52:13.388Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 37.3 complete
-state_head: bf0352637e45c6d4cb3cf0ba8b8769c4ffbf621d
+state_head: 6b5f9dca34a9e238b7fb7ac1296b7147e934220c
 progress:
-  total_phases: 10
+  total_phases: 11
   completed_phases: 7
   total_plans: 59
   completed_plans: 59
-  percent: 70
+  percent: 64
 ---
 
 # Project State
@@ -24,16 +24,16 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 37.3 — Close gap: rpcClient toggle_like and set_native_mix RPC names
+**Current focus:** Phase 37.4 — Address tech debt: ESLint warnings & transitional shims
 
 ## Current Position
 
-Phase: 37.3
+Phase: 37.4
 Plan: Not started
-Status: All phases complete
+Status: Not started
 Last activity: 2026-12-08 — Phase 37.3 complete
 
-Progress: [███████░░░] 70%
+Progress: [██████░░░░] 64%
 
 ## Performance Metrics
 
@@ -187,6 +187,7 @@ None yet.
 - Phase 37.1 inserted after Phase 37: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup (URGENT)
 - Phase 37.2 inserted after Phase 37: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata (URGENT)
 - Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
+- Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
 
 ### Quick Tasks Completed
 
