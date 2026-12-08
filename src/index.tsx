@@ -23,79 +23,81 @@ import {
   handleSteamosModeChanged,
   handleTrackMetadataNotification,
 } from "./core/pluginRuntime";
-import type { EcoStatusInfo, TrackMeta } from "./contracts/types";
+import type { EcoStatusInfo, EngineSettings, TrackMeta } from "./contracts/types";
+
+interface AppLifetimeEvent {
+  unAppID?: number;
+  nAppID?: number;
+  bRunning?: boolean;
+}
+
+interface UnregisterableHandle {
+  unregister?: () => void;
+}
+
+interface SteamWindowLike {
+  SteamClient?: {
+    GameSessions?: {
+      RegisterForAppLifetimeNotifications?: (
+        cb: (ev: AppLifetimeEvent | null | undefined) => void | Promise<void>
+      ) => UnregisterableHandle | null;
+    };
+  };
+}
+
 const DeckifyRouteOpener: FC = () => {
   useEffect(() => {
     try {
       Navigation.NavigateBack();
-    } catch {}
+    } catch (err) {
+      console.debug("Deckify: NavigateBack unavailable:", err);
+    }
     const id = setTimeout(openExpandedView, 100);
     return () => clearTimeout(id);
   }, []);
   return null;
 };
 
-export default definePlugin(() => {
-  console.log("Deckify v0.3.0 native plugin initializing");
-  resetModuleRuntimeState();
-  backendGetStatus().then((s) => syncRuntimeStatus(s)).catch(() => {});
+function readInitialMenuOrder(): number {
+  try {
+    const rawPos = localStorage.getItem("DECKIFY_MENU_POSITION");
+    if (rawPos) {
+      const parsed = parseInt(rawPos, 10);
+      if (parsed >= 1 && parsed <= 9) return parsed;
+    }
+  } catch (err) {
+    console.debug("Deckify: DECKIFY_MENU_POSITION read failed:", err);
+  }
+  return 3;
+}
 
-  const settingsChangedSub = addEventListener<[any]>("settings_changed", (st: any) => {
-    syncNotificationSettings(st);
-    applyThemeBusSync();
-  });
-  const librespotSub = addEventListener<[any]>("librespot_event", (ev: any) => {
+function subscribePluginEvents() {
+  const settingsChangedSub = addEventListener<[Partial<EngineSettings> | null | undefined]>(
+    "settings_changed",
+    (st) => {
+      syncNotificationSettings(st);
+      applyThemeBusSync();
+    }
+  );
+  const librespotSub = addEventListener<[unknown]>("librespot_event", (ev) => {
     syncLibrespotEvent(ev);
   });
-  const ecoStatusSub = addEventListener<[unknown]>("eco_status_changed", (ev: unknown) => {
+  const ecoStatusSub = addEventListener<[unknown]>("eco_status_changed", (ev) => {
     if (ev && typeof ev === "object") {
       runtimeState.cachedAnimationsSuspended = Boolean((ev as EcoStatusInfo).animations_suspended);
       applyThemeBusSync();
     }
   });
-  const audioSinkSub = addEventListener<[unknown]>("audio_sink_event", (ev: unknown) => {
+  const audioSinkSub = addEventListener<[unknown]>("audio_sink_event", (ev) => {
     handleAudioSinkEvent(ev);
   });
-  const offlineOutboxSub = addEventListener<[unknown]>("offline_outbox_ready", (ev: unknown) => {
+  const offlineOutboxSub = addEventListener<[unknown]>("offline_outbox_ready", (ev) => {
     handleOfflineOutboxReady(ev);
   });
-  const steamosModeSub = addEventListener<[unknown]>("steamos_mode_changed", (ev: unknown) => {
+  const steamosModeSub = addEventListener<[unknown]>("steamos_mode_changed", (ev) => {
     handleSteamosModeChanged(ev);
   });
-
-  // 1. Register native full-screen route
-  routerHook.addRoute("/deckify", DeckifyRouteOpener);
-
-  // 2. Mount in-game overlay as global component
-  try {
-    routerHook.addGlobalComponent("DeckifyOverlay", () => <DeckifyOverlayWrapper />);
-  } catch (err) {
-    console.warn("Could not register DeckifyOverlay global component:", err);
-  }
-
-  // 3. Patch Steam Main Menu (STEAM button) to add Spotify entry
-  let menuOrder = 3;
-  try {
-    const rawPos = localStorage.getItem("DECKIFY_MENU_POSITION");
-    if (rawPos) {
-      const parsed = parseInt(rawPos, 10);
-      if (parsed >= 1 && parsed <= 9) menuOrder = parsed;
-    }
-  } catch {}
-
-  const unregisterMenu = registerSteamMenu({
-    id: "deckify",
-    label: "Spotify",
-    route: "/deckify",
-    icon: <FaSpotify size={18} color="var(--deckify-accent, #1DB954)" />,
-    order: menuOrder,
-  });
-
-  // 4. In-Game Gamepad Chords Listener (configurable 1-4 button chords + 4s guideHeld expiry)
-  const cleanupChords = setupChordListener();
-
-  // 5. In-game track change notification (silent banner by default; Steam toast when sound enabled or silent banner disabled)
-  const trackSub = addEventListener<[unknown]>("track_metadata", (meta: unknown) => {
+  const trackSub = addEventListener<[unknown]>("track_metadata", (meta) => {
     if (meta && typeof meta === "object") {
       const m = meta as TrackMeta;
       runtimeState.cachedArtworkUrl = m.artwork_url || m.image_url || null;
@@ -104,21 +106,34 @@ export default definePlugin(() => {
     return handleTrackMetadataNotification(meta);
   });
 
-  // 6. In-game Auto-Ducking & App Lifetime Listener (with per-game profiles)
+  return () => {
+    removeEventListener("track_metadata", trackSub);
+    removeEventListener("settings_changed", settingsChangedSub);
+    removeEventListener("librespot_event", librespotSub);
+    removeEventListener("eco_status_changed", ecoStatusSub);
+    removeEventListener("audio_sink_event", audioSinkSub);
+    removeEventListener("offline_outbox_ready", offlineOutboxSub);
+    removeEventListener("steamos_mode_changed", steamosModeSub);
+  };
+}
+
+function setupAppLifetimeListener(): () => void {
   let activeGameAppId: number | null = null;
-  let gameExitDebounceTimer: any = null;
-  let appLifetimeSub: any = null;
+  let gameExitDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let appLifetimeSub: UnregisterableHandle | null = null;
+
   try {
-    const rawMainAppId = (Router as any)?.MainRunningApp?.appid;
+    const routerObj = Router as unknown as { MainRunningApp?: { appid?: number | string } };
+    const rawMainAppId = routerObj?.MainRunningApp?.appid;
     const mainAppId = typeof rawMainAppId === "number" ? rawMainAppId : Number(rawMainAppId);
     if (Number.isFinite(mainAppId) && mainAppId > 0) {
       activeGameAppId = mainAppId;
       setActiveGameState(mainAppId);
       backendHandleAppLifetimeEvent(mainAppId, true).catch(() => {});
     }
-    const gameSessions = (window as any).SteamClient?.GameSessions;
+    const gameSessions = (window as unknown as SteamWindowLike).SteamClient?.GameSessions;
     if (gameSessions?.RegisterForAppLifetimeNotifications) {
-      appLifetimeSub = gameSessions.RegisterForAppLifetimeNotifications(async (ev: any) => {
+      appLifetimeSub = gameSessions.RegisterForAppLifetimeNotifications(async (ev) => {
         if (!ev) return;
         const appId = ev.unAppID || ev.nAppID;
         const running = Boolean(ev.bRunning);
@@ -146,6 +161,39 @@ export default definePlugin(() => {
     console.debug("Deckify: AppLifetimeNotifications not available", err);
   }
 
+  return () => {
+    if (gameExitDebounceTimer) {
+      clearTimeout(gameExitDebounceTimer);
+      gameExitDebounceTimer = null;
+    }
+    appLifetimeSub?.unregister?.();
+  };
+}
+
+export default definePlugin(() => {
+  console.log("Deckify v0.3.0 native plugin initializing");
+  resetModuleRuntimeState();
+  backendGetStatus().then((s) => syncRuntimeStatus(s)).catch(() => {});
+
+  const unsubscribeEvents = subscribePluginEvents();
+  routerHook.addRoute("/deckify", DeckifyRouteOpener);
+
+  try {
+    routerHook.addGlobalComponent("DeckifyOverlay", () => <DeckifyOverlayWrapper />);
+  } catch (err) {
+    console.warn("Could not register DeckifyOverlay global component:", err);
+  }
+
+  const unregisterMenu = registerSteamMenu({
+    id: "deckify",
+    label: "Spotify",
+    route: "/deckify",
+    icon: <FaSpotify size={18} color="var(--deckify-accent, #1DB954)" />,
+    order: readInitialMenuOrder(),
+  });
+  const cleanupChords = setupChordListener();
+  const cleanupLifetime = setupAppLifetimeListener();
+
   return {
     name: "Deckify",
     titleView: <div className={staticClasses.Title}>Deckify</div>,
@@ -154,25 +202,15 @@ export default definePlugin(() => {
     onDismount() {
       console.log("Deckify dismounting");
       try {
-        if (gameExitDebounceTimer) {
-          clearTimeout(gameExitDebounceTimer);
-          gameExitDebounceTimer = null;
-        }
-        if (appLifetimeSub?.unregister) {
-          appLifetimeSub.unregister();
-        }
+        cleanupLifetime();
         unregisterMenu();
         routerHook.removeRoute("/deckify");
         try {
           routerHook.removeGlobalComponent("DeckifyOverlay");
-        } catch {}
-        removeEventListener("track_metadata", trackSub);
-        removeEventListener("settings_changed", settingsChangedSub);
-        removeEventListener("librespot_event", librespotSub);
-        removeEventListener("eco_status_changed", ecoStatusSub);
-        removeEventListener("audio_sink_event", audioSinkSub);
-        removeEventListener("offline_outbox_ready", offlineOutboxSub);
-        removeEventListener("steamos_mode_changed", steamosModeSub);
+        } catch (err) {
+          console.debug("Deckify: removeGlobalComponent skipped:", err);
+        }
+        unsubscribeEvents();
         if (typeof cleanupChords === "function") cleanupChords();
         resetModuleRuntimeState();
       } catch (e) {

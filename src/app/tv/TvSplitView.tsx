@@ -415,6 +415,23 @@ interface TvLeftPaneProps {
   onSeekDelta?: (seconds: number) => void;
 }
 
+function getTrackDisplayMeta(params: {
+  status: StatusResponse | null;
+  track: NonNullable<StatusResponse["track"]>;
+  currentPositionMs: number;
+  onSeek: (timeMs: number) => void;
+  onSeekDelta?: (seconds: number) => void;
+}) {
+  const { status, track, currentPositionMs, onSeek, onSeekDelta } = params;
+  return {
+    isPlaying: Boolean(status?.is_playing),
+    isLiked: Boolean(status?.is_liked ?? track.is_liked),
+    trackId: track.track_id || track.id,
+    durationMs: track.duration_ms || status?.duration_ms || 0,
+    handleSeekDelta: onSeekDelta ?? ((sec: number) => onSeek(Math.max(0, currentPositionMs + sec * 1000))),
+  };
+}
+
 const TvLeftPane: FC<TvLeftPaneProps> = ({
   status,
   currentPositionMs,
@@ -432,11 +449,13 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
   const track = status?.track_meta ?? status?.track ?? null;
   if (!track) return <TvEmptyLeftPane />;
 
-  const isPlaying = Boolean(status?.is_playing);
-  const isLiked = Boolean(status?.is_liked ?? track.is_liked);
-  const trackId = track.track_id || track.id;
-  const durationMs = track.duration_ms || status?.duration_ms || 0;
-  const handleSeekDelta = onSeekDelta ?? ((sec: number) => onSeek(Math.max(0, currentPositionMs + sec * 1000)));
+  const { isPlaying, isLiked, trackId, durationMs, handleSeekDelta } = getTrackDisplayMeta({
+    status,
+    track,
+    currentPositionMs,
+    onSeek,
+    onSeekDelta,
+  });
 
   return (
     <div
@@ -504,6 +523,38 @@ interface TvLyricsSectionProps {
   animationsSuspended: boolean;
 }
 
+function computeEffectiveLineIndex(params: {
+  syncedLyrics: SyncedLine[];
+  currentLineIndex: number;
+  clockController: unknown;
+  livePositionMs: number;
+  trackOffsetMs: number;
+}): number {
+  const { syncedLyrics, currentLineIndex, clockController, livePositionMs, trackOffsetMs } = params;
+  if (!clockController || syncedLyrics.length === 0) return currentLineIndex;
+  const effectivePosMs = livePositionMs - trackOffsetMs;
+  let idx = -1;
+  for (let i = 0; i < syncedLyrics.length; i++) {
+    if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+const TV_LYRICS_PANE_STYLE: CSSProperties = {
+  flex: "1 1 60%",
+  minHeight: 0,
+  minWidth: 0,
+  background: "var(--deckify-surface, #1C1C1C)",
+  borderRadius: 16,
+  padding: 16,
+  overflowY: "auto",
+  overflowX: "hidden",
+  display: "flex",
+  flexDirection: "column",
+  gap: 12,
+};
+
 const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   syncedLyrics,
   plainLyrics,
@@ -521,16 +572,13 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     currentPositionMs,
   );
-  let effectiveLineIndex = currentLineIndex;
-  if (clockController && syncedLyrics.length > 0) {
-    const effectivePosMs = livePositionMs - trackOffsetMs;
-    let idx = -1;
-    for (let i = 0; i < syncedLyrics.length; i++) {
-      if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
-      else break;
-    }
-    effectiveLineIndex = idx;
-  }
+  const effectiveLineIndex = computeEffectiveLineIndex({
+    syncedLyrics,
+    currentLineIndex,
+    clockController,
+    livePositionMs,
+    trackOffsetMs,
+  });
 
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -544,22 +592,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   const plainLines = !hasSynced && plainLyrics ? plainLyrics.split("\n") : [];
 
   return (
-    <div
-      data-testid="tv-lyrics-pane"
-      style={{
-        flex: "1 1 60%",
-        minHeight: 0,
-        minWidth: 0,
-        background: "var(--deckify-surface, #1C1C1C)",
-        borderRadius: 16,
-        padding: 16,
-        overflowY: "auto",
-        overflowX: "hidden",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
+    <div data-testid="tv-lyrics-pane" style={TV_LYRICS_PANE_STYLE}>
       {loadingLyrics && !hasSynced && plainLines.length === 0 && (
         <SkeletonLyrics />
       )}

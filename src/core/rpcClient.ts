@@ -339,13 +339,9 @@ export const rpcClient = {
     invokeOk("play_tracks", contextUri, trackUri, uris, offset),
 
   startRadio: (
-    seedType: string,
-    seedId: string,
-    seedName: string,
-    seedArtist: string,
-    seedUri: string,
+    ...args: [seedType: string, seedId: string, seedName: string, seedArtist: string, seedUri: string]
   ): Promise<GenericOkResult & { count?: number }> =>
-    invokeOk("start_radio", seedType, seedId, seedName, seedArtist, seedUri),
+    invokeOk("start_radio", ...args),
 
   getArtistAllTracks: (
     artistId: string,
@@ -409,15 +405,17 @@ export const rpcClient = {
     invokeOk("delete_playlist", playlistId),
 
   reorderPlaylistTracks: (
-    playlistId: string,
-    rangeStart: number,
-    insertBefore: number,
-    rangeLength: number,
-    snapshotId: string,
-    trackUri: string,
-    direction: string,
+    ...args: [
+      playlistId: string,
+      rangeStart: number,
+      insertBefore: number,
+      rangeLength: number,
+      snapshotId: string,
+      trackUri: string,
+      direction: string,
+    ]
   ): Promise<GenericOkResult> =>
-    invokeOk("reorder_playlist_tracks", playlistId, rangeStart, insertBefore, rangeLength, snapshotId, trackUri, direction),
+    invokeOk("reorder_playlist_tracks", ...args),
 
   managePlaylistFolder: (
     action: string,

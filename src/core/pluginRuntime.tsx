@@ -145,23 +145,19 @@ export const applyThemeBusSync = () => {
   });
 };
 
-export const syncNotificationSettings = (settings?: Partial<EngineSettings> | null) => {
-  if (!settings || typeof settings !== "object") return;
-  if (typeof settings.toast_enabled === "boolean") {
-    toastEnabled = settings.toast_enabled;
-  }
-  if (typeof settings.toast_sound_enabled === "boolean") {
-    toastSoundEnabled = settings.toast_sound_enabled;
-  }
-  if (typeof settings.silent_banner_enabled === "boolean") {
-    silentBannerEnabled = settings.silent_banner_enabled;
-  }
-  if (typeof settings.gamepad_chords_enabled === "boolean") {
-    cachedChordsEnabled = settings.gamepad_chords_enabled;
-  }
+const syncBooleanNotificationSettings = (settings: Partial<EngineSettings>): void => {
+  if (typeof settings.toast_enabled === "boolean") toastEnabled = settings.toast_enabled;
+  if (typeof settings.toast_sound_enabled === "boolean") toastSoundEnabled = settings.toast_sound_enabled;
+  if (typeof settings.silent_banner_enabled === "boolean") silentBannerEnabled = settings.silent_banner_enabled;
+  if (typeof settings.gamepad_chords_enabled === "boolean") cachedChordsEnabled = settings.gamepad_chords_enabled;
   if (typeof settings.overlay_lyrics_enabled === "boolean") {
     runtimeState.cachedOverlayLyricsEnabled = settings.overlay_lyrics_enabled;
   }
+};
+
+export const syncNotificationSettings = (settings?: Partial<EngineSettings> | null) => {
+  if (!settings || typeof settings !== "object") return;
+  syncBooleanNotificationSettings(settings);
   if (Array.isArray(settings.pinned_playlists)) {
     cachedPinnedPlaylists = [...settings.pinned_playlists];
     if (lastPinnedIndex >= cachedPinnedPlaylists.length) {
@@ -180,43 +176,41 @@ export const syncNotificationSettings = (settings?: Partial<EngineSettings> | nu
   }
 };
 
-export const syncRuntimeStatus = (
-  status?: StatusResponse | null,
-  options?: { syncLiked?: boolean },
-) => {
-  if (!status || typeof status !== "object") return;
-  if (status.settings) {
-    syncNotificationSettings(status.settings);
-  }
+const extractTrackId = (t?: Partial<TrackMeta> | null): string =>
+  String(t?.track_id ?? t?.id ?? t?.name ?? "");
+
+const syncTrackFromStatus = (status: StatusResponse, syncLiked: boolean): void => {
   const t = status.track || status.track_meta;
   if (t && typeof t === "object") {
     cachedTrackMeta = t;
     runtimeState.cachedArtworkUrl = t.artwork_url || t.image_url || null;
-    const initTrackId = String(t.track_id ?? t.id ?? t.name ?? "");
+    const initTrackId = extractTrackId(t);
     if (!lastToastTrackId && initTrackId) {
       lastToastTrackId = initTrackId;
     }
-    if (options?.syncLiked !== false && typeof t.is_liked === "boolean") {
+    if (syncLiked && typeof t.is_liked === "boolean") {
       runtimeState.cachedIsLiked = t.is_liked;
     }
   } else if (status.track === null) {
     runtimeState.cachedArtworkUrl = null;
   }
+};
+
+export const syncRuntimeStatus = (
+  status?: StatusResponse | null,
+  options?: { syncLiked?: boolean },
+) => {
+  if (!status || typeof status !== "object") return;
+  if (status.settings) syncNotificationSettings(status.settings);
+  const syncLiked = options?.syncLiked !== false;
+  syncTrackFromStatus(status, syncLiked);
   if (status.eco_status && typeof status.eco_status === "object") {
     runtimeState.cachedAnimationsSuspended = Boolean(status.eco_status.animations_suspended);
   }
-  if (options?.syncLiked !== false && typeof status.is_liked === "boolean") {
-    runtimeState.cachedIsLiked = status.is_liked;
-  }
-  if (typeof status.is_playing === "boolean") {
-    cachedIsPlaying = status.is_playing;
-  }
-  if (typeof status.volume === "number") {
-    runtimeState.cachedVolume = status.volume;
-  }
-  if (status.context_uri !== undefined) {
-    runtimeState.cachedContextUri = status.context_uri ?? null;
-  }
+  if (syncLiked && typeof status.is_liked === "boolean") runtimeState.cachedIsLiked = status.is_liked;
+  if (typeof status.is_playing === "boolean") cachedIsPlaying = status.is_playing;
+  if (typeof status.volume === "number") runtimeState.cachedVolume = status.volume;
+  if (status.context_uri !== undefined) runtimeState.cachedContextUri = status.context_uri ?? null;
   applyThemeBusSync();
 };
 
@@ -248,8 +242,10 @@ export const notifyMessage = (text: string, tone: BannerTone = "accent") => {
       body: text,
       duration: 2500,
       playSound: false,
-    } as any);
-  } catch {}
+    } as unknown as Parameters<typeof toaster.toast>[0]);
+  } catch (err) {
+    console.debug("Deckify: notifyMessage toast failed:", err);
+  }
 };
 
 export const resetModuleRuntimeState = () => {
@@ -288,7 +284,9 @@ const handleVolumeChord = async (delta: number): Promise<void> => {
     runtimeState.cachedVolume = nv;
     await backendSetVolume(nv).catch(() => {});
     notifyMessage(`🔊 Volume ${nv}%`, "accent");
-  } catch {}
+  } catch (err) {
+    console.debug("Deckify: volume chord failed:", err);
+  }
 };
 
 async function safeRpc<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -302,10 +300,8 @@ async function safeRpc<T>(fn: () => Promise<T>): Promise<T | null> {
 const syncTrackMetadataCache = (meta: unknown): TrackMeta | null => {
   if (!meta || typeof meta !== "object") return null;
   const parsed = meta as TrackMeta;
-  const prevTrackId = String(
-    cachedTrackMeta?.track_id ?? cachedTrackMeta?.id ?? cachedTrackMeta?.name ?? "",
-  );
-  const nextTrackId = String(parsed.track_id ?? parsed.id ?? parsed.name ?? "");
+  const prevTrackId = extractTrackId(cachedTrackMeta);
+  const nextTrackId = extractTrackId(parsed);
   cachedTrackMeta = parsed;
   if (typeof parsed.is_liked === "boolean") {
     runtimeState.cachedIsLiked = parsed.is_liked;
@@ -344,13 +340,30 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
   showTrackToaster(parsed, resolvedArtwork, toastSoundEnabled);
 };
 
-const handleLikeChord = async (): Promise<void> => {
-  let tid = cachedTrackMeta?.track_id || cachedTrackMeta?.id;
-  if (!tid) {
-    const status = await safeRpc(() => backendGetStatus());
-    if (status) syncRuntimeStatus(status);
-    tid = cachedTrackMeta?.track_id || cachedTrackMeta?.id;
+const fetchTrackIdFromStatus = async (): Promise<string | undefined> => {
+  const status = await safeRpc(() => backendGetStatus());
+  if (status) syncRuntimeStatus(status);
+  return cachedTrackMeta?.track_id || cachedTrackMeta?.id;
+};
+
+const commitLikeToggle = async (
+  tid: string,
+  prevLiked: boolean,
+  nextLiked: boolean,
+  seq: number,
+): Promise<void> => {
+  const res = await safeRpc(() => backendToggleLike(tid, nextLiked));
+  if (seq !== runtimeState.likeRequestSeq) return;
+  if (!res?.ok) {
+    runtimeState.cachedIsLiked = prevLiked;
+    notifyMessage("Couldn't update Liked Songs — try again", "error");
+    return;
   }
+  runtimeState.cachedIsLiked = typeof res.is_liked === "boolean" ? res.is_liked : nextLiked;
+};
+
+const handleLikeChord = async (): Promise<void> => {
+  const tid = cachedTrackMeta?.track_id || cachedTrackMeta?.id || (await fetchTrackIdFromStatus());
   if (!tid) {
     notifyMessage("Couldn't update Liked Songs — try again", "error");
     return;
@@ -367,14 +380,7 @@ const handleLikeChord = async (): Promise<void> => {
     nextLiked ? `♥ Liked: ${trackName}` : "♡ Removed from Liked",
     nextLiked ? "accent" : "neutral",
   );
-  const res = await safeRpc(() => backendToggleLike(tid, nextLiked));
-  if (seq !== runtimeState.likeRequestSeq) return;
-  if (!res?.ok) {
-    runtimeState.cachedIsLiked = prevLiked;
-    notifyMessage("Couldn't update Liked Songs — try again", "error");
-    return;
-  }
-  runtimeState.cachedIsLiked = typeof res.is_liked === "boolean" ? res.is_liked : nextLiked;
+  await commitLikeToggle(tid, prevLiked, nextLiked, seq);
 };
 
 const handlePinnedCycleChord = async (): Promise<void> => {
@@ -480,9 +486,172 @@ export const unregisterHandle = (handle: unknown): void => {
 
 const CHORD_EVENT_DEDUP_MS = 50;
 
+interface SteamInputWindow {
+  SteamClient?: {
+    Input?: {
+      RegisterForControllerInputMessages?: (
+        cb: (arg0: unknown, arg1?: unknown, arg2?: unknown) => void
+      ) => unknown;
+      RegisterForControllerStateChanges?: (cb: (states: unknown) => void) => unknown;
+    };
+    System?: {
+      RegisterForOnResumeFromSuspend?: (cb: () => void) => unknown;
+    };
+  };
+}
+
+type ButtonEventHandler = (btn: number, isPressed: boolean, source: "frontend" | "backend") => void;
+
+const subscribeControllerInputMessages = (
+  win: SteamInputWindow | null,
+  handleButtonEvent: ButtonEventHandler,
+  frontendHandles: unknown[],
+): boolean => {
+  const registerControllerInput = win?.SteamClient?.Input?.RegisterForControllerInputMessages;
+  if (typeof registerControllerInput !== "function") return false;
+  try {
+    const inputHandle = registerControllerInput((arg0: unknown, arg1?: unknown, arg2?: unknown) => {
+      if (Array.isArray(arg0)) {
+        for (const msg of arg0) {
+          if (!msg || typeof msg !== "object") continue;
+          const { nA, bS } = msg as { nA?: unknown; bS?: unknown };
+          if (typeof nA !== "number" || typeof bS !== "boolean") continue;
+          const mapped = mapControllerInputButton(nA);
+          if (mapped !== null) handleButtonEvent(mapped, bS, "frontend");
+        }
+        return;
+      }
+      if (typeof arg1 !== "number" || typeof arg2 !== "boolean") return;
+      const mapped = mapControllerInputButton(arg1);
+      if (mapped !== null) handleButtonEvent(mapped, arg2, "frontend");
+    });
+    if (inputHandle != null) frontendHandles.push(inputHandle);
+    return true;
+  } catch (err) {
+    console.debug("Deckify: RegisterForControllerInputMessages unavailable:", err);
+    return false;
+  }
+};
+
+const parseControllerButtons = (rawButtons: unknown): bigint | null => {
+  if (typeof rawButtons !== "number" && typeof rawButtons !== "bigint" && typeof rawButtons !== "string") {
+    return null;
+  }
+  try {
+    return BigInt(rawButtons);
+  } catch (err) {
+    console.debug("Deckify: invalid controller button mask:", err);
+    return null;
+  }
+};
+
+const subscribeControllerStateChanges = (
+  win: SteamInputWindow | null,
+  handleButtonEvent: ButtonEventHandler,
+  frontendHandles: unknown[],
+): boolean => {
+  const registerStateChanges = win?.SteamClient?.Input?.RegisterForControllerStateChanges;
+  if (typeof registerStateChanges !== "function") return false;
+  try {
+    const prevButtonsByController = new Map<number, bigint>();
+    const stateHandle = registerStateChanges((states: unknown) => {
+      const list = Array.isArray(states) ? states : states ? [states] : [];
+      for (const rawState of list) {
+        if (!rawState || typeof rawState !== "object") continue;
+        const st = rawState as { unControllerIndex?: unknown; nControllerIndex?: unknown; ulButtons?: unknown };
+        const idx = typeof st.unControllerIndex === "number"
+          ? st.unControllerIndex
+          : typeof st.nControllerIndex === "number" ? st.nControllerIndex : 0;
+        const curr = parseControllerButtons(st.ulButtons ?? 0);
+        if (curr === null) continue;
+        const prev = prevButtonsByController.get(idx) ?? 0n;
+        const changed = curr ^ prev;
+        if (changed === 0n) continue;
+        prevButtonsByController.set(idx, curr);
+        for (let btn = 1; btn <= MAX_BUTTON_ID; btn++) {
+          const mask = 1n << BigInt(btn);
+          if ((changed & mask) !== 0n) handleButtonEvent(btn, (curr & mask) !== 0n, "frontend");
+        }
+      }
+    });
+    if (stateHandle != null) frontendHandles.push(stateHandle);
+    return true;
+  } catch (err) {
+    console.debug("Deckify: RegisterForControllerStateChanges unavailable:", err);
+    return false;
+  }
+};
+
+const subscribeInputSourceButtons = (
+  handleButtonEvent: ButtonEventHandler,
+  frontendHandles: unknown[],
+): void => {
+  try {
+    const src = getInputSource();
+    if (!src?.RegisterForGamepadButtonDown) return;
+    const downHandle = src.RegisterForGamepadButtonDown((btn: number) => {
+      handleButtonEvent(btn, true, "frontend");
+    });
+    const upHandle = src.RegisterForGamepadButtonUp
+      ? src.RegisterForGamepadButtonUp((btn: number) => {
+          handleButtonEvent(btn, false, "frontend");
+        })
+      : null;
+    if (downHandle != null) frontendHandles.push(downHandle);
+    if (upHandle != null) frontendHandles.push(upHandle);
+  } catch (err) {
+    console.debug("Deckify: FocusNavController input unavailable:", err);
+  }
+};
+
+const createChordButtonHandler = (
+  matcher: ReturnType<typeof createChordMatcher>,
+  isDisposed: () => boolean,
+): ButtonEventHandler => {
+  // Bounded to at most (MAX_BUTTON_ID - MIN_BUTTON_ID + 1) * 2 <= 58 keys (T-20-17)
+  const lastEventByKey = new Map<string, { ts: number; source: "frontend" | "backend" }>();
+
+  return (btn, isPressed, source) => {
+    if (!Number.isInteger(btn) || btn < MIN_BUTTON_ID || btn > MAX_BUTTON_ID || typeof isPressed !== "boolean") {
+      return;
+    }
+    const now = Date.now();
+    const dedupKey = `${btn}:${isPressed ? 1 : 0}`;
+    const prev = lastEventByKey.get(dedupKey);
+    if (prev !== undefined && prev.source !== source && now - prev.ts < CHORD_EVENT_DEDUP_MS) {
+      return;
+    }
+    lastEventByKey.set(dedupKey, { ts: now, source });
+
+    if (isPressed) {
+      if (isDisposed() || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) {
+        matcher.reset();
+        return;
+      }
+      matcher.onButtonDown(btn);
+    } else if (!isDisposed()) {
+      matcher.onButtonUp(btn);
+    }
+  };
+};
+
+const registerSteamResumeListener = (
+  win: SteamInputWindow | null,
+  onResume: () => void,
+): unknown => {
+  const registerOnResume = win?.SteamClient?.System?.RegisterForOnResumeFromSuspend;
+  if (typeof registerOnResume !== "function") return null;
+  try {
+    return registerOnResume(onResume);
+  } catch (err) {
+    console.debug("Deckify: RegisterForOnResumeFromSuspend unavailable:", err);
+    return null;
+  }
+};
+
 export const setupChordListener = (): (() => void) | null => {
   try {
-    const win = typeof window !== "undefined" ? (window as any) : null;
+    const win = typeof window !== "undefined" ? (window as unknown as SteamInputWindow) : null;
     let disposed = false;
     const matcher = createChordMatcher(cachedBindings, {
       onFire: (actionId) => {
@@ -492,151 +661,19 @@ export const setupChordListener = (): (() => void) | null => {
     });
     activeChordMatcher = matcher;
 
-    // Bounded to at most (MAX_BUTTON_ID - MIN_BUTTON_ID + 1) * 2 <= 58 keys (T-20-17)
-    const lastEventByKey = new Map<string, { ts: number; source: "frontend" | "backend" }>();
-
-    const handleButtonEvent = (
-      btn: number,
-      isPressed: boolean,
-      source: "frontend" | "backend",
-    ) => {
-      if (
-        !Number.isInteger(btn) ||
-        btn < MIN_BUTTON_ID ||
-        btn > MAX_BUTTON_ID ||
-        typeof isPressed !== "boolean"
-      ) {
-        return;
-      }
-      const now = Date.now();
-      const dedupKey = `${btn}:${isPressed ? 1 : 0}`;
-      const prev = lastEventByKey.get(dedupKey);
-      if (prev !== undefined && prev.source !== source && now - prev.ts < CHORD_EVENT_DEDUP_MS) {
-        return;
-      }
-      lastEventByKey.set(dedupKey, { ts: now, source });
-
-      if (isPressed) {
-        if (disposed || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) {
-          matcher.reset();
-          return;
-        }
-        matcher.onButtonDown(btn);
-      } else if (!disposed) {
-        matcher.onButtonUp(btn);
-      }
-    };
-
+    const handleButtonEvent = createChordButtonHandler(matcher, () => disposed);
     let frontendHandles: unknown[] = [];
     const teardownFrontendInput = () => {
-      for (const h of frontendHandles) {
-        unregisterHandle(h);
-      }
+      for (const h of frontendHandles) unregisterHandle(h);
       frontendHandles = [];
     };
 
     const subscribeFrontendInput = () => {
       teardownFrontendInput();
       if (disposed) return;
-
-      const registerControllerInput = win?.SteamClient?.Input?.RegisterForControllerInputMessages;
-      if (typeof registerControllerInput === "function") {
-        try {
-          const inputHandle = registerControllerInput(
-            (arg0: unknown, arg1?: unknown, arg2?: unknown) => {
-              if (Array.isArray(arg0)) {
-                for (const msg of arg0) {
-                  if (!msg || typeof msg !== "object") continue;
-                  const { nA, bS } = msg as { nA?: unknown; bS?: unknown };
-                  if (typeof nA !== "number" || typeof bS !== "boolean") continue;
-                  const mapped = mapControllerInputButton(nA);
-                  if (mapped === null) continue;
-                  handleButtonEvent(mapped, bS, "frontend");
-                }
-                return;
-              }
-              if (typeof arg1 !== "number" || typeof arg2 !== "boolean") return;
-              const mapped = mapControllerInputButton(arg1);
-              if (mapped === null) return;
-              handleButtonEvent(mapped, arg2, "frontend");
-            },
-          );
-          if (inputHandle != null) frontendHandles.push(inputHandle);
-          return;
-        } catch (err) {
-          console.debug("Deckify: RegisterForControllerInputMessages unavailable:", err);
-        }
-      }
-
-      const registerStateChanges = win?.SteamClient?.Input?.RegisterForControllerStateChanges;
-      if (typeof registerStateChanges === "function") {
-        try {
-          const prevButtonsByController = new Map<number, bigint>();
-          const stateHandle = registerStateChanges((states: unknown) => {
-            const list = Array.isArray(states) ? states : states ? [states] : [];
-            for (const rawState of list) {
-              if (!rawState || typeof rawState !== "object") continue;
-              const state = rawState as {
-                unControllerIndex?: unknown;
-                nControllerIndex?: unknown;
-                ulButtons?: unknown;
-              };
-              const idx =
-                typeof state.unControllerIndex === "number"
-                  ? state.unControllerIndex
-                  : typeof state.nControllerIndex === "number"
-                    ? state.nControllerIndex
-                    : 0;
-              let curr: bigint;
-              try {
-                const rawButtons = state.ulButtons ?? 0;
-                if (
-                  typeof rawButtons !== "number" &&
-                  typeof rawButtons !== "bigint" &&
-                  typeof rawButtons !== "string"
-                ) {
-                  continue;
-                }
-                curr = BigInt(rawButtons);
-              } catch {
-                continue;
-              }
-              const prev = prevButtonsByController.get(idx) ?? 0n;
-              const changed = curr ^ prev;
-              if (changed === 0n) continue;
-              prevButtonsByController.set(idx, curr);
-              for (let btn = 1; btn <= MAX_BUTTON_ID; btn++) {
-                const mask = 1n << BigInt(btn);
-                if ((changed & mask) !== 0n) {
-                  handleButtonEvent(btn, (curr & mask) !== 0n, "frontend");
-                }
-              }
-            }
-          });
-          if (stateHandle != null) frontendHandles.push(stateHandle);
-          return;
-        } catch (err) {
-          console.debug("Deckify: RegisterForControllerStateChanges unavailable:", err);
-        }
-      }
-
-      try {
-        const src = getInputSource();
-        if (src?.RegisterForGamepadButtonDown) {
-          const downHandle = src.RegisterForGamepadButtonDown((btn: number) => {
-            handleButtonEvent(btn, true, "frontend");
-          });
-          const upHandle = src.RegisterForGamepadButtonUp
-            ? src.RegisterForGamepadButtonUp((btn: number) => {
-                handleButtonEvent(btn, false, "frontend");
-              })
-            : null;
-          if (downHandle != null) frontendHandles.push(downHandle);
-          if (upHandle != null) frontendHandles.push(upHandle);
-        }
-      } catch (err) {
-        console.debug("Deckify: FocusNavController input unavailable:", err);
-      }
+      if (subscribeControllerInputMessages(win, handleButtonEvent, frontendHandles)) return;
+      if (subscribeControllerStateChanges(win, handleButtonEvent, frontendHandles)) return;
+      subscribeInputSourceButtons(handleButtonEvent, frontendHandles);
     };
 
     subscribeFrontendInput();
@@ -644,37 +681,19 @@ export const setupChordListener = (): (() => void) | null => {
     const backendInputSub = addEventListener<[unknown]>("controller_input", (ev: unknown) => {
       if (!ev || typeof ev !== "object") return;
       const { button, pressed } = ev as { button?: unknown; pressed?: unknown };
-      if (
-        typeof button !== "number" ||
-        !Number.isInteger(button) ||
-        button < 1 ||
-        button > MAX_BUTTON_ID ||
-        typeof pressed !== "boolean"
-      ) {
+      if (typeof button !== "number" || !Number.isInteger(button) || button < 1 || button > MAX_BUTTON_ID || typeof pressed !== "boolean") {
         return;
       }
       handleButtonEvent(button, pressed, "backend");
     });
 
-    const resumeEventSub = addEventListener<[unknown]>("deck_resumed", () => {
+    const handleResume = () => {
       if (disposed) return;
       matcher.reset();
       subscribeFrontendInput();
-    });
-
-    const registerOnResume = win?.SteamClient?.System?.RegisterForOnResumeFromSuspend;
-    let steamResumeHandle: unknown = null;
-    if (typeof registerOnResume === "function") {
-      try {
-        steamResumeHandle = registerOnResume(() => {
-          if (disposed) return;
-          matcher.reset();
-          subscribeFrontendInput();
-        });
-      } catch (err) {
-        console.debug("Deckify: RegisterForOnResumeFromSuspend unavailable:", err);
-      }
-    }
+    };
+    const resumeEventSub = addEventListener<[unknown]>("deck_resumed", handleResume);
+    const steamResumeHandle = registerSteamResumeListener(win, handleResume);
 
     return () => {
       disposed = true;
@@ -683,9 +702,7 @@ export const setupChordListener = (): (() => void) | null => {
       removeEventListener("deck_resumed", resumeEventSub);
       unregisterHandle(steamResumeHandle);
       matcher.dispose();
-      if (activeChordMatcher === matcher) {
-        activeChordMatcher = null;
-      }
+      if (activeChordMatcher === matcher) activeChordMatcher = null;
     };
   } catch (e) {
     console.warn("Deckify: Gamepad chords setup error:", e);
@@ -802,7 +819,7 @@ export const handleSteamosModeChanged = (payload: unknown): void => {
   steamosModeListeners.forEach((cb) => cb(rawMode));
 };
 
-const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: boolean) => {
+const showTrackToaster = (meta: TrackMeta, resolvedArtwork: string | null, withSound: boolean) => {
   toaster.toast({
     title: meta.name,
     body: meta.artist ? `${meta.artist}` : "Deckify",
@@ -820,5 +837,5 @@ const showTrackToaster = (meta: any, resolvedArtwork: string | null, withSound: 
     ) : (
       <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
     ),
-  } as any);
+  } as unknown as Parameters<typeof toaster.toast>[0]);
 };

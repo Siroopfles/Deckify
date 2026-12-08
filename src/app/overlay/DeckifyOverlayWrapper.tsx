@@ -20,11 +20,32 @@ import type {
   TrackMeta,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
+interface SteamOverlayWindow {
+  SteamClient?: {
+    Window?: {
+      SetComposition?: (mode: number, rects: unknown[], flags: number) => void;
+    };
+    Overlay?: {
+      RegisterForOverlayActivated?: (
+        cb: (pid: number, appId: number, active: boolean) => void
+      ) => unknown;
+    };
+  };
+}
+
+interface LibrespotEventPayload {
+  event?: string;
+  position_ms?: number;
+  duration_ms?: number;
+}
+
 const setGamescopeComposition = (mode: number): void => {
   try {
-    const win = typeof window !== "undefined" ? (window as any) : null;
+    const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
     win?.SteamClient?.Window?.SetComposition?.(mode, [], 0);
-  } catch {}
+  } catch (err) {
+    console.debug("Deckify: SetComposition unavailable:", err);
+  }
 };
 
 const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
@@ -35,7 +56,7 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
   useEffect(() => {
     let handle: unknown = null;
     try {
-      const win = typeof window !== "undefined" ? (window as any) : null;
+      const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
       const reg = win?.SteamClient?.Overlay?.RegisterForOverlayActivated;
       if (typeof reg === "function") {
         handle = reg((_pid: number, _appId: number, active: boolean) => {
@@ -45,7 +66,9 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
           }
         });
       }
-    } catch {}
+    } catch (err) {
+      console.debug("Deckify: RegisterForOverlayActivated unavailable:", err);
+    }
     return () => {
       unregisterHandle(handle);
     };
@@ -75,31 +98,12 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
   }, [anyHudVisible]);
 };
 
-export const DeckifyOverlayWrapper: FC = () => {
+function useOverlayStatusSync() {
   const [track, setTrack] = useState<TrackMeta | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [settings, setSettings] = useState<EngineSettings | null>(null);
   const [positionMs, setPositionMs] = useState<number>(0);
   const [durationMs, setDurationMs] = useState<number>(0);
-  const [modalOpen, setModalOpen] = useState<boolean>(runtimeState.bigOpen);
-  const [syncedLyrics, setSyncedLyrics] = useState<SyncedLine[]>([]);
-  const [lyricsLoaded, setLyricsLoaded] = useState<boolean>(false);
-  const [trackLyricsOffsetMs, setTrackLyricsOffsetMs] = useState<number>(0);
-  const [bannerVisible, setBannerVisible] = useState<boolean>(false);
-  const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
-  const { featureStatuses } = useFeatureStatuses();
-  const lastFetchedTrackKeyRef = useRef<string>("");
-  const currentTrackKeyRef = useRef<string>("");
-  const currentTrackIdRef = useRef<string>("");
-
-  useEffect(() => {
-    const listener = (open: boolean) => setModalOpen(open);
-    modalOpenListeners.add(listener);
-    setModalOpen(runtimeState.bigOpen);
-    return () => {
-      modalOpenListeners.delete(listener);
-    };
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -122,34 +126,32 @@ export const DeckifyOverlayWrapper: FC = () => {
       }
     };
 
-    backendGetStatus()
-      .then(syncStatus)
-      .catch(() => {});
+    backendGetStatus().then(syncStatus).catch(() => {});
 
-    const unsubMeta = addEventListener<[any]>("track_metadata", (meta: any) => {
-      if (meta) {
-        setTrack(meta);
-        if (meta.duration_ms) setDurationMs(meta.duration_ms);
-      }
+    const unsubMeta = addEventListener<[TrackMeta | null | undefined]>("track_metadata", (meta) => {
+      if (!meta) return;
+      setTrack(meta);
+      if (meta.duration_ms) setDurationMs(meta.duration_ms);
     });
-    const unsubLibre = addEventListener<[any]>("librespot_event", (ev: any) => {
+    const unsubLibre = addEventListener<[LibrespotEventPayload | null | undefined]>("librespot_event", (ev) => {
       if (ev?.event === "playing") setIsPlaying(true);
       else if (ev?.event === "paused" || ev?.event === "stopped") setIsPlaying(false);
       if (typeof ev?.position_ms === "number") setPositionMs(ev.position_ms);
       if (typeof ev?.duration_ms === "number") setDurationMs(ev.duration_ms);
     });
-    const unsubSettings = addEventListener<[any]>("settings_changed", (st: any) => {
-      if (st) {
-        syncNotificationSettings(st);
-        setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
-      }
+    const unsubSettings = addEventListener<[Partial<EngineSettings> | null | undefined]>("settings_changed", (st) => {
+      if (!st) return;
+      syncNotificationSettings(st);
+      setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
     });
 
     const poll = setInterval(async () => {
       try {
         const s = await backendGetStatus();
         syncStatus(s);
-      } catch {}
+      } catch (err) {
+        console.debug("Deckify: overlay status poll failed:", err);
+      }
     }, 4000);
 
     return () => {
@@ -161,16 +163,25 @@ export const DeckifyOverlayWrapper: FC = () => {
     };
   }, []);
 
-  const overlayLyricsEnabled = Boolean(
-    settings?.overlay_enabled && settings?.overlay_lyrics_enabled
-  );
+  return { track, isPlaying, settings, positionMs, durationMs };
+}
+
+function useOverlayLyricsSync(
+  overlayLyricsEnabled: boolean,
+  track: TrackMeta | null,
+  durationMs: number,
+) {
+  const [syncedLyrics, setSyncedLyrics] = useState<SyncedLine[]>([]);
+  const [lyricsLoaded, setLyricsLoaded] = useState<boolean>(false);
+  const [trackLyricsOffsetMs, setTrackLyricsOffsetMs] = useState<number>(0);
+  const lastFetchedTrackKeyRef = useRef<string>("");
+  const currentTrackKeyRef = useRef<string>("");
+  const currentTrackIdRef = useRef<string>("");
+
   const trackId = track?.track_id || track?.id || "";
   const trackTitle = track?.name || "";
   const trackArtist = track?.artist || "";
-  const trackKey =
-    trackTitle && trackArtist
-      ? `${trackId || trackTitle}::${trackArtist}`
-      : "";
+  const trackKey = trackTitle && trackArtist ? `${trackId || trackTitle}::${trackArtist}` : "";
   currentTrackKeyRef.current = trackKey;
   currentTrackIdRef.current = trackId;
 
@@ -183,9 +194,7 @@ export const DeckifyOverlayWrapper: FC = () => {
         }
       }
     );
-    return () => {
-      removeEventListener("lyrics_offset_changed", unsubOffset);
-    };
+    return () => removeEventListener("lyrics_offset_changed", unsubOffset);
   }, []);
 
   useEffect(() => {
@@ -197,16 +206,10 @@ export const DeckifyOverlayWrapper: FC = () => {
     backendGetTrackLyricsOffset(activeId)
       .then((res) => {
         if (currentTrackIdRef.current !== activeId) return;
-        if (res?.ok && typeof res.offset_ms === "number") {
-          setTrackLyricsOffsetMs(res.offset_ms);
-        } else {
-          setTrackLyricsOffsetMs(0);
-        }
+        setTrackLyricsOffsetMs(res?.ok && typeof res.offset_ms === "number" ? res.offset_ms : 0);
       })
       .catch(() => {
-        if (currentTrackIdRef.current === activeId) {
-          setTrackLyricsOffsetMs(0);
-        }
+        if (currentTrackIdRef.current === activeId) setTrackLyricsOffsetMs(0);
       });
   }, [overlayLyricsEnabled, trackId]);
 
@@ -219,10 +222,7 @@ export const DeckifyOverlayWrapper: FC = () => {
       }
       return;
     }
-
-    if (lastFetchedTrackKeyRef.current === trackKey) {
-      return;
-    }
+    if (lastFetchedTrackKeyRef.current === trackKey) return;
     lastFetchedTrackKeyRef.current = trackKey;
     setSyncedLyrics([]);
     setLyricsLoaded(false);
@@ -236,8 +236,8 @@ export const DeckifyOverlayWrapper: FC = () => {
           res?.ok && Array.isArray(res?.romanized_lines) && res.romanized_lines.length > 0
             ? res.romanized_lines
             : res?.ok && res?.synced_lyrics
-            ? parseLrc(res.synced_lyrics)
-            : [];
+              ? parseLrc(res.synced_lyrics)
+              : [];
         setSyncedLyrics(parsed);
         setLyricsLoaded(true);
       })
@@ -248,32 +248,80 @@ export const DeckifyOverlayWrapper: FC = () => {
       });
   }, [overlayLyricsEnabled, trackKey, trackId, trackTitle, trackArtist, durationMs, track?.duration_ms]);
 
-  const overlayEnabled = Boolean(settings?.overlay_enabled);
-  const hudVisible = overlayEnabled && !modalOpen && Boolean(track?.name);
+  return { syncedLyrics, lyricsLoaded, trackLyricsOffsetMs };
+}
+
+function resolveOverlayPositionConfig(settings: EngineSettings | null) {
+  const overlayPosition = settings?.overlay_position || "top-right";
   const bannerPosition =
-    settings?.silent_banner_position || settings?.toast_position || settings?.overlay_position || "top-right";
-  const anyHudVisible = (bannerVisible || (overlayEnabled && overlayVisible)) && !modalOpen;
+    settings?.silent_banner_position || settings?.toast_position || overlayPosition;
+  return { overlayPosition, bannerPosition };
+}
+
+function resolveOverlayConfig(settings: EngineSettings | null, modalOpen: boolean) {
+  const overlayEnabled = Boolean(settings?.overlay_enabled);
+  const { overlayPosition, bannerPosition } = resolveOverlayPositionConfig(settings);
+  return {
+    overlayEnabled,
+    overlayPosition,
+    bannerPosition,
+    silentBannerEnabled: settings?.silent_banner_enabled !== false,
+    visible: overlayEnabled && !modalOpen,
+    autoHide: Boolean(settings?.overlay_autohide),
+    autoHideDurationMs: (settings?.overlay_autohide_duration_s ?? 6) * 1000,
+    showProgress: Boolean(settings?.overlay_show_progress),
+    lyricsEnabled: Boolean(settings?.overlay_lyrics_enabled),
+    lyricsOffsetMs: settings?.overlay_lyrics_offset_ms ?? 0,
+    romanizeOverlayEnabled: Boolean(settings?.romanize_overlay_enabled),
+    romanizeDisplayStyle: settings?.romanize_display_style || ("dual" as const),
+  };
+}
+
+export const DeckifyOverlayWrapper: FC = () => {
+  const { track, isPlaying, settings, positionMs, durationMs } = useOverlayStatusSync();
+  const [modalOpen, setModalOpen] = useState<boolean>(runtimeState.bigOpen);
+  const [bannerVisible, setBannerVisible] = useState<boolean>(false);
+  const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
+  const { featureStatuses } = useFeatureStatuses();
+
+  useEffect(() => {
+    const listener = (open: boolean) => setModalOpen(open);
+    modalOpenListeners.add(listener);
+    setModalOpen(runtimeState.bigOpen);
+    return () => {
+      modalOpenListeners.delete(listener);
+    };
+  }, []);
+
+  const cfg = resolveOverlayConfig(settings, modalOpen);
+  const { syncedLyrics, lyricsLoaded, trackLyricsOffsetMs } = useOverlayLyricsSync(
+    cfg.overlayEnabled && cfg.lyricsEnabled,
+    track,
+    durationMs,
+  );
+  const hudVisible = cfg.visible && Boolean(track?.name);
+  const anyHudVisible = (bannerVisible || (cfg.overlayEnabled && overlayVisible)) && !modalOpen;
 
   useGamescopeNotificationComposition(anyHudVisible);
 
   return (
     <>
-      {overlayEnabled ? (
+      {cfg.overlayEnabled ? (
         <DeckifyOverlay
           track={track}
           isPlaying={isPlaying}
-          position={settings?.overlay_position || "top-right"}
-          visible={overlayEnabled && !modalOpen}
-          autoHide={Boolean(settings?.overlay_autohide)}
-          autoHideDurationMs={(settings?.overlay_autohide_duration_s ?? 6) * 1000}
-          showProgress={Boolean(settings?.overlay_show_progress)}
+          position={cfg.overlayPosition}
+          visible={cfg.visible}
+          autoHide={cfg.autoHide}
+          autoHideDurationMs={cfg.autoHideDurationMs}
+          showProgress={cfg.showProgress}
           positionMs={positionMs}
           durationMs={durationMs}
-          lyricsEnabled={Boolean(settings?.overlay_lyrics_enabled)}
-          lyricsOffsetMs={settings?.overlay_lyrics_offset_ms ?? 0}
+          lyricsEnabled={cfg.lyricsEnabled}
+          lyricsOffsetMs={cfg.lyricsOffsetMs}
           trackLyricsOffsetMs={trackLyricsOffsetMs}
-          romanizeOverlayEnabled={Boolean(settings?.romanize_overlay_enabled)}
-          romanizeDisplayStyle={settings?.romanize_display_style || "dual"}
+          romanizeOverlayEnabled={cfg.romanizeOverlayEnabled}
+          romanizeDisplayStyle={cfg.romanizeDisplayStyle}
           syncedLyrics={syncedLyrics}
           lyricsLoaded={lyricsLoaded}
           onVisibilityChange={setOverlayVisible}
@@ -281,10 +329,10 @@ export const DeckifyOverlayWrapper: FC = () => {
         />
       ) : null}
       <SilentBanner
-        enabled={settings?.silent_banner_enabled !== false}
-        position={bannerPosition}
+        enabled={cfg.silentBannerEnabled}
+        position={cfg.bannerPosition}
         hudVisible={hudVisible}
-        hudPosition={settings?.overlay_position || "top-right"}
+        hudPosition={cfg.overlayPosition}
         onVisibilityChange={setBannerVisible}
       />
     </>
