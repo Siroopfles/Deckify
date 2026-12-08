@@ -355,11 +355,11 @@ Plans:
 **Goal:** Eliminate all production ESLint warnings (363 across 46 `src/` files + `scripts/codegen.py` unused `eslint-disable`), scope test-mock ESLint overrides cleanly in `eslint.config.js`, and remove all backend (`py_modules/*.py`) and frontend (`src/`) transitional shims while preserving `py_modules/core/decky_shim.py` and `V1_TO_V2_MAP`.
 **Requirements**: ARCH-01, ARCH-02, CONTRACT-01, DX-01, UI-01, REL-01
 **Depends on:** Phase 37
-**Plans:** 5 plans
+**Plans:** 1/5 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 37.4-01-PLAN.md — Migrate Python production/test imports & `mock.patch` targets and delete 25 transitional `py_modules/*.py` shims
+- [x] 37.4-01-PLAN.md — Migrate Python production/test imports & `mock.patch` targets and delete 25 transitional `py_modules/*.py` shims
 - [ ] 37.4-02-PLAN.md — Fix `scripts/codegen.py` unused `eslint-disable`, add `eslint.config.js` test override, and clear ESLint warnings in `src/{core,index,app/overlay,app/tv,hooks,utils,shared,components/common}`
 
 **Wave 2** *(blocked on Wave 1 completion)*
