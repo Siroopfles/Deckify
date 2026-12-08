@@ -203,9 +203,8 @@ class TestTravelModeSettingsAndWiring(unittest.IsolatedAsyncioTestCase):
         with patch.object(main.glob, "glob", return_value=[]):
             with patch.object(main, "_build_deck_command", side_effect=lambda cmd, **kw: (cmd, {})):
                 with patch.object(main.subprocess, "Popen", return_value=fake_proc):
-                    with patch.object(
-                        main.cdp_bridge,
-                        "wait_for_cdp_ready",
+                    with patch(
+                        "py_modules.integrations.cdp.client.wait_for_cdp_ready",
                         return_value={"ok": True, "ready": True},
                     ) as mock_wait:
                         with patch.object(main.decky, "emit", new_callable=AsyncMock):

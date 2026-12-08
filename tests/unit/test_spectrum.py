@@ -356,7 +356,7 @@ class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
 
         plugin._spectrum_analyzer.evaluate_state.reset_mock()
         with patch.object(
-            main.rpc_playback,
+            main.playback_controls,
             "control_playback",
             AsyncMock(return_value={"ok": True}),
         ):

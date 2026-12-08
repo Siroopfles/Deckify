@@ -13,6 +13,7 @@ from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains.audio import engine
 from py_modules.integrations import cdp as cdp_bridge
+from py_modules.integrations.cdp import cache as cdp_cache, offline as cdp_offline, player as cdp_player
 
 
 class TestOfflineDownloads(unittest.TestCase):
@@ -268,7 +269,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
         ok_guard = {"allowed": True, "free_gb": 10.0, "min_free_gb": 3.0, "free_bytes": 10000}
 
         with patch.object(main.common, "check_disk_guardrail", return_value=low_guard):
-            with patch.object(main.cdp_bridge, "cdp_set_offline_download") as mock_cdp:
+            with patch.object(cdp_offline, "cdp_set_offline_download") as mock_cdp:
                 res = await plugin.toggle_offline_download("spotify:playlist:p1", download=True)
         self.assertFalse(res["success"])
         self.assertTrue(res["low_disk_space"])
@@ -276,7 +277,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(main.common, "check_disk_guardrail", return_value=ok_guard):
             with patch.object(
-                main.cdp_bridge,
+                cdp_offline,
                 "cdp_set_offline_download",
                 return_value={"ok": True, "uri": "spotify:playlist:p1", "offline_state": "downloading", "progress": 0},
             ) as mock_cdp:
@@ -297,15 +298,15 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
             }
         }
         with patch.object(main, "_spotify_api_request", return_value=None):
-            with patch.object(main.cdp_bridge, "load_offline_downloads_cache", return_value=cache_data):
+            with patch.object(cdp_cache, "load_offline_downloads_cache", return_value=cache_data):
                 with patch.object(
-                    main.cdp_bridge,
+                    cdp_offline,
                     "cdp_get_offline_status",
                     return_value={"ok": True, "items": dict(cache_data), "source": "cache"},
                 ):
                     with patch.object(main.common, "check_disk_guardrail", return_value=low_guard):
                         with patch.object(
-                            main.cdp_bridge,
+                            cdp_offline,
                             "cdp_set_offline_download",
                             return_value={"ok": True, "offline_state": "not_downloaded"},
                         ) as mock_cancel:
@@ -346,7 +347,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
     async def test_jam_rpcs_delegate_to_cdp_bridge(self):
         plugin = self._make_plugin()
         with patch.object(
-            main.cdp_bridge,
+            cdp_player,
             "cdp_start_spotify_jam",
             return_value={"ok": True, "active": True, "join_url": "https://spotify.link/jam1"},
         ) as mock_start:
@@ -356,7 +357,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
         mock_start.assert_called_once()
 
         with patch.object(
-            main.cdp_bridge,
+            cdp_player,
             "cdp_get_jam_status",
             return_value={"ok": True, "active": True, "participants": [{"name": "Alex"}]},
         ) as mock_status:
@@ -366,7 +367,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
         mock_status.assert_called_once()
 
         with patch.object(
-            main.cdp_bridge,
+            cdp_player,
             "cdp_end_spotify_jam",
             return_value={"ok": True, "active": False},
         ) as mock_end:

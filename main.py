@@ -80,7 +80,8 @@ from py_modules.domains.playback import (
 )
 from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats
 from py_modules.features.sleep_timer import SleepTimerManager
-from py_modules import cdp_bridge, rpc_library, rpc_playback  # noqa: E402
+from py_modules.domains import library as rpc_library, playback as rpc_playback  # noqa: E402
+from py_modules.integrations import cdp as cdp_bridge  # noqa: E402
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.mpris import service as mpris
