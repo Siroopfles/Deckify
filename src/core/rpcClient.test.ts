@@ -231,7 +231,7 @@ describe("rpcClient contract validation", () => {
     expect(objRes).toEqual({ ok: true, features: [sampleFeature] });
   });
 
-  it("rpcClient.getImage and rpcClient.toggleLike route through invokeValidated with get_image and toggle_like", async () => {
+  it("rpcClient.getImage and rpcClient.toggleLike route through invokeValidated with get_image and toggle_like_track", async () => {
     mockCallableHandlers.set("get_image", async (url) => ({
       ok: true,
       data_url: `data:image/png;base64,${String(url)}`,
@@ -242,7 +242,7 @@ describe("rpcClient contract validation", () => {
       data_url: "data:image/png;base64,https://i.scdn.co/image/test",
     });
 
-    mockCallableHandlers.set("toggle_like", async (trackId, like) => ({
+    mockCallableHandlers.set("toggle_like_track", async (trackId, like) => ({
       ok: true,
       is_liked: like === null ? true : Boolean(like),
       track_id: trackId,
@@ -250,6 +250,18 @@ describe("rpcClient contract validation", () => {
     const likeRes = await rpcClient.toggleLike("track-123", null);
     expect(likeRes.ok).toBe(true);
     expect(likeRes.is_liked).toBe(true);
+  });
+
+  it("rpcClient.setNativeMix routes through invokeOk with set_native_playlist_mix", async () => {
+    const calls: unknown[][] = [];
+    mockCallableHandlers.set("set_native_playlist_mix", async (...args) => {
+      calls.push(args);
+      return { ok: true };
+    });
+
+    const res = await rpcClient.setNativeMix("playlist-1", true, true);
+    expect(res).toEqual({ ok: true });
+    expect(calls).toEqual([["playlist-1", true, true]]);
   });
 
   it("rpcClient.clearOfflineOutbox forwards status filter when provided and omits args otherwise", async () => {

@@ -38,9 +38,9 @@ const {
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
-    if (name === "toggle_like") return mockToggleLike;
+    if (name === "toggle_like_track") return mockToggleLike;
     if (name === "set_setting") return mockSetSetting;
-    if (name === "set_native_mix") return mockSetNativeMix;
+    if (name === "set_native_playlist_mix") return mockSetNativeMix;
     if (name === "play_tracks") return mockPlayTracks;
     if (name === "get_recently_played") return mockGetRecentlyPlayed;
     if (name === "start_radio") return mockStartRadio;
