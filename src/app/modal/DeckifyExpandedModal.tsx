@@ -1,4 +1,4 @@
-import { FC, useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { ComponentType, FC, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
@@ -35,6 +35,7 @@ import { assignStableRowKeys } from "../../shared/hooks/useGrabMoveOrder";
 import { usePlaybackStatus } from "../../shared/hooks/usePlaybackStatus";
 import { useTriggerNavigation } from "../../shared/hooks/useTriggerNavigation";
 import { Sidebar } from "../../components/common/Sidebar";
+import { focusHalo } from "../../shared/components/InteractiveRow";
 import { TrackActionModal, recordPlaylistAddCount } from "../../components/common/TrackActionModal";
 import { CollectionActionItem, CollectionActionModal } from "../../components/common/CollectionActionModal";
 import { JamQrModal } from "../../components/common/JamQrModal";
@@ -72,7 +73,410 @@ import { backendGetDevices, backendTransferPlayback } from "../../core/pluginRun
 export { DeckifyImage } from "../../components/common/DeckifyImage";
 export { InteractiveRow } from "../../components/common/InteractiveRow";
 
-const ModalRootAny = ModalRoot as any;
+const ModalRootAny = ModalRoot as ComponentType<Record<string, unknown>>;
+
+type NavEl = HTMLDivElement & { __deckifyNavAttached?: boolean };
+type StoppableEvent = Event & { stopImmediatePropagation?: () => void };
+
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+interface JamResponseShape {
+  join_url?: string | null;
+  active?: boolean | null;
+  guest_count?: number | null;
+  is_host?: boolean | null;
+  guests?: JamSessionStatus["guests"];
+  error?: string | null;
+}
+
+function toJamSessionState(res: JamResponseShape): JamSessionStatus {
+  return {
+    active: Boolean(res.join_url && (res.active ?? true)),
+    join_url: res.join_url,
+    guest_count: res.guest_count ?? undefined,
+    is_host: res.is_host ?? undefined,
+    guests: res.guests,
+    error: res.error,
+  };
+}
+
+interface LocalDeviceCandidate {
+  id: string;
+  name?: string | null;
+  is_active?: boolean;
+}
+
+function findLocalDeckDevice<T extends LocalDeviceCandidate>(
+  devices: T[],
+  targetName: string,
+): T | undefined {
+  const normalized = targetName.trim().toLowerCase();
+  return (
+    devices.find((d) => d.name?.trim().toLowerCase() === normalized) ||
+    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
+    devices.find((d) => !d.is_active)
+  );
+}
+
+function applyOptimisticTrackLike(
+  prev: StatusResponse | null,
+  liked: boolean,
+): StatusResponse | null {
+  if (!prev) return prev;
+  return {
+    ...prev,
+    is_liked: liked,
+    track: prev.track ? { ...prev.track, is_liked: liked } : prev.track,
+    track_meta: prev.track_meta ? { ...prev.track_meta, is_liked: liked } : prev.track_meta,
+  };
+}
+
+interface LyricsResponseShape {
+  ok?: boolean;
+  source?: string | null;
+  cached?: boolean | null;
+  synced_lyrics?: string | null;
+  plain_lyrics?: string | null;
+  romanized_lines?: SyncedLine[] | null;
+  romanized_plain?: (string | null)[] | null;
+}
+
+interface LyricsSetters {
+  setLyricsSource: (s: string | null) => void;
+  setLyricsCached: (c: boolean) => void;
+  setSyncedLyrics: (l: SyncedLine[]) => void;
+  setPlainLyrics: (p: string | null) => void;
+  setPlainRomanizedLines: (r: (string | null)[] | null) => void;
+  showToast: (msg: string) => void;
+}
+
+function applyLyricsResponse(
+  res: LyricsResponseShape,
+  keepExistingOnFailure: boolean,
+  s: LyricsSetters,
+): void {
+  if (!res.ok) {
+    if (keepExistingOnFailure) {
+      s.showToast("Offline or source unavailable — keeping cached lyrics.");
+    } else {
+      s.setSyncedLyrics([]);
+      s.setPlainLyrics(null);
+      s.setPlainRomanizedLines(null);
+      s.setLyricsCached(false);
+    }
+    return;
+  }
+  s.setLyricsSource(res.source || "Auto");
+  s.setLyricsCached(Boolean(res.cached));
+  if (res.synced_lyrics) {
+    const lines = res.romanized_lines && res.romanized_lines.length > 0 ? res.romanized_lines : parseLrc(res.synced_lyrics);
+    s.setSyncedLyrics(lines);
+    s.setPlainLyrics(null);
+    s.setPlainRomanizedLines(null);
+  } else if (res.plain_lyrics) {
+    s.setPlainLyrics(res.plain_lyrics);
+    s.setPlainRomanizedLines(res.romanized_plain ?? null);
+    s.setSyncedLyrics([]);
+  } else if (keepExistingOnFailure) {
+    s.showToast("Offline or source unavailable — keeping cached lyrics.");
+  } else {
+    s.setSyncedLyrics([]);
+    s.setPlainLyrics(null);
+    s.setPlainRomanizedLines(null);
+  }
+}
+
+function findCollectionPlaylistTarget(
+  allUserPlaylists: PlaylistItem[],
+  collection: CollectionActionItem,
+): PlaylistItem | null {
+  const matched = allUserPlaylists.find(
+    (p) => (collection.id && p.id === collection.id) || (collection.uri && p.uri === collection.uri),
+  );
+  if (matched) return matched;
+  if (collection.type !== "playlist") return null;
+  return {
+    id: collection.id || collection.uri.split(":").pop() || "",
+    name: collection.name,
+    uri: collection.uri,
+    description: collection.description,
+    is_editable: collection.is_editable,
+  };
+}
+
+interface TriggerSeekCtx {
+  status: StatusResponse | null;
+  track: TrackMeta | null | undefined;
+  isSpokenRef: React.RefObject<boolean>;
+  pendingSeekDeltaSecRef: React.RefObject<number>;
+  seekBaseMsRef: React.RefObject<number>;
+  currentPositionMsRef: React.RefObject<number>;
+  seekDebounceTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>;
+  clock: { scrubTo?: (ms: number) => void };
+  showPill: (msg: string) => void;
+  handleSeekPlayback: (ms: number) => void;
+}
+
+function computeTriggerSeekStepSec(isSpoken: boolean, settings: unknown): number {
+  if (isSpoken) return 15;
+  const raw = Number((settings as Record<string, unknown> | undefined)?.trigger_seek_seconds ?? 10);
+  return Math.min(30, Math.max(5, raw));
+}
+
+function handleTriggerSeek(side: "L2" | "R2", ctx: TriggerSeekCtx): void {
+  const durationMs = (ctx.status as { duration_ms?: number } | null)?.duration_ms || ctx.track?.duration_ms || 0;
+  if (!ctx.track || durationMs <= 0) return;
+  const seekStepSec = computeTriggerSeekStepSec(ctx.isSpokenRef.current, ctx.status?.settings);
+  if (ctx.pendingSeekDeltaSecRef.current === 0) {
+    ctx.seekBaseMsRef.current = ctx.currentPositionMsRef.current;
+  }
+  ctx.pendingSeekDeltaSecRef.current += side === "R2" ? seekStepSec : -seekStepSec;
+  const maxSeekMs = Math.max(0, durationMs - 1000);
+  const targetMs = Math.min(maxSeekMs, Math.max(0, ctx.seekBaseMsRef.current + ctx.pendingSeekDeltaSecRef.current * 1000));
+  ctx.clock.scrubTo?.(targetMs);
+  ctx.showPill((ctx.pendingSeekDeltaSecRef.current >= 0 ? "+" : "") + ctx.pendingSeekDeltaSecRef.current + "s");
+  if (ctx.seekDebounceTimerRef.current) clearTimeout(ctx.seekDebounceTimerRef.current);
+  ctx.seekDebounceTimerRef.current = setTimeout(() => {
+    ctx.seekDebounceTimerRef.current = null;
+    ctx.pendingSeekDeltaSecRef.current = 0;
+    ctx.handleSeekPlayback(targetMs);
+  }, SEEK_ACCUMULATION_WINDOW_MS);
+}
+
+const LIST_TRIGGER_MODES: ViewMode[] = [
+  "playlists", "liked", "albums", "artists", "recent", "episodes", "search", "queue", "soundtracks",
+];
+
+interface TriggerListJumpCtx {
+  modeRef: React.RefObject<ViewMode>;
+  contentPaneRef: React.RefObject<HTMLDivElement | null>;
+  status: StatusResponse | null;
+  likedTotal: number;
+  likedTracksLen: number;
+  loadLikedTracks: (more?: boolean) => Promise<void>;
+  showPill: (msg: string) => void;
+}
+
+function getActiveListRows(paneEl: HTMLDivElement): { rows: HTMLElement[]; currentIndex: number } | null {
+  const domFocusedInPane = Boolean(paneEl.contains(document.activeElement));
+  const virtualFocusedEl = paneEl.querySelector('[data-deckify-focused="true"], .gpfocus') as HTMLElement | null;
+  if (!domFocusedInPane && !virtualFocusedEl) return null;
+  const rows = Array.from(paneEl.querySelectorAll('[data-deckify-list-item="true"]')) as HTMLElement[];
+  if (rows.length === 0) return null;
+  const activeEl = domFocusedInPane ? (document.activeElement as HTMLElement | null) : virtualFocusedEl;
+  const foundIdx = activeEl ? rows.findIndex((el) => el === activeEl || el.contains(activeEl)) : -1;
+  return { rows, currentIndex: foundIdx >= 0 ? foundIdx : 0 };
+}
+
+function handleTriggerListJump(side: "L2" | "R2", ctx: TriggerListJumpCtx): void {
+  if (!LIST_TRIGGER_MODES.includes(ctx.modeRef.current)) return;
+  const paneEl = ctx.contentPaneRef.current;
+  if (!paneEl) return;
+  const active = getActiveListRows(paneEl);
+  if (!active) return;
+  const labels = active.rows.map((el) => el.getAttribute("data-deckify-label") || "");
+  const sortedAz = Boolean(paneEl.querySelector('[data-deckify-sorted="az"]'));
+  const settingsObj = ctx.status?.settings as Record<string, unknown> | undefined;
+  const pageSize = Math.min(50, Math.max(5, Number(settingsObj?.trigger_page_size ?? 15)));
+  const result = computeListJump(labels, active.currentIndex, side === "R2" ? 1 : -1, pageSize, sortedAz);
+  if (!result) return;
+  if (result.shouldLoadMore && ctx.modeRef.current === "liked" && ctx.likedTotal > ctx.likedTracksLen) {
+    void ctx.loadLikedTracks(true);
+  } else {
+    const targetEl = active.rows[result.targetIndex];
+    targetEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    targetEl?.focus?.();
+  }
+  ctx.showPill(result.badge);
+}
+
+interface GamepadActionCtx {
+  modeRef: React.RefObject<ViewMode>;
+  focusedHistoryQueryRef: React.RefObject<string | null>;
+  focusedTrackRef: React.RefObject<TrackItem | null>;
+  focusedCollectionRef: React.RefObject<PinnedPlaylistItem | null>;
+  track: TrackMeta | null | undefined;
+  cycleMode: (dir: 1 | -1) => void;
+  handleNudgeOffset: (deltaMs: number) => void;
+  handleRemoveHistoryQuery: (q: string) => void;
+  setActionTrack: (t: TrackItem | null) => void;
+  setActionCollection: (c: PinnedPlaylistItem | null) => void;
+  handleToggleLike: (tid?: string) => Promise<void>;
+}
+
+function stopActionEvent(e?: { preventDefault?: () => void; stopPropagation?: () => void }): void {
+  e?.preventDefault?.();
+  e?.stopPropagation?.();
+}
+
+function handleGamepadTrackAction(
+  action: "X" | "Y",
+  e: { preventDefault?: () => void; stopPropagation?: () => void } | undefined,
+  ctx: GamepadActionCtx,
+): void {
+  const candidate = ctx.focusedTrackRef.current || (ctx.modeRef.current === "now_playing" ? (ctx.track as TrackItem | undefined) : null);
+  if (action === "Y") {
+    if (candidate && (candidate.id || candidate.track_id || candidate.uri)) {
+      stopActionEvent(e);
+      ctx.setActionTrack(candidate);
+    } else if (ctx.focusedCollectionRef.current) {
+      stopActionEvent(e);
+      ctx.setActionCollection(ctx.focusedCollectionRef.current);
+    }
+    return;
+  }
+  if (candidate?.id || candidate?.track_id) {
+    stopActionEvent(e);
+    void ctx.handleToggleLike(candidate.id || candidate.track_id);
+  }
+}
+
+function handleGamepadAction(
+  action: string,
+  e: { preventDefault?: () => void; stopPropagation?: () => void } | undefined,
+  ctx: GamepadActionCtx,
+): void {
+  if (action === "L1") { ctx.cycleMode(-1); return; }
+  if (action === "R1") { ctx.cycleMode(1); return; }
+  if (ctx.modeRef.current === "lyrics" && (action === "X" || action === "Y")) {
+    stopActionEvent(e);
+    ctx.handleNudgeOffset(action === "X" ? -500 : 500);
+    return;
+  }
+  if (ctx.modeRef.current === "search" && ctx.focusedHistoryQueryRef.current && (action === "X" || action === "Y")) {
+    stopActionEvent(e);
+    ctx.handleRemoveHistoryQuery(ctx.focusedHistoryQueryRef.current);
+    return;
+  }
+  if ((action === "X" || action === "Y") && (ctx.focusedTrackRef.current || (ctx.modeRef.current !== "engine" && ctx.modeRef.current !== "devices"))) {
+    handleGamepadTrackAction(action, e, ctx);
+  }
+}
+
+interface ModalCancelCtx {
+  grabCancelRef: React.RefObject<(() => boolean) | null>;
+  jamModalOpenRef: React.RefObject<boolean>;
+  pendingEngineSwitchDownloadRef: React.RefObject<unknown>;
+  isCrudModalOpenRef: React.RefObject<boolean>;
+  actionTrackRef: React.RefObject<TrackItem | null>;
+  actionCollectionRef: React.RefObject<PinnedPlaylistItem | null>;
+  tvModeActiveRef: React.RefObject<boolean>;
+  navigationHistoryRef: React.RefObject<NavHistoryEntry[]>;
+  activeAlbumRef: React.RefObject<AlbumItem | null>;
+  activeArtistRef: React.RefObject<ArtistItem | null>;
+  activePlaylistRef: React.RefObject<PlaylistItem | null>;
+  activeShowRef: React.RefObject<ShowItem | null>;
+  modeRef: React.RefObject<ViewMode>;
+  searchQueryRef: React.RefObject<string>;
+  contentPaneRef: React.RefObject<HTMLDivElement | null>;
+  setJamModalOpen: (v: boolean) => void;
+  setPendingEngineSwitchDownload: (v: null) => void;
+  setActionTrack: (v: null) => void;
+  setActionCollection: (v: null) => void;
+  setTvLayoutOverride: (v: TvLayoutOverride) => void;
+  setMode: (v: ViewMode) => void;
+  setActiveAlbum: (v: AlbumItem | null) => void;
+  setActiveArtist: (v: ArtistItem | null) => void;
+  setActivePlaylist: (v: PlaylistItem | null) => void;
+  setActiveShow: (v: ShowItem | null) => void;
+  setSearchQuery: (v: string) => void;
+  setSearchResults: (v: SearchResults) => void;
+  setTileSearchMode: (v: boolean) => void;
+}
+
+function haltCancelEvent(e: StoppableEvent): void {
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation?.();
+}
+
+function handleDrilldownCancel(e: StoppableEvent, ctx: ModalCancelCtx): boolean {
+  if (Array.isArray(ctx.navigationHistoryRef.current) && ctx.navigationHistoryRef.current.length > 0) {
+    haltCancelEvent(e);
+    const entry = ctx.navigationHistoryRef.current.pop()!;
+    ctx.setMode(entry.mode);
+    ctx.setActiveAlbum(entry.activeAlbum);
+    ctx.setActiveArtist(entry.activeArtist);
+    ctx.setActivePlaylist(entry.activePlaylist);
+    ctx.setActiveShow(entry.activeShow);
+    restoreScrollAndFocus(ctx.contentPaneRef.current, entry);
+    return true;
+  }
+  const activeClearers: Array<[boolean, () => void]> = [
+    [Boolean(ctx.activeAlbumRef.current), () => ctx.setActiveAlbum(null)],
+    [Boolean(ctx.activeArtistRef.current), () => ctx.setActiveArtist(null)],
+    [Boolean(ctx.activePlaylistRef.current), () => ctx.setActivePlaylist(null)],
+    [Boolean(ctx.activeShowRef.current), () => ctx.setActiveShow(null)],
+  ];
+  for (const [isSet, clear] of activeClearers) {
+    if (isSet) { haltCancelEvent(e); clear(); return true; }
+  }
+  if (ctx.modeRef.current === "search" && ctx.searchQueryRef.current.trim().length > 0) {
+    haltCancelEvent(e);
+    ctx.setSearchQuery("");
+    ctx.setSearchResults({});
+    ctx.setTileSearchMode(false);
+    return true;
+  }
+  return false;
+}
+
+function handleModalCancelEvent(e: StoppableEvent, ctx: ModalCancelCtx): void {
+  if (typeof ctx.grabCancelRef.current === "function" && ctx.grabCancelRef.current()) { haltCancelEvent(e); return; }
+  if (ctx.jamModalOpenRef.current) { haltCancelEvent(e); ctx.setJamModalOpen(false); return; }
+  if (ctx.pendingEngineSwitchDownloadRef.current) { haltCancelEvent(e); ctx.setPendingEngineSwitchDownload(null); return; }
+  if (ctx.isCrudModalOpenRef.current) { haltCancelEvent(e); return; }
+  if (ctx.actionTrackRef.current) { haltCancelEvent(e); ctx.setActionTrack(null); return; }
+  if (ctx.actionCollectionRef.current) { haltCancelEvent(e); ctx.setActionCollection(null); return; }
+  if (ctx.tvModeActiveRef.current) {
+    haltCancelEvent(e);
+    ctx.setTvLayoutOverride("handheld");
+    ctx.setMode("now_playing");
+    return;
+  }
+  handleDrilldownCancel(e, ctx);
+}
+
+function computeLegendItems(
+  isGrabbing: boolean,
+  mode: ViewMode,
+  t: ReturnType<typeof useTranslation>["t"],
+): ActionLegendItem[] {
+  if (isGrabbing) {
+    return [{ button: "A", label: t("legends.select") }, { button: "B", label: t("common.cancel") }];
+  }
+  if (mode === "now_playing") {
+    return [
+      { button: "B", label: t("legends.back") },
+      { button: "L2", label: t("legends.pageUp") },
+      { button: "R2", label: t("legends.pageDown") },
+      { button: "X", label: t("legends.like") },
+      { button: "Y", label: t("legends.options") },
+      { button: "LB", label: t("legends.prevTab") },
+      { button: "RB", label: t("legends.nextTab") },
+    ];
+  }
+  if (mode === "devices" || mode === "engine") {
+    return [
+      { button: "A", label: t("legends.select") },
+      { button: "B", label: t("legends.back") },
+      { button: "LB", label: t("legends.prevTab") },
+      { button: "RB", label: t("legends.nextTab") },
+    ];
+  }
+  return [
+    { button: "A", label: t("legends.play") },
+    { button: "B", label: t("legends.back") },
+    { button: "X", label: t("legends.like") },
+    { button: "Y", label: t("legends.options") },
+    { button: "L2", label: t("legends.pageUp") },
+    { button: "R2", label: t("legends.pageDown") },
+    { button: "LB", label: t("legends.prevTab") },
+    { button: "RB", label: t("legends.nextTab") },
+  ];
+}
 
 export const SEEK_ACCUMULATION_WINDOW_MS = 600;
 
@@ -192,7 +596,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const [followedArtists, setFollowedArtists] = useState<ArtistItem[]>([]);
   const [recentlyPlayed, setRecentlyPlayed] = useState<TrackItem[]>([]);
   const [savedEpisodes, setSavedEpisodes] = useState<EpisodeItem[]>([]);
-  const [savedShows, setSavedShows] = useState<any[]>([]);
+  const [savedShows, setSavedShows] = useState<ShowItem[]>([]);
   const [queueTracks, setQueueTracks] = useState<TrackItem[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
   const [mixingBusy, setMixingBusy] = useState(false);
@@ -215,7 +619,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
 
   // UI state & refs
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const toastTimer = useRef<any>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pillMsg, setPillMsg] = useState<string | null>(null);
   const [activeShow, setActiveShow] = useState<ShowItem | null>(null);
   const [showEpisodes, setShowEpisodes] = useState<EpisodeItem[]>([]);
@@ -332,9 +736,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     },
     [handleUpdateSearchHistory],
   );
-  const pillTimerRef = useRef<any>(null);
+  const pillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSeekDeltaSecRef = useRef(0);
-  const seekDebounceTimerRef = useRef<any>(null);
+  const seekDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekBaseMsRef = useRef(0);
   const currentPositionMsRef = useRef(currentPositionMs);
   currentPositionMsRef.current = currentPositionMs;
@@ -417,7 +821,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       if (res.ok && res.folders) setFolders(res.folders);
       const plRes = await rpcClient.getPlaylists(0);
       if (plRes.ok && plRes.playlists) setAllUserPlaylists(plRes.playlists);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadFolders failed", err);
+    }
   }, []);
 
   const loadLikedTracks = useCallback(async (more = false) => {
@@ -429,7 +835,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         setLikedTracks((prev) => (more ? [...prev, ...res.tracks!] : res.tracks!));
         if (res.total) setLikedTotal(res.total);
       }
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadLikedTracks failed", err);
+    }
     setLoadingContent(false);
   }, [likedTracks.length]);
 
@@ -438,7 +846,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     try {
       const res = await rpcClient.getSavedAlbums(0);
       if (res.ok && res.albums) setSavedAlbums(res.albums);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadAlbums failed", err);
+    }
     setLoadingContent(false);
   }, []);
 
@@ -447,7 +857,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     try {
       const res = await rpcClient.getFollowedArtists();
       if (res.ok && res.artists) setFollowedArtists(res.artists);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadArtists failed", err);
+    }
     setLoadingContent(false);
   }, []);
 
@@ -456,7 +868,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     try {
       const res = await rpcClient.getRecentlyPlayed(40);
       if (res.ok && res.tracks) setRecentlyPlayed(res.tracks);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadRecent failed", err);
+    }
     if (!silent) setLoadingContent(false);
   }, []);
 
@@ -469,7 +883,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       ]);
       if (epRes.ok && epRes.episodes) setSavedEpisodes(epRes.episodes);
       if (showRes.ok && showRes.shows) setSavedShows(showRes.shows);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadEpisodes failed", err);
+    }
     setLoadingContent(false);
   }, []);
 
@@ -481,7 +897,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       if (res.ok && res.queue) {
         setQueueTracks((prev) => assignStableRowKeys(mergeQueueRowKeys(prev, res.queue as TrackItem[]), "q"));
       }
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] loadQueue failed", err);
+    }
   }, []);
 
   useEffect(() => {
@@ -544,7 +962,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     try {
       const res = await rpcClient.getAlbumTracks(alb.id, 0);
       if (res.ok && res.tracks) setAlbumTracks(res.tracks);
-    } catch {}
+    } catch (err: unknown) {
+      console.debug("[Deckify Modal] handleOpenAlbum failed", err);
+    }
     setLoadingContent(false);
   }, [pushNavHistory]);
 
@@ -766,32 +1186,25 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     void handleToggleTravelMode(false, true);
   }, [handleToggleTravelMode]);
 
-  const handleToggleOfflineDownload = useCallback(
-    async (item: OfflineTogglePayload) => {
-      const currentBackend = status?.audio_backend || status?.settings?.audio_backend || "librespot";
-      if (item.isDownloaded) {
-        try {
-          const res = await rpcClient.toggleOfflineDownload(item.uri, false);
-          if (res?.ok) {
-            await loadOfflineDownloads();
-            showToast("Removed offline download");
-          } else {
-            showToast(res?.error || "Failed to remove offline download.");
-          }
-        } catch {
-          showToast("Failed to remove offline download.");
+  const removeOfflineDownload = useCallback(
+    async (uri: string) => {
+      try {
+        const res = await rpcClient.toggleOfflineDownload(uri, false);
+        if (res?.ok) {
+          await loadOfflineDownloads();
+          showToast("Removed offline download");
+        } else {
+          showToast(res?.error || "Failed to remove offline download.");
         }
-        return;
+      } catch {
+        showToast("Failed to remove offline download.");
       }
-      if (currentBackend !== "spotify_client") {
-        setPendingEngineSwitchDownload({
-          uri: item.uri,
-          name: item.name,
-          type: item.type,
-          image_url: item.image_url,
-        });
-        return;
-      }
+    },
+    [loadOfflineDownloads, showToast],
+  );
+
+  const startOfflineDownload = useCallback(
+    async (item: OfflineTogglePayload) => {
       try {
         const res = await rpcClient.toggleOfflineDownload(item.uri, true, {
           name: item.name,
@@ -812,7 +1225,28 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         showToast("Failed to start offline download.");
       }
     },
-    [status?.audio_backend, status?.settings?.audio_backend, loadOfflineDownloads, showToast],
+    [loadOfflineDownloads, showToast],
+  );
+
+  const handleToggleOfflineDownload = useCallback(
+    async (item: OfflineTogglePayload) => {
+      if (item.isDownloaded) {
+        await removeOfflineDownload(item.uri);
+        return;
+      }
+      const currentBackend = status?.audio_backend || status?.settings?.audio_backend || "librespot";
+      if (currentBackend !== "spotify_client") {
+        setPendingEngineSwitchDownload({
+          uri: item.uri,
+          name: item.name,
+          type: item.type,
+          image_url: item.image_url,
+        });
+        return;
+      }
+      await startOfflineDownload(item);
+    },
+    [status?.audio_backend, status?.settings?.audio_backend, removeOfflineDownload, startOfflineDownload],
   );
 
   const handleConfirmEngineSwitchDownload = useCallback(async () => {
@@ -855,18 +1289,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     setJamLoading(true);
     try {
       const res = await rpcClient.startSpotifyJam();
-      if (res?.ok) {
-        setJamSession({
-          active: Boolean(res.join_url && (res.active ?? true)),
-          join_url: res.join_url,
-          guest_count: res.guest_count ?? undefined,
-          is_host: res.is_host ?? undefined,
-          guests: res.guests,
-          error: res.error,
-        });
-      } else if (res?.error) {
-        setJamSession({ active: false, error: res.error });
-      }
+      if (res?.ok) setJamSession(toJamSessionState(res));
+      else if (res?.error) setJamSession({ active: false, error: res.error });
     } catch {
       setJamSession({ active: false, error: "Failed to start Spotify Jam." });
     } finally {
@@ -952,6 +1376,14 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     if (!trackName || !artistName) return;
     setLoadingLyrics(true);
     const keepExistingOnFailure = (forceRefresh || offset > 0) && hasLyricsRef.current;
+    const setters: LyricsSetters = {
+      setLyricsSource,
+      setLyricsCached,
+      setSyncedLyrics,
+      setPlainLyrics,
+      setPlainRomanizedLines,
+      showToast,
+    };
     try {
       const res = await rpcClient.getLyrics(
         trackName,
@@ -961,45 +1393,9 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         activeTrackId || "",
         forceRefresh,
       );
-      if (res.ok) {
-        setLyricsSource(res.source || "Auto");
-        setLyricsCached(Boolean(res.cached));
-        if (res.synced_lyrics) {
-          const lines =
-            res.romanized_lines && res.romanized_lines.length > 0
-              ? res.romanized_lines
-              : parseLrc(res.synced_lyrics);
-          setSyncedLyrics(lines);
-          setPlainLyrics(null);
-          setPlainRomanizedLines(null);
-        } else if (res.plain_lyrics) {
-          setPlainLyrics(res.plain_lyrics);
-          setPlainRomanizedLines(res.romanized_plain ?? null);
-          setSyncedLyrics([]);
-        } else if (keepExistingOnFailure) {
-          showToast("Offline or source unavailable — keeping cached lyrics.");
-        } else {
-          setSyncedLyrics([]);
-          setPlainLyrics(null);
-          setPlainRomanizedLines(null);
-        }
-      } else if (keepExistingOnFailure) {
-        showToast("Offline or source unavailable — keeping cached lyrics.");
-      } else {
-        setSyncedLyrics([]);
-        setPlainLyrics(null);
-        setPlainRomanizedLines(null);
-        setLyricsCached(false);
-      }
+      applyLyricsResponse(res, keepExistingOnFailure, setters);
     } catch {
-      if (keepExistingOnFailure) {
-        showToast("Offline or source unavailable — keeping cached lyrics.");
-      } else {
-        setSyncedLyrics([]);
-        setPlainLyrics(null);
-        setPlainRomanizedLines(null);
-        setLyricsCached(false);
-      }
+      applyLyricsResponse({ ok: false }, keepExistingOnFailure, setters);
     } finally {
       setLoadingLyrics(false);
     }
@@ -1092,13 +1488,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [status?.settings?.tv_layout_override]);
 
   useEffect(() => {
-    const onSettingsChanged = (st: any) => {
+    const onSettingsChanged = (st: { tv_layout_override?: string } | undefined) => {
       const rawOverride = st?.tv_layout_override;
       if (rawOverride === "auto" || rawOverride === "tv" || rawOverride === "handheld") {
         setTvLayoutOverride(rawOverride);
       }
     };
-    const listener = addEventListener<[any]>("settings_changed", onSettingsChanged);
+    const listener = addEventListener<[{ tv_layout_override?: string }]>("settings_changed", onSettingsChanged);
     return () => {
       removeEventListener("settings_changed", listener);
     };
@@ -1126,7 +1522,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         setDockAudioSwitched(false);
       }
     };
-    const listener = addEventListener<[any]>("dock_audio_switched", handler);
+    const listener = addEventListener<[{ action?: string }]>("dock_audio_switched", handler);
     return () => {
       removeEventListener("dock_audio_switched", listener);
     };
@@ -1274,8 +1670,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         if (res && res.ok === false) {
           showActionError(res.error);
         }
-      } catch (err: any) {
-        showActionError(err?.message || String(err));
+      } catch (err: unknown) {
+        showActionError(getErrorMessage(err));
       }
       void refreshStatusRef.current();
     }),
@@ -1288,8 +1684,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         if (res && res.ok === false) {
           showActionError(res.error);
         }
-      } catch (err: any) {
-        showActionError(err?.message || String(err));
+      } catch (err: unknown) {
+        showActionError(getErrorMessage(err));
       }
       void refreshStatusRef.current();
     }),
@@ -1310,8 +1706,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       if (res && res.ok === false) {
         showActionError(res.error);
       }
-    } catch (err: any) {
-      showActionError(err?.message || String(err));
+    } catch (err: unknown) {
+      showActionError(getErrorMessage(err));
     }
     refreshStatus();
   }, [isPlaying, refreshStatus, showActionError]);
@@ -1331,13 +1727,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       const devRes = await backendGetDevices();
       const candidateDevices = devRes.ok && devRes.devices ? devRes.devices : [];
       const devLocalName = (devRes as { local_device_name?: string }).local_device_name;
-      const targetName = (devLocalName || status?.settings?.device_name || "Deckify")
-        .trim()
-        .toLowerCase();
-      const localDevice =
-        candidateDevices.find((d) => d.name?.trim().toLowerCase() === targetName) ||
-        candidateDevices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-        candidateDevices.find((d) => !d.is_active);
+      const targetName = devLocalName || status?.settings?.device_name || "Deckify";
+      const localDevice = findLocalDeckDevice(candidateDevices, targetName);
       if (!localDevice?.id) {
         showActionError("Local Deck device is not available");
         return;
@@ -1348,8 +1739,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         return;
       }
       await refreshStatus();
-    } catch (err: any) {
-      showActionError(err?.message || String(err));
+    } catch (err: unknown) {
+      showActionError(getErrorMessage(err));
     } finally {
       setSwitchingToDeck(false);
     }
@@ -1371,40 +1762,12 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     if (!tid) return;
     const seq = ++likeSeqRef.current;
     const isCurrentTrack = tid === activeTid;
-    const prevLiked = status?.is_liked ?? activeTrack?.is_liked ?? false;
-    const optimisticLiked = !prevLiked;
-
-    if (isCurrentTrack) {
-      setStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              is_liked: optimisticLiked,
-              track: prev.track ? { ...prev.track, is_liked: optimisticLiked } : prev.track,
-              track_meta: prev.track_meta
-                ? { ...prev.track_meta, is_liked: optimisticLiked }
-                : prev.track_meta,
-            }
-          : prev,
-      );
-    }
+    const prevLiked = Boolean(status?.is_liked ?? activeTrack?.is_liked);
+    if (isCurrentTrack) setStatus((prev) => applyOptimisticTrackLike(prev, !prevLiked));
 
     const rollback = (errText: string) => {
       if (seq !== likeSeqRef.current) return;
-      if (isCurrentTrack) {
-        setStatus((prev) =>
-          prev
-            ? {
-                ...prev,
-                is_liked: prevLiked,
-                track: prev.track ? { ...prev.track, is_liked: prevLiked } : prev.track,
-                track_meta: prev.track_meta
-                  ? { ...prev.track_meta, is_liked: prevLiked }
-                  : prev.track_meta,
-              }
-            : prev,
-        );
-      }
+      if (isCurrentTrack) setStatus((prev) => applyOptimisticTrackLike(prev, prevLiked));
       notifyToast("like-error", () => showToast(errText), "critical");
       emitBanner({ tone: "error", priority: "critical", key: "like-error", text: errText });
     };
@@ -1415,9 +1778,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       if (res?.ok) {
         showToast(res.is_liked ? "Added to Liked Songs" : "Removed from Liked Songs");
         refreshStatus();
-      } else {
-        rollback(res?.error || "Failed to update Liked Songs");
-      }
+      } else rollback(res?.error || "Failed to update Liked Songs");
     } catch {
       rollback("Failed to update Liked Songs");
     }
@@ -1635,19 +1996,25 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [status, setStatus, showToast]);
 
   // Track Action Handlers
-  const runStartRadio = useCallback(async (
-    seedType: "track" | "artist" | "album",
-    seedId: string,
-    seedUri: string,
-    seedName: string,
-    seedArtist: string,
-    successMsg: string,
-  ) => {
-    if (!seedId && !seedUri) return;
+  const runStartRadio = useCallback(async (opts: {
+    seedType: "track" | "artist" | "album";
+    seedId: string;
+    seedUri: string;
+    seedName: string;
+    seedArtist: string;
+    successMsg: string;
+  }) => {
+    if (!opts.seedId && !opts.seedUri) return;
     try {
-      const res = await rpcClient.startRadio(seedType, seedId, seedUri, seedName, seedArtist);
+      const res = await rpcClient.startRadio(
+        opts.seedType,
+        opts.seedId,
+        opts.seedUri,
+        opts.seedName,
+        opts.seedArtist,
+      );
       if (res?.ok) {
-        showToast(successMsg);
+        showToast(opts.successMsg);
         refreshStatus();
       } else {
         showToast("Could not start radio — please try again.");
@@ -1660,15 +2027,36 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   const handleStartRadio = useCallback(async (t: TrackItem) => {
     const tid = t.id || t.uri?.replace("spotify:track:", "") || "";
     setActionTrack(null);
-    await runStartRadio("track", tid, t.uri || "", t.name || "", t.artist || "", "Song Radio started");
+    await runStartRadio({
+      seedType: "track",
+      seedId: tid,
+      seedUri: t.uri || "",
+      seedName: t.name || "",
+      seedArtist: t.artist || "",
+      successMsg: "Song Radio started",
+    });
   }, [runStartRadio]);
 
   const handleStartArtistRadio = useCallback(async (art: ArtistItem) => {
-    await runStartRadio("artist", art.id || "", `spotify:artist:${art.id}`, art.name || "", art.name || "", "Artist Radio started");
+    await runStartRadio({
+      seedType: "artist",
+      seedId: art.id || "",
+      seedUri: `spotify:artist:${art.id}`,
+      seedName: art.name || "",
+      seedArtist: art.name || "",
+      successMsg: "Artist Radio started",
+    });
   }, [runStartRadio]);
 
   const handleStartAlbumRadio = useCallback(async (alb: AlbumItem) => {
-    await runStartRadio("album", alb.id || "", alb.uri || `spotify:album:${alb.id}`, alb.name || "", alb.artist || "", "Album Radio started");
+    await runStartRadio({
+      seedType: "album",
+      seedId: alb.id || "",
+      seedUri: alb.uri || `spotify:album:${alb.id}`,
+      seedName: alb.name || "",
+      seedArtist: alb.artist || "",
+      successMsg: "Album Radio started",
+    });
   }, [runStartRadio]);
 
   const handleAddToQueue = useCallback(async (t: TrackItem) => {
@@ -1816,13 +2204,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   );
 
   const handleReorderPlaylistTrack = useCallback(
-    async (
-      playlistId: string,
-      fromIndex: number,
-      toIndex: number,
-      nextTracks: TrackItem[],
-      preGrabTracks?: TrackItem[],
-    ): Promise<boolean> => {
+    async (...args: [string, number, number, TrackItem[], TrackItem[]?]): Promise<boolean> => {
+      const [playlistId, fromIndex, toIndex, nextTracks, preGrabTracks] = args;
       const prevTracks = preGrabTracks && preGrabTracks.length > 0 ? preGrabTracks : playlistTracks;
       const uid = prevTracks[fromIndex]?.uid || "";
       const targetUid = prevTracks[toIndex]?.uid || "";
@@ -1880,7 +2263,10 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     }
   }, [showToast, loadFolders]);
 
-  const pinnedPlaylists: PinnedPlaylistItem[] = status?.settings?.pinned_playlists || [];
+  const pinnedPlaylists: PinnedPlaylistItem[] = useMemo(
+    () => status?.settings?.pinned_playlists ?? [],
+    [status?.settings?.pinned_playlists],
+  );
   const pinnedUris = useMemo(
     () => new Set(pinnedPlaylists.map((p) => p.uri)),
     [pinnedPlaylists]
@@ -1979,7 +2365,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
   }, [handleSelectMode]);
 
   // Modal-scoped Gamepad, Analog Trigger & Keyboard Navigation
-  const triggerNavEnabled = (status?.settings as any)?.trigger_nav_enabled !== false;
+  const triggerNavEnabled = (status?.settings as Record<string, unknown> | undefined)?.trigger_nav_enabled !== false;
   useTriggerNavigation({
     enabled: triggerNavEnabled,
     suppressed: Boolean(
@@ -1994,103 +2380,29 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
       (side) => {
         if (!triggerNavEnabled) return;
         if (modeRef.current === "now_playing" || modeRef.current === "lyrics") {
-          const durationMs = (status as any)?.duration_ms || track?.duration_ms || 0;
-          if (!track || durationMs <= 0) return;
-
-          const seekStepSec = isSpokenRef.current
-            ? 15
-            : Math.min(
-                30,
-                Math.max(5, Number((status?.settings as any)?.trigger_seek_seconds ?? 10))
-              );
-
-          if (pendingSeekDeltaSecRef.current === 0) {
-            seekBaseMsRef.current = currentPositionMsRef.current;
-          }
-          pendingSeekDeltaSecRef.current += side === "R2" ? seekStepSec : -seekStepSec;
-
-          const maxSeekMs = Math.max(0, durationMs - 1000);
-          const targetMs = Math.min(
-            maxSeekMs,
-            Math.max(0, seekBaseMsRef.current + pendingSeekDeltaSecRef.current * 1000)
-          );
-
-          clock.scrubTo?.(targetMs);
-          showPill(
-            (pendingSeekDeltaSecRef.current >= 0 ? "+" : "") +
-              pendingSeekDeltaSecRef.current +
-              "s"
-          );
-
-          if (seekDebounceTimerRef.current) {
-            clearTimeout(seekDebounceTimerRef.current);
-          }
-          seekDebounceTimerRef.current = setTimeout(() => {
-            seekDebounceTimerRef.current = null;
-            pendingSeekDeltaSecRef.current = 0;
-            handleSeekPlayback(targetMs);
-          }, SEEK_ACCUMULATION_WINDOW_MS);
+          handleTriggerSeek(side, {
+            status,
+            track,
+            isSpokenRef,
+            pendingSeekDeltaSecRef,
+            seekBaseMsRef,
+            currentPositionMsRef,
+            seekDebounceTimerRef,
+            clock,
+            showPill,
+            handleSeekPlayback,
+          });
           return;
         }
-
-        const listModes: ViewMode[] = [
-          "playlists",
-          "liked",
-          "albums",
-          "artists",
-          "recent",
-          "episodes",
-          "search",
-          "queue",
-          "soundtracks",
-        ];
-        if (!listModes.includes(modeRef.current)) return;
-        const paneEl = contentPaneRef.current;
-        if (!paneEl) return;
-        const domFocusedInPane = Boolean(paneEl.contains(document.activeElement));
-        const virtualFocusedEl = paneEl.querySelector(
-          '[data-deckify-focused="true"], .gpfocus'
-        ) as HTMLElement | null;
-        if (!domFocusedInPane && !virtualFocusedEl) return;
-
-        const rows = Array.from(
-          paneEl.querySelectorAll('[data-deckify-list-item="true"]')
-        ) as HTMLElement[];
-        if (rows.length === 0) return;
-
-        const labels = rows.map((el) => el.getAttribute("data-deckify-label") || "");
-        const activeEl = domFocusedInPane
-          ? (document.activeElement as HTMLElement | null)
-          : virtualFocusedEl;
-        const foundIdx = activeEl
-          ? rows.findIndex((el) => el === activeEl || el.contains(activeEl))
-          : -1;
-        const currentIndex = foundIdx >= 0 ? foundIdx : 0;
-        const sortedAz = Boolean(
-          paneEl.querySelector('[data-deckify-sorted="az"]')
-        );
-        const pageSize = Math.min(
-          50,
-          Math.max(5, Number((status?.settings as any)?.trigger_page_size ?? 15))
-        );
-        const direction: -1 | 1 = side === "R2" ? 1 : -1;
-        const result = computeListJump(labels, currentIndex, direction, pageSize, sortedAz);
-        if (!result) return;
-
-        if (
-          result.shouldLoadMore &&
-          modeRef.current === "liked" &&
-          likedTotal > likedTracks.length
-        ) {
-          loadLikedTracks(true);
-        } else {
-          const targetEl = rows[result.targetIndex];
-          if (targetEl) {
-            targetEl.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-            targetEl.focus?.();
-          }
-        }
-        showPill(result.badge);
+        handleTriggerListJump(side, {
+          modeRef,
+          contentPaneRef,
+          status,
+          likedTotal,
+          likedTracksLen: likedTracks.length,
+          loadLikedTracks,
+          showPill,
+        });
       },
       [
         triggerNavEnabled,
@@ -2102,61 +2414,24 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
         likedTotal,
         likedTracks.length,
         loadLikedTracks,
-      ]
+      ],
     ),
     onAction: useCallback(
-      (action, e) => {
-        if (action === "L1") {
-          cycleMode(-1);
-        } else if (action === "R1") {
-          cycleMode(1);
-        } else if (modeRef.current === "lyrics" && (action === "X" || action === "Y")) {
-          if (e) {
-            e.preventDefault?.();
-            e.stopPropagation?.();
-          }
-          handleNudgeOffset(action === "X" ? -500 : 500);
-        } else if (modeRef.current === "search" && focusedHistoryQueryRef.current && (action === "X" || action === "Y")) {
-          if (e) {
-            e.preventDefault?.();
-            e.stopPropagation?.();
-          }
-          handleRemoveHistoryQuery(focusedHistoryQueryRef.current);
-        } else if (action === "Y") { // Gamepad Y button opens action menu
-          if (focusedTrackRef.current || (modeRef.current !== "engine" && modeRef.current !== "devices")) {
-            const isActiveTrackMode = modeRef.current === "now_playing";
-            const candidate =
-              focusedTrackRef.current || (isActiveTrackMode ? (track as any) : null);
-            if (candidate && (candidate.id || candidate.track_id || candidate.uri)) {
-              if (e) {
-                e.preventDefault?.();
-                e.stopPropagation?.();
-              }
-              setActionTrack(candidate);
-            } else if (focusedCollectionRef.current) {
-              if (e) {
-                e.preventDefault?.();
-                e.stopPropagation?.();
-              }
-              setActionCollection(focusedCollectionRef.current);
-            }
-          }
-        } else if (action === "X") { // Gamepad X button toggles track like status
-          if (focusedTrackRef.current || (modeRef.current !== "engine" && modeRef.current !== "devices")) {
-            const isActiveTrackMode = modeRef.current === "now_playing";
-            const t = (focusedTrackRef.current ||
-              (isActiveTrackMode ? track : null)) as any;
-            if (t?.id || t?.track_id) {
-              if (e) {
-                e.preventDefault?.();
-                e.stopPropagation?.();
-              }
-              handleToggleLike(t.id || t.track_id);
-            }
-          }
-        }
-      },
-      [track, handleToggleLike, cycleMode, handleNudgeOffset, handleRemoveHistoryQuery]
+      (action, e) =>
+        handleGamepadAction(action, e, {
+          modeRef,
+          focusedHistoryQueryRef,
+          focusedTrackRef,
+          focusedCollectionRef,
+          track,
+          cycleMode,
+          handleNudgeOffset,
+          handleRemoveHistoryQuery,
+          setActionTrack,
+          setActionCollection,
+          handleToggleLike,
+        }),
+      [track, handleToggleLike, cycleMode, handleNudgeOffset, handleRemoveHistoryQuery],
     ),
   });
 
@@ -2174,122 +2449,56 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     if (!themeUnregisterRef.current && el.ownerDocument) {
       themeUnregisterRef.current = registerThemeDocument(el.ownerDocument);
     }
-    if ((el as any).__deckifyNavAttached) return;
-    (el as any).__deckifyNavAttached = true;
+    const navEl = el as NavEl;
+    if (navEl.__deckifyNavAttached) return;
+    navEl.__deckifyNavAttached = true;
 
     el.addEventListener(
       "vgp_onok",
       (e: Event) => {
         if (isGrabbingRef.current && typeof grabCommitRef.current === "function") {
           void grabCommitRef.current();
-          e.preventDefault();
-          e.stopPropagation();
-          (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
+          haltCancelEvent(e as StoppableEvent);
         }
       },
       true,
     );
 
-    el.addEventListener("vgp_oncancel", (e: Event) => {
-      if (typeof grabCancelRef.current === "function" && grabCancelRef.current()) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        return;
-      }
-      if (jamModalOpenRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        setJamModalOpen(false);
-        return;
-      }
-      if (pendingEngineSwitchDownloadRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        setPendingEngineSwitchDownload(null);
-        return;
-      }
-      if (isCrudModalOpenRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        return;
-      }
-      if (actionTrackRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActionTrack(null);
-        return;
-      }
-      if (actionCollectionRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActionCollection(null);
-        return;
-      }
-      if (tvModeActiveRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-        setTvLayoutOverride("handheld");
-        setMode("now_playing");
-        return;
-      }
-      if (Array.isArray(navigationHistoryRef.current) && navigationHistoryRef.current.length > 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        const entry = navigationHistoryRef.current.pop()!;
-        setMode(entry.mode);
-        setActiveAlbum(entry.activeAlbum);
-        setActiveArtist(entry.activeArtist);
-        setActivePlaylist(entry.activePlaylist);
-        setActiveShow(entry.activeShow);
-        restoreScrollAndFocus(contentPaneRef.current, entry);
-        return;
-      }
-      if (activeAlbumRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActiveAlbum(null);
-        return;
-      }
-      if (activeArtistRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActiveArtist(null);
-        return;
-      }
-      if (activePlaylistRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActivePlaylist(null);
-        return;
-      }
-      if (activeShowRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setActiveShow(null);
-        return;
-      }
-      if (modeRef.current === "search" && searchQueryRef.current.trim().length > 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        setSearchQuery("");
-        setSearchResults({});
-        setTileSearchMode(false);
-        return;
-      }
-    }, false);
+    el.addEventListener(
+      "vgp_oncancel",
+      (e: Event) =>
+        handleModalCancelEvent(e as StoppableEvent, {
+          grabCancelRef,
+          jamModalOpenRef,
+          pendingEngineSwitchDownloadRef,
+          isCrudModalOpenRef,
+          actionTrackRef,
+          actionCollectionRef,
+          tvModeActiveRef,
+          navigationHistoryRef,
+          activeAlbumRef,
+          activeArtistRef,
+          activePlaylistRef,
+          activeShowRef,
+          modeRef,
+          searchQueryRef,
+          contentPaneRef,
+          setJamModalOpen,
+          setPendingEngineSwitchDownload,
+          setActionTrack,
+          setActionCollection,
+          setTvLayoutOverride,
+          setMode,
+          setActiveAlbum,
+          setActiveArtist,
+          setActivePlaylist,
+          setActiveShow,
+          setSearchQuery,
+          setSearchResults,
+          setTileSearchMode,
+        }),
+      false,
+    );
   }, []);
 
   const audioBackend = status?.audio_backend || status?.settings?.audio_backend || "librespot";
@@ -2340,40 +2549,10 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
     }
   }, [featureStatuses, mode]);
   const { t } = useTranslation();
+  const [focusedModalBtn, setFocusedModalBtn] = useState<string | null>(null);
   const artwork = track?.artwork_url || track?.image_url;
-  const showHints = (status?.settings as any)?.show_controller_hints !== false;
-  const legendItems: ActionLegendItem[] = isGrabbing
-    ? [
-        { button: "A", label: t("legends.select") },
-        { button: "B", label: t("common.cancel") },
-      ]
-    : mode === "now_playing"
-      ? [
-          { button: "B", label: t("legends.back") },
-          { button: "L2", label: t("legends.pageUp") },
-          { button: "R2", label: t("legends.pageDown") },
-          { button: "X", label: t("legends.like") },
-          { button: "Y", label: t("legends.options") },
-          { button: "LB", label: t("legends.prevTab") },
-          { button: "RB", label: t("legends.nextTab") },
-        ]
-      : mode === "devices" || mode === "engine"
-        ? [
-            { button: "A", label: t("legends.select") },
-            { button: "B", label: t("legends.back") },
-            { button: "LB", label: t("legends.prevTab") },
-            { button: "RB", label: t("legends.nextTab") },
-          ]
-        : [
-            { button: "A", label: t("legends.play") },
-            { button: "B", label: t("legends.back") },
-            { button: "X", label: t("legends.like") },
-            { button: "Y", label: t("legends.options") },
-            { button: "L2", label: t("legends.pageUp") },
-            { button: "R2", label: t("legends.pageDown") },
-            { button: "LB", label: t("legends.prevTab") },
-            { button: "RB", label: t("legends.nextTab") },
-          ];
+  const showHints = (status?.settings as Record<string, unknown> | undefined)?.show_controller_hints !== false;
+  const legendItems = computeLegendItems(isGrabbing, mode, t);
 
   return (
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
@@ -2572,6 +2751,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   <DialogButton
                     data-testid="travel-mode-header-pill"
                     data-deckify-focused={travelPillFocused ? "true" : undefined}
+                    onGamepadFocus={() => setTravelPillFocused(true)}
+                    onGamepadBlur={() => setTravelPillFocused(false)}
                     {...({
                       onFocus: () => setTravelPillFocused(true),
                       onBlur: () => setTravelPillFocused(false),
@@ -2950,6 +3131,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
               <DialogButton
                 data-testid="modal-tv-toggle-btn"
                 onClick={handleToggleTvMode}
+                onGamepadFocus={() => setFocusedModalBtn("tv")}
+                onGamepadBlur={() => setFocusedModalBtn((k) => (k === "tv" ? null : k))}
                 style={{
                   width: "auto",
                   minWidth: "auto",
@@ -2959,6 +3142,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   fontSize: 11,
                   fontWeight: 700,
                   flexShrink: 0,
+                  ...focusHalo(focusedModalBtn === "tv"),
                 }}
               >
                 {tvModeActive ? t("qam.tvLayoutHandheld") : t("legends.tvMode")}
@@ -3021,41 +3205,13 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                 });
               }}
               onEditPlaylist={(collection: CollectionActionItem) => {
-                const target =
-                  allUserPlaylists.find(
-                    (p) =>
-                      (collection.id && p.id === collection.id) ||
-                      (collection.uri && p.uri === collection.uri),
-                  ) ||
-                  (collection.type === "playlist"
-                    ? {
-                        id: collection.id || collection.uri.split(":").pop() || "",
-                        name: collection.name,
-                        uri: collection.uri,
-                        description: collection.description,
-                        is_editable: collection.is_editable,
-                      }
-                    : null);
+                const target = findCollectionPlaylistTarget(allUserPlaylists, collection);
                 setActionCollection(null);
                 setMode("playlists");
                 if (target) setPendingEditPlaylist(target);
               }}
               onDeletePlaylist={(collection: CollectionActionItem) => {
-                const target =
-                  allUserPlaylists.find(
-                    (p) =>
-                      (collection.id && p.id === collection.id) ||
-                      (collection.uri && p.uri === collection.uri),
-                  ) ||
-                  (collection.type === "playlist"
-                    ? {
-                        id: collection.id || collection.uri.split(":").pop() || "",
-                        name: collection.name,
-                        uri: collection.uri,
-                        description: collection.description,
-                        is_editable: collection.is_editable,
-                      }
-                    : null);
+                const target = findCollectionPlaylistTarget(allUserPlaylists, collection);
                 setActionCollection(null);
                 setMode("playlists");
                 if (target) setPendingDeletePlaylist(target);
@@ -3136,6 +3292,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   <DialogButton
                     data-testid="engine-switch-stay-btn"
                     onClick={() => setPendingEngineSwitchDownload(null)}
+                    onGamepadFocus={() => setFocusedModalBtn("stay")}
+                    onGamepadBlur={() => setFocusedModalBtn((k) => (k === "stay" ? null : k))}
                     style={{
                       width: "auto",
                       minWidth: "auto",
@@ -3143,6 +3301,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                       whiteSpace: "normal",
                       textAlign: "center",
                       padding: "8px 14px",
+                      ...focusHalo(focusedModalBtn === "stay"),
                     }}
                   >
                     Stay on librespot
@@ -3150,6 +3309,8 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                   <DialogButton
                     data-testid="engine-switch-download-btn"
                     onClick={() => void handleConfirmEngineSwitchDownload()}
+                    onGamepadFocus={() => setFocusedModalBtn("download")}
+                    onGamepadBlur={() => setFocusedModalBtn((k) => (k === "download" ? null : k))}
                     style={{
                       width: "auto",
                       minWidth: "auto",
@@ -3160,6 +3321,7 @@ export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeMod
                       background: "var(--deckify-accent, #1DB954)",
                       color: "#000",
                       fontWeight: 700,
+                      ...focusHalo(focusedModalBtn === "download"),
                     }}
                   >
                     Switch to Spotify Client & Download
