@@ -571,8 +571,8 @@ async def play_tracks(
             pid = target_ctx.split(":")[-1]
             if pid:
                 try:
-                    import py_modules.rpc_library as rpc_library
-                    res = await rpc_library.get_playlist_tracks(plugin, pid, offset=0, fetch_all=False)
+                    from py_modules.domains.library.playlists import get_playlist_tracks
+                    res = await get_playlist_tracks(plugin, pid, offset=0, fetch_all=False)
                     if isinstance(res, dict):
                         return [t["uri"] for t in (res.get("tracks") or []) if isinstance(t, dict) and t.get("uri")]
                 except Exception as exc:

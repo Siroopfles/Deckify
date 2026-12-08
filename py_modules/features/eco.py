@@ -266,7 +266,7 @@ class PowerGovernor:
         if not engine_running and hasattr(self._plugin, "start_librespot"):
             start_res = await self._plugin.start_librespot()
             if isinstance(start_res, dict) and start_res.get("ok"):
-                from py_modules import rpc_playback
+                from py_modules.domains.playback import controls as rpc_playback
 
                 for _ in range(4):
                     await asyncio.sleep(0.3)

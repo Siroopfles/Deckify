@@ -7,7 +7,7 @@ import subprocess
 import urllib.parse
 import urllib.request
 
-from py_modules import cdp_bridge
+from py_modules.integrations.cdp import library as _cdp_library, player as _cdp_player
 from py_modules.core.config import (
     ALLOWED_PLAYBACK_SPEEDS,
     SPOTIFY_CDP_PORT,
@@ -508,21 +508,21 @@ def get_spotify_client_auth_status(port: int = SPOTIFY_CDP_PORT) -> dict:
 
 def _fetch_spotify_cdp_folder_tree(port: int = SPOTIFY_CDP_PORT) -> list[dict] | None:
     """Extract the user's complete recursive folder & playlist tree from Spotify's internal RootlistAPI via CDP."""
-    return cdp_bridge.cdp_fetch_folder_tree(port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_fetch_folder_tree(port=port, eval_fn=_cdp_evaluate)
 
 
 def _cdp_toggle_like_track(
     uri: str, liked: bool, port: int = SPOTIFY_CDP_PORT
 ) -> dict:
     """Add or remove a track in Liked Songs via Official Spotify Client CDP LibraryAPI."""
-    return cdp_bridge.cdp_toggle_like_track(uri, liked=liked, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_toggle_like_track(uri, liked=liked, port=port, eval_fn=_cdp_evaluate)
 
 
 def _cdp_get_liked_tracks(
     offset: int = 0, fetch_all: bool = True, port: int = SPOTIFY_CDP_PORT
 ) -> dict:
     """Fetch Liked Songs via Official Spotify Client CDP LibraryAPI."""
-    return cdp_bridge.cdp_get_liked_tracks(
+    return _cdp_library.cdp_get_liked_tracks(
         offset=offset, fetch_all=fetch_all, port=port, eval_fn=_cdp_evaluate
     )
 
@@ -531,19 +531,19 @@ def _cdp_get_playlist_tracks(
     playlist_id: str, offset: int = 0, fetch_all: bool = True, port: int = SPOTIFY_CDP_PORT
 ) -> dict:
     """Fetch playlist tracks via Official Spotify Client CDP PlaylistAPI."""
-    return cdp_bridge.cdp_get_playlist_tracks(
+    return _cdp_library.cdp_get_playlist_tracks(
         playlist_id, offset=offset, fetch_all=fetch_all, port=port, eval_fn=_cdp_evaluate
     )
 
 
 def _cdp_get_saved_episodes(offset: int = 0, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Fetch Your Episodes (saved podcast episodes) via Official Spotify Client CDP."""
-    return cdp_bridge.cdp_get_saved_episodes(offset=offset, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_get_saved_episodes(offset=offset, port=port, eval_fn=_cdp_evaluate)
 
 
 def _cdp_set_playback_speed(speed: float, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Set playback speed via Official Spotify Client CDP PlayerAPI.setSpeed."""
-    return cdp_bridge.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_player.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
 
 
 def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:

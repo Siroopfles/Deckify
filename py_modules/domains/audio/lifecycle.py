@@ -27,7 +27,7 @@ from py_modules.core.decky_shim import DECK_UID, PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
 from py_modules.domains.audio.device import resolve_device_hostname
 from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs_content
-from py_modules import cdp_bridge
+from py_modules.integrations.cdp import client as _cdp_client
 
 
 def _m(name: str, default):
@@ -274,7 +274,7 @@ async def start_spotify_client(self) -> dict:
     self._last_event = None
     self._pa_volume_boosted = False
     self._start_monitor()
-    ready_res = await _m("_exec", _exec)(cdp_bridge.wait_for_cdp_ready, timeout=12.0)
+    ready_res = await _m("_exec", _exec)(_cdp_client.wait_for_cdp_ready, timeout=12.0)
     if not isinstance(ready_res, dict) or not ready_res.get("ok"):
         decky.logger.warning(
             "Spotify CDP readiness wait timed out: %s",

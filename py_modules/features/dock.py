@@ -4,7 +4,7 @@ import asyncio
 import shutil
 import subprocess
 
-from py_modules import volume
+from py_modules.domains.playback import volume
 from py_modules.core.config import _build_deck_command, _exec, decky
 from py_modules.domains.audio.engine import _get_pactl_sinks
 from py_modules.features.equalizer import EQ_SINK_NAME
@@ -612,7 +612,7 @@ def build_tv_hardware_context(
 async def get_tv_hardware_context(plugin) -> dict:
     """Query live sinks, hardware label, and power supply state to build TV context."""
     from py_modules.features.eco import read_power_supply_state
-    from py_modules.rpc_playback import detect_host_hardware_label
+    from py_modules.domains.playback.controls import detect_host_hardware_label
 
     sinks, _ = await _exec(get_detailed_sinks, timeout=4)
     sink_list = list(sinks or [])

@@ -82,8 +82,6 @@ from py_modules.domains.audio.device import (
 from py_modules.domains.playback import lyrics_offsets, volume
 from py_modules.integrations.steam import system
 from py_modules.features import equalizer
-from py_modules import rpc_playback
-from py_modules import rpc_library
 from py_modules.core import resilience
 from py_modules.integrations.mpris import service as mpris
 

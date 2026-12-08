@@ -8,17 +8,18 @@ import socket
 import sys
 import time
 
-from py_modules import common, rpc_playback
+from py_modules.core import config, decky_shim
 from py_modules.core.app_context import AppContext
-from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.common import (
+from py_modules.core.config import (
     ONEVENT_EMITTER_SCRIPT,
     ONEVENT_SOCK_FILE,
     SESSION_BOOKMARK_FILE,
-    _exec,
-    decky,
 )
-from py_modules.spotify import _spotify_api_request
+from py_modules.core.decky_shim import decky
+from py_modules.core.process import _exec
+from py_modules.domains.playback import controls as rpc_playback
+from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.integrations.spotify.client import _spotify_api_request
 
 ONEVENT_DEBOUNCE_S = 0.4
 POLL_INTERVAL_RELAXED_S = 20.0
@@ -93,7 +94,7 @@ def normalize_spotify_id(raw_id: str | None) -> str:
 
 def write_onevent_emitter(script_path: str | None = None) -> str:
     """Write the <5ms POSIX sh --onevent socket emitter script and mark it executable (0o700)."""
-    target_path = script_path or common.ONEVENT_EMITTER_SCRIPT or ONEVENT_EMITTER_SCRIPT
+    target_path = script_path or config.ONEVENT_EMITTER_SCRIPT or ONEVENT_EMITTER_SCRIPT
     parent = os.path.dirname(target_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -102,7 +103,7 @@ def write_onevent_emitter(script_path: str | None = None) -> str:
     os.chmod(target_path, 0o700)
     if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
         try:
-            os.chown(target_path, common.DECK_UID, common.DECK_UID)
+            os.chown(target_path, decky_shim.DECK_UID, decky_shim.DECK_UID)
         except OSError:
             pass
     return target_path
@@ -244,7 +245,7 @@ class LibrespotEventServer:
 
     def __init__(self, plugin, sock_path: str | None = None, debounce_s: float = ONEVENT_DEBOUNCE_S):
         self._plugin = plugin
-        self.sock_path = sock_path or common.ONEVENT_SOCK_FILE or ONEVENT_SOCK_FILE
+        self.sock_path = sock_path or config.ONEVENT_SOCK_FILE or ONEVENT_SOCK_FILE
         self.debounce_s = debounce_s
         self._server: asyncio.AbstractServer | None = None
         self._running: bool = False
@@ -564,7 +565,7 @@ class SessionBookmarkManager:
     ):
         self._plugin = plugin
         self._ctx = ctx or getattr(plugin, "_ctx", None)
-        self.bookmark_file = bookmark_file or common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE
+        self.bookmark_file = bookmark_file or config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE
         self.cooldown_s = cooldown_s
         self.wifi_grace_s = wifi_grace_s
         self.snapshot_throttle_s = snapshot_throttle_s
@@ -652,7 +653,7 @@ class SessionBookmarkManager:
         if not self.bookmark_file:
             return
         # Avoid polluting global temp SESSION_BOOKMARK_FILE when save_settings is mocked in unit tests
-        if self.bookmark_file == (common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
+        if self.bookmark_file == (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
             ctx_save = getattr(self._ctx, "save_settings", None)
             if ctx_save is not None and hasattr(ctx_save, "assert_called"):
                 self._last_snapshot_write_ts = time.monotonic()
@@ -987,7 +988,7 @@ class SessionBookmarkManager:
                 settings = getattr(self._plugin, "_settings", {}) or {}
                 auto_resume = bool(settings.get("resilience_auto_resume", True))
                 bookmark = self._bookmark
-                if bookmark is None and self.bookmark_file != (common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
+                if bookmark is None and self.bookmark_file != (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
                     bookmark = self.load_bookmark()
 
                 # Step 3: Check auto_resume and was_playing (D-01)

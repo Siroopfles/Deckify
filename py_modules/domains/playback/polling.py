@@ -16,7 +16,7 @@ from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.controls import check_tracks_liked
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.playback.queue import _schedule_prefetch, flush_pending_queue_override
-from py_modules import cdp_bridge
+from py_modules.integrations.cdp import cache as _cdp_cache
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
@@ -122,7 +122,7 @@ async def _poll_playback(self) -> bool:
         await self._bookmark_manager.on_poll_network_result(True)
 
     try:
-        offline_cache = await _m("_exec", _exec)(cdp_bridge.load_offline_downloads_cache)
+        offline_cache = await _m("_exec", _exec)(_cdp_cache.load_offline_downloads_cache)
         if isinstance(offline_cache, dict) and any(
             isinstance(v, dict) and v.get("offline_state") == "downloading"
             for v in offline_cache.values()
