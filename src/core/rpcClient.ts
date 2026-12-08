@@ -322,9 +322,9 @@ export const rpcClient = {
       url,
     ),
 
-  toggleLike: (trackId: string, like: string | boolean | null): Promise<ToggleLikeResult> =>
-    invokeValidated<[string, string | boolean | null], ToggleLikeResult>(
-      "toggle_like",
+  toggleLike: (trackId: string, like: boolean | null): Promise<ToggleLikeResult> =>
+    invokeValidated<[string, boolean | null], ToggleLikeResult>(
+      "toggle_like_track",
       ToggleLikeResultSchema,
       trackId,
       like,
@@ -495,8 +495,8 @@ export const rpcClient = {
   ): Promise<GenericOkResult & { offset_ms?: number }> =>
     invokeOk("set_track_lyrics_offset", trackId, offsetMs),
 
-  setNativeMix: (playlistId: string, enable: boolean, shuffle: boolean): Promise<GenericOkResult> =>
-    invokeOk("set_native_mix", playlistId, enable, shuffle),
+  setNativeMix: (playlistId: string, enable: boolean, playNow: boolean): Promise<GenericOkResult> =>
+    invokeOk("set_native_playlist_mix", playlistId, enable, playNow),
 
   getShowEpisodes: (
     showId: string,

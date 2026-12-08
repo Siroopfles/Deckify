@@ -654,6 +654,69 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         missing = [name for name in RPC_SPECS if not callable(getattr(main.Plugin, name, None))]
         self.assertEqual(missing, [])
 
+    def test_rpc_client_wire_names_match_rpc_specs_and_plugin(self):
+        import re
+        from pathlib import Path
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        rpc_client_path = Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"
+        source = rpc_client_path.read_text(encoding="utf-8")
+
+        wire_names: set[str] = set()
+        for match in re.finditer(r"\binvoke(?:Validated(?:WithSignal)?|Ok)\b", source):
+            idx = match.end()
+            n = len(source)
+            while idx < n and source[idx].isspace():
+                idx += 1
+            if idx < n and source[idx] == "<":
+                depth = 0
+                while idx < n:
+                    if source[idx] == "<":
+                        depth += 1
+                    elif source[idx] == ">" and (idx == 0 or source[idx - 1] != "="):
+                        depth -= 1
+                        if depth == 0:
+                            idx += 1
+                            break
+                    idx += 1
+                while idx < n and source[idx].isspace():
+                    idx += 1
+            if idx >= n or source[idx] != "(":
+                continue
+            idx += 1
+            arg_match = re.match(r'\s*["\']([a-zA-Z0-9_]+)["\']', source[idx:])
+            if arg_match:
+                wire_names.add(arg_match.group(1))
+
+        self.assertTrue(wire_names, "Expected at least one RPC wire name in src/core/rpcClient.ts")
+
+        missing_specs = sorted(name for name in wire_names if name not in RPC_SPECS)
+        self.assertEqual(missing_specs, [], f"Wire names missing from RPC_SPECS: {missing_specs}")
+
+        non_canonical_client = sorted(
+            name
+            for name in wire_names
+            if not callable(getattr(main.Plugin, name, None))
+            or getattr(main.Plugin, name).__name__ != name
+        )
+        self.assertEqual(
+            non_canonical_client,
+            [],
+            f"Wire names not canonical on main.Plugin: {non_canonical_client}",
+        )
+
+        non_canonical_specs = sorted(
+            name
+            for name in RPC_SPECS
+            if not callable(getattr(main.Plugin, name, None))
+            or getattr(main.Plugin, name).__name__ != name
+        )
+        self.assertEqual(
+            non_canonical_specs,
+            [],
+            f"RPC_SPECS keys not canonical on main.Plugin: {non_canonical_specs}",
+        )
+
     async def test_get_deprecation_warnings_via_plugin_rpc(self):
         from py_modules.core.deprecation import DeprecationRegistry
 
