@@ -352,13 +352,22 @@ Plans:
 
 ### Phase 37.4: Address tech debt: ESLint warnings & transitional shims (INSERTED)
 
-**Goal:** [Urgent work - to be planned]
-**Requirements**: TBD
+**Goal:** Eliminate all production ESLint warnings (363 across 46 `src/` files + `scripts/codegen.py` unused `eslint-disable`), scope test-mock ESLint overrides cleanly in `eslint.config.js`, and remove all backend (`py_modules/*.py`) and frontend (`src/`) transitional shims while preserving `py_modules/core/decky_shim.py` and `V1_TO_V2_MAP`.
+**Requirements**: ARCH-01, ARCH-02, CONTRACT-01, DX-01, UI-01, REL-01
 **Depends on:** Phase 37
-**Plans:** 0 plans
+**Plans:** 5 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 37.4 to break down)
+**Wave 1**
+- [ ] 37.4-01-PLAN.md — Migrate Python production/test imports & `mock.patch` targets and delete 25 transitional `py_modules/*.py` shims
+- [ ] 37.4-02-PLAN.md — Fix `scripts/codegen.py` unused `eslint-disable`, add `eslint.config.js` test override, and clear ESLint warnings in `src/{core,index,app/overlay,app/tv,hooks,utils,shared,components/common}`
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 37.4-03-PLAN.md — Eliminate all 118 ESLint warnings in `QuickAccessMenu.tsx` and `DeckifyExpandedModal.tsx`
+- [ ] 37.4-04-PLAN.md — Eliminate all ~126 ESLint warnings across `src/features/{settings,playback,library,soundtracks,stats}/`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 37.4-05-PLAN.md — Remove frontend transitional shims, consolidate `src/shared/`, rebuild `dist/index.js`, and run full verification gate
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
