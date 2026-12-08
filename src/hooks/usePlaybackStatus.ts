@@ -58,6 +58,31 @@ function createBaseStatus(): StatusResponse {
   };
 }
 
+function applyLibrespotPlaybackEvent(
+  next: StatusResponse,
+  ev: Record<string, unknown>,
+): void {
+  if (ev.event === "playing" || ev.event === "started") {
+    next.is_playing = true;
+    next.play_state = "playing";
+    if (!ev.state) next.state = "playing";
+  } else if (ev.event === "paused") {
+    next.is_playing = false;
+    next.play_state = "paused";
+    if (!ev.state) next.state = "paused";
+  } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
+    next.is_playing = false;
+    next.play_state = null;
+    if (!ev.state) next.state = "idle";
+  }
+  if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
+  if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
+  if (typeof ev.volume === "number") next.volume = ev.volume;
+  if (typeof ev.track_id === "string" && ev.track_id && next.track) {
+    next.track = { ...next.track, track_id: ev.track_id, id: ev.track_id };
+  }
+}
+
 function applyLibrespotEvent(
   prev: StatusResponse | null,
   ev: Record<string, unknown>
@@ -79,25 +104,7 @@ function applyLibrespotEvent(
   if (typeof ev.error_message === "string" || ev.error_message === null) {
     next.error_message = ev.error_message;
   }
-  if (ev.event === "playing" || ev.event === "started") {
-    next.is_playing = true;
-    next.play_state = "playing";
-    if (!ev.state) next.state = "playing";
-  } else if (ev.event === "paused") {
-    next.is_playing = false;
-    next.play_state = "paused";
-    if (!ev.state) next.state = "paused";
-  } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
-    next.is_playing = false;
-    next.play_state = null;
-    if (!ev.state) next.state = "idle";
-  }
-  if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
-  if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
-  if (typeof ev.volume === "number") next.volume = ev.volume;
-  if (typeof ev.track_id === "string" && ev.track_id && next.track) {
-    next.track = { ...next.track, track_id: ev.track_id, id: ev.track_id };
-  }
+  applyLibrespotPlaybackEvent(next, ev);
   return next;
 }
 
@@ -215,6 +222,41 @@ function extractClockInputs(status: StatusResponse | null) {
   };
 }
 
+function mergePolledStatus(params: {
+  prev: StatusResponse | null;
+  incoming: StatusResponse;
+  authoritativeRef: React.MutableRefObject<StatusResponse | null>;
+  intentDeadlineRef: React.MutableRefObject<number>;
+  clearIntentProtection: () => void;
+}): StatusResponse | null {
+  const { prev, incoming: s, authoritativeRef, intentDeadlineRef, clearIntentProtection } = params;
+  if (!shouldAcceptSeq(prev, s.seq, s.boot_id)) return prev;
+  const prevAuthSeq = authoritativeRef.current?.seq;
+  const prevAuthBoot = authoritativeRef.current?.boot_id;
+  authoritativeRef.current = s;
+  const seqAdvanced =
+    (typeof s.seq === "number" && typeof prevAuthSeq === "number" && s.seq > prevAuthSeq) ||
+    Boolean(s.boot_id && prevAuthBoot && s.boot_id !== prevAuthBoot);
+  if (Date.now() < intentDeadlineRef.current && !seqAdvanced && prev) {
+    return {
+      ...s,
+      is_playing: prev.is_playing,
+      play_state: prev.play_state,
+      state: prev.state,
+      position_ms: prev.position_ms,
+    };
+  }
+  if (seqAdvanced) clearIntentProtection();
+  return s;
+}
+
+function selectClockHook(clockInputs: ReturnType<typeof extractClockInputs> & { onSeekCommit: typeof commitSeekWithToast }) {
+  return Object.prototype.hasOwnProperty.call(playbackClockMod, "usePlaybackClockController") &&
+    typeof playbackClockMod.usePlaybackClockController === "function"
+    ? playbackClockMod.usePlaybackClockController(clockInputs)
+    : playbackClockMod.usePlaybackClock(clockInputs);
+}
+
 export function usePlaybackStatus() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const authoritativeRef = useRef<StatusResponse | null>(null);
@@ -238,9 +280,7 @@ export function usePlaybackStatus() {
       intentTimerRef.current = setTimeout(() => {
         intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
-        if (authoritativeRef.current) {
-          setStatus(authoritativeRef.current);
-        }
+        if (authoritativeRef.current) setStatus(authoritativeRef.current);
       }, windowMs);
     },
     [clearIntentProtection],
@@ -250,45 +290,21 @@ export function usePlaybackStatus() {
     try {
       const s = await backendGetStatus();
       if (!s) return;
-      setStatus((prev) => {
-        if (!shouldAcceptSeq(prev, s.seq, s.boot_id)) {
-          return prev;
-        }
-        const prevAuthSeq = authoritativeRef.current?.seq;
-        const prevAuthBoot = authoritativeRef.current?.boot_id;
-        authoritativeRef.current = s;
-        const seqAdvanced =
-          (typeof s.seq === "number" && typeof prevAuthSeq === "number" && s.seq > prevAuthSeq) ||
-          Boolean(s.boot_id && prevAuthBoot && s.boot_id !== prevAuthBoot);
-        if (Date.now() < intentDeadlineRef.current && !seqAdvanced && prev) {
-          // Within intent protection window and no confirming server seq yet — avoid rubberbanding
-          return {
-            ...s,
-            is_playing: prev.is_playing,
-            play_state: prev.play_state,
-            state: prev.state,
-            position_ms: prev.position_ms,
-          };
-        }
-        if (seqAdvanced) {
-          clearIntentProtection();
-        }
-        return s;
-      });
+      setStatus((prev) =>
+        mergePolledStatus({
+          prev,
+          incoming: s,
+          authoritativeRef,
+          intentDeadlineRef,
+          clearIntentProtection,
+        }),
+      );
     } catch {
       /* ignore transient poll failures */
     }
   }, [clearIntentProtection]);
 
-  const clockInputs = {
-    ...extractClockInputs(status),
-    onSeekCommit: commitSeekWithToast,
-  };
-  const clock =
-    Object.prototype.hasOwnProperty.call(playbackClockMod, "usePlaybackClockController") &&
-    typeof playbackClockMod.usePlaybackClockController === "function"
-      ? playbackClockMod.usePlaybackClockController(clockInputs)
-      : playbackClockMod.usePlaybackClock(clockInputs);
+  const clock = selectClockHook({ ...extractClockInputs(status), onSeekCommit: commitSeekWithToast });
 
   useEffect(() => {
     refreshStatus();
@@ -298,11 +314,7 @@ export function usePlaybackStatus() {
         const next = typeof updater === "function" ? updater(prev) : updater;
         if (next && shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
           authoritativeRef.current = next;
-          if (
-            typeof next.seq === "number" &&
-            typeof prev?.seq === "number" &&
-            next.seq > prev.seq
-          ) {
+          if (typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq) {
             clearIntentProtection();
           }
         }

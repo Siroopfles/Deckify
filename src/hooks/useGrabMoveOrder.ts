@@ -25,6 +25,22 @@ function queryRowElement(rowKey: string): HTMLElement | null {
   return document.querySelector(`[data-row-key="${escaped}"]`) as HTMLElement | null;
 }
 
+interface FocusNavNodeLike {
+  m_element?: unknown;
+  Element?: unknown;
+}
+
+interface FocusNavTreeLike {
+  SetActiveNode?: (node: FocusNavNodeLike) => void;
+  m_rgNodes?: FocusNavNodeLike[];
+}
+
+interface FocusNavWindowLike {
+  FocusNavController?: {
+    GetActiveNavTree?: () => FocusNavTreeLike | null | undefined;
+  };
+}
+
 function applyRowFocus(rowKey: string): void {
   const el = queryRowElement(rowKey);
   if (!el) return;
@@ -32,9 +48,9 @@ function applyRowFocus(rowKey: string): void {
   el.focus?.();
   if (typeof window !== "undefined") {
     try {
-      const navTree = (window as any)?.FocusNavController?.GetActiveNavTree?.();
+      const navTree = (window as unknown as FocusNavWindowLike)?.FocusNavController?.GetActiveNavTree?.();
       if (navTree?.SetActiveNode) {
-        const node = navTree?.m_rgNodes?.find?.((n: any) => n?.m_element === el || n?.Element === el);
+        const node = navTree?.m_rgNodes?.find?.((n) => n?.m_element === el || n?.Element === el);
         if (node) navTree.SetActiveNode(node);
       }
     } catch {
@@ -96,6 +112,21 @@ function isUpOrDown(btn: number | undefined): btn is number {
   return btn === GamepadButton.DIR_UP || btn === GamepadButton.DIR_DOWN;
 }
 
+function useGrabCleanupEffect(
+  items: TrackItem[],
+  grabbedKeyRef: React.MutableRefObject<string | null>,
+  startGrabIndexRef: React.MutableRefObject<number>,
+  setGrabbedKey: Dispatch<SetStateAction<string | null>>,
+): void {
+  useEffect(() => {
+    if (grabbedKeyRef.current && !items.some((item) => item._rowKey === grabbedKeyRef.current)) {
+      grabbedKeyRef.current = null;
+      startGrabIndexRef.current = -1;
+      setGrabbedKey(null);
+    }
+  }, [items, grabbedKeyRef, startGrabIndexRef, setGrabbedKey]);
+}
+
 export function useGrabMoveOrder({
   items,
   setItems,
@@ -113,13 +144,7 @@ export function useGrabMoveOrder({
   const callbacksRef = useRef({ setItems, onCommit, onCancelToast });
   callbacksRef.current = { setItems, onCommit, onCancelToast };
 
-  useEffect(() => {
-    if (grabbedKeyRef.current && !items.some((item) => item._rowKey === grabbedKeyRef.current)) {
-      grabbedKeyRef.current = null;
-      startGrabIndexRef.current = -1;
-      setGrabbedKey(null);
-    }
-  }, [items]);
+  useGrabCleanupEffect(items, grabbedKeyRef, startGrabIndexRef, setGrabbedKey);
 
   const enterGrabMode = useCallback((rowKey: string) => {
     if (busyRef.current || !rowKey) return;

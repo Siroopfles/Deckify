@@ -108,14 +108,22 @@ function restoreFocusSafely(target: HTMLElement | null, onAfter?: () => void) {
   onAfter?.();
 }
 
-function useTrackModalFocus(
-  hasActionTrack: boolean,
-  showAddToPlaylistModal: boolean,
-  modalContainerRef: MutableRefObject<HTMLDivElement | null>,
-  pickerContainerRef: MutableRefObject<HTMLDivElement | null>,
-  returnFocusTarget?: HTMLElement | null,
-  onAfterCloseRestoreFocus?: () => void,
-) {
+function useTrackModalFocus(params: {
+  hasActionTrack: boolean;
+  showAddToPlaylistModal: boolean;
+  modalContainerRef: MutableRefObject<HTMLDivElement | null>;
+  pickerContainerRef: MutableRefObject<HTMLDivElement | null>;
+  returnFocusTarget?: HTMLElement | null;
+  onAfterCloseRestoreFocus?: () => void;
+}) {
+  const {
+    hasActionTrack,
+    showAddToPlaylistModal,
+    modalContainerRef,
+    pickerContainerRef,
+    returnFocusTarget,
+    onAfterCloseRestoreFocus,
+  } = params;
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const afterCloseRef = useRef(onAfterCloseRestoreFocus);
   afterCloseRef.current = onAfterCloseRestoreFocus;
@@ -170,14 +178,14 @@ export const TrackActionModal: FC<TrackActionModalProps> = (props) => {
   const [newDescription, setNewDescription] = useState("");
   const [createError, setCreateError] = useState("");
 
-  useTrackModalFocus(
-    Boolean(actionTrack),
+  useTrackModalFocus({
+    hasActionTrack: Boolean(actionTrack),
     showAddToPlaylistModal,
     modalContainerRef,
     pickerContainerRef,
-    props.returnFocusTarget,
-    props.onAfterCloseRestoreFocus,
-  );
+    returnFocusTarget: props.returnFocusTarget,
+    onAfterCloseRestoreFocus: props.onAfterCloseRestoreFocus,
+  });
 
   useEffect(() => {
     if (!showAddToPlaylistModal) {

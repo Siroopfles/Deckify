@@ -15,17 +15,22 @@ export function focusHalo(focused: boolean) {
   };
 }
 
+export interface ClickEventLike {
+  preventDefault?: () => void;
+  stopPropagation?: () => void;
+}
+
 export interface InteractiveRowProps {
   children: ReactNode;
-  onClick: (e?: any) => void;
+  onClick: (e?: ClickEventLike) => void;
   onFocus?: () => void;
   onBlur?: () => void;
   active?: boolean;
   suppressFocusHalo?: boolean;
-  style?: any;
+  style?: CSSProperties;
   tabIndex?: number;
-  onKeyDown?: (e: any) => void;
-  onContextMenu?: (e: any) => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
+  onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   "data-deckify-list-item"?: string;
   "data-deckify-label"?: string;
   "data-row-key"?: string;
@@ -180,7 +185,7 @@ export function InteractiveRow({
 
 export interface DeckifyPillButtonProps {
   children: ReactNode;
-  onClick: (e?: any) => void;
+  onClick: (e?: ClickEventLike) => void;
   active?: boolean;
   disabled?: boolean;
   style?: CSSProperties;

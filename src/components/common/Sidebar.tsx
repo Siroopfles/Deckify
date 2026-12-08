@@ -81,6 +81,81 @@ export interface SidebarProps {
   featureStatuses?: FeatureStatus[];
 }
 
+function renderSidebarNavMenu(params: {
+  mode: ViewMode;
+  onSelectMode: (m: ViewMode) => void;
+  featureStatuses?: FeatureStatus[];
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { mode, onSelectMode, featureStatuses, t } = params;
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "4px 8px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionPlayback")}</div>
+        <SidebarBtn id="now_playing" label={t("tabs.nowPlaying")} icon={<FaPlay size={12} />} active={mode === "now_playing"} onSelect={onSelectMode} />
+        <SidebarBtn id="lyrics" label={t("tabs.lyrics")} icon={<FaMicrophone size={12} />} active={mode === "lyrics"} onSelect={onSelectMode} />
+
+        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionLibrary")}</div>
+        <SidebarBtn id="discovery" label={t("tabs.discovery")} icon={<FaCompass size={12} />} active={mode === "discovery"} onSelect={onSelectMode} />
+        <SidebarBtn id="playlists" label={t("tabs.playlists")} icon={<FaFolder size={12} />} active={mode === "playlists"} onSelect={onSelectMode} />
+        <SidebarBtn id="liked" label={t("tabs.likedSongs")} icon={<FaHeart size={12} />} active={mode === "liked"} onSelect={onSelectMode} />
+        <SidebarBtn id="albums" label={t("tabs.albums")} icon={<FaCompactDisc size={12} />} active={mode === "albums"} onSelect={onSelectMode} />
+        <SidebarBtn id="artists" label={t("tabs.artists")} icon={<FaUser size={12} />} active={mode === "artists"} onSelect={onSelectMode} />
+        <SidebarBtn id="recent" label={t("tabs.recent")} icon={<FaHistory size={12} />} active={mode === "recent"} onSelect={onSelectMode} />
+        <SidebarBtn id="episodes" label={t("tabs.podcasts")} icon={<FaPodcast size={12} />} active={mode === "episodes"} onSelect={onSelectMode} />
+        {isFeatureActive(featureStatuses, "stats") && (
+          <SidebarBtn id="stats" label={t("tabs.deckWrapped")} icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
+        )}
+
+        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionControl")}</div>
+        <SidebarBtn id="search" label={t("tabs.search")} icon={<FaSearch size={12} />} active={mode === "search"} onSelect={onSelectMode} />
+        <SidebarBtn id="queue" label={t("tabs.queue")} icon={<FaListUl size={12} />} active={mode === "queue"} onSelect={onSelectMode} />
+        <SidebarBtn id="devices" label={t("tabs.devices")} icon={<FaTv size={12} />} active={mode === "devices"} onSelect={onSelectMode} />
+        {isFeatureActive(featureStatuses, "soundtrack") && (
+          <SidebarBtn id="soundtracks" label={t("tabs.soundtracks")} icon={<FaGamepad size={12} />} active={mode === "soundtracks"} onSelect={onSelectMode} />
+        )}
+        <SidebarBtn id="engine" label={t("tabs.settings")} icon={<FaCog size={12} />} active={mode === "engine"} onSelect={onSelectMode} />
+      </Focusable>
+    </div>
+  );
+}
+
+function renderSidebarNowPlaying(params: {
+  track?: NonNullable<SidebarProps["status"]>["track"];
+  artwork?: string | null;
+  onFocusTrack?: (track: TrackItem | null) => void;
+  onOpenActions?: (track: TrackItem) => void;
+  onSelectMode: (m: ViewMode) => void;
+}) {
+  const { track, artwork, onFocusTrack, onOpenActions, onSelectMode } = params;
+  if (!track?.name) return null;
+  return (
+    <InteractiveRow
+      onFocus={() => onFocusTrack?.(track as TrackItem)}
+      onBlur={() => onFocusTrack?.(null)}
+      onClick={() => (onOpenActions ? onOpenActions(track as TrackItem) : onSelectMode("now_playing"))}
+      style={{
+        flexShrink: 0, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.05)",
+        display: "flex", alignItems: "center", gap: 8,
+      }}
+    >
+      {artwork ? (
+        <DeckifyImage src={artwork} width={34} height={34} style={{ borderRadius: 4 }} />
+      ) : (
+        <FaMusic size={18} color="#888" />
+      )}
+      <div style={{ overflow: "hidden", flex: 1 }}>
+        <div style={{ fontSize: 11, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {track.name}
+        </div>
+        <div style={{ fontSize: 10, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {track.artist}
+        </div>
+      </div>
+    </InteractiveRow>
+  );
+}
+
 export const Sidebar: FC<SidebarProps> = ({
   mode,
   onSelectMode,
@@ -118,69 +193,8 @@ export const Sidebar: FC<SidebarProps> = ({
         </span>
       </div>
 
-      {/* Scrollable Navigation Menu */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "4px 8px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionPlayback")}</div>
-          <SidebarBtn id="now_playing" label={t("tabs.nowPlaying")} icon={<FaPlay size={12} />} active={mode === "now_playing"} onSelect={onSelectMode} />
-          <SidebarBtn id="lyrics" label={t("tabs.lyrics")} icon={<FaMicrophone size={12} />} active={mode === "lyrics"} onSelect={onSelectMode} />
-
-          <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionLibrary")}</div>
-          <SidebarBtn id="discovery" label={t("tabs.discovery")} icon={<FaCompass size={12} />} active={mode === "discovery"} onSelect={onSelectMode} />
-          <SidebarBtn id="playlists" label={t("tabs.playlists")} icon={<FaFolder size={12} />} active={mode === "playlists"} onSelect={onSelectMode} />
-          <SidebarBtn id="liked" label={t("tabs.likedSongs")} icon={<FaHeart size={12} />} active={mode === "liked"} onSelect={onSelectMode} />
-          <SidebarBtn id="albums" label={t("tabs.albums")} icon={<FaCompactDisc size={12} />} active={mode === "albums"} onSelect={onSelectMode} />
-          <SidebarBtn id="artists" label={t("tabs.artists")} icon={<FaUser size={12} />} active={mode === "artists"} onSelect={onSelectMode} />
-          <SidebarBtn id="recent" label={t("tabs.recent")} icon={<FaHistory size={12} />} active={mode === "recent"} onSelect={onSelectMode} />
-          <SidebarBtn id="episodes" label={t("tabs.podcasts")} icon={<FaPodcast size={12} />} active={mode === "episodes"} onSelect={onSelectMode} />
-          {isFeatureActive(featureStatuses, "stats") && (
-            <SidebarBtn id="stats" label={t("tabs.deckWrapped")} icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
-          )}
-
-          <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionControl")}</div>
-          <SidebarBtn id="search" label={t("tabs.search")} icon={<FaSearch size={12} />} active={mode === "search"} onSelect={onSelectMode} />
-          <SidebarBtn id="queue" label={t("tabs.queue")} icon={<FaListUl size={12} />} active={mode === "queue"} onSelect={onSelectMode} />
-          <SidebarBtn id="devices" label={t("tabs.devices")} icon={<FaTv size={12} />} active={mode === "devices"} onSelect={onSelectMode} />
-          {isFeatureActive(featureStatuses, "soundtrack") && (
-            <SidebarBtn id="soundtracks" label={t("tabs.soundtracks")} icon={<FaGamepad size={12} />} active={mode === "soundtracks"} onSelect={onSelectMode} />
-          )}
-          <SidebarBtn id="engine" label={t("tabs.settings")} icon={<FaCog size={12} />} active={mode === "engine"} onSelect={onSelectMode} />
-        </Focusable>
-      </div>
-
-      {/* Now Playing Widget in Sidebar */}
-      {track?.name && (
-        <InteractiveRow
-          onFocus={() => onFocusTrack?.(track as TrackItem)}
-          onBlur={() => onFocusTrack?.(null)}
-          onClick={() =>
-            onOpenActions ? onOpenActions(track as TrackItem) : onSelectMode("now_playing")
-          }
-          style={{
-            flexShrink: 0,
-            padding: 8,
-            borderRadius: 8,
-            background: "rgba(255,255,255,0.05)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          {artwork ? (
-            <DeckifyImage src={artwork} width={34} height={34} style={{ borderRadius: 4 }} />
-          ) : (
-            <FaMusic size={18} color="#888" />
-          )}
-          <div style={{ overflow: "hidden", flex: 1 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {track.name}
-            </div>
-            <div style={{ fontSize: 10, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {track.artist}
-            </div>
-          </div>
-        </InteractiveRow>
-      )}
+      {renderSidebarNavMenu({ mode, onSelectMode, featureStatuses, t })}
+      {renderSidebarNowPlaying({ track, artwork, onFocusTrack, onOpenActions, onSelectMode })}
 
       {/* Pinned Back to Steam (B) Footer */}
       <InteractiveRow

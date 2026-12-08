@@ -132,6 +132,8 @@ function renderLibrespotNotice(onSwitchAndStartJam?: () => void) {
       {onSwitchAndStartJam && (
         <DialogButton
           onClick={onSwitchAndStartJam}
+          onGamepadFocus={() => {}}
+          onGamepadBlur={() => {}}
           style={{
             width: "auto",
             minWidth: "auto",
@@ -155,6 +157,22 @@ const ELLIPSIS_TEXT_STYLE = {
   whiteSpace: "nowrap",
 } as const;
 
+function resolveJamCardState(params: {
+  audioBackend?: string;
+  jamSession: JamSessionStatus | null;
+  shareUri?: string | null;
+  loading: boolean;
+}) {
+  const { audioBackend, jamSession, shareUri, loading } = params;
+  const isSpotifyClient = audioBackend === "spotify_client";
+  const qrUrl = isSpotifyClient ? (jamSession?.join_url || "") : buildSpotifyDeepLink(shareUri);
+  const effectiveError =
+    isSpotifyClient && !loading && !qrUrl
+      ? (jamSession?.error || "Could not retrieve Spotify Jam invite link. Ensure Official Spotify Client is ready and retry.")
+      : jamSession?.error;
+  return { isSpotifyClient, qrUrl, effectiveError };
+}
+
 export const JamQrCard: FC<JamQrCardProps> = ({
   audioBackend,
   jamSession,
@@ -165,12 +183,12 @@ export const JamQrCard: FC<JamQrCardProps> = ({
   onRetryJam,
   compact = false,
 }) => {
-  const isSpotifyClient = audioBackend === "spotify_client";
-  const qrUrl = isSpotifyClient ? (jamSession?.join_url || "") : buildSpotifyDeepLink(shareUri);
-  const effectiveError =
-    isSpotifyClient && !loading && !qrUrl
-      ? (jamSession?.error || "Could not retrieve Spotify Jam invite link. Ensure Official Spotify Client is ready and retry.")
-      : jamSession?.error;
+  const { isSpotifyClient, qrUrl, effectiveError } = resolveJamCardState({
+    audioBackend,
+    jamSession,
+    shareUri,
+    loading,
+  });
 
   return (
     <div
@@ -202,6 +220,42 @@ function getParticipantLabel(guest: JamGuest): string {
   return guest.name || guest.displayName || guest.username || guest.id || "Listener";
 }
 
+function renderParticipantRow(guest: JamGuest, idx: number) {
+  const label = getParticipantLabel(guest);
+  const rowKey = guest.id || guest.username || `${label}-${idx}`;
+  return (
+    <InteractiveRow
+      key={rowKey}
+      tabIndex={0}
+      onClick={() => {}}
+      style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", minWidth: 0 }}
+    >
+      <DeckifyImage
+        src={guest.image_url}
+        width={24}
+        height={24}
+        style={{
+          width: 24, height: 24, borderRadius: "50%", objectFit: "cover",
+          flexShrink: 0, background: "rgba(255,255,255,0.08)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+        fallback={<FaUser size={11} />}
+      />
+      <span style={{ flex: 1, fontSize: 12, fontWeight: 600, ...ELLIPSIS_TEXT_STYLE }}>{label}</span>
+      {guest.is_host && (
+        <span
+          style={{
+            padding: "2px 6px", borderRadius: 999, background: "rgba(29, 185, 84, 0.2)",
+            color: "var(--deckify-accent, #1DB954)", fontSize: 10, fontWeight: 700, flexShrink: 0,
+          }}
+        >
+          Host
+        </span>
+      )}
+    </InteractiveRow>
+  );
+}
+
 function renderParticipantsSection(jamSession: JamSessionStatus | null) {
   if (!jamSession?.active) return null;
   const guests = Array.isArray(jamSession.guests) ? jamSession.guests : [];
@@ -209,25 +263,15 @@ function renderParticipantsSection(jamSession: JamSessionStatus | null) {
     <div
       data-testid="jam-participants-section"
       style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        width: "100%",
-        paddingTop: 6,
-        borderTop: "1px solid rgba(255,255,255,0.1)",
+        display: "flex", flexDirection: "column", gap: 6, width: "100%",
+        paddingTop: 6, borderTop: "1px solid rgba(255,255,255,0.1)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}>
         <span>Listening Together</span>
         <span
           data-testid="jam-participants-count"
-          style={{
-            padding: "2px 8px",
-            borderRadius: 999,
-            background: "rgba(255,255,255,0.1)",
-            fontSize: 11,
-            fontWeight: 700,
-          }}
+          style={{ padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.1)", fontSize: 11, fontWeight: 700 }}
         >
           {guests.length}
         </span>
@@ -237,67 +281,9 @@ function renderParticipantsSection(jamSession: JamSessionStatus | null) {
       ) : (
         <Focusable
           flow-children="column"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            maxHeight: 140,
-            overflowY: "auto",
-            paddingRight: 2,
-          }}
+          style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 140, overflowY: "auto", paddingRight: 2 }}
         >
-          {guests.map((guest, idx) => {
-            const label = getParticipantLabel(guest);
-            const rowKey = guest.id || guest.username || `${label}-${idx}`;
-            return (
-              <InteractiveRow
-                key={rowKey}
-                tabIndex={0}
-                onClick={() => {}}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "6px 8px",
-                  minWidth: 0,
-                }}
-              >
-                <DeckifyImage
-                  src={guest.image_url}
-                  width={24}
-                  height={24}
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    flexShrink: 0,
-                    background: "rgba(255,255,255,0.08)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                  fallback={<FaUser size={11} />}
-                />
-                <span style={{ flex: 1, fontSize: 12, fontWeight: 600, ...ELLIPSIS_TEXT_STYLE }}>{label}</span>
-                {guest.is_host && (
-                  <span
-                    style={{
-                      padding: "2px 6px",
-                      borderRadius: 999,
-                      background: "rgba(29, 185, 84, 0.2)",
-                      color: "var(--deckify-accent, #1DB954)",
-                      fontSize: 10,
-                      fontWeight: 700,
-                      flexShrink: 0,
-                    }}
-                  >
-                    Host
-                  </span>
-                )}
-              </InteractiveRow>
-            );
-          })}
+          {guests.map(renderParticipantRow)}
         </Focusable>
       )}
     </div>
@@ -341,22 +327,11 @@ function renderModalActions({
   );
 }
 
-export const JamQrModal: FC<JamQrModalProps> = ({
-  audioBackend,
-  jamSession,
-  shareUri,
-  shareLabel,
-  loading = false,
-  onClose,
-  onEndJam,
-  onLeaveJam,
-  onSwitchAndStartJam,
-  onRetryJam,
-  returnFocusTarget,
-  onAfterCloseRestoreFocus,
-}) => {
-  const { t } = useTranslation();
-  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+function useJamModalFocusRestore(
+  modalContainerRef: React.RefObject<HTMLDivElement | null>,
+  returnFocusTarget?: HTMLElement | null,
+  onAfterCloseRestoreFocus?: () => void,
+): void {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const afterCloseRef = useRef(onAfterCloseRestoreFocus);
   afterCloseRef.current = onAfterCloseRestoreFocus;
@@ -381,7 +356,26 @@ export const JamQrModal: FC<JamQrModalProps> = ({
       target?.focus?.();
       afterCloseRef.current?.();
     };
-  }, [returnFocusTarget]);
+  }, [modalContainerRef, returnFocusTarget]);
+}
+
+export const JamQrModal: FC<JamQrModalProps> = ({
+  audioBackend,
+  jamSession,
+  shareUri,
+  shareLabel,
+  loading = false,
+  onClose,
+  onEndJam,
+  onLeaveJam,
+  onSwitchAndStartJam,
+  onRetryJam,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
+}) => {
+  const { t } = useTranslation();
+  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+  useJamModalFocusRestore(modalContainerRef, returnFocusTarget, onAfterCloseRestoreFocus);
 
   const isActive = Boolean(jamSession?.active);
   const isHost = Boolean(jamSession?.is_host);

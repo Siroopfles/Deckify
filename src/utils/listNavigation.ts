@@ -12,17 +12,43 @@ function getAnchor(label: string): string {
   return "#";
 }
 
+function computeSortedAzTargetIndex(
+  labels: string[],
+  safeIndex: number,
+  direction: -1 | 1,
+): number {
+  const length = labels.length;
+  const currentAnchor = getAnchor(labels[safeIndex]);
+  if (direction === 1) {
+    for (let i = safeIndex + 1; i < length; i++) {
+      if (getAnchor(labels[i]) !== currentAnchor) return i;
+    }
+    return length - 1;
+  }
+  let prevGroupEnd = -1;
+  for (let i = safeIndex - 1; i >= 0; i--) {
+    if (getAnchor(labels[i]) !== currentAnchor) {
+      prevGroupEnd = i;
+      break;
+    }
+  }
+  if (prevGroupEnd === -1) return 0;
+  const prevAnchor = getAnchor(labels[prevGroupEnd]);
+  let groupStart = prevGroupEnd;
+  while (groupStart > 0 && getAnchor(labels[groupStart - 1]) === prevAnchor) {
+    groupStart--;
+  }
+  return groupStart;
+}
+
 /**
  * Computes the next list row index, floating pill badge, and pagination trigger
  * for L2 (-1) / R2 (+1) fast-paging across Deckify list views.
  */
 export function computeListJump(
-  labels: string[],
-  currentIndex: number,
-  direction: -1 | 1,
-  pageSize: number,
-  sortedAz: boolean
+  ...args: [labels: string[], currentIndex: number, direction: -1 | 1, pageSize: number, sortedAz: boolean]
 ): ListJumpResult | null {
+  const [labels, currentIndex, direction, pageSize, sortedAz] = args;
   const length = labels.length;
   if (length === 0) return null;
 
@@ -38,38 +64,7 @@ export function computeListJump(
   }
 
   if (sortedAz) {
-    const currentAnchor = getAnchor(labels[safeIndex]);
-    let targetIndex: number;
-
-    if (direction === 1) {
-      let found = -1;
-      for (let i = safeIndex + 1; i < length; i++) {
-        if (getAnchor(labels[i]) !== currentAnchor) {
-          found = i;
-          break;
-        }
-      }
-      targetIndex = found !== -1 ? found : length - 1;
-    } else {
-      let prevGroupEnd = -1;
-      for (let i = safeIndex - 1; i >= 0; i--) {
-        if (getAnchor(labels[i]) !== currentAnchor) {
-          prevGroupEnd = i;
-          break;
-        }
-      }
-      if (prevGroupEnd === -1) {
-        targetIndex = 0;
-      } else {
-        const prevAnchor = getAnchor(labels[prevGroupEnd]);
-        let groupStart = prevGroupEnd;
-        while (groupStart > 0 && getAnchor(labels[groupStart - 1]) === prevAnchor) {
-          groupStart--;
-        }
-        targetIndex = groupStart;
-      }
-    }
-
+    const targetIndex = computeSortedAzTargetIndex(labels, safeIndex, direction);
     return {
       targetIndex,
       badge: getAnchor(labels[targetIndex]),
@@ -78,12 +73,10 @@ export function computeListJump(
   }
 
   const effectivePageSize = Math.max(1, pageSize);
-  let targetIndex: number;
-  if (length <= effectivePageSize) {
-    targetIndex = direction === 1 ? length - 1 : 0;
-  } else {
-    targetIndex = Math.min(length - 1, Math.max(0, safeIndex + direction * effectivePageSize));
-  }
+  const targetIndex =
+    length <= effectivePageSize
+      ? direction === 1 ? length - 1 : 0
+      : Math.min(length - 1, Math.max(0, safeIndex + direction * effectivePageSize));
 
   return {
     targetIndex,

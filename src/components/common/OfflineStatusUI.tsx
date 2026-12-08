@@ -115,6 +115,14 @@ export const OfflineDownloadButton: FC<{
         e?.stopPropagation?.();
         onClick();
       }}
+      onGamepadFocus={(e) => {
+        const el = e?.currentTarget as HTMLElement | null;
+        if (el) el.style.outline = "var(--deckify-focus-ring, 2px solid #1DB954)";
+      }}
+      onGamepadBlur={(e) => {
+        const el = e?.currentTarget as HTMLElement | null;
+        if (el) el.style.outline = "";
+      }}
       style={{
         width: "auto",
         minWidth: "auto",
@@ -173,6 +181,14 @@ export const TravelModeBanner: FC<{
     {onExitTravelMode && (
       <DialogButton
         onClick={onExitTravelMode}
+        onGamepadFocus={(e) => {
+          const el = e?.currentTarget as HTMLElement | null;
+          if (el) el.style.outline = "var(--deckify-focus-ring, 2px solid #1DB954)";
+        }}
+        onGamepadBlur={(e) => {
+          const el = e?.currentTarget as HTMLElement | null;
+          if (el) el.style.outline = "";
+        }}
         style={{
           width: "auto",
           minWidth: "auto",

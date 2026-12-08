@@ -265,24 +265,47 @@ export class PlaybackClockController {
 export function usePlaybackClockController(
   options: PlaybackClockOptions,
 ): PlaybackClockController {
+  const {
+    serverPositionMs,
+    isPlaying,
+    durationMs,
+    trackId,
+    playbackSpeed,
+    driftThresholdMs,
+    suppressServerWindowMs,
+    debounceSeekMs,
+    tickIntervalMs,
+    onSeekCommit,
+  } = options;
   const controllerRef = useRef<PlaybackClockController | null>(null);
   if (!controllerRef.current) {
     controllerRef.current = new PlaybackClockController(options);
   }
 
   useEffect(() => {
-    controllerRef.current?.updateOptions(options);
+    controllerRef.current?.updateOptions({
+      serverPositionMs,
+      isPlaying,
+      durationMs,
+      trackId,
+      playbackSpeed,
+      driftThresholdMs,
+      suppressServerWindowMs,
+      debounceSeekMs,
+      tickIntervalMs,
+      onSeekCommit,
+    });
   }, [
-    options.serverPositionMs,
-    options.isPlaying,
-    options.durationMs,
-    options.trackId,
-    options.playbackSpeed,
-    options.driftThresholdMs,
-    options.suppressServerWindowMs,
-    options.debounceSeekMs,
-    options.tickIntervalMs,
-    options.onSeekCommit,
+    serverPositionMs,
+    isPlaying,
+    durationMs,
+    trackId,
+    playbackSpeed,
+    driftThresholdMs,
+    suppressServerWindowMs,
+    debounceSeekMs,
+    tickIntervalMs,
+    onSeekCommit,
   ]);
 
   useEffect(() => {

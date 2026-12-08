@@ -24,6 +24,24 @@ export interface TrackRowItemProps {
   onRemoveTrack?: (track: TrackItem, index: number) => void;
 }
 
+function renderGrabReorderBadge(reorderingLabel: string) {
+  return (
+    <span
+      aria-label={reorderingLabel}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "4px 8px",
+        borderRadius: 6,
+        background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
+      }}
+    >
+      <FaArrowsAltV size={12} color="var(--deckify-accent, #1DB954)" />
+    </span>
+  );
+}
+
 function renderInlineControlButtons({
   track,
   index,
@@ -50,22 +68,7 @@ function renderInlineControlButtons({
   reorderingLabel: string;
 }) {
   if (hasActiveGrab) {
-    if (!isGrabbed) return null;
-    return (
-      <span
-        aria-label={reorderingLabel}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "4px 8px",
-          borderRadius: 6,
-          background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
-        }}
-      >
-        <FaArrowsAltV size={12} color="var(--deckify-accent, #1DB954)" />
-      </span>
-    );
+    return isGrabbed ? renderGrabReorderBadge(reorderingLabel) : null;
   }
   return (
     <>
@@ -77,11 +80,7 @@ function renderInlineControlButtons({
             onGrabTrack?.(track);
           }}
           style={{
-            width: "auto",
-            minWidth: "auto",
-            flexShrink: 0,
-            minHeight: 36,
-            padding: "4px 8px",
+            width: "auto", minWidth: "auto", flexShrink: 0, minHeight: 36, padding: "4px 8px",
             background: isGrabbed ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)" : "rgba(255,255,255,0.08)",
           }}
         >
@@ -96,11 +95,7 @@ function renderInlineControlButtons({
             onRemoveTrack?.(track, index);
           }}
           style={{
-            width: "auto",
-            minWidth: "auto",
-            flexShrink: 0,
-            minHeight: 36,
-            padding: "4px 8px",
+            width: "auto", minWidth: "auto", flexShrink: 0, minHeight: 36, padding: "4px 8px",
             background: "rgba(255,255,255,0.08)",
           }}
         >
@@ -131,6 +126,91 @@ function renderTrackMeta(track: TrackItem, img?: string | null) {
   );
 }
 
+function renderTrackLikeButton(
+  track: TrackItem,
+  likeLabel: string,
+  hasActiveGrab: boolean | undefined,
+  onToggleLike: (trackId: string) => void,
+) {
+  const icon = track.is_liked ? (
+    <FaHeart size={13} color="var(--deckify-accent, #1DB954)" />
+  ) : (
+    <FaRegHeart size={13} color="#777" />
+  );
+  if (hasActiveGrab) {
+    return (
+      <span
+        aria-label={likeLabel}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (track.id) onToggleLike(track.id);
+        }}
+        style={{ cursor: "pointer", padding: "4px 6px" }}
+      >
+        {icon}
+      </span>
+    );
+  }
+  return (
+    <InteractiveRow
+      aria-label={likeLabel}
+      onClick={(e) => {
+        e?.stopPropagation?.();
+        if (track.id) onToggleLike(track.id);
+      }}
+      style={{
+        width: "auto", minWidth: "auto", flexShrink: 0,
+        minHeight: 32, padding: "4px 8px", borderRadius: 6,
+      }}
+    >
+      {icon}
+    </InteractiveRow>
+  );
+}
+
+function renderTrackMoreButton(
+  track: TrackItem,
+  moreActionsLabel: string,
+  hasActiveGrab: boolean | undefined,
+  onOpenActions: (track: TrackItem) => void,
+) {
+  if (hasActiveGrab) {
+    return (
+      <span
+        aria-label={moreActionsLabel}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenActions(track);
+        }}
+        style={{
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          minWidth: 44, minHeight: 44, padding: "4px 8px", borderRadius: 4,
+          background: "rgba(255,255,255,0.08)", fontSize: 11, color: "#aaa",
+        }}
+      >
+        <FaEllipsisH size={14} aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <InteractiveRow
+      aria-label={moreActionsLabel}
+      data-testid="track-row-more-actions"
+      onClick={(e) => {
+        e?.stopPropagation?.();
+        onOpenActions(track);
+      }}
+      style={{
+        width: "auto", minWidth: 44, minHeight: 44, flexShrink: 0,
+        justifyContent: "center", padding: "4px 8px", borderRadius: 6,
+        fontSize: 11, color: "#aaa",
+      }}
+    >
+      <FaEllipsisH size={14} aria-hidden="true" />
+    </InteractiveRow>
+  );
+}
+
 export const TrackRowItem: FC<TrackRowItemProps> = ({
   track,
   index,
@@ -157,8 +237,6 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
         background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
       }
     : undefined;
-  const likeLabel = track.is_liked ? t("common.unlike") : t("common.like");
-  const moreActionsLabel = t("common.moreActions");
 
   return (
     <InteractiveRow
@@ -189,95 +267,16 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
         flow-children="horizontal"
         style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}
       >
-        {hasActiveGrab ? (
-          <span
-            aria-label={likeLabel}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (track.id) onToggleLike(track.id);
-            }}
-            style={{ cursor: "pointer", padding: "4px 6px" }}
-          >
-            {track.is_liked ? <FaHeart size={13} color="var(--deckify-accent, #1DB954)" /> : <FaRegHeart size={13} color="#777" />}
-          </span>
-        ) : (
-          <InteractiveRow
-            aria-label={likeLabel}
-            onClick={(e) => {
-              e?.stopPropagation?.();
-              if (track.id) onToggleLike(track.id);
-            }}
-            style={{
-              width: "auto",
-              minWidth: "auto",
-              flexShrink: 0,
-              minHeight: 32,
-              padding: "4px 8px",
-              borderRadius: 6,
-            }}
-          >
-            {track.is_liked ? <FaHeart size={13} color="var(--deckify-accent, #1DB954)" /> : <FaRegHeart size={13} color="#777" />}
-          </InteractiveRow>
-        )}
+        {renderTrackLikeButton(track, track.is_liked ? t("common.unlike") : t("common.like"), hasActiveGrab, onToggleLike)}
         <span style={{ fontSize: 12, opacity: 0.5 }}>{formatMs(track.duration_ms || 0)}</span>
         {renderInlineControlButtons({
-          track,
-          index,
-          isGrabbed,
-          hasActiveGrab,
-          canReorder,
-          canRemove,
-          onGrabTrack,
-          onRemoveTrack,
+          track, index, isGrabbed, hasActiveGrab, canReorder, canRemove,
+          onGrabTrack, onRemoveTrack,
           reorderLabel: t("legends.reorder"),
           removeLabel: t("common.delete"),
           reorderingLabel: t("legends.reorder"),
         })}
-        {hasActiveGrab ? (
-          <span
-            aria-label={moreActionsLabel}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenActions(track);
-            }}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              minWidth: 44,
-              minHeight: 44,
-              padding: "4px 8px",
-              borderRadius: 4,
-              background: "rgba(255,255,255,0.08)",
-              fontSize: 11,
-              color: "#aaa",
-            }}
-          >
-            <FaEllipsisH size={14} aria-hidden="true" />
-          </span>
-        ) : (
-          <InteractiveRow
-            aria-label={moreActionsLabel}
-            data-testid="track-row-more-actions"
-            onClick={(e) => {
-              e?.stopPropagation?.();
-              onOpenActions(track);
-            }}
-            style={{
-              width: "auto",
-              minWidth: 44,
-              minHeight: 44,
-              flexShrink: 0,
-              justifyContent: "center",
-              padding: "4px 8px",
-              borderRadius: 6,
-              fontSize: 11,
-              color: "#aaa",
-            }}
-          >
-            <FaEllipsisH size={14} aria-hidden="true" />
-          </InteractiveRow>
-        )}
+        {renderTrackMoreButton(track, t("common.moreActions"), hasActiveGrab, onOpenActions)}
       </Focusable>
     </InteractiveRow>
   );

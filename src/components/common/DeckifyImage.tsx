@@ -42,20 +42,12 @@ export interface DeckifyImageProps {
   src?: string | null;
   width?: number | string;
   height?: number | string;
-  style?: CSSProperties | any;
+  style?: CSSProperties;
   className?: string;
   fallback?: ReactNode;
 }
 
-export function DeckifyImage({
-  src,
-  width,
-  height,
-  style,
-  className,
-  fallback,
-}: DeckifyImageProps) {
-  const { animationsSuspended } = useAccentTheme();
+function useResolvedImageSource(src?: string | null) {
   const [dataUrl, setDataUrl] = useState<string | null>(() => {
     if (!src) return null;
     if (src.startsWith("data:") || src.startsWith("http://127.0.0.1")) return src;
@@ -88,17 +80,29 @@ export function DeckifyImage({
 
     setIsLoading(true);
     let active = true;
-
     fetchWithQueueAndCache(src).then((du) => {
       if (!active) return;
       setDataUrl(du);
       setIsLoading(false);
     });
-
     return () => {
       active = false;
     };
   }, [src]);
+
+  return { dataUrl, setDataUrl, isLoading };
+}
+
+export function DeckifyImage({
+  src,
+  width,
+  height,
+  style,
+  className,
+  fallback,
+}: DeckifyImageProps) {
+  const { animationsSuspended } = useAccentTheme();
+  const { dataUrl, setDataUrl, isLoading } = useResolvedImageSource(src);
 
   if (dataUrl) {
     return (
@@ -133,7 +137,7 @@ export function DeckifyImage({
           animation: animationsSuspended
             ? "none"
             : "deckifyShimmer 1.5s ease-in-out infinite",
-          borderRadius: (style as any)?.borderRadius || 4,
+          borderRadius: style?.borderRadius || 4,
           flexShrink: 0,
           ...style,
         }}
@@ -148,7 +152,7 @@ export function DeckifyImage({
         width,
         height,
         background: "rgba(255, 255, 255, 0.05)",
-        borderRadius: (style as any)?.borderRadius || 4,
+        borderRadius: style?.borderRadius || 4,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
