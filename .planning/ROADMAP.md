@@ -344,10 +344,10 @@ Plans:
 **Goal:** Align `src/core/rpcClient.ts` (`toggleLike`, `setNativeMix`) and `py_modules/contracts/rpc.py` (`RPC_SPECS`) to canonical `main.Plugin` methods (`toggle_like_track`, `set_native_playlist_mix`), enforce 1:1 wire-name parity via cross-layer contract tests, update affected Vitest mocks, and rebuild `dist/index.js`.
 **Requirements**: CONTRACT-01, UI-01
 **Depends on:** Phase 37
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 37.3-01-PLAN.md — Align `rpcClient` (`toggleLike`, `setNativeMix`) and `RPC_SPECS` to canonical `toggle_like_track` / `set_native_playlist_mix`, add cross-layer contract test, update Vitest mocks, and rebuild `dist/index.js`
+- [x] 37.3-01-PLAN.md — Align `rpcClient` (`toggleLike`, `setNativeMix`) and `RPC_SPECS` to canonical `toggle_like_track` / `set_native_playlist_mix`, add cross-layer contract test, update Vitest mocks, and rebuild `dist/index.js`
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

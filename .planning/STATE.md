@@ -3,17 +3,18 @@ gsd_state_version: "1.0"
 milestone: v0.8.0-beta.6
 milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
 current_phase: "37.3"
-status: Not started
-stopped_at: Phase 37.2 complete — all phases complete
-last_updated: "2026-12-07T20:20:30.380Z"
-last_activity: 2026-12-07
-last_activity_desc: Phase 37.2 complete
-state_head: 816cc577081186cb33d89d4ddd87a28e8695adb5
+current_phase_name: "Close gap: rpcClient toggle_like and set_native_mix RPC names"
+status: verifying
+stopped_at: Completed 37.3-01-PLAN.md
+last_updated: "2026-12-08T06:27:33.975Z"
+last_activity: 2026-12-08
+last_activity_desc: Phase 37.3 execution started
+state_head: 50a06f5608e6f1fa75246587ec08dd5e9a8c808e
 progress:
   total_phases: 10
   completed_phases: 7
-  total_plans: 58
-  completed_plans: 58
+  total_plans: 59
+  completed_plans: 59
   percent: 70
 ---
 
@@ -24,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 37.2 — Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata
+**Current focus:** Phase 37.3 — Close gap: rpcClient toggle_like and set_native_mix RPC names
 
 ## Current Position
 
-Phase: 37.3
-Plan: Not started
-Status: Not started
-Last activity: 2026-12-07 — Phase 37.2 complete
+Phase: 37.3 (Close gap: rpcClient toggle_like and set_native_mix RPC names) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-08 — Phase 37.3 execution started
 
 Progress: [███████░░░] 70%
 
@@ -113,6 +114,7 @@ Progress: [███████░░░] 70%
 | Phase 37.1 P06 | 1 min | 2 tasks | 11 files |
 | Phase 37.1 P07 | 2 min | 2 tasks | 5 files |
 | Phase 37.2 P01 | 9 min | 3 tasks | 9 files |
+| Phase 37.3 P01 | 12min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -168,6 +170,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.1]: Migrated SettingsTab.tsx (24) and DeckifyExpandedModal.tsx (49) to rpcClient.* with 0 remaining callable() sites outside src/core/rpcClient.ts and rebuilt dist/index.js (1,279,737 bytes)
 - [Phase 37.1]: Promoted 31, 32, 36, 37, and 37.1 VALIDATION.md to status: validated / nyquist_compliant: true after all 8 automated verification gates passed.
 - [Phase 37.2]: Exposed Plugin.get_deprecation_warnings under @rpc_safe, fixed synchronous dock_sw.start() watchdog call, and closed factory_reset/clearOfflineOutbox/pyproject.toml audit warnings
+- [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
 
 ### Pending Todos
 
@@ -198,6 +201,6 @@ Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0
 
 ## Session Continuity
 
-Last session: 2026-12-07T20:01:26.379Z
-Stopped at: Phase 37.2 complete — all phases complete
+Last session: 2026-12-08T06:27:15.085Z
+Stopped at: Completed 37.3-01-PLAN.md
 Resume file: None
