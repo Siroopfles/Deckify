@@ -20,7 +20,8 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, dock, spectrum
+    from py_modules.core import config as common
+from py_modules.features import dock, spectrum
 
 try:
     from test_token_refresh import main

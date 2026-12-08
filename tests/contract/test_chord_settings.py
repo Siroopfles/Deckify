@@ -18,7 +18,7 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common
+    from py_modules.core import config as common
 
 from tests.unit.test_token_refresh import main
 

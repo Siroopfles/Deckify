@@ -17,7 +17,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import common, lyrics_offsets, spotify
+from py_modules.core import config as common
+from py_modules.domains.playback import lyrics_offsets
+from py_modules.integrations.spotify import client as spotify
 
 
 class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
@@ -31,7 +33,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             }).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None), \
+            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
                  patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen:
                 res1 = spotify._fetch_lyrics_sync(
                     "My Song",
@@ -108,11 +110,11 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
                     self.assertIn("Fresh Line", f.read())
 
             # Miss must never write a negative-cache .lrc file
-            with patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None), \
+            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
                  patch("urllib.request.urlopen", side_effect=HTTPError("https://lrclib.net", 404, "Not Found", {}, None)), \
-                 patch("py_modules.spotify._fetch_netease_lyrics", return_value=None), \
-                 patch("py_modules.spotify._fetch_musixmatch_lyrics", return_value=None), \
-                 patch("py_modules.spotify._fetch_plain_lyrics_fallback", return_value=None):
+                 patch("py_modules.integrations.spotify.client._fetch_netease_lyrics", return_value=None), \
+                 patch("py_modules.integrations.spotify.client._fetch_musixmatch_lyrics", return_value=None), \
+                 patch("py_modules.integrations.spotify.client._fetch_plain_lyrics_fallback", return_value=None):
                 miss = spotify._fetch_lyrics_sync("Missing Song", "Nobody", 180, track_id="missing123")
                 self.assertFalse(miss["ok"])
                 self.assertIsNone(spotify._find_lrc_by_track_id("missing123"))
@@ -128,7 +130,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             }).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None), \
+            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
                  patch("urllib.request.urlopen", return_value=mock_resp):
                 res = spotify._fetch_lyrics_sync(
                     "Song:Name?*",
@@ -192,7 +194,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             }).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None), \
+            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
                  patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen:
                 res1 = spotify._fetch_lyrics_sync("Compat Song", "Compat Artist", 180)
                 self.assertTrue(res1["ok"])

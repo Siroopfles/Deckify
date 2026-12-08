@@ -9,7 +9,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge, common, engine, rpc_library
+from py_modules.core import config as common
+from py_modules.domains import library as rpc_library
+from py_modules.domains.audio import engine
+from py_modules.integrations import cdp as cdp_bridge
 
 
 class TestOfflineDownloads(unittest.TestCase):
@@ -46,8 +49,8 @@ class TestOfflineDownloads(unittest.TestCase):
     def test_get_disk_free_bytes_windows_fallback(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_usage = SimpleNamespace(free=8 * (1024 ** 3))
-            with patch("py_modules.common.hasattr", return_value=False, create=True):
-                with patch("py_modules.common.shutil.disk_usage", return_value=fake_usage) as mock_du:
+            with patch("py_modules.core.config.hasattr", return_value=False, create=True):
+                with patch("py_modules.core.config.shutil.disk_usage", return_value=fake_usage) as mock_du:
                     free_bytes = common.get_disk_free_bytes(tmpdir)
             mock_du.assert_called_once_with(tmpdir)
             self.assertEqual(free_bytes, 8 * (1024 ** 3))
@@ -55,14 +58,14 @@ class TestOfflineDownloads(unittest.TestCase):
     def test_check_disk_guardrail_blocks_below_threshold(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             low_bytes = int(2.5 * (1024 ** 3))
-            with patch("py_modules.common.get_disk_free_bytes", return_value=low_bytes):
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=low_bytes):
                 res = common.check_disk_guardrail(tmpdir, 3.0)
             self.assertFalse(res["allowed"])
             self.assertEqual(res["free_bytes"], low_bytes)
             self.assertEqual(res["min_free_gb"], 3.0)
 
             ok_bytes = int(4.5 * (1024 ** 3))
-            with patch("py_modules.common.get_disk_free_bytes", return_value=ok_bytes):
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
                 res_ok = common.check_disk_guardrail(tmpdir, 3.0)
             self.assertTrue(res_ok["allowed"])
             self.assertEqual(res_ok["free_bytes"], ok_bytes)
@@ -72,7 +75,7 @@ class TestOfflineDownloads(unittest.TestCase):
             cache_file = os.path.join(tmpdir, "offline_downloads.json")
             low_bytes = int(1.0 * (1024 ** 3))
             eval_fn = MagicMock()
-            with patch("py_modules.common.get_disk_free_bytes", return_value=low_bytes):
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=low_bytes):
                 res = cdp_bridge.cdp_set_offline_download(
                     "spotify:playlist:abc",
                     download=True,
@@ -94,7 +97,7 @@ class TestOfflineDownloads(unittest.TestCase):
                 self.assertIn("OfflineAPI", expr)
                 return {"ok": True, "offline_state": "downloading", "progress": 25}
 
-            with patch("py_modules.common.get_disk_free_bytes", return_value=ok_bytes):
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
                 res1 = cdp_bridge.cdp_set_offline_download(
                     "  spotify:playlist:123  ",
                     download=True,
@@ -136,7 +139,7 @@ class TestOfflineDownloads(unittest.TestCase):
 
             def worker(idx):
                 try:
-                    with patch("py_modules.common.get_disk_free_bytes", return_value=ok_bytes):
+                    with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
                         cdp_bridge.cdp_set_offline_download(
                             f"spotify:album:{idx}",
                             download=True,
@@ -403,14 +406,14 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
                 return {"ok": True, "ready": False}
             return {"ok": True, "ready": True}
 
-        with patch("py_modules.cdp_bridge.time.sleep") as mock_sleep:
+        with patch("py_modules.integrations.cdp.client.time.sleep") as mock_sleep:
             res = cdp_bridge.wait_for_cdp_ready(timeout=5.0, poll_interval=0.1, eval_fn=fake_eval_eventual)
         self.assertTrue(res["ok"])
         self.assertTrue(res["ready"])
         self.assertEqual(attempts["count"], 3)
         self.assertEqual(mock_sleep.call_count, 2)
 
-        with patch("py_modules.cdp_bridge.time.sleep") as mock_sleep_timeout:
+        with patch("py_modules.integrations.cdp.client.time.sleep") as mock_sleep_timeout:
             res_timeout = cdp_bridge.wait_for_cdp_ready(
                 timeout=0.0,
                 poll_interval=0.1,
@@ -430,7 +433,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
                 captured_exprs.append(expr)
                 return {"ok": True, "offline_state": "downloading", "progress": 0}
 
-            with patch("py_modules.common.get_disk_free_bytes", return_value=ok_bytes):
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
                 res = cdp_bridge.cdp_set_offline_download(
                     "spotify:album:alb123",
                     download=True,

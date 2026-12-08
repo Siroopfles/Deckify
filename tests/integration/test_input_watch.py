@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 class TestInputWatchParsing(unittest.TestCase):
     def test_parse_valve_hidraw_report_deck_and_triton(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         # Report 0x09 (Steam Deck 0x1205): 64-byte report, buttons at offset 8 (<II)
         # buttons_0: bit 7 = A (1), bit 13 = STEAM (27), bit 15 = L5 (24)
@@ -62,7 +62,7 @@ class TestInputWatchParsing(unittest.TestCase):
         self.assertIsNone(input_watch.parse_valve_hidraw_report(b"\x99" + b"\x00" * 63))
 
     def test_parse_evdev_event_key_and_abs_hat(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         hat_state: dict[int, int | None] = {}
 
@@ -147,7 +147,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
                 f.write(cap_str + "\n")
 
     async def test_discovery_skips_virtual_pad_when_hidraw_active(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         with tempfile.TemporaryDirectory() as tmpdir:
             self._create_sysfs_tree(tmpdir, include_hidraw=True, include_virtual_evdev=True, include_third_party_evdev=True)
@@ -164,7 +164,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(paths["/dev/input/event7"], "evdev")
 
     async def test_discovery_includes_virtual_pad_when_no_hidraw(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         with tempfile.TemporaryDirectory() as tmpdir:
             self._create_sysfs_tree(tmpdir, include_hidraw=False, include_virtual_evdev=True, include_third_party_evdev=False)
@@ -177,7 +177,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/dev/input/event5", paths)
 
     async def test_open_readonly_handles_errors_and_deduplicates(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         events: list[tuple[int, bool, str]] = []
 
@@ -192,14 +192,14 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             )
 
             # PermissionError on os.open should not raise
-            with patch("py_modules.input_watch.os.open", side_effect=PermissionError("denied")):
+            with patch("py_modules.integrations.steam.input_watch.os.open", side_effect=PermissionError("denied")):
                 watcher.rescan()
             self.assertEqual(len(watcher._open_devices), 0)
 
             # Successful open uses O_RDONLY | O_NONBLOCK
             loop = asyncio.get_running_loop()
-            with patch("py_modules.input_watch.os.open", return_value=42) as mock_open, \
-                 patch("py_modules.input_watch.os.close") as mock_close, \
+            with patch("py_modules.integrations.steam.input_watch.os.open", return_value=42) as mock_open, \
+                 patch("py_modules.integrations.steam.input_watch.os.close") as mock_close, \
                  patch.object(loop, "add_reader", create=True), \
                  patch.object(loop, "remove_reader", create=True):
                 watcher.rescan()
@@ -207,7 +207,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("/dev/hidraw2", watcher._open_devices)
 
                 # Emit deduplication within 30ms
-                with patch("py_modules.input_watch.time.monotonic", side_effect=[100.000, 100.010, 100.050]):
+                with patch("py_modules.integrations.steam.input_watch.time.monotonic", side_effect=[100.000, 100.010, 100.050]):
                     await watcher._emit_transition(27, True, "hidraw")
                     await watcher._emit_transition(27, True, "evdev")   # suppressed (10ms)
                     await watcher._emit_transition(27, True, "hidraw")  # allowed (50ms)
@@ -318,7 +318,7 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
             await plugin._on_controller_input_event(1, False, "evdev")
 
     async def test_desktop_mode_pauses_chords_unless_opt_in(self):
-        from py_modules import input_watch
+        from py_modules.integrations.steam import input_watch
 
         events: list[tuple[int, bool, str]] = []
 

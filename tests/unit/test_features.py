@@ -355,7 +355,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Plugin.set_native_mix, Plugin.set_native_playlist_mix)
 
     async def test_toast_sound_enabled_setting(self):
-        from py_modules.common import DEFAULT_SETTINGS
+        from py_modules.core.config import DEFAULT_SETTINGS
         self.assertIn("toast_sound_enabled", DEFAULT_SETTINGS)
         self.assertIs(DEFAULT_SETTINGS["toast_sound_enabled"], False)
 
@@ -369,7 +369,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.plugin._settings["toast_sound_enabled"], True)
 
     async def test_sleep_timer_fade_timed_pauses_drains_restores_before_shutdown(self):
-        from py_modules import system as sys_mod
+        from py_modules.integrations.steam import system as sys_mod
 
         events = []
         fading_during_start = []
@@ -421,7 +421,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[2], ("release_sleep_lock", 0.0, True))
 
     async def test_sleep_timer_end_of_track_skips_fade(self):
-        from py_modules import system as sys_mod
+        from py_modules.integrations.steam import system as sys_mod
 
         self.plugin._settings["sleep_timer_fade_enabled"] = True
         self.plugin._sleep_timer_end_of_track = True
@@ -442,7 +442,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
     async def test_sleep_timer_fade_disabled_skips_fade(self):
-        from py_modules import system as sys_mod
+        from py_modules.integrations.steam import system as sys_mod
 
         self.plugin._settings["sleep_timer_fade_enabled"] = False
         self.plugin._sleep_timer_end_of_track = False
@@ -458,7 +458,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
     async def test_sleep_timer_cancel_mid_fade_restores_half_second(self):
-        from py_modules import system as sys_mod
+        from py_modules.integrations.steam import system as sys_mod
 
         self.plugin._settings["sleep_timer_fade_enabled"] = True
         self.plugin._settings["sleep_timer_fade_duration"] = 30
@@ -486,7 +486,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._volume_fader.release_sleep_lock.assert_awaited_once_with(0.5, wait=False)
 
     async def test_get_sleep_timer_status_includes_fading(self):
-        from py_modules import system as sys_mod
+        from py_modules.integrations.steam import system as sys_mod
 
         # Inactive -> fading: False
         self.plugin._sleep_timer_task = None
@@ -553,7 +553,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         import json
         import os
         import tempfile
-        from py_modules.common import _load_settings
+        from py_modules.core.config import _load_settings
 
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump({"sleep_timer_fade_enabled": 0, "sleep_timer_fade_duration": 2}, tf)
@@ -577,7 +577,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             os.remove(path)
 
     async def test_end_of_track_pauses_at_duration_boundary_before_next_track(self):
-        from py_modules import system
+        from py_modules.integrations.steam import system
 
         self.plugin._sleep_timer_end_of_track = True
         self.plugin._sleep_timer_end = 0
@@ -592,7 +592,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
     async def test_auto_transfer_and_play_play_false_returns_device_id(self):
-        from py_modules import rpc_playback
+        from py_modules.domains import playback as rpc_playback
+        from py_modules.domains.playback import controls as playback_controls
 
         self.plugin._poll_play_state = "paused"
         self.plugin._settings["device_name"] = "SteamMachine"
@@ -605,7 +606,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             },
             {},
         ]
-        with patch.object(rpc_playback, "_exec", self.execute):
+        with patch.object(playback_controls, "_exec", self.execute):
             res = await rpc_playback.auto_transfer_and_play(self.plugin, "tok", "", play=False)
         self.assertTrue(res["ok"])
         self.assertEqual(res.get("device_id"), "steam-1")
@@ -617,18 +618,19 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
     async def test_play_tracks_context_uri_404_transfers_with_play_false(self):
         import io
         from urllib.error import HTTPError
-        from py_modules import rpc_playback
+        from py_modules.domains import playback as rpc_playback
+        from py_modules.domains.playback import controls as playback_controls
 
         err_404 = HTTPError("url", 404, "Not Found", {}, io.BytesIO(b"{}"))
         self.execute.side_effect = [err_404, {}]
-        with patch.object(rpc_playback, "_exec", self.execute), patch.object(
+        with patch.object(playback_controls, "_exec", self.execute), patch.object(
             self.plugin,
             "_auto_transfer_and_play",
             AsyncMock(return_value={"ok": True, "device_id": "dev-1"}),
         ) as mock_transfer, patch(
-            "py_modules.rpc_library.get_playlist_tracks",
+            "py_modules.domains.library.playlists.get_playlist_tracks",
             AsyncMock(return_value={"tracks": []}),
-        ), patch.object(rpc_playback.asyncio, "sleep", AsyncMock()):
+        ), patch.object(playback_controls.asyncio, "sleep", AsyncMock()):
             res = await rpc_playback.play_tracks(
                 self.plugin, context_uri="spotify:playlist:daylist123"
             )

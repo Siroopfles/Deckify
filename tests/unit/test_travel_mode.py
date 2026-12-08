@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import common, resilience
+from py_modules.core import config as common, resilience
 
 
 class TestTravelModeStateMachine(unittest.IsolatedAsyncioTestCase):

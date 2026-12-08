@@ -6,8 +6,11 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge, rpc_library
-from py_modules.spotify import SpotifyRateLimitError
+from py_modules.domains import library as rpc_library
+from py_modules.domains.library import discovery as lib_discovery
+from py_modules.integrations import cdp as cdp_bridge
+from py_modules.integrations.cdp import discovery as cdp_discovery
+from py_modules.integrations.spotify.client import SpotifyRateLimitError
 
 
 def _cat(cid, name, image_url="https://i.scdn.co/image/abc"):
@@ -59,7 +62,7 @@ class TestBrowseCategoriesDomFallback(unittest.TestCase):
     def test_3_dom_failure_returns_empty_and_logs_warning(self):
         for kwargs in ({"dom_result": {"ok": False, "error": "timeout"}}, {"dom_raises": True}):
             fn, calls = _make_eval({"ok": True, "categories": []}, **kwargs)
-            with patch.object(cdp_bridge.decky.logger, "warning") as mock_warn:
+            with patch.object(cdp_discovery.decky.logger, "warning") as mock_warn:
                 res = cdp_bridge.cdp_fetch_browse_categories(eval_fn=fn)
             self.assertEqual(res, [])
             self.assertEqual(calls["dom"], 1)
@@ -169,14 +172,14 @@ class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
         plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))
 
         async def fake_exec(fn, *args, **kwargs):
-            if fn is rpc_library.cdp_fetch_browse_categories:
+            if fn is lib_discovery.cdp_fetch_browse_categories:
                 return []
             raise SpotifyRateLimitError(retry_after=30)
 
         with (
-            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
-            patch.object(rpc_library, "_exec", side_effect=fake_exec),
-            patch.object(rpc_library.decky.logger, "warning") as mock_warn,
+            patch.object(lib_discovery, "is_spotify_client_running", return_value=True),
+            patch.object(lib_discovery, "_exec", side_effect=fake_exec),
+            patch.object(lib_discovery.decky.logger, "warning") as mock_warn,
         ):
             res = await rpc_library.get_search_browse_categories(plugin)
 
@@ -190,13 +193,13 @@ class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
         cats = [_cat("pop", "Pop")]
 
         async def fake_exec(fn, *args, **kwargs):
-            if fn is rpc_library.cdp_fetch_browse_categories:
+            if fn is lib_discovery.cdp_fetch_browse_categories:
                 return cats
             return {}
 
         with (
-            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
-            patch.object(rpc_library, "_exec", side_effect=fake_exec),
+            patch.object(lib_discovery, "is_spotify_client_running", return_value=True),
+            patch.object(lib_discovery, "_exec", side_effect=fake_exec),
         ):
             res = await rpc_library.get_search_browse_categories(plugin)
 
@@ -218,13 +221,13 @@ class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
         ]
 
         async def fake_exec(fn, *args, **kwargs):
-            if fn is rpc_library.cdp_fetch_category_playlists:
+            if fn is lib_discovery.cdp_fetch_category_playlists:
                 return pls
             raise AssertionError("Web API should not be called when CDP succeeds")
 
         with (
-            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
-            patch.object(rpc_library, "_exec", side_effect=fake_exec),
+            patch.object(lib_discovery, "is_spotify_client_running", return_value=True),
+            patch.object(lib_discovery, "_exec", side_effect=fake_exec),
         ):
             res = await rpc_library.get_browse_category_playlists(plugin, "pop", "Pop")
 
@@ -237,9 +240,9 @@ class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
         plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))
 
         async def fake_exec(fn, *args, **kwargs):
-            if fn is rpc_library.cdp_fetch_category_playlists:
+            if fn is lib_discovery.cdp_fetch_category_playlists:
                 return []
-            if fn is rpc_library._spotify_api_request:
+            if fn is lib_discovery._spotify_api_request:
                 return {
                     "playlists": {
                         "items": [
@@ -257,8 +260,8 @@ class TestGetSearchBrowseCategoriesRpc(unittest.IsolatedAsyncioTestCase):
             return {}
 
         with (
-            patch.object(rpc_library, "is_spotify_client_running", return_value=True),
-            patch.object(rpc_library, "_exec", side_effect=fake_exec),
+            patch.object(lib_discovery, "is_spotify_client_running", return_value=True),
+            patch.object(lib_discovery, "_exec", side_effect=fake_exec),
         ):
             res = await rpc_library.get_browse_category_playlists(plugin, "gaming", "Gaming")
 

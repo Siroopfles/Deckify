@@ -16,7 +16,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import common, rpc_playback
+from py_modules.core import config as common
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.playback import controls as playback_controls
 
 try:
     from test_token_refresh import main
@@ -120,7 +122,7 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             _poll_play_state=None,
             _context_uri=None,
         )
-        with patch.object(rpc_playback, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:album:abc", "album")
             self.assertTrue(res["ok"])
             plugin.start_librespot.assert_not_awaited()
@@ -137,12 +139,12 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             _poll_play_state=None,
             _context_uri=None,
         )
-        with patch.object(rpc_playback, "get_devices", new_callable=AsyncMock, side_effect=[
+        with patch.object(playback_controls, "get_devices", new_callable=AsyncMock, side_effect=[
             {"ok": True, "devices": []},
             {"ok": True, "devices": [{"id": "dev1", "name": "Deckify"}]},
         ]) as mock_devs, \
-             patch.object(rpc_playback, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play, \
-             patch.object(rpc_playback.asyncio, "sleep", new_callable=AsyncMock) as mock_sleep:
+             patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play, \
+             patch.object(playback_controls.asyncio, "sleep", new_callable=AsyncMock) as mock_sleep:
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:playlist:xyz", "playlist")
             self.assertTrue(res["ok"])
             plugin.start_librespot.assert_awaited_once()
@@ -163,12 +165,12 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
                 {"track": {"uri": "spotify:track:t2"}},
             ]
         }
-        with patch.object(rpc_playback, "_exec", new_callable=AsyncMock, return_value=liked_payload) as mock_exec, \
-             patch.object(rpc_playback, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with patch.object(playback_controls, "_exec", new_callable=AsyncMock, return_value=liked_payload) as mock_exec, \
+             patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:collection:tracks", "liked_songs")
             self.assertTrue(res["ok"])
             mock_exec.assert_awaited_once_with(
-                rpc_playback._spotify_api_request, "me/tracks", "tok", "GET", {"limit": 50}
+                playback_controls._spotify_api_request, "me/tracks", "tok", "GET", {"limit": 50}
             )
             mock_play.assert_awaited_once_with(plugin, uris=["spotify:track:t1", "spotify:track:t2"])
             self.assertEqual(plugin._poll_play_state, "playing")

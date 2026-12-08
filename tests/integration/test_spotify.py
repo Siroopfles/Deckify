@@ -22,7 +22,8 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import resilience, spotify
+from py_modules.core import resilience
+from py_modules.integrations.spotify import client as spotify
 from test_token_refresh import main
 
 

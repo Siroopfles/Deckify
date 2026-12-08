@@ -16,7 +16,8 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
-from py_modules import common, device, engine
+from py_modules.core import config as common
+from py_modules.domains.audio import device, engine
 
 
 class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
@@ -98,7 +99,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
     def test_engine_cdp_large_frame_and_eval_exceptions(self):
         # Test _cdp_call with > 65535 byte payload and 127 length
         large_params = {"big": "A" * 70000}
-        with patch("py_modules.engine._cdp_get_page_target") as mock_tgt, \
+        with patch("py_modules.domains.audio.engine._cdp_get_page_target") as mock_tgt, \
              patch("socket.create_connection") as mock_sock_conn:
             mock_tgt.return_value = {"webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/1"}
             mock_sock = MagicMock()
@@ -116,7 +117,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res, "ok")
 
         # Test _fetch_spotify_cdp_folder_tree exception handler
-        with patch("py_modules.engine._cdp_evaluate", side_effect=Exception("CDP fail")):
+        with patch("py_modules.domains.audio.engine._cdp_evaluate", side_effect=Exception("CDP fail")):
             self.assertIsNone(engine._fetch_spotify_cdp_folder_tree())
 
     # ── Official Spotify Client Preferences Coverage ──────────

@@ -18,7 +18,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
-from py_modules import common, device, engine, images, spotify
+from py_modules.core import config as common
+from py_modules.domains.audio import device, engine
+from py_modules.integrations.images import proxy as images
+from py_modules.integrations.spotify import client as spotify
 
 
 class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
@@ -45,7 +48,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res, "ok")
 
         # 2. _get_max_image_bytes from images
-        with patch("py_modules.images.MAX_IMAGE_BYTES", 12345):
+        with patch("py_modules.integrations.images.proxy.MAX_IMAGE_BYTES", 12345):
             self.assertEqual(images._get_max_image_bytes(), 12345)
 
         # 3. _fetch_spotify_image with unsupported format
@@ -143,7 +146,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tgt, {"type": "background"})
 
         # 3. _cdp_call socket closed during handshake
-        with patch("py_modules.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
+        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
              patch("socket.create_connection") as mock_conn:
             sock = MagicMock()
             sock.recv.return_value = b""  # EOF
@@ -151,7 +154,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(engine._cdp_call("Test.method"))
 
         # 4. _cdp_call frame with plen=126 and < 4 bytes
-        with patch("py_modules.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
+        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
              patch("socket.create_connection") as mock_conn:
             sock = MagicMock()
             sock.recv.side_effect = [
@@ -163,7 +166,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(engine._cdp_call("Test.method"))
 
         # 5. _cdp_call frame with plen=127 and masked
-        with patch("py_modules.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
+        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
              patch("socket.create_connection") as mock_conn:
             sock = MagicMock()
             payload = b'{"id":1,"result":"val127"}'
@@ -191,7 +194,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             engine._cdp_call("Test.method")
 
         # 6. _cdp_call invalid JSON in frame
-        with patch("py_modules.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
+        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
              patch("socket.create_connection") as mock_conn:
             sock = MagicMock()
             bad_frame = bytearray([0x81, 6]) + b"NOT_JS"

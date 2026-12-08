@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from py_modules.romanize import (
+from py_modules.features.romanize import (
     align_romalrc_to_lines,
     detect_song_script,
     enrich_lyrics_lines,

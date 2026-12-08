@@ -11,7 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if "decky" not in sys.modules:
     sys.modules["decky"] = MagicMock()
 
-from py_modules import rpc_playback, volume  # noqa: E402
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.playback import volume  # noqa: E402
 from py_modules.domains.playback.fsm import PlaybackStateMachine  # noqa: E402
 
 
@@ -40,7 +42,7 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         )
 
         with patch("socket.gethostname", return_value="steamdeck-host"), \
-             patch.object(rpc_playback, "_exec", AsyncMock(return_value={"devices": devices})):
+             patch.object(playback_controls, "_exec", AsyncMock(return_value={"devices": devices})):
             res = await rpc_playback.get_devices(plugin)
 
         self.assertTrue(res["ok"])
@@ -70,8 +72,8 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         ]
         mock_exec = AsyncMock(return_value={})
 
-        with patch.object(rpc_playback, "get_devices", AsyncMock(side_effect=poll_responses)), \
-             patch.object(rpc_playback, "_exec", mock_exec), \
+        with patch.object(playback_controls, "get_devices", AsyncMock(side_effect=poll_responses)), \
+             patch.object(playback_controls, "_exec", mock_exec), \
              patch("asyncio.sleep", AsyncMock()) as mock_sleep:
             res = await rpc_playback.pull_playback_to_deck(plugin)
 
@@ -80,7 +82,7 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         power_gov.wake_for_playback.assert_awaited_once()
         mock_sleep.assert_awaited()
         mock_exec.assert_awaited_once_with(
-            rpc_playback._spotify_api_request,
+            playback_controls._spotify_api_request,
             "me/player",
             "tok-123",
             "PUT",
@@ -97,8 +99,8 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         poll_response = {"ok": True, "devices": [{"id": "deck-2", "name": "deckify", "is_active": False}]}
         mock_exec = AsyncMock(return_value={})
 
-        with patch.object(rpc_playback, "get_devices", AsyncMock(return_value=poll_response)), \
-             patch.object(rpc_playback, "_exec", mock_exec):
+        with patch.object(playback_controls, "get_devices", AsyncMock(return_value=poll_response)), \
+             patch.object(playback_controls, "_exec", mock_exec):
             res = await rpc_playback.pull_playback_to_deck(plugin)
 
         self.assertTrue(res["ok"])
@@ -113,7 +115,7 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
 
         timeout_plugin = _make_plugin()
         with patch.object(
-            rpc_playback,
+            playback_controls,
             "get_devices",
             AsyncMock(return_value={"ok": True, "devices": [{"id": "pc-1", "name": "Desktop"}]}),
         ) as mock_get_devices, \
@@ -280,8 +282,8 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
         plugin = _make_plugin()
 
         with patch("socket.gethostname", return_value="bazzite"), \
-             patch.object(rpc_playback, "detect_host_hardware_label", return_value="Steam Machine"), \
-             patch.object(rpc_playback, "_exec", AsyncMock(return_value={"devices": devices})):
+             patch.object(playback_controls, "detect_host_hardware_label", return_value="Steam Machine"), \
+             patch.object(playback_controls, "_exec", AsyncMock(return_value={"devices": devices})):
             res = await rpc_playback.get_devices(plugin)
 
         self.assertTrue(res["ok"])
@@ -305,12 +307,12 @@ class TestConnectHub(unittest.IsolatedAsyncioTestCase):
 
         plugin = _make_plugin()
         mock_exec = AsyncMock(return_value={})
-        with patch.object(rpc_playback, "_exec", mock_exec):
+        with patch.object(playback_controls, "_exec", mock_exec):
             res = await rpc_playback.transfer_playback(plugin, "deck-local-id")
 
         self.assertEqual(res, {"ok": True})
         mock_exec.assert_awaited_once_with(
-            rpc_playback._spotify_api_request,
+            playback_controls._spotify_api_request,
             "me/player",
             "tok-123",
             "PUT",

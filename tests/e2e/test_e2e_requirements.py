@@ -37,9 +37,9 @@ sys.modules.setdefault(
     ),
 )
 import main
-import py_modules.common as common
-import py_modules.engine as engine
-import py_modules.spotify as spotify
+import py_modules.core.config as common
+import py_modules.domains.audio.engine as engine
+import py_modules.integrations.spotify.client as spotify
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -1683,7 +1683,7 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
 
     async def test_sound01_profile_saving_modes_and_non_steam_appid(self):
         """SOUND-01: Profile schema saving, multi-playlist modes, and Non-Steam AppID normalization."""
-        from py_modules import vdf_parser
+        from py_modules.integrations.steam import vdf_parser
 
         # Signed negative 32-bit shortcut appid normalizes to unsigned uint32
         norm_id = vdf_parser.compute_non_steam_appid('"/usr/bin/retroarch"', "RetroArch", -123456789)
@@ -1811,7 +1811,7 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.05)
         self.plugin.play_tracks.reset_mock()
 
-        with patch("py_modules.rpc_playback.control_playback", new=AsyncMock(return_value={"ok": True})):
+        with patch("py_modules.domains.playback.controls.control_playback", new=AsyncMock(return_value={"ok": True})):
             await self.plugin.control_playback("pause", "")
 
         await self.plugin.handle_app_lifetime_event(413150, False)

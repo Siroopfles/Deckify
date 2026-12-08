@@ -19,8 +19,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import common, volume
-from py_modules.volume import VolumeFader, VoiceActivityDetector, cosine_ease
+from py_modules.core import config as common
+from py_modules.domains.playback import volume
+from py_modules.domains.playback.volume import VolumeFader, VoiceActivityDetector, cosine_ease
 
 
 class TestVolumeFader(unittest.IsolatedAsyncioTestCase):

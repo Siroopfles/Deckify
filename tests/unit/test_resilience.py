@@ -22,7 +22,7 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, resilience
+    from py_modules.core import config as common, resilience
 
 
 class TestResilienceNormalizationAndSettings(unittest.TestCase):

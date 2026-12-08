@@ -19,7 +19,13 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import cdp_bridge, common, rpc_library, rpc_playback, spotify
+from py_modules.core import config as common
+from py_modules.domains import library as rpc_library, playback as rpc_playback
+from py_modules.domains.library import discovery as lib_discovery, playlists as lib_playlists
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.integrations import cdp as cdp_bridge
+from py_modules.integrations.cdp import cache as cdp_cache
+from py_modules.integrations.spotify import client as spotify
 
 
 def make_plugin():
@@ -135,7 +141,7 @@ class TestDiscoveryTracer(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": [_sample_album("al2")]}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api):
             res = await rpc_library.get_discovery_feed(self.plugin, "invalid_range")
 
         self.assertTrue(res["ok"], res)
@@ -176,8 +182,8 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
             return {}
 
         now = [1000.0]
-        with patch.object(rpc_library.time, "monotonic", side_effect=lambda: now[0]), \
-             patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_discovery.time, "monotonic", side_effect=lambda: now[0]), \
+             patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api):
             await rpc_library.get_discovery_feed(self.plugin, "medium_term")
             initial_calls = len(calls)
             self.assertGreaterEqual(initial_calls, 4)
@@ -226,7 +232,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api_paginated):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api_paginated):
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term")
         self.assertFalse(res["made_for_you_fallback"])
         self.assertEqual(len(res["made_for_you"]), 15)
@@ -255,7 +261,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api_fallback):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api_fallback):
             res2 = await rpc_library.get_discovery_feed(self.plugin, "medium_term")
         self.assertTrue(res2["made_for_you_fallback"])
         self.assertEqual(len(res2["made_for_you"]), 2)
@@ -275,7 +281,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": [_sample_album("search_al1")]}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api):
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term")
 
         self.assertTrue(res["ok"], res)
@@ -289,7 +295,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
     async def test_429_serves_stale_cache_or_empty_cooldown(self):
         # 1. No cache yet -> ok=True, empty sections, rate_limited=True, stale=False
         with patch.object(
-            rpc_library,
+            lib_discovery,
             "_spotify_api_request",
             side_effect=spotify.SpotifyRateLimitError("rate limited", retry_after=15.0),
         ):
@@ -315,14 +321,14 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
             return {}
 
         now = [100.0]
-        with patch.object(rpc_library.time, "monotonic", side_effect=lambda: now[0]), \
-             patch.object(rpc_library, "_spotify_api_request", side_effect=fake_ok):
+        with patch.object(lib_discovery.time, "monotonic", side_effect=lambda: now[0]), \
+             patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_ok):
             await rpc_library.get_discovery_feed(self.plugin, "medium_term")
 
         now[0] = 20000.0  # past both 1h and 4h TTLs
-        with patch.object(rpc_library.time, "monotonic", side_effect=lambda: now[0]), \
+        with patch.object(lib_discovery.time, "monotonic", side_effect=lambda: now[0]), \
              patch.object(
-                 rpc_library,
+                 lib_discovery,
                  "_spotify_api_request",
                  side_effect=spotify.SpotifyRateLimitError("open", retry_after=40.0),
              ):
@@ -388,7 +394,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp_dir.cleanup)
         self.cache_file = os.path.join(self.tmp_dir.name, "discovery_mixes.json")
-        patcher = patch.object(cdp_bridge, "DISCOVERY_MIXES_CACHE_FILE", self.cache_file)
+        patcher = patch.object(cdp_cache, "DISCOVERY_MIXES_CACHE_FILE", self.cache_file)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.plugin = make_plugin()
@@ -432,9 +438,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", return_value={"ok": True, "tracks": long_tracklist, "total": 120}) as mock_prefetch:
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", return_value={"ok": True, "tracks": long_tracklist, "total": 120}) as mock_prefetch:
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term")
 
         self.assertTrue(res["ok"], res)
@@ -479,9 +485,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_library, "cdp_fetch_discovery_mixes") as mock_cdp_mixes, \
-             patch.object(rpc_library, "cdp_get_playlist_tracks") as mock_cdp_tracks:
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(lib_discovery, "cdp_fetch_discovery_mixes") as mock_cdp_mixes, \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks") as mock_cdp_tracks:
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term", force_refresh=True)
 
         mock_cdp_mixes.assert_not_called()
@@ -542,9 +548,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", return_value={"ok": True, "tracks": [{"id": "t3", "uri": "spotify:track:t3", "name": "Track 3"}], "total": 1}):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", return_value={"ok": True, "tracks": [{"id": "t3", "uri": "spotify:track:t3", "name": "Track 3"}], "total": 1}):
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term", force_refresh=True)
 
         self.assertTrue(res["ok"], res)
@@ -563,7 +569,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
     async def test_get_search_browse_categories(self):
         # librespot -> 0ms empty list, no CDP call
         self.plugin._settings["audio_backend"] = "librespot"
-        with patch.object(rpc_library, "cdp_fetch_browse_categories") as mock_cats:
+        with patch.object(lib_discovery, "cdp_fetch_browse_categories") as mock_cats:
             res_lib = await rpc_library.get_search_browse_categories(self.plugin)
         self.assertEqual(res_lib, {"ok": True, "categories": [], "retryable": True})
         mock_cats.assert_not_called()
@@ -572,7 +578,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.plugin._settings["audio_backend"] = "spotify_client"
         self.plugin._spotify_client_process = SimpleNamespace(poll=lambda: None)
         cats = [{"id": "gaming", "name": "Gaming", "image_url": "https://img/g", "uri": "spotify:genre:gaming"}]
-        with patch.object(rpc_library, "cdp_fetch_browse_categories", return_value=cats):
+        with patch.object(lib_discovery, "cdp_fetch_browse_categories", return_value=cats):
             res_cdp = await rpc_library.get_search_browse_categories(self.plugin)
         self.assertEqual(res_cdp, {"ok": True, "categories": cats, "retryable": False})
 
@@ -598,8 +604,8 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.plugin._annotate_tracks_liked = AsyncMock(side_effect=annotate)
 
         for code in (403, 404):
-            with patch.object(rpc_library, "_spotify_api_request", side_effect=_http_error(code)), \
-                 patch.object(rpc_library, "_cdp_get_playlist_tracks") as mock_cdp:
+            with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(code)), \
+                 patch.object(lib_playlists, "_cdp_get_playlist_tracks") as mock_cdp:
                 res = await rpc_library.get_playlist_tracks(self.plugin, "dl1", offset=0, fetch_all=False)
             mock_cdp.assert_not_called()
             self.assertTrue(res["ok"], res)
@@ -624,8 +630,8 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.plugin._spotify_client_process = SimpleNamespace(poll=lambda: None)
         fresh_tracks = [{"id": f"new{i}", "uri": f"spotify:track:new{i}", "name": f"New {i}"} for i in range(110)]
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=_http_error(404)), \
-             patch.object(rpc_library, "_cdp_get_playlist_tracks", return_value={"ok": True, "tracks": fresh_tracks, "total": 110}):
+        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(404)), \
+             patch.object(lib_playlists, "_cdp_get_playlist_tracks", return_value={"ok": True, "tracks": fresh_tracks, "total": 110}):
             res = await rpc_library.get_playlist_tracks(self.plugin, "spotify:playlist:dl1", offset=0, fetch_all=True)
 
         self.assertTrue(res["ok"], res)
@@ -673,9 +679,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
             prefetched_ids.append(pid)
             return {"ok": True, "tracks": [{"id": "t1", "uri": "spotify:track:t1", "name": "T1"}], "total": 1}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", side_effect=fake_prefetch):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value={"ok": True, "items": cdp_items}), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", side_effect=fake_prefetch):
             res = await rpc_library.get_discovery_feed(self.plugin, "medium_term")
 
         self.assertTrue(res["ok"], res)
@@ -693,7 +699,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         # librespot -> fast-fail requires_spotify_client=True without calling CDP
         self.plugin._settings["audio_backend"] = "librespot"
         self.plugin._spotify_client_process = None
-        with patch.object(rpc_playback, "cdp_play_context") as mock_play:
+        with patch.object(playback_controls, "cdp_play_context") as mock_play:
             res_lib = await rpc_playback.play_ai_dj(self.plugin)
         self.assertFalse(res_lib["ok"])
         self.assertTrue(res_lib.get("requires_spotify_client"))
@@ -702,7 +708,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         # spotify_client -> calls cdp_play_context
         self.plugin._settings["audio_backend"] = "spotify_client"
         self.plugin._spotify_client_process = SimpleNamespace(poll=lambda: None)
-        with patch.object(rpc_playback, "cdp_play_context", return_value={"ok": True, "uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq"}) as mock_play:
+        with patch.object(playback_controls, "cdp_play_context", return_value={"ok": True, "uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq"}) as mock_play:
             res_cdp = await rpc_playback.play_ai_dj(self.plugin)
         self.assertTrue(res_cdp["ok"])
         mock_play.assert_called_once_with("spotify:playlist:37i9dQZF1EYkqdzj48dyYq")
@@ -729,7 +735,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 }
             return {"playlists": {"items": []}}
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api):
             found = await rpc_library._search_missing_core_mixes("tok", [])
 
         self.assertIn("On Repeat", queried)
@@ -747,9 +753,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
             "playlist_name": "chill afternoon mix",
             "playlist_description": "Dynamic Daylist title",
         }
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=_http_error(403)), \
-             patch.object(rpc_library, "_cdp_get_playlist_tracks", return_value=cdp_payload), \
-             patch.object(rpc_library, "_refresh_cached_mix_tracks"):
+        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)), \
+             patch.object(lib_playlists, "_cdp_get_playlist_tracks", return_value=cdp_payload), \
+             patch.object(lib_playlists, "_refresh_cached_mix_tracks"):
             res = await rpc_library.get_playlist_tracks(self.plugin, "37i9dQZF1EP6YuccBxUyC1")
 
         self.assertTrue(res["ok"], res)
@@ -789,12 +795,12 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 return {"albums": {"items": []}}
             return {}
 
-        with patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", return_value={"ok": False}), \
-             patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_library, "save_discovery_mixes_cache"), \
+        with patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", return_value={"ok": False}), \
+             patch.object(lib_discovery, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(lib_discovery, "save_discovery_mixes_cache"), \
              patch.object(
-                 rpc_library,
+                 lib_discovery,
                  "load_discovery_mixes_cache",
                  return_value={
                      "mixes": [
@@ -842,9 +848,9 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
             "playlist_name": "daylist",
             "playlist_description": 'Late night <a href="spotify:playlist:abc">synthwave</a> &amp; chill',
         }
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=_http_error(403)), \
-             patch.object(rpc_library, "_cdp_get_playlist_tracks", return_value=cdp_payload), \
-             patch.object(rpc_library, "_refresh_cached_mix_tracks"):
+        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)), \
+             patch.object(lib_playlists, "_cdp_get_playlist_tracks", return_value=cdp_payload), \
+             patch.object(lib_playlists, "_refresh_cached_mix_tracks"):
             res = await rpc_library.get_playlist_tracks(self.plugin, "37i9dQZF1EP6YuccBxUyC1")
 
         self.assertTrue(res["ok"], res)
@@ -894,12 +900,12 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 },
             ],
         }
-        with patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
-             patch.object(rpc_library, "_spotify_api_request", return_value={"items": [], "total": 0}), \
-             patch.object(rpc_library, "load_discovery_mixes_cache", return_value={}), \
-             patch.object(rpc_library, "save_discovery_mixes_cache"), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", return_value={"ok": False}), \
-             patch.object(rpc_library, "_search_missing_core_mixes", new=AsyncMock(return_value=[])) as mock_search:
+        with patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
+             patch.object(lib_discovery, "_spotify_api_request", return_value={"items": [], "total": 0}), \
+             patch.object(lib_discovery, "load_discovery_mixes_cache", return_value={}), \
+             patch.object(lib_discovery, "save_discovery_mixes_cache"), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", return_value={"ok": False}), \
+             patch.object(lib_discovery, "_search_missing_core_mixes", new=AsyncMock(return_value=[])) as mock_search:
             await rpc_library._fetch_made_for_you_section("tok", self.plugin)
 
         mock_search.assert_not_called()
@@ -950,12 +956,12 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
                 "kind": "core",
             },
         ]
-        with patch.object(rpc_library, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
-             patch.object(rpc_library, "_spotify_api_request", return_value={"items": [], "total": 0}), \
-             patch.object(rpc_library, "load_discovery_mixes_cache", return_value={}), \
-             patch.object(rpc_library, "save_discovery_mixes_cache"), \
-             patch.object(rpc_library, "cdp_get_playlist_tracks", return_value={"ok": False}), \
-             patch.object(rpc_library, "_search_missing_core_mixes", new=AsyncMock(return_value=extra)) as mock_search:
+        with patch.object(lib_discovery, "cdp_fetch_discovery_mixes", return_value=cdp_mixes), \
+             patch.object(lib_discovery, "_spotify_api_request", return_value={"items": [], "total": 0}), \
+             patch.object(lib_discovery, "load_discovery_mixes_cache", return_value={}), \
+             patch.object(lib_discovery, "save_discovery_mixes_cache"), \
+             patch.object(lib_discovery, "cdp_get_playlist_tracks", return_value={"ok": False}), \
+             patch.object(lib_discovery, "_search_missing_core_mixes", new=AsyncMock(return_value=extra)) as mock_search:
             res = await rpc_library._fetch_made_for_you_section("tok", self.plugin)
 
         mock_search.assert_awaited_once()
@@ -1297,8 +1303,8 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
             ],
             "total": 1,
         }
-        with patch.object(rpc_library, "load_discovery_mixes_cache", return_value=cached), \
-             patch.object(rpc_library, "_spotify_api_request", return_value=web_playlists):
+        with patch.object(lib_discovery, "load_discovery_mixes_cache", return_value=cached), \
+             patch.object(lib_discovery, "_spotify_api_request", return_value=web_playlists):
             res = await rpc_library._fetch_made_for_you_section("tok-1", self.plugin)
 
         self.assertFalse(res["fallback"])
@@ -1328,9 +1334,9 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
                 ],
             },
         }
-        with patch.object(rpc_library, "_spotify_api_request", return_value=web_playlist), \
-             patch.object(rpc_library, "load_discovery_mixes_cache", return_value={"mixes": []}), \
-             patch.object(rpc_library, "save_discovery_mixes_cache", side_effect=lambda p: saved_payloads.append(p)):
+        with patch.object(lib_playlists, "_spotify_api_request", return_value=web_playlist), \
+             patch.object(lib_playlists, "load_discovery_mixes_cache", return_value={"mixes": []}), \
+             patch.object(lib_playlists, "save_discovery_mixes_cache", side_effect=lambda p: saved_payloads.append(p)):
             res = await rpc_library.get_playlist_tracks(self.plugin, "37i9dQZF1EP6YuccBxUcC1", offset=0, fetch_all=False)
 
         self.assertTrue(res["ok"], res)
@@ -1341,7 +1347,9 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mixes[0]["subtitle"], "dream pop afternoon")
 
     async def test_play_tracks_daylist_403_falls_back_to_live_get_playlist_tracks_uris(self):
-        from py_modules import rpc_library as mod_rpc_library, rpc_playback
+        from py_modules.domains import library as mod_rpc_library, playback as rpc_playback
+        from py_modules.domains.library import playlists as mod_lib_playlists
+        from py_modules.domains.playback import controls as mod_playback_controls
 
         calls = []
 
@@ -1352,9 +1360,9 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
             return {}
 
         live_tracks = {"ok": True, "tracks": [{"uri": "spotify:track:dl1"}, {"uri": "spotify:track:dl2"}]}
-        with patch.object(rpc_playback, "_resolve_cached_mix_uris", return_value=[]), \
-             patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(mod_rpc_library, "get_playlist_tracks", new=AsyncMock(return_value=live_tracks)) as mock_gpt:
+        with patch.object(mod_playback_controls, "_resolve_cached_mix_uris", return_value=[]), \
+             patch.object(mod_playback_controls, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(mod_lib_playlists, "get_playlist_tracks", new=AsyncMock(return_value=live_tracks)) as mock_gpt:
             res = await rpc_playback.play_tracks(
                 self.plugin,
                 context_uri="spotify:playlist:37i9dQZF1EP6YuccBxUcC1",
@@ -1378,8 +1386,8 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
                 ]
             }
         }
-        with patch.object(rpc_library, "cdp_fetch_browse_categories", return_value=[]), \
-             patch.object(rpc_library, "_spotify_api_request", return_value=web_cats) as mock_api:
+        with patch.object(lib_discovery, "cdp_fetch_browse_categories", return_value=[]), \
+             patch.object(lib_discovery, "_spotify_api_request", return_value=web_cats) as mock_api:
             res = await rpc_library.get_search_browse_categories(self.plugin)
 
         self.assertTrue(res["ok"], res)

@@ -17,14 +17,16 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, eco
+    from py_modules.core import config as common
+    from py_modules.features import eco
 
 try:
     from test_token_refresh import main
 except ImportError:
     from tests.test_token_refresh import main
 
-from py_modules import rpc_playback
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.playback import controls as playback_controls
 
 
 def _make_supply(
@@ -177,25 +179,25 @@ class TestPowerGovernor(unittest.IsolatedAsyncioTestCase):
             plugin = _make_plugin(timeout_minutes=15, play_state="playing")
             gov = eco.PowerGovernor(plugin, sysfs_root=tmp)
 
-            with patch("py_modules.eco.time.monotonic", return_value=1000.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=1000.0):
                 await gov.evaluate_now()
                 self.assertIsNone(gov._paused_since)
 
             # Simulate SleepTimer pausing playback
             plugin._poll_play_state = "paused"
-            with patch("py_modules.eco.time.monotonic", return_value=1100.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=1100.0):
                 st = await gov.evaluate_now()
                 self.assertEqual(st["paused_seconds"], 0)
                 self.assertFalse(gov.engine_sleeping)
 
             # 14m59s later: still not sleeping
-            with patch("py_modules.eco.time.monotonic", return_value=1100.0 + 899.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=1100.0 + 899.0):
                 st = await gov.evaluate_now()
                 self.assertFalse(gov.engine_sleeping)
                 plugin.stop_librespot.assert_not_awaited()
 
             # 15m00s later: enters eco sleep and stops librespot once
-            with patch("py_modules.eco.time.monotonic", return_value=1100.0 + 900.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=1100.0 + 900.0):
                 st = await gov.evaluate_now()
                 self.assertTrue(gov.engine_sleeping)
                 self.assertEqual(st["status"], "engine_sleeping")
@@ -203,14 +205,14 @@ class TestPowerGovernor(unittest.IsolatedAsyncioTestCase):
 
             # Simulate engine now stopped; subsequent polls do not call stop_librespot again
             plugin._is_engine_running = lambda: False
-            with patch("py_modules.eco.time.monotonic", return_value=1100.0 + 960.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=1100.0 + 960.0):
                 st = await gov.evaluate_now()
                 self.assertTrue(gov.engine_sleeping)
                 plugin.stop_librespot.assert_awaited_once()
 
             # Wake for playback
-            with patch("py_modules.rpc_playback.get_devices", new=AsyncMock(return_value={"ok": True, "devices": [{"id": "d1"}]})):
-                with patch("py_modules.eco.asyncio.sleep", new=AsyncMock()):
+            with patch("py_modules.domains.playback.controls.get_devices", new=AsyncMock(return_value={"ok": True, "devices": [{"id": "d1"}]})):
+                with patch("py_modules.features.eco.asyncio.sleep", new=AsyncMock()):
                     await gov.wake_for_playback()
             self.assertFalse(gov.engine_sleeping)
             plugin.start_librespot.assert_awaited_once()
@@ -226,18 +228,18 @@ class TestPowerGovernor(unittest.IsolatedAsyncioTestCase):
             )
             gov = eco.PowerGovernor(plugin, sysfs_root=tmp)
 
-            with patch("py_modules.eco.time.monotonic", return_value=100.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=100.0):
                 await gov.evaluate_now()
-            with patch("py_modules.eco.time.monotonic", return_value=500.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=500.0):
                 await gov.evaluate_now()
             self.assertFalse(gov.engine_sleeping)
             plugin.stop_librespot.assert_not_awaited()
 
             # Enable eco_sleep_spotify_client=True -> sleeps after 5m
             plugin._settings["eco_sleep_spotify_client"] = True
-            with patch("py_modules.eco.time.monotonic", return_value=600.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=600.0):
                 await gov.evaluate_now()
-            with patch("py_modules.eco.time.monotonic", return_value=900.0):
+            with patch("py_modules.features.eco.time.monotonic", return_value=900.0):
                 await gov.evaluate_now()
             self.assertTrue(gov.engine_sleeping)
             plugin.stop_librespot.assert_awaited_once()
@@ -324,14 +326,14 @@ class TestPhase21SettingsAndWake(unittest.IsolatedAsyncioTestCase):
             start_librespot=AsyncMock(return_value={"ok": True}),
         )
 
-        with patch.object(rpc_playback, "_exec", new=AsyncMock(return_value={})):
+        with patch.object(playback_controls, "_exec", new=AsyncMock(return_value={})):
             res = await rpc_playback.control_playback(plugin, "play")
         self.assertTrue(res["ok"], res)
         gov.wake_for_playback.assert_awaited_once()
 
         gov.wake_for_playback.reset_mock()
         gov.engine_sleeping = True
-        with patch.object(rpc_playback, "_exec", new=AsyncMock(return_value={})):
+        with patch.object(playback_controls, "_exec", new=AsyncMock(return_value={})):
             res2 = await rpc_playback.quick_play_pinned(plugin, "spotify:playlist:123")
         self.assertTrue(res2["ok"])
         gov.wake_for_playback.assert_awaited_once()
@@ -339,7 +341,7 @@ class TestPhase21SettingsAndWake(unittest.IsolatedAsyncioTestCase):
 
         gov.wake_for_playback.reset_mock()
         gov.engine_sleeping = True
-        with patch.object(rpc_playback, "_exec", new=AsyncMock(return_value={})):
+        with patch.object(playback_controls, "_exec", new=AsyncMock(return_value={})):
             res3 = await rpc_playback.play_tracks(plugin, uris=["spotify:track:abc"])
         self.assertTrue(res3["ok"], res3)
         gov.wake_for_playback.assert_awaited_once()

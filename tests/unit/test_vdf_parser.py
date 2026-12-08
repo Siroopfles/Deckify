@@ -17,7 +17,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import vdf_parser
+from py_modules.integrations.steam import vdf_parser
 
 
 def _s(key, val):

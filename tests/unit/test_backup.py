@@ -18,7 +18,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import backup, common, lyrics_offsets, stats
+from py_modules.core import config as common
+from py_modules.domains.playback import lyrics_offsets
+from py_modules.features import backup, stats
 import main
 
 

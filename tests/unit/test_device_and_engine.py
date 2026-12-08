@@ -10,7 +10,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from py_modules import common, device, engine, images
+from py_modules.core import config as common
+from py_modules.domains.audio import device, engine
+from py_modules.integrations.images import proxy as images
 
 
 class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):

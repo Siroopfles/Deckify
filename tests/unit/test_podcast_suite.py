@@ -8,7 +8,11 @@ try:
 except ImportError:
     from tests.test_token_refresh import main as main_mod
 
-from py_modules import common, engine, rpc_library, rpc_playback
+from py_modules.core import config as common
+from py_modules.domains import library as rpc_library, playback as rpc_playback
+from py_modules.domains.library import podcasts as lib_podcasts
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.audio import engine
 
 
 def make_plugin(audio_backend: str = "spotify_client"):
@@ -52,9 +56,9 @@ class TestPodcastSpeedTracer(unittest.IsolatedAsyncioTestCase):
     async def test_set_playback_speed_spotify_client_success(self):
         plugin = make_plugin("spotify_client")
         self.assertFalse(hasattr(plugin, "_save_settings"))
-        with patch.object(rpc_playback, "_cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}) as mock_cdp, \
-             patch.object(rpc_playback, "_save_settings") as mock_save, \
-             patch.object(rpc_playback.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        with patch.object(playback_controls, "_cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}) as mock_cdp, \
+             patch.object(playback_controls, "_save_settings") as mock_save, \
+             patch.object(playback_controls.decky, "emit", new_callable=AsyncMock) as mock_emit:
             res = await rpc_playback.set_playback_speed(plugin, 1.5)
 
         self.assertTrue(res.get("ok"))
@@ -67,8 +71,8 @@ class TestPodcastSpeedTracer(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_playback_speed_librespot_unsupported(self):
         plugin = make_plugin("librespot")
-        with patch.object(rpc_playback, "_cdp_set_playback_speed") as mock_cdp, \
-             patch.object(rpc_playback, "_save_settings") as mock_save:
+        with patch.object(playback_controls, "_cdp_set_playback_speed") as mock_cdp, \
+             patch.object(playback_controls, "_save_settings") as mock_save:
             res = await rpc_playback.set_playback_speed(plugin, 1.5)
 
         self.assertFalse(res.get("ok"))
@@ -79,7 +83,7 @@ class TestPodcastSpeedTracer(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_playback_speed_rejects_invalid_and_non_numeric(self):
         plugin = make_plugin("spotify_client")
-        with patch.object(rpc_playback, "_cdp_set_playback_speed") as mock_cdp:
+        with patch.object(playback_controls, "_cdp_set_playback_speed") as mock_cdp:
             res_range = await rpc_playback.set_playback_speed(plugin, 3.0)
             res_str = await rpc_playback.set_playback_speed(plugin, "fast")  # type: ignore[arg-type]
             res_none = await rpc_playback.set_playback_speed(plugin, None)  # type: ignore[arg-type]
@@ -124,7 +128,7 @@ class TestPodcastPollAndShowEpisodes(unittest.IsolatedAsyncioTestCase):
                 }
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_podcasts, "_spotify_api_request", side_effect=fake_api):
             res = await rpc_library.get_show_episodes(plugin, "show/123?x=1", offset=-5)
 
         self.assertTrue(res.get("ok"))

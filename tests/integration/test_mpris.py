@@ -23,7 +23,9 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, images, mpris
+    from py_modules.core import config as common
+from py_modules.integrations.images import proxy as images
+from py_modules.integrations.mpris import service as mpris
 
 
 class TestDbusCodecAndMetadata(unittest.TestCase):

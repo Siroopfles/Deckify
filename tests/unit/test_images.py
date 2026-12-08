@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from urllib.request import Request
 
 from test_token_refresh import main
-from py_modules.images import (
+from py_modules.integrations.images.proxy import (
     _validate_image_url,
     _proxy_spotify_image_url,
     _fetch_spotify_image,
@@ -31,7 +31,7 @@ class ImageTests(unittest.TestCase):
         self.assertTrue(direct_mosaic.startswith("https://mosaic.scdn.co/300/"))
 
     def test_spotify_cdn_domains(self):
-        from py_modules import images
+        from py_modules.integrations.images import proxy as images
         if not hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"):
             self.skipTest("Waiting for ALLOWED_SPOTIFY_DOMAINS in Task 2")
         valid_urls = [
@@ -51,7 +51,7 @@ class ImageTests(unittest.TestCase):
                 _validate_image_url(url)
 
     def test_mosaic_and_spotify_uri_variations(self):
-        from py_modules import images
+        from py_modules.integrations.images import proxy as images
         if not hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"):
             self.skipTest("Waiting for mosaic normalization in Task 2")
         self.assertEqual(
@@ -132,7 +132,7 @@ class ImageTests(unittest.TestCase):
         opener.open.return_value = resp
 
         with patch("urllib.request.build_opener", return_value=opener), \
-             patch("py_modules.images._get_max_image_bytes", return_value=4):
+             patch("py_modules.integrations.images.proxy._get_max_image_bytes", return_value=4):
             with self.assertRaises(RuntimeError):
                 _fetch_spotify_image(IMAGE + "/oversized")
 

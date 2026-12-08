@@ -10,8 +10,9 @@ try:
 except ImportError:
     from tests.test_token_refresh import main
 
-from py_modules import common, engine
-from py_modules.volume import VolumeFader
+from py_modules.core import config as common
+from py_modules.domains.audio import engine
+from py_modules.domains.playback.volume import VolumeFader
 
 
 class TestCrossfade(unittest.IsolatedAsyncioTestCase):

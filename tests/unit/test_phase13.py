@@ -8,7 +8,10 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
-from py_modules import engine, rpc_library, rpc_playback
+from py_modules.domains import library as rpc_library, playback as rpc_playback
+from py_modules.domains.library import catalog as lib_catalog
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.audio import engine
 
 
 class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
@@ -20,7 +23,7 @@ class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._liked_cache = {}
-        self.emit = self.enterContext(patch.object(rpc_playback.decky, "emit", new_callable=AsyncMock))
+        self.emit = self.enterContext(patch.object(playback_controls.decky, "emit", new_callable=AsyncMock))
 
     async def test_check_tracks_liked_batches_40_uris_and_preserves_cache_ttl(self):
         # 85 IDs including spotify:track: prefixed IDs and a duplicate
@@ -28,7 +31,7 @@ class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
         track_ids.extend([f"spotify:track:id{i}" for i in range(80, 85)])
         track_ids.append("spotify:track:id0")  # duplicate of id0
 
-        with patch.object(rpc_playback, "_exec", new_callable=AsyncMock) as mock_exec:
+        with patch.object(playback_controls, "_exec", new_callable=AsyncMock) as mock_exec:
             mock_exec.side_effect = [
                 [i % 2 == 0 for i in range(40)],
                 [i % 2 == 0 for i in range(40)],
@@ -42,7 +45,7 @@ class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
             chunk_sizes = []
             for call in mock_exec.await_args_list:
                 args = call.args
-                self.assertEqual(args[0], rpc_playback._spotify_api_request)
+                self.assertEqual(args[0], playback_controls._spotify_api_request)
                 self.assertEqual(args[1], "me/library/contains")
                 self.assertEqual(args[2], "valid-token")
                 self.assertEqual(args[3], "GET")
@@ -77,7 +80,7 @@ class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
         self.plugin._track_meta = {"track_id": "track-403", "name": "Fallback Song", "is_liked": False}
 
         err_403 = HTTPError("url", 403, "Forbidden", {}, None)
-        with patch.object(rpc_playback, "_exec", new_callable=AsyncMock) as mock_exec:
+        with patch.object(playback_controls, "_exec", new_callable=AsyncMock) as mock_exec:
             mock_exec.side_effect = [err_403, {"ok": True}]
 
             res = await rpc_playback.toggle_like_track(self.plugin, "spotify:track:track-403", liked=True)
@@ -124,7 +127,7 @@ class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
             "offset": 0,
         }
 
-        with patch.object(rpc_library, "_exec", new_callable=AsyncMock) as mock_exec:
+        with patch.object(lib_catalog, "_exec", new_callable=AsyncMock) as mock_exec:
             mock_exec.side_effect = [err_403, cdp_payload]
 
             res = await rpc_library.get_liked_tracks(self.plugin, offset=0, fetch_all=True)
@@ -188,7 +191,7 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
         list_proc = SimpleNamespace(returncode=0, stdout=self.MULTI_STREAM_FIXTURE, stderr="")
         move_proc = SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        with patch("py_modules.engine.subprocess.run", side_effect=[list_proc, move_proc, move_proc, move_proc]) as mock_run:
+        with patch("py_modules.domains.audio.engine.subprocess.run", side_effect=[list_proc, move_proc, move_proc, move_proc]) as mock_run:
             ok = engine._set_pactl_sink_input("alsa_output.pci")
 
         self.assertTrue(ok)
@@ -216,7 +219,7 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
         )
         list_proc = SimpleNamespace(returncode=0, stdout=no_spotify_stdout, stderr="")
 
-        with patch("py_modules.engine.subprocess.run", return_value=list_proc) as mock_run, \
+        with patch("py_modules.domains.audio.engine.subprocess.run", return_value=list_proc) as mock_run, \
              patch.object(engine.decky.logger, "debug") as mock_debug:
             ok = engine._set_pactl_sink_input("alsa_output.pci")
 
@@ -225,7 +228,7 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
         mock_debug.assert_called_once()
 
         # Flag-injection / empty target_sink guard
-        with patch("py_modules.engine.subprocess.run") as mock_run_bad:
+        with patch("py_modules.domains.audio.engine.subprocess.run") as mock_run_bad:
             self.assertFalse(engine._set_pactl_sink_input("-bad"))
             self.assertFalse(engine._set_pactl_sink_input("   "))
             mock_run_bad.assert_not_called()

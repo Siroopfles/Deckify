@@ -21,16 +21,13 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import (
-    auth,
-    common,
-    device,
-    engine,
-    images,
-    rpc_library,
-    rpc_playback,
-    spotify,
-)
+from py_modules.core import config as common, process as core_process
+from py_modules.domains import library as rpc_library, playback as rpc_playback
+from py_modules.domains.library import playlists as lib_playlists, podcasts as lib_podcasts
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.audio import device, engine
+from py_modules.integrations.images import proxy as images
+from py_modules.integrations.spotify import auth, client as spotify
 
 
 class PyModulesAuthTests(unittest.TestCase):
@@ -89,26 +86,26 @@ class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
     def test_build_deck_command(self):
         cmd = ["echo", "hello"]
         with patch("os.geteuid", return_value=0, create=True):
-            deck_cmd, env = common._build_deck_command(cmd, extra_env={"FOO": "BAR"})
+            deck_cmd, env = core_process._build_deck_command(cmd, extra_env={"FOO": "BAR"})
             self.assertEqual(deck_cmd[0], "runuser")
             self.assertIn("FOO=BAR", deck_cmd)
             self.assertEqual(env["FOO"], "BAR")
 
         with patch("os.geteuid", return_value=1000, create=True):
-            normal_cmd, normal_env = common._build_deck_command(cmd)
+            normal_cmd, normal_env = core_process._build_deck_command(cmd)
             self.assertEqual(normal_cmd, cmd)
             self.assertIn("HOME", normal_env)
 
     async def test_exec_async_helper(self):
         def blocking_fn(x, y):
             return x + y
-        res = await common._exec(blocking_fn, 5, 7, timeout=2)
+        res = await core_process._exec(blocking_fn, 5, 7, timeout=2)
         self.assertEqual(res, 12)
 
         def slow_fn():
             time.sleep(0.5)
         with self.assertRaises(TimeoutError):
-            await common._exec(slow_fn, timeout=0.05)
+            await core_process._exec(slow_fn, timeout=0.05)
 
 
 class PyModulesImagesTests(unittest.TestCase):
@@ -221,7 +218,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         err_fallback = HTTPError("http://example.com", 500, "Server Error", {}, io.BytesIO(b'broken'))
         self.assertEqual(spotify._parse_spotify_error(err_fallback), "Spotify API error: 500")
 
-    @patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None)
+    @patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None)
     @patch("urllib.request.urlopen")
     def test_fetch_lyrics_sync(self, mock_urlopen, mock_cdp):
         spotify._clear_lyrics_cache()
@@ -326,7 +323,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         self.assertIn("Studio synced line", res["synced_lyrics"])
 
     @patch("urllib.request.urlopen")
-    @patch("py_modules.spotify._fetch_spotify_cdp_lyrics", return_value=None)
+    @patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None)
     def test_fetch_lyrics_sync_caching(self, mock_cdp, mock_urlopen):
         """Verify in-memory LRU cache prevents second network request."""
         spotify._clear_lyrics_cache()
@@ -479,7 +476,7 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
                 }
             }
 
-        with patch.object(rpc_library, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(lib_playlists, "_spotify_api_request", side_effect=fake_api):
             res = await rpc_library.get_playlist_tracks(plugin, "spotify:playlist:pl_followed")
 
         self.assertTrue(res["ok"])
@@ -505,8 +502,8 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
                 raise HTTPError(endpoint, 404, "Not Found", {}, io.BytesIO(b"{}"))
             return {}
 
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(rpc_playback, "get_devices", AsyncMock(return_value={"devices": [{"id": "dev-1"}]})), \
+        with patch.object(playback_controls, "_spotify_api_request", side_effect=fake_api), \
+             patch.object(playback_controls, "get_devices", AsyncMock(return_value={"devices": [{"id": "dev-1"}]})), \
              patch("asyncio.sleep", AsyncMock()):
             res = await rpc_playback.play_tracks(plugin, context_uri="spotify:playlist:pl1", position=3)
 
@@ -515,7 +512,7 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(play_calls[-1][1], {"context_uri": "spotify:playlist:pl1", "offset": {"position": 3}})
 
         # Also verify offset_uri takes precedence when provided
-        with patch.object(rpc_playback, "_spotify_api_request", return_value={}) as mock_api:
+        with patch.object(playback_controls, "_spotify_api_request", return_value={}) as mock_api:
             res2 = await rpc_playback.play_tracks(plugin, context_uri="spotify:playlist:pl1", offset_uri="spotify:track:t2")
         self.assertTrue(res2["ok"])
         self.assertEqual(mock_api.call_args[0][4], {"context_uri": "spotify:playlist:pl1", "offset": {"uri": "spotify:track:t2"}})
@@ -547,7 +544,7 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
             ],
             "total": 2,
         }
-        with patch.object(rpc_library, "_spotify_api_request", return_value=payload):
+        with patch.object(lib_podcasts, "_spotify_api_request", return_value=payload):
             res = await rpc_library.get_saved_episodes(plugin, offset=0)
 
         self.assertTrue(res["ok"])

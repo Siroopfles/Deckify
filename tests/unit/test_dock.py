@@ -16,7 +16,9 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, dock, volume
+    from py_modules.core import config as common
+from py_modules.domains.playback import volume
+from py_modules.features import dock
 
 
 PACTL_SINKS_SAMPLE = """Sink #42

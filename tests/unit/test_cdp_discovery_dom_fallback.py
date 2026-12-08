@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge
+from py_modules.integrations import cdp as cdp_bridge
 
 
 def _link(pid, name):

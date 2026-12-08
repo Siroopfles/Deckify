@@ -15,8 +15,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import common, soundtrack
-from py_modules.soundtrack import SoundtrackManager
+from py_modules.core import config as common
+from py_modules.features import soundtrack
+from py_modules.features.soundtrack import SoundtrackManager
 
 PL_A = "spotify:playlist:aaa"
 PL_B = "spotify:playlist:bbb"
@@ -106,7 +107,7 @@ class TestMultiPlaylist(SoundtrackBase):
         self.assertEqual(p["rotation_index"], 1)
 
     def test_random(self):
-        with patch("py_modules.soundtrack.secrets.choice", side_effect=lambda seq: seq[1]):
+        with patch("py_modules.features.soundtrack.secrets.choice", side_effect=lambda seq: seq[1]):
             self.assertEqual(self.mgr.resolve_playlist(self.profile("random")), PL_B)
 
     def test_shuffle_single_and_pool(self):
@@ -384,7 +385,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_get_playlists_and_search_include_uri(self):
-        from py_modules import rpc_library
+        from py_modules.domains import library as rpc_library
 
         fake_plugin = MagicMock()
         fake_plugin._ensure_token = AsyncMock(return_value="tok")
@@ -397,7 +398,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             ],
             "total": 2,
         }
-        with patch("py_modules.rpc_library._spotify_api_request", return_value=playlists_resp):
+        with patch("py_modules.domains.library.playlists._spotify_api_request", return_value=playlists_resp):
             res = await rpc_library.get_playlists(fake_plugin, offset=0)
         self.assertTrue(res["ok"])
         self.assertEqual(res["playlists"][0]["uri"], "spotify:playlist:pl1")
@@ -413,7 +414,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
                 ]
             },
         }
-        with patch("py_modules.rpc_library._spotify_api_request", return_value=search_resp):
+        with patch("py_modules.domains.library.discovery._spotify_api_request", return_value=search_resp):
             sres = await rpc_library.search_spotify(fake_plugin, "synthwave", "playlist", 20)
         self.assertTrue(sres["ok"])
         self.assertEqual(sres["playlists"][0]["uri"], "spotify:playlist:sp1")
@@ -476,7 +477,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
         mgr.refresh_active_overrides.assert_awaited_once_with(77)
 
     async def test_save_profile_clears_stale_eq_preview_when_not_active_or_failed(self):
-        from py_modules import equalizer
+        from py_modules.features import equalizer
 
         eq_mgr = equalizer.EqualizerManager(self.plugin)
         eq_mgr._preview_active = True
@@ -537,7 +538,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
                 pass
 
     async def test_status_and_ducking_state_expose_game_override_and_hide_snapshot(self):
-        from py_modules import equalizer
+        from py_modules.features import equalizer
 
         self.plugin._settings["active_game_override_snapshot"] = {"app_id": 1091500, "eq_preset": "gaming"}
         eq_mgr = equalizer.EqualizerManager(self.plugin)

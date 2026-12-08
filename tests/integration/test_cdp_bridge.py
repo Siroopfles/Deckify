@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge, engine
+from py_modules.domains.audio import engine
+from py_modules.integrations import cdp as cdp_bridge
+from py_modules.integrations.cdp import discovery as cdp_discovery
 
 
 class TestCdpBridge(unittest.TestCase):
@@ -402,7 +404,7 @@ class TestCdpBridge(unittest.TestCase):
                 "warnings": ["HomeAPI: timeout"],
             }
 
-        with patch.object(cdp_bridge.decky.logger, "warning") as mock_warn:
+        with patch.object(cdp_discovery.decky.logger, "warning") as mock_warn:
             res = cdp_bridge.cdp_fetch_discovery_mixes(eval_fn=fake_eval)
         self.assertTrue(res["ok"])
         self.assertEqual(len(res["items"]), 1)
@@ -479,7 +481,8 @@ class TestCdpBridge(unittest.TestCase):
 
     def test_rpc_search_spotify_prefers_cdp_on_spotify_client(self):
         import asyncio
-        from py_modules import rpc_library
+        from py_modules.domains import library as rpc_library
+        from py_modules.domains.library import discovery as lib_discovery
 
         plugin = SimpleNamespace(
             _settings={"audio_backend": "spotify_client"},
@@ -497,8 +500,8 @@ class TestCdpBridge(unittest.TestCase):
             "episodes": [],
         }
 
-        with patch.object(rpc_library, "cdp_search", return_value=cdp_payload) as mock_cdp, patch.object(
-            rpc_library, "_spotify_api_request"
+        with patch.object(lib_discovery, "cdp_search", return_value=cdp_payload) as mock_cdp, patch.object(
+            lib_discovery, "_spotify_api_request"
         ) as mock_api:
             res = asyncio.run(rpc_library.search_spotify(plugin, "lofi", "track", 10, 0))
 

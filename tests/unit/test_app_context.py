@@ -52,8 +52,6 @@ class TestAppContext(unittest.IsolatedAsyncioTestCase):
 
     def test_no_main_module_or_get_main_attr_in_core_and_shims(self):
         targets = [
-            os.path.join(ROOT_DIR, "py_modules", "common.py"),
-            os.path.join(ROOT_DIR, "py_modules", "resilience.py"),
             os.path.join(ROOT_DIR, "main.py"),
         ]
         core_dir = os.path.join(ROOT_DIR, "py_modules", "core")

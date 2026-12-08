@@ -8,7 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules import cdp_bridge, rpc_playback
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.playback import controls as playback_controls, queue as playback_queue
+from py_modules.integrations import cdp as cdp_bridge
+from py_modules.integrations.cdp import player as cdp_player
 
 
 def _make_plugin(backend: str = "librespot", running: bool = True) -> SimpleNamespace:
@@ -177,11 +180,11 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(
-                cdp_bridge,
+                cdp_player,
                 "cdp_reorder_queue",
                 return_value={"ok": False, "error": "reorderQueue not supported"},
             ) as mock_cdp,
-            patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api),
+            patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api),
         ):
             res = await rpc_playback.reorder_queue_track(plugin, 0, 2, upcoming_tracks=upcoming)
 
@@ -226,7 +229,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
                 }
             return {}
 
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api):
             rm_res = await rpc_playback.remove_queue_track(plugin, 0, upcoming_tracks=upcoming)
             self.assertTrue(rm_res["ok"])
             self.assertEqual([t["id"] for t in rm_res["queue"]], ["t2"])
@@ -285,7 +288,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
                 return {"currently_playing": None, "queue": []}
             return {}
 
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=empty_queue_api):
+        with patch.object(playback_queue, "_spotify_api_request", side_effect=empty_queue_api):
             res = await rpc_playback.clear_queue(plugin)
         self.assertEqual(res, {"ok": True, "queue": []})
         self.assertFalse(any(ep == "me/player/play" for _, ep in api_calls))
@@ -293,10 +296,10 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
     async def test_optimistic_queue_snapshot_ttl_and_invalidation(self):
         plugin = _make_plugin(backend="librespot")
         snap_items = [{"id": "t2", "uri": "spotify:track:t2", "name": "Two"}]
-        rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+        playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
 
         with patch.object(
-            rpc_playback,
+            playback_queue,
             "_spotify_api_request",
             side_effect=AssertionError("should not hit Spotify queue API while snapshot is valid"),
         ):
@@ -306,31 +309,32 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         # Track change invalidates snapshot
         plugin._poll_track_id = "track_next"
-        self.assertIsNone(rpc_playback._get_valid_optimistic_queue(plugin))
+        self.assertIsNone(playback_queue._get_valid_optimistic_queue(plugin))
 
         # Shuffle change invalidates snapshot
         plugin._poll_track_id = "track_curr"
-        rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+        playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
         plugin._shuffle_state = True
-        self.assertIsNone(rpc_playback._get_valid_optimistic_queue(plugin))
+        self.assertIsNone(playback_queue._get_valid_optimistic_queue(plugin))
 
         # Expired TTL invalidates snapshot
         plugin._shuffle_state = False
-        rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+        playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
         plugin._optimistic_queue_snapshot["expires_at"] = time.monotonic() - 1.0
-        self.assertIsNone(rpc_playback._get_valid_optimistic_queue(plugin))
+        self.assertIsNone(playback_queue._get_valid_optimistic_queue(plugin))
 
         # play_tracks, add_to_queue, and control_playback("next") invalidate snapshot
-        with patch.object(rpc_playback, "_spotify_api_request", return_value={}):
-            rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+        with patch.object(playback_queue, "_spotify_api_request", return_value={}), \
+             patch.object(playback_controls, "_spotify_api_request", return_value={}):
+            playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
             await rpc_playback.add_to_queue(plugin, "spotify:track:t9")
             self.assertIsNone(plugin._optimistic_queue_snapshot)
 
-            rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+            playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
             await rpc_playback.play_tracks(plugin, uris=["spotify:track:t9"])
             self.assertIsNone(plugin._optimistic_queue_snapshot)
 
-            rpc_playback._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
+            playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
             await rpc_playback.control_playback(plugin, "next")
             self.assertIsNone(plugin._optimistic_queue_snapshot)
 
@@ -348,11 +352,11 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(
-                cdp_bridge,
+                cdp_player,
                 "cdp_remove_from_queue",
                 return_value={"ok": False, "is_context_track": True, "error": "Context track removal deferred"},
             ) as mock_cdp,
-            patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api),
+            patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api),
         ):
             res = await rpc_playback.remove_queue_track(plugin, 0, upcoming_tracks=upcoming)
 
@@ -371,7 +375,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         # Optimistic snapshot stays valid even after 15s TTL while _pending_queue_override is active for same track
         plugin._optimistic_queue_snapshot["expires_at"] = time.monotonic() - 1.0
         with patch.object(
-            rpc_playback,
+            playback_queue,
             "_spotify_api_request",
             side_effect=AssertionError("should keep optimistic snapshot while _pending_queue_override is active"),
         ):
@@ -396,11 +400,11 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(
-                cdp_bridge,
+                cdp_player,
                 "cdp_clear_queue",
                 return_value={"ok": True, "has_context_tracks": True},
             ) as mock_cdp,
-            patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api),
+            patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api),
         ):
             clr_res = await rpc_playback.clear_queue(plugin)
 
@@ -420,7 +424,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         # Even after 15s optimistic snapshot expires, get_queue returns [] for same track
         plugin._optimistic_queue_snapshot["expires_at"] = time.monotonic() - 1.0
         with patch.object(
-            rpc_playback,
+            playback_queue,
             "_spotify_api_request",
             side_effect=AssertionError("should suppress get_queue while _pending_queue_override/_queue_cleared_for_track_id matches"),
         ):
@@ -431,7 +435,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         # Track change clears _queue_cleared_for_track_id and fetches queue with uid
         plugin._poll_track_id = "track_next"
         plugin._pending_queue_override = None
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api):
             q_after_track = await rpc_playback.get_queue(plugin)
         self.assertTrue(q_after_track["ok"])
         self.assertIsNone(plugin._queue_cleared_for_track_id)
@@ -442,7 +446,8 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         plugin._poll_track_id = "track_curr"
         plugin._queue_cleared_for_track_id = "track_curr"
         plugin._pending_queue_override = {"for_track_id": "track_curr", "upcoming_uris": [], "cleared": True}
-        with patch.object(rpc_playback, "_spotify_api_request", return_value={}):
+        with patch.object(playback_queue, "_spotify_api_request", return_value={}), \
+             patch.object(playback_controls, "_spotify_api_request", return_value={}):
             await rpc_playback.add_to_queue(plugin, "spotify:track:new")
         self.assertIsNone(plugin._queue_cleared_for_track_id)
         self.assertIsNone(plugin._pending_queue_override)
@@ -464,11 +469,11 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(
-                cdp_bridge,
+                cdp_player,
                 "cdp_clear_queue",
                 return_value={"ok": True, "has_context_tracks": False},
             ),
-            patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api_with_context),
+            patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api_with_context),
         ):
             res = await rpc_playback.clear_queue(plugin)
 
@@ -496,11 +501,11 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(
-                cdp_bridge,
+                cdp_player,
                 "cdp_clear_queue",
                 return_value={"ok": True, "has_context_tracks": False},
             ),
-            patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api_no_context),
+            patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api_no_context),
         ):
             res_no_ctx = await rpc_playback.clear_queue(plugin)
 
@@ -522,7 +527,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
             "upcoming_uris": ["spotify:track:t2", "spotify:track:t1"],
             "cleared": False,
         }
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api):
             # Mismatched prev_track_id does not flush
             skip_res = await rpc_playback.flush_pending_queue_override(plugin, "other_track")
             self.assertTrue(skip_res.get("skipped"))
@@ -544,7 +549,7 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
             "upcoming_uris": [],
             "cleared": True,
         }
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api):
+        with patch.object(playback_queue, "_spotify_api_request", side_effect=fake_api):
             clr_flush = await rpc_playback.flush_pending_queue_override(plugin, "track_curr")
         self.assertTrue(clr_flush["ok"])
         self.assertEqual(clr_flush["action"], "paused")

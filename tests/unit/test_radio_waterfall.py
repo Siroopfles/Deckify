@@ -21,7 +21,9 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import rpc_playback, spotify
+    from py_modules.domains import playback as rpc_playback
+    from py_modules.domains.playback import controls as playback_controls, radio as playback_radio
+    from py_modules.integrations.spotify import client as spotify
 
 
 class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
@@ -52,8 +54,8 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
                 raise spotify.SpotifyRateLimitError("Rate limited", retry_after=12.0)
             raise AssertionError(f"Unexpected follow-up call after 429: {endpoint}")
 
-        with patch.object(rpc_playback, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
-            rpc_playback, "_spotify_api_request", side_effect=fake_api
+        with patch.object(playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
+            playback_radio, "_spotify_api_request", side_effect=fake_api
         ):
             with self.assertRaises(spotify.SpotifyRateLimitError):
                 await rpc_playback.start_radio(
@@ -85,9 +87,9 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
                 return {"items": [{"uri": f"spotify:track:a{i}"} for i in range(5)]}
             return {}
 
-        with patch.object(rpc_playback, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
-            rpc_playback, "_spotify_api_request", side_effect=fake_api
-        ), patch.object(rpc_playback, "play_tracks", AsyncMock(return_value={"ok": True})) as mock_play:
+        with patch.object(playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
+            playback_radio, "_spotify_api_request", side_effect=fake_api
+        ), patch.object(playback_radio, "play_tracks", AsyncMock(return_value={"ok": True})) as mock_play:
             res1 = await rpc_playback.start_radio(
                 plugin,
                 seed_type="artist",
@@ -149,9 +151,9 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
             "spotify:track:r3",
         ]
         with patch.object(
-            rpc_playback, "_try_cdp_station_radio", AsyncMock(return_value=radio_uris)
-        ), patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api), patch.object(
-            rpc_playback.asyncio, "sleep", AsyncMock()
+            playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=radio_uris)
+        ), patch.object(playback_controls, "_spotify_api_request", side_effect=fake_api), patch.object(
+            playback_controls.asyncio, "sleep", AsyncMock()
         ):
             res = await rpc_playback.start_radio(
                 plugin,
@@ -202,8 +204,8 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
                 return {}
             return {}
 
-        with patch.object(rpc_playback, "_spotify_api_request", side_effect=fake_api), patch.object(
-            rpc_playback.asyncio, "sleep", AsyncMock()
+        with patch.object(playback_controls, "_spotify_api_request", side_effect=fake_api), patch.object(
+            playback_controls.asyncio, "sleep", AsyncMock()
         ):
             res = await rpc_playback.play_tracks(plugin, uris=["spotify:track:t1"])
 

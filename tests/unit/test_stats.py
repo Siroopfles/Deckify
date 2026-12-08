@@ -18,7 +18,8 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules import common, stats
+from py_modules.core import config as common
+from py_modules.features import stats
 import main
 
 

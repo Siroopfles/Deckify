@@ -18,7 +18,10 @@ with patch.dict(
         )
     },
 ):
-    from py_modules import common, engine, equalizer, volume
+    from py_modules.core import config as common
+from py_modules.domains.audio import engine
+from py_modules.domains.playback import volume
+from py_modules.features import equalizer
 
 
 class TestEqualizerHelpers(unittest.TestCase):
