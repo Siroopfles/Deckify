@@ -543,7 +543,7 @@ class TestStorageCoverage(unittest.TestCase):
             # Corrupt session bookmark JSON returns None
             with conn:
                 conn.execute(
-                    "INSERT INTO session_bookmarks (id, payload_json, updated_at) VALUES (1, ?, ?)",
+                    "INSERT INTO session_bookmarks (profile_id, payload_json, updated_at) VALUES ('default', ?, ?)",
                     ("{bad", time.time()),
                 )
             self.assertIsNone(svc.get_session_bookmark())

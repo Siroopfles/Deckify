@@ -110,6 +110,14 @@ class StorageService:
         return self._active_profile_id
 
     @staticmethod
+    def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        return row is not None
+
+    @staticmethod
     def _table_has_column(conn: sqlite3.Connection, table_name: str, column_name: str) -> bool:
         rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
         return any(str(r["name"]) == column_name for r in rows)
@@ -282,7 +290,21 @@ class StorageService:
                     "CREATE INDEX IF NOT EXISTS idx_outbox_profile_status ON offline_mutation_outbox (profile_id, status, created_at)"  # noqa: E501
                 )
 
-                if not self._table_has_column(conn, "listening_stats_daily", "profile_id"):
+                if not self._table_exists(conn, "listening_stats_daily"):
+                    conn.execute(
+                        """
+                        CREATE TABLE listening_stats_daily (
+                            profile_id TEXT NOT NULL DEFAULT 'default',
+                            date_key TEXT NOT NULL,
+                            music_ms INTEGER NOT NULL DEFAULT 0,
+                            podcast_ms INTEGER NOT NULL DEFAULT 0,
+                            payload_json TEXT NOT NULL,
+                            updated_at REAL NOT NULL,
+                            PRIMARY KEY (profile_id, date_key)
+                        )
+                        """
+                    )
+                elif not self._table_has_column(conn, "listening_stats_daily", "profile_id"):
                     conn.execute(
                         """
                         CREATE TABLE listening_stats_daily_v3 (
@@ -307,7 +329,19 @@ class StorageService:
                     conn.execute("DROP TABLE listening_stats_daily")
                     conn.execute("ALTER TABLE listening_stats_daily_v3 RENAME TO listening_stats_daily")
 
-                if not self._table_has_column(conn, "lyrics_offsets", "profile_id"):
+                if not self._table_exists(conn, "lyrics_offsets"):
+                    conn.execute(
+                        """
+                        CREATE TABLE lyrics_offsets (
+                            profile_id TEXT NOT NULL DEFAULT 'default',
+                            track_id TEXT NOT NULL,
+                            offset_ms INTEGER NOT NULL,
+                            updated_at REAL NOT NULL,
+                            PRIMARY KEY (profile_id, track_id)
+                        )
+                        """
+                    )
+                elif not self._table_has_column(conn, "lyrics_offsets", "profile_id"):
                     conn.execute(
                         """
                         CREATE TABLE lyrics_offsets_v3 (
@@ -329,7 +363,17 @@ class StorageService:
                     conn.execute("DROP TABLE lyrics_offsets")
                     conn.execute("ALTER TABLE lyrics_offsets_v3 RENAME TO lyrics_offsets")
 
-                if not self._table_has_column(conn, "session_bookmarks", "profile_id"):
+                if not self._table_exists(conn, "session_bookmarks"):
+                    conn.execute(
+                        """
+                        CREATE TABLE session_bookmarks (
+                            profile_id TEXT PRIMARY KEY,
+                            payload_json TEXT NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
+                elif not self._table_has_column(conn, "session_bookmarks", "profile_id"):
                     conn.execute(
                         """
                         CREATE TABLE session_bookmarks_v3 (

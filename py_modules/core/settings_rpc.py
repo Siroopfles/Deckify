@@ -156,6 +156,7 @@ async def get_status(self: Any) -> dict[str, Any]:
         "travel_mode_auto_enabled",
         "offline_min_free_gb",
         "offline_storage_path",
+        "local_music_dirs",
         "tv_auto_activate_mode",
         "tv_layout_override",
         "tv_visualizer_enabled",
@@ -386,7 +387,7 @@ async def get_storage_usage(self: Any) -> dict[str, Any]:
             total_bytes = int(shutil.disk_usage(probe).total)
         except (OSError, ValueError):
             total_bytes = 0
-        return {
+        payload: dict[str, Any] = {
             "ok": True,
             "image_cache": {**_scan_cache_dir(image_dir), "path": image_dir},
             "lyrics_cache": {**_scan_cache_dir(lyrics_dir), "path": lyrics_dir},
@@ -398,6 +399,15 @@ async def get_storage_usage(self: Any) -> dict[str, Any]:
                 "path": disk_path,
             },
         }
+        pm = getattr(self, "_profiles_manager", None)
+        if pm is not None and callable(getattr(pm, "get_profile_storage_breakdown", None)):
+            try:
+                breakdown = pm.get_profile_storage_breakdown()
+                if isinstance(breakdown, list) and len(breakdown) >= 2:
+                    payload["profiles_breakdown"] = breakdown
+            except Exception as exc:
+                decky.logger.debug("profiles_breakdown skipped: %s", exc)
+        return payload
 
     try:
         res: dict[str, Any] = await _m("_exec", _exec)(_run)
@@ -779,6 +789,22 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
     elif key == "playlist_folders":
         if not isinstance(value, list):
             return {"ok": False, "error": "playlist_folders must be a list"}
+    elif key == "local_music_dirs":
+        if not isinstance(value, list):
+            return {"ok": False, "error": "local_music_dirs must be a list"}
+        cleaned_dirs: list[str] = []
+        seen_dirs: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                continue
+            if any(ord(char) < 32 or ord(char) == 127 for char in item):
+                continue
+            trimmed = item.strip()
+            if not trimmed or trimmed in seen_dirs:
+                continue
+            seen_dirs.add(trimmed)
+            cleaned_dirs.append(trimmed)
+        value = cleaned_dirs
     elif key == "game_audio_profiles":
         if not isinstance(value, dict):
             return {"ok": False, "error": "game_audio_profiles must be a dict"}

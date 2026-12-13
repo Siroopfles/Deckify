@@ -783,3 +783,73 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(res["entries"], list)
         self.assertEqual(len(res["entries"]), 1)
         self.assertEqual(res["warnings"], res["entries"])
+
+    async def test_phase40_rpcs_registered_and_profiles_strip_tokens(self):
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = (
+            "scan_local_music",
+            "get_local_library",
+            "play_local_track",
+            "control_local_playback",
+            "queue_local_track_next",
+            "refresh_local_track_metadata",
+            "add_local_music_folder",
+            "remove_local_music_folder",
+            "get_profiles",
+            "switch_profile",
+            "remove_profile",
+            "rename_profile",
+            "get_steam_users",
+            "link_profile_to_steam_user",
+            "notify_active_steam_user",
+        )
+        for name in expected_rpcs:
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            self.assertTrue(callable(getattr(main.Plugin, name, None)), f"Missing on Plugin: {name}")
+
+        fake_pm = MagicMock()
+        fake_pm.get_active_profile_id.return_value = "default"
+        fake_pm.list_profiles.return_value = [
+            {
+                "profile_id": "default",
+                "display_name": "Deck User",
+                "access_token": "SECRET-ACCESS",
+                "refresh_token": "SECRET-REFRESH",
+                "token_expires_at": 123456,
+            }
+        ]
+        self.plugin._profiles_manager = fake_pm
+        res = await self.plugin.get_profiles()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["active_profile_id"], "default")
+        self.assertEqual(len(res["profiles"]), 1)
+        prof = res["profiles"][0]
+        self.assertNotIn("access_token", prof)
+        self.assertNotIn("refresh_token", prof)
+        self.assertNotIn("token_expires_at", prof)
+        self.assertEqual(prof["display_name"], "Deck User")
+
+    async def test_storage_usage_includes_profiles_breakdown_only_for_multi_profile(self):
+        self.execute.side_effect = lambda fn, *a, **k: fn(*a)
+        fake_pm = MagicMock()
+        fake_pm.get_profile_storage_breakdown.return_value = [
+            {"profile_id": "default", "label": "One", "bytes": 100}
+        ]
+        self.plugin._profiles_manager = fake_pm
+        single = await self.plugin.get_storage_usage()
+        self.assertTrue(single["ok"])
+        self.assertNotIn("profiles_breakdown", single)
+
+        fake_pm.get_profile_storage_breakdown.return_value = [
+            {"profile_id": "default", "label": "One", "bytes": 100},
+            {"profile_id": "two", "label": "Two", "bytes": 200},
+        ]
+        multi = await self.plugin.get_storage_usage()
+        self.assertTrue(multi["ok"])
+        self.assertEqual(len(multi["profiles_breakdown"]), 2)
+
+    async def test_status_exposes_local_music_dirs_setting(self):
+        self.plugin._settings["local_music_dirs"] = ["/run/media/mmcblk0p1/Music"]
+        res = await self.plugin.get_status()
+        self.assertEqual(res["settings"]["local_music_dirs"], ["/run/media/mmcblk0p1/Music"])

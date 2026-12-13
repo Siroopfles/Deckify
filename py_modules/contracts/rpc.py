@@ -250,12 +250,47 @@ class FeatureStatusesResult:
     features: list[FeatureStatus] | None = None
 
 
+@contract(passthrough=True)
+@dataclass
+class LocalLibraryResult:
+    """Result from get_local_library."""
+
+    ok: bool
+    tracks: list[dict[str, Any]] | None = None
+    artists: list[dict[str, Any]] | None = None
+    albums: list[dict[str, Any]] | None = None
+    folders: list[dict[str, Any]] | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class ProfilesResult:
+    """Result from get_profiles (never includes OAuth tokens)."""
+
+    ok: bool
+    active_profile_id: str | None = None
+    profiles: list[dict[str, Any]] | None = None
+    max_profiles: int | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SteamUsersResult:
+    """Result from get_steam_users."""
+
+    ok: bool
+    users: list[dict[str, Any]] | None = None
+    error: str | None = None
+
+
 RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_status": RpcMethodSpec("get_status", (), "StatusResponse"),
     "control_playback": RpcMethodSpec("control_playback", ("str", "str"), "RpcResult"),
     "start_librespot": RpcMethodSpec("start_librespot", (), "StartEngineResult"),
     "stop_librespot": RpcMethodSpec("stop_librespot", (), "RpcResult"),
-    "start_oauth": RpcMethodSpec("start_oauth", ("str",), "StartOAuthResult"),
+    "start_oauth": RpcMethodSpec("start_oauth", ("str", "str | None"), "StartOAuthResult"),
     "get_auth_status": RpcMethodSpec("get_auth_status", (), "AuthStatusResult"),
     "set_volume": RpcMethodSpec("set_volume", ("int",), "RpcResult"),
     "seek_playback": RpcMethodSpec("seek_playback", ("int", "str"), "SeekResult"),
@@ -379,4 +414,23 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     ),
     "delete_game_soundtrack_profile": RpcMethodSpec("delete_game_soundtrack_profile", ("int",), "GenericOkResult"),
     "get_listening_stats": RpcMethodSpec("get_listening_stats", ("str",), "GenericOkResult"),
+    # Phase 40: Local Music Library (LOCAL-01)
+    "scan_local_music": RpcMethodSpec("scan_local_music", ("bool",), "GenericOkResult"),
+    "get_local_library": RpcMethodSpec("get_local_library", ("str", "str"), "LocalLibraryResult"),
+    "play_local_track": RpcMethodSpec("play_local_track", ("str", "list[str] | None"), "GenericOkResult"),
+    "control_local_playback": RpcMethodSpec("control_local_playback", ("str", "int | None"), "GenericOkResult"),
+    "queue_local_track_next": RpcMethodSpec("queue_local_track_next", ("str",), "GenericOkResult"),
+    "refresh_local_track_metadata": RpcMethodSpec("refresh_local_track_metadata", ("str",), "GenericOkResult"),
+    "add_local_music_folder": RpcMethodSpec("add_local_music_folder", ("str",), "GenericOkResult"),
+    "remove_local_music_folder": RpcMethodSpec("remove_local_music_folder", ("str",), "GenericOkResult"),
+    # Phase 40: Multi-Account Switcher & Steam User Linking (MULTI-01, D-28)
+    "get_profiles": RpcMethodSpec("get_profiles", (), "ProfilesResult"),
+    "switch_profile": RpcMethodSpec("switch_profile", ("str",), "GenericOkResult"),
+    "remove_profile": RpcMethodSpec("remove_profile", ("str",), "GenericOkResult"),
+    "rename_profile": RpcMethodSpec("rename_profile", ("str", "str"), "GenericOkResult"),
+    "get_steam_users": RpcMethodSpec("get_steam_users", (), "SteamUsersResult"),
+    "link_profile_to_steam_user": RpcMethodSpec(
+        "link_profile_to_steam_user", ("str", "str | None"), "GenericOkResult"
+    ),
+    "notify_active_steam_user": RpcMethodSpec("notify_active_steam_user", ("str",), "GenericOkResult"),
 }

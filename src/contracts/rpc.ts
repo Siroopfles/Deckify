@@ -306,6 +306,7 @@ export interface FeaturesSettings {
   travel_mode_show_when_online?: boolean;
   offline_min_free_gb?: number;
   offline_storage_path?: string;
+  local_music_dirs?: string[];
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
   onboarding_completed?: boolean;
@@ -482,4 +483,27 @@ export interface QueueResult {
 export interface FeatureStatusesResult {
   ok?: boolean | null;
   features?: FeatureStatus[] | null;
+}
+
+export interface LocalLibraryResult {
+  ok: boolean;
+  tracks?: Record<string, unknown>[] | null;
+  artists?: Record<string, unknown>[] | null;
+  albums?: Record<string, unknown>[] | null;
+  folders?: Record<string, unknown>[] | null;
+  error?: string | null;
+}
+
+export interface ProfilesResult {
+  ok: boolean;
+  active_profile_id?: string | null;
+  profiles?: Record<string, unknown>[] | null;
+  max_profiles?: number | null;
+  error?: string | null;
+}
+
+export interface SteamUsersResult {
+  ok: boolean;
+  users?: Record<string, unknown>[] | null;
+  error?: string | null;
 }

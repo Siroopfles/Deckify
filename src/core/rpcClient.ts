@@ -222,8 +222,13 @@ export const rpcClient = {
   stopLibrespot: (): Promise<RpcResult> =>
     invokeValidated<[], RpcResult>("stop_librespot", RpcResultSchema),
 
-  startOAuth: (mode: "local" | "qr" = "local"): Promise<StartOAuthResult> =>
-    invokeValidated<[string], StartOAuthResult>("start_oauth", StartOAuthResultSchema, mode),
+  startOAuth: (
+    mode: "local" | "qr" = "local",
+    purpose?: "login" | "add_account",
+  ): Promise<StartOAuthResult> =>
+    purpose !== undefined
+      ? invokeValidated<[string, string], StartOAuthResult>("start_oauth", StartOAuthResultSchema, mode, purpose)
+      : invokeValidated<[string], StartOAuthResult>("start_oauth", StartOAuthResultSchema, mode),
 
   getAuthStatus: (): Promise<AuthStatusResult> =>
     invokeValidated<[], AuthStatusResult>("get_auth_status", AuthStatusResultSchema),
@@ -809,4 +814,65 @@ export const rpcClient = {
 
   getListeningStats: (range: StatsTimeRange): Promise<ListeningStatsResponse> =>
     invokeOk("get_listening_stats", range),
+
+  // ── Phase 40: Local Music Library (LOCAL-01) ───────────────
+
+  scanLocalMusic: (force = false): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("scan_local_music", force),
+
+  getLocalLibrary: (
+    groupBy: "all" | "tracks" | "artists" | "albums" | "folders" = "all",
+    query = "",
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_local_library", groupBy, query),
+
+  playLocalTrack: (
+    path: string,
+    queuePaths?: string[] | null,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("play_local_track", path, queuePaths ?? null),
+
+  controlLocalPlayback: (
+    action: "pause" | "resume" | "stop" | "next" | "previous" | "seek",
+    positionMs?: number | null,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("control_local_playback", action, positionMs ?? null),
+
+  queueLocalTrackNext: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("queue_local_track_next", path),
+
+  refreshLocalTrackMetadata: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("refresh_local_track_metadata", path),
+
+  addLocalMusicFolder: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("add_local_music_folder", path),
+
+  removeLocalMusicFolder: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("remove_local_music_folder", path),
+
+  // ── Phase 40: Multi-Account & Steam Linking (MULTI-01, D-28) ─
+
+  getProfiles: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_profiles"),
+
+  switchProfile: (profileId: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("switch_profile", profileId),
+
+  removeProfile: (profileId: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("remove_profile", profileId),
+
+  renameProfile: (profileId: string, nickname: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("rename_profile", profileId, nickname),
+
+  getSteamUsers: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_steam_users"),
+
+  linkProfileToSteamUser: (
+    profileId: string,
+    steamId64?: string | null,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("link_profile_to_steam_user", profileId, steamId64 ?? null),
+
+  notifyActiveSteamUser: (steamId64: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("notify_active_steam_user", steamId64),
 };

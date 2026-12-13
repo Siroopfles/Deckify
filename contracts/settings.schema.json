@@ -349,6 +349,12 @@
         "offline_storage_path": {
           "type": "string"
         },
+        "local_music_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cache_quota_mb": {
           "type": "integer"
         },

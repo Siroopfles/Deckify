@@ -54,6 +54,7 @@ from py_modules.core.deprecation import DeprecationRegistry  # noqa: E402
 from py_modules.core.feature_registry import FeatureRegistry  # noqa: E402
 from py_modules.core.logging import setup_logging  # noqa: E402
 from py_modules.core.process import _build_deck_command, _exec  # noqa: E402, F401
+from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: E402
 from py_modules.core.storage import StorageService, set_active_storage  # noqa: E402
 from py_modules.core.subsystems import register_all_subsystems  # noqa: E402
 from py_modules.core.supervisor import TaskSupervisor  # noqa: E402
@@ -103,7 +104,10 @@ from py_modules.domains.playback import (  # noqa: E402
 from py_modules.domains.playback import (  # noqa: E402
     radio as playback_radio,  # noqa: F401
 )
+from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa: E402
 from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: E402, F401
+from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: E402
+from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: E402
 from py_modules.features.sleep_timer import SleepTimerManager  # noqa: E402
 from py_modules.integrations import cdp as cdp_bridge  # noqa: E402
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state  # noqa: E402, F401
@@ -203,6 +207,9 @@ class Plugin:
     _ctx: AppContext | None = None
     _feature_registry: FeatureRegistry | None = None
     _sleep_timer_manager: SleepTimerManager | None = None
+    _profiles_manager: ProfileManager | None = None
+    _local_scanner: LocalMusicScanner | None = None
+    _local_player: LocalPlayerManager | None = None
 
     @property
     def _is_playing(self) -> bool:
@@ -299,6 +306,9 @@ class Plugin:
         self._sleep_timer_manager = None
         self._storage = None
         self._deprecation_registry = None
+        self._profiles_manager = None
+        self._local_scanner = None
+        self._local_player = None
         self._cache_evict_task = None
         self._supervisor = None
         self._watchdog_task = None
@@ -401,9 +411,26 @@ class Plugin:
             _entry.running = False
 
         stale_snapshot = self._settings.get("active_game_override_snapshot")
-        self._access_token = self._settings.get("access_token")
-        self._refresh_token = self._settings.get("refresh_token")
-        self._token_expires_at = self._settings.get("token_expires_at", 0)
+        self._profiles_manager = ProfileManager(settings_dir)
+        try:
+            self._profiles_manager.load_or_migrate(legacy_settings=self._settings)
+            active_pid = self._profiles_manager.get_active_profile_id()
+            if active_pid and getattr(self, "_storage", None) is not None:
+                self._storage.set_active_profile_id(active_pid)
+            active_tokens = self._profiles_manager.get_tokens(active_pid) if active_pid else {}
+        except Exception as exc:
+            decky.logger.warning("ProfileManager initialization failed: %s", exc)
+            active_tokens = {}
+        self._access_token = active_tokens.get("access_token") or self._settings.get("access_token")
+        self._refresh_token = active_tokens.get("refresh_token") or self._settings.get("refresh_token")
+        self._token_expires_at = active_tokens.get("token_expires_at") or self._settings.get("token_expires_at", 0)
+        self._local_scanner = LocalMusicScanner(
+            storage=getattr(self, "_storage", None),
+            extra_dirs=list(self._settings.get("local_music_dirs") or []),
+        )
+        self._local_player = LocalPlayerManager(self)
+        if getattr(self, "_ctx", None) is not None:
+            self._ctx.services["local_player"] = self._local_player
         safe_keys = {
             k: v
             for k, v in self._settings.items()
@@ -568,6 +595,11 @@ class Plugin:
                 self._volume_fader._fade_task.cancel()
             self._volume_fader = None
         await self._stop_monitor()
+        if getattr(self, "_local_player", None) is not None:
+            try:
+                await self._local_player.save_suspend_bookmark()
+            except Exception as exc:
+                decky.logger.debug("Unload local suspend bookmark failed: %s", exc)
         await self._kill_librespot()
         await self._kill_spotify_client()
         await self._stop_oauth_server()
@@ -636,6 +668,11 @@ class Plugin:
             await self._suspend_monitor.stop()
             self._suspend_monitor = None
         await self._stop_monitor()
+        if getattr(self, "_local_player", None) is not None:
+            try:
+                await self._local_player.save_suspend_bookmark()
+            except Exception as exc:
+                decky.logger.debug("Unload local suspend bookmark failed: %s", exc)
         await self._kill_librespot()
         await self._kill_spotify_client()
         await self._stop_oauth_server()
@@ -1403,11 +1440,361 @@ class Plugin:
     async def end_spotify_jam(self) -> dict:
         return await library_jam.end_spotify_jam(self)
 
+    # ── Phase 40: Local Music Library & Multi-Account ─────────
+
+    def _get_local_scanner(self) -> LocalMusicScanner:
+        scanner = getattr(self, "_local_scanner", None)
+        if scanner is None:
+            scanner = LocalMusicScanner(
+                storage=getattr(self, "_storage", None),
+                extra_dirs=list(self._settings.get("local_music_dirs") or []),
+            )
+            self._local_scanner = scanner
+        else:
+            scanner._storage = getattr(self, "_storage", None)
+            scanner._extra_dirs = list(self._settings.get("local_music_dirs") or [])
+        return scanner
+
+    def _get_local_player(self) -> LocalPlayerManager:
+        player = getattr(self, "_local_player", None)
+        if player is None:
+            player = LocalPlayerManager(self)
+            self._local_player = player
+            if getattr(self, "_ctx", None) is not None:
+                self._ctx.services["local_player"] = player
+        return player
+
+    def _get_profiles_manager(self) -> ProfileManager:
+        pm = getattr(self, "_profiles_manager", None)
+        if pm is None:
+            settings_dir = os.path.dirname(os.path.abspath(SETTINGS_FILE))
+            pm = ProfileManager(settings_dir)
+            pm.load_or_migrate(legacy_settings=self._settings)
+            self._profiles_manager = pm
+        return pm
+
+    @staticmethod
+    def _strip_profile_secrets(profiles: list[dict]) -> list[dict]:
+        sanitized: list[dict] = []
+        for entry in profiles:
+            if not isinstance(entry, dict):
+                continue
+            sanitized.append(
+                {k: v for k, v in entry.items() if k not in ("access_token", "refresh_token", "token_expires_at")}
+            )
+        return sanitized
+
+    @rpc_safe
+    async def scan_local_music(self, force: bool = False) -> dict:
+        scanner = self._get_local_scanner()
+        extra_dirs = list(self._settings.get("local_music_dirs") or [])
+        summary = await _exec(scanner.scan, extra_dirs, bool(force))
+        return {"ok": True, **summary}
+
+    @rpc_safe
+    async def get_local_library(self, group_by: str = "all", query: str = "") -> dict:
+        mode = str(group_by or "all").strip().lower()
+        if mode not in ("all", "tracks", "artists", "albums", "folders"):
+            mode = "all"
+        q = str(query or "").strip().lower()
+        scanner = self._get_local_scanner()
+        folders = await _exec(scanner.get_configured_roots)
+        storage = getattr(self, "_storage", None)
+        tracks: list[dict] = []
+        if storage is not None and hasattr(storage, "list_local_tracks"):
+            raw_tracks = await _exec(storage.list_local_tracks, q)
+            if isinstance(raw_tracks, list):
+                tracks = raw_tracks
+
+        artists_map: dict[str, dict] = {}
+        albums_map: dict[str, dict] = {}
+        for t in tracks:
+            artist = str(t.get("artist") or "Unknown Artist")
+            album = str(t.get("album") or "Unknown Album")
+            cover_key = t.get("cover_key")
+            artwork_url = f"local-cover://{cover_key}" if cover_key else None
+            a_entry = artists_map.setdefault(
+                artist,
+                {"name": artist, "track_count": 0, "album_count": 0, "albums": set(), "artwork_url": artwork_url},
+            )
+            a_entry["track_count"] += 1
+            a_entry["albums"].add(album)
+            alb_key = f"{album}\x00{artist}"
+            alb_entry = albums_map.setdefault(
+                alb_key,
+                {
+                    "name": album,
+                    "artist": artist,
+                    "year": t.get("year"),
+                    "track_count": 0,
+                    "artwork_url": artwork_url,
+                },
+            )
+            alb_entry["track_count"] += 1
+
+        artists = sorted(
+            (
+                {
+                    "name": v["name"],
+                    "track_count": v["track_count"],
+                    "album_count": len(v["albums"]),
+                    "artwork_url": v["artwork_url"],
+                }
+                for v in artists_map.values()
+            ),
+            key=lambda x: x["name"].lower(),
+        )
+        albums = sorted(albums_map.values(), key=lambda x: x["name"].lower())
+        return {
+            "ok": True,
+            "group_by": mode,
+            "tracks": tracks,
+            "artists": artists,
+            "albums": albums,
+            "folders": folders,
+        }
+
+    @rpc_safe
+    async def play_local_track(self, path: str, queue_paths: list[str] | None = None) -> dict:
+        if not isinstance(path, str) or not path.strip():
+            return {"ok": False, "error": "Invalid local file path"}
+        clean_path = path.strip()
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in clean_path):
+            return {"ok": False, "error": "Invalid characters in local file path"}
+        player = self._get_local_player()
+        safe_queue = (
+            [str(p).strip() for p in queue_paths if isinstance(p, str) and p.strip()]
+            if isinstance(queue_paths, list)
+            else None
+        )
+        return await player.play_file(clean_path, queue_paths=safe_queue)
+
+    @rpc_safe
+    async def control_local_playback(self, action: str, position_ms: int | None = None) -> dict:
+        act = str(action or "").strip().lower()
+        player = self._get_local_player()
+        if act == "pause":
+            return await player.pause()
+        if act == "resume":
+            return await player.resume()
+        if act == "stop":
+            return await player.stop()
+        if act == "next":
+            return await player.next_track()
+        if act == "previous":
+            return await player.previous_track()
+        if act == "seek":
+            if position_ms is None or isinstance(position_ms, bool):
+                return {"ok": False, "error": "position_ms is required for seek"}
+            return await player.seek(int(position_ms))
+        return {"ok": False, "error": f"Unknown local playback action: {act}"}
+
+    @rpc_safe
+    async def queue_local_track_next(self, path: str) -> dict:
+        if not isinstance(path, str) or not path.strip():
+            return {"ok": False, "error": "Invalid local file path"}
+        player = self._get_local_player()
+        return player.play_next(path.strip())
+
+    @rpc_safe
+    async def refresh_local_track_metadata(self, path: str) -> dict:
+        if not isinstance(path, str) or not path.strip():
+            return {"ok": False, "error": "Invalid local file path"}
+        clean_path = os.path.normpath(os.path.expanduser(path.strip()))
+        scanner = self._get_local_scanner()
+        from pathlib import Path
+
+        roots = [Path(r["path"]).resolve(strict=False) for r in scanner.get_configured_roots()]
+        containing_root = is_path_within_roots(Path(clean_path), roots)
+        if containing_root is None:
+            return {"ok": False, "error": "Path is outside configured music folders"}
+
+        def _refresh() -> dict:
+            if not os.path.isfile(clean_path):
+                return {"ok": False, "error": "File not found"}
+            st = os.stat(clean_path)
+            meta = parse_audio_metadata(clean_path, allowed_roots=roots)
+            row = {
+                "path": clean_path,
+                "root_dir": str(containing_root),
+                "size_bytes": st.st_size,
+                "mtime": st.st_mtime,
+                "title": meta.title,
+                "artist": meta.artist,
+                "album": meta.album,
+                "album_artist": meta.album_artist,
+                "track_no": meta.track_no,
+                "year": meta.year,
+                "duration_ms": meta.duration_ms,
+                "format": meta.format,
+                "cover_key": None,
+                "updated_at": time.time(),
+            }
+            storage = getattr(self, "_storage", None)
+            if storage is not None and hasattr(storage, "upsert_local_tracks"):
+                storage.upsert_local_tracks([row])
+            return {"ok": True, "track": row}
+
+        return await _exec(_refresh)
+
+    @rpc_safe
+    async def add_local_music_folder(self, path: str) -> dict:
+        if not isinstance(path, str) or not path.strip():
+            return {"ok": False, "error": "Folder path is required"}
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in path):
+            return {"ok": False, "error": "Folder path contains invalid control characters"}
+        normalized = os.path.normpath(os.path.expanduser(path.strip()))
+        current = list(self._settings.get("local_music_dirs") or [])
+        existing_keys = {os.path.normcase(os.path.normpath(p)) for p in current if isinstance(p, str)}
+        if os.path.normcase(normalized) not in existing_keys:
+            current.append(normalized)
+            self._settings["local_music_dirs"] = current
+            _save_settings(self._settings)
+        scanner = self._get_local_scanner()
+        folders = await _exec(scanner.get_configured_roots, current)
+        return {"ok": True, "local_music_dirs": current, "folders": folders}
+
+    @rpc_safe
+    async def remove_local_music_folder(self, path: str) -> dict:
+        if not isinstance(path, str) or not path.strip():
+            return {"ok": False, "error": "Folder path is required"}
+        target_key = os.path.normcase(os.path.normpath(os.path.expanduser(path.strip())))
+        current = list(self._settings.get("local_music_dirs") or [])
+        updated = [
+            p
+            for p in current
+            if isinstance(p, str) and os.path.normcase(os.path.normpath(os.path.expanduser(p.strip()))) != target_key
+        ]
+        self._settings["local_music_dirs"] = updated
+        _save_settings(self._settings)
+        scanner = self._get_local_scanner()
+        folders = await _exec(scanner.get_configured_roots, updated)
+        return {"ok": True, "local_music_dirs": updated, "folders": folders}
+
+    @rpc_safe
+    async def get_profiles(self) -> dict:
+        pm = self._get_profiles_manager()
+        profiles = self._strip_profile_secrets(pm.list_profiles())
+        return {
+            "ok": True,
+            "active_profile_id": pm.get_active_profile_id(),
+            "profiles": profiles,
+            "max_profiles": MAX_PROFILES,
+        }
+
+    @rpc_safe
+    async def switch_profile(self, profile_id: str) -> dict:
+        try:
+            pid = sanitize_profile_id(profile_id)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return await oauth_server.switch_active_profile(self, pid)
+
+    @rpc_safe
+    async def remove_profile(self, profile_id: str) -> dict:
+        try:
+            pid = sanitize_profile_id(profile_id)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        pm = self._get_profiles_manager()
+        prev_active = pm.get_active_profile_id()
+        res = pm.remove_profile(pid)
+        if not res.get("ok"):
+            return res
+        storage = getattr(self, "_storage", None)
+        if storage is not None and hasattr(storage, "delete_profile_data"):
+            with contextlib.suppress(Exception):
+                storage.delete_profile_data(pid)
+        new_active = res.get("active_profile_id")
+        if prev_active == pid:
+            if new_active:
+                await oauth_server.switch_active_profile(self, new_active)
+            else:
+                self._access_token = None
+                self._refresh_token = None
+                self._token_expires_at = 0
+                if storage is not None and hasattr(storage, "set_active_profile_id"):
+                    with contextlib.suppress(Exception):
+                        storage.set_active_profile_id("default")
+        profiles = self._strip_profile_secrets(pm.list_profiles())
+        with contextlib.suppress(Exception):
+            await decky.emit(
+                "profiles_changed",
+                {
+                    "active_profile_id": new_active,
+                    "profiles": profiles,
+                    "removed_profile_id": pid,
+                },
+            )
+        return {**res, "profiles": profiles}
+
+    @rpc_safe
+    async def rename_profile(self, profile_id: str, nickname: str) -> dict:
+        try:
+            pid = sanitize_profile_id(profile_id)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        pm = self._get_profiles_manager()
+        res = pm.rename_profile(pid, str(nickname or ""))
+        if res.get("ok"):
+            profiles = self._strip_profile_secrets(pm.list_profiles())
+            with contextlib.suppress(Exception):
+                await decky.emit(
+                    "profiles_changed",
+                    {
+                        "active_profile_id": pm.get_active_profile_id(),
+                        "profiles": profiles,
+                    },
+                )
+        return res
+
+    @rpc_safe
+    async def get_steam_users(self) -> dict:
+        pm = self._get_profiles_manager()
+        users = await _exec(pm.discover_steam_users)
+        return {"ok": True, "users": users}
+
+    @rpc_safe
+    async def link_profile_to_steam_user(self, profile_id: str, steam_id64: str | None = None) -> dict:
+        try:
+            pid = sanitize_profile_id(profile_id)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        pm = self._get_profiles_manager()
+        steam_name = None
+        if isinstance(steam_id64, str) and steam_id64.strip():
+            clean_id = steam_id64.strip()
+            users = await _exec(pm.discover_steam_users)
+            match = next((u for u in users if u.get("steam_id64") == clean_id), None)
+            if isinstance(match, dict):
+                steam_name = match.get("display_name") or match.get("persona_name") or match.get("account_name")
+        res = pm.link_steam_user(pid, steam_id64, steam_name=steam_name)
+        if res.get("ok"):
+            profiles = self._strip_profile_secrets(pm.list_profiles())
+            with contextlib.suppress(Exception):
+                await decky.emit(
+                    "profiles_changed",
+                    {
+                        "active_profile_id": pm.get_active_profile_id(),
+                        "profiles": profiles,
+                    },
+                )
+        return res
+
+    @rpc_safe
+    async def notify_active_steam_user(self, steam_id64: str) -> dict:
+        if not isinstance(steam_id64, str) or not steam_id64.strip():
+            return {"ok": False, "error": "Invalid steam_id64"}
+        self._get_profiles_manager()
+        return await oauth_server.handle_active_steam_user(self, steam_id64.strip())
+
     # ── OAuth & Token Lifecycle ────────────────────────────────
 
     @rpc_safe
-    async def start_oauth(self, mode: str = "local") -> dict:
-        return await oauth_server.start_oauth(self, mode=mode)
+    async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict:
+        if purpose == "login":
+            return await oauth_server.start_oauth(self, mode=mode)
+        return await oauth_server.start_oauth(self, mode=mode, purpose=purpose)
 
     @rpc_safe
     async def get_auth_status(self) -> dict:

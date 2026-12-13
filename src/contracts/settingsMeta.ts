@@ -567,6 +567,11 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "offline_storage_path",
     "default": ""
   },
+  "features.local_music_dirs": {
+    "section": "features",
+    "key": "local_music_dirs",
+    "default": null
+  },
   "features.cache_quota_mb": {
     "section": "features",
     "key": "cache_quota_mb",

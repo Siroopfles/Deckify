@@ -120,6 +120,7 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("Spotify 503")
 
             with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
                 patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
                 patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
             ):
@@ -151,7 +152,10 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
                     return {"access_token": "tok-6", "refresh_token": "ref-6", "expires_in": 3600}
                 return {"id": "user_6", "display_name": "Sixth User", "images": []}
 
-            with patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec):
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
+            ):
                 await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
 
             self.assertIn("400 Bad Request", writer.text())
@@ -171,6 +175,7 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
                 return {"id": "user_orig", "display_name": "Original Updated", "images": [{"url": "https://i.scdn.co/a"}]}
 
             with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
                 patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
                 patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
             ):
@@ -196,6 +201,7 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
                 return {"id": "user_two", "display_name": "Second User", "images": []}
 
             with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
                 patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
                 patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
             ):

@@ -307,6 +307,7 @@ export const FeaturesSettingsSchema = v.strictObject({
   travel_mode_show_when_online: v.optional(v.boolean()),
   offline_min_free_gb: v.optional(v.number()),
   offline_storage_path: v.optional(v.string()),
+  local_music_dirs: v.optional(v.array(v.string())),
   cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
   onboarding_completed: v.optional(v.boolean()),
@@ -483,4 +484,27 @@ export const QueueResultSchema = v.looseObject({
 export const FeatureStatusesResultSchema = v.looseObject({
   ok: v.optional(v.nullable(v.boolean())),
   features: v.optional(v.nullable(v.array(FeatureStatusSchema))),
+});
+
+export const LocalLibraryResultSchema = v.looseObject({
+  ok: v.boolean(),
+  tracks: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  artists: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  albums: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  folders: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ProfilesResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active_profile_id: v.optional(v.nullable(v.string())),
+  profiles: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  max_profiles: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SteamUsersResultSchema = v.looseObject({
+  ok: v.boolean(),
+  users: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  error: v.optional(v.nullable(v.string())),
 });

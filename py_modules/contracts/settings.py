@@ -252,6 +252,7 @@ class FeaturesSettings:
         FieldMeta(min=0.5, max=50.0, step=0.5, description="Minimum free disk space guardrail (GB)"),
     ] = 3.0
     offline_storage_path: str = ""
+    local_music_dirs: list[str] = field(default_factory=list)
     cache_quota_mb: Annotated[
         int,
         FieldMeta(min=250, max=1024, step=64, description="Local cover art and cache disk quota (MB)"),

@@ -35,20 +35,20 @@ from py_modules.domains.playback import lyrics as lyrics_mod
 
 class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
     def test_schema_v2_fresh_and_v1_migration(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 2)
+        self.assertEqual(SCHEMA_VERSION, 3)
         with tempfile.TemporaryDirectory() as tmp:
-            # 1. Fresh DB creates v2 table and index
+            # 1. Fresh DB creates v3 tables and index
             fresh_path = os.path.join(tmp, "fresh.db")
             st = StorageService(fresh_path)
             try:
                 self.assertIn("offline_mutation_outbox", st.list_tables())
                 with st._lock:
                     row = st._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-                    self.assertEqual(int(row["v"]), 2)
+                    self.assertEqual(int(row["v"]), 3)
             finally:
                 st.close()
 
-            # 2. Existing v1 DB migrates idempotently to v2
+            # 2. Existing v1 DB migrates idempotently to v3
             v1_path = os.path.join(tmp, "v1.db")
             conn = sqlite3.connect(v1_path)
             with conn:
@@ -72,7 +72,7 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
                 self.assertEqual(migrated.get_lyrics_offset("t1"), 300)
                 with migrated._lock:
                     row = migrated._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-                    self.assertEqual(int(row["v"]), 2)
+                    self.assertEqual(int(row["v"]), 3)
             finally:
                 migrated.close()
 
