@@ -401,6 +401,27 @@ describe("rpcClient contract validation", () => {
       { wire: "clear_all_cache", call: () => rpcClient.clearAllCache(), args: [] },
       { wire: "dismiss_failed_outbox_items", call: () => rpcClient.dismissFailedOutboxItems(), args: [] },
       { wire: "reset_listening_stats", call: () => rpcClient.resetListeningStats(), args: [] },
+      // Phase 40: Local Music Library & Multi-Account Switcher
+      { wire: "scan_local_music", call: () => rpcClient.scanLocalMusic(), args: [false] },
+      { wire: "scan_local_music", call: () => rpcClient.scanLocalMusic(true), args: [true] },
+      { wire: "get_local_library", call: () => rpcClient.getLocalLibrary(), args: ["all", ""] },
+      { wire: "get_local_library", call: () => rpcClient.getLocalLibrary("albums", "synth"), args: ["albums", "synth"] },
+      { wire: "play_local_track", call: () => rpcClient.playLocalTrack("/music/a.mp3"), args: ["/music/a.mp3", null] },
+      { wire: "play_local_track", call: () => rpcClient.playLocalTrack("/music/a.mp3", ["/music/b.flac"]), args: ["/music/a.mp3", ["/music/b.flac"]] },
+      { wire: "control_local_playback", call: () => rpcClient.controlLocalPlayback("pause"), args: ["pause", null] },
+      { wire: "control_local_playback", call: () => rpcClient.controlLocalPlayback("seek", 12000), args: ["seek", 12000] },
+      { wire: "queue_local_track_next", call: () => rpcClient.queueLocalTrackNext("/music/b.flac"), args: ["/music/b.flac"] },
+      { wire: "refresh_local_track_metadata", call: () => rpcClient.refreshLocalTrackMetadata("/music/a.mp3"), args: ["/music/a.mp3"] },
+      { wire: "add_local_music_folder", call: () => rpcClient.addLocalMusicFolder("/run/media/sd/music"), args: ["/run/media/sd/music"] },
+      { wire: "remove_local_music_folder", call: () => rpcClient.removeLocalMusicFolder("/run/media/sd/music"), args: ["/run/media/sd/music"] },
+      { wire: "get_profiles", call: () => rpcClient.getProfiles(), args: [] },
+      { wire: "switch_profile", call: () => rpcClient.switchProfile("p-2"), args: ["p-2"] },
+      { wire: "remove_profile", call: () => rpcClient.removeProfile("p-2"), args: ["p-2"] },
+      { wire: "rename_profile", call: () => rpcClient.renameProfile("p-2", "Living Room"), args: ["p-2", "Living Room"] },
+      { wire: "get_steam_users", call: () => rpcClient.getSteamUsers(), args: [] },
+      { wire: "link_profile_to_steam_user", call: () => rpcClient.linkProfileToSteamUser("p-2"), args: ["p-2", null] },
+      { wire: "link_profile_to_steam_user", call: () => rpcClient.linkProfileToSteamUser("p-2", "76561198000000001"), args: ["p-2", "76561198000000001"] },
+      { wire: "notify_active_steam_user", call: () => rpcClient.notifyActiveSteamUser("76561198000000001"), args: ["76561198000000001"] },
     ];
 
     for (const tc of okCases) {
