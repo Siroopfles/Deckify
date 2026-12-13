@@ -157,6 +157,13 @@ interface PinnedPillProps {
   onClick: () => void;
 }
 
+const QAM_CARD_STYLE: CSSProperties = {
+  padding: "8px 10px",
+  borderRadius: 10,
+  background: "rgba(255, 255, 255, 0.05)",
+  border: "1px solid rgba(255, 255, 255, 0.10)",
+};
+
 const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick }) => {
   const [focused, setFocused] = useState(false);
 
@@ -173,41 +180,42 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
       data-focused={focused ? "true" : "false"}
       style={{
         ...focusHalo(focused),
-        minHeight: 36,
-        maxWidth: 140,
+        minHeight: 32,
+        maxWidth: 132,
         minWidth: "auto",
-        padding: "4px 8px",
-        borderRadius: 16,
-        gap: 8,
+        padding: "3px 8px",
+        borderRadius: 14,
+        gap: 6,
         display: "inline-flex",
         alignItems: "center",
         flexShrink: 0,
         cursor: "pointer",
         border: focused
-          ? "1px solid #fff"
+          ? "1px solid var(--deckify-focus-ring, #fff)"
           : isActive
           ? "1px solid var(--deckify-accent, #1DB954)"
           : "1px solid rgba(255,255,255,0.12)",
         background: focused
           ? isActive
             ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.28)"
-            : "rgba(255, 255, 255, 0.18)"
+            : "rgba(255, 255, 255, 0.16)"
           : isActive
           ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
-          : "rgba(255, 255, 255, 0.08)",
+          : "rgba(255, 255, 255, 0.06)",
         color: isActive ? "var(--deckify-accent, #1DB954)" : "#fff",
+        transition: "background 0.14s ease, border-color 0.14s ease",
       }}
     >
       <DeckifyImage
         src={pill.image_url}
-        width={20}
-        height={20}
+        width={18}
+        height={18}
         style={{ borderRadius: 4, flexShrink: 0 }}
         fallback={fallbackIcon}
       />
       <span
         style={{
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: 700,
           lineHeight: 1.2,
           whiteSpace: "nowrap",
@@ -559,15 +567,13 @@ const QamOfflineOutboxCard: FC<QamOfflineOutboxCardProps> = ({
       <div
         data-testid="qam-offline-outbox"
         style={{
-          padding: "10px 12px",
-          borderRadius: 8,
-          background: "rgba(255, 255, 255, 0.06)",
+          ...QAM_CARD_STYLE,
           border: failedCount > 0
             ? "1px solid rgba(229, 72, 77, 0.45)"
             : "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
           display: "flex",
           flexDirection: "column",
-          gap: 8,
+          gap: 6,
           width: "100%",
         }}
       >
@@ -630,8 +636,8 @@ const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverride, on
 
   return (
     <PanelSectionRow>
-      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>{t("qam.tvLayoutOverride")}</div>
+      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.9 }}>{t("qam.tvLayoutOverride")}</div>
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
           {options.map((opt) => {
             const active = currentOverride === opt.id;
@@ -643,12 +649,18 @@ const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverride, on
                 {...gamepadFocusProps(opt.id, focusedKey, setFocusedKey, {
                   flex: 1,
                   minWidth: "auto",
-                  minHeight: 36,
-                  padding: "4px 8px",
+                  minHeight: 32,
+                  padding: "3px 8px",
                   fontSize: 11,
                   fontWeight: 700,
-                  background: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.08)",
-                  color: active ? "#000" : "#fff",
+                  borderRadius: 8,
+                  border: active
+                    ? "1px solid var(--deckify-accent, #1DB954)"
+                    : "1px solid rgba(255,255,255,0.10)",
+                  background: active
+                    ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.24)"
+                    : "rgba(255,255,255,0.06)",
+                  color: active ? "var(--deckify-accent, #1DB954)" : "#fff",
                 })}
               >
                 {opt.label}
@@ -765,13 +777,12 @@ const QamEcoSleepBanner: FC<{ onWakeAndPlay: () => void }> = ({ onWakeAndPlay })
     <PanelSectionRow>
       <div
         style={{
-          padding: "12px 16px",
-          borderRadius: 8,
-          background: "rgba(255, 255, 255, 0.06)",
+          ...QAM_CARD_STYLE,
+          padding: "10px 12px",
           border: "1px solid rgba(255, 193, 7, 0.35)",
           display: "flex",
           flexDirection: "column",
-          gap: 8,
+          gap: 6,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 700, color: "#FFD54F" }}>
@@ -882,25 +893,106 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
   };
   return (
     <PanelSectionRow>
-      <Focusable style={{ display: "flex", justifyContent: "center", gap: 8, alignItems: "center", width: "100%" }} flow-children="horizontal">
-        <DialogButton aria-label="Shuffle" onClick={blurAnd(onToggleShuffle)} {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          <FaRandom />
+      <Focusable
+        data-deckify-qam-transport="true"
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          gap: 6,
+          alignItems: "center",
+          width: "100%",
+          padding: "2px 0",
+        }}
+        flow-children="horizontal"
+      >
+        <DialogButton
+          aria-label="Shuffle"
+          onClick={blurAnd(onToggleShuffle)}
+          {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: shuffleState ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: shuffleState ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          <FaRandom size={13} />
         </DialogButton>
-        <DialogButton aria-label="Previous" onClick={blurAnd(onPrev)} {...gamepadFocusProps("prev", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 14px" })}>
-          <FaStepBackward />
+        <DialogButton
+          aria-label="Previous"
+          onClick={blurAnd(onPrev)}
+          {...gamepadFocusProps("prev", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 38,
+            padding: "7px 12px",
+            borderRadius: 8,
+            background: "rgba(255, 255, 255, 0.07)",
+            border: "1px solid rgba(255, 255, 255, 0.10)",
+          })}
+        >
+          <FaStepBackward size={13} />
         </DialogButton>
-        <DialogButton aria-label={isPlaying ? "Pause" : "Play"} onClick={blurAnd(onPlayPause)} {...gamepadFocusProps("play", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 18px", color: "var(--deckify-accent, #1DB954)" })}>
-          {isPlaying ? <FaPause /> : <FaPlay />}
+        <DialogButton
+          aria-label={isPlaying ? "Pause" : "Play"}
+          onClick={blurAnd(onPlayPause)}
+          {...gamepadFocusProps("play", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 40,
+            padding: "8px 18px",
+            borderRadius: 999,
+            background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)",
+            border: "1px solid var(--deckify-accent, #1DB954)",
+            color: "var(--deckify-accent, #1DB954)",
+          })}
+        >
+          {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
         </DialogButton>
-        <DialogButton aria-label="Next" onClick={blurAnd(onNext)} {...gamepadFocusProps("next", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 14px" })}>
-          <FaStepForward />
+        <DialogButton
+          aria-label="Next"
+          onClick={blurAnd(onNext)}
+          {...gamepadFocusProps("next", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 38,
+            padding: "7px 12px",
+            borderRadius: 8,
+            background: "rgba(255, 255, 255, 0.07)",
+            border: "1px solid rgba(255, 255, 255, 0.10)",
+          })}
+        >
+          <FaStepForward size={13} />
         </DialogButton>
-        <DialogButton aria-label="Repeat" onClick={blurAnd(onCycleRepeat)} {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          <FaRedo />
+        <DialogButton
+          aria-label="Repeat"
+          onClick={blurAnd(onCycleRepeat)}
+          {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: repeatState !== "off" ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: repeatState !== "off" ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          <FaRedo size={13} />
           {repeatState === "track" && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
         </DialogButton>
-        <DialogButton aria-label={isLiked ? "Unlike" : "Like"} onClick={blurAnd(onToggleLike)} {...gamepadFocusProps("like", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          {isLiked ? <FaHeart /> : <FaRegHeart />}
+        <DialogButton
+          aria-label={isLiked ? "Unlike" : "Like"}
+          onClick={blurAnd(onToggleLike)}
+          {...gamepadFocusProps("like", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: isLiked ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: isLiked ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
         </DialogButton>
       </Focusable>
     </PanelSectionRow>
@@ -998,7 +1090,16 @@ const QamMiniPlayer: FC<QamMiniPlayerProps> = (props) => {
           description={`${trackMeta.artist || "Unknown"}${trackMeta.album ? ` — ${trackMeta.album}` : ""}`}
           icon={
             artworkUrl ? (
-              <DeckifyImage src={artworkUrl} width={38} height={38} style={{ borderRadius: 4, objectFit: "cover" }} />
+              <DeckifyImage
+                src={artworkUrl}
+                width={38}
+                height={38}
+                style={{
+                  borderRadius: 6,
+                  objectFit: "cover",
+                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                }}
+              />
             ) : (
               <FaMusic size={24} color="var(--deckify-accent, #1DB954)" />
             )
@@ -1048,7 +1149,7 @@ const QamPinnedStrip: FC<QamPinnedStripProps> = ({ pinnedPlaylists, activeContex
     <PanelSectionRow>
       <Focusable
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 8, overflowX: "auto", padding: "4px 4px", width: "100%" }}
+        style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", padding: "2px 2px", width: "100%" }}
       >
         {pinnedPlaylists.map((pill) => {
           const fallbackIcon =
@@ -1723,9 +1824,9 @@ function renderQamSections({
       />
       {s.authenticated && !s.needsReauth && !s.trackMeta?.name && (
         <PanelSectionRow>
-          <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(255, 255, 255, 0.06)" }}>
-            <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 }}>Playback Idle</div>
-            <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.75 }}>
+          <div style={QAM_CARD_STYLE}>
+            <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>Playback Idle</div>
+            <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
               Start playing on Spotify or pick a pinned playlist below to begin.
             </div>
           </div>

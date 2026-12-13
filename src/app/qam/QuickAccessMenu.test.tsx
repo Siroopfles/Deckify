@@ -349,7 +349,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
       (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.overflowX === "auto"
     );
     expect(strip).toBeDefined();
-    expect(strip.props.style.padding).toBe("4px 4px");
+    expect(strip.props.style.padding).toBe("2px 2px");
 
     const pills = flattenNodes(strip).filter((n) => n.props?.["data-deckify-pinned-pill"] === "true");
     expect(pills.length).toBe(4);
@@ -363,8 +363,8 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const images = flattenNodes(strip).filter((n) => n.type === "DeckifyImage");
     expect(images.length).toBe(4);
     expect(images[0].props.src).toBe("https://i.scdn.co/1.jpg");
-    expect(images[0].props.width).toBe(20);
-    expect(images[0].props.height).toBe(20);
+    expect(images[0].props.width).toBe(18);
+    expect(images[0].props.height).toBe(18);
 
     // No raw <img> tags for i.scdn.co
     const rawImgs = flattenNodes(strip).filter((n) => n.type === "img");
@@ -373,7 +373,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const labelSpan = flattenNodes(pills[0]).find((n) => n.type === "span");
     expect(labelSpan.props.style.textOverflow).toBe("ellipsis");
     expect(labelSpan.props.style.whiteSpace).toBe("nowrap");
-    expect(pills[0].props.style.maxWidth).toBe(140);
+    expect(pills[0].props.style.maxWidth).toBe(132);
 
     plugin.onDismount?.();
   });
@@ -539,7 +539,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
     expect(pill.props["data-focused"]).toBe("true");
     expect(pill.props.style.boxShadow).toContain("0 0 0 2px #fff");
-    expect(pill.props.style.border).toBe("1px solid #fff");
+    expect(pill.props.style.border).toBe("1px solid var(--deckify-focus-ring, #fff)");
 
     // Simulate gamepad blur
     pill.props.onGamepadBlur();
