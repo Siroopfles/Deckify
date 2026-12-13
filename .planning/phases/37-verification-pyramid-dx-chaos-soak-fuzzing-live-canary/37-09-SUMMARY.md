@@ -49,6 +49,7 @@ decisions:
 requirements:
   - COMPAT-01
   - ENG-05
+requirements-completed: [COMPAT-01, ENG-05]
 commits: 3
 plan_head_before: 93a4bcdc309670373625db7544251f30046f3a18
 plan_head_after: a5616d52fb9ab5663bc8409c2f1c2d738d56bb76

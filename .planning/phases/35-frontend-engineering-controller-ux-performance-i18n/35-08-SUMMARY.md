@@ -3,6 +3,7 @@ phase: 35-frontend-engineering-controller-ux-performance-i18n
 plan: 08
 subsystem: i18n
 tags: [i18n, react, sidebar, settings, qam, vitest]
+requirements-completed: [I18N-01]
 dependency_graph:
   requires: [35-07]
   provides: [live-i18n-sidebar-settings-qam, startup-ui-language-sync]

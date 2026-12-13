@@ -7,6 +7,7 @@ status: complete
 gap_closure: true
 gap_ids: [G-35-1]
 requirements: [UI-02, UX-01]
+requirements-completed: [UI-02, UX-01]
 requires:
   - phase: 35-frontend-engineering-controller-ux-performance-i18n
     provides: semantic CSS tokens (styles.ts), themeBus, ActionLegendBar
