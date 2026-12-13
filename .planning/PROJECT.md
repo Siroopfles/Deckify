@@ -10,21 +10,9 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (shipped 2026-12-13)
-- **Previous Baseline:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
-- **Codebase Health:** Modular TypeScript frontend (`src/`, 134 files, 60,896 LOC) and Python backend (`main.py` + `py_modules/`, 82 files, 30,725 LOC), 0 production ESLint warnings, 0 drifted contract files, 0 dangling transitional shims, 12/12 phases verified and Nyquist compliant (55/55 requirements, 6/6 E2E flows).
-
-## Current Milestone: v0.8.0-beta.7 CI Strict Quality Gates & PR #29 Closure
-
-**Goal:** Get every CI quality gate on PR #29 100% green with zero relaxed thresholds so `v0.8.0-beta.7` can be merged into `main` immediately, ahead of the `v0.9.0-beta.1` UI/Settings revamp and feature milestone.
-
-**Target features:**
-- Restore strict `ruff` (`select = ["E", "F", "I", "UP", "B", "SIM"]`) and resolve all findings
-- Resolve all `mypy --strict` errors in `py_modules/contracts` and `py_modules/core`
-- Achieve `>= 95%` Vitest global coverage (`lines`, `functions`, `statements`) with real tests
-- Fix `scripts/check_test_parity.py` archived baseline path and pass `pytest --cov-fail-under=95` + `fuzz/chaos`
-- Restore full Bandit SARIF upload (remove `-ll` filter) and triage `note`-level alerts
-- Merge PR #29 cleanly into `main`
+- **Current Version:** v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure (shipped 2026-12-13, PR #29 merged into `main` at `f71fc40fe131eb73e94cafb80f5f9921cd457fd2`)
+- **Previous Baseline:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (shipped 2026-12-13)
+- **Codebase Health:** Modular TypeScript frontend and Python backend, 0 `ruff` errors (full ruleset, 0 ignores), 0 `mypy` strict errors in `contracts`/`core`, Vitest `95.18%` stmts / `96.55%` funcs / `96.75%` lines (55/55 files, 578/578 tests), Python backend `96.24%` local / `96.33%` CI, 0 High/Medium Bandit findings, all 17/17 PR #29 CI checks `SUCCESS`.
 
 ## Next Milestone (Queued: v0.9.0-beta.1)
 

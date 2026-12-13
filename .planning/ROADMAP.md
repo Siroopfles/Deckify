@@ -7,7 +7,7 @@
 - ✅ **v0.6: Audio DSP, Docked Flow & System Resilience** — Phases 13-18.1 (shipped 2026-11-18) — [Full Archive](.planning/milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7: Studio, Living Room TV, Offline Travel & Ultimate Immersion** — Phases 19-30.1 (shipped 2026-12-03) — [Full Archive](.planning/milestones/v0.7-ROADMAP.md)
 - ✅ **v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness** — Phases 31-37.4.1 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
-- 🚧 **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (in progress)
+- ✅ **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.7-ROADMAP.md)
 
 ## Phases
 
@@ -96,31 +96,14 @@
 
 </details>
 
-## Active Milestone: v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure
+<details>
+<summary>✅ v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure (Phase 38) — SHIPPED 2026-12-13</summary>
 
-- [ ] **Phase 38: CI Strict Quality Gates & PR #29 Closure** — Restore all strict lint/type/coverage/SAST gates without relaxing thresholds and get PR #29 100% green for merge into `main`.
+- [x] **Phase 38: CI Strict Quality Gates & PR #29 Closure** (7/7 plans) — Restored strict `ruff`/`mypy`/coverage/SAST gates, fixed 2 CI-only Hypothesis fuzz failures, aligned GitHub Ruleset `28869787` (`Python Verification Pyramid`), and merged PR #29 into `main` (completed 2026-12-13)
 
-### Phase 38: CI Strict Quality Gates & PR #29 Closure
+*Archived in:* [.planning/milestones/v0.8.0-beta.7-ROADMAP.md](.planning/milestones/v0.8.0-beta.7-ROADMAP.md)
 
-**Goal:** Resolve all remaining CI failures on PR #29 strictly (zero relaxed thresholds) so `v0.8.0-beta.7` can be merged into `main` immediately before opening `v0.9.0-beta.1`.
-**Depends on:** Nothing
-**Requirements:** CI-01, CI-02, CI-03, CI-04, CI-05
-**Success Criteria:**
-1. `ruff check .` passes with the full `select = ["E", "F", "I", "UP", "B", "SIM"]` rule set and zero temporary ignores in `pyproject.toml`.
-2. `mypy py_modules/contracts py_modules/core` passes with `strict = true`.
-3. `pnpm exec vitest run --coverage` passes with `>= 95%` global `lines`, `functions`, and `statements` coverage in `vitest.config.ts`.
-4. `scripts/check_test_parity.py`, `pytest --cov-fail-under=95`, and `pytest -m "fuzz or chaos"` all pass in CI.
-5. Bandit SARIF upload runs without the `-ll` filter and all PR #29 checks are green and ready to merge.
-**Plans:** 7 plans
-
-Plans:
-- [ ] 38-01-PLAN.md — Wave 1: Mechanical CI config, test-parity baseline path, Bandit `-ll` removal & `B607` triage, `cjk_tables.py` dedup, full `ruff` rule set (CI-01, CI-04, CI-05)
-- [ ] 38-02-PLAN.md — Wave 2: Scoped `mypy` strict flags override fix + resolve all 139 errors in `py_modules/contracts` and `py_modules/core` (CI-02)
-- [ ] 38-03-PLAN.md — Wave 2: Frontend Vitest `>= 95%` coverage (`steamMenu.test.tsx`, `themeBus.test.ts`, expanded `rpcClient.test.ts` & `pluginRuntime.test.tsx`) (CI-03)
-- [ ] 38-05-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/library` (CI-04)
-- [ ] 38-06-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/playback` and `py_modules/domains/audio` (CI-04)
-- [ ] 38-04-PLAN.md — Wave 3: Fix 3 legacy e2e assertions + `py_modules/core` coverage boost + full `pytest --cov-fail-under=95` & `fuzz or chaos` gate (CI-04)
-- [ ] 38-07-PLAN.md — Wave 4: Full local gate run, push to `origin` (`Siroopfles/Deckify`), confirm all 18 non-skipped PR #29 checks pass (CI-01..CI-05)
+</details>
 
 ## Backlog & Future Milestones
 

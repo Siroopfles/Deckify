@@ -1,5 +1,17 @@
 # Milestones
 
+## v0.8.0-beta.7 CI Strict Quality Gates & PR #29 Closure (Shipped: 2026-12-13)
+
+**Phases completed:** 1 phase, 7 plans, 18 tasks
+**Closeout type:** `verified_closeout` — 5/5 requirements complete (`CI-01`..`CI-05`), 6/6 UAT checks passed (`38-UAT.md`), PR #29 merged into `main` (`f71fc40fe131eb73e94cafb80f5f9921cd457fd2`).
+
+**Key accomplishments:**
+- Restored the full `ruff` rule set (`E`, `F`, `I`, `UP`, `B`, `SIM`) with zero temporary ignores, deduplicated 44 duplicate `HANZI_PINYIN` keys in `py_modules/features/cjk_tables.py`, and resolved `pactl` `B607` Bandit sites in `py_modules/domains/playback/volume.py`.
+- Replaced the leaking `strict = true` override in `pyproject.toml` with explicit strict `mypy` flags scoped to `py_modules/contracts` and `py_modules/core` (`Success: no issues found in 24 source files`).
+- Raised global Vitest coverage from 76.08% to **95.18% statements / 96.55% functions / 96.75% lines** (55/55 files, 578/578 tests) with `vitest.config.ts` untouched at 95%.
+- Raised Python backend coverage to **96.24% local / 96.33% CI** across `py_modules/{core,contracts,domains}`, updated `scripts/check_test_parity.py` to the archived v0.8.0-beta.6 baseline, fixed 3 stale post-Phase-37.4 e2e assertions, and resolved 2 CI-only Hypothesis fuzz failures (`normalize_appid(float('inf'))` and `test_lrc_parsers_arbitrary_malformed_lines`).
+- Aligned GitHub Ruleset `28869787` (`main-protection`) from legacy `Python Unit Tests` to `Python Verification Pyramid`, confirmed 17/17 non-skipped named checks `SUCCESS` and 24/24 review threads resolved, and merged PR #29 into `main`.
+
 ## v0.8.0-beta.6 Industry Standards Modernization & Beta Readiness (Shipped: 2026-12-13)
 
 **Phases completed:** 12 phases, 66 plans, 125 tasks
