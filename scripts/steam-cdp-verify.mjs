@@ -1646,7 +1646,7 @@ async (page) => {
        *     StorageDashboardCard per-profile breakdown, and QAM profile switcher visibility.
        *
        * Safety invariants (D-27, T-40-14):
-       *   - NEVER reads, logs, modifies, or clears real OAuth tokens (tokens.json, profiles/*/tokens.json).
+       *   - NEVER reads, logs, modifies, or clears real OAuth tokens (tokens.json, profiles/<id>/tokens.json).
        *   - NEVER clicks Remove, Switch, Re-auth, or Add Account on real profiles.
        */
       async function run(ctx) {
