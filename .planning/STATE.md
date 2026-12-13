@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.1
 milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
-current_phase: 39
-current_phase_name: ui/ux revamp, settings overhaul & qam polish
-status: verifying
+current_phase: 41
+current_phase_name: Playlist Studio, Discovery, Lyrics & Podcasts
+status: Phase 41 executed — human_needed (6/6 automated checks passed; live Steam Machine CDP verification pending)
 stopped_at: Phase 41 context gathered
-last_updated: "2026-12-13T18:37:01.508Z"
+last_updated: "2026-12-13T19:27:30.604Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 40 complete, transitioned to Phase 39
-state_head: 6df59047a8f91299d2136f2562c6a68d67dc4ee0
+last_activity_desc: Phase 41 (6/6 plans) executed and verified (human_needed)
+state_head: df0127302e63d58748523bc6514ffb97133bd2ea
 progress:
   total_phases: 3
   completed_phases: 1
-  total_plans: 12
+  total_plans: 18
   completed_plans: 12
   percent: 33
 ---
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 40 — Local Music Library & Multi-Account Switcher
+**Current focus:** Phase 41 — Playlist Studio, Discovery, Lyrics & Podcasts
 
 ## Current Position
 
-Phase: 39 — ui/ux revamp, settings overhaul & qam polish
-Plan: 6
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 40 complete, transitioned to Phase 39
+Phase: 41 (Playlist Studio, Discovery, Lyrics & Podcasts) — EXECUTING
+Plan: 1 of 6
+Status: Phase 41 executed — human_needed (6/6 automated checks passed; live Steam Machine CDP verification pending)
+Last activity: 2026-12-13 — Phase 41 (6/6 plans) executed and verified (human_needed)
 
 
 ## Performance Metrics
@@ -199,6 +199,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261203-u7s | Fix 3 priority UI review findings and 6 minor recommendations from Phase 32 UI-REVIEW | 2026-12-03 | 1d1e676 | [261203-u7s-fix-3-priority-ui-review-findings-and-6-](.planning/quick/261203-u7s-fix-3-priority-ui-review-findings-and-6-) |
 | 2 | Add Phase 34 COVERAGE.md no-external-api declaration | 2026-12-06 | f94ab8b | — |
+| 3 | Raise bundle budget to 1.75 MB & wrap 3 E501 lines in test_playlist_cleaner.py | 2026-12-13 | 59811b7 | [20261213-bundle-budget-e501](.planning/quick/20261213-bundle-budget-e501) |
 
 ## Deferred Items
 
