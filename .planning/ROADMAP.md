@@ -108,7 +108,7 @@
 ## Active Milestone: v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features
 
 - [ ] **Phase 39: UI/UX Revamp, Settings Overhaul & QAM Polish** — Categorized/searchable `SettingsTab`, Cache & Storage dashboard, First-Run Onboarding Wizard, Steam Menu `Y` switch, Move-to-Folder UI, Phase 999.1 QAM styling polish, and Decky Loader Steam-update investigation (`UI-01`..`UI-06`).
-- [ ] **Phase 40: Local Music Library & Multi-Account Switcher** — Pure-stdlib MP3/FLAC library browser (`~/Music` & Steam soundtracks) with Base64 cover-art proxy, plus isolated multi-account Spotify profile switcher (`LOCAL-01`, `MULTI-01`).
+- [x] **Phase 40: Local Music Library & Multi-Account Switcher** — Pure-stdlib MP3/FLAC library browser (`~/Music` & Steam soundtracks) with Base64 cover-art proxy, plus isolated multi-account Spotify profile switcher (`LOCAL-01`, `MULTI-01`). (completed 2026-12-13)
 - [ ] **Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts** — Playlist Duplicate & Dead-Track Cleaner (confirm modal + dedicated test playlist), in-playlist search/sort/filter, BPM/Energy/Key badges, Smart Shuffle (24h no-repeat), Release Radar / New Drops, podcast chapters, and NetEase `klyric`/`tlyric` (`LIB-01`..`LIB-05`).
 - [ ] **Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking** — Phase 999.2 EQ (manual preamp + `TV / Soundbar` preset), per-device Bluetooth Auto-Switching Audio Profiles, Per-Game Auto-Mute on Alt-Tab/Overlay, Cutscene Auto-Pause, and Live Audio Latency Calibration Helper (`DSP-01`..`DSP-05`).
 - [ ] **Phase 43: Offline Voice Search** — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`).
