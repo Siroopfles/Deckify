@@ -95,7 +95,7 @@
 
 ### Phase 31: Foundation, Directory Layout & Monolith Decomposition
 **Goal**: Establish the extensible domain directory layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`), `AppContext` DI, `FeatureRegistry` kill-switches, and decompose all 7 monoliths with zero feature loss and initial ADRs.
-**Depends on**: Nothing (first phase of `v0.8.0-beta.3`, continuing from `v0.7` Phase 30.1)
+**Depends on**: Nothing (first phase of `v0.8.0-beta.6`, continuing from `v0.7` Phase 30.1)
 **Requirements**: ARCH-01, ARCH-02, ARCH-03, GOV-01
 **Success Criteria** (what must be TRUE):
   1. Deckify builds and runs inside SteamOS GamepadUI with all root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and zero `bin/py_modules/` shadowing.
@@ -248,7 +248,7 @@ Plans:
 **UI hint**: yes
 
 ### Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
-**Goal**: Complete the modular test pyramid, unify contributor DX and custom lint guardrails, and certify `v0.8.0-beta.3` via offline VCRs, fuzzing, chaos/24h soak, mutation gates, and live Steam Machine canary runs.
+**Goal**: Complete the modular test pyramid, unify contributor DX and custom lint guardrails, and certify `v0.8.0-beta.6` via offline VCRs, fuzzing, chaos/24h soak, mutation gates, and live Steam Machine canary runs.
 **Depends on**: Phase 33, Phase 34, Phase 35, Phase 36
 **Requirements**: TEST-01, TEST-02, TEST-03, TEST-04, COMPAT-01, DX-01, ENG-01, ENG-02, ENG-05
 **Success Criteria** (what must be TRUE):
