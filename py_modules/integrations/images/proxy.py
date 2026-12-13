@@ -1,9 +1,13 @@
+import base64
 import contextlib
 import hashlib
 import os
+import re
 import urllib.parse
 import urllib.request
+from typing import Any
 
+from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import _API_SSL_CTX, CACHE_DIR, MAX_IMAGE_BYTES
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.core.storage import (
@@ -14,6 +18,10 @@ from py_modules.core.storage import (
 
 IMAGE_CACHE_DIR = os.path.join(CACHE_DIR, "images")
 MAX_IMAGE_CACHE_BYTES = 50 * 1024 * 1024
+MAX_LOCAL_COVER_BYTES = 2 * 1024 * 1024
+LOCAL_COVER_PREFIX = "local-cover://"
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_ALLOWED_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
 
 ALLOWED_SPOTIFY_DOMAINS = (
     "scdn.co",
@@ -95,7 +103,97 @@ def _clean_image_cache_lru(storage: StorageService | None = None) -> None:
         pass
 
 
+def store_local_cover(
+    cache_key_seed: str,
+    content_type: str,
+    body: bytes,
+    storage: Any = None,
+) -> str:
+    """Persist extracted local cover art into IMAGE_CACHE_DIR keyed by SHA-256."""
+    if not isinstance(content_type, str) or content_type not in _ALLOWED_IMAGE_TYPES:
+        raise ValueError("Unsupported local cover image format")
+    if not isinstance(body, (bytes, bytearray)) or not body:
+        raise ValueError("Local cover payload must be non-empty bytes")
+    if len(body) > MAX_LOCAL_COVER_BYTES:
+        raise ValueError("Local cover exceeds 2 MB limit")
+
+    raw_body = bytes(body)
+    digest = hashlib.sha256(cache_key_seed.encode("utf-8")).hexdigest()
+    bin_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.bin")
+    meta_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.meta")
+
+    atomic_write_bytes(str(meta_path), content_type.encode("utf-8"), mode=0o600)
+    atomic_write_bytes(str(bin_path), raw_body, mode=0o600)
+
+    active_storage = storage if storage is not None else get_active_storage()
+    if active_storage is not None and hasattr(active_storage, "touch_cache_entry"):
+        with contextlib.suppress(Exception):
+            active_storage.touch_cache_entry(
+                digest,
+                "images",
+                str(bin_path),
+                len(raw_body),
+                ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
+            )
+    _clean_image_cache_lru(storage=active_storage)
+    return digest
+
+
+def _read_local_cover(url: str, storage: Any = None) -> tuple[str, bytes]:
+    """Read a cached local cover strictly from IMAGE_CACHE_DIR using a 64-hex SHA-256 key."""
+    digest = url[len(LOCAL_COVER_PREFIX) :]
+    if not _HEX64_RE.fullmatch(digest):
+        raise ValueError("Invalid local-cover digest")
+
+    cache_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.bin")
+    meta_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.meta")
+    if not cache_path.is_file() or not meta_path.is_file():
+        raise FileNotFoundError("Local cover not found in cache")
+
+    content_type = meta_path.read_text(encoding="utf-8").strip()
+    if content_type not in _ALLOWED_IMAGE_TYPES:
+        raise ValueError("Unsupported cached local cover format")
+
+    size = cache_path.stat().st_size
+    if size <= 0 or size > MAX_LOCAL_COVER_BYTES:
+        raise ValueError("Cached local cover exceeds size limit")
+
+    body = cache_path.read_bytes()
+    with contextlib.suppress(OSError):
+        os.utime(cache_path, None)
+
+    active_storage = storage if storage is not None else get_active_storage()
+    if active_storage is not None and hasattr(active_storage, "touch_cache_entry"):
+        with contextlib.suppress(Exception):
+            active_storage.touch_cache_entry(
+                digest,
+                "images",
+                str(cache_path),
+                len(body),
+                ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
+            )
+    return content_type, body
+
+
+def get_image(url: str, storage: Any = None) -> str | None:
+    """Resolve a local-cover:// or Spotify HTTPS image URL to a Base64 data URI."""
+    if not url or not isinstance(url, str):
+        return None
+    if url.startswith(LOCAL_COVER_PREFIX):
+        try:
+            content_type, body = _read_local_cover(url, storage=storage)
+            b64 = base64.b64encode(body).decode("ascii")
+            return f"data:{content_type};base64,{b64}"
+        except (OSError, ValueError):
+            return None
+    content_type, body = _fetch_spotify_image(url, storage=storage)
+    b64 = base64.b64encode(body).decode("ascii")
+    return f"data:{content_type};base64,{b64}"
+
+
 def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tuple[str, bytes]:
+    if isinstance(url, str) and url.startswith(LOCAL_COVER_PREFIX):
+        return _read_local_cover(url, storage=storage)
     _validate_image_url(url)
     active_storage = storage if storage is not None else get_active_storage()
     # Check disk cache
@@ -129,7 +227,7 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
     req = urllib.request.Request(url, headers={"User-Agent": "Deckify/1.0"})
     with opener.open(req, timeout=10) as response:
         content_type = response.headers.get_content_type()
-        if content_type not in ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"):
+        if content_type not in _ALLOWED_IMAGE_TYPES:
             raise RuntimeError("Spotify returned an unsupported image format")
         max_bytes = _get_max_image_bytes()
         body = response.read(max_bytes + 1)
