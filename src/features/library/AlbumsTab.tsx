@@ -45,76 +45,107 @@ export interface AlbumsTabProps {
 
 let activeAlbumRadioController: AbortController | null = null;
 
-export const AlbumsTab: FC<AlbumsTabProps> = ({
-  savedAlbums,
-  activeAlbum,
-  albumTracks,
-  loadingContent,
-  onOpenAlbum,
-  onCloseAlbum,
-  onPlayTrack,
-  onToggleLike,
-  onOpenActions,
-  onFocusTrack,
-  pinnedUris,
-  onTogglePin,
-  onFocusCollection,
-  onStartAlbumRadio,
-  travelModeEnabled,
-  onExitTravelMode,
+function TravelModeEmptyNotice() {
+  return (
+    <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
+      <div style={{ fontSize: 12, opacity: 0.75 }}>
+        Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
+      </div>
+    </div>
+  );
+}
+
+function renderAlbumListRow({
+  alb,
   offlineDownloads,
-  onToggleOfflineDownload,
-  initialFocusedIndex,
-  onFocusedIndexChange,
-}) => {
+  pinnedUris,
+  onOpenAlbum,
+  onFocusCollection,
+}: {
+  alb: AlbumItem;
+  offlineDownloads?: AlbumsTabProps["offlineDownloads"];
+  pinnedUris?: AlbumsTabProps["pinnedUris"];
+  onOpenAlbum: AlbumsTabProps["onOpenAlbum"];
+  onFocusCollection?: AlbumsTabProps["onFocusCollection"];
+}) {
+  const offlineInfo = getItemOfflineInfo(alb, offlineDownloads);
+  return (
+    <InteractiveRow
+      data-deckify-list-item="true"
+      data-deckify-label={alb.name || ""}
+      onClick={() => onOpenAlbum(alb)}
+      onFocus={() =>
+        onFocusCollection?.({ uri: alb.uri, name: alb.name, type: "album", image_url: alb.image_url })
+      }
+      style={{ gap: 12 }}
+    >
+      {alb.image_url ? (
+        <DeckifyImage src={alb.image_url} width={38} height={38} style={{ borderRadius: 4, flexShrink: 0 }} />
+      ) : (
+        <FaCompactDisc size={20} color="#888" style={{ flexShrink: 0 }} />
+      )}
+      <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+        <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {alb.name}
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {alb.artist} · {alb.track_count || 0} tracks
+        </div>
+      </div>
+      <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
+      {pinnedUris?.has(alb.uri) && (
+        <FaThumbtack size={12} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} title="Pinned to QAM" />
+      )}
+    </InteractiveRow>
+  );
+}
+
+function makeSafeAlbumRadio(onStartAlbumRadio?: (album: AlbumItem) => unknown) {
+  if (!onStartAlbumRadio) return undefined;
+  return (album: AlbumItem) => {
+    activeAlbumRadioController?.abort();
+    const controller = new AbortController();
+    activeAlbumRadioController = controller;
+    void withAbortSignal(Promise.resolve(onStartAlbumRadio(album)), controller.signal).catch((err) => {
+      if (!controller.signal.aborted && !isAbortError(err)) {
+        console.error("[Deckify AlbumsTab] Album radio error:", err);
+      }
+    });
+  };
+}
+
+export const AlbumsTab: FC<AlbumsTabProps> = (props) => {
+  const {
+    savedAlbums, activeAlbum, albumTracks, loadingContent, onOpenAlbum, onCloseAlbum,
+    onPlayTrack, onToggleLike, onOpenActions, onFocusTrack, pinnedUris, onTogglePin,
+    onFocusCollection, onStartAlbumRadio, travelModeEnabled, onExitTravelMode,
+    offlineDownloads, onToggleOfflineDownload, initialFocusedIndex, onFocusedIndexChange,
+  } = props;
   const { t } = useTranslation();
   const visibleAlbums = travelModeEnabled
     ? savedAlbums.filter((alb) => getItemOfflineInfo(alb, offlineDownloads).state === "downloaded")
     : savedAlbums;
-
   const albumsJump = useVirtualListJump({
     labels: visibleAlbums.map((alb) => alb.name || ""),
     enabled: !activeAlbum && !loadingContent,
     initialFocusedIndex,
     onFocusedIndexChange,
   });
-
   const tracksJump = useVirtualListJump({
     labels: albumTracks.map((tr) => tr.name || ""),
     enabled: Boolean(activeAlbum) && !loadingContent,
   });
-
-  const safeStartAlbumRadio = onStartAlbumRadio
-    ? (album: AlbumItem) => {
-        activeAlbumRadioController?.abort();
-        const controller = new AbortController();
-        activeAlbumRadioController = controller;
-        void withAbortSignal(Promise.resolve(onStartAlbumRadio(album)), controller.signal).catch((err) => {
-          if (!controller.signal.aborted && !isAbortError(err)) {
-            console.error("[Deckify AlbumsTab] Album radio error:", err);
-          }
-        });
-      }
-    : undefined;
 
   if (activeAlbum) {
     return (
       <div>
         {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
         {renderAlbumDetail({
-          activeAlbum,
-          albumTracks,
-          loadingContent,
-          onCloseAlbum,
-          onPlayTrack,
-          onToggleLike,
-          onOpenActions,
-          onFocusTrack,
-          pinnedUris,
-          onTogglePin,
-          onStartAlbumRadio: safeStartAlbumRadio,
-          offlineDownloads,
-          onToggleOfflineDownload,
+          activeAlbum, albumTracks, loadingContent, onCloseAlbum, onPlayTrack, onToggleLike,
+          onOpenActions, onFocusTrack, pinnedUris, onTogglePin,
+          onStartAlbumRadio: makeSafeAlbumRadio(onStartAlbumRadio),
+          offlineDownloads, onToggleOfflineDownload,
           tracksListRef: tracksJump.virtualListRef,
           tracksFocusedIndex: tracksJump.focusedIndex,
           onTracksFocusedIndexChange: tracksJump.handleFocusedIndexChange,
@@ -133,12 +164,7 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
         {loadingContent && savedAlbums.length === 0 ? (
           <SkeletonList count={8} />
         ) : travelModeEnabled && visibleAlbums.length === 0 ? (
-          <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>
-              Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
-            </div>
-          </div>
+          <TravelModeEmptyNotice />
         ) : (
           <VirtualList
             ref={albumsJump.virtualListRef}
@@ -150,43 +176,13 @@ export const AlbumsTab: FC<AlbumsTabProps> = ({
             focusedIndex={albumsJump.focusedIndex}
             onFocusedIndexChange={albumsJump.handleFocusedIndexChange}
             emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
-            renderItem={(alb) => {
-              const offlineInfo = getItemOfflineInfo(alb, offlineDownloads);
-              return (
-                <InteractiveRow
-                  data-deckify-list-item="true"
-                  data-deckify-label={alb.name || ""}
-                  onClick={() => onOpenAlbum(alb)}
-                  onFocus={() =>
-                    onFocusCollection?.({
-                      uri: alb.uri,
-                      name: alb.name,
-                      type: "album",
-                      image_url: alb.image_url,
-                    })
-                  }
-                  style={{ gap: 12 }}
-                >
-                  {alb.image_url ? (
-                    <DeckifyImage src={alb.image_url} width={38} height={38} style={{ borderRadius: 4, flexShrink: 0 }} />
-                  ) : (
-                    <FaCompactDisc size={20} color="#888" style={{ flexShrink: 0 }} />
-                  )}
-                  <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {alb.name}
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {alb.artist} · {alb.track_count || 0} tracks
-                    </div>
-                  </div>
-                  <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
-                  {pinnedUris?.has(alb.uri) && (
-                    <FaThumbtack size={12} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} title="Pinned to QAM" />
-                  )}
-                </InteractiveRow>
-              );
-            }}
+            renderItem={(alb) => renderAlbumListRow({
+              alb,
+              offlineDownloads,
+              pinnedUris,
+              onOpenAlbum,
+              onFocusCollection,
+            })}
           />
         )}
       </div>

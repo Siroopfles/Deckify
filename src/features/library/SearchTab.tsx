@@ -1180,26 +1180,19 @@ function useCategoryDrillDown(hasQuery: boolean) {
     setCategoryPlaylists([]);
     setLoadingCategory(true);
     setCategoryError(null);
+    const isCurrent = () => !controller.signal.aborted && reqId === reqIdRef.current;
     try {
-      const res = await withAbortSignal(
-        rpcClient.getBrowseCategoryPlaylists(cat.id, cat.name),
-        controller.signal,
-      );
-      if (controller.signal.aborted || reqId !== reqIdRef.current) return;
-      if (res?.ok && Array.isArray(res.playlists)) {
-        setCategoryPlaylists(res.playlists);
-      } else {
-        setCategoryPlaylists([]);
-        setCategoryError(res?.error || "No playlists found for this category.");
-      }
+      const res = await withAbortSignal(rpcClient.getBrowseCategoryPlaylists(cat.id, cat.name), controller.signal);
+      if (!isCurrent()) return;
+      const valid = res?.ok && Array.isArray(res.playlists);
+      setCategoryPlaylists(valid ? res.playlists! : []);
+      if (!valid) setCategoryError(res?.error || "No playlists found for this category.");
     } catch (err) {
-      if (controller.signal.aborted || isAbortError(err) || reqId !== reqIdRef.current) return;
+      if (!isCurrent() || isAbortError(err)) return;
       setCategoryPlaylists([]);
       setCategoryError(err instanceof Error ? err.message : "Failed to load category playlists.");
     } finally {
-      if (!controller.signal.aborted && reqId === reqIdRef.current) {
-        setLoadingCategory(false);
-      }
+      if (isCurrent()) setLoadingCategory(false);
     }
   }, []);
 
@@ -1223,6 +1216,32 @@ function useCategoryDrillDown(hasQuery: boolean) {
   };
 }
 
+const CategoryDrillDownPlaylistRow: FC<{
+  pl: PlaylistItem;
+  onOpenPlaylist: (playlist: PlaylistItem) => void;
+}> = ({ pl, onOpenPlaylist }) => (
+  <InteractiveRow
+    data-deckify-list-item="true"
+    data-deckify-label={pl.name || ""}
+    onClick={() => onOpenPlaylist(pl)}
+    style={{ gap: 12, padding: "8px 12px", borderRadius: 8 }}
+  >
+    {pl.image_url ? (
+      <DeckifyImage src={pl.image_url} width={42} height={42} style={{ borderRadius: 6, flexShrink: 0 }} />
+    ) : (
+      <FaFolder size={18} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
+    )}
+    <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+      <div style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {pl.name}
+      </div>
+      <div style={{ fontSize: 11, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {pl.subtitle || `${pl.track_count || 0} tracks`}
+      </div>
+    </div>
+  </InteractiveRow>
+);
+
 const CategoryDrillDownView: FC<{
   category: SearchBrowseCategory;
   playlists: PlaylistItem[];
@@ -1233,52 +1252,26 @@ const CategoryDrillDownView: FC<{
   onSearchFallback: (category: SearchBrowseCategory) => void;
 }> = ({ category, playlists, loading, error, onBack, onOpenPlaylist, onSearchFallback }) => (
   <div style={{ marginTop: 16 }}>
-    <Focusable
-      flow-children="horizontal"
-      style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}
-    >
+    <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
       <InteractiveRow
         data-deckify-list-item="true"
         data-deckify-label="Back to Browse"
         onClick={onBack}
-        style={{
-          width: "auto",
-          minHeight: 38,
-          padding: "6px 14px",
-          borderRadius: 8,
-          background: "rgba(255,255,255,0.1)",
-          gap: 8,
-        }}
+        style={{ width: "auto", minHeight: 38, padding: "6px 14px", borderRadius: 8, background: "rgba(255,255,255,0.1)", gap: 8 }}
       >
         <FaArrowLeft size={13} />
         <span style={{ fontSize: 13, fontWeight: 700 }}>Back to Browse</span>
       </InteractiveRow>
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
         {category.image_url && (
-          <DeckifyImage
-            src={category.image_url}
-            width={34}
-            height={34}
-            style={{ borderRadius: 6, flexShrink: 0 }}
-          />
+          <DeckifyImage src={category.image_url} width={34} height={34} style={{ borderRadius: 6, flexShrink: 0 }} />
         )}
-        <h3
-          style={{
-            fontSize: 18,
-            fontWeight: 800,
-            margin: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
+        <h3 style={{ fontSize: 18, fontWeight: 800, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {category.name}
         </h3>
       </div>
     </Focusable>
-
     {loading && <SkeletonList count={6} style={{ marginTop: 8 }} />}
-
     {!loading && playlists.length > 0 && (
       <VirtualList
         items={playlists}
@@ -1286,52 +1279,9 @@ const CategoryDrillDownView: FC<{
         overscan={6}
         height={380}
         getItemKey={(pl, i) => pl.uri ?? pl.id ?? i}
-        renderItem={(pl) => (
-          <InteractiveRow
-            data-deckify-list-item="true"
-            data-deckify-label={pl.name || ""}
-            onClick={() => onOpenPlaylist(pl)}
-            style={{ gap: 12, padding: "8px 12px", borderRadius: 8 }}
-          >
-            {pl.image_url ? (
-              <DeckifyImage
-                src={pl.image_url}
-                width={42}
-                height={42}
-                style={{ borderRadius: 6, flexShrink: 0 }}
-              />
-            ) : (
-              <FaFolder size={18} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
-            )}
-            <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-              <div
-                style={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {pl.name}
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  opacity: 0.65,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {pl.subtitle || `${pl.track_count || 0} tracks`}
-              </div>
-            </div>
-          </InteractiveRow>
-        )}
+        renderItem={(pl) => <CategoryDrillDownPlaylistRow pl={pl} onOpenPlaylist={onOpenPlaylist} />}
       />
     )}
-
     {!loading && playlists.length === 0 && (
       <div style={{ padding: "12px 4px" }}>
         <div style={{ fontSize: 13, opacity: 0.75, marginBottom: 12 }}>
@@ -1341,15 +1291,7 @@ const CategoryDrillDownView: FC<{
           data-deckify-list-item="true"
           data-deckify-label={`Search ${category.name} instead`}
           onClick={() => onSearchFallback(category)}
-          style={{
-            width: "auto",
-            minHeight: 40,
-            padding: "8px 16px",
-            borderRadius: 8,
-            background: "rgba(255,255,255,0.1)",
-            fontSize: 13,
-            fontWeight: 700,
-          }}
+          style={{ width: "auto", minHeight: 40, padding: "8px 16px", borderRadius: 8, background: "rgba(255,255,255,0.1)", fontSize: 13, fontWeight: 700 }}
         >
           {`Search "${category.name}" instead`}
         </InteractiveRow>
@@ -1359,6 +1301,47 @@ const CategoryDrillDownView: FC<{
 );
 
 const BROWSE_RETRY_DELAYS_MS = [5000, 15000, 30000];
+
+function clearBrowseRetryTimer(timerRef: { current: ReturnType<typeof setTimeout> | null }) {
+  if (timerRef.current !== null) {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }
+}
+
+async function fetchBrowseCategoriesOnce(opts: {
+  signal: AbortSignal;
+  fetchedBrowseRef: { current: boolean };
+  retryAttemptRef: { current: number };
+  retryTimerRef: { current: ReturnType<typeof setTimeout> | null };
+  setBrowseCategories: (cats: SearchBrowseCategory[]) => void;
+  scheduleRetry: () => void;
+}): Promise<boolean> {
+  const { signal, fetchedBrowseRef, retryAttemptRef, retryTimerRef, setBrowseCategories, scheduleRetry } = opts;
+  try {
+    const promise = rpcClient.getSearchBrowseCategories();
+    if (!promise) return false;
+    const res = await withAbortSignal(promise, signal);
+    if (signal.aborted) return false;
+    const hasCategories = Boolean(res?.ok) && Array.isArray(res?.categories) && res.categories.length > 0;
+    if (hasCategories && !res?.retryable) {
+      fetchedBrowseRef.current = true;
+      retryAttemptRef.current = 0;
+      clearBrowseRetryTimer(retryTimerRef);
+      setBrowseCategories(res!.categories!);
+      return true;
+    }
+    fetchedBrowseRef.current = false;
+    setBrowseCategories(hasCategories ? res!.categories! : []);
+    scheduleRetry();
+  } catch (err) {
+    if (signal.aborted || isAbortError(err)) return false;
+    fetchedBrowseRef.current = false;
+    setBrowseCategories([]);
+    scheduleRetry();
+  }
+  return false;
+}
 
 function useBrowseCategories(
   hasQuery: boolean,
@@ -1372,23 +1355,16 @@ function useBrowseCategories(
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevBackendRef = useRef(audioBackend);
 
-  const clearRetryTimer = () => {
-    if (retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current);
-      retryTimerRef.current = null;
-    }
-  };
-
   if (prevBackendRef.current !== audioBackend) {
     prevBackendRef.current = audioBackend;
     fetchedBrowseRef.current = false;
     retryAttemptRef.current = 0;
-    clearRetryTimer();
+    clearBrowseRetryTimer(retryTimerRef);
   }
 
   useEffect(() => {
     if (hasQuery || travelModeEnabled) {
-      clearRetryTimer();
+      clearBrowseRetryTimer(retryTimerRef);
       return;
     }
     if (fetchedBrowseRef.current) return;
@@ -1405,7 +1381,7 @@ function useBrowseCategories(
       ) {
         return;
       }
-      clearRetryTimer();
+      clearBrowseRetryTimer(retryTimerRef);
       const delay = BROWSE_RETRY_DELAYS_MS[retryAttemptRef.current];
       retryAttemptRef.current += 1;
       retryTimerRef.current = setTimeout(() => {
@@ -1415,38 +1391,19 @@ function useBrowseCategories(
       }, delay);
     };
 
-    (async () => {
-      try {
-        const promise = rpcClient.getSearchBrowseCategories();
-        if (!promise) return;
-        const res = await withAbortSignal(promise, controller.signal);
-        if (controller.signal.aborted) return;
-        const hasCategories =
-          Boolean(res?.ok) && Array.isArray(res?.categories) && res.categories.length > 0;
-        if (hasCategories && !res?.retryable) {
-          populated = true;
-          fetchedBrowseRef.current = true;
-          retryAttemptRef.current = 0;
-          clearRetryTimer();
-          setBrowseCategories(res!.categories!);
-        } else {
-          fetchedBrowseRef.current = false;
-          setBrowseCategories(hasCategories ? res!.categories! : []);
-          scheduleRetry();
-        }
-      } catch (err) {
-        if (controller.signal.aborted || isAbortError(err)) return;
-        fetchedBrowseRef.current = false;
-        setBrowseCategories([]);
-        scheduleRetry();
-      }
-    })();
+    void fetchBrowseCategoriesOnce({
+      signal: controller.signal,
+      fetchedBrowseRef,
+      retryAttemptRef,
+      retryTimerRef,
+      setBrowseCategories,
+      scheduleRetry,
+    }).then((ok) => { populated = ok; });
+
     return () => {
       controller.abort();
-      clearRetryTimer();
-      if (!populated) {
-        fetchedBrowseRef.current = false;
-      }
+      clearBrowseRetryTimer(retryTimerRef);
+      if (!populated) fetchedBrowseRef.current = false;
     };
   }, [hasQuery, travelModeEnabled, audioBackend, retryTick]);
 

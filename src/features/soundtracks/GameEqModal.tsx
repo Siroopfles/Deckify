@@ -87,13 +87,14 @@ type BtnFocusHandlers = {
   onBlurBtn: (key: string) => void;
 };
 
-function renderModalHeader(
-  gameName: string,
-  bands: number[],
-  onDiscard: () => void,
-  focus: BtnFocusHandlers,
-  closeLabel: string,
-) {
+function renderModalHeader(opts: {
+  gameName: string;
+  bands: number[];
+  onDiscard: () => void;
+  focus: BtnFocusHandlers;
+  closeLabel: string;
+}) {
+  const { gameName, bands, onDiscard, focus, closeLabel } = opts;
   const preamp = formatPreampReadout(bands);
   return (
     <Focusable
@@ -610,7 +611,13 @@ export const GameEqModal: FC<GameEqModalProps> = ({
           gap: 12,
         }}
       >
-        {renderModalHeader(gameName, bands, handleDiscard, btnFocus, t("common.close"))}
+        {renderModalHeader({
+          gameName,
+          bands,
+          onDiscard: handleDiscard,
+          focus: btnFocus,
+          closeLabel: t("common.close"),
+        })}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
           {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus)}

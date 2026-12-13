@@ -728,7 +728,43 @@ function renderProfileDeleteActions(opts: {
   );
 }
 
-function renderGameCard(opts: {
+function renderGameCardBody(opts: GameCardOpts) {
+  const {
+    game, existingProfile, profile, isRunning, isConfirmingDelete, globalDuckingPct,
+    onPersist, onOpenPicker, onOpenEqModal, onStartConfirmDelete, onCancelConfirmDelete,
+    onConfirmDelete, btnFocus,
+  } = opts;
+  return (
+    <Focusable
+      flow-children="column"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        paddingTop: 8,
+        borderTop: "1px solid rgba(255,255,255,0.07)",
+      }}
+    >
+      {renderPlaylistSection({ game, profile, onPersist, onOpenPicker, btnFocus })}
+      {renderPlaybackDropdowns({ game, profile, onPersist })}
+      {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal, btnFocus })}
+      {renderAutoAndDuckTogglesRow({ game, profile, isRunning, onPersist })}
+      {renderVolumeOverrideRow({ game, profile, isRunning, onPersist })}
+      {renderDuckingOverrideRow({ game, profile, isRunning, globalDuckingPct, onPersist })}
+      {existingProfile &&
+        renderProfileDeleteActions({
+          appId: game.app_id,
+          isConfirming: isConfirmingDelete,
+          onStartConfirm: onStartConfirmDelete,
+          onCancelConfirm: onCancelConfirmDelete,
+          onConfirmDelete,
+          btnFocus,
+        })}
+    </Focusable>
+  );
+}
+
+type GameCardOpts = {
   game: InstalledGame;
   existingProfile: SoundtrackProfile | undefined;
   profile: SoundtrackProfile;
@@ -744,25 +780,10 @@ function renderGameCard(opts: {
   onCancelConfirmDelete: (appId?: number) => void;
   onConfirmDelete: (appId: number) => void;
   btnFocus: BtnFocusHandlers;
-}) {
-  const {
-    game,
-    existingProfile,
-    profile,
-    isRunning,
-    isExpanded,
-    isConfirmingDelete,
-    globalDuckingPct,
-    onToggleExpand,
-    onPersist,
-    onOpenPicker,
-    onOpenEqModal,
-    onStartConfirmDelete,
-    onCancelConfirmDelete,
-    onConfirmDelete,
-    btnFocus,
-  } = opts;
+};
 
+function renderGameCard(opts: GameCardOpts) {
+  const { game, profile, isRunning, isExpanded, onToggleExpand } = opts;
   return (
     <Focusable
       key={game.app_id}
@@ -781,34 +802,7 @@ function renderGameCard(opts: {
       }}
     >
       {renderGameHeader({ game, profile, isRunning, onToggle: onToggleExpand })}
-      {isExpanded && (
-        <Focusable
-          flow-children="column"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            paddingTop: 8,
-            borderTop: "1px solid rgba(255,255,255,0.07)",
-          }}
-        >
-          {renderPlaylistSection({ game, profile, onPersist, onOpenPicker, btnFocus })}
-          {renderPlaybackDropdowns({ game, profile, onPersist })}
-          {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal, btnFocus })}
-          {renderAutoAndDuckTogglesRow({ game, profile, isRunning, onPersist })}
-          {renderVolumeOverrideRow({ game, profile, isRunning, onPersist })}
-          {renderDuckingOverrideRow({ game, profile, isRunning, globalDuckingPct, onPersist })}
-          {existingProfile &&
-            renderProfileDeleteActions({
-              appId: game.app_id,
-              isConfirming: isConfirmingDelete,
-              onStartConfirm: onStartConfirmDelete,
-              onCancelConfirm: onCancelConfirmDelete,
-              onConfirmDelete,
-              btnFocus,
-            })}
-        </Focusable>
-      )}
+      {isExpanded && renderGameCardBody(opts)}
     </Focusable>
   );
 }

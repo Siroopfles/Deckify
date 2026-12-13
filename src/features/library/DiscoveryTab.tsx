@@ -53,12 +53,20 @@ export function stripHtmlTags(text: string): string {
     .trim();
 }
 
-function scrollCardIntoView(e: any): void {
-  e?.currentTarget?.scrollIntoView?.({
+function scrollCardIntoView(e: { currentTarget?: EventTarget | null }): void {
+  const target = e?.currentTarget as HTMLElement | null | undefined;
+  target?.scrollIntoView?.({
     behavior: "smooth",
     inline: "nearest",
     block: "nearest",
   });
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string") {
+    return (err as { message: string }).message || fallback;
+  }
+  return fallback;
 }
 
 interface DiscoveryCardProps {
@@ -82,7 +90,7 @@ const DiscoveryCard: FC<DiscoveryCardProps> = ({
 }) => {
   const [focused, setFocused] = useState(false);
 
-  const handleFocus = (e: any) => {
+  const handleFocus = (e: { currentTarget?: EventTarget | null }) => {
     setFocused(true);
     scrollCardIntoView(e);
     onCardFocus();
@@ -99,41 +107,22 @@ const DiscoveryCard: FC<DiscoveryCardProps> = ({
       onGamepadFocus={handleFocus}
       onGamepadBlur={() => setFocused(false)}
       style={{
-        width: 144,
-        flexShrink: 0,
-        padding: 8,
-        borderRadius: 10,
-        background: "#1C1C1C",
-        cursor: "pointer",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-        ...focusHalo(focused),
+        width: 144, flexShrink: 0, padding: 8, borderRadius: 10, background: "#1C1C1C",
+        cursor: "pointer", display: "flex", flexDirection: "column", gap: 8, ...focusHalo(focused),
       }}
     >
       <DeckifyImage
         src={imageUrl}
         width={128}
         height={128}
-        style={{
-          borderRadius: roundArtwork ? "50%" : 8,
-          objectFit: "cover",
-          flexShrink: 0,
-        }}
+        style={{ borderRadius: roundArtwork ? "50%" : 8, objectFit: "cover", flexShrink: 0 }}
       />
       <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <div
           style={{
-            fontSize: 13,
-            fontWeight: 400,
-            lineHeight: 1.5,
-            color: "#fff",
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            minHeight: 39,
+            fontSize: 13, fontWeight: 400, lineHeight: 1.5, color: "#fff",
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+            overflow: "hidden", textOverflow: "ellipsis", minHeight: 39,
           }}
         >
           {title}
@@ -141,14 +130,8 @@ const DiscoveryCard: FC<DiscoveryCardProps> = ({
         {subtitle ? (
           <div
             style={{
-              fontSize: 11,
-              fontWeight: 600,
-              lineHeight: 1.3,
-              color: "#fff",
-              opacity: 0.65,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              fontSize: 11, fontWeight: 600, lineHeight: 1.3, color: "#fff", opacity: 0.65,
+              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
             }}
           >
             {subtitle}
@@ -172,7 +155,7 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
 
   useEffect(() => () => djAbortRef.current?.abort(), []);
 
-  const handleFocus = (e: any) => {
+  const handleFocus = (e: { currentTarget?: EventTarget | null }) => {
     setFocused(true);
     scrollCardIntoView(e);
     onCardFocus();
@@ -189,14 +172,10 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
     try {
       const res = await withAbortSignal(rpcClient.playAiDj(dj.uri), controller.signal);
       if (controller.signal.aborted) return;
-      if (!res?.ok) {
-        setStatusMsg(res?.error || "Failed to start AI DJ");
-      } else {
-        setStatusMsg("Playing AI DJ");
-      }
-    } catch (e: any) {
+      setStatusMsg(!res?.ok ? res?.error || "Failed to start AI DJ" : "Playing AI DJ");
+    } catch (e: unknown) {
       if (controller.signal.aborted || isAbortError(e)) return;
-      setStatusMsg(e?.message || "Failed to start AI DJ");
+      setStatusMsg(getErrorMessage(e, "Failed to start AI DJ"));
     }
   };
 
@@ -352,22 +331,313 @@ export interface DiscoveryTabProps {
   audioBackend?: string;
 }
 
-export const DiscoveryTab: FC<DiscoveryTabProps> = ({
-  onPlayTrack,
-  onOpenPlaylist,
+function renderDiscoveryEmptyState({ rateLimited }: { rateLimited?: boolean }) {
+  return (
+    <div
+      data-testid="discovery-empty-state"
+      style={{
+        background: "var(--deckify-surface, #1C1C1C)",
+        color: "var(--deckify-text, #FFFFFF)",
+        borderRadius: 10,
+        padding: 32,
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
+        <FaCompass size={16} style={{ color: "var(--deckify-accent, #1DB954)" }} />
+        <span>{rateLimited ? "Rate limited" : "No personalized recommendations yet"}</span>
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5, opacity: 0.8 }}>
+        {rateLimited
+          ? "Spotify rate limit cooldown active. Wait a moment and select Refresh Feed to try again."
+          : "Play a few tracks or follow playlists on Spotify, then select Refresh Feed to populate your Discovery hub."}
+      </div>
+    </div>
+  );
+}
+
+function renderDiscoveryMadeForYouSection({
+  madeForYou,
+  isFallback,
   onOpenAlbum,
+  onOpenPlaylist,
+  onFocusCollection,
+}: {
+  madeForYou: DiscoveryMixItem[];
+  isFallback?: boolean;
+  onOpenAlbum: DiscoveryTabProps["onOpenAlbum"];
+  onOpenPlaylist: DiscoveryTabProps["onOpenPlaylist"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  if (madeForYou.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div data-testid="discovery-heading-made-for-you" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        {isFallback ? "Jump Back In" : "Made For You"}
+      </div>
+      <Focusable
+        flow-children="horizontal"
+        data-testid="discovery-carousel-made-for-you"
+        style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+      >
+        {madeForYou.map((mix, idx) => {
+          const cleanSubtitle = mix.subtitle ? stripHtmlTags(mix.subtitle) : "";
+          return (
+            <DiscoveryCard
+              key={mix.id || mix.uri || idx}
+              testId={`discovery-card-mix-${idx}`}
+              imageUrl={mix.image_url}
+              title={mix.name}
+              subtitle={cleanSubtitle || (mix.is_album ? "Album" : "Playlist")}
+              onActivate={() => {
+                if (mix.is_album) {
+                  onOpenAlbum({ id: mix.id, name: mix.name, artist: cleanSubtitle, image_url: mix.image_url, uri: mix.uri });
+                } else {
+                  onOpenPlaylist(mix);
+                }
+              }}
+              onCardFocus={() =>
+                onFocusCollection({ uri: mix.uri, name: mix.name, image_url: mix.image_url, type: mix.is_album ? "album" : "playlist" })
+              }
+            />
+          );
+        })}
+      </Focusable>
+    </div>
+  );
+}
+
+function renderDiscoveryBlendsSection({
+  blends,
+  onOpenPlaylist,
+  onFocusCollection,
+}: {
+  blends: DiscoveryMixItem[];
+  onOpenPlaylist: DiscoveryTabProps["onOpenPlaylist"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  if (blends.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div data-testid="discovery-heading-blends" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        Your Blends
+      </div>
+      <Focusable
+        flow-children="horizontal"
+        data-testid="discovery-carousel-blends"
+        style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+      >
+        {blends.map((blend, idx) => (
+          <DiscoveryCard
+            key={blend.id || blend.uri || idx}
+            testId={`discovery-card-blend-${idx}`}
+            imageUrl={blend.image_url}
+            title={blend.name}
+            subtitle={(blend.subtitle ? stripHtmlTags(blend.subtitle) : "") || "Blend"}
+            onActivate={() => onOpenPlaylist(blend)}
+            onCardFocus={() => onFocusCollection({ uri: blend.uri, name: blend.name, image_url: blend.image_url, type: "playlist" })}
+          />
+        ))}
+      </Focusable>
+    </div>
+  );
+}
+
+function renderDiscoveryTopTracksSection({
+  topTracks,
+  needsReauth,
+  onReauthenticate,
+  onPlayTrack,
+  onFocusTrack,
+}: {
+  topTracks: TrackItem[];
+  needsReauth?: boolean;
+  onReauthenticate: DiscoveryTabProps["onReauthenticate"];
+  onPlayTrack: DiscoveryTabProps["onPlayTrack"];
+  onFocusTrack: DiscoveryTabProps["onFocusTrack"];
+}) {
+  if (!needsReauth && topTracks.length === 0) return null;
+  const allTopTrackUris = topTracks.map((t) => t.uri || "").filter(Boolean);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div data-testid="discovery-heading-top-tracks" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        Top Tracks
+      </div>
+      {needsReauth ? (
+        <ReauthCard onReauthenticate={onReauthenticate} />
+      ) : (
+        <Focusable
+          flow-children="horizontal"
+          data-testid="discovery-carousel-top-tracks"
+          style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+        >
+          {topTracks.map((trk, idx) => (
+            <DiscoveryCard
+              key={trk.id || trk.uri || idx}
+              testId={`discovery-card-track-${idx}`}
+              imageUrl={trk.image_url || trk.artwork_url}
+              title={trk.name || "Unknown Track"}
+              subtitle={trk.artist || ""}
+              onActivate={() => onPlayTrack(trk.uri || "", undefined, allTopTrackUris, idx)}
+              onCardFocus={() => onFocusTrack(trk)}
+            />
+          ))}
+        </Focusable>
+      )}
+    </div>
+  );
+}
+
+function renderDiscoveryTopArtistsSection({
+  topArtists,
+  needsReauth,
+  onReauthenticate,
   onOpenArtist,
   onFocusTrack,
   onFocusCollection,
-  onReauthenticate,
-  travelModeEnabled,
-  onExitTravelMode,
-  audioBackend,
-}) => {
-  const [timeRange, setTimeRange] = useState<DiscoveryTimeRange>("medium_term");
+}: {
+  topArtists: ArtistItem[];
+  needsReauth?: boolean;
+  onReauthenticate: DiscoveryTabProps["onReauthenticate"];
+  onOpenArtist: DiscoveryTabProps["onOpenArtist"];
+  onFocusTrack: DiscoveryTabProps["onFocusTrack"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  if (!needsReauth && topArtists.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div data-testid="discovery-heading-top-artists" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        Top Artists
+      </div>
+      {needsReauth ? (
+        <ReauthCard onReauthenticate={onReauthenticate} />
+      ) : (
+        <Focusable
+          flow-children="horizontal"
+          data-testid="discovery-carousel-top-artists"
+          style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+        >
+          {topArtists.map((art, idx) => (
+            <DiscoveryCard
+              key={art.id || idx}
+              testId={`discovery-card-artist-${idx}`}
+              imageUrl={art.image_url}
+              title={art.name}
+              subtitle="Artist"
+              roundArtwork
+              onActivate={() => onOpenArtist(art)}
+              onCardFocus={() => {
+                onFocusTrack(null);
+                onFocusCollection(null);
+              }}
+            />
+          ))}
+        </Focusable>
+      )}
+    </div>
+  );
+}
+
+function renderDiscoveryNewReleasesSection({
+  newReleases,
+  onOpenAlbum,
+  onFocusCollection,
+}: {
+  newReleases: AlbumItem[];
+  onOpenAlbum: DiscoveryTabProps["onOpenAlbum"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  if (newReleases.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div data-testid="discovery-heading-new-releases" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        New Releases
+      </div>
+      <Focusable
+        flow-children="horizontal"
+        data-testid="discovery-carousel-new-releases"
+        style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+      >
+        {newReleases.map((alb, idx) => (
+          <DiscoveryCard
+            key={alb.id || alb.uri || idx}
+            testId={`discovery-card-album-${idx}`}
+            imageUrl={alb.image_url}
+            title={alb.name}
+            subtitle={alb.artist}
+            onActivate={() => onOpenAlbum(alb)}
+            onCardFocus={() => onFocusCollection({ uri: alb.uri, name: alb.name, image_url: alb.image_url, type: "album" })}
+          />
+        ))}
+      </Focusable>
+    </div>
+  );
+}
+
+function renderDiscoveryHeaderBar({
+  greeting,
+  loading,
+  refreshFocused,
+  onSetRefreshFocused,
+  onRefresh,
+  timeRange,
+  onSelectRange,
+}: {
+  greeting: string;
+  loading: boolean;
+  refreshFocused: boolean;
+  onSetRefreshFocused: (v: boolean) => void;
+  onRefresh: () => void;
+  timeRange: DiscoveryTimeRange;
+  onSelectRange: (r: DiscoveryTimeRange) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+        <div data-testid="discovery-greeting" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+          {greeting}
+        </div>
+        <Focusable
+          noFocusRing
+          data-testid="discovery-refresh-btn"
+          onClick={() => { if (!loading) onRefresh(); }}
+          onActivate={() => { if (!loading) onRefresh(); }}
+          onFocus={() => onSetRefreshFocused(true)}
+          onBlur={() => onSetRefreshFocused(false)}
+          onGamepadFocus={() => onSetRefreshFocused(true)}
+          onGamepadBlur={() => onSetRefreshFocused(false)}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 8, minHeight: 32, padding: "8px 16px",
+            borderRadius: 16, background: "#1C1C1C", color: "#fff", fontSize: 11, fontWeight: 600,
+            lineHeight: 1.3, opacity: loading ? 0.5 : 1, cursor: loading ? "default" : "pointer",
+            ...focusHalo(refreshFocused),
+          }}
+        >
+          <FaSync size={10} />
+          <span>{loading ? "Refreshing..." : "Refresh Feed"}</span>
+        </Focusable>
+      </div>
+      <Focusable flow-children="horizontal" data-testid="discovery-time-range-bar" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {TIME_RANGES.map((r) => (
+          <TimeRangePill key={r.id} id={r.id} label={r.label} active={timeRange === r.id} onSelect={onSelectRange} />
+        ))}
+      </Focusable>
+    </div>
+  );
+}
+
+function useDiscoveryFeed(opts: {
+  timeRange: DiscoveryTimeRange;
+  travelModeEnabled: boolean | undefined;
+  audioBackend: DiscoveryTabProps["audioBackend"];
+  onFocusTrack: DiscoveryTabProps["onFocusTrack"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  const { timeRange, travelModeEnabled, audioBackend, onFocusTrack, onFocusCollection } = opts;
   const [feed, setFeed] = useState<DiscoveryFeedResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [refreshFocused, setRefreshFocused] = useState(false);
   const onFocusTrackRef = useRef(onFocusTrack);
   const onFocusCollectionRef = useRef(onFocusCollection);
   const feedAbortRef = useRef<AbortController | null>(null);
@@ -381,15 +651,12 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
     setLoading(true);
     try {
       const res = await withAbortSignal(rpcClient.getDiscoveryFeed(range, forceRefresh), controller.signal);
-      if (controller.signal.aborted) return;
-      setFeed(res);
-    } catch (e: any) {
+      if (!controller.signal.aborted) setFeed(res);
+    } catch (e: unknown) {
       if (controller.signal.aborted || isAbortError(e)) return;
-      setFeed({ ok: false, error: e?.message || "Failed to load Discovery feed" });
+      setFeed({ ok: false, error: getErrorMessage(e, "Failed to load Discovery feed") });
     } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-      }
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
@@ -399,27 +666,80 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
     feedAbortRef.current = controller;
     setLoading(true);
     rpcClient.getDiscoveryFeed(timeRange, false)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setFeed(res);
-        }
-      })
-      .catch((e: any) => {
+      .then((res) => { if (!controller.signal.aborted) setFeed(res); })
+      .catch((e: unknown) => {
         if (controller.signal.aborted || isAbortError(e)) return;
-        setFeed({ ok: false, error: e?.message || "Failed to load Discovery feed" });
+        setFeed({ ok: false, error: getErrorMessage(e, "Failed to load Discovery feed") });
       })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => {
       controller.abort();
       onFocusTrackRef.current(null);
       onFocusCollectionRef.current(null);
     };
   }, [timeRange, travelModeEnabled, audioBackend]);
+
+  return { feed, loading, loadFeed };
+}
+
+function feedHasItems(feed: DiscoveryFeedResponse | null): boolean {
+  if (!feed) return false;
+  if (feed.dj) return true;
+  const lists = [feed.made_for_you, feed.blends, feed.top_tracks, feed.top_artists, feed.new_releases];
+  return lists.some((list) => Array.isArray(list) && list.length > 0);
+}
+
+function renderDiscoveryAiDjSection({
+  dj,
+  cdpActive,
+  onFocusTrack,
+  onFocusCollection,
+}: {
+  dj: DiscoveryMixItem | null | undefined;
+  cdpActive: boolean;
+  onFocusTrack: DiscoveryTabProps["onFocusTrack"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}) {
+  if (!dj) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div data-testid="discovery-heading-ai-dj" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+        Spotify AI DJ
+      </div>
+      <AiDjCard
+        dj={dj}
+        cdpActive={cdpActive}
+        onCardFocus={() => {
+          onFocusTrack(null);
+          onFocusCollection(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function renderDiscoveryFeedSections(feed: DiscoveryFeedResponse | null, props: DiscoveryTabProps) {
+  const { onPlayTrack, onOpenPlaylist, onOpenAlbum, onOpenArtist, onFocusTrack, onFocusCollection, onReauthenticate } = props;
+  const f = feed ?? ({} as DiscoveryFeedResponse);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+      {renderDiscoveryAiDjSection({ dj: f.dj, cdpActive: f.cdp_active !== false, onFocusTrack, onFocusCollection })}
+      {renderDiscoveryMadeForYouSection({ madeForYou: f.made_for_you || [], isFallback: f.made_for_you_fallback, onOpenAlbum, onOpenPlaylist, onFocusCollection })}
+      {renderDiscoveryBlendsSection({ blends: f.blends || [], onOpenPlaylist, onFocusCollection })}
+      {renderDiscoveryTopTracksSection({ topTracks: f.top_tracks || [], needsReauth: f.needs_reauth, onReauthenticate, onPlayTrack, onFocusTrack })}
+      {renderDiscoveryTopArtistsSection({ topArtists: f.top_artists || [], needsReauth: f.needs_reauth, onReauthenticate, onOpenArtist, onFocusTrack, onFocusCollection })}
+      {renderDiscoveryNewReleasesSection({ newReleases: f.new_releases || [], onOpenAlbum, onFocusCollection })}
+    </div>
+  );
+}
+
+export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
+  const { onFocusTrack, onFocusCollection } = props;
+  const [timeRange, setTimeRange] = useState<DiscoveryTimeRange>("medium_term");
+  const { feed, loading, loadFeed } = useDiscoveryFeed({
+    timeRange, travelModeEnabled: props.travelModeEnabled, audioBackend: props.audioBackend, onFocusTrack, onFocusCollection,
+  });
+  const [refreshFocused, setRefreshFocused] = useState(false);
 
   const handleSelectRange = useCallback(
     (range: DiscoveryTimeRange) => {
@@ -428,365 +748,36 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = ({
       onFocusCollection(null);
       setTimeRange(range);
     },
-    [timeRange, onFocusTrack, onFocusCollection]
+    [timeRange, onFocusTrack, onFocusCollection],
   );
 
   const greeting = getGreetingForHour(new Date().getHours());
-  const madeForYou: DiscoveryMixItem[] = feed?.made_for_you || [];
-  const blends: DiscoveryMixItem[] = feed?.blends || [];
-  const dj: DiscoveryMixItem | null = feed?.dj || null;
-  const cdpActive = feed?.cdp_active !== false;
-  const topTracks: TrackItem[] = feed?.top_tracks || [];
-  const topArtists: ArtistItem[] = feed?.top_artists || [];
-  const newReleases: AlbumItem[] = feed?.new_releases || [];
-  const allTopTrackUris = topTracks.map((t) => t.uri || "").filter(Boolean);
-
-  const hasAnyItems =
-    madeForYou.length > 0 ||
-    blends.length > 0 ||
-    Boolean(dj) ||
-    topTracks.length > 0 ||
-    topArtists.length > 0 ||
-    newReleases.length > 0;
-
   return (
     <div aria-label={translate("tabs.discovery")} style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
-      {travelModeEnabled && (
-        <TravelModeBanner
-          message="Offline Travel Mode — showing cached Discovery mixes"
-          onExitTravelMode={onExitTravelMode}
-        />
+      {props.travelModeEnabled && (
+        <TravelModeBanner message="Offline Travel Mode — showing cached Discovery mixes" onExitTravelMode={props.onExitTravelMode} />
       )}
-      {/* Header row */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-        <div
-          data-testid="discovery-greeting"
-          style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-        >
-          {greeting}
-        </div>
-        <Focusable
-          noFocusRing
-          data-testid="discovery-refresh-btn"
-          onClick={() => {
-            if (!loading) loadFeed(timeRange, true);
-          }}
-          onActivate={() => {
-            if (!loading) loadFeed(timeRange, true);
-          }}
-          onFocus={() => setRefreshFocused(true)}
-          onBlur={() => setRefreshFocused(false)}
-          onGamepadFocus={() => setRefreshFocused(true)}
-          onGamepadBlur={() => setRefreshFocused(false)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            minHeight: 32,
-            padding: "8px 16px",
-            borderRadius: 16,
-            background: "#1C1C1C",
-            color: "#fff",
-            fontSize: 11,
-            fontWeight: 600,
-            lineHeight: 1.3,
-            opacity: loading ? 0.5 : 1,
-            cursor: loading ? "default" : "pointer",
-            ...focusHalo(refreshFocused),
-          }}
-        >
-          <FaSync size={10} />
-          <span>{loading ? "Refreshing..." : "Refresh Feed"}</span>
-        </Focusable>
-      </div>
-
-      {/* Shared Time-Range Filter Pill Bar */}
-      <Focusable
-        flow-children="horizontal"
-        data-testid="discovery-time-range-bar"
-        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
-      >
-        {TIME_RANGES.map((r) => (
-          <TimeRangePill
-            key={r.id}
-            id={r.id}
-            label={r.label}
-            active={timeRange === r.id}
-            onSelect={handleSelectRange}
-          />
-        ))}
-      </Focusable>
-
-      {/* 429 Stale Cache Banner */}
+      {renderDiscoveryHeaderBar({
+        greeting, loading, refreshFocused,
+        onSetRefreshFocused: setRefreshFocused, onRefresh: () => void loadFeed(timeRange, true),
+        timeRange, onSelectRange: handleSelectRange,
+      })}
       {feed?.rate_limited && feed?.stale && (
         <div
           data-testid="discovery-stale-banner"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            background: "#1C1C1C",
-            borderRadius: 8,
-            padding: "8px 16px",
-            fontSize: 11,
-            fontWeight: 600,
-            lineHeight: 1.3,
-            color: "#fff",
-          }}
+          style={{ display: "flex", alignItems: "center", gap: 8, background: "#1C1C1C", borderRadius: 8, padding: "8px 16px", fontSize: 11, fontWeight: 600, lineHeight: 1.3, color: "#fff" }}
         >
           <FaExclamationTriangle size={12} style={{ color: "#f59e0b", flexShrink: 0 }} />
           <span>Rate limited — showing cached feed</span>
         </div>
       )}
-
       {loading && !feed && (
         <div data-testid="discovery-loading">
           <SkeletonList count={4} />
         </div>
       )}
-
-      {/* Empty or 429 Cooldown without cache */}
-      {!loading && feed && !hasAnyItems && !feed.needs_reauth && (
-        <div
-          data-testid="discovery-empty-state"
-          style={{
-            background: "var(--deckify-surface, #1C1C1C)",
-            color: "var(--deckify-text, #FFFFFF)",
-            borderRadius: 10,
-            padding: 32,
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
-            <FaCompass size={16} style={{ color: "var(--deckify-accent, #1DB954)" }} />
-            <span>
-              {feed.rate_limited
-                ? "Rate limited"
-                : "No personalized recommendations yet"}
-            </span>
-          </div>
-          <div style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5, opacity: 0.8 }}>
-            {feed.rate_limited
-              ? "Spotify rate limit cooldown active. Wait a moment and select Refresh Feed to try again."
-              : "Play a few tracks or follow playlists on Spotify, then select Refresh Feed to populate your Discovery hub."}
-          </div>
-        </div>
-      )}
-
-      {/* 0. Spotify AI DJ */}
-      {dj && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div
-            data-testid="discovery-heading-ai-dj"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            Spotify AI DJ
-          </div>
-          <AiDjCard
-            dj={dj}
-            cdpActive={cdpActive}
-            onCardFocus={() => {
-              onFocusTrack(null);
-              onFocusCollection(null);
-            }}
-          />
-        </div>
-      )}
-
-      {/* 1. Made For You / Jump Back In */}
-      {madeForYou.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div
-            data-testid="discovery-heading-made-for-you"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            {feed?.made_for_you_fallback ? "Jump Back In" : "Made For You"}
-          </div>
-          <Focusable
-            flow-children="horizontal"
-            data-testid="discovery-carousel-made-for-you"
-            style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
-          >
-            {madeForYou.map((mix, idx) => {
-              const cleanSubtitle = mix.subtitle ? stripHtmlTags(mix.subtitle) : "";
-              return (
-              <DiscoveryCard
-                key={mix.id || mix.uri || idx}
-                testId={`discovery-card-mix-${idx}`}
-                imageUrl={mix.image_url}
-                title={mix.name}
-                subtitle={cleanSubtitle || (mix.is_album ? "Album" : "Playlist")}
-                onActivate={() => {
-                  if (mix.is_album) {
-                    onOpenAlbum({
-                      id: mix.id,
-                      name: mix.name,
-                      artist: cleanSubtitle,
-                      image_url: mix.image_url,
-                      uri: mix.uri,
-                    });
-                  } else {
-                    onOpenPlaylist(mix);
-                  }
-                }}
-                onCardFocus={() =>
-                  onFocusCollection({
-                    uri: mix.uri,
-                    name: mix.name,
-                    image_url: mix.image_url,
-                    type: mix.is_album ? "album" : "playlist",
-                  })
-                }
-              />
-              );
-            })}
-          </Focusable>
-        </div>
-      )}
-
-      {/* 1b. Your Blends */}
-      {blends.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div
-            data-testid="discovery-heading-blends"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            Your Blends
-          </div>
-          <Focusable
-            flow-children="horizontal"
-            data-testid="discovery-carousel-blends"
-            style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
-          >
-            {blends.map((blend, idx) => (
-              <DiscoveryCard
-                key={blend.id || blend.uri || idx}
-                testId={`discovery-card-blend-${idx}`}
-                imageUrl={blend.image_url}
-                title={blend.name}
-                subtitle={(blend.subtitle ? stripHtmlTags(blend.subtitle) : "") || "Blend"}
-                onActivate={() => onOpenPlaylist(blend)}
-                onCardFocus={() =>
-                  onFocusCollection({
-                    uri: blend.uri,
-                    name: blend.name,
-                    image_url: blend.image_url,
-                    type: "playlist",
-                  })
-                }
-              />
-            ))}
-          </Focusable>
-        </div>
-      )}
-
-      {/* 2. Top Tracks */}
-      {(feed?.needs_reauth || topTracks.length > 0) && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div
-            data-testid="discovery-heading-top-tracks"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            Top Tracks
-          </div>
-          {feed?.needs_reauth ? (
-            <ReauthCard onReauthenticate={onReauthenticate} />
-          ) : (
-            <Focusable
-              flow-children="horizontal"
-              data-testid="discovery-carousel-top-tracks"
-              style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
-            >
-              {topTracks.map((trk, idx) => (
-                <DiscoveryCard
-                  key={trk.id || trk.uri || idx}
-                  testId={`discovery-card-track-${idx}`}
-                  imageUrl={trk.image_url || trk.artwork_url}
-                  title={trk.name || "Unknown Track"}
-                  subtitle={trk.artist || ""}
-                  onActivate={() => onPlayTrack(trk.uri || "", undefined, allTopTrackUris, idx)}
-                  onCardFocus={() => onFocusTrack(trk)}
-                />
-              ))}
-            </Focusable>
-          )}
-        </div>
-      )}
-
-      {/* 3. Top Artists */}
-      {(feed?.needs_reauth || topArtists.length > 0) && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div
-            data-testid="discovery-heading-top-artists"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            Top Artists
-          </div>
-          {feed?.needs_reauth ? (
-            <ReauthCard onReauthenticate={onReauthenticate} />
-          ) : (
-            <Focusable
-              flow-children="horizontal"
-              data-testid="discovery-carousel-top-artists"
-              style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
-            >
-              {topArtists.map((art, idx) => (
-                <DiscoveryCard
-                  key={art.id || idx}
-                  testId={`discovery-card-artist-${idx}`}
-                  imageUrl={art.image_url}
-                  title={art.name}
-                  subtitle="Artist"
-                  roundArtwork
-                  onActivate={() => onOpenArtist(art)}
-                  onCardFocus={() => {
-                    onFocusTrack(null);
-                    onFocusCollection(null);
-                  }}
-                />
-              ))}
-            </Focusable>
-          )}
-        </div>
-      )}
-
-      {/* 4. New Releases */}
-      {newReleases.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div
-            data-testid="discovery-heading-new-releases"
-            style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}
-          >
-            New Releases
-          </div>
-          <Focusable
-            flow-children="horizontal"
-            data-testid="discovery-carousel-new-releases"
-            style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
-          >
-            {newReleases.map((alb, idx) => (
-              <DiscoveryCard
-                key={alb.id || alb.uri || idx}
-                testId={`discovery-card-album-${idx}`}
-                imageUrl={alb.image_url}
-                title={alb.name}
-                subtitle={alb.artist}
-                onActivate={() => onOpenAlbum(alb)}
-                onCardFocus={() =>
-                  onFocusCollection({
-                    uri: alb.uri,
-                    name: alb.name,
-                    image_url: alb.image_url,
-                    type: "album",
-                  })
-                }
-              />
-            ))}
-          </Focusable>
-        </div>
-      )}
+      {!loading && feed && !feedHasItems(feed) && !feed.needs_reauth && renderDiscoveryEmptyState({ rateLimited: feed.rate_limited })}
+      {renderDiscoveryFeedSections(feed, props)}
     </div>
   );
 };

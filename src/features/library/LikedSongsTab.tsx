@@ -30,32 +30,95 @@ export interface LikedSongsTabProps {
   onFocusedIndexChange?: (idx: number) => void;
 }
 
-export const LikedSongsTab: FC<LikedSongsTabProps> = ({
-  likedTracks,
-  likedTotal,
-  loadingContent,
-  onPlayTrack,
-  onLoadMore,
-  onToggleLike,
-  onOpenActions,
-  onFocusTrack,
+function getVisibleLikedTracks(
+  likedTracks: TrackItem[],
+  travelModeEnabled: boolean | undefined,
+  offlineDownloads: LikedSongsTabProps["offlineDownloads"],
+): TrackItem[] {
+  if (!travelModeEnabled) return likedTracks;
+  if (offlineDownloads?.["spotify:collection:tracks"]?.offline_state === "downloaded") return likedTracks;
+  return likedTracks.filter((t) => {
+    const uri = t.uri || (t.id ? `spotify:track:${t.id}` : "");
+    return uri ? offlineDownloads?.[uri]?.offline_state === "downloaded" : false;
+  });
+}
+
+function renderLikedSongsHeader({
+  title,
+  visibleTracks,
+  totalLabel,
   isPinned,
+  onPlayTrack,
   onTogglePin,
-  travelModeEnabled,
-  onExitTravelMode,
-  offlineDownloads,
-  initialFocusedIndex,
-  onFocusedIndexChange,
-}) => {
+}: {
+  title: string;
+  visibleTracks: TrackItem[];
+  totalLabel: number;
+  isPinned?: boolean;
+  onPlayTrack: LikedSongsTabProps["onPlayTrack"];
+  onTogglePin?: LikedSongsTabProps["onTogglePin"];
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+      <div>
+        <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{title}</h2>
+        <span style={{ fontSize: 12, opacity: 0.6 }}>
+          {visibleTracks.length} of {totalLabel} tracks
+        </span>
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        {visibleTracks.length > 0 && (
+          <InteractiveRow
+            onClick={() => onPlayTrack("", undefined, visibleTracks.map((t) => t.uri).filter(Boolean) as string[], 0)}
+            style={{ background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 16px", borderRadius: 20, gap: 8 }}
+          >
+            <FaPlay size={11} /> Play All
+          </InteractiveRow>
+        )}
+        <InteractiveRow
+          aria-label={isPinned ? "Unpin from QAM" : "Pin to QAM"}
+          onClick={() =>
+            onTogglePin?.({ uri: "spotify:collection:tracks", name: "Liked Songs", type: "liked_songs", image_url: null })
+          }
+          style={{
+            padding: "8px 12px",
+            borderRadius: 20,
+            gap: 6,
+            background: isPinned ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255,255,255,0.08)",
+            color: isPinned ? "var(--deckify-accent, #1DB954)" : "#fff",
+          }}
+        >
+          <FaThumbtack size={12} />
+        </InteractiveRow>
+      </Focusable>
+    </div>
+  );
+}
+
+function LikedSongsTravelEmpty() {
+  return (
+    <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
+      <div style={{ fontSize: 12, opacity: 0.75 }}>
+        Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
+      </div>
+    </div>
+  );
+}
+
+export const LikedSongsTab: FC<LikedSongsTabProps> = (props) => {
+  const {
+    likedTracks, likedTotal, loadingContent, onPlayTrack, onLoadMore, onToggleLike,
+    onOpenActions, onFocusTrack, isPinned, onTogglePin, travelModeEnabled,
+    onExitTravelMode, offlineDownloads, initialFocusedIndex, onFocusedIndexChange,
+  } = props;
   const { t } = useTranslation();
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     abortRef.current = controller;
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, []);
 
   const safeLoadMore = () => {
@@ -68,75 +131,31 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
     });
   };
 
-  const collectionDownloaded = offlineDownloads?.["spotify:collection:tracks"]?.offline_state === "downloaded";
-  const visibleTracks = travelModeEnabled
-    ? collectionDownloaded
-      ? likedTracks
-      : likedTracks.filter((t) => {
-          const uri = t.uri || (t.id ? `spotify:track:${t.id}` : "");
-          return uri ? offlineDownloads?.[uri]?.offline_state === "downloaded" : false;
-        })
-    : likedTracks;
-
+  const visibleTracks = getVisibleLikedTracks(likedTracks, travelModeEnabled, offlineDownloads);
+  const canLoadMore = !travelModeEnabled && likedTotal > likedTracks.length;
   const { virtualListRef, focusedIndex, handleFocusedIndexChange } = useVirtualListJump({
     labels: visibleTracks.map((tr) => tr.name || ""),
     enabled: !loadingContent,
     initialFocusedIndex,
     onFocusedIndexChange,
-    onLoadMore: !travelModeEnabled && likedTotal > likedTracks.length ? safeLoadMore : undefined,
+    onLoadMore: canLoadMore ? safeLoadMore : undefined,
   });
 
   return (
     <div>
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{t("tabs.likedSongs")}</h2>
-          <span style={{ fontSize: 12, opacity: 0.6 }}>
-            {visibleTracks.length} of {travelModeEnabled ? visibleTracks.length : likedTotal || likedTracks.length} tracks
-          </span>
-        </div>
-        <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {visibleTracks.length > 0 && (
-            <InteractiveRow
-              onClick={() => onPlayTrack("", undefined, visibleTracks.map((t) => t.uri).filter(Boolean) as string[], 0)}
-              style={{ background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 16px", borderRadius: 20, gap: 8 }}
-            >
-              <FaPlay size={11} /> Play All
-            </InteractiveRow>
-          )}
-          <InteractiveRow
-            aria-label={isPinned ? "Unpin from QAM" : "Pin to QAM"}
-            onClick={() =>
-              onTogglePin?.({
-                uri: "spotify:collection:tracks",
-                name: "Liked Songs",
-                type: "liked_songs",
-                image_url: null,
-              })
-            }
-            style={{
-              padding: "8px 12px",
-              borderRadius: 20,
-              gap: 6,
-              background: isPinned ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255,255,255,0.08)",
-              color: isPinned ? "var(--deckify-accent, #1DB954)" : "#fff",
-            }}
-          >
-            <FaThumbtack size={12} />
-          </InteractiveRow>
-        </Focusable>
-      </div>
-
+      {renderLikedSongsHeader({
+        title: t("tabs.likedSongs"),
+        visibleTracks,
+        totalLabel: travelModeEnabled ? visibleTracks.length : likedTotal || likedTracks.length,
+        isPinned,
+        onPlayTrack,
+        onTogglePin,
+      })}
       {loadingContent && likedTracks.length === 0 ? (
         <SkeletonList count={8} />
       ) : travelModeEnabled && visibleTracks.length === 0 ? (
-        <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
-          </div>
-        </div>
+        <LikedSongsTravelEmpty />
       ) : (
         <div>
           <VirtualList
@@ -151,17 +170,13 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = ({
             emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
             renderItem={(tr, idx) => (
               <TrackRowItem
-                track={tr}
-                index={idx}
-                allTracks={visibleTracks}
-                onPlayTrack={onPlayTrack}
-                onToggleLike={onToggleLike}
-                onOpenActions={onOpenActions}
-                onFocus={onFocusTrack}
+                track={tr} index={idx} allTracks={visibleTracks}
+                onPlayTrack={onPlayTrack} onToggleLike={onToggleLike}
+                onOpenActions={onOpenActions} onFocus={onFocusTrack}
               />
             )}
           />
-          {!travelModeEnabled && likedTotal > likedTracks.length && (
+          {canLoadMore && (
             <InteractiveRow
               onClick={safeLoadMore}
               style={{ marginTop: 12, justifyContent: "center", padding: "12px", background: "rgba(255,255,255,0.06)", fontWeight: 700 }}
