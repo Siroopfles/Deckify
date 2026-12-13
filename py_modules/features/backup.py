@@ -40,6 +40,8 @@ REDACTED_SETTING_KEYS = frozenset({
     "active_game_override_snapshot",
     "spotify_client_id",
     "spotify_folder_tree",
+    "profiles",
+    "active_profile_id",
 })
 PRESERVED_LOCAL_SETTING_KEYS = (
     "access_token",
