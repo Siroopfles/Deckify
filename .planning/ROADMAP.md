@@ -7,6 +7,7 @@
 - ✅ **v0.6: Audio DSP, Docked Flow & System Resilience** — Phases 13-18.1 (shipped 2026-11-18) — [Full Archive](.planning/milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7: Studio, Living Room TV, Offline Travel & Ultimate Immersion** — Phases 19-30.1 (shipped 2026-12-03) — [Full Archive](.planning/milestones/v0.7-ROADMAP.md)
 - ✅ **v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness** — Phases 31-37.4.1 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
+- 🚧 **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (in progress)
 
 ## Phases
 
@@ -95,13 +96,32 @@
 
 </details>
 
+## Active Milestone: v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure
+
+- [ ] **Phase 38: CI Strict Quality Gates & PR #29 Closure** — Restore all strict lint/type/coverage/SAST gates without relaxing thresholds and get PR #29 100% green for merge into `main`.
+
+### Phase 38: CI Strict Quality Gates & PR #29 Closure
+
+**Goal:** Resolve all remaining CI failures on PR #29 strictly (zero relaxed thresholds) so `v0.8.0-beta.7` can be merged into `main` immediately before opening `v0.9.0-beta.1`.
+**Depends on:** Nothing
+**Requirements:** CI-01, CI-02, CI-03, CI-04, CI-05
+**Success Criteria:**
+1. `ruff check .` passes with the full `select = ["E", "F", "I", "UP", "B", "SIM"]` rule set and zero temporary ignores in `pyproject.toml`.
+2. `mypy py_modules/contracts py_modules/core` passes with `strict = true`.
+3. `pnpm exec vitest run --coverage` passes with `>= 95%` global `lines`, `functions`, and `statements` coverage in `vitest.config.ts`.
+4. `scripts/check_test_parity.py`, `pytest --cov-fail-under=95`, and `pytest -m "fuzz or chaos"` all pass in CI.
+5. Bandit SARIF upload runs without the `-ll` filter and all PR #29 checks are green and ready to merge.
+**Plans:** TBD
+
 ## Backlog & Future Milestones
 
-See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan**:
-- **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music`) integrated alongside Spotify library tabs.
+See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
+- **UI/UX Revamp & Settings Overhaul**: Categorized/searchable Settings, QOL revamp, live Steam Machine CDP verification.
+- **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music` & Steam soundtracks).
 - **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
-- **SCROBBLE-01**: Built-in **Last.fm** and **ListenBrainz** scrobbling (50% / 4-minute rule with offline retry queue — deferred from v0.7 Phase 30 per `30-CONTEXT.md` D-08).
+- **Playlist Duplicate & Dead-Track Cleaner**: Always with confirm modal; test on dedicated test playlist only.
+- **Bluetooth Auto-Switching Audio Profiles**, **Diagnostic-Gated Safe Mode**, **TV Corner Mini-HUD**, **Spotify Canvas**, **Pocket Mode**, **Wake-on-LAN**, **Webhook/MQTT**, **Flatpak Installer**, **First-Run Onboarding Wizard**.
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
