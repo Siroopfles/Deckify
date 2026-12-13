@@ -2,7 +2,7 @@ import { useEffect, FC } from "react";
 import { Navigation, Router, staticClasses } from "@decky/ui";
 import { addEventListener, removeEventListener, definePlugin, routerHook } from "@decky/api";
 import { FaMusic, FaSpotify } from "react-icons/fa";
-import { registerSteamMenu } from "./steamMenu";
+import { registerSteamMenu } from "./core/steamMenu";
 import { QuickAccessMenu } from "./app/qam/QuickAccessMenu";
 import { DeckifyOverlayWrapper } from "./app/overlay/DeckifyOverlayWrapper";
 import {

@@ -1,12 +1,12 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import type { AccentThemeMode } from "../contracts/types";
-import { fetchWithQueueAndCache, imgMemoryCache } from "../components/common/imagePipeline";
+import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
 import {
   type AccentColor,
   CLASSIC_SPOTIFY_GREEN,
   extractAccentFromDataUri,
   resolvePresetAccent,
-} from "../utils/accentTheme";
+} from "../shared/utils/accentTheme";
 import { ensureDeckifyStyles } from "./styles";
 
 export const ACCENT_TRANSITION_NORMAL =

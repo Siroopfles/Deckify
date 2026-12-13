@@ -88,10 +88,10 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../../steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
-vi.mock("../../components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
-vi.mock("../../components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
-vi.mock("../../hooks/usePlaybackClock", () => ({
+vi.mock("../../core/steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
+vi.mock("./DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
+vi.mock("../../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({
     positionMs: 0,
     notifySeek: vi.fn(),
@@ -99,14 +99,14 @@ vi.mock("../../hooks/usePlaybackClock", () => ({
     scrubTo: (...args: any[]) => mockScrubTo(...args),
   }),
 }));
-vi.mock("../../components/common/InteractiveRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../components/common/InteractiveRow")>();
+vi.mock("../../shared/components/InteractiveRow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../shared/components/InteractiveRow")>();
   return {
     ...actual,
     formatMs: (ms: number) => String(ms),
   };
 });
-vi.mock("../../components/common/DeckifyImage", () => ({
+vi.mock("../../shared/components/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
 vi.mock("react-icons/fa", () => {
@@ -197,11 +197,11 @@ vi.mock("react", () => ({
   useCallback: (fn: any) => fn,
 }));
 
-import { subscribeBanner, resetBannerBusForTests } from "../../bannerBus";
-import { DeckifyImage } from "../../components/common/DeckifyImage";
-import { imgMemoryCache } from "../../components/common/imagePipeline";
-import { DeckifyOverlay } from "../../components/DeckifyOverlay";
-import { SilentBanner } from "../../components/SilentBanner";
+import { subscribeBanner, resetBannerBusForTests } from "../../core/bannerBus";
+import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { imgMemoryCache } from "../../shared/components/imagePipeline";
+import { DeckifyOverlay } from "./DeckifyOverlay";
+import { SilentBanner } from "./SilentBanner";
 
 function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {
   const children = wrapperTree?.props?.children;

@@ -2,7 +2,7 @@ import { showModal } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
-import { DeckifyExpandedModal } from "../components/DeckifyExpandedModal";
+import { DeckifyExpandedModal } from "../app/modal/DeckifyExpandedModal";
 import { emitBanner, notifyToast, BannerTone } from "./bannerBus";
 import {
   CHORD_ACTIONS,

@@ -88,10 +88,10 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../../steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
-vi.mock("../../components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
-vi.mock("../../components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
-vi.mock("../../hooks/usePlaybackClock", () => ({
+vi.mock("../../core/steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
+vi.mock("../overlay/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
+vi.mock("../../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({
     positionMs: 0,
     notifySeek: vi.fn(),
@@ -99,14 +99,14 @@ vi.mock("../../hooks/usePlaybackClock", () => ({
     scrubTo: (...args: any[]) => mockScrubTo(...args),
   }),
 }));
-vi.mock("../../components/common/InteractiveRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../components/common/InteractiveRow")>();
+vi.mock("../../shared/components/InteractiveRow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../shared/components/InteractiveRow")>();
   return {
     ...actual,
     formatMs: (ms: number) => String(ms),
   };
 });
-vi.mock("../../components/common/DeckifyImage", () => ({
+vi.mock("../../shared/components/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
 vi.mock("react-icons/fa", () => {
@@ -197,7 +197,7 @@ vi.mock("react", () => ({
   useCallback: (fn: any) => fn,
 }));
 
-import { syncThemeFromState, resetThemeBusForTest } from "../../utils/themeBus";
+import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
 
 function flattenNodes(node: any): any[] {
   if (!node || typeof node !== "object") return [];

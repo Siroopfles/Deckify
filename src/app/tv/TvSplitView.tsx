@@ -22,14 +22,14 @@ import {
   ViewMode,
   isFeatureActive,
 } from "../../contracts/types";
-import { useAccentTheme } from "../../utils/themeBus";
+import { useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/components/InteractiveRow";
-import { ProgressScrubBar } from "../../components/tabs/NowPlayingTab";
-import { useClockPosition, type PlaybackClockController } from "../../hooks/usePlaybackClock";
+import { ProgressScrubBar } from "../../features/playback/NowPlayingTab";
+import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { useTranslation } from "../../i18n";
 
 const BAND_COUNT = 16;

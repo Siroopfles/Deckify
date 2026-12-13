@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { VirtualListHandle } from "../components/VirtualList";
-import { useTriggerNavigation } from "../../hooks/useTriggerNavigation";
-import { computeListJump } from "../../utils/listNavigation";
+import { useTriggerNavigation } from "./useTriggerNavigation";
+import { computeListJump } from "../utils/listNavigation";
 
 export interface UseVirtualListJumpOptions {
   labels: readonly string[];

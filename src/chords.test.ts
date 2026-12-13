@@ -17,8 +17,8 @@ import {
   createChordMatcher,
   setChordRecordingActive,
   isChordRecordingActive,
-} from "./chords";
-import type { ChordBindingsMap } from "./types";
+} from "./core/chords";
+import type { ChordBindingsMap } from "./contracts/types";
 
 describe("chords schema and defaults", () => {
   it("exposes verified GamepadButton constants, 8 ordered CHORD_ACTIONS, and D-08 DEFAULT_CHORD_BINDINGS", () => {

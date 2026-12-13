@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, FC } from "react";
 import { addEventListener, removeEventListener } from "@decky/api";
-import { DeckifyOverlay } from "../../components/DeckifyOverlay";
+import { DeckifyOverlay } from "./DeckifyOverlay";
 import { SilentBanner } from "./SilentBanner";
 import { parseLrc } from "../../utils";
 import {

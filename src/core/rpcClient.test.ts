@@ -25,7 +25,7 @@ vi.mock("@decky/ui", () => ({
   showModal: vi.fn(),
 }));
 
-vi.mock("../components/DeckifyExpandedModal", () => ({
+vi.mock("../app/modal/DeckifyExpandedModal", () => ({
   DeckifyExpandedModal: vi.fn(),
 }));
 

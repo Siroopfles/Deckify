@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { setStrictValidationOverride } from "../core/rpcClient";
+import { setStrictValidationOverride } from "./rpcClient";
 import { setUiLanguage } from "../i18n";
 
 setStrictValidationOverride(false);
@@ -88,10 +88,10 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
-vi.mock("../components/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
-vi.mock("../components/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
-vi.mock("../hooks/usePlaybackClock", () => ({
+vi.mock("./steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../app/modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
+vi.mock("../app/overlay/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
+vi.mock("../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({
     positionMs: 0,
     notifySeek: vi.fn(),
@@ -99,14 +99,14 @@ vi.mock("../hooks/usePlaybackClock", () => ({
     scrubTo: (...args: any[]) => mockScrubTo(...args),
   }),
 }));
-vi.mock("../components/common/InteractiveRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../components/common/InteractiveRow")>();
+vi.mock("../shared/components/InteractiveRow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../shared/components/InteractiveRow")>();
   return {
     ...actual,
     formatMs: (ms: number) => String(ms),
   };
 });
-vi.mock("../components/common/DeckifyImage", () => ({
+vi.mock("../shared/components/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
 vi.mock("react-icons/fa", () => {
@@ -197,10 +197,10 @@ vi.mock("react", () => ({
   useCallback: (fn: any) => fn,
 }));
 
-import { subscribeBanner, resetBannerBusForTests } from "../bannerBus";
-import { setChordRecordingActive, isChordRecordingActive } from "../chords";
-import { DeckifyOverlay } from "../components/DeckifyOverlay";
-import { SilentBanner } from "../components/SilentBanner";
+import { subscribeBanner, resetBannerBusForTests } from "./bannerBus";
+import { setChordRecordingActive, isChordRecordingActive } from "./chords";
+import { DeckifyOverlay } from "../app/overlay/DeckifyOverlay";
+import { SilentBanner } from "../app/overlay/SilentBanner";
 
 function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {
   const children = wrapperTree?.props?.children;
@@ -276,7 +276,7 @@ describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () 
   });
 
   it("usePlaybackStatus updates status immediately on librespot_event and track_metadata and cleans up listeners on unmount (RESIL-01)", async () => {
-    const { usePlaybackStatus } = await import("../hooks/usePlaybackStatus");
+    const { usePlaybackStatus } = await import("../shared/hooks/usePlaybackStatus");
     const { addEventListener, removeEventListener } = await import("@decky/api");
 
     const RenderHook = () => {

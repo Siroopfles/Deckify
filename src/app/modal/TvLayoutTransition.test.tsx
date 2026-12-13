@@ -115,36 +115,36 @@ vi.mock("../../shared/hooks/useTriggerNavigation", () => ({
   useTriggerNavigation: vi.fn(),
 }));
 
-vi.mock("../../components/common/Sidebar", () => ({ Sidebar: "Sidebar" }));
-vi.mock("../../components/common/TrackActionModal", () => ({
+vi.mock("../../shared/components/Sidebar", () => ({ Sidebar: "Sidebar" }));
+vi.mock("../../shared/components/TrackActionModal", () => ({
   TrackActionModal: "TrackActionModal",
   recordPlaylistAddCount: vi.fn(),
 }));
-vi.mock("../../components/common/CollectionActionModal", () => ({
+vi.mock("../../shared/components/CollectionActionModal", () => ({
   CollectionActionModal: "CollectionActionModal",
 }));
-vi.mock("../../components/common/JamQrModal", () => ({ JamQrModal: "JamQrModal" }));
-vi.mock("../../components/common/OfflineStatusUI", () => ({}));
-vi.mock("../../components/common/PlaybackStatusPill", () => ({
+vi.mock("../../shared/components/JamQrModal", () => ({ JamQrModal: "JamQrModal" }));
+vi.mock("../../shared/components/OfflineStatusUI", () => ({}));
+vi.mock("../../shared/components/PlaybackStatusPill", () => ({
   PlaybackStatusPill: "PlaybackStatusPill",
   isDegradedFsmState: () => false,
 }));
-vi.mock("../../components/TvSplitView", () => ({ TvSplitView: "TvSplitView" }));
-vi.mock("../../components/tabs/NowPlayingTab", () => ({ NowPlayingTab: "NowPlayingTab" }));
-vi.mock("../../components/tabs/LyricsTab", () => ({ LyricsTab: "LyricsTab" }));
-vi.mock("../../components/tabs/DiscoveryTab", () => ({ DiscoveryTab: "DiscoveryTab" }));
-vi.mock("../../components/tabs/PlaylistsTab", () => ({ PlaylistsTab: "PlaylistsTab" }));
-vi.mock("../../components/tabs/LikedSongsTab", () => ({ LikedSongsTab: "LikedSongsTab" }));
-vi.mock("../../components/tabs/AlbumsTab", () => ({ AlbumsTab: "AlbumsTab" }));
-vi.mock("../../components/tabs/ArtistsTab", () => ({ ArtistsTab: "ArtistsTab" }));
-vi.mock("../../components/tabs/RecentTab", () => ({ RecentTab: "RecentTab" }));
-vi.mock("../../components/tabs/PodcastsTab", () => ({ PodcastsTab: "PodcastsTab" }));
-vi.mock("../../components/tabs/StatsTab", () => ({ StatsTab: "StatsTab" }));
-vi.mock("../../components/tabs/SearchTab", () => ({ SearchTab: "SearchTab" }));
-vi.mock("../../components/tabs/QueueTab", () => ({ QueueTab: "QueueTab" }));
-vi.mock("../../components/tabs/DevicesTab", () => ({ DevicesTab: "DevicesTab" }));
-vi.mock("../../components/tabs/SoundtracksTab", () => ({ SoundtracksTab: "SoundtracksTab" }));
-vi.mock("../../components/tabs/SettingsTab", () => ({ SettingsTab: "SettingsTab" }));
+vi.mock("../tv/TvSplitView", () => ({ TvSplitView: "TvSplitView" }));
+vi.mock("../../features/playback/NowPlayingTab", () => ({ NowPlayingTab: "NowPlayingTab" }));
+vi.mock("../../features/playback/LyricsTab", () => ({ LyricsTab: "LyricsTab" }));
+vi.mock("../../features/library/DiscoveryTab", () => ({ DiscoveryTab: "DiscoveryTab" }));
+vi.mock("../../features/library/PlaylistsTab", () => ({ PlaylistsTab: "PlaylistsTab" }));
+vi.mock("../../features/library/LikedSongsTab", () => ({ LikedSongsTab: "LikedSongsTab" }));
+vi.mock("../../features/library/AlbumsTab", () => ({ AlbumsTab: "AlbumsTab" }));
+vi.mock("../../features/library/ArtistsTab", () => ({ ArtistsTab: "ArtistsTab" }));
+vi.mock("../../features/library/RecentTab", () => ({ RecentTab: "RecentTab" }));
+vi.mock("../../features/library/PodcastsTab", () => ({ PodcastsTab: "PodcastsTab" }));
+vi.mock("../../features/stats/StatsTab", () => ({ StatsTab: "StatsTab" }));
+vi.mock("../../features/library/SearchTab", () => ({ SearchTab: "SearchTab" }));
+vi.mock("../../features/playback/QueueTab", () => ({ QueueTab: "QueueTab" }));
+vi.mock("../../features/playback/DevicesTab", () => ({ DevicesTab: "DevicesTab" }));
+vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: "SoundtracksTab" }));
+vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: "SettingsTab" }));
 vi.mock("../../shared/components/ActionLegendBar", () => ({ ActionLegendBar: "ActionLegendBar" }));
 vi.mock("../../shared/components/DeckifyErrorBoundary", () => ({
   DeckifyErrorBoundary: "DeckifyErrorBoundary",

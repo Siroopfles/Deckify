@@ -20,7 +20,7 @@ import {
   formatRemainingTime,
   getNextCycleSpeed,
   isSpokenContent,
-} from "../utils/playback";
+} from "../shared/utils/playback";
 import { RpcValidationError, invokeValidated } from "./rpcClient";
 
 vi.mock("@decky/api", () => ({

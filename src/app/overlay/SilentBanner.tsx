@@ -3,7 +3,7 @@ import { BannerPayload, BannerTone, subscribeBanner } from "../../core/bannerBus
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
-import { DeckifyImage } from "../../components/common/DeckifyImage";
+import { DeckifyImage } from "../../shared/components/DeckifyImage";
 
 export const BANNER_DURATION_MS = 3500;
 export const BANNER_FADE_START_MS = 3250;

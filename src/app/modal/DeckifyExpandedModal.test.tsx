@@ -71,12 +71,13 @@ vi.mock("@decky/ui", () => ({
   NavEntryPositionPreferences: { FIRST: 0 },
 }));
 
-vi.mock("../../components/common/DeckifyImage", () => ({
+vi.mock("../../shared/components/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
-vi.mock("../../components/common/InteractiveRow", () => ({
+vi.mock("../../shared/components/InteractiveRow", () => ({
   InteractiveRow: ({ children, ...props }: any) => ({ type: "InteractiveRow", props: { children, ...props } }),
   RoundBtn: ({ children, ...props }: any) => ({ type: "RoundBtn", props: { children, ...props } }),
+  DeckifyPillButton: ({ children, ...props }: any) => ({ type: "DeckifyPillButton", props: { children, ...props } }),
   focusHalo: () => ({}),
   formatMs: (ms: number) => String(ms),
 }));
@@ -84,14 +85,14 @@ vi.mock("../../components/common/NowPlayingFooter", () => ({
   NowPlayingFooter: (props: any) => ({ type: "NowPlayingFooter", props }),
 }));
 vi.mock("../../components/tabs/HomeTab", () => ({ HomeTab: () => ({ type: "HomeTab", props: {} }) }));
-vi.mock("../../components/tabs/SearchTab", () => ({ SearchTab: () => ({ type: "SearchTab", props: {} }) }));
+vi.mock("../../features/library/SearchTab", () => ({ SearchTab: () => ({ type: "SearchTab", props: {} }) }));
 vi.mock("../../components/tabs/LibraryTab", () => ({ LibraryTab: () => ({ type: "LibraryTab", props: {} }) }));
-vi.mock("../../components/tabs/QueueTab", () => ({ QueueTab: () => ({ type: "QueueTab", props: {} }) }));
-vi.mock("../../components/tabs/LyricsTab", () => ({ LyricsTab: (props: any) => ({ type: "LyricsTab", props }) }));
-vi.mock("../../components/tabs/SoundtracksTab", () => ({ SoundtracksTab: () => ({ type: "SoundtracksTab", props: {} }) }));
-vi.mock("../../components/tabs/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
-vi.mock("../../components/TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
-vi.mock("../../hooks/usePlaybackClock", () => ({
+vi.mock("../../features/playback/QueueTab", () => ({ QueueTab: () => ({ type: "QueueTab", props: {} }) }));
+vi.mock("../../features/playback/LyricsTab", () => ({ LyricsTab: (props: any) => ({ type: "LyricsTab", props }) }));
+vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: () => ({ type: "SoundtracksTab", props: {} }) }));
+vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
+vi.mock("../tv/TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
+vi.mock("../../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({ positionMs: 25000, notifySeek: vi.fn(), scrubTo: mockScrubTo, scrubDelta: vi.fn() }),
 }));
 vi.mock("react-icons/fa", async (importOriginal) => {
@@ -179,17 +180,17 @@ vi.mock("../../shared/components/VirtualList", () => ({
 
 import { Focusable, DialogButton } from "@decky/ui";
 import { DeckifyExpandedModal, SEEK_ACCUMULATION_WINDOW_MS } from "./DeckifyExpandedModal";
-import { PlaylistsTab } from "../../components/tabs/PlaylistsTab";
-import { AlbumsTab } from "../../components/tabs/AlbumsTab";
-import { LikedSongsTab } from "../../components/tabs/LikedSongsTab";
-import { NowPlayingTab } from "../../components/tabs/NowPlayingTab";
-import { Sidebar } from "../../components/common/Sidebar";
-import { SearchTab } from "../../components/tabs/SearchTab";
-import { TrackActionModal } from "../../components/common/TrackActionModal";
-import { CollectionActionModal } from "../../components/common/CollectionActionModal";
-import { JamQrModal } from "../../components/common/JamQrModal";
-import { InteractiveRow } from "../../components/common/InteractiveRow";
-import { useTriggerNavigation } from "../../hooks/useTriggerNavigation";
+import { PlaylistsTab } from "../../features/library/PlaylistsTab";
+import { AlbumsTab } from "../../features/library/AlbumsTab";
+import { LikedSongsTab } from "../../features/library/LikedSongsTab";
+import { NowPlayingTab } from "../../features/playback/NowPlayingTab";
+import { Sidebar } from "../../shared/components/Sidebar";
+import { SearchTab } from "../../features/library/SearchTab";
+import { TrackActionModal } from "../../shared/components/TrackActionModal";
+import { CollectionActionModal } from "../../shared/components/CollectionActionModal";
+import { JamQrModal } from "../../shared/components/JamQrModal";
+import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { useTriggerNavigation } from "../../shared/hooks/useTriggerNavigation";
 
 function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
   if (!tree) return results;
@@ -1258,7 +1259,7 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
   });
 
   it("renders 5 clickable source pills in LyricsTab inside horizontal Focusable alongside Try Next Source", async () => {
-    const { LyricsTab } = await vi.importActual<typeof import("../../components/tabs/LyricsTab")>("../../components/tabs/LyricsTab");
+    const { LyricsTab } = await vi.importActual<typeof import("../../features/playback/LyricsTab")>("../../features/playback/LyricsTab");
     const onSelectLyricsSource = vi.fn();
     const handleNextLyricsSource = vi.fn();
 
@@ -1313,7 +1314,7 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
   });
 
   it("registers discovery right after lyrics in ALL_MODES and defaults to discovery when idle", async () => {
-    const { ALL_MODES } = await import("../../types");
+    const { ALL_MODES } = await import("../../contracts/types");
     const lyricsIdx = ALL_MODES.indexOf("lyrics");
     expect(lyricsIdx).toBeGreaterThanOrEqual(0);
     expect(ALL_MODES[lyricsIdx + 1]).toBe("discovery");

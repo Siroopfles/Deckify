@@ -34,44 +34,43 @@ import { isSpokenContent } from "../../shared/utils/playback";
 import { assignStableRowKeys } from "../../shared/hooks/useGrabMoveOrder";
 import { usePlaybackStatus } from "../../shared/hooks/usePlaybackStatus";
 import { useTriggerNavigation } from "../../shared/hooks/useTriggerNavigation";
-import { Sidebar } from "../../components/common/Sidebar";
+import { Sidebar } from "../../shared/components/Sidebar";
 import { focusHalo } from "../../shared/components/InteractiveRow";
-import { TrackActionModal, recordPlaylistAddCount } from "../../components/common/TrackActionModal";
-import { CollectionActionItem, CollectionActionModal } from "../../components/common/CollectionActionModal";
-import { JamQrModal } from "../../components/common/JamQrModal";
-import { OfflineTogglePayload } from "../../components/common/OfflineStatusUI";
-import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
-import { TvSplitView } from "../../components/TvSplitView";
+import { TrackActionModal, recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
+import { CollectionActionItem, CollectionActionModal } from "../../shared/components/CollectionActionModal";
+import { JamQrModal } from "../../shared/components/JamQrModal";
+import { OfflineTogglePayload } from "../../shared/components/OfflineStatusUI";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
+import { TvSplitView } from "../tv/TvSplitView";
 
 // Modular tab components
-import { NowPlayingTab } from "../../components/tabs/NowPlayingTab";
-import { LyricsTab } from "../../components/tabs/LyricsTab";
-import { DiscoveryTab } from "../../components/tabs/DiscoveryTab";
-import { PlaylistsTab } from "../../components/tabs/PlaylistsTab";
-import { LikedSongsTab } from "../../components/tabs/LikedSongsTab";
-import { AlbumsTab } from "../../components/tabs/AlbumsTab";
-import { ArtistsTab } from "../../components/tabs/ArtistsTab";
-import { RecentTab } from "../../components/tabs/RecentTab";
-import { PodcastsTab } from "../../components/tabs/PodcastsTab";
-import { StatsTab } from "../../components/tabs/StatsTab";
-import { SearchTab } from "../../components/tabs/SearchTab";
-import { QueueTab } from "../../components/tabs/QueueTab";
-import { DevicesTab } from "../../components/tabs/DevicesTab";
-import { SoundtracksTab } from "../../components/tabs/SoundtracksTab";
-import { SettingsTab } from "../../components/tabs/SettingsTab";
+import { NowPlayingTab } from "../../features/playback/NowPlayingTab";
+import { LyricsTab } from "../../features/playback/LyricsTab";
+import { DiscoveryTab } from "../../features/library/DiscoveryTab";
+import { PlaylistsTab } from "../../features/library/PlaylistsTab";
+import { LikedSongsTab } from "../../features/library/LikedSongsTab";
+import { AlbumsTab } from "../../features/library/AlbumsTab";
+import { ArtistsTab } from "../../features/library/ArtistsTab";
+import { RecentTab } from "../../features/library/RecentTab";
+import { PodcastsTab } from "../../features/library/PodcastsTab";
+import { StatsTab } from "../../features/stats/StatsTab";
+import { SearchTab } from "../../features/library/SearchTab";
+import { QueueTab } from "../../features/playback/QueueTab";
+import { DevicesTab } from "../../features/playback/DevicesTab";
+import { SoundtracksTab } from "../../features/soundtracks/SoundtracksTab";
+import { SettingsTab } from "../../features/settings/SettingsTab";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { emitBanner, notifyToast } from "../../core/bannerBus";
-import { clearImageCache } from "../../components/common/imagePipeline";
+import { clearImageCache } from "../../shared/components/imagePipeline";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { ActionLegendBar, type ActionLegendItem } from "../../shared/components/ActionLegendBar";
 import { useTranslation } from "../../i18n";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
-import { backendGetDevices, backendTransferPlayback } from "../../core/pluginRuntime";
 
 // Backward-compatible re-exports
-export { DeckifyImage } from "../../components/common/DeckifyImage";
-export { InteractiveRow } from "../../components/common/InteractiveRow";
+export { DeckifyImage } from "../../shared/components/DeckifyImage";
+export { InteractiveRow } from "../../shared/components/InteractiveRow";
 
 const ModalRootAny = ModalRoot as ComponentType<Record<string, unknown>>;
 
@@ -1482,11 +1481,11 @@ function useModalPlaybackCore(opts: {
     if (switchingToDeck) return;
     setSwitchingToDeck(true);
     try {
-      const devRes = await backendGetDevices();
+      const devRes = await rpcClient.getDevices();
       const targetName = (devRes as { local_device_name?: string }).local_device_name || status?.settings?.device_name || "Deckify";
       const localDevice = findLocalDeckDevice(devRes.ok && devRes.devices ? devRes.devices : [], targetName);
       if (!localDevice?.id) { showActionError("Local Deck device is not available"); return; }
-      const res = await backendTransferPlayback(localDevice.id);
+      const res = await rpcClient.transferPlayback(localDevice.id);
       if (res && res.ok === false) { showActionError(res.error); return; }
       await refreshStatus();
     } catch (err: unknown) { showActionError(getErrorMessage(err)); }

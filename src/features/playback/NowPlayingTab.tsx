@@ -20,8 +20,8 @@ import {
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
-import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
-import { deriveFsmState } from "../../hooks/usePlaybackStatus";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
+import { deriveFsmState } from "../../shared/hooks/usePlaybackStatus";
 import { getScrubStepMs, useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { isSpokenContent, PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/playback";
 

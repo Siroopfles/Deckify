@@ -40,10 +40,10 @@ vi.mock("react-icons/fa", async (importOriginal) => {
   return Object.fromEntries(Object.keys(actual).map((k) => [k, Icon]));
 });
 
-vi.mock("../../src/components/common/DeckifyImage", () => ({
+vi.mock("../../src/shared/components/DeckifyImage", () => ({
   DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
 }));
-vi.mock("../../src/components/common/InteractiveRow", () => ({
+vi.mock("../../src/shared/components/InteractiveRow", () => ({
   InteractiveRow: ({ children, ...props }: any) => ({ type: "InteractiveRow", props: { children, ...props } }),
   DeckifyPillButton: ({ children, ...props }: any) => ({ type: "DeckifyPillButton", props: { children, ...props } }),
   RoundBtn: ({ children, ...props }: any) => ({ type: "RoundBtn", props: { children, ...props } }),
@@ -95,7 +95,7 @@ import {
 import { SettingsTab } from "../../src/features/settings/SettingsTab";
 import { BackupManagerCard } from "../../src/features/settings/BackupManagerCard";
 import { ChordBindingsCard } from "../../src/features/settings/ChordBindingsCard";
-import { Sidebar, SidebarBtn } from "../../src/components/common/Sidebar";
+import { Sidebar, SidebarBtn } from "../../src/shared/components/Sidebar";
 import { LyricsTab } from "../../src/features/playback/LyricsTab";
 import { TvSplitView } from "../../src/app/tv/TvSplitView";
 import { DeckifyOverlay } from "../../src/app/overlay/DeckifyOverlay";
