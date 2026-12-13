@@ -8,6 +8,7 @@ import re
 import uuid
 from contextvars import ContextVar
 from logging.handlers import RotatingFileHandler
+from typing import Any
 
 correlation_id_var: ContextVar[str] = ContextVar("correlation_id", default="-")
 
@@ -89,7 +90,7 @@ class RedactingFormatter(logging.Formatter):
 class SecureRotatingFileHandler(RotatingFileHandler):
     """RotatingFileHandler that enforces 0o600 permissions on every new/rotated log file."""
 
-    def _open(self):  # type: ignore[override]
+    def _open(self) -> Any:
         stream = super()._open()
         with contextlib.suppress(OSError):
             os.chmod(self.baseFilename, 0o600)

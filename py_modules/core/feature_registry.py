@@ -146,7 +146,7 @@ class FeatureRegistry:
                         self._ctx.logger.error("Error stopping feature '%s': %s", fid, e)
             entry.running = False
 
-    async def set_enabled(self, feature_id: str, enabled: bool) -> dict:
+    async def set_enabled(self, feature_id: str, enabled: bool) -> dict[str, Any]:
         """Toggle a subsystem kill-switch live at runtime and persist to settings."""
         if feature_id not in OPTIONAL_FEATURE_IDS:
             return {"ok": False, "error": f"Unknown feature: {feature_id}"}
@@ -239,6 +239,6 @@ class FeatureRegistry:
             last_error=entry.last_error,
         )
 
-    def get_statuses(self) -> list[dict]:
+    def get_statuses(self) -> list[dict[str, Any]]:
         """Return ordered status dicts for all 12 registered optional subsystems."""
         return [self._build_status(fid).to_dict() for fid in OPTIONAL_FEATURE_IDS]

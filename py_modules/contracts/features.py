@@ -1,6 +1,7 @@
 """Feature registry contracts for optional Deckify subsystems."""
 
 from dataclasses import dataclass
+from typing import Any
 
 OPTIONAL_FEATURE_IDS: tuple[str, ...] = (
     "cdp_bridge",
@@ -44,7 +45,7 @@ class FeatureStatus:
     quarantined: bool = False
     last_error: str | None = None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         """Convert status to a JSON-serializable RPC dictionary."""
         return {
             "feature_id": self.feature_id,

@@ -1,5 +1,7 @@
 """Lifecycle registration for all 12 optional subsystems in FeatureRegistry."""
 
+from typing import Any, cast
+
 from py_modules.core.feature_registry import FeatureRegistry
 from py_modules.core.process import _exec
 from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats
@@ -7,7 +9,7 @@ from py_modules.integrations.mpris import service as mpris
 from py_modules.integrations.steam import input_watch
 
 
-def register_all_subsystems(plugin, registry: FeatureRegistry) -> None:
+def register_all_subsystems(plugin: Any, registry: FeatureRegistry) -> None:
     """Register all 12 OPTIONAL_FEATURE_IDS with live start/stop hooks."""
 
     async def _start_equalizer() -> None:
@@ -22,7 +24,7 @@ def register_all_subsystems(plugin, registry: FeatureRegistry) -> None:
 
     async def _start_dock() -> None:
         if plugin._dock_switcher is None:
-            plugin._dock_switcher = dock.DockAudioSwitcher(plugin)
+            plugin._dock_switcher = cast(Any, dock.DockAudioSwitcher)(plugin)
         plugin._dock_switcher.start()
 
     async def _stop_dock() -> None:
@@ -50,7 +52,7 @@ def register_all_subsystems(plugin, registry: FeatureRegistry) -> None:
             plugin._spectrum_analyzer = None
 
     async def _start_soundtrack() -> None:
-        plugin._soundtrack_manager = soundtrack.SoundtrackManager(plugin)
+        plugin._soundtrack_manager = cast(Any, soundtrack.SoundtrackManager)(plugin)
 
     async def _stop_soundtrack() -> None:
         if getattr(plugin, "_soundtrack_manager", None) is not None:

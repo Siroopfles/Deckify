@@ -2,6 +2,20 @@
 
 import os
 import re
+from typing import Any
+
+__all__ = [
+    "DBUS_SESSION_BUS_ADDRESS",
+    "DECK_HOME",
+    "DECK_UID",
+    "DECK_USER",
+    "PULSE_SERVER",
+    "XDG_RUNTIME_DIR",
+    "_VALID_USERNAME_RE",
+    "_async_noop",
+    "decky",
+    "strip_ld_library_path",
+]
 
 try:
     import pwd
@@ -9,7 +23,7 @@ except ImportError:
     pwd = None  # type: ignore[assignment]
 
 
-async def _async_noop(*a, **k):
+async def _async_noop(*a: Any, **k: Any) -> None:
     pass
 
 
@@ -23,8 +37,11 @@ def strip_ld_library_path() -> None:
 # librespot then load the wrong libssl/libcrypto and crash. Strip it early.
 strip_ld_library_path()
 
+decky: Any
 try:
-    import decky  # type: ignore[import-not-found]
+    import decky as _decky
+
+    decky = _decky
 except ImportError:
     import tempfile
     from types import SimpleNamespace

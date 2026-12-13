@@ -81,7 +81,7 @@ class StorageService:
         self._conn: sqlite3.Connection | None = None
         self._initialized = False
         self._dirty_cache_touches: dict[str, tuple[str, str | None, int, float, float | None]] = {}
-        self._dirty_bookmark: dict | None = None
+        self._dirty_bookmark: dict[str, Any] | None = None
         self._dirty_bookmark_pending: bool = False
         self._dirty_queue_meta: dict[str, tuple[str, float]] = {}
         self._last_coalesce_flush_mono: float = time.monotonic()
@@ -97,7 +97,7 @@ class StorageService:
             self.initialize()
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         self.close()
 
     def _connect_and_verify(self) -> sqlite3.Connection:
@@ -348,7 +348,7 @@ class StorageService:
     # Listening Stats
     # ------------------------------------------------------------------
 
-    def get_stats_payload(self) -> dict:
+    def get_stats_payload(self) -> dict[str, Any]:
         with self._lock:
             conn = self._require_conn()
             rows = conn.execute(
@@ -362,7 +362,7 @@ class StorageService:
                     continue
             return {"version": 1, "days": days}
 
-    def save_stats_payload(self, payload: dict) -> None:
+    def save_stats_payload(self, payload: dict[str, Any]) -> None:
         days = payload.get("days") if isinstance(payload, dict) else {}
         if not isinstance(days, dict):
             days = {}
@@ -388,7 +388,7 @@ class StorageService:
     # Session Bookmarks
     # ------------------------------------------------------------------
 
-    def get_session_bookmark(self) -> dict | None:
+    def get_session_bookmark(self) -> dict[str, Any] | None:
         with self._lock:
             conn = self._require_conn()
             row = conn.execute(
@@ -403,7 +403,7 @@ class StorageService:
             except (ValueError, TypeError):
                 return None
 
-    def save_session_bookmark(self, payload: dict) -> None:
+    def save_session_bookmark(self, payload: dict[str, Any]) -> None:
         now = time.time()
         raw = json.dumps(payload)
         with self._lock:
@@ -638,7 +638,7 @@ class StorageService:
                     (cache_key.strip(), category, file_path, size_val, ts, expires_at),
                 )
 
-    def get_cache_entry(self, cache_key: str) -> dict | None:
+    def get_cache_entry(self, cache_key: str) -> dict[str, Any] | None:
         if not isinstance(cache_key, str) or not cache_key.strip():
             return None
         with self._lock:
@@ -898,7 +898,8 @@ class StorageService:
                         if fname == "listening_stats.json":
                             if not isinstance(raw, dict):
                                 raise ValueError("listening_stats.json must be a dict")
-                            days = raw.get("days") if isinstance(raw.get("days"), dict) else {}
+                            raw_days = raw.get("days")
+                            days: dict[str, Any] = raw_days if isinstance(raw_days, dict) else {}
                             for date_key, day_val in days.items():
                                 if isinstance(date_key, str) and isinstance(day_val, dict):
                                     music_ms = int(day_val.get("music_ms", 0) or 0)
@@ -1060,7 +1061,7 @@ class StorageService:
                     """,
                     (mutation_type, key, payload_json, ts),
                 )
-                return int(cur.lastrowid)
+                return int(cur.lastrowid or 0)
 
     def list_outbox_mutations(
         self,

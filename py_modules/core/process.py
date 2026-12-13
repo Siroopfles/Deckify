@@ -4,6 +4,8 @@ import asyncio
 import os
 import re
 import sys
+from collections.abc import Callable
+from typing import Any
 
 from py_modules.core.decky_shim import (
     _VALID_USERNAME_RE,
@@ -18,7 +20,7 @@ from py_modules.core.decky_shim import (
 _ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-async def _exec_impl(fn, *args, **kwargs):
+async def _exec_impl(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     timeout = kwargs.get("timeout", 10)
     try:
         loop = asyncio.get_running_loop()
@@ -30,7 +32,7 @@ async def _exec_impl(fn, *args, **kwargs):
         raise TimeoutError(f"Request timed out after {timeout}s") from exc
 
 
-async def _exec(fn, *args, **kwargs):
+async def _exec(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     """Run blocking I/O in executor with asyncio-level timeout (covers DNS)."""
     main_mod = sys.modules.get("main")
     if main_mod is not None:
@@ -44,7 +46,7 @@ async def _exec(fn, *args, **kwargs):
     return await _exec_impl(fn, *args, **kwargs)
 
 
-def spawn_deck_subprocess_env(extra_env: dict | None = None) -> dict[str, str]:
+def spawn_deck_subprocess_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
     """Return a clean subprocess environment for Deck user binaries with LD_LIBRARY_PATH stripped."""
     strip_ld_library_path()
     env = os.environ.copy()
@@ -60,7 +62,7 @@ def spawn_deck_subprocess_env(extra_env: dict | None = None) -> dict[str, str]:
     return env
 
 
-def _build_deck_command(cmd: list[str], extra_env: dict | None = None) -> tuple[list[str], dict]:
+def _build_deck_command(cmd: list[str], extra_env: dict[str, str] | None = None) -> tuple[list[str], dict[str, str]]:
     """Ensure user-level graphical/audio processes run as user `DECK_USER` even when Decky runs as root."""
     safe_cmd = [str(arg) for arg in cmd if isinstance(arg, str) and "\x00" not in arg]
     if not safe_cmd or len(safe_cmd) != len(cmd):

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import sys
+from typing import Any
 
 from py_modules.core import config as common
 from py_modules.core import privacy
@@ -42,19 +43,19 @@ _INTERNAL_SETTING_KEYS = frozenset(
 _DEFAULT_DEPRECATIONS = DeprecationRegistry()
 
 
-def _get_deprecation_registry(self) -> DeprecationRegistry:
+def _get_deprecation_registry(self: Any) -> DeprecationRegistry:
     reg = getattr(self, "_deprecation_registry", None)
     if isinstance(reg, DeprecationRegistry):
         return reg
     return _DEFAULT_DEPRECATIONS
 
 
-def _m(name: str, default):
+def _m(name: str, default: Any) -> Any:
     mod = sys.modules.get("main")
     return getattr(mod, name, default) if mod is not None else default
 
 
-async def get_status(self) -> dict:
+async def get_status(self: Any) -> dict[str, Any]:
     running = self._is_engine_running()
     is_playing = self._poll_play_state == "playing"
     position_ms = self._last_event.get("position_ms", 0) if self._last_event else 0
@@ -290,16 +291,16 @@ async def get_status(self) -> dict:
     }
 
 
-async def get_settings(self) -> dict:
+async def get_settings(self: Any) -> dict[str, Any]:
     return _public_settings_payload(self)
 
 
-async def get_settings_v2(self) -> dict:
+async def get_settings_v2(self: Any) -> dict[str, Any]:
     """Return current settings in SettingsV2 nested domain structure (without tokens)."""
     return flat_to_v2(self._settings)
 
 
-async def get_deprecation_warnings(self) -> dict:
+async def get_deprecation_warnings(self: Any) -> dict[str, Any]:
     """Return deduplicated session deprecation warnings for diagnostics/dev-mode banner."""
     summary = _get_deprecation_registry(self).get_summary()
     return {
@@ -310,11 +311,11 @@ async def get_deprecation_warnings(self) -> dict:
     }
 
 
-def _public_settings_payload(self) -> dict:
+def _public_settings_payload(self: Any) -> dict[str, Any]:
     return {k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS}
 
 
-async def set_setting(self, key: str, value) -> dict:
+async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
     resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
     if resolved is not None:
         _, canonical_key = resolved
@@ -657,41 +658,43 @@ async def set_setting(self, key: str, value) -> dict:
 # ── Playback control callable methods (Delegated to py_modules) ────
 
 
-async def get_listening_stats(self, time_range: str = "all_time") -> dict:
+async def get_listening_stats(self: Any, time_range: str = "all_time") -> dict[str, Any]:
     tracker = getattr(self, "_stats_tracker", None)
     if tracker is None:
         return {"ok": False, "error": "Stats tracker not initialized"}
 
-    def _run():
+    def _run() -> Any:
         games = vdf_parser.get_installed_games()
         catalog = {str(g["app_id"]): g for g in (games or []) if isinstance(g, dict) and g.get("app_id") is not None}
         return tracker.get_stats(time_range=time_range, game_catalog=catalog)
 
     try:
-        return await _m("_exec", _exec)(_run)
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
     except Exception as e:
         decky.logger.error("get_listening_stats failed: %s", e)
         return {"ok": False, "error": str(e)}
 
 
-async def reset_listening_stats(self) -> dict:
+async def reset_listening_stats(self: Any) -> dict[str, Any]:
     tracker = getattr(self, "_stats_tracker", None)
     if tracker is None:
         return {"ok": False, "error": "Stats tracker not initialized"}
     try:
-        return await _m("_exec", _exec)(tracker.reset)
+        res: dict[str, Any] = await _m("_exec", _exec)(tracker.reset)
+        return res
     except Exception as e:
         decky.logger.error("reset_listening_stats failed: %s", e)
         return {"ok": False, "error": str(e)}
 
 
-async def create_profile_backup(self, source: str = "backups") -> dict:
+async def create_profile_backup(self: Any, source: str = "backups") -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
     ver = str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "")
 
-    def _run():
+    def _run() -> Any:
         offsets = lyrics_offsets.load_track_offsets()
         return mgr.create_backup(
             self._settings,
@@ -701,13 +704,14 @@ async def create_profile_backup(self, source: str = "backups") -> dict:
         )
 
     try:
-        return await _m("_exec", _exec)(_run)
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
     except Exception as e:
         decky.logger.error("create_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
 
 
-async def list_profile_backups(self, source: str = "backups") -> dict:
+async def list_profile_backups(self: Any, source: str = "backups") -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized", "backups": []}
@@ -719,12 +723,12 @@ async def list_profile_backups(self, source: str = "backups") -> dict:
         return {"ok": False, "error": str(e), "backups": []}
 
 
-async def preview_profile_backup(self, filename: str, source: str = "backups") -> dict:
+async def preview_profile_backup(self: Any, filename: str, source: str = "backups") -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
 
-    def _run():
+    def _run() -> Any:
         cur_offsets = lyrics_offsets.load_track_offsets()
         return mgr.preview_profile_backup(
             filename,
@@ -734,25 +738,26 @@ async def preview_profile_backup(self, filename: str, source: str = "backups") -
         )
 
     try:
-        return await _m("_exec", _exec)(_run)
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
     except Exception as e:
         decky.logger.error("preview_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
 
 
 async def restore_profile_backup(
-    self,
+    self: Any,
     filename: str,
     mode: str = "merge",
     source: str = "backups",
     allow_unverified: bool = False,
-) -> dict:
+) -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
     normalized_mode = "replace" if mode == "overwrite" else mode
 
-    def _run():
+    def _run() -> Any:
         cur_offsets = lyrics_offsets.load_track_offsets()
         res = mgr.restore_backup(
             filename,
@@ -769,7 +774,7 @@ async def restore_profile_backup(
         return res
 
     try:
-        res = await _m("_exec", _exec)(_run)
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
     except Exception as e:
         decky.logger.error("restore_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -820,22 +825,23 @@ async def restore_profile_backup(
     }
 
 
-async def delete_profile_backup(self, filename: str, source: str = "backups") -> dict:
+async def delete_profile_backup(self: Any, filename: str, source: str = "backups") -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
     try:
-        return await _m("_exec", _exec)(lambda: mgr.delete_backup(filename, source=source))
+        res: dict[str, Any] = await _m("_exec", _exec)(lambda: mgr.delete_backup(filename, source=source))
+        return res
     except Exception as e:
         decky.logger.error("delete_profile_backup failed: %s", e)
         return {"ok": False, "error": str(e)}
 
 
-async def factory_reset(self, preserve_backups: bool = True) -> dict:
+async def factory_reset(self: Any, preserve_backups: bool = True) -> dict[str, Any]:
     """Wipe local credentials, settings, database, and caches (optionally preserving backups)."""
     return await privacy.factory_reset(self, preserve_backups=bool(preserve_backups))
 
 
-async def export_diagnostics_zip(self) -> dict:
+async def export_diagnostics_zip(self: Any) -> dict[str, Any]:
     """Export anonymized diagnostics zip bundle with 0o600 permissions."""
     return await privacy.export_diagnostics_zip(self)

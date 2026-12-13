@@ -90,15 +90,20 @@ def get_local_data_inventory(
     db_exists = any(os.path.exists(p) for p in db_files)
     db_bytes = sum(_file_size(p) for p in db_files)
 
+    tokens_bytes = _file_size(tokens_path)
+    settings_bytes = _file_size(settings_path)
+    cache_bytes = _dir_size(resolved_cache)
+    backups_bytes = _dir_size(resolved_backups)
+
     tokens_entry = {
         "path": tokens_path,
         "exists": os.path.exists(tokens_path),
-        "bytes": _file_size(tokens_path),
+        "bytes": tokens_bytes,
     }
     settings_entry = {
         "path": settings_path,
         "exists": os.path.exists(settings_path),
-        "bytes": _file_size(settings_path),
+        "bytes": settings_bytes,
     }
     db_entry = {
         "path": resolved_db,
@@ -108,21 +113,15 @@ def get_local_data_inventory(
     cache_entry = {
         "path": resolved_cache,
         "exists": os.path.isdir(resolved_cache),
-        "bytes": _dir_size(resolved_cache),
+        "bytes": cache_bytes,
     }
     backups_entry = {
         "path": resolved_backups,
         "exists": os.path.isdir(resolved_backups),
-        "bytes": _dir_size(resolved_backups),
+        "bytes": backups_bytes,
     }
 
-    total_bytes = (
-        tokens_entry["bytes"]
-        + settings_entry["bytes"]
-        + db_entry["bytes"]
-        + cache_entry["bytes"]
-        + backups_entry["bytes"]
-    )
+    total_bytes = tokens_bytes + settings_bytes + db_bytes + cache_bytes + backups_bytes
     return {
         "tokens": tokens_entry,
         "settings": settings_entry,
@@ -248,7 +247,7 @@ async def factory_reset(
                 plugin._storage = fresh_storage
                 set_active_storage(fresh_storage)
                 ctx = getattr(plugin, "_ctx", None)
-                if isinstance(getattr(ctx, "services", None), dict):
+                if ctx is not None and isinstance(getattr(ctx, "services", None), dict):
                     ctx.services["storage"] = fresh_storage
             except Exception as exc:
                 decky.logger.warning("factory_reset: failed to reinitialize StorageService: %s", exc)

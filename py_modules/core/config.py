@@ -25,8 +25,7 @@ from py_modules.core.decky_shim import (
     DBUS_SESSION_BUS_ADDRESS as DBUS_SESSION_BUS_ADDRESS,
 )
 from py_modules.core.decky_shim import (
-    DECK_HOME,
-    decky,
+    DECK_HOME as DECK_HOME,
 )
 from py_modules.core.decky_shim import (
     DECK_UID as DECK_UID,
@@ -42,6 +41,9 @@ from py_modules.core.decky_shim import (
 )
 from py_modules.core.decky_shim import (
     _async_noop as _async_noop,
+)
+from py_modules.core.decky_shim import (
+    decky as decky,
 )
 from py_modules.core.decky_shim import (
     strip_ld_library_path as strip_ld_library_path,
@@ -99,7 +101,7 @@ MAX_CHORD_BUTTONS = 4
 MIN_BUTTON_ID = 0
 MAX_BUTTON_ID = 28
 
-DEFAULT_CHORD_BINDINGS = {
+DEFAULT_CHORD_BINDINGS: dict[str, list[int]] = {
     "previous": [],
     "next": [],
     "play_pause": [],
@@ -228,7 +230,7 @@ if _API_SSL_CTX is None:
     _API_SSL_CTX = ssl.create_default_context()
 
 
-def sanitize_feature_kill_switches(raw) -> dict[str, bool]:
+def sanitize_feature_kill_switches(raw: Any) -> dict[str, bool]:
     """Normalize feature_kill_switches to all 12 known OPTIONAL_FEATURE_IDS defaulting to True."""
     if not isinstance(raw, dict):
         return {fid: True for fid in OPTIONAL_FEATURE_IDS}
@@ -239,11 +241,11 @@ def sanitize_feature_kill_switches(raw) -> dict[str, bool]:
     return result
 
 
-def _sanitize_pinned_playlists(raw) -> list[dict]:
+def _sanitize_pinned_playlists(raw: Any) -> list[dict[str, Any]]:
     """Validate, deduplicate, and cap pinned playlist items to MAX_PINNED_PLAYLISTS."""
     if not isinstance(raw, list):
         return []
-    result: list[dict] = []
+    result: list[dict[str, Any]] = []
     seen_uris: set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
@@ -276,7 +278,7 @@ def _sanitize_pinned_playlists(raw) -> list[dict]:
     return result
 
 
-def _normalize_chord_buttons(raw_btns) -> tuple[list[int] | None, str | None]:
+def _normalize_chord_buttons(raw_btns: Any) -> tuple[list[int] | None, str | None]:
     """Validate, normalize (28 -> 27), deduplicate, and sort a chord button list."""
     if not isinstance(raw_btns, list):
         return None, "Chord binding must be a list of button IDs"
@@ -306,7 +308,7 @@ def _normalize_chord_buttons(raw_btns) -> tuple[list[int] | None, str | None]:
     return normalized, None
 
 
-def _sanitize_chord_bindings(raw) -> dict[str, list[int]]:
+def _sanitize_chord_bindings(raw: Any) -> dict[str, list[int]]:
     """Recover valid chord bindings from persisted disk JSON without shared references."""
     if not isinstance(raw, dict):
         return {k: list(v) for k, v in DEFAULT_CHORD_BINDINGS.items()}
@@ -328,7 +330,10 @@ def _sanitize_chord_bindings(raw) -> dict[str, list[int]]:
     return result
 
 
-def _validate_chord_bindings(raw, base_bindings: dict | None = None) -> tuple[dict[str, list[int]] | None, str | None]:
+def _validate_chord_bindings(
+    raw: Any,
+    base_bindings: dict[str, Any] | None = None,
+) -> tuple[dict[str, list[int]] | None, str | None]:
     """Strictly validate a gamepad_chord_bindings payload for set_setting."""
     if not isinstance(raw, dict):
         return None, "gamepad_chord_bindings must be a dict"
@@ -774,7 +779,7 @@ def set_setting_value(
     return True, sanitized, None
 
 
-def _load_settings(settings_file: str | None = None) -> dict:
+def _load_settings(settings_file: str | None = None) -> dict[str, Any]:
     target_file = settings_file or SETTINGS_FILE
     if not os.path.exists(target_file):
         return copy.deepcopy(DEFAULT_SETTINGS)
@@ -789,7 +794,7 @@ def _load_settings(settings_file: str | None = None) -> dict:
 _load_settings_impl = _load_settings
 
 
-def _save_settings_impl(settings: dict, settings_file: str | None = None) -> None:
+def _save_settings_impl(settings: dict[str, Any], settings_file: str | None = None) -> None:
     target_file = settings_file or SETTINGS_FILE
     payload = copy.deepcopy(settings)
     if isinstance(payload, dict):
@@ -801,17 +806,18 @@ def _save_settings_impl(settings: dict, settings_file: str | None = None) -> Non
     atomic_write_json(target_file, payload, mode=0o600)
 
 
-def _save_settings(settings: dict, settings_file: str | None = None) -> None:
+def _save_settings(settings: dict[str, Any], settings_file: str | None = None) -> None:
     main_mod = sys.modules.get("main")
     if main_mod is not None:
         target_save = getattr(main_mod, "_save_settings", None)
         default_save = getattr(main_mod, "_default_save_settings", None)
         if target_save is not None and target_save is not default_save and target_save is not _save_settings:
-            return target_save(settings, settings_file)
-    return _save_settings_impl(settings, settings_file)
+            target_save(settings, settings_file)
+            return
+    _save_settings_impl(settings, settings_file)
 
 
-def clamp_offline_min_free_gb(value) -> float:
+def clamp_offline_min_free_gb(value: Any) -> float:
     """Clamp offline minimum free-space threshold in GB to [0.5, 50.0], defaulting to 3.0."""
     if isinstance(value, bool) or value is None:
         return 3.0
@@ -838,7 +844,7 @@ def get_disk_free_bytes(path: str) -> int:
     return int(shutil.disk_usage(target).free)
 
 
-def check_disk_guardrail(path: str, min_free_gb: float = 3.0) -> dict:
+def check_disk_guardrail(path: str, min_free_gb: float = 3.0) -> dict[str, Any]:
     """Check whether `path` has at least `min_free_gb` free bytes available for offline downloads."""
     target_path = str(path or SPOTIFY_CLIENT_CACHE_DIR)
     free_bytes = get_disk_free_bytes(target_path)
