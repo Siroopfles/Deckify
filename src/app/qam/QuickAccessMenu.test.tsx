@@ -88,7 +88,11 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../../core/steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../../core/steamMenu", () => ({
+  registerSteamMenu: vi.fn(() => vi.fn()),
+  getMenuPosition: vi.fn(() => 3),
+  setMenuPosition: vi.fn((pos: number) => pos),
+}));
 vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
 vi.mock("../overlay/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
