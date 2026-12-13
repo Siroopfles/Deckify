@@ -258,7 +258,7 @@ async def get_tv_context(self) -> dict:
     return {"ok": True, **ctx}
 
 async def get_settings(self) -> dict:
-    return dict(self._settings)
+    return _public_settings_payload(self)
 
 
 async def get_settings_v2(self) -> dict:

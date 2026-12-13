@@ -462,8 +462,27 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
     # ── Settings & Audio Profiles ──────────────────────────────
 
     async def test_settings_get_and_set(self):
-        s = await self.plugin.get_settings()
-        self.assertIsInstance(s, dict)
+        original_settings = dict(self.plugin._settings)
+        try:
+            self.plugin._settings.update({
+                "access_token": "secret-access-token",
+                "refresh_token": "secret-refresh-token",
+                "token_expires_at": 9999999999,
+                "active_game_override_snapshot": {"volume": 42},
+                "device_name": "Living Room Deck",
+            })
+            s = await self.plugin.get_settings()
+            self.assertIsInstance(s, dict)
+            for internal_key in (
+                "access_token",
+                "refresh_token",
+                "token_expires_at",
+                "active_game_override_snapshot",
+            ):
+                self.assertNotIn(internal_key, s)
+            self.assertEqual(s.get("device_name"), "Living Room Deck")
+        finally:
+            self.plugin._settings = original_settings
 
         # Test audio profiles
         prof_res = await self.plugin.set_setting("game_audio_profiles", {"game_123": 45})
