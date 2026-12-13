@@ -115,6 +115,13 @@
 - [ ] **Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations** — TV Corner Mini-HUD, Spotify Canvas via CDP (with toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), and 1-click Spotify Flatpak installer (`ECO-01`..`ECO-06`).
 - [ ] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and full live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`).
 
+### Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts
+
+**Goal:** Deliver Playlist Duplicate & Dead-Track Cleaner (`LIB-01`), in-playlist search/sort/filter (`LIB-02`), BPM/Energy/Key badges & filter (`LIB-03`), Smart Shuffle 24h no-repeat & Release Radar / New Drops (`LIB-04`), and podcast episode chapters + NetEase `klyric`/`tlyric` rendering (`LIB-05`).
+**Depends on:** Phase 40
+**Requirements:** LIB-01, LIB-02, LIB-03, LIB-04, LIB-05
+**Plans:** 6 plans
+
 ## Backlog & Future Milestones
 
 See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
