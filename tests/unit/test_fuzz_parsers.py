@@ -102,8 +102,9 @@ if _HAS_HYPOTHESIS:
     )
     settings.load_profile(FUZZ_PROFILE)
 
-    logger.info("Hypothesis fuzz profile=%s seed=%s", FUZZ_PROFILE, FUZZ_SEED)
-    print(f"[fuzz] hypothesis profile={FUZZ_PROFILE} seed={FUZZ_SEED}")
+    safe_profile = "nightly" if FUZZ_PROFILE == "nightly" else "pr"
+    logger.info("Hypothesis fuzz profile=%s seed=%d", safe_profile, FUZZ_SEED)
+    print(f"[fuzz] hypothesis profile={safe_profile} seed={FUZZ_SEED}")
 
     _json_scalars = st.one_of(
         st.none(),

@@ -7,6 +7,7 @@ from pathlib import Path
 import posixpath
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time

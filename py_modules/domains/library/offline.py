@@ -10,6 +10,7 @@ from py_modules.core import config as common
 from py_modules.core.config import (
     SPOTIFY_CLIENT_CACHE_DIR,
     _save_settings,
+    check_disk_guardrail,
     clamp_offline_min_free_gb,
 )
 from py_modules.core.decky_shim import decky

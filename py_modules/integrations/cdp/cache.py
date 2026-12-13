@@ -6,6 +6,7 @@ import threading
 import time
 
 from py_modules.core.config import DECK_HOME
+from py_modules.core.decky_shim import decky
 
 DISCOVERY_MIXES_CACHE_FILE = os.path.join(DECK_HOME, ".cache", "deckify", "discovery_mixes.json")
 OFFLINE_DOWNLOADS_CACHE_FILE = os.path.join(DECK_HOME, ".cache", "deckify", "offline_downloads.json")
