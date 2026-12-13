@@ -14,7 +14,20 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 - **Previous Baseline:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (shipped 2026-12-13)
 - **Codebase Health:** Modular TypeScript frontend and Python backend, 0 `ruff` errors (full ruleset, 0 ignores), 0 `mypy` strict errors in `contracts`/`core`, Vitest `95.18%` stmts / `96.55%` funcs / `96.75%` lines (55/55 files, 578/578 tests), Python backend `96.24%` local / `96.33%` CI, 0 High/Medium Bandit findings, all 17/17 PR #29 CI checks `SUCCESS`.
 
-## Next Milestone (Queued: v0.9.0-beta.1)
+## Current Milestone: v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features
+
+**Goal:** Deliver the complete UI/UX & Settings overhaul, local music library, multi-account switcher, playlist/discovery/lyrics/podcast power features, Audio DSP 2.0, offline voice search, TV/smart-home ecosystem integrations, and diagnostic-gated Safe Mode — verified live on the Steam Machine.
+
+**Target features:**
+- UI/UX Revamp, categorized/searchable Settings, Cache & Storage dashboard, Onboarding Wizard, Steam Menu `Y` switch, Move-to-Folder UI, Phase 999.1 QAM polish, Decky Loader Steam-update check
+- `LOCAL-01` (MP3/FLAC local library + Steam soundtracks) & `MULTI-01` (multi-account switcher)
+- Playlist Duplicate & Dead-Track Cleaner (confirm modal + dedicated test playlist), in-playlist search/sort/filter, BPM/Energy/Key badges, Smart Shuffle (24h no-repeat), Release Radar / New Drops, podcast chapters, NetEase `klyric`/`tlyric`
+- Phase 999.2 EQ (manual preamp + `TV / Soundbar`), Bluetooth Auto-Switching Audio Profiles, Per-Game Auto-Mute on Alt-Tab/Overlay, Cutscene Auto-Pause, Live Audio Latency Calibration Helper
+- `VOICE-01` (offline push-to-talk voice search)
+- TV Corner Mini-HUD, Spotify Canvas (CDP + toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), 1-click Spotify Flatpak installer
+- Diagnostic-gated Safe Mode Recovery Toggle & Per-Device Layout Export/Import
+
+## Next Milestone (Queued: TBD)
 
 After PR #29 merges, open **`v0.9.0-beta.1`** for the full UI/UX revamp, Settings overhaul, and next-gen features:
 - Full UI/UX revamp & QOL + complete Settings categorization/search (live Steam Machine CDP testing) + Phase 999.1 QAM UX/styling + First-Run Onboarding Wizard + Steam Menu `Y` position switch + Move playlist to folder UI + Cache & Storage dashboard

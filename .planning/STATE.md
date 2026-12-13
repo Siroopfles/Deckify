@@ -1,16 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.8.0-beta.7
-milestone_name: "CI Strict Quality Gates & PR #29 Closure"
-status: milestone_complete
-last_updated: "2026-12-13T14:00:00Z"
+milestone: v0.9.0-beta.1
+milestone_name: "UI/UX Revamp, Settings Overhaul & Next-Gen Features"
+status: ready_to_discuss
+last_updated: "2026-12-13T14:01:00Z"
 last_activity: 2026-12-13
 progress:
-  total_phases: 1
-  completed_phases: 1
-  total_plans: 7
-  completed_plans: 7
-  percent: 100
+  total_phases: 7
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -20,14 +20,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Milestone `v0.8.0-beta.7` shipped — awaiting `/gsd-new-milestone` (`v0.9.0-beta.1`)
+**Current focus:** Milestone `v0.9.0-beta.1` — ready for Phase 39 (`UI/UX Revamp, Settings Overhaul & QAM Polish`)
 
 ## Current Position
 
-Phase: 38 complete (PR #29 merged into `main` at `f71fc40fe131eb73e94cafb80f5f9921cd457fd2`)
-Plan: 7/7 complete
-Status: Milestone `v0.8.0-beta.7` archived & tagged
-Last activity: 2026-12-13 — Milestone v0.8.0-beta.7 completed and archived
+Phase: 39 of 45 (UI/UX Revamp, Settings Overhaul & QAM Polish)
+Plan: Not planned yet
+Status: Ready for `/gsd-discuss-phase 39` or `/gsd-plan-phase 39`
+Last activity: 2026-12-13 — Milestone v0.9.0-beta.1 initialized (Phases 39–45, 28 requirements)
 
 
 ## Performance Metrics
