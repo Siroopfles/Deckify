@@ -228,13 +228,11 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_client_window_operations(self):
         # 1. Status via CDP
         self.execute.return_value = {"ok": True, "running": True, "logged_in": True, "auth_url": None}
-        st = await self.plugin.get_client_window_status()
-        self.assertTrue(st["ok"])
-        self.assertTrue(st["logged_in"])
-
         auth_st = await self.plugin.get_spotify_client_auth_status()
         self.assertTrue(auth_st["ok"])
+        self.assertTrue(auth_st["logged_in"])
         self.assertTrue(auth_st["running"])
+        self.assertFalse(hasattr(main.Plugin, "get_client_window_status"))
 
     # ── TaskSupervisor & @rpc_safe Hardening (Phase 33) ────────
 

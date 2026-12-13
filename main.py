@@ -876,8 +876,6 @@ class Plugin:
     @rpc_safe
     async def get_spotify_client_auth_status(self) -> dict: return await system.get_client_auth_status()
     @rpc_safe
-    async def get_client_window_status(self) -> dict: return await system.get_client_auth_status()
-    @rpc_safe
     async def create_playlist(self, name: str, public: bool = False, description: str = "") -> dict: return await library_playlists.create_playlist(self, name, public, description)
     @rpc_safe
     async def update_playlist_details(self, playlist_id: str, name: str, description: str = "") -> dict: return await library_playlists.update_playlist_details(self, playlist_id, name, description)
@@ -1111,8 +1109,7 @@ class Plugin:
     ) -> dict:
         return await library_offline.toggle_offline_download(self, uri, download, item_meta)
 
-    @rpc_safe
-    async def get_offline_status(self, uris: list[str] | None = None) -> dict: return await library_offline.get_offline_status(self, uris)
+    async def _get_offline_status(self, uris: list[str] | None = None) -> dict: return await library_offline.get_offline_status(self, uris)
     @rpc_safe
     async def get_offline_downloads_list(self) -> dict: return await library_offline.get_offline_downloads_list(self)
     @rpc_safe

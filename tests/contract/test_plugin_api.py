@@ -737,6 +737,40 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             f"RPC_SPECS keys not canonical on main.Plugin: {non_canonical_specs}",
         )
 
+        # Reverse parity: every public (non-`_`) callable on main.Plugin must be
+        # wired in rpcClient.ts, a documented Phase 37.3 alias, or explicitly allowlisted.
+        COMPAT_ALIASES = frozenset({
+            "play_track",      # Phase 37.3 backward-compat alias for play_tracks
+            "toggle_like",     # Phase 37.3 backward-compat alias for toggle_like_track
+            "set_native_mix",  # Phase 37.3 backward-compat alias for set_native_playlist_mix
+        })
+        ALLOWED_NON_CLIENT_PLUGIN_METHODS = frozenset({
+            "get_settings",               # Contracted (RPC_SPECS) sanitized settings getter
+            "get_sleep_timer_status",     # Sync status helper embedded in get_status()
+            "get_mpris_status",           # Diagnostic read-only MPRIS status helper
+            "get_resilience_status",      # Diagnostic read-only resilience status helper
+            "get_track_recommendations",  # Discovery helper retained for RPC/unit contract
+            "get_tv_context",             # Diagnostic TV/dock hardware context helper
+            "logout_spotify",             # Lifecycle helper retained for Settings/auth parity
+            "stop_spotify_client",        # Lifecycle pair with start_spotify_client
+        })
+        public_plugin_methods = {
+            name
+            for name in dir(main.Plugin)
+            if not name.startswith("_") and callable(getattr(main.Plugin, name))
+        }
+        extra_public = sorted(
+            public_plugin_methods
+            - wire_names
+            - COMPAT_ALIASES
+            - ALLOWED_NON_CLIENT_PLUGIN_METHODS
+        )
+        self.assertEqual(
+            extra_public,
+            [],
+            f"Uncategorized public methods on main.Plugin: {extra_public}",
+        )
+
     async def test_get_deprecation_warnings_via_plugin_rpc(self):
         from py_modules.core.deprecation import DeprecationRegistry
 

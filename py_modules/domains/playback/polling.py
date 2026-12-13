@@ -127,7 +127,7 @@ async def _poll_playback(self) -> bool:
             isinstance(v, dict) and v.get("offline_state") == "downloading"
             for v in offline_cache.values()
         ):
-            await self.get_offline_status()
+            await self._get_offline_status()
     except Exception as e:
         decky.logger.debug("Active download disk check failed: %s", e)
 
