@@ -162,6 +162,25 @@
         "romanize_overlay_enabled": {
           "type": "boolean"
         },
+        "lyrics_karaoke_enabled": {
+          "type": "boolean"
+        },
+        "lyrics_translation_enabled": {
+          "type": "boolean"
+        },
+        "audio_features_badges_enabled": {
+          "type": "boolean"
+        },
+        "audio_features_key_format": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "camelot"
+          ]
+        },
+        "audio_features_external_fallback": {
+          "type": "boolean"
+        },
         "toast_enabled": {
           "type": "boolean"
         },

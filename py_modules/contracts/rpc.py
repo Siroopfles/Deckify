@@ -433,4 +433,16 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
         "link_profile_to_steam_user", ("str", "str | None"), "GenericOkResult"
     ),
     "notify_active_steam_user": RpcMethodSpec("notify_active_steam_user", ("str",), "GenericOkResult"),
+    # Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts (LIB-01..LIB-05)
+    "scan_playlist_issues": RpcMethodSpec("scan_playlist_issues", ("str", "bool", "str"), "GenericOkResult"),
+    "clean_playlist_tracks": RpcMethodSpec(
+        "clean_playlist_tracks", ("str", "list[dict[str, Any]]", "str"), "GenericOkResult"
+    ),
+    "undo_playlist_clean": RpcMethodSpec("undo_playlist_clean", ("str",), "GenericOkResult"),
+    "get_audio_features": RpcMethodSpec("get_audio_features", ("list[str]", "bool | None"), "GenericOkResult"),
+    "smart_shuffle_playlist": RpcMethodSpec(
+        "smart_shuffle_playlist", ("str", "list[str] | None", "int"), "GenericOkResult"
+    ),
+    "get_new_drops": RpcMethodSpec("get_new_drops", ("bool", "int", "int"), "GenericOkResult"),
+    "refresh_new_drops": RpcMethodSpec("refresh_new_drops", ("int",), "GenericOkResult"),
 }

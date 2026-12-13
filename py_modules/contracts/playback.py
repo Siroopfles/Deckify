@@ -39,6 +39,7 @@ class TrackMeta:
     artist_id: str | None = None
     album_id: str | None = None
     media_type: str | None = None
+    description: str | None = None
 
 
 @contract(passthrough=True)

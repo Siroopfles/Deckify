@@ -853,3 +853,58 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._settings["local_music_dirs"] = ["/run/media/mmcblk0p1/Music"]
         res = await self.plugin.get_status()
         self.assertEqual(res["settings"]["local_music_dirs"], ["/run/media/mmcblk0p1/Music"])
+
+    async def test_phase41_rpcs_registered_and_delegate(self):
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = (
+            "scan_playlist_issues",
+            "clean_playlist_tracks",
+            "undo_playlist_clean",
+            "get_audio_features",
+            "smart_shuffle_playlist",
+            "get_new_drops",
+            "refresh_new_drops",
+        )
+        for name in expected_rpcs:
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            self.assertTrue(callable(getattr(main.Plugin, name, None)), f"Missing on Plugin: {name}")
+
+        with patch.object(
+            main.library_playlists,
+            "scan_playlist_issues",
+            new_callable=AsyncMock,
+            return_value={"ok": True, "duplicates": [], "dead_tracks": []},
+        ) as m_scan:
+            res = await self.plugin.scan_playlist_issues("pl123", fuzzy=True, keep_policy="newest")
+            self.assertTrue(res["ok"])
+            m_scan.assert_awaited_once_with(self.plugin, "pl123", fuzzy=True, keep_policy="newest")
+
+        with patch.object(
+            main.library_playlists,
+            "scan_playlist_issues",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("boom"),
+        ):
+            err_res = await self.plugin.scan_playlist_issues("pl123")
+            self.assertFalse(err_res["ok"])
+            self.assertIn("boom", err_res["error"])
+
+        with patch.object(
+            main.library_discovery,
+            "refresh_new_drops",
+            new_callable=AsyncMock,
+            return_value={"ok": True, "releases": []},
+        ) as m_drops:
+            res = await self.plugin.refresh_new_drops(window_days=14)
+            self.assertTrue(res["ok"])
+            m_drops.assert_awaited_once_with(self.plugin, window_days=14)
+
+    async def test_status_exposes_phase41_settings_defaults(self):
+        res = await self.plugin.get_status()
+        settings = res["settings"]
+        self.assertEqual(settings.get("audio_features_badges_enabled", True), True)
+        self.assertEqual(settings.get("audio_features_key_format", "standard"), "standard")
+        self.assertEqual(settings.get("audio_features_external_fallback", False), False)
+        self.assertEqual(settings.get("lyrics_karaoke_enabled", True), True)
+        self.assertEqual(settings.get("lyrics_translation_enabled", False), False)

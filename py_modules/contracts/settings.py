@@ -129,6 +129,17 @@ class OverlaySettings:
         FieldMeta(options=("dual", "romanized_only"), description="Romanized lyrics display style"),
     ] = "dual"
     romanize_overlay_enabled: bool = False
+    lyrics_karaoke_enabled: bool = True
+    lyrics_translation_enabled: bool = False
+    audio_features_badges_enabled: bool = True
+    audio_features_key_format: Annotated[
+        Literal["standard", "camelot"],
+        FieldMeta(
+            options=("standard", "camelot"),
+            description="Musical key notation format",
+        ),
+    ] = "standard"
+    audio_features_external_fallback: bool = False
     toast_enabled: bool = True
     toast_sound_enabled: bool = False
     toast_position: Annotated[

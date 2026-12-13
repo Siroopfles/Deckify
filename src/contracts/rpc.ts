@@ -41,6 +41,7 @@ export interface TrackMeta {
   artist_id?: string | null;
   album_id?: string | null;
   media_type?: string | null;
+  description?: string | null;
 }
 
 export interface SpotifyDevice {
@@ -198,6 +199,8 @@ export interface SyncedLine {
   timeMs: number;
   text: string;
   romanized?: string | null;
+  translation?: string | null;
+  words?: Record<string, unknown>[] | null;
 }
 
 export interface ChordBindingsMap {
@@ -259,6 +262,11 @@ export interface OverlaySettings {
   romanize_lyrics_enabled?: boolean;
   romanize_display_style?: "dual" | "romanized_only";
   romanize_overlay_enabled?: boolean;
+  lyrics_karaoke_enabled?: boolean;
+  lyrics_translation_enabled?: boolean;
+  audio_features_badges_enabled?: boolean;
+  audio_features_key_format?: "standard" | "camelot";
+  audio_features_external_fallback?: boolean;
   toast_enabled?: boolean;
   toast_sound_enabled?: boolean;
   toast_position?: string;

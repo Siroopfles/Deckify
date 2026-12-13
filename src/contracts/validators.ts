@@ -42,6 +42,7 @@ export const TrackMetaSchema = v.looseObject({
   artist_id: v.optional(v.nullable(v.string())),
   album_id: v.optional(v.nullable(v.string())),
   media_type: v.optional(v.nullable(v.string())),
+  description: v.optional(v.nullable(v.string())),
 });
 
 export const SpotifyDeviceSchema = v.looseObject({
@@ -199,6 +200,8 @@ export const SyncedLineSchema = v.looseObject({
   timeMs: v.number(),
   text: v.string(),
   romanized: v.optional(v.nullable(v.string())),
+  translation: v.optional(v.nullable(v.string())),
+  words: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
 });
 
 export const ChordBindingsMapSchema = v.looseObject({
@@ -260,6 +263,11 @@ export const OverlaySettingsSchema = v.strictObject({
   romanize_lyrics_enabled: v.optional(v.boolean()),
   romanize_display_style: v.optional(v.picklist(["dual", "romanized_only"])),
   romanize_overlay_enabled: v.optional(v.boolean()),
+  lyrics_karaoke_enabled: v.optional(v.boolean()),
+  lyrics_translation_enabled: v.optional(v.boolean()),
+  audio_features_badges_enabled: v.optional(v.boolean()),
+  audio_features_key_format: v.optional(v.picklist(["standard", "camelot"])),
+  audio_features_external_fallback: v.optional(v.boolean()),
   toast_enabled: v.optional(v.boolean()),
   toast_sound_enabled: v.optional(v.boolean()),
   toast_position: v.optional(v.string()),

@@ -875,4 +875,47 @@ export const rpcClient = {
 
   notifyActiveSteamUser: (steamId64: string): Promise<GenericOkResult & Record<string, unknown>> =>
     invokeOk("notify_active_steam_user", steamId64),
+
+  // ── Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts ─
+
+  scanPlaylistIssues: (
+    playlistId: string,
+    fuzzy = false,
+    keepPolicy: "oldest" | "newest" = "oldest",
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("scan_playlist_issues", playlistId, fuzzy, keepPolicy),
+
+  cleanPlaylistTracks: (
+    playlistId: string,
+    itemsToRemove: Array<Record<string, unknown>>,
+    snapshotId = "",
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("clean_playlist_tracks", playlistId, itemsToRemove, snapshotId),
+
+  undoPlaylistClean: (undoId: string): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("undo_playlist_clean", undoId),
+
+  getAudioFeatures: (
+    trackIds: string[],
+    allowExternalFallback: boolean | null = null,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_audio_features", trackIds, allowExternalFallback),
+
+  smartShufflePlaylist: (
+    playlistId: string,
+    trackUris: string[] | null = null,
+    windowS = 86400,
+    play = false,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("smart_shuffle_playlist", playlistId, trackUris, windowS, play),
+
+  getNewDrops: (
+    forceRefresh = false,
+    maxAgeS = 21600,
+    windowDays = 30,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_new_drops", forceRefresh, maxAgeS, windowDays),
+
+  refreshNewDrops: (windowDays = 30): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("refresh_new_drops", windowDays),
 };

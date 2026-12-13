@@ -68,6 +68,9 @@ from py_modules.domains.audio.engine import (  # noqa: E402
     _update_spotify_prefs_content,  # noqa: F401
 )
 from py_modules.domains.library import (  # noqa: E402
+    audio_features as library_audio_features,
+)
+from py_modules.domains.library import (  # noqa: E402
     catalog as library_catalog,
 )
 from py_modules.domains.library import (  # noqa: E402
@@ -1787,6 +1790,123 @@ class Plugin:
             return {"ok": False, "error": "Invalid steam_id64"}
         self._get_profiles_manager()
         return await oauth_server.handle_active_steam_user(self, steam_id64.strip())
+
+    # ── Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts ──
+
+    @rpc_safe
+    async def scan_playlist_issues(
+        self,
+        playlist_id: str,
+        fuzzy: bool = False,
+        keep_policy: str = "oldest",
+    ) -> dict:
+        try:
+            return await library_playlists.scan_playlist_issues(
+                self,
+                playlist_id,
+                fuzzy=bool(fuzzy),
+                keep_policy=str(keep_policy or "oldest"),
+            )
+        except Exception as exc:
+            decky.logger.error("scan_playlist_issues failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def clean_playlist_tracks(
+        self,
+        playlist_id: str,
+        items_to_remove: list,
+        snapshot_id: str = "",
+    ) -> dict:
+        try:
+            return await library_playlists.clean_playlist_tracks(
+                self,
+                playlist_id,
+                items_to_remove,
+                snapshot_id=str(snapshot_id or ""),
+            )
+        except Exception as exc:
+            decky.logger.error("clean_playlist_tracks failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def undo_playlist_clean(self, undo_id: str) -> dict:
+        try:
+            return await library_playlists.undo_playlist_clean(self, undo_id)
+        except Exception as exc:
+            decky.logger.error("undo_playlist_clean failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def get_audio_features(
+        self,
+        track_ids: list,
+        allow_external_fallback: bool | None = None,
+    ) -> dict:
+        try:
+            token = await self._ensure_token()
+            storage = getattr(self, "_storage", None)
+            return await _exec(
+                lambda: library_audio_features.get_audio_features(
+                    track_ids,
+                    allow_external_fallback=allow_external_fallback,
+                    token=token,
+                    plugin=self,
+                    storage=storage,
+                )
+            )
+        except Exception as exc:
+            decky.logger.error("get_audio_features failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def smart_shuffle_playlist(
+        self,
+        playlist_id: str,
+        track_uris: list | None = None,
+        window_s: int = 86400,
+        play: bool = False,
+    ) -> dict:
+        try:
+            return await library_playlists.smart_shuffle_playlist(
+                self,
+                playlist_id,
+                track_uris=track_uris,
+                window_s=int(window_s),
+                play=bool(play),
+            )
+        except Exception as exc:
+            decky.logger.error("smart_shuffle_playlist failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def get_new_drops(
+        self,
+        force_refresh: bool = False,
+        max_age_s: int = 21600,
+        window_days: int = 30,
+    ) -> dict:
+        try:
+            return await library_discovery.get_new_drops(
+                self,
+                force_refresh=bool(force_refresh),
+                max_age_s=int(max_age_s),
+                window_days=int(window_days),
+            )
+        except Exception as exc:
+            decky.logger.error("get_new_drops failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+    @rpc_safe
+    async def refresh_new_drops(self, window_days: int = 30) -> dict:
+        try:
+            return await library_discovery.refresh_new_drops(
+                self,
+                window_days=int(window_days),
+            )
+        except Exception as exc:
+            decky.logger.error("refresh_new_drops failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
 
     # ── OAuth & Token Lifecycle ────────────────────────────────
 

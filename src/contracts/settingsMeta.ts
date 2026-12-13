@@ -278,6 +278,36 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "romanize_overlay_enabled",
     "default": false
   },
+  "overlay.lyrics_karaoke_enabled": {
+    "section": "overlay",
+    "key": "lyrics_karaoke_enabled",
+    "default": true
+  },
+  "overlay.lyrics_translation_enabled": {
+    "section": "overlay",
+    "key": "lyrics_translation_enabled",
+    "default": false
+  },
+  "overlay.audio_features_badges_enabled": {
+    "section": "overlay",
+    "key": "audio_features_badges_enabled",
+    "default": true
+  },
+  "overlay.audio_features_key_format": {
+    "section": "overlay",
+    "key": "audio_features_key_format",
+    "default": "standard",
+    "options": [
+      "standard",
+      "camelot"
+    ],
+    "description": "Musical key notation format"
+  },
+  "overlay.audio_features_external_fallback": {
+    "section": "overlay",
+    "key": "audio_features_external_fallback",
+    "default": false
+  },
   "overlay.toast_enabled": {
     "section": "overlay",
     "key": "toast_enabled",
