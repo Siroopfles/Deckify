@@ -90,16 +90,46 @@ export async function run(ctx) {
       };
     });
 
+    // Helper: click a settings category pill inside the modal and wait for its panel.
+    const waitForSelectorInModal = async (selector, timeoutMs = 4000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const found = await ctx.bpm.evaluate((sel) => {
+          const scope =
+            document.querySelector('[data-testid="deckify-modal-shell"]') ||
+            document.querySelector('[data-deckify-modal-shell="true"]') ||
+            document.querySelector('[role="dialog"]') ||
+            document;
+          return Boolean(scope.querySelector(sel));
+        }, selector);
+        if (found) return true;
+        await ctx.bpm.waitForTimeout(150);
+      }
+      return false;
+    };
+
+    const selectSettingsCategory = async (categoryId, expectedSelector) => {
+      const pillSelector = `[data-testid="settings-category-pill-${categoryId}"]`;
+      await waitForSelectorInModal(pillSelector, 4000);
+      await ctx.bpm.evaluate((sel) => {
+        const scope =
+          document.querySelector('[data-testid="deckify-modal-shell"]') ||
+          document.querySelector('[data-deckify-modal-shell="true"]') ||
+          document.querySelector('[role="dialog"]') ||
+          document;
+        const pill = scope.querySelector(sel);
+        if (pill) pill.click();
+      }, pillSelector);
+      return await waitForSelectorInModal(expectedSelector, 4000);
+    };
+
     // 2. MULTI-01 & D-28: Read-only Settings > General verification.
-    await ctx.openModalTab("Settings", 800);
-    await ctx.bpm.evaluate(() => {
-      const generalPill = document.querySelector('[data-testid="settings-category-pill-general"]');
-      if (generalPill) generalPill.click();
-    });
-    await ctx.bpm.waitForTimeout(450);
+    await ctx.openModalTab("Settings", 900);
+    await selectSettingsCategory("general", '[data-testid="accounts-card"]');
 
     settingsGeneralCheck = await ctx.bpm.evaluate(() => {
       const scope =
+        document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
@@ -136,22 +166,17 @@ export async function run(ctx) {
       };
     });
 
-    // 3. D-21: Switch to System & Storage and verify conditional per-profile breakdown.
-    const switchedToStorage = await ctx.bpm.evaluate(() => {
-      const candidates = Array.from(document.querySelectorAll("button, [role='button'], [role='tab']"));
-      const target = candidates.find((el) => /System\s*(&|and)\s*Storage/i.test(el.textContent || ""));
-      if (!target) return false;
-      target.click();
-      return true;
-    });
-
-    if (switchedToStorage) {
-      await ctx.bpm.waitForTimeout(450);
-    }
+    // 3. D-21: Switch to System & Storage via locale-independent pill testid.
+    await selectSettingsCategory("system_storage", '[data-testid="storage-dashboard-card"]');
 
     storageBreakdownCheck = await ctx.bpm.evaluate((profileCountHint) => {
-      const dashboard = document.querySelector('[data-testid="storage-dashboard-card"]');
-      const breakdown = document.querySelector('[data-testid="storage-profile-breakdown"]');
+      const scope =
+        document.querySelector('[data-testid="deckify-modal-shell"]') ||
+        document.querySelector('[data-deckify-modal-shell="true"]') ||
+        document.querySelector('[role="dialog"]') ||
+        document;
+      const dashboard = scope.querySelector('[data-testid="storage-dashboard-card"]');
+      const breakdown = scope.querySelector('[data-testid="storage-profile-breakdown"]');
       const breakdownVisible = Boolean(breakdown);
 
       let hasTabularNums = true;
