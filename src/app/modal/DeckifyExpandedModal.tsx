@@ -38,7 +38,9 @@ import { Sidebar } from "../../shared/components/Sidebar";
 import { focusHalo } from "../../shared/components/InteractiveRow";
 import { TrackActionModal, recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
 import { CollectionActionItem, CollectionActionModal } from "../../shared/components/CollectionActionModal";
+import { FolderPickerModal, movePlaylistToFolder } from "../../shared/components/FolderPickerModal";
 import { JamQrModal } from "../../shared/components/JamQrModal";
+import { OnboardingWizardModal, type OnboardingAudioQuality, type OnboardingEngine } from "../../features/onboarding/OnboardingWizardModal";
 import { OfflineTogglePayload } from "../../shared/components/OfflineStatusUI";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
 import { TvSplitView } from "../tv/TvSplitView";
@@ -695,6 +697,14 @@ function renderJamQrOverlay(props: React.ComponentProps<typeof JamQrModal> & { o
   return <JamQrModal {...jamProps} />;
 }
 
+export function shouldAutoShowOnboarding(status: StatusResponse | null | undefined): boolean {
+  if (!status) return false;
+  const completed = Boolean(
+    (status.settings as Record<string, unknown> | undefined)?.onboarding_completed,
+  );
+  return !completed && !status.authenticated;
+}
+
 function renderCollectionActionOverlay(opts: {
   actionCollection: PinnedPlaylistItem | null;
   pinnedUris: Set<string>;
@@ -702,6 +712,7 @@ function renderCollectionActionOverlay(opts: {
   offlineDownloads: Record<string, OfflineDownloadItem>;
   allUserPlaylists: PlaylistItem[];
   setActionCollection: (v: PinnedPlaylistItem | null) => void;
+  setFolderPickerCollection: (v: CollectionActionItem | null) => void;
   setMode: (v: ViewMode) => void;
   setPendingEditPlaylist: (v: PlaylistItem | null) => void;
   setPendingDeletePlaylist: (v: PlaylistItem | null) => void;
@@ -742,6 +753,10 @@ function renderCollectionActionOverlay(opts: {
           image_url: col.image_url,
           isDownloaded,
         });
+      }}
+      onMoveToFolder={(col: CollectionActionItem) => {
+        opts.setActionCollection(null);
+        opts.setFolderPickerCollection(col);
       }}
       onEditPlaylist={(col: CollectionActionItem) => openPlaylistCrud(col, opts.setPendingEditPlaylist)}
       onDeletePlaylist={(col: CollectionActionItem) => openPlaylistCrud(col, opts.setPendingDeletePlaylist)}
@@ -818,6 +833,15 @@ function useModalUiState(status: StatusResponse | null | undefined) {
   isCrudModalOpenRef.current = isCrudModalOpen;
   const [pendingEditPlaylist, setPendingEditPlaylist] = useState<PlaylistItem | null>(null);
   const [pendingDeletePlaylist, setPendingDeletePlaylist] = useState<PlaylistItem | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const onboardingCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!status || onboardingCheckedRef.current) return;
+    onboardingCheckedRef.current = true;
+    if (shouldAutoShowOnboarding(status)) {
+      setShowOnboarding(true);
+    }
+  }, [status]);
   const focusedIndexRef = useRef<number>(0);
   const grabCancelRef = useRef<(() => boolean) | null>(null);
   const grabCommitRef = useRef<(() => Promise<void> | void) | null>(null);
@@ -833,6 +857,7 @@ function useModalUiState(status: StatusResponse | null | undefined) {
     tileSearchMode, setTileSearchMode, searchHistory, setSearchHistory,
     focusedHistoryQuery, setFocusedHistoryQuery,
     isGrabbing, setIsGrabbing, isGrabbingRef, isCrudModalOpen, setIsCrudModalOpen, isCrudModalOpenRef,
+    showOnboarding, setShowOnboarding,
     pendingEditPlaylist, setPendingEditPlaylist, pendingDeletePlaylist, setPendingDeletePlaylist,
     focusedIndexRef, grabCancelRef, grabCommitRef, queueGrabTriggerRef, playlistGrabTriggerRef,
     ...featureUi,
@@ -2831,7 +2856,14 @@ interface ModalBundle {
 
 function renderBundleTvSection(b: ModalBundle) {
   const { core, data, lyrTv, act, navRt } = b;
-  const blocked = Boolean(core.drill.actionTrack || core.drill.actionCollection || core.ui.jamModalOpen || core.ui.pendingEngineSwitchDownload);
+  const blocked = Boolean(
+    core.drill.actionTrack ||
+    core.drill.actionCollection ||
+    core.drill.folderPickerCollection ||
+    core.ui.jamModalOpen ||
+    core.ui.pendingEngineSwitchDownload ||
+    core.ui.showOnboarding,
+  );
   return renderTvSplitSection({
     blocked, t: navRt.t, status: core.playback.status, currentPositionMs: core.playback.currentPositionMs,
     clockController: core.playback.clock, trackOffsetMs: core.lyr.trackOffsetMs, queueTracks: core.lib.queueTracks,
@@ -2983,6 +3015,7 @@ function buildEngineTabProps(b: ModalBundle): React.ComponentProps<typeof Settin
     offlineStoragePath: st?.offline_storage_path ?? st?.settings?.offline_storage_path,
     onReloadOfflineDownloads: data.offlineSync.loadOfflineDownloads,
     featureStatuses: navRt.featureStatuses, onFeatureToggled: navRt.setFeatureStatuses,
+    onLaunchOnboarding: () => core.ui.setShowOnboarding(true),
   };
 }
 
@@ -3056,11 +3089,74 @@ function renderBundleOverlays(b: ModalBundle) {
     renderCollectionActionOverlay({
       actionCollection: core.drill.actionCollection, pinnedUris: act.pinnedUris, pinnedCount: act.pinnedPlaylists.length,
       offlineDownloads: core.ui.offlineDownloads, allUserPlaylists: core.lib.allUserPlaylists,
-      setActionCollection: core.drill.setActionCollection, setMode: core.setMode,
+      setActionCollection: core.drill.setActionCollection, setFolderPickerCollection: core.drill.setFolderPickerCollection,
+      setMode: core.setMode,
       setPendingEditPlaylist: core.ui.setPendingEditPlaylist, setPendingDeletePlaylist: core.ui.setPendingDeletePlaylist,
       onPlayTrack: act.pb.handlePlayTrack, onTogglePin: act.folderPin.handleTogglePin,
       onToggleOfflineDownload: data.offline.handleToggleOfflineDownload,
     }),
+    core.drill.folderPickerCollection && (() => {
+      const col = core.drill.folderPickerCollection;
+      const playlistId = col.id || col.uri.split(":").pop() || "";
+      const currentFolder = core.lib.folders.find((f) => (f.playlist_ids ?? []).includes(playlistId));
+      return (
+        <FolderPickerModal
+          key="folder-picker-overlay"
+          playlistId={playlistId}
+          playlistName={col.name}
+          folders={core.lib.folders}
+          currentFolderId={currentFolder?.id ?? null}
+          onClose={() => core.drill.setFolderPickerCollection(null)}
+          onSelectMove={async (targetFolderId) => {
+            const res = await movePlaylistToFolder({
+              playlistId,
+              currentFolderId: currentFolder?.id ?? null,
+              targetFolderId,
+              folders: core.lib.folders,
+            });
+            if (res?.ok) {
+              const targetName = targetFolderId
+                ? (core.lib.folders.find((f) => f.id === targetFolderId)?.name ?? targetFolderId)
+                : navRt.t("folderPicker.rootNoFolder");
+              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: targetName }));
+              await data.loaders.loadFolders();
+              core.drill.setFolderPickerCollection(null);
+            } else {
+              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
+            }
+          }}
+          onCreateAndMove={async (folderName) => {
+            const res = await movePlaylistToFolder({
+              playlistId,
+              currentFolderId: currentFolder?.id ?? null,
+              newFolderName: folderName,
+              folders: core.lib.folders,
+            });
+            if (res?.ok) {
+              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: folderName }));
+              await data.loaders.loadFolders();
+              core.drill.setFolderPickerCollection(null);
+            } else {
+              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
+            }
+          }}
+        />
+      );
+    })(),
+    core.ui.showOnboarding && (
+      <OnboardingWizardModal
+        key="onboarding-wizard-overlay"
+        isAuthenticated={Boolean(core.playback.status?.authenticated)}
+        initialEngine={(data.audioBackend === "spotify_client" ? "spotify_client" : "librespot") as OnboardingEngine}
+        initialDynamicGlow={(core.playback.status?.settings as Record<string, unknown> | undefined)?.accent_theme !== "spotify"}
+        initialVolume={typeof core.playback.status?.volume === "number" ? core.playback.status.volume : 70}
+        initialAudioQuality={((core.playback.status?.settings as Record<string, unknown> | undefined)?.audio_quality as OnboardingAudioQuality | undefined) ?? "320"}
+        initialAutoDucking={(core.playback.status?.settings as Record<string, unknown> | undefined)?.auto_ducking !== false}
+        onClose={() => core.ui.setShowOnboarding(false)}
+        onCompleted={() => core.playback.refreshStatus()}
+        showToast={data.toast.showToast}
+      />
+    ),
     renderJamQrOverlay({
       open: core.ui.jamModalOpen, audioBackend: data.audioBackend, jamSession: core.ui.jamSession,
       shareUri: t?.uri || (t?.id ? `spotify:track:${t.id}` : null),
@@ -3080,7 +3176,14 @@ function renderBundleOverlays(b: ModalBundle) {
 
 function renderDeckifyModalBundle(b: ModalBundle) {
   const { core, data, navRt } = b;
-  const blocked = Boolean(core.drill.actionTrack || core.drill.actionCollection || core.ui.jamModalOpen || core.ui.pendingEngineSwitchDownload);
+  const blocked = Boolean(
+    core.drill.actionTrack ||
+    core.drill.actionCollection ||
+    core.drill.folderPickerCollection ||
+    core.ui.jamModalOpen ||
+    core.ui.pendingEngineSwitchDownload ||
+    core.ui.showOnboarding,
+  );
   return renderModalShellRoot({
     closeModal: b.closeModal, attachNav: navRt.attachNav, mode: core.mode, tvModeActive: core.ui.tvModeActive,
     accent: navRt.accent, animationsSuspended: navRt.animationsSuspended,
@@ -3349,6 +3452,7 @@ function useModalDrilldownState() {
   const [artistAlbums, setArtistAlbums] = useState<AlbumItem[]>([]);
   const [actionTrack, setActionTrack] = useState<TrackItem | null>(null);
   const [actionCollection, setActionCollection] = useState<PinnedPlaylistItem | null>(null);
+  const [folderPickerCollection, setFolderPickerCollection] = useState<CollectionActionItem | null>(null);
   const [showAddToPlaylistModal, setShowAddToPlaylistModal] = useState(false);
   const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
   return {
@@ -3361,6 +3465,7 @@ function useModalDrilldownState() {
     artistAlbums, setArtistAlbums,
     actionTrack, setActionTrack,
     actionCollection, setActionCollection,
+    folderPickerCollection, setFolderPickerCollection,
     showAddToPlaylistModal, setShowAddToPlaylistModal,
     playlistPickerOpen, setPlaylistPickerOpen,
   };

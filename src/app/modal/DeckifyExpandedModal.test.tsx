@@ -1055,7 +1055,7 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
         ],
       },
     };
-    stateValues[17] = [pinnedAlbum];
+    stateValues[18] = [pinnedAlbum];
 
     stateIdx = 0;
     refIdx = 0;
