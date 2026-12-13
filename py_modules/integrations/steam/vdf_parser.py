@@ -80,7 +80,7 @@ def normalize_appid(raw_appid) -> int | None:
         return None
     try:
         return int(raw_appid) & 0xFFFFFFFF
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
