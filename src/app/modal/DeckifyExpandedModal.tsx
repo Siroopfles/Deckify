@@ -505,9 +505,26 @@ const FULL_BLEED = {
   width: "96vw",
   minWidth: "96vw",
   maxWidth: "96vw",
-  flexShrink: 0,
+  marginLeft: "calc((100% - 96vw) / 2)",
   boxSizing: "border-box" as const,
 };
+
+function clearSteamDialogChrome(el: HTMLDivElement | null): void {
+  if (!el || typeof el.closest !== "function") return;
+  const dialog = el.closest(".DialogContent") as HTMLElement | null;
+  if (!dialog) return;
+  dialog.style.background = "transparent";
+  dialog.style.boxShadow = "none";
+  dialog.style.border = "none";
+  dialog.style.padding = "0";
+  dialog.style.maxWidth = "none";
+  dialog.style.width = "100%";
+  const inner = dialog.querySelector(".DialogContent_InnerWidth") as HTMLElement | null;
+  if (inner) {
+    inner.style.maxWidth = "none";
+    inner.style.width = "100%";
+  }
+}
 
 function escapeCssAttr(val: string): string {
   if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
@@ -2589,42 +2606,32 @@ function renderModalShellRoot(opts: {
   return (
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
       <div
+        ref={(el: HTMLDivElement | null) => {
+          clearSteamDialogChrome(el);
+          attachNav(el);
+        }}
+        data-testid="deckify-modal-shell"
+        data-active-tab={mode}
+        data-tv-mode={tvModeActive ? "true" : "false"}
         style={{
-          position: "fixed",
-          inset: 0,
-          width: "100vw",
-          height: "100vh",
+          ...getSemanticThemeVars(),
+          ...getThemeCssVars(accent, animationsSuspended),
+          ...FULL_BLEED,
+          height: "84vh",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "rgba(0, 0, 0, 0.55)",
+          flexDirection: "column",
+          borderRadius: 14,
+          background: "var(--deckify-bg, #121212)",
+          color: "var(--deckify-text, #fff)",
+          overflow: "hidden",
+          boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          position: "relative",
           zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
         }}
       >
-        <div
-          ref={attachNav}
-          data-testid="deckify-modal-shell"
-          data-active-tab={mode}
-          data-tv-mode={tvModeActive ? "true" : "false"}
-          style={{
-            ...getSemanticThemeVars(),
-            ...getThemeCssVars(accent, animationsSuspended),
-            ...FULL_BLEED,
-            height: "84vh",
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: 14,
-            background: "var(--deckify-bg, #121212)",
-            color: "var(--deckify-text, #fff)",
-            overflow: "hidden",
-            boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            position: "relative",
-          }}
-        >
-          {renderModalAmbientGlow(artwork)}
-          {children}
-        </div>
+        {renderModalAmbientGlow(artwork)}
+        {children}
       </div>
     </ModalRootAny>
   );
