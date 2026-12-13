@@ -14,6 +14,24 @@ const mockListProfileBackups = vi.fn().mockResolvedValue({ ok: true, backups: []
 const mockRestoreProfileBackup = vi.fn().mockResolvedValue({ ok: true, mode: "merge", warnings: [] });
 const mockDeleteProfileBackup = vi.fn().mockResolvedValue({ ok: true });
 const mockClearLyricsCache = vi.fn().mockResolvedValue({ ok: true, deleted: 4 });
+const mockGetStorageUsage = vi.fn().mockResolvedValue({
+  ok: true,
+  image_cache: { bytes: 1024 * 1024 * 12, files: 42, path: "/home/deck/.cache/deckify/images" },
+  lyrics_cache: { bytes: 1024 * 256, files: 8, path: "/home/deck/.cache/deckify/lyrics" },
+  spotify_cache: { bytes: 1024 * 1024 * 120, files: 300, path: "/home/deck/.var/app/com.spotify.Client/cache/spotify" },
+  offline_summary: { bytes: 1024 * 1024 * 50, count: 10 },
+  disk: { free_bytes: 1024 ** 3 * 25, total_bytes: 1024 ** 3 * 512, path: "/home/deck" },
+});
+const mockClearImageCache = vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 12 });
+const mockClearSpotifyCache = vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 120 });
+const mockClearAllCache = vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 132 });
+const mockGetDeckyHealth = vi.fn().mockResolvedValue({
+  ok: true,
+  decky_version: "3.1.0",
+  plugin_runtime_ok: true,
+  cef_cdp_reachable: true,
+  cef_port: 9229,
+});
 const mockAddEventListener = vi.fn(() => "listener-token");
 const mockRemoveEventListener = vi.fn();
 
@@ -60,6 +78,21 @@ vi.mock("@decky/api", () => ({
     }
     if (name === "clear_lyrics_cache") {
       return (...args: any[]) => mockClearLyricsCache(...args);
+    }
+    if (name === "get_storage_usage") {
+      return (...args: any[]) => mockGetStorageUsage(...args);
+    }
+    if (name === "clear_image_cache") {
+      return (...args: any[]) => mockClearImageCache(...args);
+    }
+    if (name === "clear_spotify_cache") {
+      return (...args: any[]) => mockClearSpotifyCache(...args);
+    }
+    if (name === "clear_all_cache") {
+      return (...args: any[]) => mockClearAllCache(...args);
+    }
+    if (name === "get_decky_health") {
+      return (...args: any[]) => mockGetDeckyHealth(...args);
     }
     return vi.fn().mockResolvedValue({ ok: true });
   },
@@ -163,7 +196,20 @@ vi.mock("react", () => ({
   useMemo: (fn: any) => fn(),
 }));
 
-import { SettingsTab, CrossfadeSettingRow, OfflineTravelSection, BulkDeleteConfirmModal } from "./SettingsTab";
+import { SettingsTab, CrossfadeSettingRow, OfflineTravelSection, BulkDeleteConfirmModal, type SettingsTabProps } from "./SettingsTab";
+import {
+  SETTINGS_CATEGORIES,
+  getLastSettingsCategory,
+  setLastSettingsCategory,
+} from "./settingsRegistry";
+import { StorageDashboardCard, StorageClearConfirmModal } from "./StorageDashboardCard";
+import { DeckyHealthRow } from "./DeckyHealthRow";
+import { GeneralCategory } from "./GeneralCategory";
+import { PlaybackEngineCategory } from "./PlaybackEngineCategory";
+import { AudioDspCategory } from "./AudioDspCategory";
+import { AppearanceHudCategory } from "./AppearanceHudCategory";
+import { ControlsChordsCategory } from "./ControlsChordsCategory";
+import { SystemStorageCategory } from "./SystemStorageCategory";
 import {
   BackupManagerCard,
   RestoreBackupConfirmModal,
@@ -178,7 +224,51 @@ import { setUiLanguage } from "../../i18n";
 
 beforeEach(() => {
   setUiLanguage("en");
+  setLastSettingsCategory("general");
 });
+
+const CATEGORY_COMPONENTS = new Set<any>([
+  GeneralCategory,
+  PlaybackEngineCategory,
+  AudioDspCategory,
+  AppearanceHudCategory,
+  ControlsChordsCategory,
+  SystemStorageCategory,
+]);
+
+function expandCategoryNodes(tree: any): any {
+  if (!tree) return tree;
+  if (Array.isArray(tree)) return tree.map(expandCategoryNodes);
+  if (typeof tree === "object" && CATEGORY_COMPONENTS.has(tree.type)) {
+    return expandCategoryNodes(tree.type(tree.props));
+  }
+  if (typeof tree === "object" && tree.props && tree.props.children) {
+    const children = Array.isArray(tree.props.children)
+      ? tree.props.children.map(expandCategoryNodes)
+      : expandCategoryNodes(tree.props.children);
+    return { ...tree, props: { ...tree.props, children } };
+  }
+  return tree;
+}
+
+/**
+ * Legacy test helper: renders SettingsTab across all 6 categories and returns
+ * a combined tree so pre-Phase-39 tests keep every assertion intact while
+ * exercising the real categorized SettingsTab component.
+ */
+function renderAllCategories(props: SettingsTabProps): any {
+  const prev = getLastSettingsCategory();
+  const prevEmptyCount = mockEmptyArrayCallCount;
+  try {
+    return SETTINGS_CATEGORIES.map((cat) => {
+      mockEmptyArrayCallCount = prevEmptyCount;
+      setLastSettingsCategory(cat.id);
+      return expandCategoryNodes(SettingsTab(props));
+    });
+  } finally {
+    setLastSettingsCategory(prev);
+  }
+}
 
 function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
   if (!tree) return results;
@@ -268,7 +358,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Smooth Audio Ducking Engine card heading and description", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -281,7 +371,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders SliderFields for Fade Down Speed, Fade Up Speed, and Attenuation Percentage", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -305,7 +395,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         auto_ducking_volume: 30,
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: fixedStatus,
       refreshStatus,
       showToast,
@@ -317,7 +407,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Attenuation Mode options (Proportional vs Fixed Level)", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -330,7 +420,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Voice Chat Ducking toggle and Silence Hold Delay SliderField", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -344,7 +434,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("invokes backendSetSetting when changing Fade Down Speed, Fade Up Speed, and Silence Hold Delay sliders", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -366,7 +456,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Notification Sound toggle and persists toast_sound_enabled", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -382,7 +472,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("invokes backendSetSetting with ducking_mode when selecting Fixed Level", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -405,7 +495,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         auto_ducking: false,
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: disabledStatus,
       refreshStatus,
       showToast,
@@ -419,7 +509,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Controller & Trigger Navigation card with ToggleFields and SliderFields and persists clamped settings", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -470,7 +560,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         overlay_lyrics_offset_ms: 0,
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: overlayEnabledStatus,
       refreshStatus,
       showToast,
@@ -517,7 +607,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         overlay_lyrics_offset_ms: 0,
       },
     };
-    const cleanup = SettingsTab({
+    const cleanup = renderAllCategories({
       status: overlayEnabledStatus,
       refreshStatus,
       showToast,
@@ -546,7 +636,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
   });
 
   it("renders Sleep Timer Fade Out ToggleField and SliderField", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -571,7 +661,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         sleep_timer_fade_enabled: false,
       },
     };
-    const disabledTree = SettingsTab({
+    const disabledTree = renderAllCategories({
       status: disabledStatus,
       refreshStatus,
       showToast,
@@ -582,7 +672,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
 
   it("updates sleep_timer_fade_enabled and sleep_timer_fade_duration via set_setting", async () => {
     mockSetSetting.mockClear();
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -610,7 +700,7 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
         fading: true,
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: fadingStatus,
       refreshStatus,
       showToast,
@@ -630,7 +720,7 @@ describe("Equalizer & Audio Presets", () => {
   });
 
   it("renders 7 preset pills across two horizontal Focusable rows with no flow-children='row'", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -664,7 +754,7 @@ describe("Equalizer & Audio Presets", () => {
   });
 
   it("renders all 10 vertical ISO graphic EQ sliders (31 Hz to 16 kHz) side-by-side with +/-12 dB range", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -689,7 +779,7 @@ describe("Equalizer & Audio Presets", () => {
         eq_preset: "bass",
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: bassStatus,
       refreshStatus,
       showToast,
@@ -717,7 +807,7 @@ describe("Equalizer & Audio Presets", () => {
   });
 
   it("displays 'Bypass (0.0 dB)' for flat and 'Preamp: -6.0 dB' for bass preset", () => {
-    const flatTree = SettingsTab({
+    const flatTree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -731,7 +821,7 @@ describe("Equalizer & Audio Presets", () => {
         eq_preset: "bass",
       },
     };
-    const bassTree = SettingsTab({
+    const bassTree = renderAllCategories({
       status: bassStatus,
       refreshStatus,
       showToast,
@@ -740,7 +830,7 @@ describe("Equalizer & Audio Presets", () => {
   });
 
   it("renders Active Game EQ Override badge and global isolation caption only when active_game_override is present", () => {
-    const idleTree = SettingsTab({
+    const idleTree = renderAllCategories({
       status: { ...mockStatus, active_game_override: null },
       refreshStatus,
       showToast,
@@ -748,7 +838,7 @@ describe("Equalizer & Audio Presets", () => {
     expect(findText(idleTree)).not.toContain("Active Game EQ Override:");
     expect(findText(idleTree)).not.toContain("Edits below update your global baseline");
 
-    const overrideTree = SettingsTab({
+    const overrideTree = renderAllCategories({
       status: {
         ...mockStatus,
         active_game_override: {
@@ -780,7 +870,7 @@ describe("Equalizer & Audio Presets", () => {
         eq_preset: "gaming",
       },
     };
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: overrideStatus,
       refreshStatus,
       showToast,
@@ -807,7 +897,7 @@ describe("Equalizer & Audio Presets", () => {
   it("renders Active Game EQ Override on a dedicated full-width banner row below the Equalizer header and subscribes to game_audio_override_changed", () => {
     const longName =
       "A Very Long Steam Game Title That Exceeds The Header Width On Handheld 1280x800 Screen";
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         active_game_override: {
@@ -887,7 +977,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
   });
 
   it("renders Docked Audio-Switching card with Disabled badge and live dock_status badges", () => {
-    const disabledTree = SettingsTab({
+    const disabledTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: { ...mockStatus.settings!, dock_auto_switch_enabled: false },
@@ -905,7 +995,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
     expect(findText(disabledTree)).toContain("Docked Audio-Switching");
     expect(findText(disabledTree)).toContain("Disabled");
 
-    const dockedTree = SettingsTab({
+    const dockedTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: { ...mockStatus.settings!, dock_auto_switch_enabled: true },
@@ -922,7 +1012,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
     });
     expect(findText(dockedTree)).toContain("Docked: FiiO K7 USB DAC");
 
-    const btTree = SettingsTab({
+    const btTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: { ...mockStatus.settings!, dock_auto_switch_enabled: true },
@@ -939,7 +1029,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
     });
     expect(findText(btTree)).toContain("Bluetooth Held");
 
-    const overrideTree = SettingsTab({
+    const overrideTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: { ...mockStatus.settings!, dock_auto_switch_enabled: true },
@@ -956,7 +1046,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
     });
     expect(findText(overrideTree)).toContain("Manual Override");
 
-    const monitoringTree = SettingsTab({
+    const monitoringTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: { ...mockStatus.settings!, dock_auto_switch_enabled: true },
@@ -975,7 +1065,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
   });
 
   it("renders all 4 ToggleFields inside Focusable flow-children='column' and toggles Auto-Switch on Dock", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -992,7 +1082,10 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
 
     const columnFocusables = findNodes(
       tree,
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.["flow-children"] === "column"
+      (n) =>
+        (n.type === Focusable || n.type === "Focusable") &&
+        n.props?.["flow-children"] === "column" &&
+        !n.props?.onButtonDown
     );
     const toggleFocusable = columnFocusables.find((f) => {
       const t = findNodes(f, (n) => n.type === ToggleField || n.type === "ToggleField");
@@ -1033,7 +1126,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
       },
     ];
 
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1048,7 +1141,10 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
 
     const columnFocusables = findNodes(
       tree,
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.["flow-children"] === "column"
+      (n) =>
+        (n.type === Focusable || n.type === "Focusable") &&
+        n.props?.["flow-children"] === "column" &&
+        !n.props?.onButtonDown
     );
     const targetFocusable = columnFocusables.find((f) => {
       const rows = findNodes(f, (n) => n.type === InteractiveRow);
@@ -1077,7 +1173,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
       },
     ];
 
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -1092,7 +1188,7 @@ describe("SettingsTab Docked Audio-Switching (Phase 16)", () => {
   });
 
   it("registers dock_audio_switched listener to refresh status and sinks without firing a duplicate toast", () => {
-    SettingsTab({
+    renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -1123,7 +1219,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
   });
 
   it("renders Playback Resilience card with live status badge ('--onevent Live (20s poll)' vs 'Fallback Poll (3s)')", () => {
-    const liveTree = SettingsTab({
+    const liveTree = renderAllCategories({
       status: {
         ...mockStatus,
         resilience_status: {
@@ -1143,7 +1239,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
     expect(liveText).toContain("Playback Resilience");
     expect(liveText).toContain("--onevent Live (20s poll)");
 
-    const fallbackTree = SettingsTab({
+    const fallbackTree = renderAllCategories({
       status: {
         ...mockStatus,
         resilience_status: {
@@ -1165,7 +1261,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
   });
 
   it("toggles all 4 resilience ToggleFields and persists resilience_* keys via set_setting", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1205,7 +1301,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
   });
 
   it("renders Bookmark Expiry (Hours) SliderField (1..24, step 1) when never_expires is false and hides when true", async () => {
-    const expiringTree = SettingsTab({
+    const expiringTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1240,7 +1336,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
     expect(mockSetSetting).toHaveBeenCalledWith("resilience_bookmark_expiry_hours", 24);
 
     // Hidden when resilience_bookmark_never_expires is true
-    const neverTree = SettingsTab({
+    const neverTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1260,7 +1356,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
   });
 
   it("renders manual Resume Bookmark and Dismiss buttons inside flow-children='horizontal' when held_bookmark is present", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         resilience_status: {
@@ -1328,7 +1424,7 @@ describe("SettingsTab - Bluetooth & Media Controls (MPRIS2) UI (Phase 18)", () =
   });
 
   it("renders Bluetooth & Media Controls (MPRIS2) card with 'Active (Bluetooth Ready)' badge in #1db954 when enabled, bus registered, and proxy running", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1361,7 +1457,7 @@ describe("SettingsTab - Bluetooth & Media Controls (MPRIS2) UI (Phase 18)", () =
   });
 
   it("displays 'D-Bus Active (mpris-proxy unavailable)' when proxy_running is false and 'Disabled' when mpris_enabled is false", () => {
-    const unavailableTree = SettingsTab({
+    const unavailableTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1384,7 +1480,7 @@ describe("SettingsTab - Bluetooth & Media Controls (MPRIS2) UI (Phase 18)", () =
     });
     expect(findText(unavailableTree)).toContain("D-Bus Active (mpris-proxy unavailable)");
 
-    const disabledTree = SettingsTab({
+    const disabledTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1409,7 +1505,7 @@ describe("SettingsTab - Bluetooth & Media Controls (MPRIS2) UI (Phase 18)", () =
   });
 
   it("toggles Enable MPRIS2 Media Controls and Auto-Start BlueZ mpris-proxy and persists via set_setting", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1451,7 +1547,7 @@ describe("SettingsTab - Bluetooth & Media Controls (MPRIS2) UI (Phase 18)", () =
   });
 
   it("hides Auto-Start BlueZ mpris-proxy ToggleField when mpris_enabled is false", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1493,7 +1589,7 @@ describe("SettingsTab - Silent HUD Banner & In-Game Quick Chords (Phase 20)", ()
   });
 
   it("mounts ChordBindingsCard as JSX inside Notifications & Controller Shortcuts with defaults and custom status settings", () => {
-    const defaultTree = SettingsTab({
+    const defaultTree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -1515,7 +1611,7 @@ describe("SettingsTab - Silent HUD Banner & In-Game Quick Chords (Phase 20)", ()
       toggle_like: [3, 23],
       cycle_pinned: [24],
     };
-    const customTree = SettingsTab({
+    const customTree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1535,7 +1631,7 @@ describe("SettingsTab - Silent HUD Banner & In-Game Quick Chords (Phase 20)", ()
   });
 
   it("persists silent_banner_enabled and shows toast via ChordBindingsCard onToggleSilentBanner", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -1553,7 +1649,7 @@ describe("SettingsTab - Silent HUD Banner & In-Game Quick Chords (Phase 20)", ()
   });
 
   it("saves full 8-action gamepad_chord_bindings map and rolls back with toast on backend failure or rejection", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -1594,7 +1690,7 @@ describe("SettingsTab - Silent HUD Banner & In-Game Quick Chords (Phase 20)", ()
   });
 
   it("renders Notification / Banner Corner 4-button selector even when overlay_enabled is false and saves silent_banner_position", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -1666,7 +1762,7 @@ describe("SettingsTab - Accent Theme & Handheld Battery Eco-Mode (Phase 21, THEM
   });
 
   it("renders Accent Theme card with 3 horizontal auto-width pills and saves accent_theme", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...baseStatus,
         settings: { ...baseStatus.settings!, accent_theme: "dynamic_album" },
@@ -1704,7 +1800,7 @@ describe("SettingsTab - Accent Theme & Handheld Battery Eco-Mode (Phase 21, THEM
   });
 
   it("renders Handheld Battery Eco-Mode live status badges and persists eco settings", async () => {
-    const onBatteryTree = SettingsTab({
+    const onBatteryTree = renderAllCategories({
       status: baseStatus,
       ecoStatus: {
         enabled: true,
@@ -1724,7 +1820,7 @@ describe("SettingsTab - Accent Theme & Handheld Battery Eco-Mode (Phase 21, THEM
     });
     expect(findText(onBatteryTree)).toContain("On Battery — Active");
 
-    const sleepingTree = SettingsTab({
+    const sleepingTree = renderAllCategories({
       status: baseStatus,
       ecoStatus: {
         enabled: true,
@@ -1744,7 +1840,7 @@ describe("SettingsTab - Accent Theme & Handheld Battery Eco-Mode (Phase 21, THEM
     });
     expect(findText(sleepingTree)).toContain("Engine Sleeping");
 
-    const bypassedTree = SettingsTab({
+    const bypassedTree = renderAllCategories({
       status: {
         ...baseStatus,
         settings: { ...baseStatus.settings!, eco_mode_enabled: false },
@@ -1814,7 +1910,7 @@ describe("Native Crossfade (RADIO-02)", () => {
   });
 
   it("renders CrossfadeSettingRow inside Playback & Audiophile Features with Crossfade SliderField", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         audio_backend: "spotify_client",
@@ -2013,7 +2109,7 @@ describe("SettingsTab - Offline Travel Mode & Storage Downloads Manager (Phase 2
 
 describe("SettingsTab TvSettingsCard (TV-01 / TV-02)", () => {
   it("renders TvSettingsCard with tv_auto_activate_mode, tv_visualizer_enabled, tv_visualizer_style, and tv_burnin_guard_enabled controls", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         settings: {
           tv_auto_activate_mode: "on_open",
@@ -2069,7 +2165,7 @@ describe("SettingsTab Deck Wrapped & BackupManagerCard (STATS-01 / STATS-02)", (
   it("renders 'Track Deck Wrapped Listening Stats' ToggleField bound to stats_tracking_enabled and BackupManagerCard", async () => {
     const showToast = vi.fn();
     const refreshStatus = vi.fn();
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -2219,7 +2315,7 @@ describe("SettingsTab - CJK Romanization & Clear Lyrics Cache (Phase 23, LYRICS-
   });
 
   it("toggles Romanize CJK Lyrics, switches Romanization Display (Dual-Line / Romanized Only), and toggles Romanize In-Game Overlay", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: {
         ...mockStatus,
         settings: {
@@ -2260,7 +2356,7 @@ describe("SettingsTab - CJK Romanization & Clear Lyrics Cache (Phase 23, LYRICS-
   });
 
   it("invokes clear_lyrics_cache RPC on Clear Lyrics Cache button click and handles failure", async () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -2292,7 +2388,7 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
   });
 
   it("renders SettingsTab section h2 with fontWeight 700", () => {
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: mockStatus,
       refreshStatus,
       showToast,
@@ -2315,7 +2411,7 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
       } as any,
     };
 
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: devStatus,
       refreshStatus,
       showToast,
@@ -2374,7 +2470,7 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
     delete settingsAny.trigger_seek_seconds;
     delete settingsAny.trigger_page_size;
 
-    const tree = SettingsTab({
+    const tree = renderAllCategories({
       status: statusWithAllSections,
       refreshStatus,
       showToast,
@@ -2407,7 +2503,7 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
     const { setUiLanguage } = await import("../../i18n");
     setUiLanguage("nl");
     try {
-      const tree = SettingsTab({
+      const tree = renderAllCategories({
         status: mockStatus,
         refreshStatus,
         showToast,
@@ -2419,5 +2515,129 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
     } finally {
       setUiLanguage("auto");
     }
+  });
+});
+
+describe("SettingsTab - Phase 39 Categorized UI, Live Search & Storage Dashboard (UI-01 / UI-02)", () => {
+  const refreshStatus = vi.fn();
+  const showToast = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setLastSettingsCategory("general");
+  });
+
+  it("renders horizontal category pill bar (never row) and switches visible category + persists in memory", () => {
+    const tree = SettingsTab({ status: mockStatus, refreshStatus, showToast });
+    const pillBar = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-category-pills")[0];
+    expect(pillBar).toBeDefined();
+    expect(pillBar.props["flow-children"]).toBe("horizontal");
+    expect(pillBar.props["flow-children"]).not.toBe("row");
+
+    // Default active panel is general
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "settings-category-panel-general").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "settings-category-panel-audio_dsp").length).toBe(0);
+
+    // Clicking Audio & DSP pill updates in-memory session category
+    const audioPill = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-category-pill-audio_dsp")[0];
+    expect(audioPill).toBeDefined();
+    audioPill.props.onClick();
+    expect(getLastSettingsCategory()).toBe("audio_dsp");
+
+    const afterSwitch = SettingsTab({ status: mockStatus, refreshStatus, showToast });
+    expect(findNodes(afterSwitch, (n) => n.props?.["data-testid"] === "settings-category-panel-audio_dsp").length).toBe(1);
+  });
+
+  it("does not set autoFocus on the search field", () => {
+    const tree = SettingsTab({ status: mockStatus, refreshStatus, showToast });
+    const searchInput = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-search-input")[0];
+    expect(searchInput).toBeDefined();
+    expect(searchInput.props.autoFocus).toBeUndefined();
+    // Clear button hidden when search query is empty
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "settings-search-clear-btn").length).toBe(0);
+  });
+
+  it("does not intercept L1/R1 inside SettingsTab (reserved for modal tabs)", () => {
+    const tree = SettingsTab({ status: mockStatus, refreshStatus, showToast });
+    const rootFocusable = findNodes(tree, (n) => typeof n.props?.onButtonDown === "function")[0];
+    expect(rootFocusable).toBeDefined();
+
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    rootFocusable.props.onButtonDown({ detail: { button: "L1" }, preventDefault, stopPropagation });
+    rootFocusable.props.onButtonDown({ detail: { button: "R1" }, preventDefault, stopPropagation });
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(stopPropagation).not.toHaveBeenCalled();
+  });
+
+  it("handles L2/R2 category switching without touching L1/R1", () => {
+    const tree = SettingsTab({ status: mockStatus, refreshStatus, showToast });
+    const rootFocusable = findNodes(tree, (n) => typeof n.props?.onButtonDown === "function")[0];
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    rootFocusable.props.onButtonDown({ detail: { button: "R2" }, preventDefault, stopPropagation });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mount StorageDashboardCard or DeckyHealthRow on General, only on System & Storage", () => {
+    const generalTree = expandCategoryNodes(SettingsTab({ status: mockStatus, refreshStatus, showToast }));
+    expect(findNodes(generalTree, (n) => n.type === StorageDashboardCard).length).toBe(0);
+    expect(findNodes(generalTree, (n) => n.type === DeckyHealthRow).length).toBe(0);
+    expect(mockGetStorageUsage).not.toHaveBeenCalled();
+    expect(mockGetDeckyHealth).not.toHaveBeenCalled();
+
+    setLastSettingsCategory("system_storage");
+    const sysTree = expandCategoryNodes(SettingsTab({ status: mockStatus, refreshStatus, showToast }));
+    expect(findNodes(sysTree, (n) => n.type === StorageDashboardCard).length).toBe(1);
+    expect(findNodes(sysTree, (n) => n.type === DeckyHealthRow).length).toBe(1);
+  });
+
+  it("StorageDashboardCard loads usage lazily on mount and renders 4 rows + usage bar", () => {
+    const tree = StorageDashboardCard({ showToast });
+    expect(mockGetStorageUsage).toHaveBeenCalledTimes(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-usage-bar").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-image").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-lyrics").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-spotify").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-offline").length).toBe(1);
+  });
+
+  it("StorageClearConfirmModal displays Cancel button before Confirm for safe default focus", () => {
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+    const tree = StorageClearConfirmModal({
+      title: "Clear all caches?",
+      body: "Body",
+      confirmLabel: "Clear All",
+      cancelLabel: "Cancel",
+      isBusy: false,
+      onCancel,
+      onConfirm,
+    });
+    const cancelBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "storage-clear-cancel-btn")[0];
+    const confirmBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "storage-clear-confirm-btn")[0];
+    expect(cancelBtn).toBeDefined();
+    expect(confirmBtn).toBeDefined();
+    cancelBtn.props.onClick();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("DeckyHealthRow calls get_decky_health lazily on mount", () => {
+    const tree = DeckyHealthRow({});
+    expect(mockGetDeckyHealth).toHaveBeenCalledTimes(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "decky-health-row").length).toBe(1);
+  });
+
+  it("renders Run Setup Wizard button in General when onLaunchOnboarding is provided", () => {
+    const onLaunchOnboarding = vi.fn();
+    const tree = expandCategoryNodes(
+      SettingsTab({ status: mockStatus, refreshStatus, showToast, onLaunchOnboarding }),
+    );
+    const btn = findNodes(tree, (n) => n.props?.["data-testid"] === "run-setup-wizard-btn")[0];
+    expect(btn).toBeDefined();
+    btn.props.onClick();
+    expect(onLaunchOnboarding).toHaveBeenCalledTimes(1);
   });
 });
