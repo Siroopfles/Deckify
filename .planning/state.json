@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.8.0-beta.7",
+  "milestone": "v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features",
   "phases": [
     {
       "number": "1",
@@ -227,12 +227,17 @@
       "number": "37.4.1",
       "name": "Address tech debt: audit metadata & unused RPC methods",
       "status": "complete"
+    },
+    {
+      "number": "38",
+      "name": "CI Strict Quality Gates & PR #29 Closure",
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 7 · 0% · executing"
   },
-  "updated_at": "2026-12-13T12:53:10.716Z"
+  "updated_at": "2026-12-13T17:36:55.284Z"
 }

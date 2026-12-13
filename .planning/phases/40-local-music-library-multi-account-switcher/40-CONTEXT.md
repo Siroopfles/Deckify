@@ -50,6 +50,9 @@ Out of scope for Phase 40: Playlist Duplicate Cleaner (`LIB-01`), in-playlist BP
 - **D-24:** Add extra accounts by reusing the existing **QR / OAuth PKCE flow** in an **`"Add Account"`** mode; commit the new profile atomically only after `/me` succeeds (existing active session stays untouched on cancel or error).
 - **D-25:** Show a short toast (`"Switched to {name}"`) and disabled state while switching; display Spotify `display_name` with an optional user-editable local `nickname`.
 
+### Multi-Account: Steam User Linking (`MULTI-01`)
+- **D-28:** Each Spotify profile can optionally be **linked to a Steam user account** registered on the Steam Deck / Steam Machine (discovered read-only from Steam's `loginusers.vdf` — e.g. `SteamID64`, `PersonaName`, `AccountName`, and `MostRecent` — reusing existing VDF parsing helpers where available). In `Settings > General` (Accounts management card), users can pick a Steam account to link/unlink per profile (1:1 mapping: linking a Steam user already bound to another Spotify profile moves the link cleanly). When Deckify detects a different active Steam user on startup or user-switch (via `loginusers.vdf` / Steam client info), it **automatically switches** to the linked Spotify profile (with a toast) if one exists; unlinked Steam users leave the current profile unchanged.
+
 ### Internationalization & Live Verification
 - **D-26:** Add all new Phase 40 user-facing strings to **all 9 supported locales** via `TranslationKey` / `useTranslation()`.
 - **D-27:** Add an isolated CDP verification module under `scripts/cdp-tests/` testing local music UI with temporary dummy MP3/FLAC fixtures in `/tmp` (cleaned up afterwards) and read-only multi-account checks without disturbing real user tokens.
