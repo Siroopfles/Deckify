@@ -49,6 +49,12 @@ async def _maybe_trigger_local_crossfade(
 
 async def _poll_playback(self) -> bool:
     """Poll GET /me/player and emit events. Returns True if API call succeeded."""
+    from py_modules.domains.playback.local_player import get_local_player
+
+    local_player = get_local_player(self)
+    if local_player is not None and local_player.is_active and local_player.is_playing:
+        return True
+
     if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
         if not getattr(self, "_breaker_pause_logged", False):
             decky.logger.debug("Polling paused: spotify_api circuit breaker / Retry-After active")

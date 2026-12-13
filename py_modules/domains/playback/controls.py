@@ -107,6 +107,12 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
 
     method, endpoint = action_map[action]
     params = {"device_id": device_id} if device_id else None
+    if action == "play":
+        from py_modules.domains.playback.local_player import get_local_player
+
+        local_player = get_local_player(plugin)
+        if local_player is not None:
+            await local_player.pause_if_active()
     power_gov = getattr(plugin, "_power_governor", None)
     if action == "play" and power_gov is not None:
         is_running = plugin._is_engine_running() if hasattr(plugin, "_is_engine_running") else True
@@ -306,6 +312,14 @@ async def annotate_tracks_liked(plugin, token: str, tracks: list[dict]) -> None:
 async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = None) -> dict:
     """Save or remove track from user's Liked Songs library."""
     target_id = (track_id or plugin._poll_track_id or "").strip()
+    track_meta = getattr(plugin, "_track_meta", None) or {}
+    from py_modules.domains.playback.local_player import get_local_player
+
+    local_player = get_local_player(plugin)
+    if target_id.startswith("local:") or (
+        not track_id and (track_meta.get("is_local") or (local_player is not None and local_player.is_active))
+    ):
+        return {"ok": False, "error": "Not available for local files", "local": True}
     if target_id.startswith("spotify:track:"):
         target_id = target_id.split(":")[-1]
     if not target_id:
@@ -559,6 +573,11 @@ async def play_tracks(
         body["uris"] = [str(offset_uri).strip()]
     if body and position_ms is not None and int(position_ms) > 0:
         body["position_ms"] = int(position_ms)
+    from py_modules.domains.playback.local_player import get_local_player
+
+    local_player = get_local_player(plugin)
+    if local_player is not None:
+        await local_player.pause_if_active()
     power_gov = getattr(plugin, "_power_governor", None)
     if power_gov is not None and getattr(power_gov, "engine_sleeping", False):
         await power_gov.wake_for_playback()

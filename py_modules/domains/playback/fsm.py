@@ -27,6 +27,7 @@ DEGRADED_STATES: frozenset[str] = frozenset({"reconnecting", "offline", "error"}
 HEALTHY_STATES: frozenset[str] = frozenset({"idle", "connecting", "buffering", "playing", "paused"})
 
 SOURCE_PRIORITY_LIBRESPOT: dict[str, int] = {
+    "local_player": 4,
     "onevent": 3,
     "user_intent": 3,
     "web_api": 2,
@@ -35,6 +36,7 @@ SOURCE_PRIORITY_LIBRESPOT: dict[str, int] = {
 }
 
 SOURCE_PRIORITY_CLIENT: dict[str, int] = {
+    "local_player": 4,
     "cdp": 3,
     "user_intent": 3,
     "web_api": 2,
@@ -218,7 +220,7 @@ class PlaybackStateMachine:
                 incoming_scope: DeviceScope = "local"
             elif is_local_device is False:
                 incoming_scope = "remote"
-            elif source in ("onevent", "cdp"):
+            elif source in ("onevent", "cdp", "local_player"):
                 incoming_scope = "local"
             else:
                 incoming_scope = self._device_scope

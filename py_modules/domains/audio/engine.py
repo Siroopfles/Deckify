@@ -171,7 +171,14 @@ def _get_pactl_sinks() -> list[dict]:
         return []
 
 
-_SPOTIFY_SINK_ALLOWLIST = ("librespot", "spotify", "com.spotify.client", "deckify_eq_out", "effect_output.deckify_eq")
+_SPOTIFY_SINK_ALLOWLIST = (
+    "librespot",
+    "spotify",
+    "com.spotify.client",
+    "deckify_local_player",
+    "deckify_eq_out",
+    "effect_output.deckify_eq",
+)
 _EQ_OUTPUT_TOKENS = ("deckify_eq_out", "effect_output.deckify_eq")
 
 
