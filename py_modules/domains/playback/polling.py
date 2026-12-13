@@ -346,6 +346,14 @@ async def _poll_playback(self) -> bool:
         prev_track_id = self._poll_track_id
         self._poll_track_id = track_id
         storage = getattr(self, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "record_track_play") and track_id:
+            try:
+                storage.record_track_play(
+                    track_id=track_id,
+                    track_uri=str(item.get("uri") or ""),
+                )
+            except Exception as exc:
+                decky.logger.debug("Track-change play_history record failed: %s", exc)
         if storage is not None and hasattr(storage, "flush_all_coalesced"):
             try:
                 storage.flush_all_coalesced(reason="track_change")

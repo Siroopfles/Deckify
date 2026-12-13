@@ -1,13 +1,16 @@
 """Discovery feed, browse categories, mixes, recommendations, and search handlers."""
 
+import calendar
 import html
 import re
 import time
 import urllib.error
 import urllib.parse
+from datetime import date, timedelta
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.integrations.cdp import client as cdp_client
 from py_modules.integrations.cdp.cache import (
     load_discovery_mixes_cache,
@@ -24,8 +27,10 @@ from py_modules.integrations.cdp.discovery import (
 from py_modules.integrations.cdp.library import cdp_get_playlist_tracks
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
+    PRIORITY_BACKGROUND,
     SpotifyRateLimitError,
     _spotify_api_request,
+    is_rate_limit_breaker_open,
 )
 
 
@@ -1122,3 +1127,257 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
         "category_name": _strip_html(category_name or "").strip(),
         "playlists": playlists,
     }
+
+
+_NEW_DROPS_DEFAULT_TTL_S = 21600  # 6 hours
+_NEW_DROPS_STATUS: dict[str, dict] = {}
+
+
+def _is_within_last_n_days(
+    release_date: str,
+    precision: str = "day",
+    days: int = 30,
+    today: date | None = None,
+) -> bool:
+    """Return True if a Spotify release_date falls within the last `days` days."""
+    raw = str(release_date or "").strip()
+    if not raw:
+        return False
+    ref_today = today if today is not None else date.today()
+    cutoff = ref_today - timedelta(days=max(0, int(days)))
+    prec = str(precision or "day").strip().lower()
+    parts = raw.split("-")
+    try:
+        if prec == "day" and len(parts) >= 3:
+            parsed = date(int(parts[0]), int(parts[1]), int(parts[2]))
+            return cutoff <= parsed <= (ref_today + timedelta(days=1))
+        if prec == "month" and len(parts) >= 2:
+            year = int(parts[0])
+            month = int(parts[1])
+            start = date(year, month, 1)
+            last_day = calendar.monthrange(year, month)[1]
+            end = date(year, month, last_day)
+            return end >= cutoff and start <= (ref_today + timedelta(days=1))
+        if prec == "year" and len(parts) >= 1:
+            year = int(parts[0])
+            return date(year, 12, 31) >= cutoff and date(year, 1, 1) <= (ref_today + timedelta(days=1))
+    except (TypeError, ValueError):
+        return False
+    return False
+
+
+def get_new_drops_status(profile_id: str | None = None) -> dict:
+    """Return the latest New Drops scan status for the given or active profile."""
+    store = get_active_storage()
+    pid = profile_id or (store.get_active_profile_id() if store is not None else "default")
+    status = _NEW_DROPS_STATUS.get(pid)
+    if not isinstance(status, dict):
+        return {
+            "scanning": False,
+            "checked": 0,
+            "total": 0,
+            "rate_limited": False,
+            "updated_at": 0.0,
+        }
+    return dict(status)
+
+
+async def get_new_drops(
+    plugin,
+    force_refresh: bool = False,
+    max_age_s: int = _NEW_DROPS_DEFAULT_TTL_S,
+    window_days: int = 30,
+) -> dict:
+    """Scan all followed artists incrementally (no hard cap) and return releases from the last window_days."""
+    token = await plugin._ensure_token()
+    if not token:
+        return {
+            "ok": False,
+            "error": "Not authenticated",
+            "releases": [],
+            "status": get_new_drops_status(),
+        }
+
+    store = getattr(plugin, "_storage", None) or get_active_storage()
+    profile_id = store.get_active_profile_id() if store is not None else "default"
+    status = {
+        "scanning": True,
+        "checked": 0,
+        "total": 0,
+        "rate_limited": False,
+        "updated_at": time.time(),
+    }
+    _NEW_DROPS_STATUS[profile_id] = status
+
+    artists: list[dict] = []
+    seen_artist_ids: set[str] = set()
+    after_cursor: str | None = None
+    rate_limited = False
+
+    while True:
+        if is_rate_limit_breaker_open():
+            rate_limited = True
+            break
+        params: dict[str, str | int] = {"type": "artist", "limit": 50}
+        if after_cursor:
+            params["after"] = after_cursor
+        try:
+            page = await _exec(
+                _spotify_api_request,
+                "me/following",
+                token,
+                "GET",
+                params,
+                None,
+                PRIORITY_BACKGROUND,
+            )
+        except SpotifyRateLimitError:
+            rate_limited = True
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                rate_limited = True
+                break
+            decky.logger.debug("New Drops followed artists HTTP %s", exc.code)
+            break
+        except Exception as exc:
+            decky.logger.debug("New Drops followed artists fetch failed: %s", exc)
+            break
+
+        artists_block = (page or {}).get("artists") or {}
+        items = artists_block.get("items") or []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            aid = str(item.get("id") or "").strip()
+            if aid and aid not in seen_artist_ids:
+                seen_artist_ids.add(aid)
+                artists.append({"id": aid, "name": str(item.get("name") or "")})
+
+        cursors = artists_block.get("cursors") or {}
+        next_after = str(cursors.get("after") or "").strip()
+        if not next_after or next_after == after_cursor or not items:
+            break
+        after_cursor = next_after
+
+    artist_ids = [a["id"] for a in artists]
+    status["total"] = len(artist_ids)
+    status["rate_limited"] = rate_limited
+    _NEW_DROPS_STATUS[profile_id] = dict(status)
+
+    cached_map: dict[str, dict] = {}
+    if store is not None and artist_ids and not force_refresh and hasattr(store, "get_cached_artist_releases"):
+        try:
+            cached_map = store.get_cached_artist_releases(artist_ids, max_age_s=max_age_s) or {}
+        except Exception as exc:
+            decky.logger.debug("New Drops cache read failed: %s", exc)
+            cached_map = {}
+
+    releases_by_artist: dict[str, list[dict]] = {}
+    for aid, entry in cached_map.items():
+        if isinstance(entry, dict) and isinstance(entry.get("releases"), list):
+            releases_by_artist[aid] = list(entry["releases"])
+
+    checked = len(releases_by_artist)
+    status["checked"] = checked
+    _NEW_DROPS_STATUS[profile_id] = dict(status)
+
+    if not rate_limited:
+        for artist in artists:
+            aid = artist["id"]
+            if aid in releases_by_artist:
+                continue
+            if is_rate_limit_breaker_open():
+                rate_limited = True
+                break
+            try:
+                alb_data = await _exec(
+                    _spotify_api_request,
+                    f"artists/{aid}/albums",
+                    token,
+                    "GET",
+                    {"include_groups": "album,single", "limit": 50},
+                    None,
+                    PRIORITY_BACKGROUND,
+                )
+            except SpotifyRateLimitError:
+                rate_limited = True
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429:
+                    rate_limited = True
+                    break
+                decky.logger.debug("New Drops albums HTTP %s for %s", exc.code, aid)
+                continue
+            except Exception as exc:
+                decky.logger.debug("New Drops albums fetch failed for %s: %s", aid, exc)
+                continue
+
+            formatted_releases: list[dict] = []
+            for alb in (alb_data or {}).get("items") or []:
+                if not isinstance(alb, dict):
+                    continue
+                alb_id = str(alb.get("id") or "").strip()
+                if not alb_id:
+                    continue
+                entry = _format_discovery_album(alb)
+                entry["release_date_precision"] = str(alb.get("release_date_precision") or "day")
+                entry["album_type"] = str(alb.get("album_type") or alb.get("album_group") or "album")
+                formatted_releases.append(entry)
+
+            releases_by_artist[aid] = formatted_releases
+            checked += 1
+            status["checked"] = checked
+            _NEW_DROPS_STATUS[profile_id] = dict(status)
+
+            if store is not None and hasattr(store, "upsert_artist_releases"):
+                try:
+                    store.upsert_artist_releases(aid, artist["name"], formatted_releases)
+                except Exception as exc:
+                    decky.logger.debug("New Drops cache write failed for %s: %s", aid, exc)
+
+    # Deduplicate releases by album_id and filter to last window_days
+    deduped: dict[str, dict] = {}
+    today = date.today()
+    for rel_list in releases_by_artist.values():
+        for rel in rel_list:
+            if not isinstance(rel, dict):
+                continue
+            alb_id = str(rel.get("id") or "").strip()
+            if not alb_id or alb_id in deduped:
+                continue
+            r_date = str(rel.get("release_date") or "")
+            r_prec = str(rel.get("release_date_precision") or "day")
+            if _is_within_last_n_days(r_date, r_prec, days=window_days, today=today):
+                deduped[alb_id] = rel
+
+    sorted_releases = sorted(
+        deduped.values(),
+        key=lambda r: str(r.get("release_date") or ""),
+        reverse=True,
+    )
+
+    final_status = {
+        "scanning": False,
+        "checked": checked,
+        "total": len(artist_ids),
+        "rate_limited": rate_limited,
+        "updated_at": time.time(),
+    }
+    _NEW_DROPS_STATUS[profile_id] = dict(final_status)
+
+    return {
+        "ok": True,
+        "releases": sorted_releases,
+        "status": final_status,
+    }
+
+
+async def refresh_new_drops(plugin, window_days: int = 30) -> dict:
+    """Force a fresh New Drops scan across all followed artists."""
+    return await get_new_drops(
+        plugin,
+        force_refresh=True,
+        max_age_s=_NEW_DROPS_DEFAULT_TTL_S,
+        window_days=window_days,
+    )
