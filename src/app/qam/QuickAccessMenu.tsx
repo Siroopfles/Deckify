@@ -701,6 +701,7 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
 }) => {
   const { t } = useTranslation();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const isRateLimited = fsmState === "reconnecting" && fsmReason === "rate_limited";
   const showPill = isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName));
   const showSwitchToDeck = !isDegradedFsmState(fsmState) && deviceScope === "remote" && Boolean(remoteDeviceName);
 
@@ -714,13 +715,17 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
               reason={fsmReason}
               deviceScope={deviceScope}
               deviceName={remoteDeviceName}
-              onRetry={() => {
-                if (activeBackend === "spotify_client" || fsmState === "offline") {
-                  onRefreshStatus();
-                } else {
-                  onStartEngine();
-                }
-              }}
+              onRetry={
+                isRateLimited
+                  ? undefined
+                  : () => {
+                      if (activeBackend === "spotify_client" || fsmState === "offline") {
+                        onRefreshStatus();
+                      } else {
+                        onStartEngine();
+                      }
+                    }
+              }
               compact
             />
           </PanelSectionRow>
@@ -835,24 +840,33 @@ const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   return (
     <>
       {(!authenticated || needsReauth) && (
-        <PanelSectionRow>
-          <div style={{ padding: "8px 0", textAlign: "center" }}>
-            <p style={{ fontSize: 12, opacity: 0.8, marginBottom: 8 }}>
-              {needsReauth ? "Session expired. Scan QR to reconnect:" : "Log in with Spotify on mobile:"}
-            </p>
-            {qrUrl ? (
-              <div style={{ display: "inline-block", padding: 8, background: "#fff", borderRadius: 8 }}>
-                <QRCodeSVG value={qrUrl} size={140} />
-              </div>
-            ) : (
-              <ButtonItem onClick={onStartLogin}>Show Login QR Code</ButtonItem>
-            )}
-          </div>
-        </PanelSectionRow>
+        <>
+          <PanelSectionRow>
+            <div style={{ width: "100%", boxSizing: "border-box", padding: "6px 0", textAlign: "center" }}>
+              <p style={{ fontSize: 12, opacity: 0.8, margin: qrUrl ? "0 0 8px 0" : 0 }}>
+                {authenticated && needsReauth
+                  ? "Spotify permissions updated. Scan QR to reconnect:"
+                  : needsReauth
+                  ? "Session expired. Scan QR to reconnect:"
+                  : "Log in with Spotify on mobile:"}
+              </p>
+              {qrUrl && (
+                <div style={{ display: "inline-block", padding: 8, background: "#fff", borderRadius: 8 }}>
+                  <QRCodeSVG value={qrUrl} size={140} />
+                </div>
+              )}
+            </div>
+          </PanelSectionRow>
+          {!qrUrl && (
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onStartLogin}>Show Login QR Code</ButtonItem>
+            </PanelSectionRow>
+          )}
+        </>
       )}
       {heldBookmark && resiliencePromptHeldEnabled && (
         <PanelSectionRow>
-          <ButtonItem description={bookmarkDesc} onClick={onRestoreBookmark}>
+          <ButtonItem layout="below" description={bookmarkDesc} onClick={onRestoreBookmark}>
             Resume Bookmark
           </ButtonItem>
         </PanelSectionRow>
@@ -1150,7 +1164,17 @@ const QamPinnedStrip: FC<QamPinnedStripProps> = ({ pinnedPlaylists, activeContex
     <PanelSectionRow>
       <Focusable
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", padding: "2px 2px", width: "100%" }}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+          padding: "2px 2px",
+          width: "100%",
+          maxWidth: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+        }}
       >
         {pinnedPlaylists.map((pill) => {
           const fallbackIcon =
@@ -1251,7 +1275,7 @@ const QamBindGameRow: FC<{ activeGameAppId: number | null; onQuickBind: () => vo
 }) =>
   activeGameAppId !== null ? (
     <PanelSectionRow>
-      <ButtonItem onClick={onQuickBind}>
+      <ButtonItem layout="below" onClick={onQuickBind}>
         <span
           style={{
             display: "inline-flex",
@@ -1351,7 +1375,7 @@ const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
   );
   const openRow = (
     <PanelSectionRow>
-      <ButtonItem onClick={openExpandedView}>Open Deckify (Full Screen)</ButtonItem>
+      <ButtonItem layout="below" onClick={openExpandedView}>Open Deckify (Full Screen)</ButtonItem>
     </PanelSectionRow>
   );
 
@@ -1375,7 +1399,7 @@ const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
       <QamBindGameRow activeGameAppId={props.activeGameAppId} onQuickBind={props.onQuickBind} />
       {travelRow}
       <PanelSectionRow>
-        <ButtonItem onClick={props.onToggleControlsExpanded}>
+        <ButtonItem layout="below" onClick={props.onToggleControlsExpanded}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700 }}>
             {props.controlsExpanded ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
             <span>Controls &amp; Settings</span>
@@ -1873,7 +1897,7 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
         <DialogButton
           data-testid="qam-add-account-btn"
           onClick={() => void rpcClient.startOAuth("qr", "add_account")}
-          style={{ minHeight: 36, fontSize: 12, fontWeight: 600 }}
+          style={{ width: "100%", minHeight: 36, fontSize: 12, fontWeight: 600 }}
         >
           {t("accounts.addAccount")}
         </DialogButton>

@@ -503,7 +503,7 @@ export const SEEK_ACCUMULATION_WINDOW_MS = 600;
 
 const FULL_BLEED = {
   width: "96vw",
-  marginLeft: "calc((100% - 96vw) / 2)",
+  maxWidth: "96vw",
   boxSizing: "border-box" as const,
 };
 
@@ -2586,30 +2586,41 @@ function renderModalShellRoot(opts: {
   const { closeModal, attachNav, mode, tvModeActive, accent, animationsSuspended, artwork, children } = opts;
   return (
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
-      <div ref={attachNav} style={{ display: "contents" }}>
-        <div
-          data-testid="deckify-modal-shell"
-          data-active-tab={mode}
-          data-tv-mode={tvModeActive ? "true" : "false"}
-          style={{
-            ...getSemanticThemeVars(),
-            ...getThemeCssVars(accent, animationsSuspended),
-            ...FULL_BLEED,
-            height: "84vh",
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: 14,
-            background: "var(--deckify-bg, #121212)",
-            color: "var(--deckify-text, #fff)",
-            overflow: "hidden",
-            boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            position: "relative",
-            zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
-          }}
-        >
-          {renderModalAmbientGlow(artwork)}
-          {children}
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "rgba(0, 0, 0, 0.55)",
+          zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
+        }}
+      >
+        <div ref={attachNav} style={{ display: "contents" }}>
+          <div
+            data-testid="deckify-modal-shell"
+            data-active-tab={mode}
+            data-tv-mode={tvModeActive ? "true" : "false"}
+            style={{
+              ...getSemanticThemeVars(),
+              ...getThemeCssVars(accent, animationsSuspended),
+              ...FULL_BLEED,
+              height: "84vh",
+              display: "flex",
+              flexDirection: "column",
+              borderRadius: 14,
+              background: "var(--deckify-bg, #121212)",
+              color: "var(--deckify-text, #fff)",
+              overflow: "hidden",
+              boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              position: "relative",
+            }}
+          >
+            {renderModalAmbientGlow(artwork)}
+            {children}
+          </div>
         </div>
       </div>
     </ModalRootAny>

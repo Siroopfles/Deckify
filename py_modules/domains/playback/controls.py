@@ -25,6 +25,7 @@ from py_modules.integrations.cdp import (
     client as cdp_client,
 )
 from py_modules.integrations.spotify.client import (
+    SpotifyRateLimitError,
     _parse_spotify_error,
     _spotify_api_request,
 )
@@ -213,6 +214,9 @@ async def set_shuffle(plugin, state: bool, device_id: str = "") -> dict:
         if e.code == 404:
             return {"ok": False, "error": "No active device found"}
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("set_shuffle(%s) skipped due to rate limit: %s", state, e)
+        return {"ok": False, "error": str(e)}
     except Exception as e:
         decky.logger.error("set_shuffle(%s) failed: %s", state, e)
         return {"ok": False, "error": str(e)}
@@ -777,6 +781,9 @@ async def get_devices(plugin) -> dict:
             "engine_running": engine_running,
             "engine_sleeping": engine_sleeping,
         }
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_devices skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e)}
     except Exception as e:
         decky.logger.error("get_devices failed: %s", e)
         return {"ok": False, "error": str(e)}

@@ -142,6 +142,13 @@ describe("PlaybackStatusPill", () => {
     expect(span.props.children).toBe("Reconnecting\u2026");
   });
 
+  it("renders 'Rate limited — pausing…' when reconnecting with reason='rate_limited'", () => {
+    const pill = PlaybackStatusPill({ state: "reconnecting", reason: "rate_limited" }) as any;
+    const span = findAll(pill, (el) => el?.type === "span")[0];
+    expect(span.props.children).toBe("Rate limited — pausing\u2026");
+    expect(span.props["aria-label"]).toBe("Rate limited — pausing\u2026");
+  });
+
   it("renders passive 'Playing on {deviceName}' indicator with truncation when deviceScope is remote and state is healthy", () => {
     const pill = PlaybackStatusPill({
       state: "playing",

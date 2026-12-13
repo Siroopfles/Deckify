@@ -871,6 +871,8 @@ class MprisBridge:
                     await fader.fade_to(target_sink_vol, 0.15)
             elif prop == "Shuffle":
                 shuf = bool(val)
+                if shuf == bool(getattr(self._plugin, "_shuffle_state", False)):
+                    return
                 self._plugin._shuffle_state = shuf
                 await self._plugin.set_shuffle(shuf)
                 await self.sync_from_plugin()
@@ -878,6 +880,8 @@ class MprisBridge:
                 loop_s = str(val)
                 if loop_s in ("None", "Track", "Playlist"):
                     mapped = {"None": "off", "Track": "track", "Playlist": "context"}[loop_s]
+                    if mapped == str(getattr(self._plugin, "_repeat_state", "off")):
+                        return
                     self._plugin._repeat_state = mapped
                     await self._plugin.set_repeat(mapped)
                     await self.sync_from_plugin()

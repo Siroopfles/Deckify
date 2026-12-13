@@ -346,10 +346,12 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const tree = renderContent();
     const nodes = flattenNodes(tree);
     const strip = nodes.find(
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.overflowX === "auto"
+      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.flexWrap === "wrap"
     );
     expect(strip).toBeDefined();
     expect(strip.props.style.padding).toBe("2px 2px");
+    expect(strip.props.style.maxWidth).toBe("100%");
+    expect(strip.props.style.boxSizing).toBe("border-box");
 
     const pills = flattenNodes(strip).filter((n) => n.props?.["data-deckify-pinned-pill"] === "true");
     expect(pills.length).toBe(4);
