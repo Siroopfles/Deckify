@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import json
 import os
 import re
@@ -7,15 +8,15 @@ import subprocess
 import urllib.parse
 import urllib.request
 
-from py_modules import cdp_bridge
 from py_modules.core.config import (
-    ALLOWED_PLAYBACK_SPEEDS,
     SPOTIFY_CDP_PORT,
     SPOTIFY_CLIENT_CONFIG_DIR,
     SPOTIFY_FLATPAK_ID,
     _build_deck_command,
     decky,
 )
+from py_modules.integrations.cdp import library as _cdp_library
+from py_modules.integrations.cdp import player as _cdp_player
 
 
 def _update_spotify_prefs_content(
@@ -25,7 +26,7 @@ def _update_spotify_prefs_content(
     normalisation: bool = True,
     crossfade_seconds: int = 0,
 ) -> str:
-    """Update Spotify Desktop Client prefs text with quality, lossless, gapless, normalization, and crossfade settings."""
+    """Update Spotify Desktop Client prefs text with quality, lossless, gapless, normalization, and crossfade settings."""  # noqa: E501
     enum_map = {"96": 2, "160": 3, "320": 4, "lossless": 5}
     q_enum = enum_map.get(str(audio_quality).lower(), 4)
     cf_sec = max(0, min(12, int(crossfade_seconds)))
@@ -76,11 +77,7 @@ def _is_denied_ui_stream(low: str) -> bool:
     if "steamwebhelper" in low:
         return True
     return any(
-        (
-            "application.name" in line
-            or "application.process.binary" in line
-            or "node.name" in line
-        )
+        ("application.name" in line or "application.process.binary" in line or "node.name" in line)
         and "chromium" in line
         for line in low.splitlines()
     )
@@ -160,13 +157,15 @@ def _get_pactl_sinks() -> list[dict]:
         for line in proc.stdout.splitlines():
             parts = line.strip().split("\t")
             if len(parts) >= 2:
-                sinks.append({
-                    "id": parts[0],
-                    "name": parts[1],
-                    "module": parts[2] if len(parts) > 2 else "",
-                    "spec": parts[3] if len(parts) > 3 else "",
-                    "state": parts[4] if len(parts) > 4 else "",
-                })
+                sinks.append(
+                    {
+                        "id": parts[0],
+                        "name": parts[1],
+                        "module": parts[2] if len(parts) > 2 else "",
+                        "spec": parts[3] if len(parts) > 3 else "",
+                        "state": parts[4] if len(parts) > 4 else "",
+                    }
+                )
         return sinks
     except Exception:
         return []
@@ -235,10 +234,9 @@ def resolve_spotify_sink_input_ids(
     # Pass 1: exact PID priority (skipped when targeting eq_output_only)
     if pids and not eq_output_only:
         for sink_id, block, _ in filtered_blocks:
-            if any(f'"{p}"' in block for p in pids if p):
-                if sink_id not in seen:
-                    seen.add(sink_id)
-                    matched.append(sink_id)
+            if any(f'"{p}"' in block for p in pids if p) and sink_id not in seen:
+                seen.add(sink_id)
+                matched.append(sink_id)
 
     # Pass 2: allowlist fallback on remaining filtered blocks
     for sink_id, _, low in filtered_blocks:
@@ -402,8 +400,8 @@ def _cdp_call(
                     idx += 4
                 if len(raw) < idx + plen:
                     break
-                frame_data = bytes(raw[idx:idx + plen])
-                del raw[:idx + plen]
+                frame_data = bytes(raw[idx : idx + plen])
+                del raw[: idx + plen]
 
                 # Reply to Ping (0x9) with masked Pong (0xA)
                 if opcode == 0x9:
@@ -439,10 +437,8 @@ def _cdp_call(
                 break
             raw.extend(chunk)
     finally:
-        try:
+        with contextlib.suppress(Exception):
             sock.close()
-        except Exception:
-            pass
     return None
 
 
@@ -508,42 +504,36 @@ def get_spotify_client_auth_status(port: int = SPOTIFY_CDP_PORT) -> dict:
 
 def _fetch_spotify_cdp_folder_tree(port: int = SPOTIFY_CDP_PORT) -> list[dict] | None:
     """Extract the user's complete recursive folder & playlist tree from Spotify's internal RootlistAPI via CDP."""
-    return cdp_bridge.cdp_fetch_folder_tree(port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_fetch_folder_tree(port=port, eval_fn=_cdp_evaluate)
 
 
-def _cdp_toggle_like_track(
-    uri: str, liked: bool, port: int = SPOTIFY_CDP_PORT
-) -> dict:
+def _cdp_toggle_like_track(uri: str, liked: bool, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Add or remove a track in Liked Songs via Official Spotify Client CDP LibraryAPI."""
-    return cdp_bridge.cdp_toggle_like_track(uri, liked=liked, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_toggle_like_track(uri, liked=liked, port=port, eval_fn=_cdp_evaluate)
 
 
-def _cdp_get_liked_tracks(
-    offset: int = 0, fetch_all: bool = True, port: int = SPOTIFY_CDP_PORT
-) -> dict:
+def _cdp_get_liked_tracks(offset: int = 0, fetch_all: bool = True, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Fetch Liked Songs via Official Spotify Client CDP LibraryAPI."""
-    return cdp_bridge.cdp_get_liked_tracks(
-        offset=offset, fetch_all=fetch_all, port=port, eval_fn=_cdp_evaluate
-    )
+    return _cdp_library.cdp_get_liked_tracks(offset=offset, fetch_all=fetch_all, port=port, eval_fn=_cdp_evaluate)
 
 
 def _cdp_get_playlist_tracks(
     playlist_id: str, offset: int = 0, fetch_all: bool = True, port: int = SPOTIFY_CDP_PORT
 ) -> dict:
     """Fetch playlist tracks via Official Spotify Client CDP PlaylistAPI."""
-    return cdp_bridge.cdp_get_playlist_tracks(
+    return _cdp_library.cdp_get_playlist_tracks(
         playlist_id, offset=offset, fetch_all=fetch_all, port=port, eval_fn=_cdp_evaluate
     )
 
 
 def _cdp_get_saved_episodes(offset: int = 0, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Fetch Your Episodes (saved podcast episodes) via Official Spotify Client CDP."""
-    return cdp_bridge.cdp_get_saved_episodes(offset=offset, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_library.cdp_get_saved_episodes(offset=offset, port=port, eval_fn=_cdp_evaluate)
 
 
 def _cdp_set_playback_speed(speed: float, port: int = SPOTIFY_CDP_PORT) -> dict:
     """Set playback speed via Official Spotify Client CDP PlayerAPI.setSpeed."""
-    return cdp_bridge.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
+    return _cdp_player.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
 
 
 def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:
@@ -598,9 +588,7 @@ def configure_offline_storage_path(
     if not ok:
         return {"success": False, "error": err}
 
-    cmd, env = _build_deck_command(
-        ["flatpak", "override", "--user", f"--filesystem={resolved}", SPOTIFY_FLATPAK_ID]
-    )
+    cmd, env = _build_deck_command(["flatpak", "override", "--user", f"--filesystem={resolved}", SPOTIFY_FLATPAK_ID])
     try:
         proc = runner(cmd, env=env, capture_output=True, text=True, timeout=10)
         if getattr(proc, "returncode", 1) != 0:
@@ -615,7 +603,7 @@ def configure_offline_storage_path(
         try:
             existing = ""
             if os.path.isfile(prefs_file):
-                with open(prefs_file, "r", encoding="utf-8") as f:
+                with open(prefs_file, encoding="utf-8") as f:
                     existing = f.read()
             updated = _update_spotify_prefs_offline_path(existing, resolved)
             with open(prefs_file, "w", encoding="utf-8") as f:

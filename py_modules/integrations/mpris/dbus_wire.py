@@ -3,7 +3,6 @@
 import asyncio
 import re
 import struct
-import urllib.parse
 from typing import Any
 
 from py_modules.core import resilience
@@ -326,13 +325,13 @@ class DbusMarshaller:
         elif c == "(":
             self.align(8)
             inner_types = _split_types(sig[1:-1])
-            for t, item in zip(inner_types, value):
+            for t, item in zip(inner_types, value, strict=False):
                 self.write(t, item)
         else:
             raise ValueError(f"Unsupported D-Bus signature: {sig}")
 
     def write_args(self, sig: str, args: list[Any] | tuple[Any, ...]) -> None:
-        for t, v in zip(_split_types(sig), args):
+        for t, v in zip(_split_types(sig), args, strict=False):
             self.write(t, v)
 
 

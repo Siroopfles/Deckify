@@ -1,5 +1,5 @@
 import { FC, useEffect, useRef, useState } from "react";
-import { DialogButton, Dropdown, Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
+import { Dropdown, Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import {
   FaSpotify,
   FaRandom,
@@ -19,9 +19,9 @@ import {
 } from "react-icons/fa";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
-import { InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
-import { PlaybackStatusPill, isDegradedFsmState } from "../../components/common/PlaybackStatusPill";
-import { deriveFsmState } from "../../hooks/usePlaybackStatus";
+import { DeckifyPillButton, InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
+import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
+import { deriveFsmState } from "../../shared/hooks/usePlaybackStatus";
 import { getScrubStepMs, useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { isSpokenContent, PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/playback";
 
@@ -375,90 +375,71 @@ interface TransportRowProps {
   onOpenActions?: (track: TrackItem) => void;
 }
 
+function renderPrevButton(isSpoken: boolean, handleSeekDelta: (s: number) => void, handlePrev: () => void) {
+  if (!isSpoken) {
+    return (
+      <RoundBtn onClick={handlePrev} size={46} aria-label="Previous">
+        <FaStepBackward size={18} />
+      </RoundBtn>
+    );
+  }
+  return (
+    <RoundBtn onClick={() => handleSeekDelta(-15)} size={46} aria-label="Rewind 15s">
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
+        <FaUndo size={13} />
+        <span style={{ fontSize: 9, fontWeight: 700, marginTop: 2 }}>-15s</span>
+      </div>
+    </RoundBtn>
+  );
+}
+
+function renderNextButton(isSpoken: boolean, handleSeekDelta: (s: number) => void, handleNext: () => void) {
+  if (!isSpoken) {
+    return (
+      <RoundBtn onClick={handleNext} size={46} aria-label="Next">
+        <FaStepForward size={18} />
+      </RoundBtn>
+    );
+  }
+  return (
+    <RoundBtn onClick={() => handleSeekDelta(15)} size={46} aria-label="Forward 15s">
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
+        <FaRedo size={13} />
+        <span style={{ fontSize: 9, fontWeight: 700, marginTop: 2 }}>+15s</span>
+      </div>
+    </RoundBtn>
+  );
+}
+
 function renderTransportRow({
-  isSpoken,
-  isPlaying,
-  status,
-  track,
-  handlePlayPause,
-  handleNext,
-  handlePrev,
-  handleToggleRepeat,
-  handleToggleLike,
-  handleSeekDelta,
-  onSetShuffle,
-  onOpenActions,
+  isSpoken, isPlaying, status, track, handlePlayPause, handleNext,
+  handlePrev, handleToggleRepeat, handleToggleLike, handleSeekDelta, onSetShuffle, onOpenActions,
 }: TransportRowProps) {
+  const isRepeatActive = status?.repeat_state !== undefined && status?.repeat_state !== "off";
+  const isLiked = Boolean(status?.is_liked);
   return (
     <Focusable
       flow-children="horizontal"
       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}
     >
-      <RoundBtn
-        onClick={() => onSetShuffle(!status?.shuffle_state)}
-        active={status?.shuffle_state}
-        size={42}
-        aria-label="Shuffle"
-      >
+      <RoundBtn onClick={() => onSetShuffle(!status?.shuffle_state)} active={status?.shuffle_state} size={42} aria-label="Shuffle">
         <FaRandom size={16} />
       </RoundBtn>
-
-      {isSpoken ? (
-        <RoundBtn onClick={() => handleSeekDelta(-15)} size={46} aria-label="Rewind 15s">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
-            <FaUndo size={13} />
-            <span style={{ fontSize: 9, fontWeight: 700, marginTop: 2 }}>-15s</span>
-          </div>
-        </RoundBtn>
-      ) : (
-        <RoundBtn onClick={handlePrev} size={46} aria-label="Previous">
-          <FaStepBackward size={18} />
-        </RoundBtn>
-      )}
-
+      {renderPrevButton(isSpoken, handleSeekDelta, handlePrev)}
       <RoundBtn onClick={handlePlayPause} size={54} accent aria-label={isPlaying ? "Pause" : "Play"}>
         {isPlaying ? <FaPause size={20} /> : <FaPlay size={20} style={{ marginLeft: 2 }} />}
       </RoundBtn>
-
-      {isSpoken ? (
-        <RoundBtn onClick={() => handleSeekDelta(15)} size={46} aria-label="Forward 15s">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
-            <FaRedo size={13} />
-            <span style={{ fontSize: 9, fontWeight: 700, marginTop: 2 }}>+15s</span>
-          </div>
-        </RoundBtn>
-      ) : (
-        <RoundBtn onClick={handleNext} size={46} aria-label="Next">
-          <FaStepForward size={18} />
-        </RoundBtn>
-      )}
-
-      <RoundBtn
-        onClick={handleToggleRepeat}
-        active={status?.repeat_state !== undefined && status?.repeat_state !== "off"}
-        size={42}
-        aria-label="Repeat"
-      >
+      {renderNextButton(isSpoken, handleSeekDelta, handleNext)}
+      <RoundBtn onClick={handleToggleRepeat} active={isRepeatActive} size={42} aria-label="Repeat">
         <FaRedo size={15} />
         {status?.repeat_state === "track" && (
           <span style={{ position: "absolute", fontSize: 8, top: 4, right: 4, fontWeight: 900 }}>1</span>
         )}
       </RoundBtn>
-
-      <RoundBtn
-        onClick={() => handleToggleLike()}
-        active={status?.is_liked}
-        size={42}
-        aria-label={status?.is_liked ? "Unlike" : "Like"}
-      >
-        {status?.is_liked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
+      <RoundBtn onClick={() => handleToggleLike()} active={isLiked} size={42} aria-label={isLiked ? "Unlike" : "Like"}>
+        {isLiked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
       </RoundBtn>
-
-      <RoundBtn
-        onClick={() => track && onOpenActions?.(track as TrackItem)}
-        size={42}
-        aria-label="Add to Playlist"
-      >
+      <RoundBtn onClick={() => track && onOpenActions?.(track as TrackItem)} size={42} aria-label="Add to Playlist">
         <FaPlus size={15} />
       </RoundBtn>
     </Focusable>
@@ -655,26 +636,26 @@ function renderJamActionBar({
       flow-children="horizontal"
       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}
     >
-      <DialogButton
+      <DeckifyPillButton
         data-testid="now-playing-tv-mode-btn"
         onClick={() => onEnterTvMode?.()}
         style={JAM_PILL_STYLE}
       >
         <FaTv size={12} />
         <span>TV Mode</span>
-      </DialogButton>
+      </DeckifyPillButton>
       {isActive && (
-        <DialogButton
+        <DeckifyPillButton
           data-testid="now-playing-jam-pill"
           onClick={() => onOpenJamModal?.()}
           style={{ ...JAM_PILL_STYLE, background: "var(--deckify-accent, #1DB954)", color: "#000000" }}
         >
           <FaQrcode size={12} />
           <span>{activeLabel}</span>
-        </DialogButton>
+        </DeckifyPillButton>
       )}
       {isActive && jamSession?.is_host && onEndJam && (
-        <DialogButton
+        <DeckifyPillButton
           data-testid="now-playing-end-jam-btn"
           onClick={() => onEndJam()}
           style={{
@@ -685,13 +666,13 @@ function renderJamActionBar({
           }}
         >
           End Jam
-        </DialogButton>
+        </DeckifyPillButton>
       )}
       {!isActive && (
-        <DialogButton data-testid="now-playing-start-jam-btn" onClick={() => onOpenJamModal?.()} style={JAM_PILL_STYLE}>
+        <DeckifyPillButton data-testid="now-playing-start-jam-btn" onClick={() => onOpenJamModal?.()} style={JAM_PILL_STYLE}>
           <FaQrcode size={12} />
           <span>Start / Share Spotify Jam</span>
-        </DialogButton>
+        </DeckifyPillButton>
       )}
     </Focusable>
   );
@@ -711,39 +692,116 @@ function resolveNowPlayingMeta(status: StatusResponse | null, playbackSpeed?: nu
   };
 }
 
-export const NowPlayingTab: FC<NowPlayingTabProps> = ({
+function ConnectBanner({
   status,
+  fsmState,
+  deviceScope,
+  remoteDeviceName,
+  onSwitchToDeck,
+  switchingToDeck,
+}: {
+  status: StatusResponse | null;
+  fsmState: ReturnType<typeof deriveFsmState>;
+  deviceScope: "local" | "remote";
+  remoteDeviceName: string | null;
+  onSwitchToDeck?: () => void;
+  switchingToDeck: boolean;
+}) {
+  const showSwitchBtn =
+    !isDegradedFsmState(fsmState) &&
+    deviceScope === "remote" &&
+    Boolean(remoteDeviceName) &&
+    Boolean(onSwitchToDeck);
+
+  return (
+    <Focusable
+      flow-children="horizontal"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        marginBottom: 10,
+        flexWrap: "wrap",
+      }}
+    >
+      <PlaybackStatusPill
+        state={fsmState}
+        reason={status?.error_message ?? null}
+        deviceScope={deviceScope}
+        deviceName={remoteDeviceName}
+        compact
+      />
+      {showSwitchBtn && onSwitchToDeck && (
+        <DeckifyPillButton
+          data-testid="now-playing-switch-to-deck-btn"
+          aria-label="Switch to Deck"
+          disabled={switchingToDeck}
+          onClick={onSwitchToDeck}
+          style={{
+            minHeight: 44,
+            width: "auto",
+            padding: "6px 14px",
+            fontSize: 12,
+            fontWeight: 700,
+            lineHeight: 1.5,
+            border: "1px solid var(--deckify-accent, #1DB954)",
+            background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
+          }}
+        >
+          {switchingToDeck ? "Switching\u2026" : "Switch to Deck"}
+        </DeckifyPillButton>
+      )}
+    </Focusable>
+  );
+}
+
+function renderNowPlayingProgress({
+  track,
+  aiDjSpeaking,
   currentPositionMs,
   clockController,
-  handlePlayPause,
-  handleNext,
-  handlePrev,
-  handleToggleRepeat,
-  handleToggleLike,
   handleSeekDelta,
-  handleVolumeDelta,
-  onSetShuffle,
   onSeekPlayback,
-  onOpenActions,
-  playbackSpeed,
-  onSetPlaybackSpeed,
-  onPlayAiDj,
-  jamSession,
-  onOpenJamModal,
-  onEndJam,
-  onEnterTvMode,
-  onSwitchToDeck,
-  switchingToDeck = false,
-}) => {
+}: {
+  track: TrackItem | TrackMeta | null | undefined;
+  aiDjSpeaking: boolean;
+  currentPositionMs: number;
+  clockController?: PlaybackClockController | null;
+  handleSeekDelta: (seconds: number) => void;
+  onSeekPlayback?: (positionMs: number) => void;
+}) {
+  if (track?.duration_ms && track.duration_ms > 0) {
+    return (
+      <ProgressScrubBar
+        durationMs={track.duration_ms}
+        currentPositionMs={currentPositionMs}
+        clockController={clockController ?? undefined}
+        handleSeekDelta={handleSeekDelta}
+        onSeekPlayback={onSeekPlayback}
+      />
+    );
+  }
+  if (track?.media_type === "dj_interlude" || aiDjSpeaking) {
+    return renderDjInterludeProgressBar(currentPositionMs);
+  }
+  return null;
+}
+
+function useNowPlayingViewModel(status: StatusResponse | null, playbackSpeed?: number) {
   const meta = resolveNowPlayingMeta(status, playbackSpeed);
-  const { track, artwork, isPlaying, isLossless, isSpoken, isSpotifyClient, resolvedSpeed, volume } = meta;
   const aiDjActive = Boolean(status?.ai_dj_active);
   const aiDjSpeaking = Boolean(status?.ai_dj_speaking);
   const fsmState = deriveFsmState(status);
   const deviceScope = status?.device_scope ?? "local";
   const remoteDeviceName = status?.device_name ?? status?.active_device?.name ?? null;
-  const showConnectBanner =
-    isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName));
+  const showConnectBanner = isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName));
+  return { ...meta, aiDjActive, aiDjSpeaking, fsmState, deviceScope, remoteDeviceName, showConnectBanner };
+}
+
+export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
+  const { status, currentPositionMs, clockController, playbackSpeed, switchingToDeck = false } = props;
+  const vm = useNowPlayingViewModel(status, playbackSpeed);
 
   return (
     <div
@@ -758,81 +816,52 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = ({
         textAlign: "center",
       }}
     >
-      <TrackArtwork artwork={artwork} isLossless={isLossless} />
-      {renderAiDjIndicator(aiDjActive, aiDjSpeaking)}
-      {showConnectBanner && (
-        <Focusable
-          flow-children="horizontal"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            marginBottom: 10,
-            flexWrap: "wrap",
-          }}
-        >
-          <PlaybackStatusPill
-            state={fsmState}
-            reason={status?.error_message ?? null}
-            deviceScope={deviceScope}
-            deviceName={remoteDeviceName}
-            compact
-          />
-          {!isDegradedFsmState(fsmState) &&
-            deviceScope === "remote" &&
-            Boolean(remoteDeviceName) &&
-            onSwitchToDeck && (
-              <DialogButton
-                data-testid="now-playing-switch-to-deck-btn"
-                aria-label="Switch to Deck"
-                disabled={switchingToDeck}
-                onClick={onSwitchToDeck}
-                style={{
-                  minHeight: 44,
-                  width: "auto",
-                  padding: "6px 14px",
-                  fontSize: 12,
-                  fontWeight: 700,
-                  lineHeight: 1.5,
-                  border: "1px solid var(--deckify-accent, #1DB954)",
-                  background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
-                }}
-              >
-                {switchingToDeck ? "Switching\u2026" : "Switch to Deck"}
-              </DialogButton>
-            )}
-        </Focusable>
+      <TrackArtwork artwork={vm.artwork} isLossless={vm.isLossless} />
+      {renderAiDjIndicator(vm.aiDjActive, vm.aiDjSpeaking)}
+      {vm.showConnectBanner && (
+        <ConnectBanner
+          status={status}
+          fsmState={vm.fsmState}
+          deviceScope={vm.deviceScope}
+          remoteDeviceName={vm.remoteDeviceName}
+          onSwitchToDeck={props.onSwitchToDeck}
+          switchingToDeck={switchingToDeck}
+        />
       )}
       <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px 0", color: "#fff" }}>
-        {track?.name || "Playback Idle"}
+        {vm.track?.name || "Playback Idle"}
       </h1>
       <p style={{ fontSize: 15, opacity: 0.7, margin: "0 0 16px 0" }}>
-        {track?.artist || "Start playing on Spotify or pick a pinned playlist below to begin."}
+        {vm.track?.artist || "Start playing on Spotify or pick a pinned playlist below to begin."}
       </p>
-      {track?.duration_ms && track.duration_ms > 0 ? (
-        <ProgressScrubBar
-          durationMs={track.duration_ms}
-          currentPositionMs={currentPositionMs}
-          clockController={clockController}
-          handleSeekDelta={handleSeekDelta}
-          onSeekPlayback={onSeekPlayback}
-        />
-      ) : (track?.media_type === "dj_interlude" || aiDjSpeaking) ? (
-        renderDjInterludeProgressBar(currentPositionMs)
-      ) : null}
+      {renderNowPlayingProgress({
+        track: vm.track,
+        aiDjSpeaking: vm.aiDjSpeaking,
+        currentPositionMs,
+        clockController: clockController as PlaybackClockController | null | undefined,
+        handleSeekDelta: props.handleSeekDelta,
+        onSeekPlayback: props.onSeekPlayback,
+      })}
       {renderTransportRow({
-        isSpoken, isPlaying, status, track, handlePlayPause, handleNext,
-        handlePrev, handleToggleRepeat, handleToggleLike, handleSeekDelta, onSetShuffle, onOpenActions,
+        isSpoken: vm.isSpoken, isPlaying: vm.isPlaying, status, track: vm.track,
+        handlePlayPause: props.handlePlayPause, handleNext: props.handleNext,
+        handlePrev: props.handlePrev, handleToggleRepeat: props.handleToggleRepeat,
+        handleToggleLike: props.handleToggleLike, handleSeekDelta: props.handleSeekDelta,
+        onSetShuffle: props.onSetShuffle, onOpenActions: props.onOpenActions,
       })}
-      {renderAiDjButton({ aiDjActive, isSpotifyClient, onPlayAiDj })}
-      {renderJamActionBar({ jamSession, onOpenJamModal, onEndJam, onEnterTvMode })}
-      {isSpoken && renderSpokenSpeedDropdown({
-        playbackSpeed: resolvedSpeed,
-        disabled: !isSpotifyClient,
-        onSelect: (speed) => onSetPlaybackSpeed?.(speed),
+      {renderAiDjButton({ aiDjActive: vm.aiDjActive, isSpotifyClient: vm.isSpotifyClient, onPlayAiDj: props.onPlayAiDj })}
+      {renderJamActionBar({
+        jamSession: props.jamSession,
+        onOpenJamModal: props.onOpenJamModal,
+        onEndJam: props.onEndJam,
+        onEnterTvMode: props.onEnterTvMode,
       })}
-      <VolumeBar volume={volume} handleVolumeDelta={handleVolumeDelta} />
+      {vm.isSpoken && renderSpokenSpeedDropdown({
+        playbackSpeed: vm.resolvedSpeed,
+        disabled: !vm.isSpotifyClient,
+        onSelect: (speed) => props.onSetPlaybackSpeed?.(speed),
+      })}
+      <VolumeBar volume={vm.volume} handleVolumeDelta={props.handleVolumeDelta} />
     </div>
   );
 };

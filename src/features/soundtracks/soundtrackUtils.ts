@@ -66,21 +66,27 @@ export function defaultProfile(game: Pick<InstalledGame, "app_id" | "name">): So
 }
 
 /** Accept either `{ "<appid>": profile }` or `{ profiles: {...} }` shapes. */
-export function normalizeProfiles(raw: any): Record<string, SoundtrackProfile> {
+export function normalizeProfiles(raw: unknown): Record<string, SoundtrackProfile> {
   if (!raw || typeof raw !== "object") return {};
-  const source = raw.profiles && typeof raw.profiles === "object" ? raw.profiles : raw;
+  const record = raw as Record<string, unknown>;
+  const source =
+    record.profiles && typeof record.profiles === "object"
+      ? (record.profiles as Record<string, unknown>)
+      : record;
   const out: Record<string, SoundtrackProfile> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (value && typeof value === "object" && Array.isArray((value as any).playlists)) {
-      const v = value as any;
-      out[String(key)] = {
-        ...v,
-        volume_override: v.volume_override ?? null,
-        ducking_override: v.ducking_override ?? null,
-        eq_preset: v.eq_preset ?? null,
-        eq_custom_bands: Array.isArray(v.eq_custom_bands) ? v.eq_custom_bands : null,
-        ducking_level_override: v.ducking_level_override ?? null,
-      } as SoundtrackProfile;
+    if (value && typeof value === "object") {
+      const v = value as Record<string, unknown>;
+      if (Array.isArray(v.playlists)) {
+        out[String(key)] = {
+          ...(v as unknown as SoundtrackProfile),
+          volume_override: (v.volume_override as number | null | undefined) ?? null,
+          ducking_override: (v.ducking_override as boolean | null | undefined) ?? null,
+          eq_preset: (v.eq_preset as EqualizerPreset | null | undefined) ?? null,
+          eq_custom_bands: Array.isArray(v.eq_custom_bands) ? (v.eq_custom_bands as number[]) : null,
+          ducking_level_override: (v.ducking_level_override as number | null | undefined) ?? null,
+        };
+      }
     }
   }
   return out;
@@ -207,16 +213,24 @@ export function formatGameProfileSubtitle(profile: SoundtrackProfile): string {
   return parts.join(" • ");
 }
 
+function resolveSelectionUri(record: Record<string, unknown>): string {
+  if (record.uri) return String(record.uri);
+  if (!record.id) return "";
+  const isAlbum = "artist" in record || record.type === "album";
+  return isAlbum ? `spotify:album:${String(record.id)}` : `spotify:playlist:${String(record.id)}`;
+}
+
+function resolveSelectionImage(record: Record<string, unknown>): string | undefined {
+  const candidate = record.image_url ?? record.artwork_url ?? record.image;
+  return typeof candidate === "string" && candidate ? candidate : undefined;
+}
+
 /** Normalise any Spotify playlist/album/search item to a picker selection. */
-export function toSelection(item: any): SoundtrackPlaylist {
-  let uri = item?.uri ? String(item.uri) : "";
-  if (!uri && item?.id) {
-    const isAlbum = "artist" in item || item?.type === "album";
-    uri = isAlbum ? `spotify:album:${item.id}` : `spotify:playlist:${item.id}`;
-  }
+export function toSelection(item: unknown): SoundtrackPlaylist {
+  const record = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
   return {
-    uri,
-    name: String(item?.name || ""),
-    image: item?.image_url || item?.artwork_url || item?.image || undefined,
+    uri: resolveSelectionUri(record),
+    name: String(record.name ?? ""),
+    image: resolveSelectionImage(record),
   };
 }

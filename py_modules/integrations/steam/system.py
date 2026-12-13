@@ -1,6 +1,8 @@
 import asyncio
+import contextlib
 import subprocess
 import time
+
 from py_modules.core.config import (
     SPOTIFY_CDP_PORT,
     _exec,
@@ -45,10 +47,8 @@ async def set_sleep_timer(
     """Configure or cancel sleep timer."""
     if plugin._sleep_timer_task and not plugin._sleep_timer_task.done():
         plugin._sleep_timer_task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await plugin._sleep_timer_task
-        except asyncio.CancelledError:
-            pass
         plugin._sleep_timer_task = None
 
     plugin._sleep_timer_fading = False
@@ -81,7 +81,12 @@ async def sleep_timer_worker(plugin):
                 duration_ms = getattr(plugin, "_poll_duration_ms", 0) or 0
                 progress_ms = getattr(plugin, "_poll_progress_ms", 0) or 0
                 updated_at = getattr(plugin, "_poll_updated_at", 0.0) or 0.0
-                if isinstance(duration_ms, (int, float)) and duration_ms > 0 and isinstance(updated_at, (int, float)) and updated_at > 0:
+                if (
+                    isinstance(duration_ms, (int, float))
+                    and duration_ms > 0
+                    and isinstance(updated_at, (int, float))
+                    and updated_at > 0
+                ):
                     elapsed_ms = max(0.0, (time.time() - updated_at) * 1000.0)
                     remaining_s = (duration_ms - (progress_ms + elapsed_ms)) / 1000.0
                     if remaining_s <= 0.15:
@@ -96,9 +101,7 @@ async def sleep_timer_worker(plugin):
 
             if fade_enabled and fader is not None:
                 while time.time() < (plugin._sleep_timer_end - fade_duration):
-                    await asyncio.sleep(
-                        min(1.0, max(0.05, (plugin._sleep_timer_end - fade_duration) - time.time()))
-                    )
+                    await asyncio.sleep(min(1.0, max(0.05, (plugin._sleep_timer_end - fade_duration) - time.time())))
                 actual_fade = max(0.0, min(float(fade_duration), plugin._sleep_timer_end - time.time()))
                 plugin._sleep_timer_fading = True
                 await fader.start_sleep_fade(actual_fade)
@@ -117,7 +120,7 @@ async def sleep_timer_worker(plugin):
 
         if plugin._sleep_timer_shutdown:
             decky.logger.info("Sleep timer triggering system shutdown")
-            await plugin.shutdown_system()
+            await plugin._shutdown_system()
     except asyncio.CancelledError:
         plugin._sleep_timer_fading = False
         if fader is not None and getattr(fader, "_sleep_locked", False):
@@ -132,8 +135,10 @@ async def sleep_timer_worker(plugin):
 async def shutdown_system() -> dict:
     """Power off the Steam Deck / Steam Machine cleanly."""
     try:
+
         def _poweroff():
             subprocess.Popen(["systemctl", "poweroff"], shell=False)  # nosec B603 B607 - intentional root systemctl poweroff with fixed argv
+
         await _exec(_poweroff, timeout=3)
         return {"ok": True}
     except Exception as e:

@@ -1,6 +1,6 @@
 import { FC, ReactNode, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences } from "@decky/ui";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaSlidersH, FaTimes, FaUndo } from "react-icons/fa";
 import { EqualizerPreset } from "../../contracts/types";
 import { useTranslation } from "../../i18n";
@@ -18,13 +18,6 @@ type ModalRootPropsLike = {
 };
 
 const ModalRootCompat = ModalRoot as unknown as FC<ModalRootPropsLike>;
-
-const backendPreviewEqBands = callable<[number[]], { ok: boolean; error?: string }>(
-  "preview_eq_bands"
-);
-const backendClearEqPreview = callable<[], { ok: boolean; restored?: boolean; error?: string }>(
-  "clear_eq_preview"
-);
 
 const PREVIEW_ERROR_MESSAGE =
   "Equalizer preview unavailable — audio routed directly to hardware output. Check PipeWire status in Settings.";
@@ -50,7 +43,7 @@ const SEED_PRESET_ROWS: SeedBarItem[][] = [
   ],
 ];
 
-export type GameEqSaveResult = { ok?: boolean; error?: string } | void;
+export type GameEqSaveResult = { ok?: boolean; error?: string | null } | void;
 
 export interface GameEqModalProps {
   isOpen?: boolean;
@@ -94,13 +87,14 @@ type BtnFocusHandlers = {
   onBlurBtn: (key: string) => void;
 };
 
-function renderModalHeader(
-  gameName: string,
-  bands: number[],
-  onDiscard: () => void,
-  focus: BtnFocusHandlers,
-  closeLabel: string,
-) {
+function renderModalHeader(opts: {
+  gameName: string;
+  bands: number[];
+  onDiscard: () => void;
+  focus: BtnFocusHandlers;
+  closeLabel: string;
+}) {
+  const { gameName, bands, onDiscard, focus, closeLabel } = opts;
   const preamp = formatPreampReadout(bands);
   return (
     <Focusable
@@ -353,7 +347,7 @@ function sendPreviewRequest(
   showToast?: (msg: string) => void
 ) {
   setPreviewError(null);
-  return backendPreviewEqBands(nextBands)
+  return rpcClient.previewEqBands(nextBands)
     .then((res) => {
       if (res && res.ok === false) {
         setPreviewError(PREVIEW_ERROR_MESSAGE);
@@ -379,7 +373,7 @@ function invokeSaveWithClear(opts: {
     const failed = Boolean(saveRes && saveRes.ok === false);
     if ((!isRunningRef.current || failed) && !clearedRef.current) {
       clearedRef.current = true;
-      backendClearEqPreview().catch(() => {});
+      rpcClient.clearEqPreview().catch(() => {});
     }
     closeModal?.();
     onClose?.();
@@ -426,7 +420,7 @@ function useGameEqState({
     () => () => {
       if (!clearedRef.current && !(isRunningRef.current && savedRef.current)) {
         clearedRef.current = true;
-        backendClearEqPreview().catch(() => {});
+        rpcClient.clearEqPreview().catch(() => {});
       }
     },
     []
@@ -458,7 +452,7 @@ function useGameEqState({
   const handleDiscard = () => {
     if (!clearedRef.current) {
       clearedRef.current = true;
-      backendClearEqPreview().catch(() => {});
+      rpcClient.clearEqPreview().catch(() => {});
     }
     closeModal?.();
     onClose?.();
@@ -617,7 +611,13 @@ export const GameEqModal: FC<GameEqModalProps> = ({
           gap: 12,
         }}
       >
-        {renderModalHeader(gameName, bands, handleDiscard, btnFocus, t("common.close"))}
+        {renderModalHeader({
+          gameName,
+          bands,
+          onDiscard: handleDiscard,
+          focus: btnFocus,
+          closeLabel: t("common.close"),
+        })}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
           {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus)}

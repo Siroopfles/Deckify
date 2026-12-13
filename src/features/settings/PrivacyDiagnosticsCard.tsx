@@ -1,37 +1,15 @@
-import { FC, useEffect, useRef, useState } from "react";
-import { DialogButton, Focusable, ToggleField } from "@decky/ui";
-import { callable } from "@decky/api";
+import { FC, RefObject, useEffect, useRef, useState } from "react";
+import { Focusable, ToggleField } from "@decky/ui";
+import { rpcClient } from "../../core/rpcClient";
 import { FaFileArchive, FaShieldAlt, FaTrashAlt } from "react-icons/fa";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 
-const backendFactoryReset = callable<
-  [boolean],
-  { ok: boolean; cleared?: string[]; preserved_backups?: boolean; error?: string }
->("factory_reset");
+const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0, borderRadius: 4 } as const;
 
-const backendExportDiagnosticsZip = callable<
-  [],
-  { ok: boolean; path?: string; size_bytes?: number; manifest?: string[]; error?: string }
->("export_diagnostics_zip");
-
-const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0 } as const;
-
-export interface FactoryResetConfirmModalProps {
-  isBusy: boolean;
-  preserveBackups: boolean;
-  onTogglePreserveBackups: (val: boolean) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}
-
-export const FactoryResetConfirmModal: FC<FactoryResetConfirmModalProps> = ({
-  isBusy,
-  preserveBackups,
-  onTogglePreserveBackups,
-  onCancel,
-  onConfirm,
-}) => {
-  const modalRef = useRef<HTMLDivElement | null>(null);
+function useModalEscapeAndFocus(
+  modalRef: RefObject<HTMLDivElement | null>,
+  onCancel: () => void,
+) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
@@ -66,7 +44,28 @@ export const FactoryResetConfirmModal: FC<FactoryResetConfirmModalProps> = ({
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, []);
+  }, [modalRef]);
+
+  return onCancelRef;
+}
+
+export interface FactoryResetConfirmModalProps {
+  isBusy: boolean;
+  preserveBackups: boolean;
+  onTogglePreserveBackups: (val: boolean) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export const FactoryResetConfirmModal: FC<FactoryResetConfirmModalProps> = ({
+  isBusy,
+  preserveBackups,
+  onTogglePreserveBackups,
+  onCancel,
+  onConfirm,
+}) => {
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const onCancelRef = useModalEscapeAndFocus(modalRef, onCancel);
 
   return (
     <div
@@ -145,19 +144,21 @@ export interface PrivacyDiagnosticsCardProps {
   showToast: (msg: string) => void;
 }
 
-export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
-  refreshStatus,
-  showToast,
-}) => {
+interface DiagResult {
+  path: string;
+  sizeBytes: number;
+  manifest: string[];
+}
+
+function usePrivacyDiagnostics(
+  refreshStatus: () => void | Promise<void>,
+  showToast: (msg: string) => void,
+) {
   const [exporting, setExporting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [preserveBackups, setPreserveBackups] = useState(true);
-  const [diagResult, setDiagResult] = useState<{
-    path: string;
-    sizeBytes: number;
-    manifest: string[];
-  } | null>(null);
+  const [diagResult, setDiagResult] = useState<DiagResult | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const handleExportDiagnostics = async () => {
@@ -165,7 +166,7 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
     setExporting(true);
     setErrorText(null);
     try {
-      const res = await backendExportDiagnosticsZip();
+      const res = await rpcClient.exportDiagnosticsZip();
       if (res?.ok && res.path) {
         const sizeBytes = Number(res.size_bytes ?? 0);
         const manifest = Array.isArray(res.manifest) ? res.manifest : [];
@@ -190,7 +191,7 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
     setResetting(true);
     setErrorText(null);
     try {
-      const res = await backendFactoryReset(preserveBackups);
+      const res = await rpcClient.factoryReset(preserveBackups);
       if (res?.ok) {
         setShowResetModal(false);
         setDiagResult(null);
@@ -214,87 +215,120 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
     }
   };
 
+  return {
+    exporting,
+    resetting,
+    showResetModal,
+    setShowResetModal,
+    preserveBackups,
+    setPreserveBackups,
+    diagResult,
+    errorText,
+    handleExportDiagnostics,
+    handleConfirmFactoryReset,
+  };
+}
+
+function renderDiagnosticsResultPanel(diagResult: DiagResult) {
+  return (
+  <div
+    data-testid="diagnostics-zip-result"
+    style={{
+      padding: "10px 12px",
+      borderRadius: 8,
+      background: "rgba(29, 185, 84, 0.1)",
+      border: "1px solid rgba(29, 185, 84, 0.35)",
+      fontSize: 13,
+      lineHeight: 1.5,
+    }}
+  >
+    <div style={{ fontWeight: 700, marginBottom: 4 }}>
+      Exported: <code data-testid="diagnostics-zip-path">{diagResult.path}</code> ({diagResult.sizeBytes} bytes)
+    </div>
+    <div style={{ opacity: 0.85, marginBottom: 4 }}>Included files:</div>
+    <ul data-testid="diagnostics-zip-manifest" style={{ margin: 0, paddingLeft: 18 }}>
+      {diagResult.manifest.map((entry) => (
+        <li key={entry}>
+          <code>{entry}</code>
+        </li>
+      ))}
+    </ul>
+  </div>
+  );
+}
+
+function renderDiagnosticsHeader() {
+  return (
+  <>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
+      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8 }}>
+        <FaShieldAlt /> Privacy &amp; Diagnostics
+      </h3>
+    </div>
+    <p style={{ margin: "0 0 12px 0", fontSize: 14, opacity: 0.72, lineHeight: 1.5 }}>
+      Export an anonymized diagnostics bundle (tokens &amp; secrets redacted, 0600 permissions) for bug reports, or wipe all local credentials and caches.
+    </p>
+  </>
+  );
+}
+
+function renderDiagnosticsActions(props: {
+  exporting: boolean;
+  resetting: boolean;
+  hasFeedback: boolean;
+  onExport: () => void;
+  onOpenReset: () => void;
+}) {
+  const { exporting, resetting, hasFeedback, onExport, onOpenReset } = props;
+  return (
+  <Focusable
+    flow-children="horizontal"
+    style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: hasFeedback ? 12 : 0 }}
+  >
+    <DeckifyPillButton
+      data-testid="export-diagnostics-zip-btn"
+      disabled={exporting || resetting}
+      onClick={onExport}
+      style={{ ...COMPACT_BTN_STYLE, border: "1px solid var(--deckify-accent, #1DB954)", padding: "8px 16px", display: "flex", alignItems: "center", gap: 8 }}
+    >
+      <FaFileArchive /> {exporting ? "Exporting..." : "Export Diagnostics Zip"}
+    </DeckifyPillButton>
+    <DeckifyPillButton
+      data-testid="open-factory-reset-btn"
+      disabled={exporting || resetting}
+      onClick={onOpenReset}
+      style={{ ...COMPACT_BTN_STYLE, border: "1px solid rgba(255, 107, 107, 0.65)", color: "#FF8A8A", padding: "8px 16px", display: "flex", alignItems: "center", gap: 8 }}
+    >
+      <FaTrashAlt /> Factory Reset / Clear All Local Data
+    </DeckifyPillButton>
+  </Focusable>
+  );
+}
+
+export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
+  refreshStatus,
+  showToast,
+}) => {
+  const s = usePrivacyDiagnostics(refreshStatus, showToast);
+
   return (
     <div
       data-testid="privacy-diagnostics-card"
-      style={{
-        marginBottom: 20,
-        padding: "12px 16px",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.04)",
-      }}
+      style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 8,
-        }}
-      >
-        <h3
-          style={{
-            margin: 0,
-            fontSize: 16,
-            fontWeight: 700,
-            color: "var(--deckify-accent, #1DB954)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <FaShieldAlt /> Privacy &amp; Diagnostics
-        </h3>
-      </div>
-
-      <p style={{ margin: "0 0 12px 0", fontSize: 14, opacity: 0.72, lineHeight: 1.5 }}>
-        Export an anonymized diagnostics bundle (tokens &amp; secrets redacted, 0600 permissions) for bug reports, or wipe all local credentials and caches.
-      </p>
-
-      <Focusable
-        flow-children="horizontal"
-        style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: diagResult || errorText ? 12 : 0 }}
-      >
-        <DialogButton
-          data-testid="export-diagnostics-zip-btn"
-          disabled={exporting || resetting}
-          onClick={() => void handleExportDiagnostics()}
-          style={{
-            ...COMPACT_BTN_STYLE,
-            border: "1px solid var(--deckify-accent, #1DB954)",
-            padding: "8px 16px",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <FaFileArchive /> {exporting ? "Exporting..." : "Export Diagnostics Zip"}
-        </DialogButton>
-
-        <DialogButton
-          data-testid="open-factory-reset-btn"
-          disabled={exporting || resetting}
-          onClick={() => setShowResetModal(true)}
-          style={{
-            ...COMPACT_BTN_STYLE,
-            border: "1px solid rgba(255, 107, 107, 0.65)",
-            color: "#FF8A8A",
-            padding: "8px 16px",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <FaTrashAlt /> Factory Reset / Clear All Local Data
-        </DialogButton>
-      </Focusable>
-
-      {errorText && (
+      {renderDiagnosticsHeader()}
+      {renderDiagnosticsActions({
+        exporting: s.exporting,
+        resetting: s.resetting,
+        hasFeedback: Boolean(s.diagResult || s.errorText),
+        onExport: () => void s.handleExportDiagnostics(),
+        onOpenReset: () => s.setShowResetModal(true),
+      })}
+      {s.errorText && (
         <div
           data-testid="privacy-diagnostics-error"
           style={{
-            marginBottom: diagResult ? 10 : 0,
+            marginBottom: s.diagResult ? 10 : 0,
             padding: "10px 12px",
             borderRadius: 8,
             background: "rgba(220, 53, 69, 0.14)",
@@ -303,45 +337,17 @@ export const PrivacyDiagnosticsCard: FC<PrivacyDiagnosticsCardProps> = ({
             color: "#FF8A8A",
           }}
         >
-          {errorText}
+          {s.errorText}
         </div>
       )}
-
-      {diagResult && (
-        <div
-          data-testid="diagnostics-zip-result"
-          style={{
-            padding: "10px 12px",
-            borderRadius: 8,
-            background: "rgba(29, 185, 84, 0.1)",
-            border: "1px solid rgba(29, 185, 84, 0.35)",
-            fontSize: 13,
-            lineHeight: 1.5,
-          }}
-        >
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            Exported: <code data-testid="diagnostics-zip-path">{diagResult.path}</code> ({diagResult.sizeBytes} bytes)
-          </div>
-          <div style={{ opacity: 0.85, marginBottom: 4 }}>Included files:</div>
-          <ul data-testid="diagnostics-zip-manifest" style={{ margin: 0, paddingLeft: 18 }}>
-            {diagResult.manifest.map((entry) => (
-              <li key={entry}>
-                <code>{entry}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {showResetModal && (
+      {s.diagResult && renderDiagnosticsResultPanel(s.diagResult)}
+      {s.showResetModal && (
         <FactoryResetConfirmModal
-          isBusy={resetting}
-          preserveBackups={preserveBackups}
-          onTogglePreserveBackups={setPreserveBackups}
-          onCancel={() => {
-            if (!resetting) setShowResetModal(false);
-          }}
-          onConfirm={() => void handleConfirmFactoryReset()}
+          isBusy={s.resetting}
+          preserveBackups={s.preserveBackups}
+          onTogglePreserveBackups={s.setPreserveBackups}
+          onCancel={() => { if (!s.resetting) s.setShowResetModal(false); }}
+          onConfirm={() => void s.handleConfirmFactoryReset()}
         />
       )}
     </div>

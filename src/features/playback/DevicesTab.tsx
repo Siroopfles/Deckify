@@ -1,6 +1,6 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
-import { DialogButton, Focusable, SliderField } from "@decky/ui";
-import { callable } from "@decky/api";
+import { Focusable, SliderField } from "@decky/ui";
+import { rpcClient } from "../../core/rpcClient";
 import {
   FaCar,
   FaDesktop,
@@ -15,20 +15,9 @@ import {
   FaVolumeUp,
 } from "react-icons/fa";
 import { DevicesResponse, JamSessionStatus, SpotifyDevice } from "../../contracts/types";
-import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow } from "../../shared/components/InteractiveRow";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
-
-const backendGetDevices = callable<[], DevicesResponse>("get_devices");
-const backendTransferPlayback = callable<[string], { ok: boolean; error?: string }>("transfer_playback");
-const backendPullPlaybackToDeck = callable<[], { ok: boolean; device?: SpotifyDevice; error?: string }>(
-  "pull_playback_to_deck",
-);
-const backendSetDeviceVolume = callable<[string, number], { ok: boolean; volume_percent?: number; error?: string }>(
-  "set_device_volume",
-);
-const backendStartLibrespot = callable<[], { ok: boolean; error?: string }>("start_librespot");
-const backendStartSpotifyClient = callable<[], { ok: boolean; error?: string }>("start_spotify_client");
 
 export interface DevicesTabProps {
   showToast: (msg: string) => void;
@@ -130,18 +119,18 @@ const LocalDeckStatusCard: FC<LocalDeckStatusCardProps> = ({
             </span>
           </div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>
-            {`${hardwareLabel} Engine`} · <span style={{ color: statusColor, fontWeight: 600 }}>{engineStatus}</span>
+            {`${hardwareLabel} Engine`} · <span style={{ color: statusColor, fontWeight: 600, whiteSpace: "nowrap" }}>{engineStatus}</span>
           </div>
         </div>
       </div>
       {showPullCta && (
-        <DialogButton
+        <DeckifyPillButton
           disabled={isPulling}
           onClick={onPullPlayback}
           style={{ width: "auto", minWidth: "auto", minHeight: 44, padding: "0 14px", flexShrink: 0 }}
         >
           {isPulling ? "Pulling..." : `Pull Playback to ${hardwareLabel}`}
-        </DialogButton>
+        </DeckifyPillButton>
       )}
     </div>
   );
@@ -165,11 +154,14 @@ const RemoteVolumeSection: FC<RemoteVolumeSectionProps> = ({ device, volumeValue
           display: "flex",
           alignItems: "center",
           gap: 10,
+          minWidth: 0,
+          maxWidth: "100%",
+          boxSizing: "border-box",
         }}
       >
         <FaVolumeMute size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 700 }}>Fixed Volume</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Fixed Volume</div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>This device does not support remote volume control.</div>
         </div>
       </div>
@@ -206,20 +198,20 @@ const EmptyDevicesCard: FC<EmptyDevicesCardProps> = ({ hardwareLabel, isLoading,
       Engine or Refresh.
     </div>
     <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <DialogButton
+      <DeckifyPillButton
         disabled={isLoading}
         onClick={onWakeEngine}
         style={{ width: "auto", minWidth: "auto", minHeight: 44, padding: "0 14px" }}
       >
         Wake Local Engine
-      </DialogButton>
-      <DialogButton
+      </DeckifyPillButton>
+      <DeckifyPillButton
         disabled={isLoading}
         onClick={onRefresh}
         style={{ width: "auto", minWidth: "auto", minHeight: 44, padding: "0 14px" }}
       >
         Refresh
-      </DialogButton>
+      </DeckifyPillButton>
     </Focusable>
   </div>
 );
@@ -336,7 +328,7 @@ function useDebouncedDeviceVolume(showToast: (msg: string) => void) {
     volumeTimersRef.current[device.id] = setTimeout(async () => {
       delete volumeTimersRef.current[device.id];
       try {
-        const res = await backendSetDeviceVolume(device.id, val);
+        const res = await rpcClient.setDeviceVolume(device.id, val);
         if (!res.ok) {
           setOptimisticVolumes((cur) => ({ ...cur, [device.id]: fallbackVol }));
           showToast("Failed to adjust device volume — the device may be offline or restricted.");
@@ -367,7 +359,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const loadDevices = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await backendGetDevices();
+      const res = (await rpcClient.getDevices()) as unknown as DevicesResponse;
       if (res.ok) {
         setDevices(res.devices ?? []);
         if (res.local_device_name) setLocalDeviceName(res.local_device_name);
@@ -393,7 +385,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handlePullPlayback = async () => {
     setIsPulling(true);
     try {
-      const res = await backendPullPlaybackToDeck();
+      const res = await rpcClient.pullPlaybackToDeck();
       showToast(
         res.ok
           ? `Playback pulled to ${localHardwareLabel}`
@@ -409,7 +401,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
 
   const handleWakeEngine = async () => {
     try {
-      const res = audioBackend === "spotify_client" ? await backendStartSpotifyClient() : await backendStartLibrespot();
+      const res = audioBackend === "spotify_client" ? await rpcClient.startSpotifyClient() : await rpcClient.startLibrespot();
       if (!res.ok) showToast(res.error || "Failed to wake local engine");
       await loadDevices();
     } catch {
@@ -420,7 +412,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handleSelectDevice = async (device: SpotifyDevice) => {
     setSelectedDeviceId(device.id);
     try {
-      const res = await backendTransferPlayback(device.id);
+      const res = await rpcClient.transferPlayback(device.id);
       showToast(res.ok ? `Transferred to ${device.name}` : res.error || `Failed to transfer to ${device.name}`);
       loadDevices();
     } catch {
@@ -483,17 +475,17 @@ function renderDevicesJamBar({
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         {isActive && (
-          <DialogButton
+          <DeckifyPillButton
             data-testid="devices-jam-pill"
             onClick={() => onOpenJamModal?.()}
             style={{ ...DEVICES_JAM_BTN_STYLE, background: "var(--deckify-accent, #1DB954)", color: "#000000" }}
           >
             <FaQrcode size={12} />
             <span>{activeLabel}</span>
-          </DialogButton>
+          </DeckifyPillButton>
         )}
         {isActive && jamSession?.is_host && onEndJam && (
-          <DialogButton
+          <DeckifyPillButton
             data-testid="devices-end-jam-btn"
             onClick={() => onEndJam()}
             style={{
@@ -504,105 +496,123 @@ function renderDevicesJamBar({
             }}
           >
             End Jam
-          </DialogButton>
+          </DeckifyPillButton>
         )}
         {!isActive && (
-          <DialogButton data-testid="devices-start-jam-btn" onClick={() => onOpenJamModal?.()} style={DEVICES_JAM_BTN_STYLE}>
+          <DeckifyPillButton data-testid="devices-start-jam-btn" onClick={() => onOpenJamModal?.()} style={DEVICES_JAM_BTN_STYLE}>
             <FaQrcode size={12} />
             <span>Start / Share Spotify Jam</span>
-          </DialogButton>
+          </DeckifyPillButton>
         )}
       </div>
     </Focusable>
   );
 }
 
+function DevicesListSection({
+  isLoading,
+  devicesCount,
+  remoteDevices,
+  localHardwareLabel,
+  engineLabel,
+  onWakeEngine,
+  onRefresh,
+  onSelectDevice,
+}: {
+  isLoading: boolean;
+  devicesCount: number;
+  remoteDevices: SpotifyDevice[];
+  localHardwareLabel: string;
+  engineLabel: string;
+  onWakeEngine: () => void;
+  onRefresh: () => void;
+  onSelectDevice: (d: SpotifyDevice) => void;
+}) {
+  if (isLoading && devicesCount === 0) return <SkeletonList count={4} />;
+  if (!isLoading && devicesCount === 0) {
+    return (
+      <EmptyDevicesCard
+        hardwareLabel={localHardwareLabel}
+        isLoading={isLoading}
+        onWakeEngine={onWakeEngine}
+        onRefresh={onRefresh}
+      />
+    );
+  }
+  return (
+    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, maxWidth: "100%" }}>
+      {remoteDevices.map((d) => (
+        <DeviceRow
+          key={d.id}
+          device={d}
+          isLocal={false}
+          hardwareLabel={localHardwareLabel}
+          engineLabel={engineLabel}
+          onSelect={() => onSelectDevice(d)}
+        />
+      ))}
+    </Focusable>
+  );
+}
+
 export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJamModal, onEndJam }) => {
-  const {
-    devices,
-    localDeviceName,
-    localHostname,
-    localHardwareLabel,
-    audioBackend,
-    engineRunning,
-    engineSleeping,
-    isLoading,
-    isPulling,
-    selectedDeviceId,
-    optimisticVolumes,
-    loadDevices,
-    handlePullPlayback,
-    handleWakeEngine,
-    handleVolumeChange,
-    handleSelectDevice,
-  } = useDevicesHub(showToast);
-
-  const engineLabel = getEngineBadgeLabel(audioBackend);
-  const localDevice = devices.find((d) => isLocalDevice(d, localDeviceName, localHostname));
-  const remoteDevices = devices.filter((d) => !isLocalDevice(d, localDeviceName, localHostname));
-  const engineStatus = computeEngineStatus(Boolean(localDevice?.is_active), engineRunning, engineSleeping);
-  const showPullCta = !localDevice?.is_active && (devices.some((d) => d.is_active) || !engineRunning || engineSleeping);
-  const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? devices.find((d) => d.is_active) ?? devices[0];
-
+  const hub = useDevicesHub(showToast);
   const { t } = useTranslation();
 
+  const engineLabel = getEngineBadgeLabel(hub.audioBackend);
+  const localDevice = hub.devices.find((d) => isLocalDevice(d, hub.localDeviceName, hub.localHostname));
+  const remoteDevices = hub.devices.filter((d) => !isLocalDevice(d, hub.localDeviceName, hub.localHostname));
+  const engineStatus = computeEngineStatus(Boolean(localDevice?.is_active), hub.engineRunning, hub.engineSleeping);
+  const showPullCta = !localDevice?.is_active && (hub.devices.some((d) => d.is_active) || !hub.engineRunning || hub.engineSleeping);
+  const selectedDevice = hub.devices.find((d) => d.id === hub.selectedDeviceId) ?? hub.devices.find((d) => d.is_active) ?? hub.devices[0];
+
   return (
-    <div aria-label={t("tabs.devices")}>
+    <div
+      aria-label={t("tabs.devices")}
+      style={{ minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", overflowX: "hidden" }}
+    >
       <Focusable
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12 }}
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12, flexWrap: "wrap", minWidth: 0 }}
       >
         <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Spotify Connect Devices</h2>
-        <DialogButton
-          disabled={isLoading}
-          onClick={loadDevices}
+        <DeckifyPillButton
+          disabled={hub.isLoading}
+          onClick={hub.loadDevices}
           style={{ width: "auto", minWidth: "auto", minHeight: 44, padding: "0 14px", display: "inline-flex", alignItems: "center", gap: 8 }}
         >
-          <FaSyncAlt size={13} /> {isLoading ? "Refreshing..." : "Refresh"}
-        </DialogButton>
+          <FaSyncAlt size={13} /> {hub.isLoading ? "Refreshing..." : "Refresh"}
+        </DeckifyPillButton>
       </Focusable>
 
       <LocalDeckStatusCard
-        localDeviceName={localDeviceName}
-        hardwareLabel={localHardwareLabel}
+        localDeviceName={hub.localDeviceName}
+        hardwareLabel={hub.localHardwareLabel}
         engineLabel={engineLabel}
         engineStatus={engineStatus}
         showPullCta={showPullCta}
-        isPulling={isPulling}
-        onPullPlayback={handlePullPlayback}
+        isPulling={hub.isPulling}
+        onPullPlayback={hub.handlePullPlayback}
       />
 
       {renderDevicesJamBar({ jamSession, onOpenJamModal, onEndJam })}
 
-      {isLoading && devices.length === 0 ? (
-        <SkeletonList count={4} />
-      ) : !isLoading && devices.length === 0 ? (
-        <EmptyDevicesCard
-          hardwareLabel={localHardwareLabel}
-          isLoading={isLoading}
-          onWakeEngine={handleWakeEngine}
-          onRefresh={loadDevices}
-        />
-      ) : (
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {remoteDevices.map((d) => (
-            <DeviceRow
-              key={d.id}
-              device={d}
-              isLocal={false}
-              hardwareLabel={localHardwareLabel}
-              engineLabel={engineLabel}
-              onSelect={() => handleSelectDevice(d)}
-            />
-          ))}
-        </Focusable>
-      )}
+      <DevicesListSection
+        isLoading={hub.isLoading}
+        devicesCount={hub.devices.length}
+        remoteDevices={remoteDevices}
+        localHardwareLabel={hub.localHardwareLabel}
+        engineLabel={engineLabel}
+        onWakeEngine={hub.handleWakeEngine}
+        onRefresh={hub.loadDevices}
+        onSelectDevice={hub.handleSelectDevice}
+      />
 
       {selectedDevice && (
         <RemoteVolumeSection
           device={selectedDevice}
-          volumeValue={optimisticVolumes[selectedDevice.id] ?? selectedDevice.volume_percent ?? 50}
-          onVolumeChange={(val) => handleVolumeChange(selectedDevice, val)}
+          volumeValue={hub.optimisticVolumes[selectedDevice.id] ?? selectedDevice.volume_percent ?? 50}
+          onVolumeChange={(val) => hub.handleVolumeChange(selectedDevice, val)}
         />
       )}
     </div>

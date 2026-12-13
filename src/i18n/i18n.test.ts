@@ -35,7 +35,7 @@ vi.mock("@decky/api", () => ({
   callable: () => vi.fn(),
 }));
 
-vi.mock("../components/DeckifyExpandedModal", () => ({
+vi.mock("../app/modal/DeckifyExpandedModal", () => ({
   DeckifyExpandedModal: () => null,
 }));
 

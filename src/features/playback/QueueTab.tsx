@@ -40,35 +40,49 @@ const COMPACT_BTN_STYLE = {
   background: "rgba(255,255,255,0.08)",
 };
 
-export const QueueTab: FC<QueueTabProps> = ({
-  queueTracks,
-  handlePlayTrack,
-  handlePlayQueueTrack,
-  handleToggleLike,
-  onFocusTrack,
-  onOpenActions,
-  currentlyPlaying,
-  isPlaying,
-  onReorderQueueTrack,
-  onRemoveQueueTrack,
-  onClearQueue,
-  onGrabStateChange,
+function useQueueGrabRefs({
+  stableTracks,
   grabTriggerRef,
   grabCancelRef,
   grabCommitRef,
-  setQueueTracks,
-}) => {
+  enterGrabMode,
+  cancelGrab,
+  commitGrab,
+}: {
+  stableTracks: TrackItem[];
+  grabTriggerRef?: QueueTabProps["grabTriggerRef"];
+  grabCancelRef?: QueueTabProps["grabCancelRef"];
+  grabCommitRef?: QueueTabProps["grabCommitRef"];
+  enterGrabMode: (key: string) => void;
+  cancelGrab: () => boolean;
+  commitGrab: () => Promise<void> | void;
+}) {
+  useEffect(() => {
+    if (grabTriggerRef) {
+      grabTriggerRef.current = (track: TrackItem) => {
+        const match =
+          stableTracks.find((item) => item === track || (track._rowKey && item._rowKey === track._rowKey)) ||
+          stableTracks.find((item) => (track.uri && item.uri === track.uri) || (track.id && item.id === track.id));
+        if (match?._rowKey) enterGrabMode(match._rowKey);
+      };
+    }
+    if (grabCancelRef) grabCancelRef.current = cancelGrab;
+    if (grabCommitRef) grabCommitRef.current = commitGrab;
+  }, [grabTriggerRef, grabCancelRef, grabCommitRef, stableTracks, enterGrabMode, cancelGrab, commitGrab]);
+}
+
+export const QueueTab: FC<QueueTabProps> = (props) => {
+  const { queueTracks, currentlyPlaying, isPlaying, onClearQueue, onGrabStateChange, setQueueTracks } = props;
   const [confirmClear, setConfirmClear] = useState(false);
   const stableTracks = useMemo(() => assignStableRowKeys(queueTracks, "q"), [queueTracks]);
   const { grabbedKey, enterGrabMode, commitGrab, cancelGrab, handleGamepadDirection } = useGrabMoveOrder({
     items: stableTracks,
     setItems: setQueueTracks,
-    onCommit: onReorderQueueTrack,
+    onCommit: props.onReorderQueueTrack,
   });
   const [focusedIndex, setFocusedIndex] = useState<number | undefined>(undefined);
   const virtualListRef = useRef<VirtualListHandle | null>(null);
   const prevGrabIndexRef = useRef<number>(-1);
-
   const grabbedIndex = useMemo(
     () => (grabbedKey ? stableTracks.findIndex((t) => t._rowKey === grabbedKey) : -1),
     [grabbedKey, stableTracks],
@@ -86,18 +100,13 @@ export const QueueTab: FC<QueueTabProps> = ({
     prevGrabIndexRef.current = grabbedIndex;
   }, [grabbedKey, grabbedIndex]);
 
-  useEffect(() => {
-    if (grabTriggerRef) {
-      grabTriggerRef.current = (track: TrackItem) => {
-        const match = stableTracks.find((item) => item === track || (track._rowKey && item._rowKey === track._rowKey))
-          || stableTracks.find((item) => (track.uri && item.uri === track.uri) || (track.id && item.id === track.id));
-        if (match?._rowKey) enterGrabMode(match._rowKey);
-      };
-    }
-    if (grabCancelRef) grabCancelRef.current = cancelGrab;
-    if (grabCommitRef) grabCommitRef.current = commitGrab;
-  }, [grabTriggerRef, grabCancelRef, grabCommitRef, stableTracks, enterGrabMode, cancelGrab, commitGrab]);
-
+  useQueueGrabRefs({
+    stableTracks,
+    grabTriggerRef: props.grabTriggerRef,
+    grabCancelRef: props.grabCancelRef,
+    grabCommitRef: props.grabCommitRef,
+    enterGrabMode, cancelGrab, commitGrab,
+  });
   useEffect(() => {
     onGrabStateChange?.(Boolean(grabbedKey));
   }, [grabbedKey, onGrabStateChange]);
@@ -105,7 +114,7 @@ export const QueueTab: FC<QueueTabProps> = ({
   return (
     <div>
       {currentlyPlaying &&
-        renderCurrentlyPlayingCard({ currentlyPlaying, isPlaying, onFocusTrack, onOpenActions })}
+        renderCurrentlyPlayingCard({ currentlyPlaying, isPlaying, onFocusTrack: props.onFocusTrack, onOpenActions: props.onOpenActions })}
       {renderQueueHeader({ count: stableTracks.length, confirmClear, setConfirmClear, onClearQueue })}
       {stableTracks.length === 0 ? (
         <div style={{ textAlign: "center", padding: "40px 20px", opacity: 0.6 }}>
@@ -123,21 +132,18 @@ export const QueueTab: FC<QueueTabProps> = ({
           onGamepadDirection={handleGamepadDirection}
           renderItem={(t, idx) =>
             renderQueueRow({
-              t,
-              rawTrack: queueTracks[idx] ?? t,
-              idx,
-              queueTracks: stableTracks,
+              t, rawTrack: queueTracks[idx] ?? t, idx, queueTracks: stableTracks,
               hasActiveGrab: Boolean(grabbedKey),
               isGrabbed: Boolean(grabbedKey && t._rowKey === grabbedKey),
               onGrabToggle: () => (grabbedKey === t._rowKey ? void commitGrab() : enterGrabMode(t._rowKey || "")),
               onCommitGrab: () => void commitGrab(),
-              onReorderEnabled: Boolean(onReorderQueueTrack),
-              onRemoveQueueTrack,
-              handlePlayTrack,
-              handlePlayQueueTrack,
-              handleToggleLike,
-              onFocusTrack,
-              onOpenActions,
+              onReorderEnabled: Boolean(props.onReorderQueueTrack),
+              onRemoveQueueTrack: props.onRemoveQueueTrack,
+              handlePlayTrack: props.handlePlayTrack,
+              handlePlayQueueTrack: props.handlePlayQueueTrack,
+              handleToggleLike: props.handleToggleLike,
+              onFocusTrack: props.onFocusTrack,
+              onOpenActions: props.onOpenActions,
             })
           }
         />
@@ -318,16 +324,17 @@ function renderReorderButton(isGrabbed: boolean, onGrabToggle: () => void) {
   );
 }
 
-function renderQueueInlineControls(
-  hasActiveGrab: boolean,
-  isGrabbed: boolean,
-  onReorderEnabled: boolean,
-  onGrabToggle: () => void,
-  rawTrack: TrackItem,
-  idx: number,
-  queueTracks: TrackItem[],
-  onRemoveQueueTrack?: (track: TrackItem, index: number) => Promise<void> | void,
-) {
+function renderQueueInlineControls(opts: {
+  hasActiveGrab: boolean;
+  isGrabbed: boolean;
+  onReorderEnabled: boolean;
+  onGrabToggle: () => void;
+  rawTrack: TrackItem;
+  idx: number;
+  queueTracks: TrackItem[];
+  onRemoveQueueTrack?: (track: TrackItem, index: number) => Promise<void> | void;
+}) {
+  const { hasActiveGrab, isGrabbed, onReorderEnabled, onGrabToggle, rawTrack, idx, queueTracks, onRemoveQueueTrack } = opts;
   if (hasActiveGrab) return null;
   const adjacentRowKey = queueTracks[idx + 1]?._rowKey ?? queueTracks[idx - 1]?._rowKey;
   return (
@@ -404,7 +411,7 @@ function renderQueueRow(args: RenderQueueRowArgs) {
         <div style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.artist}</div>
       </div>
       {renderLikeButton(t, handleToggleLike)}
-      {renderQueueInlineControls(
+      {renderQueueInlineControls({
         hasActiveGrab,
         isGrabbed,
         onReorderEnabled,
@@ -413,7 +420,7 @@ function renderQueueRow(args: RenderQueueRowArgs) {
         idx,
         queueTracks,
         onRemoveQueueTrack,
-      )}
+      })}
       {onOpenActions && (
         <span aria-label="Track Options" onClick={(e) => { e.stopPropagation(); onOpenActions(rawTrack); }} style={{ cursor: "pointer", padding: "4px 6px", opacity: 0.7 }}>
           <FaEllipsisH size={12} />

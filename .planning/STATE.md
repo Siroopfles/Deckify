@@ -1,46 +1,40 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.8.0-beta.3
-milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: 36
-current_phase_name: Data Integrity, Offline Continuity & SteamOS Hardware Depth
-status: executing
-stopped_at: Phase 36 UI-SPEC approved
-last_updated: "2026-12-06T20:03:33.346Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 35 complete, transitioned to Phase 31
-state_head: 6474d775234f36852b30b6225a83210f41451eca
+milestone: v0.8.0-beta.7
+milestone_name: "CI Strict Quality Gates & PR #29 Closure"
+status: planning
+last_updated: "2026-12-13T12:53:10.702Z"
+last_activity: 2026-12-13
 progress:
-  total_phases: 7
-  completed_phases: 4
-  total_plans: 41
-  completed_plans: 35
-  percent: 57
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
+See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 35 — Frontend Engineering, Controller UX, Performance & i18n
+**Current focus:** Planning next milestone
 
 ## Current Position
 
-Phase: 36 (Data Integrity, Offline Continuity & SteamOS Hardware Depth) — READY TO EXECUTE
-Plan: 6
-Status: Ready to execute
-Last activity: 2026-12-06 — Phase 35 complete, transitioned to Phase 31
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-13 — Milestone v0.8.0-beta.7 started
 
-Progress: [██████░░░░] 57%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed (prior milestones): 133 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7)
-- Active milestone (`v0.8.0-beta.3`): 27 plans completed
+- Total plans completed (prior milestones): 207 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7, 66 in v0.8.0-beta.6)
+- Active milestone: None (awaiting `/gsd-new-milestone`)
 
 **By Phase:**
 
@@ -51,6 +45,12 @@ Progress: [██████░░░░] 57%
 | 33 | 6 | - | - |
 | 34 | 9 | - | - |
 | 35 | 6 | - | - |
+| 36 | 6 | - | - |
+| 37 | 9 | - | - |
+| 37.1 | 7 | - | - |
+| 37.2 | 1 | - | - |
+| 37.3 | 1 | - | - |
+| 37.4.1 | 2 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -94,13 +94,31 @@ Progress: [██████░░░░] 57%
 | Phase 35 P04 | 12m | 3 tasks | 27 files |
 | Phase 35 P05 | 18m | 3 tasks | 22 files |
 | Phase 35 P06 | 4min | 3 tasks | 10 files |
+| Phase 37 P01 | 5m | 3 tasks | 14 files |
+| Phase 37 P02 | 36m 24s | 3 tasks | 60 files |
+| Phase 37 P03 | 36m | 3 tasks | 5 files |
+| Phase 37 P06 | 8m 39s | 3 tasks | 9 files |
+| Phase 37 P04 | 3m 27s | 3 tasks | 6 files |
+| Phase 37 P05 | 2m | 3 tasks | 6 files |
+| Phase 37 P07 | 3m | 2 tasks | 5 files |
+| Phase 37 P08 | 2min | 2 tasks | 9 files |
+| Phase 37.1 P01 | 6 min | 2 tasks | 12 files |
+| Phase 37.1 P02 | 11 min | 2 tasks | 12 files |
+| Phase 37.1 P03 | 5 min | 2 tasks tasks | 10 files files |
+| Phase 37.1 P04 | 7 min | 3 tasks | 2 files |
+| Phase 37.1 P05 | 1 min | 2 tasks | 8 files |
+| Phase 37.1 P06 | 1 min | 2 tasks | 11 files |
+| Phase 37.1 P07 | 2 min | 2 tasks | 5 files |
+| Phase 37.2 P01 | 9 min | 3 tasks | 9 files |
+| Phase 37.3 P01 | 12min | 3 tasks | 6 files |
+| Phase 37.4 P01 | 62min | 3 tasks | 74 files |
 
 ## Accumulated Context
 
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting `v0.8.0-beta.3`:
+Recent decisions affecting `v0.8.0-beta.6`:
 
 - [Roadmap]: Preserve Zero Feature Loss across all 18+ `v0.7` user-facing features and enforce all 8 Hard Platform Invariants (pure-stdlib Python, UID 1000 `deck` split, CEF CSP Base64 proxy, `LD_LIBRARY_PATH` stripping, `__name__ == "_"` safety, no `bin/py_modules/`, `steamwebhelper` PipeWire isolation, Spotify rate-limit discipline).
 - [Roadmap]: Decompose the 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) into domain/feature packages under `AppContext` DI and `FeatureRegistry` kill-switches before layering contracts and resilience.
@@ -141,6 +159,15 @@ Recent decisions affecting `v0.8.0-beta.3`:
 - [Phase 35]: Added usePlaybackClockController + leaf useClockPosition in usePlaybackClock.ts with hasOwnProperty fallback in usePlaybackStatus.ts
 - [Phase 35]: Wrapped DeckifyOverlay and SilentBanner inner trees in DeckifyErrorBoundary mode='silent' while preserving pointerEvents:'none' root containers
 - [Phase 35]: Resolved site/index.html relative asset links against both site/ and repo root in check-docs-sync.mjs and enforced 1.50 MB bundle budget in ci.yml
+- [Phase 37]: Removed obsolete scripts/steam-machine-test.* ignore rule from .gitignore so the planned Bash and PowerShell canary wrappers are tracked in git.
+- [Phase 37]: Implemented --verify-only / -VerifyOnly offline preflight mode in both canary wrappers to validate bundle readiness, .gitignore, and syntax without requiring a live Steam Machine SSH connection.
+- [Phase 37]: Accepted keyword-only cache_quota_mb in StorageService.__init__ with 250..1024 MB clamping and added Playwright MCP fallback guidance to canary wrappers
+- [Phase 37.1]: Added GenericOkResult and passthrough RPC contracts in py_modules/contracts/rpc.py, expanded rpcClient.ts across all 79 remaining frontend RPCs, and migrated pluginRuntime.tsx, usePlaybackStatus.ts, imagePipeline.ts, and useFeatureStatuses.ts.
+- [Phase 37.1]: Migrated all 9 smaller feature components (DevicesTab, BackupManagerCard, PrivacyDiagnosticsCard, SoundtracksTab, GameEqModal, PlaylistPickerModal, SearchTab, DiscoveryTab, StatsTab) to rpcClient.* and aligned error?: string | null.
+- [Phase 37.1]: Migrated SettingsTab.tsx (24) and DeckifyExpandedModal.tsx (49) to rpcClient.* with 0 remaining callable() sites outside src/core/rpcClient.ts and rebuilt dist/index.js (1,279,737 bytes)
+- [Phase 37.1]: Promoted 31, 32, 36, 37, and 37.1 VALIDATION.md to status: validated / nyquist_compliant: true after all 8 automated verification gates passed.
+- [Phase 37.2]: Exposed Plugin.get_deprecation_warnings under @rpc_safe, fixed synchronous dock_sw.start() watchdog call, and closed factory_reset/clearOfflineOutbox/pyproject.toml audit warnings
+- [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
 
 ### Pending Todos
 
@@ -154,6 +181,11 @@ None yet.
 
 - `v0.4` (Phases 1–5), `v0.5` (Phases 6–12), `v0.6` (Phases 13–18.1), `v0.7` (Phases 19–30.1) shipped and archived.
 - `v0.8.0-beta.3` (formerly `v0.2-beta`, Phases 31–37) roadmapped on 2026-12-03 across all 51 pillars + Group J; bump the beta suffix (e.g. `v0.8.0-beta.4`) whenever an intermediate release is tested.
+- Phase 37.1 inserted after Phase 37: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup (URGENT)
+- Phase 37.2 inserted after Phase 37: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata (URGENT)
+- Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
+- Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
+- Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
 
 ### Quick Tasks Completed
 
@@ -166,8 +198,23 @@ None yet.
 
 Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0.7-ROADMAP.md](file:///C:/Users/djdje/Deckify/.planning/milestones/v0.7-ROADMAP.md) and `.planning/todos/`.
 
+Items acknowledged and deferred at milestone close, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| debug_sessions | `deckify-css-tokens-and-legend-b-hint` | diagnosed (resolved in Phase 35-07) | 2026-12-13 | v0.8.0-beta.6 |
+| debug_sessions | `phase-37-cdp-and-rpc-gaps` | diagnosed (resolved in Phase 37-08/37-09) | 2026-12-13 | v0.8.0-beta.6 |
+| debug_sessions | `ui-language-switch-not-updating-ui` | diagnosed (resolved in Phase 35-08) | 2026-12-13 | v0.8.0-beta.6 |
+| uat_gaps | Phase 37: `37-UAT.md` (0 pending scenarios) | diagnosed | 2026-12-13 | v0.8.0-beta.6 |
+| verification_gaps | Phase 31: `31-VERIFICATION.md` (covered by Phase 37 11/11 CDP canary) | human_needed | 2026-12-13 | v0.8.0-beta.6 |
+| deferred_items | Phase 37: `deferred-items.md` (4 pre-existing Vitest failures from Plan 37-01 `9a6720d`) | deferred | 2026-12-13 | v0.8.0-beta.6 |
+
 ## Session Continuity
 
-Last session: 2026-12-06T19:45:28.994Z
-Stopped at: Phase 36 UI-SPEC approved
-Resume file: C:\Users\djdje\Deckify\.planning\phases\36-data-integrity-offline-continuity-steamos-hardware-depth\36-UI-SPEC.md
+Last session: 2026-12-13T10:55:00.000Z
+Stopped at: Phase 37.4.1 complete — all phases complete
+Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

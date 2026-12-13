@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
 import inspect
 import io
 import json
@@ -11,14 +10,15 @@ import platform
 import shutil
 import subprocess  # nosec B404
 import sys
-from typing import Any
 import zipfile
+from datetime import UTC, datetime
+from typing import Any
 
 from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import DEFAULT_SETTINGS
 from py_modules.core.decky_shim import DECK_HOME, decky
 from py_modules.core.logging import redact_text
-from py_modules.core.process import _build_deck_command, _exec, spawn_deck_subprocess_env
+from py_modules.core.process import _build_deck_command, _exec
 from py_modules.core.storage import StorageService, get_active_storage, set_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.features.backup import REDACTED_SETTING_KEYS
@@ -90,15 +90,20 @@ def get_local_data_inventory(
     db_exists = any(os.path.exists(p) for p in db_files)
     db_bytes = sum(_file_size(p) for p in db_files)
 
+    tokens_bytes = _file_size(tokens_path)
+    settings_bytes = _file_size(settings_path)
+    cache_bytes = _dir_size(resolved_cache)
+    backups_bytes = _dir_size(resolved_backups)
+
     tokens_entry = {
         "path": tokens_path,
         "exists": os.path.exists(tokens_path),
-        "bytes": _file_size(tokens_path),
+        "bytes": tokens_bytes,
     }
     settings_entry = {
         "path": settings_path,
         "exists": os.path.exists(settings_path),
-        "bytes": _file_size(settings_path),
+        "bytes": settings_bytes,
     }
     db_entry = {
         "path": resolved_db,
@@ -108,21 +113,15 @@ def get_local_data_inventory(
     cache_entry = {
         "path": resolved_cache,
         "exists": os.path.isdir(resolved_cache),
-        "bytes": _dir_size(resolved_cache),
+        "bytes": cache_bytes,
     }
     backups_entry = {
         "path": resolved_backups,
         "exists": os.path.isdir(resolved_backups),
-        "bytes": _dir_size(resolved_backups),
+        "bytes": backups_bytes,
     }
 
-    total_bytes = (
-        tokens_entry["bytes"]
-        + settings_entry["bytes"]
-        + db_entry["bytes"]
-        + cache_entry["bytes"]
-        + backups_entry["bytes"]
-    )
+    total_bytes = tokens_bytes + settings_bytes + db_bytes + cache_bytes + backups_bytes
     return {
         "tokens": tokens_entry,
         "settings": settings_entry,
@@ -238,7 +237,6 @@ async def factory_reset(
                 shutil.rmtree(backups_dir)
                 cleared.append(backups_dir)
 
-    had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
         plugin._tokens = {}
@@ -248,6 +246,9 @@ async def factory_reset(
                 fresh_storage.initialize()
                 plugin._storage = fresh_storage
                 set_active_storage(fresh_storage)
+                ctx = getattr(plugin, "_ctx", None)
+                if ctx is not None and isinstance(getattr(ctx, "services", None), dict):
+                    ctx.services["storage"] = fresh_storage
             except Exception as exc:
                 decky.logger.warning("factory_reset: failed to reinitialize StorageService: %s", exc)
 
@@ -264,7 +265,7 @@ def _read_os_release() -> dict[str, str]:
     if not os.path.isfile(os_release_path):
         return result
     try:
-        with open(os_release_path, "r", encoding="utf-8", errors="replace") as f:
+        with open(os_release_path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
@@ -283,7 +284,7 @@ def _read_plugin_version() -> str:
         fpath = os.path.join(plugin_root, fname)
         if os.path.isfile(fpath):
             try:
-                with open(fpath, "r", encoding="utf-8") as f:
+                with open(fpath, encoding="utf-8") as f:
                     data = json.load(f)
                 ver = data.get("version")
                 if ver:
@@ -326,7 +327,7 @@ def _collect_redacted_logs(resolved_log_dir: str) -> dict[str, str]:
             if not os.path.isfile(fpath) or os.path.islink(fpath):
                 continue
             try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                with open(fpath, encoding="utf-8", errors="replace") as f:
                     lines = [redact_text(line) for line in f]
                 entries[f"logs/{fname}"] = "".join(lines)
             except OSError:
@@ -406,7 +407,7 @@ async def export_diagnostics_zip(
         json.dumps(env_payload, indent=2, sort_keys=True, default=str)
     )
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     filename = f"deckify-diagnostics-{timestamp}.zip"
     target_path = os.path.join(target_dir, filename)
 

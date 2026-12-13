@@ -5,7 +5,8 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from py_modules.contracts.playback import AudioBackend, DeviceScope, FsmState, PlaybackState
 
@@ -272,11 +273,10 @@ class PlaybackStateMachine:
                     self._reason = new_reason
                     self._error_message = new_reason
                     changed = True
-            elif state in HEALTHY_STATES:
-                if self._reason is not None or self._error_message is not None:
-                    self._reason = None
-                    self._error_message = None
-                    changed = True
+            elif state in HEALTHY_STATES and (self._reason is not None or self._error_message is not None):
+                self._reason = None
+                self._error_message = None
+                changed = True
 
             if track is not None and track != self._track:
                 self._track = dict(track)

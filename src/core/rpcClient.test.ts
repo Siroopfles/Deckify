@@ -25,7 +25,7 @@ vi.mock("@decky/ui", () => ({
   showModal: vi.fn(),
 }));
 
-vi.mock("../components/DeckifyExpandedModal", () => ({
+vi.mock("../app/modal/DeckifyExpandedModal", () => ({
   DeckifyExpandedModal: vi.fn(),
 }));
 
@@ -46,6 +46,7 @@ vi.mock("@decky/api", () => ({
 
 import {
   RpcValidationError,
+  invokeValidatedWithSignal,
   isStrictValidationEnv,
   rpcClient,
   setStrictValidationOverride,
@@ -56,6 +57,7 @@ import {
   DuckingStateSchema,
   EpisodeItemSchema,
   FeatureStatusSchema,
+  GenericOkResultSchema,
   PlaybackStateSchema,
   PlaylistItemSchema,
   PodcastShowSchema,
@@ -192,5 +194,224 @@ describe("rpcClient contract validation", () => {
     }));
     const res = await backendControlPlayback("play", "librespot");
     expect(res.ok).toBe(true);
+  });
+
+  it("GenericOkResultSchema accepts { ok: true } and passthrough extra fields", () => {
+    const parsed = v.safeParse(GenericOkResultSchema, {
+      ok: true,
+      count: 10,
+      extra_nested: { foo: "bar" },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.output).toMatchObject({
+        ok: true,
+        count: 10,
+        extra_nested: { foo: "bar" },
+      });
+    }
+  });
+
+  it("rpcClient.getFeatureStatuses validates both FeatureStatus[] and { ok?: boolean; features?: FeatureStatus[] }", async () => {
+    const sampleFeature = {
+      feature_id: "eco",
+      label: "Handheld Battery Eco-Mode",
+      enabled: true,
+      running: false,
+    };
+
+    mockCallableHandlers.set("get_feature_statuses", async () => [sampleFeature]);
+    const arrayRes = await rpcClient.getFeatureStatuses();
+    expect(arrayRes).toEqual([sampleFeature]);
+
+    mockCallableHandlers.set("get_feature_statuses", async () => ({
+      ok: true,
+      features: [sampleFeature],
+    }));
+    const objRes = await rpcClient.getFeatureStatuses();
+    expect(objRes).toEqual({ ok: true, features: [sampleFeature] });
+  });
+
+  it("rpcClient.getImage and rpcClient.toggleLike route through invokeValidated with get_image and toggle_like_track", async () => {
+    mockCallableHandlers.set("get_image", async (url) => ({
+      ok: true,
+      data_url: `data:image/png;base64,${String(url)}`,
+    }));
+    const imgRes = await rpcClient.getImage("https://i.scdn.co/image/test");
+    expect(imgRes).toEqual({
+      ok: true,
+      data_url: "data:image/png;base64,https://i.scdn.co/image/test",
+    });
+
+    mockCallableHandlers.set("toggle_like_track", async (trackId, like) => ({
+      ok: true,
+      is_liked: like === null ? true : Boolean(like),
+      track_id: trackId,
+    }));
+    const likeRes = await rpcClient.toggleLike("track-123", null);
+    expect(likeRes.ok).toBe(true);
+    expect(likeRes.is_liked).toBe(true);
+  });
+
+  it("rpcClient.setNativeMix routes through invokeOk with set_native_playlist_mix", async () => {
+    const calls: unknown[][] = [];
+    mockCallableHandlers.set("set_native_playlist_mix", async (...args) => {
+      calls.push(args);
+      return { ok: true };
+    });
+
+    const res = await rpcClient.setNativeMix("playlist-1", true, true);
+    expect(res).toEqual({ ok: true });
+    expect(calls).toEqual([["playlist-1", true, true]]);
+  });
+
+  it("rpcClient.clearOfflineOutbox forwards status filter when provided and omits args otherwise", async () => {
+    const calls: unknown[][] = [];
+    mockCallableHandlers.set("clear_offline_outbox", async (...args) => {
+      calls.push(args);
+      return { ok: true, cleared: args[0] === "failed" ? 2 : 5 };
+    });
+
+    const filtered = await rpcClient.clearOfflineOutbox("failed");
+    expect(filtered).toEqual({ ok: true, cleared: 2 });
+
+    const all = await rpcClient.clearOfflineOutbox();
+    expect(all).toEqual({ ok: true, cleared: 5 });
+
+    expect(calls).toEqual([["failed"], []]);
+  });
+
+  it("invokeValidatedWithSignal forwards args and respects AbortSignal", async () => {
+    mockCallableHandlers.set("stop_librespot", async () => ({ ok: true }));
+    const controller = new AbortController();
+    const res = await invokeValidatedWithSignal(
+      "stop_librespot",
+      GenericOkResultSchema,
+      controller.signal,
+    );
+    expect(res).toEqual({ ok: true });
+  });
+
+  it("dispatches all validated RPC wrappers with expected method names and payloads", async () => {
+    const validatedCases: Array<{
+      wire: string;
+      call: () => Promise<unknown>;
+      args: unknown[];
+      response: unknown;
+    }> = [
+      { wire: "start_librespot", call: () => rpcClient.startLibrespot(), args: [], response: { ok: true } },
+      { wire: "stop_librespot", call: () => rpcClient.stopLibrespot(), args: [], response: { ok: true } },
+      { wire: "start_oauth", call: () => rpcClient.startOAuth(), args: ["local"], response: { ok: true, landing_url: "https://example.com" } },
+      { wire: "get_auth_status", call: () => rpcClient.getAuthStatus(), args: [], response: { authenticated: true, needs_reauth: false } },
+      { wire: "set_volume", call: () => rpcClient.setVolume(65), args: [65], response: { ok: true } },
+      { wire: "seek_playback", call: () => rpcClient.seekPlayback(1500, "librespot"), args: [1500, "librespot"], response: { ok: true } },
+      { wire: "set_shuffle", call: () => rpcClient.setShuffle(true, "librespot"), args: [true, "librespot"], response: { ok: true } },
+      { wire: "set_repeat", call: () => rpcClient.setRepeat("track", "librespot"), args: ["track", "librespot"], response: { ok: true } },
+      { wire: "toggle_like_track", call: () => rpcClient.toggleLikeTrack("t1", true), args: ["t1", true], response: { ok: true, is_liked: true } },
+      { wire: "get_devices", call: () => rpcClient.getDevices(), args: [], response: { ok: true, devices: [] } },
+      { wire: "transfer_playback", call: () => rpcClient.transferPlayback("dev-1"), args: ["dev-1"], response: { ok: true } },
+      { wire: "set_setting", call: () => rpcClient.setSetting("theme", "dark"), args: ["theme", "dark"], response: { ok: true } },
+      { wire: "trigger_ducking", call: () => rpcClient.triggerDucking(true, "game", 500), args: [true, "game", 500], response: { ok: true } },
+      { wire: "get_ducking_state", call: () => rpcClient.getDuckingState(), args: [], response: { is_ducked: false, effective_volume: 70, base_volume: 70, duck_reasons: [] } },
+      { wire: "handle_app_lifetime_event", call: () => rpcClient.handleAppLifetimeEvent(440, true), args: [440, true], response: { ok: true } },
+      { wire: "bind_current_music_to_game", call: () => rpcClient.bindCurrentMusicToGame(440, "TF2"), args: [440, "TF2"], response: { ok: true } },
+      { wire: "quick_play_pinned", call: () => rpcClient.quickPlayPinned("spotify:playlist:1", "playlist"), args: ["spotify:playlist:1", "playlist"], response: { ok: true } },
+      { wire: "get_queue", call: () => rpcClient.getQueue(), args: [], response: { ok: true, queue: [] } },
+      { wire: "start_spotify_jam", call: () => rpcClient.startSpotifyJam(), args: [], response: { ok: true, active: true, guests: [] } },
+      { wire: "get_jam_status", call: () => rpcClient.getJamStatus(), args: [], response: { ok: true, active: false, guests: [] } },
+      { wire: "get_offline_outbox_state", call: () => rpcClient.getOfflineOutboxState(), args: [], response: { ok: true, pending_count: 0, failed_count: 0 } },
+      { wire: "get_steamos_mode", call: () => rpcClient.getSteamosMode(), args: [], response: { ok: true, mode: "gamepadui" } },
+      { wire: "get_spotify_client_auth_status", call: () => rpcClient.getSpotifyClientAuthStatus(), args: [], response: { ok: true, authenticated: true } },
+    ];
+
+    for (const tc of validatedCases) {
+      const calls: unknown[][] = [];
+      mockCallableHandlers.set(tc.wire, async (...args) => {
+        calls.push(args);
+        return tc.response;
+      });
+      const res = await tc.call();
+      expect(res, tc.wire).toMatchObject(tc.response as Record<string, unknown>);
+      expect(calls, tc.wire).toEqual([tc.args]);
+    }
+  });
+
+  it("dispatches all invokeOk RPC wrappers with expected method names, args, and optional arg variants", async () => {
+    const okCases: Array<{
+      wire: string;
+      call: () => Promise<unknown>;
+      args: unknown[];
+    }> = [
+      { wire: "add_to_queue", call: () => rpcClient.addToQueue("spotify:track:1", "librespot"), args: ["spotify:track:1", "librespot"] },
+      { wire: "reorder_queue_track", call: () => rpcClient.reorderQueueTrack(0, 2, []), args: [0, 2, []] },
+      { wire: "remove_queue_track", call: () => rpcClient.removeQueueTrack(1, "spotify:track:2", "librespot", []), args: [1, "spotify:track:2", "librespot", []] },
+      { wire: "clear_queue", call: () => rpcClient.clearQueue(), args: [] },
+      { wire: "add_track_to_playlist", call: () => rpcClient.addTrackToPlaylist("pl1", "spotify:track:1"), args: ["pl1", "spotify:track:1"] },
+      { wire: "remove_track_from_playlist", call: () => rpcClient.removeTrackFromPlaylist("pl1", "spotify:track:1", 0, "snap"), args: ["pl1", "spotify:track:1", 0, "snap"] },
+      { wire: "create_playlist", call: () => rpcClient.createPlaylist("Mix", true, "desc"), args: ["Mix", true, "desc"] },
+      { wire: "update_playlist_details", call: () => rpcClient.updatePlaylistDetails("pl1", "New", "d"), args: ["pl1", "New", "d"] },
+      { wire: "delete_playlist", call: () => rpcClient.deletePlaylist("pl1"), args: ["pl1"] },
+      { wire: "reorder_playlist_tracks", call: () => rpcClient.reorderPlaylistTracks("pl1", 0, 2, 1, "s", "u", "down"), args: ["pl1", 0, 2, 1, "s", "u", "down"] },
+      { wire: "manage_playlist_folder", call: () => rpcClient.managePlaylistFolder("create", "f1", "Favs", "pl1"), args: ["create", "f1", "Favs", "pl1"] },
+      { wire: "get_playlist_folders", call: () => rpcClient.getPlaylistFolders(), args: [] },
+      { wire: "get_playlists", call: () => rpcClient.getPlaylists(0), args: [0] },
+      { wire: "get_playlist_tracks", call: () => rpcClient.getPlaylistTracks("pl1", 0, true), args: ["pl1", 0, true] },
+      { wire: "play_ai_dj", call: () => rpcClient.playAiDj("dev-1"), args: ["dev-1"] },
+      { wire: "play_ai_dj", call: () => rpcClient.playAiDj(), args: [] },
+      { wire: "get_saved_albums", call: () => rpcClient.getSavedAlbums(0), args: [0] },
+      { wire: "get_album_tracks", call: () => rpcClient.getAlbumTracks("alb1", 0), args: ["alb1", 0] },
+      { wire: "get_followed_artists", call: () => rpcClient.getFollowedArtists(), args: [] },
+      { wire: "get_artist_top_tracks", call: () => rpcClient.getArtistTopTracks("ar1"), args: ["ar1"] },
+      { wire: "get_artist_albums", call: () => rpcClient.getArtistAlbums("ar1", 0), args: ["ar1", 0] },
+      { wire: "get_liked_tracks", call: () => rpcClient.getLikedTracks(0, true), args: [0, true] },
+      { wire: "get_recently_played", call: () => rpcClient.getRecentlyPlayed(20), args: [20] },
+      { wire: "get_saved_episodes", call: () => rpcClient.getSavedEpisodes(0), args: [0] },
+      { wire: "get_saved_shows", call: () => rpcClient.getSavedShows(0), args: [0] },
+      { wire: "set_track_lyrics_offset", call: () => rpcClient.setTrackLyricsOffset("t1", 250), args: ["t1", 250] },
+      { wire: "get_show_episodes", call: () => rpcClient.getShowEpisodes("s1", 0), args: ["s1", 0] },
+      { wire: "get_offline_downloads_list", call: () => rpcClient.getOfflineDownloadsList(), args: [] },
+      { wire: "toggle_offline_download", call: () => rpcClient.toggleOfflineDownload("u1", true, { name: "Mix" }), args: ["u1", true, { name: "Mix" }] },
+      { wire: "toggle_offline_download", call: () => rpcClient.toggleOfflineDownload("u1", false), args: ["u1", false] },
+      { wire: "end_spotify_jam", call: () => rpcClient.endSpotifyJam(), args: [] },
+      { wire: "switch_audio_backend", call: () => rpcClient.switchAudioBackend("spotify_client"), args: ["spotify_client"] },
+      { wire: "set_tv_mode_active", call: () => rpcClient.setTvModeActive(true), args: [true] },
+      { wire: "replay_offline_mutations", call: () => rpcClient.replayOfflineMutations(), args: [] },
+      { wire: "start_spotify_client", call: () => rpcClient.startSpotifyClient(), args: [] },
+      { wire: "create_profile_backup", call: () => rpcClient.createProfileBackup("backups"), args: ["backups"] },
+      { wire: "create_profile_backup", call: () => rpcClient.createProfileBackup(), args: [] },
+      { wire: "list_profile_backups", call: () => rpcClient.listProfileBackups("downloads"), args: ["downloads"] },
+      { wire: "list_profile_backups", call: () => rpcClient.listProfileBackups(), args: [] },
+      { wire: "preview_profile_backup", call: () => rpcClient.previewProfileBackup("b.json", "backups"), args: ["b.json", "backups"] },
+      { wire: "preview_profile_backup", call: () => rpcClient.previewProfileBackup("b.json"), args: ["b.json"] },
+      { wire: "restore_profile_backup", call: () => rpcClient.restoreProfileBackup("b.json", "merge", "backups", true), args: ["b.json", "merge", "backups", true] },
+      { wire: "delete_profile_backup", call: () => rpcClient.deleteProfileBackup("b.json", "backups"), args: ["b.json", "backups"] },
+      { wire: "delete_profile_backup", call: () => rpcClient.deleteProfileBackup("b.json"), args: ["b.json"] },
+      { wire: "factory_reset", call: () => rpcClient.factoryReset(true), args: [true] },
+      { wire: "export_diagnostics_zip", call: () => rpcClient.exportDiagnosticsZip(), args: [] },
+      { wire: "clear_lyrics_cache", call: () => rpcClient.clearLyricsCache(), args: [] },
+      { wire: "set_eq_bands", call: () => rpcClient.setEqBands([0, 1, -1]), args: [[0, 1, -1]] },
+      { wire: "get_audio_sinks", call: () => rpcClient.getAudioSinks(), args: [] },
+      { wire: "set_audio_sink", call: () => rpcClient.setAudioSink("alsa_output"), args: ["alsa_output"] },
+      { wire: "set_sleep_timer", call: () => rpcClient.setSleepTimer(30, false, true), args: [30, false, true] },
+      { wire: "remove_all_offline_downloads", call: () => rpcClient.removeAllOfflineDownloads(), args: [] },
+      { wire: "set_offline_storage_path", call: () => rpcClient.setOfflineStoragePath("/run/media/sd"), args: ["/run/media/sd"] },
+      { wire: "set_feature_enabled", call: () => rpcClient.setFeatureEnabled("eco", false), args: ["eco", false] },
+      { wire: "get_deprecation_warnings", call: () => rpcClient.getDeprecationWarnings(), args: [] },
+      { wire: "get_cache_usage", call: () => rpcClient.getCacheUsage(), args: [] },
+      { wire: "clear_all_cache", call: () => rpcClient.clearAllCache(), args: [] },
+      { wire: "dismiss_failed_outbox_items", call: () => rpcClient.dismissFailedOutboxItems(), args: [] },
+      { wire: "reset_listening_stats", call: () => rpcClient.resetListeningStats(), args: [] },
+    ];
+
+    for (const tc of okCases) {
+      const calls: unknown[][] = [];
+      mockCallableHandlers.set(tc.wire, async (...args) => {
+        calls.push(args);
+        return { ok: true };
+      });
+      const res = await tc.call();
+      expect(res, tc.wire).toEqual({ ok: true });
+      expect(calls, tc.wire).toEqual([tc.args]);
+    }
   });
 });

@@ -1,21 +1,22 @@
 import { FC, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ToggleField } from "@decky/ui";
-import { FaCircle, FaGamepad, FaTimes, FaUndo } from "react-icons/fa";
+import { FaCircle, FaExclamationTriangle, FaGamepad, FaTimes, FaUndo } from "react-icons/fa";
 import {
   CHORD_ACTIONS,
   ChordActionMeta,
   DEFAULT_CHORD_BINDINGS,
   GAMEPAD_BUTTON,
-  GUIDE_BUTTON_IDS,
   MAX_BUTTON_ID,
   MAX_CHORD_BUTTONS,
   MIN_BUTTON_ID,
+  findSoftConflict,
   formatChordChips,
   normalizeChord,
   setChordRecordingActive,
   validateChordBinding,
 } from "../../core/chords";
 import type { ChordActionId, ChordBindingsMap } from "../../contracts/types";
+import { useTranslation } from "../../i18n";
 
 export interface ChordBindingsCardProps {
   silentBannerEnabled: boolean;
@@ -130,14 +131,6 @@ function handleRecordedButtonDown(btn: number, ctx: AttachCallbacks): void {
   const { actionId, runtime, stopRecording, setLiveButtons, setInlineError } = ctx;
   if (runtime.recordingAction !== actionId) return;
   if (!Number.isInteger(btn) || btn < MIN_BUTTON_ID || btn > MAX_BUTTON_ID) return;
-  if ((GUIDE_BUTTON_IDS as readonly number[]).includes(btn)) {
-    stopRecording();
-    setInlineError(
-      actionId,
-      "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",
-    );
-    return;
-  }
   if (btn === GAMEPAD_BUTTON.CANCEL && runtime.peakSet.size === 0) {
     stopRecording();
     return;
@@ -358,6 +351,7 @@ interface ActionRowRenderOpts {
   secondsLeft: number;
   liveButtons: number[];
   errorMessage: string | null;
+  warningMessage: string | null;
   onStartRecord: (actionId: ChordActionId) => void;
   onCancelRecord: () => void;
   onClearAction: (actionId: ChordActionId) => void;
@@ -433,16 +427,9 @@ function renderRowActionButtons(opts: {
     onResetAction,
   } = opts;
   const compactButtonStyle = {
-    width: "auto",
-    minWidth: "auto",
-    minHeight: 44,
-    padding: "8px 10px",
-    fontSize: 12,
-    fontWeight: 700,
-    whiteSpace: "nowrap",
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
+    width: "auto", minWidth: "auto", minHeight: 44, padding: "8px 10px",
+    borderRadius: 4, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
+    display: "flex", alignItems: "center", gap: 4,
   } as const;
 
   return (
@@ -451,11 +438,14 @@ function renderRowActionButtons(opts: {
       style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}
     >
       <DialogButton
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
         style={{
           width: "auto",
           minWidth: "auto",
           minHeight: 44,
           padding: "8px 12px",
+          borderRadius: 4,
           fontSize: 12,
           fontWeight: 700,
           whiteSpace: "nowrap",
@@ -466,6 +456,8 @@ function renderRowActionButtons(opts: {
         {isRecording ? "Cancel Recording" : "Record Chord"}
       </DialogButton>
       <DialogButton
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
         style={compactButtonStyle}
         disabled={isRecording || savedCount === 0}
         onClick={() => onClearAction(actionId)}
@@ -474,6 +466,8 @@ function renderRowActionButtons(opts: {
         <span>Clear Chord</span>
       </DialogButton>
       <DialogButton
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
         style={compactButtonStyle}
         disabled={isRecording}
         onClick={() => onResetAction(actionId)}
@@ -482,6 +476,62 @@ function renderRowActionButtons(opts: {
         <span>Reset Chord</span>
       </DialogButton>
     </Focusable>
+  );
+}
+
+function renderRowStatusMessages(opts: {
+  actionId: ChordActionId;
+  isRecording: boolean;
+  secondsLeft: number;
+  warningMessage: string | null;
+  errorMessage: string | null;
+}) {
+  return (
+    <>
+      {opts.isRecording ? (
+        <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, marginTop: 4, paddingLeft: 4 }}>
+          {`Hold your button combination… (${opts.secondsLeft}s)`}
+        </div>
+      ) : null}
+      {opts.warningMessage ? (
+        <div
+          role="status"
+          data-testid={`chord-warning-${opts.actionId}`}
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            lineHeight: 1.4,
+            color: "#FBBF24",
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            borderRadius: 6,
+            padding: "6px 8px",
+            marginTop: 6,
+          }}
+        >
+          <FaExclamationTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{opts.warningMessage}</span>
+        </div>
+      ) : null}
+      {opts.errorMessage ? (
+        <div
+          role="alert"
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            lineHeight: 1.3,
+            color: "#E53935",
+            marginTop: 4,
+            paddingLeft: 4,
+          }}
+        >
+          {opts.errorMessage}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -525,26 +575,13 @@ function renderActionRow(opts: ActionRowRenderOpts) {
           onResetAction: opts.onResetAction,
         })}
       </Focusable>
-      {isRecording ? (
-        <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, marginTop: 4, paddingLeft: 4 }}>
-          {`Hold your button combination… (${secondsLeft}s)`}
-        </div>
-      ) : null}
-      {opts.errorMessage ? (
-        <div
-          role="alert"
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            lineHeight: 1.3,
-            color: "#E53935",
-            marginTop: 4,
-            paddingLeft: 4,
-          }}
-        >
-          {opts.errorMessage}
-        </div>
-      ) : null}
+      {renderRowStatusMessages({
+        actionId: action.id,
+        isRecording,
+        secondsLeft,
+        warningMessage: opts.warningMessage,
+        errorMessage: opts.errorMessage,
+      })}
     </div>
   );
 }
@@ -561,6 +598,7 @@ function renderResetAllFooter(opts: {
     minWidth: "auto",
     minHeight: 44,
     padding: "8px 12px",
+    borderRadius: 4,
     fontSize: 12,
     fontWeight: 700,
     whiteSpace: "nowrap",
@@ -569,7 +607,13 @@ function renderResetAllFooter(opts: {
   if (!opts.confirmResetAll) {
     return (
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
-        <DialogButton style={buttonStyle} disabled={opts.isAnyRecording} onClick={opts.onOpenConfirm}>
+        <DialogButton
+          onGamepadFocus={() => undefined}
+          onGamepadBlur={() => undefined}
+          style={buttonStyle}
+          disabled={opts.isAnyRecording}
+          onClick={opts.onOpenConfirm}
+        >
           Reset All Chords
         </DialogButton>
       </div>
@@ -581,12 +625,19 @@ function renderResetAllFooter(opts: {
       style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12 }}
     >
       <DialogButton
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
         style={{ ...buttonStyle, color: "#E53935" }}
         onClick={opts.onConfirmResetAll}
       >
         Confirm Reset
       </DialogButton>
-      <DialogButton style={buttonStyle} onClick={opts.onCancelConfirm}>
+      <DialogButton
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
+        style={buttonStyle}
+        onClick={opts.onCancelConfirm}
+      >
         Keep Chords
       </DialogButton>
     </Focusable>
@@ -633,6 +684,7 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
   onToggleSilentBanner,
   onSaveBindings,
 }) => {
+  const { t } = useTranslation();
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const recorder = useChordRecorder({ chordsEnabled, bindings, onSaveBindings });
 
@@ -673,6 +725,10 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
         {CHORD_ACTIONS.map((action) => {
           const raw = bindings[action.id];
           const savedButtons = Array.isArray(raw) ? normalizeChord(raw) : [];
+          const softConflict = savedButtons.length > 0 ? findSoftConflict(savedButtons) : null;
+          const warningMessage = softConflict
+            ? t("settings.chordConflictWarning", { conflictName: softConflict.conflictName })
+            : null;
           const errorMessage =
             recorder.rowError?.actionId === action.id ? recorder.rowError.message : null;
           return renderActionRow({
@@ -683,6 +739,7 @@ export const ChordBindingsCard: FC<ChordBindingsCardProps> = ({
             secondsLeft: recorder.secondsLeft,
             liveButtons: recorder.liveButtons,
             errorMessage,
+            warningMessage,
             onStartRecord: handleStartRecord,
             onCancelRecord: recorder.stopRecording,
             onClearAction: handleClearAction,

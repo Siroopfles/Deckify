@@ -1,6 +1,7 @@
 """Audio engine (librespot & Official Spotify Client) process lifecycle and monitoring."""
 
 import asyncio
+import contextlib
 import glob
 import os
 import re
@@ -18,16 +19,13 @@ from py_modules.core.config import (
     ONEVENT_SOCK_FILE,
     SPOTIFY_CDP_PORT,
     SPOTIFY_CLIENT_CONFIG_DIR,
-    SPOTIFY_CLIENT_PID_FILE,
     SPOTIFY_FLATPAK_ID,
     VALID_LIBRESPOT_QUALITIES,
-    _save_settings,
 )
 from py_modules.core.decky_shim import DECK_UID, PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
-from py_modules.domains.audio.device import resolve_device_hostname
 from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs_content
-from py_modules import cdp_bridge
+from py_modules.integrations.cdp import client as _cdp_client
 
 
 def _m(name: str, default):
@@ -75,10 +73,8 @@ def _write_spotify_client_prefs(self) -> None:
             wfd = os.open(pfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o600)
             try:
                 if is_root and hasattr(os, "chown"):
-                    try:
+                    with contextlib.suppress(Exception):
                         os.chown(wfd, DECK_UID, DECK_UID)
-                    except Exception:
-                        pass
                 with os.fdopen(wfd, "w", encoding="utf-8") as f:
                     wfd = -1
                     f.write(updated)
@@ -87,6 +83,7 @@ def _write_spotify_client_prefs(self) -> None:
                     os.close(wfd)
     except Exception as e:
         decky.logger.warning("Failed to write Spotify client prefs: %s", e)
+
 
 async def _sync_spotify_client_quality_cdp(self, quality: str) -> None:
     """Apply streaming quality live inside the running Official Spotify Client via SettingsAPI."""
@@ -111,7 +108,9 @@ async def _sync_spotify_client_quality_cdp(self, quality: str) -> None:
           if (m.memoizedState && typeof m.memoizedState === 'object') {{
             const val = m.memoizedState;
             if (val._map && val._map instanceof Map) {{ reg = val._map; break; }}
-            if (val.value && typeof val.value.getRegistry === 'function') {{ reg = val.value.getRegistry()._map; break; }}
+            if (val.value && typeof val.value.getRegistry === 'function') {{
+              reg = val.value.getRegistry()._map; break;
+            }}
           }}
           m = m.next;
         }}
@@ -137,6 +136,7 @@ async def _sync_spotify_client_quality_cdp(self, quality: str) -> None:
     except Exception as e:
         decky.logger.debug("CDP quality sync failed: %s", e)
 
+
 async def _sync_spotify_client_crossfade_cdp(self, crossfade_seconds: int) -> None:
     """Apply crossfade duration live inside the running Official Spotify Client via SettingsAPI."""
     if not self._spotify_client_process or self._spotify_client_process.poll() is not None:
@@ -161,7 +161,9 @@ async def _sync_spotify_client_crossfade_cdp(self, crossfade_seconds: int) -> No
           if (m.memoizedState && typeof m.memoizedState === 'object') {{
             const val = m.memoizedState;
             if (val._map && val._map instanceof Map) {{ reg = val._map; break; }}
-            if (val.value && typeof val.value.getRegistry === 'function') {{ reg = val.value.getRegistry()._map; break; }}
+            if (val.value && typeof val.value.getRegistry === 'function') {{
+              reg = val.value.getRegistry()._map; break;
+            }}
           }}
           m = m.next;
         }}
@@ -199,6 +201,7 @@ async def _sync_spotify_client_crossfade_cdp(self, crossfade_seconds: int) -> No
     except Exception as e:
         decky.logger.debug("CDP crossfade sync failed: %s", e)
 
+
 async def start_spotify_client(self) -> dict:
     """Start the Official Spotify Linux Client headless in the background (stopping librespot first)."""
     # Cleanly stop librespot so both engines never run simultaneously
@@ -211,19 +214,26 @@ async def start_spotify_client(self) -> dict:
     await self._kill_spotify_client()
     self._write_spotify_client_prefs()
 
-    is_lossless = (
-        self._settings.get("audio_quality") == "lossless"
-        and bool(self._settings.get("bit_perfect_clock", True))
+    is_lossless = self._settings.get("audio_quality") == "lossless" and bool(
+        self._settings.get("bit_perfect_clock", True)
     )
     await self._configure_pipewire_clock(is_lossless)
 
     try:
         before_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
-        kwin_cmd, kwin_env = _m("_build_deck_command", _build_deck_command)([
-            "kwin_wayland", "--virtual", "--xwayland",
-            "--socket", "wayland-spotify",
-            "--width", "1280", "--height", "800",
-        ])
+        kwin_cmd, kwin_env = _m("_build_deck_command", _build_deck_command)(
+            [
+                "kwin_wayland",
+                "--virtual",
+                "--xwayland",
+                "--socket",
+                "wayland-spotify",
+                "--width",
+                "1280",
+                "--height",
+                "800",
+            ]
+        )
         self._kwin_process = _m("subprocess", subprocess).Popen(
             kwin_cmd,
             env=kwin_env,
@@ -247,7 +257,8 @@ async def start_spotify_client(self) -> dict:
 
         sp_cmd, sp_env = _m("_build_deck_command", _build_deck_command)(
             [
-                "flatpak", "run",
+                "flatpak",
+                "run",
                 "--nosocket=wayland",
                 f"--env=DISPLAY={disp}",
                 "--command=/app/extra/bin/spotify",
@@ -274,15 +285,18 @@ async def start_spotify_client(self) -> dict:
     self._last_event = None
     self._pa_volume_boosted = False
     self._start_monitor()
-    ready_res = await _m("_exec", _exec)(cdp_bridge.wait_for_cdp_ready, timeout=12.0)
+    ready_res = await _m("_exec", _exec)(_cdp_client.wait_for_cdp_ready, timeout=12.0)
     if not isinstance(ready_res, dict) or not ready_res.get("ok"):
         decky.logger.warning(
             "Spotify CDP readiness wait timed out: %s",
             ready_res.get("error") if isinstance(ready_res, dict) else "unknown",
         )
     await decky.emit("librespot_status", {"running": True, "error": None, "audio_backend": "spotify_client"})
-    decky.logger.info("Official Spotify Client started, pid=%d display=%s", self._spotify_client_process.pid, self._virtual_display)
+    decky.logger.info(
+        "Official Spotify Client started, pid=%d display=%s", self._spotify_client_process.pid, self._virtual_display
+    )
     return {"ok": True, "pid": self._spotify_client_process.pid, "audio_backend": "spotify_client"}
+
 
 async def stop_spotify_client(self) -> dict:
     await self._stop_monitor()
@@ -290,6 +304,7 @@ async def stop_spotify_client(self) -> dict:
     self._last_event = None
     await decky.emit("librespot_status", {"running": False, "error": None, "audio_backend": "spotify_client"})
     return {"ok": True}
+
 
 async def start_librespot(self) -> dict:
     if self._settings.get("audio_backend") == "spotify_client":
@@ -318,22 +333,32 @@ async def start_librespot(self) -> dict:
         bitrate_str = "320"
     cmd = [
         _m("LIBRESPOT_BIN", LIBRESPOT_BIN),
-        "--name", settings.get("device_name") or _m("socket", socket).gethostname(),
-        "--device-type", "computer",
-        "--bitrate", bitrate_str,
-        "--backend", "pulseaudio",
-        "--system-cache", _m("CACHE_DIR", CACHE_DIR),
+        "--name",
+        settings.get("device_name") or _m("socket", socket).gethostname(),
+        "--device-type",
+        "computer",
+        "--bitrate",
+        bitrate_str,
+        "--backend",
+        "pulseaudio",
+        "--system-cache",
+        _m("CACHE_DIR", CACHE_DIR),
     ]
     if settings.get("normalisation", True):
         gain_type = str(settings.get("normalisation_gain_type", "track")).lower()
         if gain_type not in ("track", "album", "auto"):
             gain_type = "track"
-        cmd.extend([
-            "--enable-volume-normalisation",
-            "--normalisation-method", "dynamic",
-            "--normalisation-gain-type", gain_type,
-            "--normalisation-pregain", str(float(settings.get("normalisation_pregain", 0.0))),
-        ])
+        cmd.extend(
+            [
+                "--enable-volume-normalisation",
+                "--normalisation-method",
+                "dynamic",
+                "--normalisation-gain-type",
+                gain_type,
+                "--normalisation-pregain",
+                str(float(settings.get("normalisation_pregain", 0.0))),
+            ]
+        )
     if not settings.get("gapless", True):
         cmd.append("--disable-gapless")
     if "autoplay" in settings:
@@ -371,13 +396,13 @@ async def start_librespot(self) -> dict:
     self._start_monitor()
     eq_mgr = getattr(self, "_equalizer_manager", None)
     if eq_mgr is not None and (
-        self._settings.get("eq_preset", "flat") != "flat"
-        or getattr(eq_mgr, "has_ephemeral_override", False) is True
+        self._settings.get("eq_preset", "flat") != "flat" or getattr(eq_mgr, "has_ephemeral_override", False) is True
     ):
         await eq_mgr.on_librespot_started()
     await decky.emit("librespot_status", {"running": True, "error": None, "audio_backend": "librespot"})
     decky.logger.info("librespot started, pid=%d", self._process.pid)
     return {"ok": True, "pid": self._process.pid, "audio_backend": "librespot"}
+
 
 async def stop_librespot(self) -> dict:
     if getattr(self, "_spectrum_analyzer", None):
@@ -400,10 +425,8 @@ async def _kill_spotify_client(self):
             sp_proc.terminate()
             sp_proc.wait(timeout=3)
         except Exception:
-            try:
+            with contextlib.suppress(Exception):  # pragma: no cover
                 sp_proc.kill()
-            except Exception:  # pragma: no cover
-                pass
     try:
         cmd, env = _m("_build_deck_command", _build_deck_command)(["flatpak", "kill", SPOTIFY_FLATPAK_ID])
         await _m("_exec", _exec)(lambda: subprocess.run(cmd, env=env, capture_output=True), timeout=4)
@@ -418,10 +441,9 @@ async def _kill_spotify_client(self):
             kw_proc.terminate()
             kw_proc.wait(timeout=3)
         except Exception:
-            try:
+            with contextlib.suppress(Exception):
                 kw_proc.kill()
-            except Exception:
-                pass
+
 
 async def _kill_librespot(self):
     proc = self._process
@@ -444,17 +466,16 @@ async def _kill_librespot(self):
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         decky.logger.warning("librespot did not exit, sending SIGKILL")
-        try:
+        with contextlib.suppress(ProcessLookupError):
             proc.kill()
-        except ProcessLookupError:
-            pass
         proc.wait(timeout=3)
     self._clear_pid()
+
 
 def _kill_stale_librespot(self):
     """Kill orphan librespot left by a previous plugin instance via PID file."""
     try:
-        with open(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE), "r") as f:
+        with open(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE)) as f:
             old_pid = int(f.read().strip())
     except (FileNotFoundError, ValueError):
         return
@@ -464,11 +485,10 @@ def _kill_stale_librespot(self):
         self._clear_pid()
         return
     decky.logger.info("Killing stale librespot pid=%d", old_pid)
-    try:
+    with contextlib.suppress(ProcessLookupError):
         os.kill(old_pid, 15)  # SIGTERM
-    except ProcessLookupError:
-        pass
     self._clear_pid()
+
 
 @staticmethod
 def _write_pid(pid: int):
@@ -476,12 +496,11 @@ def _write_pid(pid: int):
     with open(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE), "w") as f:
         f.write(str(pid))
 
+
 @staticmethod
 def _clear_pid():
-    try:
+    with contextlib.suppress(FileNotFoundError):
         os.remove(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE))
-    except FileNotFoundError:
-        pass
 
 
 async def _monitor_process(self):
@@ -504,7 +523,9 @@ async def _monitor_process(self):
 
             if elapsed > SUSPEND_THRESHOLD and active_proc and active_proc.poll() is None:
                 decky.logger.info(
-                    "System wake detected (gap=%.0fs), restarting %s", elapsed, backend,
+                    "System wake detected (gap=%.0fs), restarting %s",
+                    elapsed,
+                    backend,
                 )
                 if not getattr(self, "_bookmark_manager", None):
                     self._bookmark_manager = self._create_bookmark_manager()
@@ -526,22 +547,25 @@ async def _monitor_process(self):
                 now = time.time()
                 if now - self._stable_start >= STABLE_THRESHOLD:
                     self._crash_timestamps.clear()
-                self._crash_timestamps = [
-                    t for t in self._crash_timestamps if now - t < CRASH_WINDOW
-                ]
+                self._crash_timestamps = [t for t in self._crash_timestamps if now - t < CRASH_WINDOW]
                 if len(self._crash_timestamps) < MAX_CRASHES:
                     self._crash_timestamps.append(now)
                     attempt = len(self._crash_timestamps)
-                    delay = min(2 ** attempt, 30)
+                    delay = min(2**attempt, 30)
                     decky.logger.info(
                         "Auto-restart attempt %d/%d in %ds",
-                        attempt, MAX_CRASHES, delay,
+                        attempt,
+                        MAX_CRASHES,
+                        delay,
                     )
-                    await decky.emit("librespot_status", {
-                        "running": False,
-                        "error": f"Crashed (code {rc}), restarting in {delay}s...",
-                        "auto_restarting": True,
-                    })
+                    await decky.emit(
+                        "librespot_status",
+                        {
+                            "running": False,
+                            "error": f"Crashed (code {rc}), restarting in {delay}s...",
+                            "auto_restarting": True,
+                        },
+                    )
                     await _m("asyncio", asyncio).sleep(delay)
                     result = (
                         await self.start_spotify_client()
@@ -552,17 +576,23 @@ async def _monitor_process(self):
                         self._stable_start = time.time()
                         continue
                     else:
-                        await decky.emit("librespot_status", {
-                            "running": False,
-                            "error": f"Auto-restart failed: {result.get('error', 'unknown')}",
-                        })
+                        await decky.emit(
+                            "librespot_status",
+                            {
+                                "running": False,
+                                "error": f"Auto-restart failed: {result.get('error', 'unknown')}",
+                            },
+                        )
                         break
                 else:
                     decky.logger.error("Max auto-restart attempts reached")
-                    await decky.emit("librespot_status", {
-                        "running": False,
-                        "error": f"Crashed (code {rc}). Auto-restart limit reached — restart manually.",
-                    })
+                    await decky.emit(
+                        "librespot_status",
+                        {
+                            "running": False,
+                            "error": f"Crashed (code {rc}). Auto-restart limit reached — restart manually.",
+                        },
+                    )
                     break
 
             if backend == "librespot" and not self._pa_volume_boosted:
@@ -575,4 +605,3 @@ async def _monitor_process(self):
             await _m("asyncio", asyncio).sleep(3)
     except asyncio.CancelledError:
         pass
-

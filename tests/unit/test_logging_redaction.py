@@ -5,8 +5,6 @@ import tempfile
 import unittest
 
 from py_modules.core.logging import (
-    CorrelationIdFilter,
-    RedactingFilter,
     correlation_id_var,
     new_correlation_id,
     redact_text,
@@ -57,7 +55,7 @@ class TestLoggingRedaction(unittest.TestCase):
             handler.close()
 
             log_path = os.path.join(tmpdir, "deckify.log")
-            with open(log_path, "r", encoding="utf-8") as fh:
+            with open(log_path, encoding="utf-8") as fh:
                 content = fh.read()
 
             self.assertNotIn(val_a, content)
@@ -91,7 +89,7 @@ class TestLoggingRedaction(unittest.TestCase):
             handler.close()
 
             log_path = os.path.join(tmpdir, "deckify.log")
-            with open(log_path, "r", encoding="utf-8") as fh:
+            with open(log_path, encoding="utf-8") as fh:
                 lines = fh.read().splitlines()
 
             self.assertEqual(len(lines), 3)
@@ -121,7 +119,7 @@ class TestLoggingRedaction(unittest.TestCase):
                 fpath = os.path.join(tmpdir, fname)
                 if os.name != "nt":
                     self.assertEqual(stat.S_IMODE(os.stat(fpath).st_mode), 0o600)
-                with open(fpath, "r", encoding="utf-8") as fh:
+                with open(fpath, encoding="utf-8") as fh:
                     self.assertNotIn("secret_", fh.read())
 
     def test_exception_traceback_is_redacted(self):
@@ -141,7 +139,7 @@ class TestLoggingRedaction(unittest.TestCase):
 
             handler.flush()
             handler.close()
-            with open(os.path.join(tmpdir, "deckify.log"), "r", encoding="utf-8") as fh:
+            with open(os.path.join(tmpdir, "deckify.log"), encoding="utf-8") as fh:
                 content = fh.read()
             self.assertNotIn(dummy, content)
             self.assertIn("[REDACTED]", content)

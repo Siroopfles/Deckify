@@ -272,6 +272,7 @@ export const OverlaySettingsSchema = v.strictObject({
   tv_visualizer_enabled: v.optional(v.boolean()),
   tv_visualizer_style: v.optional(v.picklist(["left_bars", "bottom_strip", "mirrored_bars"])),
   tv_burnin_guard_enabled: v.optional(v.boolean()),
+  tv_layout_override: v.optional(v.picklist(["auto", "tv", "handheld"])),
 });
 
 export const PlaybackSettingsSchema = v.strictObject({
@@ -306,11 +307,13 @@ export const FeaturesSettingsSchema = v.strictObject({
   travel_mode_show_when_online: v.optional(v.boolean()),
   offline_min_free_gb: v.optional(v.number()),
   offline_storage_path: v.optional(v.string()),
+  cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
 });
 
 export const ChordsSettingsSchema = v.strictObject({
   gamepad_chords_enabled: v.optional(v.boolean()),
+  desktop_chords_opt_in: v.optional(v.boolean()),
   gamepad_chord_bindings: v.optional(v.record(v.string(), v.array(v.number()))),
   trigger_nav_enabled: v.optional(v.boolean()),
   trigger_seek_seconds: v.optional(v.number()),
@@ -373,13 +376,52 @@ export const RepeatResultSchema = v.strictObject({
   error: v.optional(v.nullable(v.string())),
 });
 
-export const ToggleLikeResultSchema = v.strictObject({
+export const GenericOkResultSchema = v.looseObject({
+  ok: v.boolean(),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ImageResultSchema = v.looseObject({
+  ok: v.boolean(),
+  data_url: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SteamosModeResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  mode: v.optional(v.nullable(v.string())),
+});
+
+export const OfflineOutboxStateResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  pending_count: v.optional(v.nullable(v.number())),
+  failed_count: v.optional(v.nullable(v.number())),
+});
+
+export const SpotifyClientAuthStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  running: v.optional(v.nullable(v.boolean())),
+  logged_in: v.optional(v.nullable(v.boolean())),
+  auth_url: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const JamStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active: v.optional(v.nullable(v.boolean())),
+  join_url: v.optional(v.nullable(v.string())),
+  guest_count: v.optional(v.nullable(v.number())),
+  is_host: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ToggleLikeResultSchema = v.looseObject({
   ok: v.boolean(),
   is_liked: v.optional(v.nullable(v.boolean())),
   error: v.optional(v.nullable(v.string())),
 });
 
-export const DevicesResultSchema = v.strictObject({
+export const DevicesResultSchema = v.looseObject({
   ok: v.boolean(),
   devices: v.optional(v.nullable(v.array(SpotifyDeviceSchema))),
   error: v.optional(v.nullable(v.string())),
@@ -430,13 +472,14 @@ export const TravelModeResultSchema = v.strictObject({
   error: v.optional(v.nullable(v.string())),
 });
 
-export const QueueResultSchema = v.strictObject({
+export const QueueResultSchema = v.looseObject({
   ok: v.boolean(),
   currently_playing: v.optional(v.nullable(QueueItemSchema)),
   queue: v.optional(v.nullable(v.array(QueueItemSchema))),
   error: v.optional(v.nullable(v.string())),
 });
 
-export const FeatureStatusesResultSchema = v.strictObject({
-  features: v.array(FeatureStatusSchema),
+export const FeatureStatusesResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  features: v.optional(v.nullable(v.array(FeatureStatusSchema))),
 });

@@ -74,7 +74,7 @@ async def terminate_process_tree(proc: Any, timeout: float = 3.0) -> None:
     try:
         await _wait_process(proc, timeout)
         return
-    except (asyncio.TimeoutError, TimeoutError, subprocess.TimeoutExpired):
+    except (TimeoutError, subprocess.TimeoutExpired):
         pass
 
     sent_kill_group = _send_group_signal(proc, sigkill)
@@ -250,7 +250,7 @@ class TaskSupervisor:
         if runner is not None and not runner.done():
             try:
                 await asyncio.wait_for(runner, timeout=timeout)
-            except (asyncio.TimeoutError, TimeoutError):
+            except TimeoutError:
                 runner.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await runner

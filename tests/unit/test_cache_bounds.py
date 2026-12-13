@@ -56,15 +56,18 @@ class TestLyricsCacheBounds(unittest.TestCase):
         spotify_client._LYRICS_CACHE.clear()
 
     def test_lyrics_cache_enforces_100_entry_cap(self) -> None:
-        with patch.object(spotify_client, "LYRICS_CACHE_DIR", os.path.join(ROOT, ".tmp_nonexistent_lrc")):
-            with patch("os.makedirs"), patch("os.scandir", return_value=[]):
-                for i in range(105):
-                    spotify_client._put_cached_lyrics(
-                        f"tid_{i}",
-                        {"ok": True, "plain_lyrics": f"line {i}"},
-                        artist="Artist",
-                        title=f"Title {i}",
-                    )
+        with (
+            patch.object(spotify_client, "LYRICS_CACHE_DIR", os.path.join(ROOT, ".tmp_nonexistent_lrc")),
+            patch("os.makedirs"),
+            patch("os.scandir", return_value=[]),
+        ):
+            for i in range(105):
+                spotify_client._put_cached_lyrics(
+                    f"tid_{i}",
+                    {"ok": True, "plain_lyrics": f"line {i}"},
+                    artist="Artist",
+                    title=f"Title {i}",
+                )
         self.assertEqual(len(spotify_client._LYRICS_CACHE), 100)
         for i in range(5):
             self.assertNotIn(f"tid_{i}", spotify_client._LYRICS_CACHE)
@@ -73,14 +76,17 @@ class TestLyricsCacheBounds(unittest.TestCase):
 
     def test_lyrics_cache_enforces_3600s_ttl_expiry(self) -> None:
         base_now = 3_000_000.0
-        with patch("time.time", return_value=base_now):
-            with patch("os.makedirs"), patch("os.scandir", return_value=[]):
-                spotify_client._put_cached_lyrics(
-                    "tid_ttl",
-                    {"ok": True, "plain_lyrics": "hello"},
-                    artist="Artist",
-                    title="Song",
-                )
+        with (
+            patch("time.time", return_value=base_now),
+            patch("os.makedirs"),
+            patch("os.scandir", return_value=[]),
+        ):
+            spotify_client._put_cached_lyrics(
+                "tid_ttl",
+                {"ok": True, "plain_lyrics": "hello"},
+                artist="Artist",
+                title="Song",
+            )
 
         with patch.object(spotify_client, "_find_lrc_by_track_id", return_value=None):
             with patch("time.time", return_value=base_now + 3599.0):

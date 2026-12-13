@@ -2,7 +2,7 @@
   <img src="assets/logo.png" width="128" alt="Deckify Logo">
 </p>
 
-<h1 align="center">Deckify <code>v0.8.0-beta.5</code></h1>
+<h1 align="center">Deckify <code>v0.8.0-beta.6</code></h1>
 
 <p align="center">Steam Deck / SteamOS 向けの Spotify 音楽マネージャープラグイン。<a href="https://github.com/SteamDeckHomebrew/decky-loader">Decky Loader</a> 上で動作します。</p>
 

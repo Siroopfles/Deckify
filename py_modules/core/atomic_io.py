@@ -1,9 +1,10 @@
 """Crash-safe atomic file I/O primitives and corruption quarantine helpers."""
 
-from datetime import datetime, timezone
+import contextlib
 import json
 import os
 import tempfile
+from datetime import UTC, datetime
 
 
 def atomic_write_bytes(target_path: str, payload: bytes, mode: int = 0o600) -> None:
@@ -26,10 +27,8 @@ def atomic_write_bytes(target_path: str, payload: bytes, mode: int = 0o600) -> N
             f.flush()
             os.fsync(f.fileno())
 
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(tmp_path, mode)
-        except OSError:
-            pass
 
         os.replace(tmp_path, abs_target)
         tmp_path = None
@@ -46,10 +45,8 @@ def atomic_write_bytes(target_path: str, payload: bytes, mode: int = 0o600) -> N
                 pass
     finally:
         if tmp_path is not None and os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 def atomic_write_json(
@@ -69,7 +66,7 @@ def quarantine_corrupt_file(target_path: str, suffix_ts: str | None = None) -> s
     if not target_path or not os.path.exists(target_path):
         return None
 
-    ts = suffix_ts or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = suffix_ts or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     backup_path = f"{target_path}.corrupt.{ts}"
     try:
         os.replace(target_path, backup_path)

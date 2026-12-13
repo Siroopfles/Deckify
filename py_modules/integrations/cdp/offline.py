@@ -1,17 +1,13 @@
 """CDP OfflineAPI download and sync helpers."""
 
 import json
-import re
-import time
 
 from py_modules.core.config import (
     SPOTIFY_CDP_PORT,
     SPOTIFY_CLIENT_CACHE_DIR,
     check_disk_guardrail,
-    decky,
 )
 from py_modules.integrations.cdp.cache import (
-    _VALID_OFFLINE_STATES,
     _normalize_offline_progress,
     _normalize_offline_state,
     _update_offline_cache_entry,
@@ -21,8 +17,8 @@ from py_modules.integrations.cdp.cache import (
 from py_modules.integrations.cdp.client import (
     DEFAULT_CDP_TIMEOUT,
     evaluate_with_registry,
-    wait_for_cdp_ready,
 )
+
 
 def cdp_set_offline_download(
     uri: str,
@@ -137,7 +133,8 @@ def cdp_set_offline_download(
         await albumApi.setOffline(uri, false);
         return {{ ok: true, offline_state: 'not_downloaded', progress: 0 }};
       }}
-      if ((uri.includes(':episode:') || uri.includes(':show:')) && showApi && typeof showApi.setOffline === 'function') {{
+      if ((uri.includes(':episode:') || uri.includes(':show:'))
+          && showApi && typeof showApi.setOffline === 'function') {{
         await showApi.setOffline(uri, false);
         return {{ ok: true, offline_state: 'not_downloaded', progress: 0 }};
       }}
@@ -263,7 +260,16 @@ def cdp_get_offline_status(
                 if avail is None:
                     avail = item.get("isOffline")
                 avail_str = str(avail or "").strip().lower()
-                if avail is True or avail_str in ("available", "offline", "downloaded", "complete", "completed", "synced", "yes", "true"):
+                if avail is True or avail_str in (
+                    "available",
+                    "offline",
+                    "downloaded",
+                    "complete",
+                    "completed",
+                    "synced",
+                    "yes",
+                    "true",
+                ):
                     st = "downloaded"
                     prog = 100
                 elif avail_str in ("downloading", "syncing", "pending", "in_progress", "queued", "waiting"):
@@ -348,5 +354,3 @@ def cdp_remove_all_offline_downloads(
         "removed_count": len(cached_uris),
         "error": res.get("error") or "CDP OfflineAPI removeAllDownloads failed",
     }
-
-

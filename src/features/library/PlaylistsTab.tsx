@@ -68,11 +68,13 @@ export interface PlaylistsTabProps {
   onUpdatePlaylistDetails?: (playlistId: string, name: string, description: string) => Promise<boolean>;
   onDeletePlaylist?: (playlist: PlaylistItem) => Promise<boolean>;
   onReorderPlaylistTrack?: (
-    playlistId: string,
-    fromIndex: number,
-    toIndex: number,
-    nextTracks: TrackItem[],
-    preGrabTracks?: TrackItem[],
+    ...args: [
+      playlistId: string,
+      fromIndex: number,
+      toIndex: number,
+      nextTracks: TrackItem[],
+      preGrabTracks?: TrackItem[],
+    ]
   ) => Promise<boolean>;
   onRemovePlaylistTrack?: (playlistId: string, track: TrackItem, originalIndex: number) => Promise<void>;
   setPlaylistTracks?: Dispatch<SetStateAction<TrackItem[]>>;
@@ -133,20 +135,14 @@ interface PlaylistFormPanelProps {
   onCancel: () => void;
 }
 
-const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
-  title,
-  submitLabel,
-  initialName = "",
-  initialDescription = "",
-  onSubmit,
-  onCancel,
-}) => {
-  const [name, setName] = useState(initialName);
-  const [description, setDescription] = useState(initialDescription);
+function usePlaylistFormSubmit(
+  name: string,
+  description: string,
+  onSubmit: (name: string, description: string) => Promise<void>,
+) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitAbortRef = useRef<AbortController | null>(null);
-
   useEffect(() => () => submitAbortRef.current?.abort(), []);
 
   const handleSubmit = async () => {
@@ -165,11 +161,24 @@ const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
       if (controller.signal.aborted || isAbortError(err)) return;
       throw err;
     } finally {
-      if (!controller.signal.aborted) {
-        setBusy(false);
-      }
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
+
+  return { error, setError, busy, handleSubmit };
+}
+
+const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
+  title,
+  submitLabel,
+  initialName = "",
+  initialDescription = "",
+  onSubmit,
+  onCancel,
+}) => {
+  const [name, setName] = useState(initialName);
+  const [description, setDescription] = useState(initialDescription);
+  const { error, setError, busy, handleSubmit } = usePlaylistFormSubmit(name, description, onSubmit);
 
   return (
     <div
@@ -193,11 +202,7 @@ const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
           if (error) setError("");
         }}
       />
-      <TextField
-        label="Description (Optional)"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-      />
+      <TextField label="Description (Optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
       {error && (
         <div data-testid="playlist-form-error" style={{ fontSize: 12, color: "#FF5555", fontWeight: 600 }}>
           {error}
@@ -206,13 +211,7 @@ const PlaylistFormPanel: FC<PlaylistFormPanelProps> = ({
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 10, marginTop: 4 }}>
         <InteractiveRow
           onClick={() => void handleSubmit()}
-          style={{
-            background: "var(--deckify-accent, #1DB954)",
-            color: "#000",
-            fontWeight: 700,
-            padding: "8px 14px",
-            opacity: busy ? 0.6 : 1,
-          }}
+          style={{ background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 14px", opacity: busy ? 0.6 : 1 }}
         >
           {busy ? "Saving..." : submitLabel}
         </InteractiveRow>
@@ -316,25 +315,23 @@ const TRACK_SORT_CHIPS: ReadonlyArray<{ id: PlaylistTrackSort; label: string }> 
   { id: "added_at", label: "Date Added" },
 ];
 
+const TRACK_SORT_COMPARATORS: Record<
+  Exclude<PlaylistTrackSort, "custom">,
+  (a: TrackItem, b: TrackItem) => number
+> = {
+  title: (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }),
+  artist: (a, b) => (a.artist || "").localeCompare(b.artist || "", undefined, { sensitivity: "base" }),
+  album: (a, b) => (a.album || "").localeCompare(b.album || "", undefined, { sensitivity: "base" }),
+  duration: (a, b) => (a.duration_ms || 0) - (b.duration_ms || 0),
+  added_at: (a, b) => (b.added_at ? Date.parse(b.added_at) || 0 : 0) - (a.added_at ? Date.parse(a.added_at) || 0 : 0),
+};
+
 function compareTracksBySort(
   a: { t: TrackItem; originalIndex: number },
   b: { t: TrackItem; originalIndex: number },
   sortBy: PlaylistTrackSort,
 ): number {
-  let cmp = 0;
-  if (sortBy === "title") {
-    cmp = (a.t.name || "").localeCompare(b.t.name || "", undefined, { sensitivity: "base" });
-  } else if (sortBy === "artist") {
-    cmp = (a.t.artist || "").localeCompare(b.t.artist || "", undefined, { sensitivity: "base" });
-  } else if (sortBy === "album") {
-    cmp = (a.t.album || "").localeCompare(b.t.album || "", undefined, { sensitivity: "base" });
-  } else if (sortBy === "duration") {
-    cmp = (a.t.duration_ms || 0) - (b.t.duration_ms || 0);
-  } else if (sortBy === "added_at") {
-    const aTime = a.t.added_at ? Date.parse(a.t.added_at) || 0 : 0;
-    const bTime = b.t.added_at ? Date.parse(b.t.added_at) || 0 : 0;
-    cmp = bTime - aTime;
-  }
+  const cmp = sortBy === "custom" ? 0 : TRACK_SORT_COMPARATORS[sortBy](a.t, b.t);
   return cmp !== 0 ? cmp : a.originalIndex - b.originalIndex;
 }
 
@@ -642,20 +639,7 @@ const FolderTreeItem: FC<{
   );
 };
 
-function renderPlaylistDetailHeader({
-  activePlaylist,
-  playlistUri,
-  trackCount,
-  audioBackend,
-  mixingBusy,
-  pinnedUris,
-  offlineInfo,
-  onClosePlaylist,
-  onPlayTrack,
-  onTogglePin,
-  onToggleMix,
-  onToggleOfflineDownload,
-}: {
+type PlaylistDetailHeaderProps = {
   activePlaylist: PlaylistItem;
   playlistUri: string;
   trackCount: number;
@@ -668,12 +652,15 @@ function renderPlaylistDetailHeader({
   onTogglePin?: (item: PinnedPlaylistItem) => void;
   onToggleMix: () => void;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
-}) {
-  const isPinned = Boolean(pinnedUris?.has(playlistUri));
+};
+
+function renderPlaylistDetailHeader(props: PlaylistDetailHeaderProps) {
+  const { activePlaylist, playlistUri, trackCount, audioBackend, mixingBusy, offlineInfo } = props;
+  const isPinned = Boolean(props.pinnedUris?.has(playlistUri));
   return (
     <div>
       <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-        <InteractiveRow onClick={onClosePlaylist} style={{ padding: "6px 12px", fontSize: 12, flexShrink: 0 }}>
+        <InteractiveRow onClick={props.onClosePlaylist} style={{ padding: "6px 12px", fontSize: 12, flexShrink: 0 }}>
           ← Back (B)
         </InteractiveRow>
         <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
@@ -691,29 +678,26 @@ function renderPlaylistDetailHeader({
           <span style={{ fontSize: 12, opacity: 0.6 }}>{trackCount} tracks</span>
         </div>
         <InteractiveRow
-          onClick={() => onPlayTrack("", playlistUri)}
+          onClick={() => props.onPlayTrack("", playlistUri)}
           style={{ ...PILL_BTN_STYLE, marginLeft: "auto", background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 16px" }}
         >
           <FaPlay size={11} /> Play
         </InteractiveRow>
-        {onToggleOfflineDownload && (
+        {props.onToggleOfflineDownload && (
           <OfflineDownloadButton
             state={offlineInfo.state}
             progress={offlineInfo.progress}
             onClick={() =>
-              onToggleOfflineDownload({
-                uri: playlistUri,
-                name: activePlaylist.name,
-                type: "playlist",
-                image_url: activePlaylist.image_url,
-                isDownloaded: offlineInfo.state === "downloaded",
+              props.onToggleOfflineDownload?.({
+                uri: playlistUri, name: activePlaylist.name, type: "playlist",
+                image_url: activePlaylist.image_url, isDownloaded: offlineInfo.state === "downloaded",
               })
             }
           />
         )}
         <InteractiveRow
           aria-label={isPinned ? "Unpin from QAM" : "Pin to QAM"}
-          onClick={() => onTogglePin?.({ uri: playlistUri, name: activePlaylist.name, type: "playlist", image_url: activePlaylist.image_url })}
+          onClick={() => props.onTogglePin?.({ uri: playlistUri, name: activePlaylist.name, type: "playlist", image_url: activePlaylist.image_url })}
           style={{
             ...PILL_BTN_STYLE,
             background: isPinned ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255,255,255,0.08)",
@@ -724,7 +708,7 @@ function renderPlaylistDetailHeader({
         </InteractiveRow>
         {audioBackend === "spotify_client" && (
           <InteractiveRow
-            onClick={onToggleMix}
+            onClick={props.onToggleMix}
             style={{
               ...PILL_BTN_STYLE,
               background: activePlaylist.is_mixed ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.1)",
@@ -855,7 +839,7 @@ function useGrabWiring({
   }, [grabbedKey, onGrabStateChange]);
 }
 
-function renderPlaylistDetailView(props: {
+type PlaylistDetailViewProps = {
   activePlaylist: PlaylistItem;
   playlistUri: string;
   playlistTracks: TrackItem[];
@@ -894,7 +878,9 @@ function renderPlaylistDetailView(props: {
   onTracksFocusedIndexChange?: (idx: number) => void;
   emptyHeading: string;
   emptyBody: string;
-}) {
+};
+
+function renderPlaylistDetailView(props: PlaylistDetailViewProps) {
   const { activePlaylist, stableTracks, trackFilter, trackMetaFilter, trackSortBy } = props;
   const offlineInfo = getItemOfflineInfo({ ...activePlaylist, uri: props.playlistUri }, props.offlineDownloads);
   const trackQuery = trackFilter.trim().toLowerCase();
@@ -907,9 +893,7 @@ function renderPlaylistDetailView(props: {
       return matchesQuery(t.name, trackQuery) || matchesQuery(t.artist, trackQuery) || matchesQuery(t.album, trackQuery);
     });
   const indexedTracks =
-    trackSortBy === "custom"
-      ? filteredTracks
-      : [...filteredTracks].sort((a, b) => compareTracksBySort(a, b, trackSortBy));
+    trackSortBy === "custom" ? filteredTracks : [...filteredTracks].sort((a, b) => compareTracksBySort(a, b, trackSortBy));
 
   return (
     <div>
@@ -932,23 +916,11 @@ function renderPlaylistDetailView(props: {
         <TextField label="Filter tracks" value={trackFilter} onChange={(e) => props.onTrackFilterChange(e.target.value)} />
       </div>
       {renderMetaFilterBar({
-        chips: TRACK_META_CHIPS,
-        activeId: trackMetaFilter,
-        onSelect: props.onTrackMetaFilterChange,
+        chips: TRACK_META_CHIPS, activeId: trackMetaFilter, onSelect: props.onTrackMetaFilterChange,
         testId: "track-meta-filter-bar",
-        onClear: isTrackFilterActive
-          ? () => {
-              props.onTrackFilterChange("");
-              props.onTrackMetaFilterChange("all");
-            }
-          : undefined,
+        onClear: isTrackFilterActive ? () => { props.onTrackFilterChange(""); props.onTrackMetaFilterChange("all"); } : undefined,
       })}
-      {renderMetaFilterBar({
-        chips: TRACK_SORT_CHIPS,
-        activeId: trackSortBy,
-        onSelect: props.onTrackSortChange,
-        testId: "track-sort-bar",
-      })}
+      {renderMetaFilterBar({ chips: TRACK_SORT_CHIPS, activeId: trackSortBy, onSelect: props.onTrackSortChange, testId: "track-sort-bar" })}
       {props.loadingContent ? (
         <SkeletonList count={8} />
       ) : indexedTracks.length === 0 && isTrackFilterActive ? (
@@ -959,26 +931,18 @@ function renderPlaylistDetailView(props: {
         <EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />
       ) : (
         <VirtualList
-          ref={props.tracksListRef}
-          items={indexedTracks}
-          estimateSize={56}
-          overscan={6}
-          height={400}
+          ref={props.tracksListRef} items={indexedTracks} estimateSize={56} overscan={6} height={400}
           getItemKey={(entry, i) => entry.t._rowKey ?? entry.t.uri ?? entry.t.id ?? i}
-          focusedIndex={props.tracksFocusedIndex}
-          onFocusedIndexChange={props.onTracksFocusedIndexChange}
+          focusedIndex={props.tracksFocusedIndex} onFocusedIndexChange={props.onTracksFocusedIndexChange}
           onGamepadDirection={props.onGamepadDirection}
           renderItem={({ t, originalIndex }) => (
             <TrackRowItem
               track={t} index={originalIndex} contextUri={props.playlistUri} allTracks={props.playlistTracks}
               onPlayTrack={props.onPlayTrack} onToggleLike={props.onToggleLike} onOpenActions={props.onOpenActions}
-              onFocus={props.onFocusTrack}
-              hasActiveGrab={Boolean(props.grabbedKey)}
+              onFocus={props.onFocusTrack} hasActiveGrab={Boolean(props.grabbedKey)}
               isGrabbed={Boolean(props.grabbedKey && t._rowKey === props.grabbedKey)}
               canReorder={isPlaylistEditable && !isTrackFilterActive && trackSortBy === "custom"}
-              canRemove={isPlaylistEditable}
-              onGrabTrack={props.onGrabTrack}
-              onCommitGrab={props.onCommitGrab}
+              canRemove={isPlaylistEditable} onGrabTrack={props.onGrabTrack} onCommitGrab={props.onCommitGrab}
               onRemoveTrack={(track, idx) => void props.onRemovePlaylistTrack?.(activePlaylist.id, track, idx)}
             />
           )}
@@ -986,6 +950,34 @@ function renderPlaylistDetailView(props: {
       )}
     </div>
   );
+}
+
+function useOverviewFilters(opts: {
+  folders: FolderItem[];
+  allUserPlaylists: PlaylistItem[];
+  pinnedUris: Set<string> | undefined;
+  travelModeEnabled: boolean | undefined;
+  offlineDownloads: Record<string, OfflineDownloadItem> | undefined;
+}) {
+  const { folders, allUserPlaylists, pinnedUris, travelModeEnabled, offlineDownloads } = opts;
+  const [overviewFilter, setOverviewFilter] = useState("");
+  const [overviewMetaFilter, setOverviewMetaFilter] = useState<PlaylistMetaFilter>("all");
+  const overviewQuery = overviewFilter.trim().toLowerCase();
+  const isOverviewFiltered = overviewQuery !== "" || overviewMetaFilter !== "all";
+  const filterOpts: PlaylistFilterOptions = useMemo(
+    () => ({ query: overviewQuery, metaFilter: overviewMetaFilter, pinnedUris, travelModeEnabled, offlineDownloads }),
+    [overviewQuery, overviewMetaFilter, pinnedUris, travelModeEnabled, offlineDownloads],
+  );
+  const categorizedIds = useMemo(() => collectCategorizedIds(folders), [folders]);
+  const filteredFolders = useMemo(
+    () => folders.map((f) => filterFolderTree(f, filterOpts)).filter((f): f is FolderItem => f !== null),
+    [folders, filterOpts],
+  );
+  const uncategorized = useMemo(
+    () => allUserPlaylists.filter((pl) => !categorizedIds.has(pl.id) && matchesPlaylist(pl, filterOpts)),
+    [allUserPlaylists, categorizedIds, filterOpts],
+  );
+  return { overviewFilter, setOverviewFilter, overviewMetaFilter, setOverviewMetaFilter, isOverviewFiltered, filteredFolders, uncategorized };
 }
 
 const PlaylistsOverview: FC<{
@@ -1015,30 +1007,13 @@ const PlaylistsOverview: FC<{
   const [newFolderName, setNewFolderName] = useState("");
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderName, setRenameFolderName] = useState("");
-  const [overviewFilter, setOverviewFilter] = useState("");
-  const [overviewMetaFilter, setOverviewMetaFilter] = useState<PlaylistMetaFilter>("all");
-
-  const overviewQuery = overviewFilter.trim().toLowerCase();
-  const isOverviewFiltered = overviewQuery !== "" || overviewMetaFilter !== "all";
-  const filterOpts: PlaylistFilterOptions = useMemo(
-    () => ({
-      query: overviewQuery,
-      metaFilter: overviewMetaFilter,
-      pinnedUris: props.pinnedUris,
-      travelModeEnabled: props.travelModeEnabled,
-      offlineDownloads: props.offlineDownloads,
-    }),
-    [overviewQuery, overviewMetaFilter, props.pinnedUris, props.travelModeEnabled, props.offlineDownloads],
-  );
-  const categorizedIds = useMemo(() => collectCategorizedIds(props.folders), [props.folders]);
-  const filteredFolders = useMemo(
-    () => props.folders.map((f) => filterFolderTree(f, filterOpts)).filter((f): f is FolderItem => f !== null),
-    [props.folders, filterOpts],
-  );
-  const uncategorized = useMemo(
-    () => props.allUserPlaylists.filter((pl) => !categorizedIds.has(pl.id) && matchesPlaylist(pl, filterOpts)),
-    [props.allUserPlaylists, categorizedIds, filterOpts],
-  );
+  const filters = useOverviewFilters({
+    folders: props.folders,
+    allUserPlaylists: props.allUserPlaylists,
+    pinnedUris: props.pinnedUris,
+    travelModeEnabled: props.travelModeEnabled,
+    offlineDownloads: props.offlineDownloads,
+  });
 
   const toggleFolder = (id: string) =>
     setExpandedFolderIds((prev) => {
@@ -1052,48 +1027,42 @@ const PlaylistsOverview: FC<{
     <div>
       <OverviewHeader onToggleCreatePlaylist={() => setCreatingPlaylist((v) => !v)} onToggleCreateFolder={() => setCreatingFolder((v) => !v)} />
       <div style={{ marginBottom: 8 }}>
-        <TextField label="Filter playlists & folders" value={overviewFilter} onChange={(e) => setOverviewFilter(e.target.value)} />
+        <TextField label="Filter playlists & folders" value={filters.overviewFilter} onChange={(e) => filters.setOverviewFilter(e.target.value)} />
       </div>
       {renderMetaFilterBar({
         chips: OVERVIEW_META_CHIPS,
-        activeId: overviewMetaFilter,
-        onSelect: setOverviewMetaFilter,
+        activeId: filters.overviewMetaFilter,
+        onSelect: filters.setOverviewMetaFilter,
         testId: "overview-meta-filter-bar",
-        onClear: isOverviewFiltered
-          ? () => {
-              setOverviewFilter("");
-              setOverviewMetaFilter("all");
-            }
+        onClear: filters.isOverviewFiltered
+          ? () => { filters.setOverviewFilter(""); filters.setOverviewMetaFilter("all"); }
           : undefined,
       })}
       {creatingPlaylist && (
         <PlaylistFormPanel
-          title="New Playlist"
-          submitLabel="Create"
+          title="New Playlist" submitLabel="Create"
           onSubmit={async (name, description) => { await props.onCreatePlaylist(name, description); setCreatingPlaylist(false); }}
           onCancel={() => setCreatingPlaylist(false)}
         />
       )}
       {props.editingPlaylist && (
         <PlaylistFormPanel
-          title={`Edit "${props.editingPlaylist.name}"`}
-          submitLabel="Save Details"
-          initialName={props.editingPlaylist.name}
-          initialDescription={props.editingPlaylist.description || ""}
+          title={`Edit "${props.editingPlaylist.name}"`} submitLabel="Save Details"
+          initialName={props.editingPlaylist.name} initialDescription={props.editingPlaylist.description || ""}
           onSubmit={async (name, description) => { await props.onUpdatePlaylistDetails?.(props.editingPlaylist!.id, name, description); props.onClearEditing(); }}
           onCancel={props.onClearEditing}
         />
       )}
       {creatingFolder && (
         <CreateFolderBar
-          value={newFolderName}
-          onChange={setNewFolderName}
+          value={newFolderName} onChange={setNewFolderName}
           onSave={async () => { if (!newFolderName.trim()) return; await props.onCreateFolder(newFolderName.trim()); setNewFolderName(""); setCreatingFolder(false); }}
           onCancel={() => setCreatingFolder(false)}
         />
       )}
       <OverviewLists
-        filteredFolders={filteredFolders} uncategorized={uncategorized} overviewFilter={overviewFilter} isOverviewFiltered={isOverviewFiltered}
+        filteredFolders={filters.filteredFolders} uncategorized={filters.uncategorized}
+        overviewFilter={filters.overviewFilter} isOverviewFiltered={filters.isOverviewFiltered}
         travelModeEnabled={props.travelModeEnabled} offlineDownloads={props.offlineDownloads}
         expandedFolderIds={expandedFolderIds} renamingFolderId={renamingFolderId} renameFolderName={renameFolderName} pinnedUris={props.pinnedUris}
         onToggleFolder={toggleFolder}
@@ -1108,6 +1077,23 @@ const PlaylistsOverview: FC<{
     </div>
   );
 };
+
+type OverviewEntry =
+  | { kind: "folder"; folder: FolderItem; _rowKey: string; label: string }
+  | { kind: "header"; count: number; _rowKey: string; label: string }
+  | { kind: "playlist"; pl: PlaylistItem; _rowKey: string; label: string };
+
+function buildOverviewEntries(filteredFolders: FolderItem[], uncategorized: PlaylistItem[]): OverviewEntry[] {
+  return [
+    ...filteredFolders.map((folder) => ({ kind: "folder" as const, folder, _rowKey: `folder:${folder.id}`, label: folder.name || "" })),
+    ...(uncategorized.length > 0
+      ? [
+          { kind: "header" as const, count: uncategorized.length, _rowKey: "uncategorized-header", label: "Uncategorized Playlists" },
+          ...uncategorized.map((pl) => ({ kind: "playlist" as const, pl, _rowKey: `pl:${pl.uri || pl.id}`, label: pl.name || "" })),
+        ]
+      : []),
+  ];
+}
 
 const OverviewLists: FC<{
   filteredFolders: FolderItem[];
@@ -1134,36 +1120,7 @@ const OverviewLists: FC<{
   emptyHeading: string;
   emptyBody: string;
 }> = (props) => {
-  type OverviewEntry =
-    | { kind: "folder"; folder: FolderItem; _rowKey: string; label: string }
-    | { kind: "header"; count: number; _rowKey: string; label: string }
-    | { kind: "playlist"; pl: PlaylistItem; _rowKey: string; label: string };
-
-  const overviewEntries: OverviewEntry[] = [
-    ...props.filteredFolders.map((folder) => ({
-      kind: "folder" as const,
-      folder,
-      _rowKey: `folder:${folder.id}`,
-      label: folder.name || "",
-    })),
-    ...(props.uncategorized.length > 0
-      ? [
-          {
-            kind: "header" as const,
-            count: props.uncategorized.length,
-            _rowKey: "uncategorized-header",
-            label: "Uncategorized Playlists",
-          },
-          ...props.uncategorized.map((pl) => ({
-            kind: "playlist" as const,
-            pl,
-            _rowKey: `pl:${pl.uri || pl.id}`,
-            label: pl.name || "",
-          })),
-        ]
-      : []),
-  ];
-
+  const overviewEntries = buildOverviewEntries(props.filteredFolders, props.uncategorized);
   const overviewJump = useVirtualListJump({
     labels: overviewEntries.map((e) => e.label),
     enabled: overviewEntries.length > 0,
@@ -1181,7 +1138,6 @@ const OverviewLists: FC<{
       </div>
     );
   }
-
   if (!props.travelModeEnabled && props.isOverviewFiltered && overviewEntries.length === 0) {
     return (
       <div data-testid="overview-filter-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.6, fontSize: 13 }}>
@@ -1192,39 +1148,25 @@ const OverviewLists: FC<{
 
   return (
     <VirtualList
-      ref={overviewJump.virtualListRef}
-      items={overviewEntries}
-      estimateSize={56}
-      overscan={6}
-      height={400}
+      ref={overviewJump.virtualListRef} items={overviewEntries} estimateSize={56} overscan={6} height={400}
       getItemKey={(entry, i) => entry._rowKey ?? i}
-      focusedIndex={overviewJump.focusedIndex}
-      onFocusedIndexChange={overviewJump.handleFocusedIndexChange}
+      focusedIndex={overviewJump.focusedIndex} onFocusedIndexChange={overviewJump.handleFocusedIndexChange}
       emptyState={<EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />}
       renderItem={(entry) => {
         if (entry.kind === "folder") {
           const f = entry.folder;
           return (
             <FolderTreeItem
-              folder={f}
-              depth={0}
+              folder={f} depth={0}
               isOpen={props.expandedFolderIds.has(f.id) || props.isOverviewFiltered || Boolean(props.travelModeEnabled)}
-              isRenaming={props.renamingFolderId === f.id}
-              renameFolderName={props.renameFolderName}
-              pinnedUris={props.pinnedUris}
-              offlineDownloads={props.offlineDownloads}
-              expandedFolderIds={props.expandedFolderIds}
-              isOverviewFiltered={props.isOverviewFiltered}
-              renamingFolderId={props.renamingFolderId}
-              onToggleFolder={props.onToggleFolder}
-              onStartRename={props.onStartRename}
-              onChangeRename={props.onChangeRename}
-              onConfirmRename={props.onConfirmRename}
-              onCancelRename={props.onCancelRename}
-              onDeleteFolder={props.onDeleteFolder}
-              onOpenPlaylist={props.onOpenPlaylist}
-              onFocusTrack={props.onFocusTrack}
-              onFocusCollection={props.onFocusCollection}
+              isRenaming={props.renamingFolderId === f.id} renameFolderName={props.renameFolderName}
+              pinnedUris={props.pinnedUris} offlineDownloads={props.offlineDownloads}
+              expandedFolderIds={props.expandedFolderIds} isOverviewFiltered={props.isOverviewFiltered}
+              renamingFolderId={props.renamingFolderId} onToggleFolder={props.onToggleFolder}
+              onStartRename={props.onStartRename} onChangeRename={props.onChangeRename}
+              onConfirmRename={props.onConfirmRename} onCancelRename={props.onCancelRename}
+              onDeleteFolder={props.onDeleteFolder} onOpenPlaylist={props.onOpenPlaylist}
+              onFocusTrack={props.onFocusTrack} onFocusCollection={props.onFocusCollection}
             />
           );
         }
@@ -1237,12 +1179,8 @@ const OverviewLists: FC<{
         }
         return (
           <FolderPlaylistRow
-            pl={entry.pl}
-            pinnedUris={props.pinnedUris}
-            offlineDownloads={props.offlineDownloads}
-            onOpenPlaylist={props.onOpenPlaylist}
-            onFocusTrack={props.onFocusTrack}
-            onFocusCollection={props.onFocusCollection}
+            pl={entry.pl} pinnedUris={props.pinnedUris} offlineDownloads={props.offlineDownloads}
+            onOpenPlaylist={props.onOpenPlaylist} onFocusTrack={props.onFocusTrack} onFocusCollection={props.onFocusCollection}
           />
         );
       }}
@@ -1301,62 +1239,70 @@ function usePendingPlaylistEffects({
   }, [activePlaylistId, setTrackFilter, setTrackMetaFilter, setTrackSortBy, setEditingPlaylist]);
 }
 
-export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
-  const { activePlaylist, playlistTracks, folders, allUserPlaylists } = props;
+function usePlaylistsTabState(props: PlaylistsTabProps) {
+  const { activePlaylist, playlistTracks } = props;
   const [editingPlaylist, setEditingPlaylist] = useState<PlaylistItem | null>(null);
   const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState<PlaylistItem | null>(null);
   const [trackFilter, setTrackFilter] = useState("");
   const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
   const [trackSortBy, setTrackSortBy] = useState<PlaylistTrackSort>("custom");
-  const { t } = useTranslation();
-  const isTrackFilterActive = trackFilter.trim() !== "" || trackMetaFilter !== "all";
   const tabAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     tabAbortRef.current?.abort();
     const controller = new AbortController();
     tabAbortRef.current = controller;
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [activePlaylist?.id]);
 
-  const playlistUri = activePlaylist ? activePlaylist.uri || (activePlaylist.id ? `spotify:playlist:${activePlaylist.id}` : "") : "";
   const stableTracks = useMemo(() => assignStableRowKeys(playlistTracks, "pl"), [playlistTracks]);
-  const { grabbedKey, enterGrabMode, commitGrab, cancelGrab, handleGamepadDirection } = useGrabMoveOrder({
-    items: stableTracks,
-    setItems: props.setPlaylistTracks,
+  const grab = useGrabMoveOrder({
+    items: stableTracks, setItems: props.setPlaylistTracks,
     onCommit: (fromIndex, toIndex, nextTracks, preGrabSnapshot) =>
-      !activePlaylist || !props.onReorderPlaylistTrack
-        ? true
-        : props.onReorderPlaylistTrack(activePlaylist.id, fromIndex, toIndex, nextTracks, preGrabSnapshot),
+      !activePlaylist || !props.onReorderPlaylistTrack ? true : props.onReorderPlaylistTrack(activePlaylist.id, fromIndex, toIndex, nextTracks, preGrabSnapshot),
   });
-
   useGrabWiring({
-    activePlaylist, isTrackFilterActive, trackSortBy, stableTracks, grabTriggerRef: props.grabTriggerRef,
-    grabCancelRef: props.grabCancelRef, grabCommitRef: props.grabCommitRef, enterGrabMode, cancelGrab, commitGrab, grabbedKey, onGrabStateChange: props.onGrabStateChange,
+    activePlaylist, isTrackFilterActive: trackFilter.trim() !== "" || trackMetaFilter !== "all",
+    trackSortBy, stableTracks, grabTriggerRef: props.grabTriggerRef, grabCancelRef: props.grabCancelRef,
+    grabCommitRef: props.grabCommitRef, enterGrabMode: grab.enterGrabMode, cancelGrab: grab.cancelGrab,
+    commitGrab: grab.commitGrab, grabbedKey: grab.grabbedKey, onGrabStateChange: props.onGrabStateChange,
   });
-
   const tracksJump = useVirtualListJump({
     labels: stableTracks.map((tr) => tr.name || ""),
-    enabled: Boolean(activePlaylist) && !props.loadingContent && !grabbedKey,
-    initialFocusedIndex: props.initialFocusedIndex,
-    onFocusedIndexChange: props.onFocusedIndexChange,
+    enabled: Boolean(activePlaylist) && !props.loadingContent && !grab.grabbedKey,
+    initialFocusedIndex: props.initialFocusedIndex, onFocusedIndexChange: props.onFocusedIndexChange,
+  });
+  usePendingPlaylistEffects({
+    activePlaylistId: activePlaylist?.id, pendingEditPlaylist: props.pendingEditPlaylist,
+    pendingDeletePlaylist: props.pendingDeletePlaylist, onClearPendingPlaylistAction: props.onClearPendingPlaylistAction,
+    onModalStateChange: props.onModalStateChange, confirmDeletePlaylist,
+    setEditingPlaylist, setConfirmDeletePlaylist, setTrackFilter, setTrackMetaFilter, setTrackSortBy,
   });
 
-  usePendingPlaylistEffects({
-    activePlaylistId: activePlaylist?.id,
-    pendingEditPlaylist: props.pendingEditPlaylist,
-    pendingDeletePlaylist: props.pendingDeletePlaylist,
-    onClearPendingPlaylistAction: props.onClearPendingPlaylistAction,
-    onModalStateChange: props.onModalStateChange,
-    confirmDeletePlaylist,
-    setEditingPlaylist,
-    setConfirmDeletePlaylist,
-    setTrackFilter,
-    setTrackMetaFilter,
-    setTrackSortBy,
-  });
+  const handleConfirmDelete = async () => {
+    if (!confirmDeletePlaylist) return;
+    const signal = tabAbortRef.current?.signal;
+    try {
+      if (props.onDeletePlaylist) await withAbortSignal(props.onDeletePlaylist(confirmDeletePlaylist), signal);
+      if (!signal?.aborted) setConfirmDeletePlaylist(null);
+    } catch (err) {
+      if (signal?.aborted || isAbortError(err)) return;
+      throw err;
+    }
+  };
+
+  return {
+    editingPlaylist, setEditingPlaylist, confirmDeletePlaylist, setConfirmDeletePlaylist,
+    trackFilter, setTrackFilter, trackMetaFilter, setTrackMetaFilter, trackSortBy, setTrackSortBy,
+    stableTracks, grab, tracksJump, handleConfirmDelete,
+  };
+}
+
+export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
+  const { activePlaylist, playlistTracks, folders, allUserPlaylists } = props;
+  const { t } = useTranslation();
+  const s = usePlaylistsTabState(props);
+  const playlistUri = activePlaylist ? activePlaylist.uri || (activePlaylist.id ? `spotify:playlist:${activePlaylist.id}` : "") : "";
 
   return (
     <div>
@@ -1364,7 +1310,7 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
       {!activePlaylist ? (
         <PlaylistsOverview
           folders={folders} allUserPlaylists={allUserPlaylists} pinnedUris={props.pinnedUris}
-          editingPlaylist={editingPlaylist} onClearEditing={() => setEditingPlaylist(null)}
+          editingPlaylist={s.editingPlaylist} onClearEditing={() => s.setEditingPlaylist(null)}
           travelModeEnabled={props.travelModeEnabled} offlineDownloads={props.offlineDownloads}
           onCreatePlaylist={props.onCreatePlaylist} onUpdatePlaylistDetails={props.onUpdatePlaylistDetails}
           onCreateFolder={props.onCreateFolder} onRenameFolder={props.onRenameFolder}
@@ -1375,65 +1321,27 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
         />
       ) : (
         renderPlaylistDetailView({
-          activePlaylist,
-          playlistUri,
-          playlistTracks,
-          stableTracks,
-          loadingContent: props.loadingContent,
-          audioBackend: props.audioBackend,
-          mixingBusy: props.mixingBusy,
-          pinnedUris: props.pinnedUris,
-          trackFilter,
-          trackMetaFilter,
-          trackSortBy,
-          editingPlaylist,
-          grabbedKey,
-          onTrackFilterChange: setTrackFilter,
-          onTrackMetaFilterChange: setTrackMetaFilter,
-          onTrackSortChange: setTrackSortBy,
-          onClosePlaylist: props.onClosePlaylist,
-          onPlayTrack: props.onPlayTrack,
-          onTogglePin: props.onTogglePin,
-          onToggleMix: props.onToggleMix,
-          onToggleLike: props.onToggleLike,
-          onOpenActions: props.onOpenActions,
-          onFocusTrack: props.onFocusTrack,
-          onStartEdit: () => setEditingPlaylist(activePlaylist),
-          onCancelEdit: () => setEditingPlaylist(null),
-          onUpdatePlaylistDetails: props.onUpdatePlaylistDetails,
-          onRequestDelete: () => setConfirmDeletePlaylist(activePlaylist),
-          onGamepadDirection: handleGamepadDirection,
-          onGrabTrack: (track) => (grabbedKey === track._rowKey ? void commitGrab() : enterGrabMode(track._rowKey || "")),
-          onCommitGrab: () => { void commitGrab(); },
-          onRemovePlaylistTrack: props.onRemovePlaylistTrack,
-          offlineDownloads: props.offlineDownloads,
-          onToggleOfflineDownload: props.onToggleOfflineDownload,
-          tracksListRef: tracksJump.virtualListRef,
-          tracksFocusedIndex: tracksJump.focusedIndex,
-          onTracksFocusedIndexChange: tracksJump.handleFocusedIndexChange,
-          emptyHeading: t("common.nothingHereYet"),
-          emptyBody: t("common.emptyBody"),
+          activePlaylist, playlistUri, playlistTracks, stableTracks: s.stableTracks,
+          loadingContent: props.loadingContent, audioBackend: props.audioBackend, mixingBusy: props.mixingBusy,
+          pinnedUris: props.pinnedUris, trackFilter: s.trackFilter, trackMetaFilter: s.trackMetaFilter,
+          trackSortBy: s.trackSortBy, editingPlaylist: s.editingPlaylist, grabbedKey: s.grab.grabbedKey,
+          onTrackFilterChange: s.setTrackFilter, onTrackMetaFilterChange: s.setTrackMetaFilter, onTrackSortChange: s.setTrackSortBy,
+          onClosePlaylist: props.onClosePlaylist, onPlayTrack: props.onPlayTrack, onTogglePin: props.onTogglePin,
+          onToggleMix: props.onToggleMix, onToggleLike: props.onToggleLike, onOpenActions: props.onOpenActions,
+          onFocusTrack: props.onFocusTrack, onStartEdit: () => s.setEditingPlaylist(activePlaylist),
+          onCancelEdit: () => s.setEditingPlaylist(null), onUpdatePlaylistDetails: props.onUpdatePlaylistDetails,
+          onRequestDelete: () => s.setConfirmDeletePlaylist(activePlaylist),
+          onGamepadDirection: s.grab.handleGamepadDirection,
+          onGrabTrack: (track) => (s.grab.grabbedKey === track._rowKey ? void s.grab.commitGrab() : s.grab.enterGrabMode(track._rowKey || "")),
+          onCommitGrab: () => { void s.grab.commitGrab(); },
+          onRemovePlaylistTrack: props.onRemovePlaylistTrack, offlineDownloads: props.offlineDownloads,
+          onToggleOfflineDownload: props.onToggleOfflineDownload, tracksListRef: s.tracksJump.virtualListRef,
+          tracksFocusedIndex: s.tracksJump.focusedIndex, onTracksFocusedIndexChange: s.tracksJump.handleFocusedIndexChange,
+          emptyHeading: t("common.nothingHereYet"), emptyBody: t("common.emptyBody"),
         })
       )}
-      {confirmDeletePlaylist && (
-        <PlaylistDeleteConfirmModal
-          playlist={confirmDeletePlaylist}
-          onConfirm={async () => {
-            const signal = tabAbortRef.current?.signal;
-            try {
-              if (props.onDeletePlaylist) {
-                await withAbortSignal(props.onDeletePlaylist(confirmDeletePlaylist), signal);
-              }
-              if (!signal?.aborted) {
-                setConfirmDeletePlaylist(null);
-              }
-            } catch (err) {
-              if (signal?.aborted || isAbortError(err)) return;
-              throw err;
-            }
-          }}
-          onCancel={() => setConfirmDeletePlaylist(null)}
-        />
+      {s.confirmDeletePlaylist && (
+        <PlaylistDeleteConfirmModal playlist={s.confirmDeletePlaylist} onConfirm={s.handleConfirmDelete} onCancel={() => s.setConfirmDeletePlaylist(null)} />
       )}
     </div>
   );

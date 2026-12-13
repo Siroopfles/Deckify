@@ -34,93 +34,105 @@ export interface ArtistsTabProps {
   onFocusedIndexChange?: (idx: number) => void;
 }
 
+function runAbortableArtistAction(
+  controllerRef: { current: AbortController | null },
+  action: () => unknown,
+  label: string,
+) {
+  controllerRef.current?.abort();
+  const controller = new AbortController();
+  controllerRef.current = controller;
+  void withAbortSignal(Promise.resolve(action()), controller.signal).catch((err) => {
+    if (!controller.signal.aborted && !isAbortError(err)) {
+      console.error(`[Deckify ArtistsTab] ${label}:`, err);
+    }
+  });
+}
+
+function FollowedArtistsListView({
+  followedArtists,
+  loadingContent,
+  onOpenArtist,
+  artistsJump,
+  emptyHeading,
+  emptyBody,
+}: {
+  followedArtists: ArtistItem[];
+  loadingContent: boolean;
+  onOpenArtist: (artist: ArtistItem) => void;
+  artistsJump: ReturnType<typeof useVirtualListJump>;
+  emptyHeading: string;
+  emptyBody: string;
+}) {
+  return (
+    <div>
+      <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Followed Artists</h2>
+      {loadingContent && followedArtists.length === 0 ? (
+        <SkeletonList count={8} />
+      ) : (
+        <VirtualList
+          ref={artistsJump.virtualListRef}
+          items={followedArtists}
+          estimateSize={56}
+          overscan={6}
+          height={420}
+          getItemKey={(art, i) => art.id ?? i}
+          focusedIndex={artistsJump.focusedIndex}
+          onFocusedIndexChange={artistsJump.handleFocusedIndexChange}
+          emptyState={<EmptyStateBox heading={emptyHeading} body={emptyBody} />}
+          renderItem={(art) => (
+            <InteractiveRow
+              data-deckify-list-item="true"
+              data-deckify-label={art.name || ""}
+              onClick={() => onOpenArtist(art)}
+              style={{ gap: 12 }}
+            >
+              {art.image_url ? (
+                <DeckifyImage src={art.image_url} width={38} height={38} style={{ borderRadius: "50%" }} />
+              ) : (
+                <FaUser size={20} color="#888" />
+              )}
+              <span style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {art.name}
+              </span>
+            </InteractiveRow>
+          )}
+        />
+      )}
+    </div>
+  );
+}
+
 export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
-  const {
-    followedArtists,
-    activeArtist,
-    loadingContent,
-    onOpenArtist,
-    onLoadMoreArtistTracks,
-    onStartArtistRadio,
-    initialFocusedIndex,
-    onFocusedIndexChange,
-  } = props;
+  const { followedArtists, activeArtist, loadingContent, onOpenArtist, onLoadMoreArtistTracks, onStartArtistRadio } = props;
   const { t } = useTranslation();
   const artistsJump = useVirtualListJump({
     labels: followedArtists.map((art) => art.name || ""),
     enabled: !activeArtist && !loadingContent,
     sortedAz: true,
-    initialFocusedIndex,
-    onFocusedIndexChange,
+    initialFocusedIndex: props.initialFocusedIndex,
+    onFocusedIndexChange: props.onFocusedIndexChange,
   });
-  let activeController: AbortController | null = null;
-
+  const controllerRef: { current: AbortController | null } = { current: null };
   const safeLoadMoreArtistTracks = onLoadMoreArtistTracks
-    ? () => {
-        activeController?.abort();
-        const controller = new AbortController();
-        activeController = controller;
-        void withAbortSignal(Promise.resolve(onLoadMoreArtistTracks()), controller.signal).catch((err) => {
-          if (!controller.signal.aborted && !isAbortError(err)) {
-            console.error("[Deckify ArtistsTab] Load more tracks error:", err);
-          }
-        });
-      }
+    ? () => runAbortableArtistAction(controllerRef, onLoadMoreArtistTracks, "Load more tracks error")
     : undefined;
-
   const safeStartArtistRadio = onStartArtistRadio
-    ? (artist: ArtistItem) => {
-        activeController?.abort();
-        const controller = new AbortController();
-        activeController = controller;
-        void withAbortSignal(Promise.resolve(onStartArtistRadio(artist)), controller.signal).catch((err) => {
-          if (!controller.signal.aborted && !isAbortError(err)) {
-            console.error("[Deckify ArtistsTab] Artist radio error:", err);
-          }
-        });
-      }
+    ? (artist: ArtistItem) => runAbortableArtistAction(controllerRef, () => onStartArtistRadio(artist), "Artist radio error")
     : undefined;
 
   if (!activeArtist) {
     return (
-      <div>
-        <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>Followed Artists</h2>
-        {loadingContent && followedArtists.length === 0 ? (
-          <SkeletonList count={8} />
-        ) : (
-          <VirtualList
-            ref={artistsJump.virtualListRef}
-            items={followedArtists}
-            estimateSize={56}
-            overscan={6}
-            height={420}
-            getItemKey={(art, i) => art.id ?? i}
-            focusedIndex={artistsJump.focusedIndex}
-            onFocusedIndexChange={artistsJump.handleFocusedIndexChange}
-            emptyState={<EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />}
-            renderItem={(art) => (
-              <InteractiveRow
-                data-deckify-list-item="true"
-                data-deckify-label={art.name || ""}
-                onClick={() => onOpenArtist(art)}
-                style={{ gap: 12 }}
-              >
-                {art.image_url ? (
-                  <DeckifyImage src={art.image_url} width={38} height={38} style={{ borderRadius: "50%" }} />
-                ) : (
-                  <FaUser size={20} color="#888" />
-                )}
-                <span style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {art.name}
-                </span>
-              </InteractiveRow>
-            )}
-          />
-        )}
-      </div>
+      <FollowedArtistsListView
+        followedArtists={followedArtists}
+        loadingContent={loadingContent}
+        onOpenArtist={onOpenArtist}
+        artistsJump={artistsJump}
+        emptyHeading={t("common.nothingHereYet")}
+        emptyBody={t("common.emptyBody")}
+      />
     );
   }
-
   return renderArtistDetail({
     ...props,
     activeArtist,
@@ -186,33 +198,19 @@ function renderArtistHeader({
   );
 }
 
-function renderArtistDetail({
-  activeArtist,
-  artistTopTracks,
-  artistAlbums,
-  artistAllTracks = [],
-  hasMoreAllTracks = false,
-  loadingAllTracks = false,
-  loadingContent,
-  onCloseArtist,
-  onOpenAlbum,
-  onPlayTrack,
-  onToggleLike,
-  onOpenActions,
-  onFocusTrack,
-  onLoadMoreArtistTracks,
-  onStartArtistRadio,
-  emptyHeading,
-  emptyBody,
-}: Omit<ArtistsTabProps, "activeArtist"> & {
-  activeArtist: ArtistItem;
+function renderArtistTopTracksSection(props: {
+  artistTopTracks: TrackItem[];
+  loadingContent: boolean;
+  onPlayTrack: ArtistsTabProps["onPlayTrack"];
+  onToggleLike: ArtistsTabProps["onToggleLike"];
+  onOpenActions: ArtistsTabProps["onOpenActions"];
+  onFocusTrack?: ArtistsTabProps["onFocusTrack"];
   emptyHeading: string;
   emptyBody: string;
 }) {
+  const { artistTopTracks, loadingContent, onPlayTrack, onToggleLike, onOpenActions, onFocusTrack, emptyHeading, emptyBody } = props;
   return (
-    <div>
-      {renderArtistHeader({ activeArtist, onCloseArtist, onStartArtistRadio })}
-
+    <>
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         Top Tracks
       </h3>
@@ -240,37 +238,39 @@ function renderArtistDetail({
           )}
         />
       )}
+    </>
+  );
+}
 
+function renderArtistDetail(
+  props: Omit<ArtistsTabProps, "activeArtist"> & { activeArtist: ArtistItem; emptyHeading: string; emptyBody: string },
+) {
+  const {
+    activeArtist, artistTopTracks, artistAlbums, artistAllTracks = [],
+    hasMoreAllTracks = false, loadingAllTracks = false, loadingContent,
+    onCloseArtist, onOpenAlbum, onPlayTrack, onToggleLike, onOpenActions,
+    onFocusTrack, onLoadMoreArtistTracks, onStartArtistRadio, emptyHeading, emptyBody,
+  } = props;
+  return (
+    <div>
+      {renderArtistHeader({ activeArtist, onCloseArtist, onStartArtistRadio })}
+      {renderArtistTopTracksSection({
+        artistTopTracks, loadingContent, onPlayTrack, onToggleLike, onOpenActions, onFocusTrack, emptyHeading, emptyBody,
+      })}
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         Albums & Singles
       </h3>
       <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {artistAlbums.map((alb) => (
-          <InteractiveRow
-            key={alb.id}
-            data-deckify-list-item="true"
-            data-deckify-label={alb.name || ""}
-            onClick={() => onOpenAlbum(alb)}
-            style={{ gap: 10 }}
-          >
+          <InteractiveRow key={alb.id} data-deckify-list-item="true" data-deckify-label={alb.name || ""} onClick={() => onOpenAlbum(alb)} style={{ gap: 10 }}>
             {alb.image_url && <DeckifyImage src={alb.image_url} width={30} height={30} style={{ borderRadius: 4 }} />}
             <span style={{ fontSize: 14, fontWeight: 700 }}>{alb.name}</span>
           </InteractiveRow>
         ))}
       </Focusable>
-
       {renderArtistAllTracks({
-        artistAllTracks,
-        hasMoreAllTracks,
-        loadingAllTracks,
-        loadingContent,
-        onPlayTrack,
-        onToggleLike,
-        onOpenActions,
-        onFocusTrack,
-        onLoadMoreArtistTracks,
-        emptyHeading,
-        emptyBody,
+        artistAllTracks, hasMoreAllTracks, loadingAllTracks, loadingContent,
+        onPlayTrack, onToggleLike, onOpenActions, onFocusTrack, onLoadMoreArtistTracks, emptyHeading, emptyBody,
       })}
     </div>
   );

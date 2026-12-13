@@ -1,4 +1,4 @@
-import { SyncedLine } from "./types";
+import { SyncedLine } from "./contracts/types";
 
 export function formatMs(ms: number): string {
   if (!ms || ms <= 0) return "0:00";

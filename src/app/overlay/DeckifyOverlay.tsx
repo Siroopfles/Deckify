@@ -39,51 +39,27 @@ export interface DeckifyOverlayProps {
   featureStatuses?: FeatureStatus[];
 }
 
-export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
-  track,
-  isPlaying = false,
-  position = "top-right",
-  visible = true,
-  autoHide = false,
-  autoHideDurationMs = 6000,
-  showProgress = false,
-  positionMs = 0,
-  durationMs = 0,
-  lyricsEnabled = false,
-  lyricsOffsetMs = 0,
-  trackLyricsOffsetMs = 0,
-  romanizeOverlayEnabled = false,
-  romanizeDisplayStyle = "dual",
-  syncedLyrics = [],
-  lyricsLoaded = false,
-  onVisibilityChange,
-  featureStatuses,
-}) => {
-  const effectiveRomanizeOverlayEnabled =
-    romanizeOverlayEnabled && isFeatureActive(featureStatuses, "romanize");
-  const { accent, animationsSuspended } = useAccentTheme();
+function useOverlayVisibility(params: {
+  track: OverlayTrack | null | undefined;
+  isPlaying: boolean;
+  visible: boolean;
+  autoHide: boolean;
+  autoHideDurationMs: number;
+  onVisibilityChange?: (visible: boolean) => void;
+}): boolean {
+  const { track, isPlaying, visible, autoHide, autoHideDurationMs, onVisibilityChange } = params;
   const [isVisible, setIsVisible] = useState<boolean>(
     Boolean(visible && track && track.name && isPlaying)
   );
-  const [activeLineIndex, setActiveLineIndex] = useState<number>(-1);
+  const isVisibleRef = useRef<boolean>(isVisible);
+  isVisibleRef.current = isVisible;
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lyricTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevPlayingRef = useRef<boolean>(isPlaying);
-  const prevTrackIdRef = useRef<string | undefined>(
-    track?.track_id || track?.id || track?.name
-  );
-  const prevLyricTrackRef = useRef<string | undefined>(
-    track?.track_id || track?.id || track?.name
-  );
-  const posAnchorRef = useRef<{ posMs: number; atMs: number }>({
-    posMs: positionMs,
-    atMs: Date.now(),
-  });
   const onVisibilityChangeRef = useRef(onVisibilityChange);
   onVisibilityChangeRef.current = onVisibilityChange;
 
-  const effectiveVisible = Boolean(isVisible && visible && track && track.name);
+  const hasTrack = Boolean(track && track.name);
+  const effectiveVisible = Boolean(isVisible && visible && hasTrack);
 
   useEffect(() => {
     onVisibilityChangeRef.current?.(effectiveVisible);
@@ -98,10 +74,6 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
   const clampedAutoHideMs = Math.min(15000, Math.max(3000, autoHideDurationMs ?? 6000));
 
   useEffect(() => {
-    const currentTrackId = track?.track_id || track?.id || track?.name;
-    prevPlayingRef.current = isPlaying;
-    prevTrackIdRef.current = currentTrackId;
-
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
@@ -111,7 +83,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
       pauseTimerRef.current = null;
     }
 
-    if (!visible || !track || !track.name) {
+    if (!visible || !hasTrack) {
       setIsVisible(false);
       return;
     }
@@ -119,24 +91,57 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
     if (isPlaying) {
       setIsVisible(true);
       if (autoHide) {
-        hideTimerRef.current = setTimeout(() => {
-          setIsVisible(false);
-        }, clampedAutoHideMs);
+        hideTimerRef.current = setTimeout(() => setIsVisible(false), clampedAutoHideMs);
       }
-    } else {
+    } else if (autoHide && isVisibleRef.current) {
       // Music is paused: grace period (D-04: 3-4s with pause icon before fading)
-      if (autoHide && isVisible) {
-        pauseTimerRef.current = setTimeout(() => {
-          setIsVisible(false);
-        }, 3500);
-      }
+      pauseTimerRef.current = setTimeout(() => setIsVisible(false), 3500);
     }
 
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
     };
-  }, [isPlaying, track?.name, track?.track_id, track?.id, visible, autoHide, clampedAutoHideMs]);
+  }, [isPlaying, hasTrack, track?.track_id, track?.id, track?.name, visible, autoHide, clampedAutoHideMs]);
+
+  return isVisible;
+}
+
+function findActiveLyricIndex(syncedLyrics: SyncedLine[], effectivePosMs: number): number {
+  let idx = -1;
+  for (let i = 0; i < syncedLyrics.length; i++) {
+    if (syncedLyrics[i].timeMs <= effectivePosMs) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+function computeEffectiveLyricPosMs(
+  anchor: { posMs: number; atMs: number },
+  lyricsOffsetMs: number,
+  trackLyricsOffsetMs: number,
+): number {
+  const rawGlobal = Number.isFinite(lyricsOffsetMs) ? lyricsOffsetMs : 0;
+  const clampedGlobal = Math.min(2000, Math.max(-2000, rawGlobal));
+  const rawTrack = Number.isFinite(trackLyricsOffsetMs) ? trackLyricsOffsetMs : 0;
+  const clampedTrack = Math.min(10000, Math.max(-10000, rawTrack));
+  return anchor.posMs + Math.max(0, Date.now() - anchor.atMs) + clampedGlobal - clampedTrack;
+}
+
+function useOverlayActiveLyric(params: {
+  track: OverlayTrack | null | undefined;
+  isPlaying: boolean;
+  positionMs: number;
+  lyricsEnabled: boolean;
+  lyricsOffsetMs: number;
+  trackLyricsOffsetMs: number;
+  syncedLyrics: SyncedLine[];
+}): number {
+  const { track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, syncedLyrics } = params;
+  const [activeLineIndex, setActiveLineIndex] = useState<number>(-1);
+  const lyricTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevLyricTrackRef = useRef<string | undefined>(track?.track_id || track?.id || track?.name);
+  const posAnchorRef = useRef<{ posMs: number; atMs: number }>({ posMs: positionMs, atMs: Date.now() });
 
   useEffect(() => {
     posAnchorRef.current = { posMs: positionMs, atMs: Date.now() };
@@ -144,63 +149,32 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
 
   useEffect(() => {
     const currentTrackId = track?.track_id || track?.id || track?.name;
-
     if (lyricTimerRef.current) {
       clearTimeout(lyricTimerRef.current);
       lyricTimerRef.current = null;
     }
-
-    if (!lyricsEnabled) {
+    if (!lyricsEnabled || prevLyricTrackRef.current !== currentTrackId) {
       prevLyricTrackRef.current = currentTrackId;
       setActiveLineIndex(-1);
-      return;
+      if (!lyricsEnabled) return;
     }
-
-    if (prevLyricTrackRef.current !== currentTrackId) {
-      prevLyricTrackRef.current = currentTrackId;
-      setActiveLineIndex(-1);
-    }
-
-    if (!isPlaying) {
-      return;
-    }
-
+    if (!isPlaying) return;
     if (syncedLyrics.length === 0) {
       setActiveLineIndex(-1);
       return;
     }
 
-    const rawGlobalOffset = Number.isFinite(lyricsOffsetMs) ? (lyricsOffsetMs as number) : 0;
-    const clampedOffsetMs = Math.min(2000, Math.max(-2000, rawGlobalOffset));
-    const rawTrackOffset = Number.isFinite(trackLyricsOffsetMs) ? (trackLyricsOffsetMs as number) : 0;
-    const clampedTrackOffsetMs = Math.min(10000, Math.max(-10000, rawTrackOffset));
-
     const scheduleNext = () => {
-      const effectivePosMs =
-        posAnchorRef.current.posMs +
-        Math.max(0, Date.now() - posAnchorRef.current.atMs) +
-        clampedOffsetMs -
-        clampedTrackOffsetMs;
-
-      let idx = -1;
-      for (let i = 0; i < syncedLyrics.length; i++) {
-        if (syncedLyrics[i].timeMs <= effectivePosMs) {
-          idx = i;
-        } else {
-          break;
-        }
-      }
+      const effectivePosMs = computeEffectiveLyricPosMs(posAnchorRef.current, lyricsOffsetMs, trackLyricsOffsetMs);
+      const idx = findActiveLyricIndex(syncedLyrics, effectivePosMs);
       setActiveLineIndex(idx);
-
       const nextIdx = idx + 1;
       if (nextIdx < syncedLyrics.length) {
-        const delay = Math.max(16, syncedLyrics[nextIdx].timeMs - effectivePosMs);
-        lyricTimerRef.current = setTimeout(scheduleNext, delay);
+        lyricTimerRef.current = setTimeout(scheduleNext, Math.max(16, syncedLyrics[nextIdx].timeMs - effectivePosMs));
       }
     };
 
     scheduleNext();
-
     return () => {
       if (lyricTimerRef.current) {
         clearTimeout(lyricTimerRef.current);
@@ -208,26 +182,251 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
       }
     };
   }, [
-    lyricsEnabled,
-    syncedLyrics,
-    isPlaying,
-    positionMs,
-    lyricsOffsetMs,
-    trackLyricsOffsetMs,
-    track?.track_id,
-    track?.id,
-    track?.name,
+    lyricsEnabled, syncedLyrics, isPlaying, positionMs, lyricsOffsetMs,
+    trackLyricsOffsetMs, track?.track_id, track?.id, track?.name,
   ]);
 
-  if (!track || !track.name) {
-    return null;
-  }
+  return activeLineIndex;
+}
 
-  const art = track.artwork_url || track.image_url;
+function computeLyricDisplay(params: {
+  syncedLyrics: SyncedLine[];
+  lyricsLoaded: boolean;
+  activeLineIndex: number;
+  effectiveRomanizeOverlayEnabled: boolean;
+  romanizeDisplayStyle: "dual" | "romanized_only";
+}) {
+  const {
+    syncedLyrics,
+    lyricsLoaded,
+    activeLineIndex,
+    effectiveRomanizeOverlayEnabled,
+    romanizeDisplayStyle,
+  } = params;
+  if (syncedLyrics.length === 0 && lyricsLoaded) {
+    return {
+      displayLyricText: "No synced lyrics",
+      lyricDisplayKey: "no-synced-lyrics",
+      hasActiveLine: false,
+      activeRomanized: undefined as string | undefined,
+      showDualRomanized: false,
+      showSingleRomanized: false,
+    };
+  }
+  const activeLine =
+    lyricsLoaded && activeLineIndex >= 0 && activeLineIndex < syncedLyrics.length
+      ? syncedLyrics[activeLineIndex]
+      : undefined;
+  if (!activeLine) {
+    return {
+      displayLyricText: "♪ •••",
+      lyricDisplayKey: "placeholder",
+      hasActiveLine: false,
+      activeRomanized: undefined as string | undefined,
+      showDualRomanized: false,
+      showSingleRomanized: false,
+    };
+  }
+  const activeRomanized =
+    effectiveRomanizeOverlayEnabled && activeLine.romanized ? activeLine.romanized : undefined;
+  const isRomanizedOnly = romanizeDisplayStyle === "romanized_only";
+  return {
+    displayLyricText: activeRomanized && isRomanizedOnly ? activeRomanized : activeLine.text,
+    lyricDisplayKey: `line-${activeLineIndex}-${activeLine.timeMs}`,
+    hasActiveLine: true,
+    activeRomanized,
+    showDualRomanized: Boolean(activeRomanized && !isRomanizedOnly),
+    showSingleRomanized: Boolean(activeRomanized && isRomanizedOnly),
+  };
+}
+
+function renderOverlayTrackRow(params: {
+  art: string | null | undefined;
+  displayTitle: string;
+  artist?: string;
+  isPlaying: boolean;
+}) {
+  const { art, displayTitle, artist, isPlaying } = params;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      {art ? (
+        <DeckifyImage
+          src={art}
+          width={36}
+          height={36}
+          style={{ borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
+        />
+      ) : (
+        <div
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 6,
+            background: "#282828",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+          }}
+        >
+          <FaMusic size={16} color="var(--deckify-accent, #1DB954)" />
+        </div>
+      )}
+      <div style={{ overflow: "hidden", display: "flex", flexDirection: "column", gap: 2 }}>
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {isPlaying ? (
+            <FaPlay size={9} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
+          ) : (
+            <FaPause size={9} color="#888" style={{ flexShrink: 0 }} />
+          )}
+          <span>{displayTitle}</span>
+        </div>
+        {artist && (
+          <div
+            style={{
+              fontSize: 10,
+              opacity: 0.7,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {artist}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function renderOverlayLyricRow(params: {
+  display: ReturnType<typeof computeLyricDisplay>;
+  isPlaying: boolean;
+  animationsSuspended: boolean;
+}) {
+  const { display, isPlaying, animationsSuspended } = params;
+  const {
+    displayLyricText,
+    lyricDisplayKey,
+    hasActiveLine,
+    activeRomanized,
+    showDualRomanized,
+    showSingleRomanized,
+  } = display;
+  const rowMetrics = showDualRomanized
+    ? { minHeight: 32, lineHeight: "16px", fontSize: 12 }
+    : showSingleRomanized
+      ? { height: 20, lineHeight: "20px", fontSize: 12 }
+      : { height: 18, lineHeight: "18px", fontSize: 11 };
+
+  const lineStyle: React.CSSProperties = {
+    display: "block",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    animation: animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease",
+  };
+
+  return (
+    <div
+      data-testid="overlay-lyric-row"
+      style={{
+        ...rowMetrics,
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+        paddingTop: 4,
+        marginTop: 4,
+        opacity: isPlaying ? 1 : 0.5,
+        transition: animationsSuspended ? "none" : "opacity 200ms ease",
+        color: hasActiveLine ? "rgba(255, 255, 255, 0.90)" : "rgba(255, 255, 255, 0.55)",
+      }}
+    >
+      {showDualRomanized && activeRomanized
+        ? [
+            <span key={lyricDisplayKey} style={lineStyle}>
+              {displayLyricText}
+            </span>,
+            <span
+              key={`${lyricDisplayKey}-roma`}
+              data-testid="overlay-lyric-romanized"
+              style={{
+                display: "block",
+                fontSize: 12,
+                opacity: 0.72,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {activeRomanized}
+            </span>,
+          ]
+        : (
+            <span key={lyricDisplayKey} style={lineStyle}>
+              {displayLyricText}
+            </span>
+          )}
+    </div>
+  );
+}
+
+function renderOverlayProgressBar(params: {
+  positionMs: number;
+  durationMs: number;
+  animationsSuspended: boolean;
+}) {
+  const { positionMs, durationMs, animationsSuspended } = params;
+  const widthPct =
+    durationMs > 0
+      ? Math.min(100, Math.max(0, (positionMs / durationMs) * 100))
+      : Math.min(100, Math.max(8, (positionMs / 25000) * 100));
+  return (
+    <div
+      data-testid="overlay-progress-bar"
+      style={{
+        width: "100%",
+        height: 2,
+        background: "rgba(255, 255, 255, 0.15)",
+        borderRadius: 1,
+        overflow: "hidden",
+        marginTop: 2,
+      }}
+    >
+      <div
+        style={{
+          height: "100%",
+          width: `${widthPct}%`,
+          background: "var(--deckify-accent, #1DB954)",
+          transition: animationsSuspended ? "none" : "width 0.25s linear",
+        }}
+      />
+    </div>
+  );
+}
+
+function buildOverlayPosStyle(params: {
+  position: string;
+  accent: ReturnType<typeof useAccentTheme>["accent"];
+  animationsSuspended: boolean;
+  isVisible: boolean;
+}): React.CSSProperties {
+  const { position, accent, animationsSuspended, isVisible } = params;
   const isTop = position.includes("top");
   const isLeft = position.includes("left");
-
-  const posStyle: React.CSSProperties = {
+  return {
     ...getSemanticThemeVars(),
     ...getThemeCssVars(accent, animationsSuspended),
     position: "fixed",
@@ -250,53 +449,39 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
     color: "var(--deckify-text, #fff)",
     maxWidth: 320,
     opacity: isVisible ? 1 : 0,
-    transform: isVisible
-      ? "translateY(0)"
-      : isTop
-      ? "translateY(-10px)"
-      : "translateY(10px)",
+    transform: isVisible ? "translateY(0)" : isTop ? "translateY(-10px)" : "translateY(10px)",
     transition: animationsSuspended
       ? "none"
       : "opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
     overflow: "hidden",
   };
+}
 
+function renderOverlayCardBody(params: {
+  track: OverlayTrack;
+  isPlaying: boolean;
+  lyricsEnabled: boolean;
+  animationsSuspended: boolean;
+  lyricDisplay: ReturnType<typeof computeLyricDisplay>;
+  showProgress: boolean;
+  positionMs: number;
+  durationMs: number;
+}) {
+  const {
+    track,
+    isPlaying,
+    lyricsEnabled,
+    animationsSuspended,
+    lyricDisplay,
+    showProgress,
+    positionMs,
+    durationMs,
+  } = params;
   const rawTitle = track.name || "";
-  const displayTitle =
-    rawTitle.length > 45 ? `${rawTitle.slice(0, 45)}...` : rawTitle;
-
-  let displayLyricText = "♪ •••";
-  let lyricDisplayKey = "placeholder";
-  let hasActiveLine = false;
-  let activeRomanized: string | undefined;
-  if (syncedLyrics.length === 0 && lyricsLoaded) {
-    displayLyricText = "No synced lyrics";
-    lyricDisplayKey = "no-synced-lyrics";
-  } else if (
-    lyricsLoaded &&
-    activeLineIndex >= 0 &&
-    activeLineIndex < syncedLyrics.length &&
-    syncedLyrics[activeLineIndex]
-  ) {
-    const activeLine = syncedLyrics[activeLineIndex];
-    activeRomanized = effectiveRomanizeOverlayEnabled && activeLine.romanized ? activeLine.romanized : undefined;
-    displayLyricText =
-      activeRomanized && romanizeDisplayStyle === "romanized_only"
-        ? activeRomanized
-        : activeLine.text;
-    lyricDisplayKey = `line-${activeLineIndex}-${activeLine.timeMs}`;
-    hasActiveLine = true;
-  }
-  const showDualRomanized = Boolean(
-    hasActiveLine && activeRomanized && romanizeDisplayStyle !== "romanized_only"
-  );
-  const showSingleRomanized = Boolean(
-    hasActiveLine && activeRomanized && romanizeDisplayStyle === "romanized_only"
-  );
-
+  const displayTitle = rawTitle.length > 45 ? `${rawTitle.slice(0, 45)}...` : rawTitle;
+  const shouldShowProgress = showProgress && (durationMs > 0 || track.media_type === "dj_interlude");
   return (
-    <div style={posStyle} className="deckify-ingame-overlay">
-      <DeckifyErrorBoundary mode="silent" label="DeckifyOverlay">
+    <DeckifyErrorBoundary mode="silent" label="DeckifyOverlay">
       <div
         style={{
           position: "absolute",
@@ -309,168 +494,79 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = ({
       {lyricsEnabled && !animationsSuspended && (
         <style>{`@keyframes deckifyLyricFadeIn { from { opacity: 0; } to { opacity: 1; } }`}</style>
       )}
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        {art ? (
-          <DeckifyImage
-            src={art}
-            width={36}
-            height={36}
-            style={{ borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
-          />
-        ) : (
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 6,
-              background: "#282828",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            <FaMusic size={16} color="var(--deckify-accent, #1DB954)" />
-          </div>
-        )}
-        <div
-          style={{
-            overflow: "hidden",
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 12,
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            {isPlaying ? (
-              <FaPlay size={9} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
-            ) : (
-              <FaPause size={9} color="#888" style={{ flexShrink: 0 }} />
-            )}
-            <span>{displayTitle}</span>
-          </div>
-          {track.artist && (
-            <div
-              style={{
-                fontSize: 10,
-                opacity: 0.7,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {track.artist}
-            </div>
-          )}
-        </div>
-      </div>
+      {renderOverlayTrackRow({
+        art: track.artwork_url || track.image_url,
+        displayTitle,
+        artist: track.artist,
+        isPlaying,
+      })}
+      {lyricsEnabled &&
+        renderOverlayLyricRow({ display: lyricDisplay, isPlaying, animationsSuspended })}
+      {shouldShowProgress &&
+        renderOverlayProgressBar({ positionMs, durationMs, animationsSuspended })}
+    </DeckifyErrorBoundary>
+  );
+}
 
-      {lyricsEnabled && (
-        <div
-          data-testid="overlay-lyric-row"
-          style={{
-            ...(showDualRomanized
-              ? { minHeight: 32, lineHeight: "16px", fontSize: 12 }
-              : showSingleRomanized
-              ? { height: 20, lineHeight: "20px", fontSize: 12 }
-              : { height: 18, lineHeight: "18px", fontSize: 11 }),
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-            paddingTop: 4,
-            marginTop: 4,
-            opacity: isPlaying ? 1 : 0.5,
-            transition: animationsSuspended ? "none" : "opacity 200ms ease",
-            color: hasActiveLine
-              ? "rgba(255, 255, 255, 0.90)"
-              : "rgba(255, 255, 255, 0.55)",
-          }}
-        >
-          {showDualRomanized && activeRomanized
-            ? [
-                <span
-                  key={lyricDisplayKey}
-                  style={{
-                    display: "block",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    animation: animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease",
-                  }}
-                >
-                  {displayLyricText}
-                </span>,
-                <span
-                  key={`${lyricDisplayKey}-roma`}
-                  data-testid="overlay-lyric-romanized"
-                  style={{
-                    display: "block",
-                    fontSize: 12,
-                    opacity: 0.72,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {activeRomanized}
-                </span>,
-              ]
-            : (
-                <span
-                  key={lyricDisplayKey}
-                  style={{
-                    display: "block",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    animation: animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease",
-                  }}
-                >
-                  {displayLyricText}
-                </span>
-              )}
-        </div>
-      )}
+const DEFAULT_OVERLAY_PROPS = {
+  isPlaying: false,
+  position: "top-right",
+  visible: true,
+  autoHide: false,
+  autoHideDurationMs: 6000,
+  showProgress: false,
+  positionMs: 0,
+  durationMs: 0,
+  lyricsEnabled: false,
+  lyricsOffsetMs: 0,
+  trackLyricsOffsetMs: 0,
+  romanizeOverlayEnabled: false,
+  romanizeDisplayStyle: "dual" as const,
+  syncedLyrics: [] as SyncedLine[],
+  lyricsLoaded: false,
+};
 
-      {showProgress && (durationMs > 0 || track?.media_type === "dj_interlude") && (
-        <div
-          data-testid="overlay-progress-bar"
-          style={{
-            width: "100%",
-            height: 2,
-            background: "rgba(255, 255, 255, 0.15)",
-            borderRadius: 1,
-            overflow: "hidden",
-            marginTop: 2,
-          }}
-        >
-          <div
-            style={{
-              height: "100%",
-              width: `${
-                durationMs > 0
-                  ? Math.min(100, Math.max(0, (positionMs / durationMs) * 100))
-                  : Math.min(100, Math.max(8, (positionMs / 25000) * 100))
-              }%`,
-              background: "var(--deckify-accent, #1DB954)",
-              transition: animationsSuspended ? "none" : "width 0.25s linear",
-            }}
-          />
-        </div>
-      )}
-      </DeckifyErrorBoundary>
+export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
+  const props = { ...DEFAULT_OVERLAY_PROPS, ...rawProps };
+  const {
+    track, isPlaying, position, visible, autoHide, autoHideDurationMs,
+    showProgress, positionMs, durationMs, lyricsEnabled, lyricsOffsetMs,
+    trackLyricsOffsetMs, romanizeOverlayEnabled, romanizeDisplayStyle,
+    syncedLyrics, lyricsLoaded, onVisibilityChange, featureStatuses,
+  } = props;
+  const effectiveRomanizeOverlayEnabled =
+    romanizeOverlayEnabled && isFeatureActive(featureStatuses, "romanize");
+  const { accent, animationsSuspended } = useAccentTheme();
+  const isVisible = useOverlayVisibility({
+    track, isPlaying, visible, autoHide, autoHideDurationMs, onVisibilityChange,
+  });
+  const activeLineIndex = useOverlayActiveLyric({
+    track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, syncedLyrics,
+  });
+
+  if (!track?.name) return null;
+
+  const lyricDisplay = computeLyricDisplay({
+    syncedLyrics,
+    lyricsLoaded,
+    activeLineIndex,
+    effectiveRomanizeOverlayEnabled,
+    romanizeDisplayStyle,
+  });
+  const posStyle = buildOverlayPosStyle({ position, accent, animationsSuspended, isVisible });
+
+  return (
+    <div style={posStyle} className="deckify-ingame-overlay">
+      {renderOverlayCardBody({
+        track,
+        isPlaying,
+        lyricsEnabled,
+        animationsSuspended,
+        lyricDisplay,
+        showProgress,
+        positionMs,
+        durationMs,
+      })}
     </div>
   );
 };

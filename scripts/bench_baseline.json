@@ -1,0 +1,14 @@
+{
+  "metrics": {
+    "main_startup_ms": 3291.637,
+    "rpc_dispatch_ms": 0.0028,
+    "image_proxy_ms": 0.2721,
+    "js_bundle_parse_ms": 47.811
+  },
+  "ceilings_ms": {
+    "main_startup_ms": 4000.0,
+    "rpc_dispatch_ms": 20.0,
+    "image_proxy_ms": 50.0,
+    "js_bundle_parse_ms": 250.0
+  }
+}

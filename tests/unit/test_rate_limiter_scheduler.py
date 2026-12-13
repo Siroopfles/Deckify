@@ -1,5 +1,4 @@
 import io
-import json
 import sys
 import tempfile
 import threading
@@ -20,10 +19,10 @@ sys.modules.setdefault(
     ),
 )
 
-from py_modules.core.circuit_breaker import get_breaker
-from py_modules.domains.playback import polling as playback_polling
-from py_modules.domains.playback.fsm import PlaybackStateMachine
-from py_modules.integrations.spotify import client as spotify_client
+from py_modules.core.circuit_breaker import get_breaker  # noqa: E402
+from py_modules.domains.playback import polling as playback_polling  # noqa: E402
+from py_modules.domains.playback.fsm import PlaybackStateMachine  # noqa: E402
+from py_modules.integrations.spotify import client as spotify_client  # noqa: E402
 
 
 class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
@@ -132,9 +131,8 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
         )
         with patch.object(spotify_client, "_BREAKER_BASE_SECONDS", 0.05), patch(
             "urllib.request.urlopen", side_effect=err
-        ):
-            with self.assertRaises(spotify_client.SpotifyRateLimitError) as ctx:
-                spotify_client._spotify_api_request("me/player", "tok-429", "GET")
+        ), self.assertRaises(spotify_client.SpotifyRateLimitError) as ctx:
+            spotify_client._spotify_api_request("me/player", "tok-429", "GET")
         err.close()
 
         self.assertGreaterEqual(ctx.exception.retry_after, 0.14)

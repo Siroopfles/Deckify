@@ -11,7 +11,8 @@ import re
 import sys
 import threading
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 _FALLBACK_LOGGER = logging.getLogger("deckify.resilience")
 
@@ -115,7 +116,7 @@ class CircuitBreaker:
             if self._state == "half_open" or self._failures >= self.failure_threshold:
                 raw = self.base_cooldown_s * (2 ** max(0, self._failures - 1))
                 jittered = raw * random.uniform(0.8, 1.2)  # nosec B311 - non-cryptographic backoff jitter
-                cooldown = min(self.max_cooldown_s, jittered)
+                cooldown = min(self.max_cooldown_s, float(jittered))
                 self._state = "open"
                 self._open_until = time.monotonic() + cooldown
                 return cooldown

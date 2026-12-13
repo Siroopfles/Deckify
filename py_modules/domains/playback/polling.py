@@ -1,21 +1,22 @@
 """Playback state polling loop, CDP fallback, and local crossfade trigger."""
 
 import asyncio
+import contextlib
 import sys
 import time
 import urllib.error
 
 from py_modules.core import resilience
 from py_modules.core.circuit_breaker import get_breaker
-from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
+from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.audio.engine import _cdp_set_playback_speed
 from py_modules.domains.playback import controls as rpc_playback
-from py_modules.domains.playback.controls import check_tracks_liked
 from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.domains.playback.queue import flush_pending_queue_override
-from py_modules import cdp_bridge
+from py_modules.domains.playback.queue import _schedule_prefetch
+from py_modules.integrations.cdp import cache as _cdp_cache
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
@@ -45,6 +46,7 @@ async def _maybe_trigger_local_crossfade(
         self._crossfade_out_track_id = None
         await fader.trigger_crossfade_in(1.0)
 
+
 async def _poll_playback(self) -> bool:
     """Poll GET /me/player and emit events. Returns True if API call succeeded."""
     if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
@@ -64,26 +66,27 @@ async def _poll_playback(self) -> bool:
     self._breaker_pause_logged = False
 
     prefetched_cdp_state = None
-    if (
-        self._is_spotify_client_running()
-        and getattr(self, "_poll_play_state", None) != "playing"
-    ):
+    if self._is_spotify_client_running() and getattr(self, "_poll_play_state", None) != "playing":
         try:
             prefetched_cdp_state = await _m("_exec", _exec)(_m("_cdp_get_player_state", _cdp_get_player_state))
-            if isinstance(prefetched_cdp_state, dict) and prefetched_cdp_state.get("ok"):
-                if not prefetched_cdp_state.get("is_playing") and not prefetched_cdp_state.get("is_dj_interlude"):
-                    fsm = get_playback_fsm(self)
-                    if fsm is not None:
-                        audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
-                        fsm.apply_event(
-                            source="cdp",
-                            state="paused",
-                            is_local_device=True,
-                            audio_backend=audio_backend,
-                        )
-                    if getattr(self, "_stats_tracker", None):
-                        await _m("_exec", _exec)(self._stats_tracker.on_playback_stopped)
-                    return True
+            if (
+                isinstance(prefetched_cdp_state, dict)
+                and prefetched_cdp_state.get("ok")
+                and not prefetched_cdp_state.get("is_playing")
+                and not prefetched_cdp_state.get("is_dj_interlude")
+            ):
+                fsm = get_playback_fsm(self)
+                if fsm is not None:
+                    audio_backend = (getattr(self, "_settings", None) or {}).get("audio_backend", "librespot")
+                    fsm.apply_event(
+                        source="cdp",
+                        state="paused",
+                        is_local_device=True,
+                        audio_backend=audio_backend,
+                    )
+                if getattr(self, "_stats_tracker", None):
+                    await _m("_exec", _exec)(self._stats_tracker.on_playback_stopped)
+                return True
         except Exception as e:
             decky.logger.debug("cdp_get_player_state failed during idle poll: %s", e)
 
@@ -92,7 +95,9 @@ async def _poll_playback(self) -> bool:
         return True  # not a network issue
 
     try:
-        data = await _m("_exec", _exec)(_m("_spotify_api_request", _spotify_api_request), "me/player", token, "GET", {"additional_types": "episode"})
+        data = await _m("_exec", _exec)(
+            _m("_spotify_api_request", _spotify_api_request), "me/player", token, "GET", {"additional_types": "episode"}
+        )
     except SpotifyRateLimitError as e:
         decky.logger.debug("Poll playback skipped due to rate limit: %s", e)
         return True
@@ -121,12 +126,11 @@ async def _poll_playback(self) -> bool:
         await self._bookmark_manager.on_poll_network_result(True)
 
     try:
-        offline_cache = await _m("_exec", _exec)(cdp_bridge.load_offline_downloads_cache)
+        offline_cache = await _m("_exec", _exec)(_cdp_cache.load_offline_downloads_cache)
         if isinstance(offline_cache, dict) and any(
-            isinstance(v, dict) and v.get("offline_state") == "downloading"
-            for v in offline_cache.values()
+            isinstance(v, dict) and v.get("offline_state") == "downloading" for v in offline_cache.values()
         ):
-            await self.get_offline_status()
+            await self._get_offline_status()
     except Exception as e:
         decky.logger.debug("Active download disk check failed: %s", e)
 
@@ -172,15 +176,12 @@ async def _poll_playback(self) -> bool:
         and currently_playing_type != "unknown"
         and item_name_norm not in ("", "dj", "dj x", "spotify ai dj")
     )
-    is_dj_interlude_candidate = (
-        item is None
-        or (
-            is_dj_ctx
-            and (
-                currently_playing_type == "unknown"
-                or not item.get("id")
-                or item_name_norm in ("", "dj", "dj x", "spotify ai dj")
-            )
+    is_dj_interlude_candidate = item is None or (
+        is_dj_ctx
+        and (
+            currently_playing_type == "unknown"
+            or not item.get("id")
+            or item_name_norm in ("", "dj", "dj x", "spotify ai dj")
         )
     )
 
@@ -196,15 +197,14 @@ async def _poll_playback(self) -> bool:
     if (
         self._is_spotify_client_running()
         and (not has_valid_web_track or not ctx_uri or prefetched_cdp_state is not None)
-        and (
-            getattr(self, "_ai_dj_active", False)
-            or is_dj_ctx
-            or currently_playing_type == "unknown"
-            or item is None
-        )
+        and (getattr(self, "_ai_dj_active", False) or is_dj_ctx or currently_playing_type == "unknown" or item is None)
     ):
         try:
-            cdp_state = prefetched_cdp_state if prefetched_cdp_state is not None else await _m("_exec", _exec)(_m("_cdp_get_player_state", _cdp_get_player_state))
+            cdp_state = (
+                prefetched_cdp_state
+                if prefetched_cdp_state is not None
+                else await _m("_exec", _exec)(_m("_cdp_get_player_state", _cdp_get_player_state))
+            )
             if isinstance(cdp_state, dict) and cdp_state.get("ok"):
                 cdp_ctx_uri = str(cdp_state.get("context_uri") or "")
                 cdp_dj_speaking = bool(cdp_state.get("is_dj_interlude"))
@@ -241,11 +241,14 @@ async def _poll_playback(self) -> bool:
         self._poll_updated_at = time.time()
         self._context_uri = ctx_uri or cdp_ctx_uri or getattr(self, "_context_uri", "")
         if not prev_active or not prev_speaking:
-            await decky.emit("ai_dj_state", {
-                "ai_dj_active": True,
-                "ai_dj_speaking": True,
-                "context_uri": self._context_uri,
-            })
+            await decky.emit(
+                "ai_dj_state",
+                {
+                    "ai_dj_active": True,
+                    "ai_dj_speaking": True,
+                    "context_uri": self._context_uri,
+                },
+            )
         interlude_meta = {
             "name": cdp_title or "DJ X",
             "artist": cdp_subtitle or "Spotify AI DJ",
@@ -281,11 +284,14 @@ async def _poll_playback(self) -> bool:
         if getattr(self, "_ai_dj_active", False) or getattr(self, "_ai_dj_speaking", False):
             self._ai_dj_active = False
             self._ai_dj_speaking = False
-            await decky.emit("ai_dj_state", {
-                "ai_dj_active": False,
-                "ai_dj_speaking": False,
-                "context_uri": ctx_uri,
-            })
+            await decky.emit(
+                "ai_dj_state",
+                {
+                    "ai_dj_active": False,
+                    "ai_dj_speaking": False,
+                    "context_uri": ctx_uri,
+                },
+            )
         return True
 
     progress_ms = data.get("progress_ms", 0)
@@ -300,45 +306,64 @@ async def _poll_playback(self) -> bool:
     prev_ai_dj_speaking = bool(getattr(self, "_ai_dj_speaking", False))
     if effective_ctx_uri:
         self._ai_dj_active = bool(
-            "37i9dQZF1EYkqdzj48dyYq" in effective_ctx_uri
-            or effective_ctx_uri.startswith("spotify:dj:")
+            "37i9dQZF1EYkqdzj48dyYq" in effective_ctx_uri or effective_ctx_uri.startswith("spotify:dj:")
         )
     else:
         self._ai_dj_active = prev_ai_dj_active
     self._ai_dj_speaking = bool(
-        self._ai_dj_active
-        and is_playing
-        and (currently_playing_type == "unknown" or not track_id)
+        self._ai_dj_active and is_playing and (currently_playing_type == "unknown" or not track_id)
     )
     if self._ai_dj_active != prev_ai_dj_active or self._ai_dj_speaking != prev_ai_dj_speaking:
-        await decky.emit("ai_dj_state", {
-            "ai_dj_active": self._ai_dj_active,
-            "ai_dj_speaking": self._ai_dj_speaking,
-            "context_uri": self._context_uri,
-        })
+        await decky.emit(
+            "ai_dj_state",
+            {
+                "ai_dj_active": self._ai_dj_active,
+                "ai_dj_speaking": self._ai_dj_speaking,
+                "context_uri": self._context_uri,
+            },
+        )
 
     shuffle_state = bool(data.get("shuffle_state", False))
     repeat_state = data.get("repeat_state", "off")
     if shuffle_state != self._shuffle_state or repeat_state != self._repeat_state:
         self._shuffle_state = shuffle_state
         self._repeat_state = repeat_state
-        await decky.emit("playback_modes", {
-            "shuffle_state": self._shuffle_state,
-            "repeat_state": self._repeat_state,
-        })
+        await decky.emit(
+            "playback_modes",
+            {
+                "shuffle_state": self._shuffle_state,
+                "repeat_state": self._repeat_state,
+            },
+        )
 
     if track_id != self._poll_track_id:
         prev_track_id = self._poll_track_id
         self._poll_track_id = track_id
+        storage = getattr(self, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "flush_all_coalesced"):
+            try:
+                storage.flush_all_coalesced(reason="track_change")
+            except Exception as exc:
+                decky.logger.debug("Track-change coalesced flush failed: %s", exc)
+        if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):
+            try:
+                await _m("_exec", _exec)(lambda: self._stats_tracker.flush(reason="track_change"))
+            except Exception as exc:
+                decky.logger.debug("Track-change stats flush failed: %s", exc)
+        cached_q = getattr(self, "_last_queue_items", None)
+        if isinstance(cached_q, list) and cached_q:
+            remaining_q = [q for q in cached_q if isinstance(q, dict) and q.get("id") != track_id]
+            if remaining_q:
+                _schedule_prefetch(self, remaining_q)
         if prev_track_id and getattr(self, "_pending_queue_override", None):
             try:
                 await rpc_playback.flush_pending_queue_override(self, prev_track_id)
             except Exception as e:
                 decky.logger.warning("flush_pending_queue_override error: %s", e)
         media_type = item.get("type") or data.get("currently_playing_type") or "track"
-        is_spoken = media_type in ("episode", "chapter", "audiobook") or str(
-            item.get("uri", "")
-        ).startswith(("spotify:episode:", "spotify:chapter:"))
+        is_spoken = media_type in ("episode", "chapter", "audiobook") or str(item.get("uri", "")).startswith(
+            ("spotify:episode:", "spotify:chapter:")
+        )
 
         is_liked = False
         if track_id and not is_spoken:
@@ -454,6 +479,18 @@ async def _poll_playback(self) -> bool:
         await decky.emit("librespot_event", event)
     prev_play_state = self._poll_play_state
     self._poll_play_state = new_state
+    if new_state == "paused" and prev_play_state != "paused":
+        storage = getattr(self, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "flush_all_coalesced"):
+            try:
+                storage.flush_all_coalesced(reason="pause")
+            except Exception as exc:
+                decky.logger.debug("Poll-pause coalesced flush failed: %s", exc)
+        if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):
+            try:
+                await _m("_exec", _exec)(lambda: self._stats_tracker.flush(reason="pause"))
+            except Exception as exc:
+                decky.logger.debug("Poll-pause stats flush failed: %s", exc)
     if prev_play_state != self._poll_play_state and getattr(self, "_spectrum_analyzer", None):
         await self._spectrum_analyzer.evaluate_state()
 
@@ -477,9 +514,7 @@ async def _poll_playback(self) -> bool:
             )
         )
 
-    await self._maybe_trigger_local_crossfade(
-        track_id, bool(is_playing), int(progress_ms or 0), int(duration_ms or 0)
-    )
+    await self._maybe_trigger_local_crossfade(track_id, bool(is_playing), int(progress_ms or 0), int(duration_ms or 0))
 
     device = data.get("device", {})
     if device.get("id"):
@@ -496,11 +531,7 @@ async def _poll_playback(self) -> bool:
             await decky.emit("device_changed", new_device)
 
     if getattr(self, "_bookmark_manager", None):
-        is_local = (
-            resilience.is_device_dict_local(self, device)
-            if device
-            else resilience.is_local_device_active(self)
-        )
+        is_local = resilience.is_device_dict_local(self, device) if device else resilience.is_local_device_active(self)
         self._bookmark_manager.snapshot_from_state(
             track_uri=item.get("uri") or (f"spotify:track:{track_id}" if track_id else ""),
             context_uri=self._context_uri,
@@ -520,6 +551,13 @@ async def _poll_playback(self) -> bool:
     if getattr(self, "_mpris_bridge", None):
         await self._mpris_bridge.sync_from_plugin()
 
+    storage = getattr(self, "_storage", None) or get_active_storage()
+    if storage is not None and hasattr(storage, "maybe_flush_coalesced"):
+        try:
+            storage.maybe_flush_coalesced()
+        except Exception as exc:
+            decky.logger.debug("Periodic coalesced flush failed: %s", exc)
+
     return True
 
 
@@ -530,11 +568,7 @@ async def _poll_api_loop(self):
     try:
         while True:
             await self._poll_playback()
-            interval = (
-                self._event_server.get_poll_interval(self)
-                if getattr(self, "_event_server", None)
-                else 3.0
-            )
+            interval = self._event_server.get_poll_interval(self) if getattr(self, "_event_server", None) else 3.0
             if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
                 cooldown = get_breaker("spotify_api").remaining_cooldown_s()
                 if cooldown > 0.0:
@@ -543,9 +577,7 @@ async def _poll_api_loop(self):
             if hasattr(_m("asyncio", asyncio).sleep, "assert_called"):
                 await _m("asyncio", asyncio).sleep(interval)
             else:
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._poll_wake_event.wait(), timeout=interval)
-                except asyncio.TimeoutError:
-                    pass
     except asyncio.CancelledError:
         pass

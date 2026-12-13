@@ -365,6 +365,21 @@ function renderLyricsSourcesBar(
   );
 }
 
+function runAbortableLyricsAction(
+  controllerRef: { current: AbortController | null },
+  action: () => unknown,
+  label: string,
+) {
+  controllerRef.current?.abort();
+  const controller = new AbortController();
+  controllerRef.current = controller;
+  void withAbortSignal(Promise.resolve(action()), controller.signal).catch((err) => {
+    if (!controller.signal.aborted && !isAbortError(err)) {
+      console.error(`[Deckify LyricsTab] ${label}:`, err);
+    }
+  });
+}
+
 export const LyricsTab: FC<LyricsTabProps> = ({
   trackName,
   clockController,
@@ -389,30 +404,12 @@ export const LyricsTab: FC<LyricsTabProps> = ({
   travelModeEnabled = false,
   featureStatuses,
 }) => {
-  let activeController: AbortController | null = null;
-
-  const safeNextLyricsSource = () => {
-    activeController?.abort();
-    const controller = new AbortController();
-    activeController = controller;
-    void withAbortSignal(Promise.resolve(handleNextLyricsSource()), controller.signal).catch((err) => {
-      if (!controller.signal.aborted && !isAbortError(err)) {
-        console.error("[Deckify LyricsTab] Next lyrics source error:", err);
-      }
-    });
-  };
-
+  const controllerRef: { current: AbortController | null } = { current: null };
+  const safeNextLyricsSource = () =>
+    runAbortableLyricsAction(controllerRef, handleNextLyricsSource, "Next lyrics source error");
   const safeSelectLyricsSource = onSelectLyricsSource
-    ? (offset: number, label: string) => {
-        activeController?.abort();
-        const controller = new AbortController();
-        activeController = controller;
-        void withAbortSignal(Promise.resolve(onSelectLyricsSource(offset, label)), controller.signal).catch((err) => {
-          if (!controller.signal.aborted && !isAbortError(err)) {
-            console.error("[Deckify LyricsTab] Select lyrics source error:", err);
-          }
-        });
-      }
+    ? (offset: number, label: string) =>
+        runAbortableLyricsAction(controllerRef, () => onSelectLyricsSource(offset, label), "Select lyrics source error")
     : undefined;
 
   const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
@@ -427,9 +424,7 @@ export const LyricsTab: FC<LyricsTabProps> = ({
         travelModeEnabled,
         handleNextLyricsSource: safeNextLyricsSource,
       })}
-
       {renderLyricsSourcesBar(lyricsSource, safeSelectLyricsSource)}
-
       <LyricsNudgeToolbar
         trackOffsetMs={trackOffsetMs}
         onNudgeOffset={onNudgeOffset}
@@ -438,7 +433,6 @@ export const LyricsTab: FC<LyricsTabProps> = ({
         showRomanizeToggle={romanizeModuleActive}
         onToggleRomanize={onToggleRomanize}
       />
-
       {loadingLyrics ? (
         <SkeletonLyrics />
       ) : syncedLyrics.length > 0 ? (

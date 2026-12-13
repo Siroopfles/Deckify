@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue: deckify-css-tokens-and-legend-b-hint — QAM and Expanded Modal have empty --deckify-* CSS tokens, #deckify-semantic-styles is null in Steam Big Picture Mode, and ActionLegendBar is missing the 'B' hint."
 created: 2026-12-06T19:14:36Z
 updated: 2026-12-06T19:14:36Z
+audit_acknowledged:
+  milestone: v0.8.0-beta.6
+  at: 2026-12-13
+  status: diagnosed
 ---
 
 ## Current Focus

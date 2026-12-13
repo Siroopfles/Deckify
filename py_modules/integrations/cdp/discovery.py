@@ -2,13 +2,8 @@
 
 import json
 import re
-import time
 
 from py_modules.core.config import SPOTIFY_CDP_PORT, decky
-from py_modules.integrations.cdp.cache import (
-    load_discovery_mixes_cache,
-    save_discovery_mixes_cache,
-)
 from py_modules.integrations.cdp.client import (
     DEFAULT_CDP_TIMEOUT,
     _safe_image_url,
@@ -30,9 +25,7 @@ _DAYLIST_PLAYLIST_ID = "37i9dQZF1EP6YuccBxUcC1"
 _DAYLIST_SUBTITLE_RE = re.compile(r"\bdaylist\b|updated throughout the day", re.IGNORECASE)
 
 
-def _classify_discovery_kind(
-    pid: str, uri: str, name: str, owner: str = "", subtitle: str = ""
-) -> str:
+def _classify_discovery_kind(pid: str, uri: str, name: str, owner: str = "", subtitle: str = "") -> str:
     """Classify a discovery playlist as 'dj', 'blend', 'core', or 'editorial'."""
     clean_uri = str(uri or "").strip()
     clean_pid = str(pid or (clean_uri.split(":")[-1] if ":" in clean_uri else "")).strip()
@@ -40,7 +33,11 @@ def _classify_discovery_kind(
     clean_owner = str(owner or "").strip().lower()
     clean_subtitle = str(subtitle or "").strip()
 
-    if clean_pid == _AI_DJ_PLAYLIST_ID or clean_uri == f"spotify:playlist:{_AI_DJ_PLAYLIST_ID}" or _AI_DJ_NAME_RE.match(clean_name):
+    if (
+        clean_pid == _AI_DJ_PLAYLIST_ID
+        or clean_uri == f"spotify:playlist:{_AI_DJ_PLAYLIST_ID}"
+        or _AI_DJ_NAME_RE.match(clean_name)
+    ):
         return "dj"
     if clean_pid.startswith("37i9dQZF1EJ") or _BLEND_NAME_RE.search(clean_name):
         return "blend"
@@ -56,8 +53,6 @@ def _classify_discovery_kind(
     return "editorial"
 
 
-
-
 _HOME_MIX_NAME_RE = re.compile(r"daily mix\s*\d+|on repeat|repeat rewind", re.IGNORECASE)
 _HOME_MIX_ID_RE = re.compile(r"^[A-Za-z0-9]+$")
 _HOME_MIX_CAP = 12
@@ -65,7 +60,8 @@ _HOME_MIX_CAP = 12
 _HOME_MIXES_DOM_JS = """
     /* __DOM_HOME_MIXES__ */
     const mixRe = /daily mix [0-9]+|on repeat|repeat rewind/i;
-    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History)
+      || getService('History');
     const origPath = (hist && hist.location && hist.location.pathname) || null;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const findCardImg = (el) => {
@@ -99,7 +95,8 @@ _HOME_MIXES_DOM_JS = """
         const href = a.getAttribute('href') || '';
         const m = href.match(/[/]playlist[/]([A-Za-z0-9]+)/);
         if (!m) continue;
-        const text = String(a.getAttribute('aria-label') || a.textContent || '').replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        const text = String(a.getAttribute('aria-label') || a.textContent || '')
+          .replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
         if (!mixRe.test(text)) continue;
         if (seenIds.has(m[1])) continue;
         seenIds.add(m[1]);
@@ -139,7 +136,9 @@ _HOME_MIXES_DOM_JS = """
           if (item.image_url) continue;
           try {
             const meta = await playlistApi.getMetadata(item.uri);
-            const url = meta?.images?.[0]?.url || meta?.albumOfTrack?.coverArt?.sources?.[0]?.url || meta?.image_url || '';
+            const url = meta?.images?.[0]?.url
+              || meta?.albumOfTrack?.coverArt?.sources?.[0]?.url
+              || meta?.image_url || '';
             if (url) item.image_url = url;
           } catch (e) {}
         }
@@ -196,7 +195,7 @@ def cdp_fetch_discovery_mixes(
     timeout: float = 8.0,
     eval_fn=None,
 ) -> dict:
-    """Probe RecentlyPlayedAPI / RootlistAPI / TokenProvider Pathfinder (with legacy fallbacks) for personalized discovery mixes."""
+    """Probe RecentlyPlayedAPI / RootlistAPI / TokenProvider Pathfinder (with legacy fallbacks) for personalized discovery mixes."""  # noqa: E501
     body_js = """
     const seen = new Set();
     const items = [];
@@ -236,7 +235,10 @@ def cdp_fetch_discovery_mixes(
       if (!uri && !id) return;
       const normUri = uri || (id ? 'spotify:playlist:' + id : '');
       if (!normUri.includes(':playlist:')) return;
-      const owner = item.owner?.username || item.owner?.id || item.owner?.name || item.ownerV2?.data?.name || item.ownerV2?.data?.username || item.owner?.data?.name || item.owner_id || (typeof item.owner === 'string' ? item.owner : '') || '';
+      const owner = item.owner?.username || item.owner?.id || item.owner?.name
+        || item.ownerV2?.data?.name || item.ownerV2?.data?.username
+        || item.owner?.data?.name || item.owner_id
+        || (typeof item.owner === 'string' ? item.owner : '') || '';
       if (!name || seen.has(normUri)) return;
       const pid = id || normUri.split(':').pop();
       const rawSubtitle = stripTags(item.description || item.subtitle || '');
@@ -255,11 +257,14 @@ def cdp_fetch_discovery_mixes(
       });
     };
     const extractHomeSections = (home) => {
-      const sections = home?.sections || home?.items || home?.home?.sectionContainer?.sections?.items || home?.data?.home?.sectionContainer?.sections?.items || [];
+      const sections = home?.sections || home?.items
+        || home?.home?.sectionContainer?.sections?.items
+        || home?.data?.home?.sectionContainer?.sections?.items || [];
       for (const sec of (Array.isArray(sections) ? sections : [])) {
         const secItems = sec?.items || sec?.sectionItems?.items || sec?.content?.items || [];
         for (const entry of (Array.isArray(secItems) ? secItems : [])) {
-          const node = entry?.content?.data?.data || entry?.content?.data || entry?.data?.data || entry?.data || entry?.item?.data || entry?.item || entry;
+          const node = entry?.content?.data?.data || entry?.content?.data
+            || entry?.data?.data || entry?.data || entry?.item?.data || entry?.item || entry;
           pushItem(node);
         }
       }
@@ -314,7 +319,9 @@ def cdp_fetch_discovery_mixes(
       }
       return false;
     });
-    const missingCore = () => ['discover weekly', 'release radar', 'daily mix', 'daylist', 'on repeat'].filter((n) => !hasCoreMix(n));
+    const missingCore = () => [
+      'discover weekly', 'release radar', 'daily mix', 'daylist', 'on repeat'
+    ].filter((n) => !hasCoreMix(n));
 
     const unwrapJson = (raw) => {
       let val = raw;
@@ -327,7 +334,9 @@ def cdp_fetch_discovery_mixes(
       return val && typeof val === 'object' ? val : null;
     };
     const hasHomeSections = (d) => {
-      const s = d?.sections || d?.items || d?.home?.sectionContainer?.sections?.items || d?.data?.home?.sectionContainer?.sections?.items || [];
+      const s = d?.sections || d?.items
+        || d?.home?.sectionContainer?.sections?.items
+        || d?.data?.home?.sectionContainer?.sections?.items || [];
       return Array.isArray(s) && s.length > 0;
     };
 
@@ -336,7 +345,9 @@ def cdp_fetch_discovery_mixes(
       const defs = gql?.Definitions || gql?.definitions || window.Spicetify?.GraphQL?.Definitions || {};
       const homeDef = defs.home || defs.Home || null;
       const madeForYouDef = defs.madeForYou || defs.MadeForYou || defs.browsePage || defs.BrowsePage || null;
-      const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
+      const tz = (() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; }
+      })();
 
       if (gql && typeof gql.query === 'function') {
         for (const def of [homeDef, madeForYouDef]) {
@@ -460,7 +471,9 @@ def cdp_fetch_discovery_mixes(
     if (missingCore().length > 0) {
       const homeApi = getService('HomeAPI');
       if (homeApi) {
-        const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
+        const tz = (() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; }
+      })();
         const attempts = [
           () => typeof homeApi.getHome === 'function' ? homeApi.getHome({ timeZone: tz }) : null,
           () => typeof homeApi.getHome === 'function' ? homeApi.getHome({}) : null,
@@ -507,7 +520,8 @@ def cdp_fetch_discovery_mixes(
               res = await searchApi.searchPlaylists(q, { limit: 10 });
             }
             const root = res?.searchV2 || res?.data?.searchV2 || res || {};
-            const plList = root?.playlists?.items || res?.playlists?.items || res?.playlists || res?.results?.playlists?.items || res?.items || [];
+            const plList = root?.playlists?.items || res?.playlists?.items
+              || res?.playlists || res?.results?.playlists?.items || res?.items || [];
             const topList = root?.topResultsV2?.itemsV2 || root?.topResults?.items || [];
             const combinedList = [
               ...(Array.isArray(plList) ? plList : []),
@@ -592,14 +606,13 @@ def cdp_fetch_discovery_mixes(
     return {"ok": True, "items": normalized, "warnings": warnings}
 
 
-
-
 _BROWSE_CAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _BROWSE_JUNK_IDS = {"track_id", "here", "undefined", "null"}
 
 _BROWSE_CATEGORIES_DOM_JS = """
     /* __DOM_BROWSE_CATEGORIES__ */
-    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History)
+      || getService('History');
     const origPath = (hist && hist.location && hist.location.pathname) || null;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const findCardImg = (el) => {
@@ -635,9 +648,11 @@ _BROWSE_CATEGORIES_DOM_JS = """
         if (!m) continue;
         let id = '';
         try { id = decodeURIComponent(m[1]); } catch (e) { id = m[1]; }
-        if (!/^[A-Za-z0-9_-]+$/.test(id) || id === 'track_id' || id === 'here' || id === 'undefined' || id === 'null' || seen.has(id)) continue;
+        if (!/^[A-Za-z0-9_-]+$/.test(id) || id === 'track_id' || id === 'here'
+            || id === 'undefined' || id === 'null' || seen.has(id)) continue;
         seen.add(id);
-        const name = String(a.textContent || a.getAttribute('aria-label') || '').replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
+        const name = String(a.textContent || a.getAttribute('aria-label') || '')
+          .replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
         if (!name) continue;
         categories.push({
           id,
@@ -711,7 +726,8 @@ def _cdp_scrape_browse_categories_dom(
 
 _CATEGORY_PLAYLISTS_DOM_JS = """
     /* __DOM_CATEGORY_PLAYLISTS__ */
-    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History) || getService('History');
+    const hist = (window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History)
+      || getService('History');
     const origPath = (hist && hist.location && hist.location.pathname) || null;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const findCardImg = (el) => {
@@ -754,7 +770,9 @@ _CATEGORY_PLAYLISTS_DOM_JS = """
         const rawName = (titleEl && titleEl.textContent) || a.getAttribute('aria-label') || a.textContent || '';
         const name = String(rawName).replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
         if (!name) continue;
-        const descEl = (card && card.querySelector('[data-testid*="subtitle"], [data-testid*="description"], p')) || null;
+        const descEl = (card && card.querySelector(
+          '[data-testid*="subtitle"], [data-testid*="description"], p'
+        )) || null;
         const rawSub = (descEl && descEl.textContent) || '';
         const sub = String(rawSub).replace(/<[^>]+>/g, '').replace(/[ ]+/g, ' ').trim();
         playlists.push({
@@ -902,12 +920,19 @@ def cdp_fetch_browse_categories(
     };
 
     const extractBrowseNodes = (pfData) => {
-      const browseSections = pfData?.data?.browseStart?.sections?.items || pfData?.browseStart?.sections?.items || pfData?.data?.browse?.sections?.items || pfData?.browse?.sections?.items || pfData?.sections || [];
+      const browseSections = pfData?.data?.browseStart?.sections?.items
+        || pfData?.browseStart?.sections?.items
+        || pfData?.data?.browse?.sections?.items
+        || pfData?.browse?.sections?.items || pfData?.sections || [];
       for (const sec of (Array.isArray(browseSections) ? browseSections : [])) {
         const secItems = sec?.sectionItems?.items || sec?.items || [];
         for (const entry of (Array.isArray(secItems) ? secItems : [])) {
-          const rawCard = entry?.content?.data?.data || entry?.content?.data || entry?.data?.data || entry?.data || entry;
-          const card = rawCard?.cardRepresentation || entry?.content?.data?.data?.cardRepresentation || entry?.content?.data?.cardRepresentation || rawCard?.data?.cardRepresentation || rawCard;
+          const rawCard = entry?.content?.data?.data || entry?.content?.data
+            || entry?.data?.data || entry?.data || entry;
+          const card = rawCard?.cardRepresentation
+            || entry?.content?.data?.data?.cardRepresentation
+            || entry?.content?.data?.cardRepresentation
+            || rawCard?.data?.cardRepresentation || rawCard;
           if (!card || typeof card !== 'object') continue;
           const merged = Object.assign(
             {
@@ -916,7 +941,10 @@ def cdp_fetch_browse_categories(
             },
             card
           );
-          if (merged?.uri?.includes(':genre:') || merged?.uri?.includes(':page:') || entry?.content?.__typename === 'BrowseSectionContainerWrapper' || merged?.__typename === 'BrowseCategory' || merged?.artwork || merged?.title || rawCard?.cardRepresentation) {
+          if (merged?.uri?.includes(':genre:') || merged?.uri?.includes(':page:')
+              || entry?.content?.__typename === 'BrowseSectionContainerWrapper'
+              || merged?.__typename === 'BrowseCategory'
+              || merged?.artwork || merged?.title || rawCard?.cardRepresentation) {
             pushCat(merged);
           }
         }
@@ -925,7 +953,10 @@ def cdp_fetch_browse_categories(
 
     if (gql && typeof gql.query === 'function' && browseDef) {
       try {
-        const gRes = await gql.query(browseDef, { pagePagination: { offset: 0, limit: 30 }, sectionPagination: { offset: 0, limit: 30 } });
+        const gRes = await gql.query(
+          browseDef,
+          { pagePagination: { offset: 0, limit: 30 }, sectionPagination: { offset: 0, limit: 30 } }
+        );
         if (gRes) extractBrowseNodes(gRes);
       } catch (e) {}
     }
@@ -987,7 +1018,9 @@ def cdp_fetch_browse_categories(
         try {
           let res = null;
           if (typeof browseApi.getCategories === 'function') res = await browseApi.getCategories({ limit: 30 });
-          else if (typeof browseApi.getBrowseCategories === 'function') res = await browseApi.getBrowseCategories({ limit: 30 });
+          else if (typeof browseApi.getBrowseCategories === 'function') {
+            res = await browseApi.getBrowseCategories({ limit: 30 });
+          }
           const list = res?.items || res?.categories?.items || (Array.isArray(res) ? res : []);
           for (const c of list) pushCat(c);
         } catch (e) {}
@@ -1059,8 +1092,6 @@ def cdp_fetch_browse_categories(
     return out
 
 
-
-
 def cdp_search(
     query: str,
     types: str = "track,artist,album,playlist",
@@ -1108,7 +1139,9 @@ def cdp_search(
       const uri = t.uri || (t.id ? 'spotify:track:' + t.id : '');
       const id = t.id || uriToId(uri);
       const artistsList = t.artists?.items || t.artists || [];
-      const firstArtist = artistsList[0]?.profile?.name ? { name: artistsList[0].profile.name, id: uriToId(artistsList[0].uri) } : (artistsList[0] || {});
+      const firstArtist = artistsList[0]?.profile?.name
+        ? { name: artistsList[0].profile.name, id: uriToId(artistsList[0].uri) }
+        : (artistsList[0] || {});
       const artistStr = artistsList.map((a) => a?.profile?.name || a?.name || '').filter(Boolean).join(', ');
       const albumObj = t.albumOfTrack || t.album || {};
       const img = parseImg(albumObj?.coverArt?.sources || albumObj?.images || t.images);
@@ -1217,7 +1250,9 @@ def cdp_search(
         release_date: ep.releaseDate?.isoString || ep.release_date || '',
         image_url: img,
         artwork_url: img,
-        resume_position_ms: Number(ep.playedState?.playPositionMilliseconds ?? ep.resume_point?.resume_position_ms ?? 0),
+        resume_position_ms: Number(
+          ep.playedState?.playPositionMilliseconds ?? ep.resume_point?.resume_position_ms ?? 0
+        ),
         fully_played: Boolean(ep.playedState?.state === 'PLAYED' || ep.resume_point?.fully_played),
       });
     }

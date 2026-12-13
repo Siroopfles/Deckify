@@ -1,10 +1,10 @@
 import { FC, useState } from "react";
-import { DialogButton, Focusable } from "@decky/ui";
+import { Focusable } from "@decky/ui";
 import { FaArrowLeft, FaPodcast } from "react-icons/fa";
 import { EpisodeFilter, EpisodeItem, OfflineDownloadItem, ShowItem } from "../../contracts/types";
 import { filterEpisodes, formatRemainingTime } from "../../shared/utils/playback";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
-import { InteractiveRow, formatMs } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow, formatMs } from "../../shared/components/InteractiveRow";
 import {
   OfflineBadge,
   OfflineDownloadButton,
@@ -50,12 +50,11 @@ export const EpisodeFilterBar: FC<{
     {FILTER_OPTIONS.map((opt) => {
       const isActive = activeFilter === opt.key;
       return (
-        <DialogButton
+        <DeckifyPillButton
           key={opt.key}
+          active={isActive}
           onClick={() => onChange(opt.key)}
           style={{
-            width: "auto",
-            minWidth: "auto",
             minHeight: 36,
             padding: "4px 16px",
             background: isActive ? "var(--deckify-accent, #1DB954)" : undefined,
@@ -64,7 +63,7 @@ export const EpisodeFilterBar: FC<{
           }}
         >
           {opt.label}
-        </DialogButton>
+        </DeckifyPillButton>
       );
     })}
   </Focusable>
@@ -143,6 +142,46 @@ export const EpisodeRow: FC<{
   );
 };
 
+const ShowDetailHeader: FC<{
+  activeShow: ShowItem;
+  showOffline: ReturnType<typeof getItemOfflineInfo>;
+  onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+}> = ({ activeShow, showOffline, onToggleOfflineDownload }) => (
+  <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16, flexWrap: "wrap" }}>
+    {activeShow.image_url ? (
+      <DeckifyImage src={activeShow.image_url} width={56} height={56} style={{ borderRadius: 8, flexShrink: 0 }} />
+    ) : (
+      <FaPodcast size={32} color="#888" style={{ flexShrink: 0 }} />
+    )}
+    <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          {activeShow.name}
+        </h2>
+        <OfflineBadge state={showOffline.state} progress={showOffline.progress} />
+      </div>
+      <span style={{ fontSize: 12, opacity: 0.6, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {activeShow.publisher || ""}{activeShow.total_episodes != null ? `${activeShow.publisher ? " · " : ""}${activeShow.total_episodes} episodes` : ""}
+      </span>
+    </div>
+    {onToggleOfflineDownload && (
+      <OfflineDownloadButton
+        state={showOffline.state}
+        progress={showOffline.progress}
+        onClick={() =>
+          onToggleOfflineDownload({
+            uri: activeShow.uri,
+            name: activeShow.name,
+            type: "show",
+            image_url: activeShow.image_url,
+            isDownloaded: showOffline.state === "downloaded",
+          })
+        }
+      />
+    )}
+  </Focusable>
+);
+
 export const ShowEpisodesView: FC<{
   activeShow: ShowItem;
   episodes: EpisodeItem[];
@@ -157,21 +196,8 @@ export const ShowEpisodesView: FC<{
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
   initialFocusedIndex?: number;
   onFocusedIndexChange?: (idx: number) => void;
-}> = ({
-  activeShow,
-  episodes,
-  loading,
-  filter,
-  onFilterChange,
-  onCloseShow,
-  onPlayTrack,
-  travelModeEnabled,
-  onExitTravelMode,
-  offlineDownloads,
-  onToggleOfflineDownload,
-  initialFocusedIndex,
-  onFocusedIndexChange,
-}) => {
+}> = (props) => {
+  const { activeShow, episodes, loading, filter, onFilterChange, onCloseShow, onPlayTrack, travelModeEnabled, onExitTravelMode, offlineDownloads, onToggleOfflineDownload } = props;
   const { t } = useTranslation();
   const showOffline = getItemOfflineInfo(activeShow, offlineDownloads);
   const filtered = filterEpisodes(episodes, filter).filter((ep) =>
@@ -180,8 +206,8 @@ export const ShowEpisodesView: FC<{
   const episodesJump = useVirtualListJump({
     labels: filtered.map((ep) => ep.name || ""),
     enabled: !loading && filtered.length > 0,
-    initialFocusedIndex,
-    onFocusedIndexChange,
+    initialFocusedIndex: props.initialFocusedIndex,
+    onFocusedIndexChange: props.onFocusedIndexChange,
   });
   return (
     <div>
@@ -193,39 +219,7 @@ export const ShowEpisodesView: FC<{
         <FaArrowLeft size={12} />
         <span>Back to Podcasts</span>
       </InteractiveRow>
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16, flexWrap: "wrap" }}>
-        {activeShow.image_url ? (
-          <DeckifyImage src={activeShow.image_url} width={56} height={56} style={{ borderRadius: 8, flexShrink: 0 }} />
-        ) : (
-          <FaPodcast size={32} color="#888" style={{ flexShrink: 0 }} />
-        )}
-        <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-              {activeShow.name}
-            </h2>
-            <OfflineBadge state={showOffline.state} progress={showOffline.progress} />
-          </div>
-          <span style={{ fontSize: 12, opacity: 0.6, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {activeShow.publisher || ""}{activeShow.total_episodes != null ? `${activeShow.publisher ? " · " : ""}${activeShow.total_episodes} episodes` : ""}
-          </span>
-        </div>
-        {onToggleOfflineDownload && (
-          <OfflineDownloadButton
-            state={showOffline.state}
-            progress={showOffline.progress}
-            onClick={() =>
-              onToggleOfflineDownload({
-                uri: activeShow.uri,
-                name: activeShow.name,
-                type: "show",
-                image_url: activeShow.image_url,
-                isDownloaded: showOffline.state === "downloaded",
-              })
-            }
-          />
-        )}
-      </Focusable>
+      <ShowDetailHeader activeShow={activeShow} showOffline={showOffline} onToggleOfflineDownload={onToggleOfflineDownload} />
       {showOffline.state === "downloading" && <OfflineProgressBar progress={showOffline.progress} />}
       <EpisodeFilterBar activeFilter={filter} onChange={onFilterChange} />
       {loading ? (
@@ -246,12 +240,7 @@ export const ShowEpisodesView: FC<{
           focusedIndex={episodesJump.focusedIndex}
           onFocusedIndexChange={episodesJump.handleFocusedIndexChange}
           renderItem={(ep) => (
-            <EpisodeRow
-              episode={ep}
-              onPlayTrack={onPlayTrack}
-              offlineDownloads={offlineDownloads}
-              onToggleOfflineDownload={onToggleOfflineDownload}
-            />
+            <EpisodeRow episode={ep} onPlayTrack={onPlayTrack} offlineDownloads={offlineDownloads} onToggleOfflineDownload={onToggleOfflineDownload} />
           )}
         />
       )}
@@ -301,22 +290,64 @@ const FollowedShowsSection: FC<{
   </div>
 );
 
-export const PodcastsTab: FC<PodcastsTabProps> = ({
-  savedShows,
-  savedEpisodes,
-  onPlayTrack,
-  activeShow,
-  showEpisodes = [],
-  loadingShowEpisodes = false,
-  onOpenShow,
-  onCloseShow,
-  travelModeEnabled,
-  onExitTravelMode,
-  offlineDownloads,
-  onToggleOfflineDownload,
-  initialFocusedIndex,
-  onFocusedIndexChange,
-}) => {
+const SavedEpisodesListBody: FC<{
+  travelModeEnabled?: boolean;
+  visibleShowsCount: number;
+  savedEpisodesCount: number;
+  savedShowsCount: number;
+  filteredSaved: EpisodeItem[];
+  savedJump: ReturnType<typeof useVirtualListJump>;
+  onPlayTrack: (uri: string) => void;
+  offlineDownloads?: Record<string, OfflineDownloadItem>;
+  onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
+  emptyHeading: string;
+  emptyBody: string;
+}> = (props) => {
+  const { travelModeEnabled, visibleShowsCount, savedEpisodesCount, savedShowsCount, filteredSaved, savedJump } = props;
+  if (travelModeEnabled && visibleShowsCount === 0 && filteredSaved.length === 0) {
+    return (
+      <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
+        <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
+        <div style={{ fontSize: 12, opacity: 0.75 }}>
+          Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
+        </div>
+      </div>
+    );
+  }
+  if (savedEpisodesCount === 0 && savedShowsCount === 0) {
+    return <EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />;
+  }
+  if (filteredSaved.length === 0) {
+    return <p style={{ opacity: 0.5 }}>No Matching Episodes</p>;
+  }
+  return (
+    <VirtualList
+      ref={savedJump.virtualListRef}
+      items={filteredSaved}
+      estimateSize={56}
+      overscan={6}
+      height={380}
+      getItemKey={(ep, i) => ep.uri ?? ep.id ?? i}
+      focusedIndex={savedJump.focusedIndex}
+      onFocusedIndexChange={savedJump.handleFocusedIndexChange}
+      renderItem={(ep) => (
+        <EpisodeRow
+          episode={ep}
+          onPlayTrack={props.onPlayTrack}
+          offlineDownloads={props.offlineDownloads}
+          onToggleOfflineDownload={props.onToggleOfflineDownload}
+        />
+      )}
+    />
+  );
+};
+
+export const PodcastsTab: FC<PodcastsTabProps> = (props) => {
+  const {
+    savedShows, savedEpisodes, onPlayTrack, activeShow, showEpisodes = [],
+    loadingShowEpisodes = false, onOpenShow, onCloseShow, travelModeEnabled,
+    onExitTravelMode, offlineDownloads, onToggleOfflineDownload, initialFocusedIndex, onFocusedIndexChange,
+  } = props;
   const [savedFilter, setSavedFilter] = useState<EpisodeFilter>("all");
   const [showFilter, setShowFilter] = useState<EpisodeFilter>("all");
   const { t } = useTranslation();
@@ -337,19 +368,11 @@ export const PodcastsTab: FC<PodcastsTabProps> = ({
   if (activeShow) {
     return (
       <ShowEpisodesView
-        activeShow={activeShow}
-        episodes={showEpisodes}
-        loading={loadingShowEpisodes}
-        filter={showFilter}
-        onFilterChange={setShowFilter}
-        onCloseShow={onCloseShow}
-        onPlayTrack={onPlayTrack}
-        travelModeEnabled={travelModeEnabled}
-        onExitTravelMode={onExitTravelMode}
-        offlineDownloads={offlineDownloads}
-        onToggleOfflineDownload={onToggleOfflineDownload}
-        initialFocusedIndex={initialFocusedIndex}
-        onFocusedIndexChange={onFocusedIndexChange}
+        activeShow={activeShow} episodes={showEpisodes} loading={loadingShowEpisodes}
+        filter={showFilter} onFilterChange={setShowFilter} onCloseShow={onCloseShow}
+        onPlayTrack={onPlayTrack} travelModeEnabled={travelModeEnabled} onExitTravelMode={onExitTravelMode}
+        offlineDownloads={offlineDownloads} onToggleOfflineDownload={onToggleOfflineDownload}
+        initialFocusedIndex={initialFocusedIndex} onFocusedIndexChange={onFocusedIndexChange}
       />
     );
   }
@@ -359,49 +382,26 @@ export const PodcastsTab: FC<PodcastsTabProps> = ({
       {travelModeEnabled && <TravelModeBanner onExitTravelMode={onExitTravelMode} />}
       <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 16 }}>{t("tabs.podcasts")}</h2>
       {visibleShows.length > 0 && (
-        <FollowedShowsSection
-          savedShows={visibleShows}
-          offlineDownloads={offlineDownloads}
-          onOpenShow={onOpenShow}
-          onPlayTrack={onPlayTrack}
-        />
+        <FollowedShowsSection savedShows={visibleShows} offlineDownloads={offlineDownloads} onOpenShow={onOpenShow} onPlayTrack={onPlayTrack} />
       )}
       <div>
         <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
           Saved Episodes ({filteredSaved.length})
         </h3>
         <EpisodeFilterBar activeFilter={savedFilter} onChange={setSavedFilter} />
-        {travelModeEnabled && visibleShows.length === 0 && filteredSaved.length === 0 ? (
-          <div data-testid="travel-mode-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.7, fontSize: 13 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>No offline downloads yet</div>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>
-              Switch to Official Spotify Client and select &quot;Download for Offline&quot; on any playlist, album, or podcast episode to listen without Wi-Fi.
-            </div>
-          </div>
-        ) : savedEpisodes.length === 0 && savedShows.length === 0 ? (
-          <EmptyStateBox heading={t("common.nothingHereYet")} body={t("common.emptyBody")} />
-        ) : filteredSaved.length === 0 ? (
-          <p style={{ opacity: 0.5 }}>No Matching Episodes</p>
-        ) : (
-          <VirtualList
-            ref={savedJump.virtualListRef}
-            items={filteredSaved}
-            estimateSize={56}
-            overscan={6}
-            height={380}
-            getItemKey={(ep, i) => ep.uri ?? ep.id ?? i}
-            focusedIndex={savedJump.focusedIndex}
-            onFocusedIndexChange={savedJump.handleFocusedIndexChange}
-            renderItem={(ep) => (
-              <EpisodeRow
-                episode={ep}
-                onPlayTrack={onPlayTrack}
-                offlineDownloads={offlineDownloads}
-                onToggleOfflineDownload={onToggleOfflineDownload}
-              />
-            )}
-          />
-        )}
+        <SavedEpisodesListBody
+          travelModeEnabled={travelModeEnabled}
+          visibleShowsCount={visibleShows.length}
+          savedEpisodesCount={savedEpisodes.length}
+          savedShowsCount={savedShows.length}
+          filteredSaved={filteredSaved}
+          savedJump={savedJump}
+          onPlayTrack={onPlayTrack}
+          offlineDownloads={offlineDownloads}
+          onToggleOfflineDownload={onToggleOfflineDownload}
+          emptyHeading={t("common.nothingHereYet")}
+          emptyBody={t("common.emptyBody")}
+        />
       </div>
     </div>
   );

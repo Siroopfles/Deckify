@@ -6,10 +6,8 @@ import time
 import urllib.error
 import urllib.parse
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
-from py_modules.domains.playback.controls import annotate_tracks_liked
 from py_modules.integrations.cdp import client as cdp_client
 from py_modules.integrations.cdp.cache import (
     load_discovery_mixes_cache,
@@ -27,9 +25,9 @@ from py_modules.integrations.cdp.library import cdp_get_playlist_tracks
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
     SpotifyRateLimitError,
-    _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 async def search_spotify(
     plugin,
@@ -55,8 +53,10 @@ async def search_spotify(
     if cdp_client.is_spotify_client_running(plugin):
         try:
             cdp_res = await _exec(cdp_search, query, types, final_limit, final_offset)
-            if isinstance(cdp_res, dict) and cdp_res.get("ok") and any(
-                cdp_res.get(k) for k in ("tracks", "artists", "albums", "playlists", "shows", "episodes")
+            if (
+                isinstance(cdp_res, dict)
+                and cdp_res.get("ok")
+                and any(cdp_res.get(k) for k in ("tracks", "artists", "albums", "playlists", "shows", "episodes"))
             ):
                 liked_cache = getattr(plugin, "_liked_cache", None)
                 for t in cdp_res.get("tracks") or []:
@@ -78,7 +78,10 @@ async def search_spotify(
     try:
         try:
             data = await _exec(
-                _spotify_api_request, "search", token, "GET",
+                _spotify_api_request,
+                "search",
+                token,
+                "GET",
                 {
                     "q": query,
                     "type": types,
@@ -89,7 +92,10 @@ async def search_spotify(
         except Exception as e:
             if "Invalid limit" in str(e) or "400" in str(e) or "403" in str(e):
                 data = await _exec(
-                    _spotify_api_request, "search", token, "GET",
+                    _spotify_api_request,
+                    "search",
+                    token,
+                    "GET",
                     {
                         "q": query,
                         "type": types,
@@ -117,68 +123,88 @@ async def search_spotify(
             images = (t.get("album") or {}).get("images") or []
             artist_id = ((t.get("artists") or [{}])[0] or {}).get("id", "")
             album_id = (t.get("album") or {}).get("id", "")
-            tracks.append({
-                "id": t.get("id"), "name": t.get("name", ""), "artist": artists,
-                "album": (t.get("album") or {}).get("name", ""),
-                "artist_id": artist_id, "album_id": album_id,
-                "uri": t.get("uri", ""),
-                "duration_ms": t.get("duration_ms", 0),
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-            })
+            tracks.append(
+                {
+                    "id": t.get("id"),
+                    "name": t.get("name", ""),
+                    "artist": artists,
+                    "album": (t.get("album") or {}).get("name", ""),
+                    "artist_id": artist_id,
+                    "album_id": album_id,
+                    "uri": t.get("uri", ""),
+                    "duration_ms": t.get("duration_ms", 0),
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                }
+            )
         await plugin._annotate_tracks_liked(token, tracks)
         artists_out = []
         for a in (data.get("artists") or {}).get("items") or []:
             if not a or not isinstance(a, dict):
                 continue
             images = a.get("images") or []
-            raw_img = images[0].get("url") if images and isinstance(images, list) and isinstance(images[0], dict) else None
+            raw_img = (
+                images[0].get("url") if images and isinstance(images, list) and isinstance(images[0], dict) else None
+            )
             a_id = a.get("id", "")
-            artists_out.append({
-                "id": a_id, "name": a.get("name", ""),
-                "uri": a.get("uri", f"spotify:artist:{a_id}"),
-                "image_url": _image_url(images) or raw_img,
-            })
+            artists_out.append(
+                {
+                    "id": a_id,
+                    "name": a.get("name", ""),
+                    "uri": a.get("uri", f"spotify:artist:{a_id}"),
+                    "image_url": _image_url(images) or raw_img,
+                }
+            )
         albums_out = []
         for a in (data.get("albums") or {}).get("items") or []:
             if not a or not isinstance(a, dict):
                 continue
             images = a.get("images") or []
             ar = ", ".join(x["name"] for x in a.get("artists", []) if isinstance(x, dict) and x.get("name"))
-            albums_out.append({
-                "id": a.get("id"), "name": a.get("name", ""), "artist": ar,
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-                "track_count": a.get("total_tracks", 0), "uri": a.get("uri", ""),
-            })
+            albums_out.append(
+                {
+                    "id": a.get("id"),
+                    "name": a.get("name", ""),
+                    "artist": ar,
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                    "track_count": a.get("total_tracks", 0),
+                    "uri": a.get("uri", ""),
+                }
+            )
         playlists_out = []
         for p in (data.get("playlists") or {}).get("items") or []:
             if not p or not isinstance(p, dict):
                 continue
             images = p.get("images") or []
             p_id = p.get("id", "")
-            playlists_out.append({
-                "id": p_id, "name": p.get("name", ""),
-                "uri": p.get("uri") or f"spotify:playlist:{p_id}",
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-                "track_count": (p.get("items") or p.get("tracks") or {}).get("total", 0),
-                "owner_id": (p.get("owner") or {}).get("id", ""),
-            })
+            playlists_out.append(
+                {
+                    "id": p_id,
+                    "name": p.get("name", ""),
+                    "uri": p.get("uri") or f"spotify:playlist:{p_id}",
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                    "track_count": (p.get("items") or p.get("tracks") or {}).get("total", 0),
+                    "owner_id": (p.get("owner") or {}).get("id", ""),
+                }
+            )
         shows_out = []
         for s in (data.get("shows") or {}).get("items") or []:
             if not s or not isinstance(s, dict):
                 continue
             images = s.get("images") or []
             s_id = s.get("id", "")
-            shows_out.append({
-                "id": s_id,
-                "name": s.get("name", ""),
-                "publisher": s.get("publisher", ""),
-                "image_url": _image_url(images),
-                "total_episodes": int(s.get("total_episodes") or 0),
-                "uri": s.get("uri") or (f"spotify:show:{s_id}" if s_id else ""),
-            })
+            shows_out.append(
+                {
+                    "id": s_id,
+                    "name": s.get("name", ""),
+                    "publisher": s.get("publisher", ""),
+                    "image_url": _image_url(images),
+                    "total_episodes": int(s.get("total_episodes") or 0),
+                    "uri": s.get("uri") or (f"spotify:show:{s_id}" if s_id else ""),
+                }
+            )
         episodes_out = []
         for ep in (data.get("episodes") or {}).get("items") or []:
             if not ep or not isinstance(ep, dict):
@@ -191,18 +217,20 @@ async def search_spotify(
                 show_obj = {}
             images = ep.get("images") or show_obj.get("images") or []
             img_url = _image_url(images)
-            episodes_out.append({
-                "id": ep.get("id"),
-                "name": ep.get("name", ""),
-                "show_name": show_obj.get("name", ""),
-                "uri": ep.get("uri", ""),
-                "duration_ms": int(ep.get("duration_ms") or 0),
-                "release_date": ep.get("release_date", ""),
-                "image_url": img_url,
-                "artwork_url": img_url,
-                "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
-                "fully_played": bool(resume_point.get("fully_played", False)),
-            })
+            episodes_out.append(
+                {
+                    "id": ep.get("id"),
+                    "name": ep.get("name", ""),
+                    "show_name": show_obj.get("name", ""),
+                    "uri": ep.get("uri", ""),
+                    "duration_ms": int(ep.get("duration_ms") or 0),
+                    "release_date": ep.get("release_date", ""),
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                    "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
+                    "fully_played": bool(resume_point.get("fully_played", False)),
+                }
+            )
         return {
             "ok": True,
             "tracks": tracks,
@@ -227,7 +255,10 @@ async def get_track_recommendations(plugin, seed_track_id: str, limit: int = 25)
         clean_seed = clean_seed.split(":")[-1]
     try:
         data = await _exec(
-            _spotify_api_request, "recommendations", token, "GET",
+            _spotify_api_request,
+            "recommendations",
+            token,
+            "GET",
             {"seed_tracks": clean_seed, "limit": min(100, max(1, limit))},
         )
         items = data.get("tracks", []) if data else []
@@ -236,16 +267,18 @@ async def get_track_recommendations(plugin, seed_track_id: str, limit: int = 25)
             artists = ", ".join(a["name"] for a in t.get("artists", []))
             images = t.get("album", {}).get("images") or []
             img_url = _image_url(images)
-            tracks.append({
-                "id": t.get("id"),
-                "name": t.get("name", ""),
-                "artist": artists,
-                "album": t.get("album", {}).get("name", ""),
-                "uri": t.get("uri", ""),
-                "duration_ms": t.get("duration_ms", 0),
-                "image_url": img_url,
-                "artwork_url": img_url,
-            })
+            tracks.append(
+                {
+                    "id": t.get("id"),
+                    "name": t.get("name", ""),
+                    "artist": artists,
+                    "album": t.get("album", {}).get("name", ""),
+                    "uri": t.get("uri", ""),
+                    "duration_ms": t.get("duration_ms", 0),
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                }
+            )
         await plugin._annotate_tracks_liked(token, tracks)
         return {"ok": True, "tracks": tracks}
     except Exception as e:
@@ -504,20 +537,14 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
 
     web_mixes: list[dict] = []
     try:
-        pl_data = await _exec(
-            _spotify_api_request, "me/playlists", token, "GET", {"limit": 50, "offset": 0}
-        )
+        pl_data = await _exec(_spotify_api_request, "me/playlists", token, "GET", {"limit": 50, "offset": 0})
         all_items = list((pl_data or {}).get("items", []))
         total = (pl_data or {}).get("total", 0)
         if total > 50:
-            page2 = await _exec(
-                _spotify_api_request, "me/playlists", token, "GET", {"limit": 50, "offset": 50}
-            )
+            page2 = await _exec(_spotify_api_request, "me/playlists", token, "GET", {"limit": 50, "offset": 50})
             all_items.extend((page2 or {}).get("items", []))
         web_mixes = [
-            _format_discovery_playlist(p)
-            for p in all_items
-            if p and (p.get("owner") or {}).get("id") == "spotify"
+            _format_discovery_playlist(p) for p in all_items if p and (p.get("owner") or {}).get("id") == "spotify"
         ]
     except SpotifyRateLimitError:
         if not cdp_mixes:
@@ -530,11 +557,7 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
     cached_mixes = disk_cache.get("mixes") if isinstance(disk_cache.get("mixes"), list) else []
     cached_blends = disk_cache.get("blends") if isinstance(disk_cache.get("blends"), list) else []
     cached_dj = disk_cache.get("dj") if isinstance(disk_cache.get("dj"), dict) else None
-    cached_by_uri = {
-        m.get("uri"): m
-        for m in cached_mixes
-        if isinstance(m, dict) and m.get("uri")
-    }
+    cached_by_uri = {m.get("uri"): m for m in cached_mixes if isinstance(m, dict) and m.get("uri")}
 
     for m in cdp_mixes:
         if isinstance(m, dict):
@@ -578,7 +601,9 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
             prev = cached_by_uri.get(uri)
             if prev and not fresh.get("tracks") and isinstance(prev.get("tracks"), list) and prev["tracks"]:
                 fresh["tracks"] = list(prev["tracks"])[:100]
-                fresh["uris"] = list(prev.get("uris") or [t.get("uri") for t in fresh["tracks"] if isinstance(t, dict) and t.get("uri")])
+                fresh["uris"] = list(
+                    prev.get("uris") or [t.get("uri") for t in fresh["tracks"] if isinstance(t, dict) and t.get("uri")]
+                )
             merged_by_uri[uri] = fresh
 
         merged_core = _sort_algorithmic_mixes(list(merged_by_uri.values()))[:15]
@@ -657,9 +682,7 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
             "fallback": False,
         }
 
-    recent_data = await _exec(
-        _spotify_api_request, "me/player/recently-played", token, "GET", {"limit": 30}
-    )
+    recent_data = await _exec(_spotify_api_request, "me/player/recently-played", token, "GET", {"limit": 30})
     fallback_items: list[dict] = []
     seen_uris: set[str] = set()
     for item in (recent_data or {}).get("items", []):
@@ -699,20 +722,63 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
                 pass
             if pl_name:
                 seen_uris.add(ctx_uri)
-                fallback_items.append({
-                    "id": pl_id,
-                    "uri": ctx_uri,
-                    "name": pl_name,
-                    "image_url": pl_img or _image_url(album.get("images") or []),
-                    "artwork_url": pl_img or _image_url(album.get("images") or []),
-                    "track_count": pl_total,
-                    "owner_id": pl_owner,
-                })
+                fallback_items.append(
+                    {
+                        "id": pl_id,
+                        "uri": ctx_uri,
+                        "name": pl_name,
+                        "image_url": pl_img or _image_url(album.get("images") or []),
+                        "artwork_url": pl_img or _image_url(album.get("images") or []),
+                        "track_count": pl_total,
+                        "owner_id": pl_owner,
+                    }
+                )
             elif alb_uri and alb_uri not in seen_uris:
                 seen_uris.add(alb_uri)
-                artists = ", ".join(a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name"))
+                artists = ", ".join(
+                    a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name")
+                )
                 img_url = _image_url(album.get("images") or [])
-                fallback_items.append({
+                fallback_items.append(
+                    {
+                        "id": alb_uri.split(":")[-1],
+                        "uri": alb_uri,
+                        "name": album.get("name") or t.get("name", "Recently Played"),
+                        "subtitle": artists,
+                        "is_album": True,
+                        "image_url": img_url,
+                        "artwork_url": img_url,
+                        "track_count": album.get("total_tracks", 0),
+                        "owner_id": "",
+                    }
+                )
+        elif ctx_uri.startswith("spotify:album:"):
+            seen_uris.add(ctx_uri)
+            artists = ", ".join(
+                a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name")
+            )
+            img_url = _image_url(album.get("images") or [])
+            fallback_items.append(
+                {
+                    "id": ctx_uri.split(":")[-1],
+                    "uri": ctx_uri,
+                    "name": album.get("name") or t.get("name", "Recently Played"),
+                    "subtitle": artists,
+                    "is_album": True,
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                    "track_count": album.get("total_tracks", 0),
+                    "owner_id": "",
+                }
+            )
+        elif alb_uri and alb_uri not in seen_uris:
+            seen_uris.add(alb_uri)
+            artists = ", ".join(
+                a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name")
+            )
+            img_url = _image_url(album.get("images") or [])
+            fallback_items.append(
+                {
                     "id": alb_uri.split(":")[-1],
                     "uri": alb_uri,
                     "name": album.get("name") or t.get("name", "Recently Played"),
@@ -722,37 +788,8 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
                     "artwork_url": img_url,
                     "track_count": album.get("total_tracks", 0),
                     "owner_id": "",
-                })
-        elif ctx_uri.startswith("spotify:album:"):
-            seen_uris.add(ctx_uri)
-            artists = ", ".join(a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name"))
-            img_url = _image_url(album.get("images") or [])
-            fallback_items.append({
-                "id": ctx_uri.split(":")[-1],
-                "uri": ctx_uri,
-                "name": album.get("name") or t.get("name", "Recently Played"),
-                "subtitle": artists,
-                "is_album": True,
-                "image_url": img_url,
-                "artwork_url": img_url,
-                "track_count": album.get("total_tracks", 0),
-                "owner_id": "",
-            })
-        elif alb_uri and alb_uri not in seen_uris:
-            seen_uris.add(alb_uri)
-            artists = ", ".join(a.get("name", "") for a in (album.get("artists") or t.get("artists") or []) if a.get("name"))
-            img_url = _image_url(album.get("images") or [])
-            fallback_items.append({
-                "id": alb_uri.split(":")[-1],
-                "uri": alb_uri,
-                "name": album.get("name") or t.get("name", "Recently Played"),
-                "subtitle": artists,
-                "is_album": True,
-                "image_url": img_url,
-                "artwork_url": img_url,
-                "track_count": album.get("total_tracks", 0),
-                "owner_id": "",
-            })
+                }
+            )
 
         if len(fallback_items) >= 12:
             break
@@ -773,11 +810,7 @@ async def _fetch_top_tracks_section(plugin, token: str, valid_range: str) -> tup
             "GET",
             {"time_range": valid_range, "limit": 15},
         )
-        tracks = [
-            _format_discovery_track(t)
-            for t in (tt_data or {}).get("items", [])
-            if t
-        ]
+        tracks = [_format_discovery_track(t) for t in (tt_data or {}).get("items", []) if t]
         if tracks:
             await plugin._annotate_tracks_liked(token, tracks)
         return tracks, False
@@ -796,11 +829,7 @@ async def _fetch_top_artists_section(token: str, valid_range: str) -> tuple[list
             "GET",
             {"time_range": valid_range, "limit": 15},
         )
-        artists = [
-            _format_discovery_artist(a)
-            for a in (ta_data or {}).get("items", [])
-            if a
-        ]
+        artists = [_format_discovery_artist(a) for a in (ta_data or {}).get("items", []) if a]
         return artists, False
     except urllib.error.HTTPError as e:
         if e.code == 403:
@@ -812,9 +841,7 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
     personalized_albums: dict[str, dict] = {}
     artist_ids: list[str] = []
     try:
-        fol_data = await _exec(
-            _spotify_api_request, "me/following", token, "GET", {"type": "artist", "limit": 10}
-        )
+        fol_data = await _exec(_spotify_api_request, "me/following", token, "GET", {"type": "artist", "limit": 10})
         for a in ((fol_data or {}).get("artists") or {}).get("items") or []:
             if a and a.get("id") and a["id"] not in artist_ids:
                 artist_ids.append(a["id"])
@@ -855,9 +882,7 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
 
     nr_items: list[dict] = []
     try:
-        nr_data = await _exec(
-            _spotify_api_request, "browse/new-releases", token, "GET", {"limit": 15}
-        )
+        nr_data = await _exec(_spotify_api_request, "browse/new-releases", token, "GET", {"limit": 15})
         nr_items = ((nr_data or {}).get("albums") or {}).get("items", [])
     except urllib.error.HTTPError as e:
         if e.code not in (403, 404):
@@ -1001,12 +1026,14 @@ async def get_search_browse_categories(plugin) -> dict:
                         if (isinstance(icons, list) and icons and isinstance(icons[0], dict))
                         else None
                     )
-                    categories.append({
-                        "id": cid,
-                        "name": name,
-                        "image_url": img_url,
-                        "uri": f"spotify:genre:{cid}",
-                    })
+                    categories.append(
+                        {
+                            "id": cid,
+                            "name": name,
+                            "image_url": img_url,
+                            "uri": f"spotify:genre:{cid}",
+                        }
+                    )
         except (SpotifyRateLimitError, Exception) as e:
             decky.logger.warning(
                 "get_search_browse_categories Web API fallback failed (%s): %s",
@@ -1024,9 +1051,7 @@ _BROWSE_CAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _BROWSE_JUNK_IDS = {"track_id", "here", "undefined", "null"}
 
 
-async def get_browse_category_playlists(
-    plugin, category_id: str, category_name: str = ""
-) -> dict:
+async def get_browse_category_playlists(plugin, category_id: str, category_name: str = "") -> dict:
     """Fetch playlists for a Spotify browse category via CDP /genre/<id> with Web API fallback."""
     cid = str(category_id or "").strip()
     if not cid or not _BROWSE_CAT_ID_RE.match(cid) or cid.lower() in _BROWSE_JUNK_IDS:
@@ -1072,11 +1097,7 @@ async def get_browse_category_playlists(
                     )
                     desc = _strip_html(item.get("description") or "").strip()
                     tracks_info = item.get("tracks") or {}
-                    track_count = (
-                        int(tracks_info.get("total") or 0)
-                        if isinstance(tracks_info, dict)
-                        else 0
-                    )
+                    track_count = int(tracks_info.get("total") or 0) if isinstance(tracks_info, dict) else 0
                     playlists.append(
                         {
                             "id": pid,

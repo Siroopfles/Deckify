@@ -1,12 +1,10 @@
 """Radio waterfall synthesis and LRU radio cache."""
 
-import asyncio
-from collections import OrderedDict
 import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.domains.playback.controls import play_tracks
@@ -297,11 +295,7 @@ async def start_radio(
                     if isinstance(p, dict) and isinstance(p.get("id"), str) and p.get("id", "").strip()
                 ]
                 chosen_pl = next(
-                    (
-                        p
-                        for p in pl_items
-                        if any(kw in (p.get("name") or "").lower() for kw in ("radio", "mix"))
-                    ),
+                    (p for p in pl_items if any(kw in (p.get("name") or "").lower() for kw in ("radio", "mix"))),
                     pl_items[0] if pl_items else None,
                 )
                 if chosen_pl:
@@ -331,7 +325,11 @@ async def start_radio(
 
         # Step B: Broad + Genre Multi-Artist Track Search
         if len(mix_tracks) < 15:
-            if resolved_seed_name and resolved_artist_name and resolved_seed_name.lower() != resolved_artist_name.lower():
+            if (
+                resolved_seed_name
+                and resolved_artist_name
+                and resolved_seed_name.lower() != resolved_artist_name.lower()
+            ):
                 broad_q = f"{resolved_seed_name} {resolved_artist_name}".strip()
             else:
                 broad_q = (resolved_seed_name or resolved_artist_name).strip()
@@ -344,9 +342,7 @@ async def start_radio(
                         "GET",
                         {"q": broad_q, "type": "track", "limit": 10},
                     )
-                    mix_tracks.extend(
-                        _extract_track_pairs(((broad_data or {}).get("tracks") or {}).get("items", []))
-                    )
+                    mix_tracks.extend(_extract_track_pairs(((broad_data or {}).get("tracks") or {}).get("items", [])))
                 except SpotifyRateLimitError:
                     raise
                 except Exception as e:
@@ -379,9 +375,7 @@ async def start_radio(
                         "GET",
                         {"q": f"genre:{first_genre}", "type": "track", "limit": 10},
                     )
-                    mix_tracks.extend(
-                        _extract_track_pairs(((genre_data or {}).get("tracks") or {}).get("items", []))
-                    )
+                    mix_tracks.extend(_extract_track_pairs(((genre_data or {}).get("tracks") or {}).get("items", [])))
             except SpotifyRateLimitError:
                 raise
             except Exception as e:
@@ -397,7 +391,7 @@ async def start_radio(
                     token,
                     "GET",
                 )
-                for t in ((top_data or {}).get("tracks") or []):
+                for t in (top_data or {}).get("tracks") or []:
                     if isinstance(t, dict) and isinstance(t.get("uri"), str) and t.get("uri"):
                         seed_artist_uris.append(t["uri"])
             except SpotifyRateLimitError:
@@ -495,9 +489,7 @@ async def start_radio(
 
         # Step D: Interleaved Multi-Artist Assembly
         seed_artist_keys = {
-            k.strip().lower()
-            for k in (resolved_artist_id, resolved_artist_name)
-            if isinstance(k, str) and k.strip()
+            k.strip().lower() for k in (resolved_artist_id, resolved_artist_name) if isinstance(k, str) and k.strip()
         }
         candidate_uris = _interleave_radio_mix(
             mix_tracks,

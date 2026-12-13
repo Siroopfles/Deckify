@@ -4,7 +4,9 @@ SoundtrackManager reacts to Steam app lifecycle events: it debounces game
 launch/exit, snapshots pre-game playback, starts the configured soundtrack,
 and restores the previous listening state when the game exits.
 """
+
 import asyncio
+import contextlib
 import inspect
 import secrets
 
@@ -65,8 +67,8 @@ def validate_app_id(app_id) -> int:
         raise ValueError("Invalid app_id")
     try:
         value = int(app_id)
-    except (TypeError, ValueError):
-        raise ValueError("Invalid app_id")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid app_id") from exc
     if value <= 0 or value > MAX_APP_ID:
         raise ValueError("Invalid app_id")
     return value
@@ -76,6 +78,7 @@ class SoundtrackManager:
     def __init__(self, plugin):
         self.plugin = plugin
         self._active_game_app_id: int | None = None
+        self._pending_launch_app_id: int | None = None
         self._launch_task: asyncio.Task | None = None
         self._exit_task: asyncio.Task | None = None
         self._pre_game_snapshot: dict | None = None
@@ -128,19 +131,23 @@ class SoundtrackManager:
                 uri = _clean_uri(item.get("uri"))
                 if not uri:
                     continue
-                playlists.append({
-                    "uri": uri,
-                    "name": _clean_str(item.get("name")),
-                    "image": item["image"] if isinstance(item.get("image"), str) and len(item["image"]) <= MAX_STR and not item["image"].startswith("http") else "",
-                })
+                playlists.append(
+                    {
+                        "uri": uri,
+                        "name": _clean_str(item.get("name")),
+                        "image": item["image"]
+                        if isinstance(item.get("image"), str)
+                        and len(item["image"]) <= MAX_STR
+                        and not item["image"].startswith("http")
+                        else "",
+                    }
+                )
             out["playlists"] = playlists
         if data.get("mode") in VALID_MODES:
             out["mode"] = data["mode"]
         if "rotation_index" in data:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 out["rotation_index"] = max(0, int(data["rotation_index"]))
-            except (TypeError, ValueError):
-                pass
         if data.get("resume_mode") in VALID_RESUME_MODES:
             out["resume_mode"] = data["resume_mode"]
         if "always_auto_start" in data:
@@ -210,11 +217,7 @@ class SoundtrackManager:
         if not isinstance(games, list):
             return ""
         for game in games:
-            if (
-                isinstance(game, dict)
-                and not isinstance(game.get("app_id"), bool)
-                and game.get("app_id") == app_id
-            ):
+            if isinstance(game, dict) and not isinstance(game.get("app_id"), bool) and game.get("app_id") == app_id:
                 name = _clean_str(game.get("name")).strip()
                 if name:
                     return name
@@ -237,9 +240,7 @@ class SoundtrackManager:
         if name:
             return name
         try:
-            games = await asyncio.get_running_loop().run_in_executor(
-                None, vdf_parser.get_installed_games
-            )
+            games = await asyncio.get_running_loop().run_in_executor(None, vdf_parser.get_installed_games)
             return self._match_vdf_game_name(app_id, games)
         except Exception:
             return ""
@@ -256,9 +257,7 @@ class SoundtrackManager:
         merged["app_id"] = app_id
         if not _clean_str(merged.get("app_name")).strip():
             merged["app_name"] = (
-                self._resolve_app_name(app_id, merged)
-                if resolve_vdf
-                else self._resolve_known_app_name(app_id, merged)
+                self._resolve_app_name(app_id, merged) if resolve_vdf else self._resolve_known_app_name(app_id, merged)
             )
         else:
             merged["app_name"] = _clean_str(merged.get("app_name")).strip()
@@ -355,13 +354,18 @@ class SoundtrackManager:
         self._cancel(self._exit_task)
         self._launch_task = None
         self._exit_task = None
+        self._pending_launch_app_id = None
 
     async def handle_app_lifecycle(self, app_id: int, running: bool) -> None:
         if running:
             self._cancel(self._exit_task)
             self._cancel(self._launch_task)
             self._exit_task = None
-            self._active_game_app_id = app_id
+            self._launch_task = None
+            if self._active_game_app_id == app_id:
+                self._pending_launch_app_id = None
+                return
+            self._pending_launch_app_id = app_id
             self._user_paused_in_game = False
             if self._pre_game_snapshot is None:
                 state = await self.get_player_state()
@@ -370,13 +374,23 @@ class SoundtrackManager:
                     self._playback_altered = False
             self._launch_task = asyncio.create_task(self._delayed_launch(app_id))
         else:
+            launch_was_pending = self._pending(self._launch_task) or self._pending_launch_app_id == app_id
             self._cancel(self._launch_task)
-            self._cancel(self._exit_task)
             self._launch_task = None
+            self._pending_launch_app_id = None
+            if launch_was_pending and self._active_game_app_id != app_id:
+                if self._active_game_app_id is None:
+                    self._pre_game_snapshot = None
+                    self._user_paused_in_game = False
+                    self._playback_altered = False
+                return
+            self._cancel(self._exit_task)
             self._exit_task = asyncio.create_task(self._delayed_exit(app_id))
 
     async def _delayed_launch(self, app_id: int) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_launch_debounce", 3.5))
+        self._active_game_app_id = app_id
+        self._pending_launch_app_id = None
         await self._run_launch(app_id)
 
     async def _delayed_exit(self, app_id: int) -> None:
@@ -465,15 +479,16 @@ class SoundtrackManager:
                 )
 
         # Step 4: Notify frontend listeners
-        try:
-            await decky.emit("game_audio_override_changed", {
-                "active": True,
-                "app_id": app_id,
-                "app_name": app_name,
-                "eq_preset": eq_preset,
-            })
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            await decky.emit(
+                "game_audio_override_changed",
+                {
+                    "active": True,
+                    "app_id": app_id,
+                    "app_name": app_name,
+                    "eq_preset": eq_preset,
+                },
+            )
 
     async def refresh_active_overrides(self, app_id: int) -> None:
         """Hot-apply updated EQ/volume/ducking overrides when editing the running game (D-04, D-08)."""
@@ -519,13 +534,14 @@ class SoundtrackManager:
         snap = self._pre_game_snapshot
         was_playing = bool(snap and snap.get("is_playing"))
         if was_playing and not profile.get("always_auto_start"):
-            try:
-                await decky.emit("soundtrack_prompt_switch", {
-                    "app_id": app_id,
-                    "app_name": profile.get("app_name", ""),
-                })
-            except Exception:
-                pass
+            with contextlib.suppress(Exception):
+                await decky.emit(
+                    "soundtrack_prompt_switch",
+                    {
+                        "app_id": app_id,
+                        "app_name": profile.get("app_name", ""),
+                    },
+                )
             return
 
         uri = self.resolve_playlist(profile)
@@ -548,10 +564,8 @@ class SoundtrackManager:
         if isinstance(res, dict) and res.get("ok"):
             self._playback_altered = True
             if profile.get("mode") == "shuffle":
-                try:
+                with contextlib.suppress(Exception):
                     await self.plugin.set_shuffle(True)
-                except Exception:
-                    pass
 
     async def _run_exit(self, app_id: int) -> None:
         snap = self._pre_game_snapshot
@@ -612,13 +626,14 @@ class SoundtrackManager:
                         await self._pause()
 
         # Step 5: Notify frontend listeners
-        try:
-            await decky.emit("game_audio_override_changed", {
-                "active": False,
-                "app_id": None,
-            })
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            await decky.emit(
+                "game_audio_override_changed",
+                {
+                    "active": False,
+                    "app_id": None,
+                },
+            )
 
         # Step 6: Reset lifecycle state
         self._active_game_app_id = None

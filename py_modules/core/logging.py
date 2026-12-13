@@ -1,12 +1,14 @@
 """Central structured rotating logging with secret redaction and correlation IDs."""
 from __future__ import annotations
 
-from contextvars import ContextVar
+import contextlib
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import re
 import uuid
+from contextvars import ContextVar
+from logging.handlers import RotatingFileHandler
+from typing import Any
 
 correlation_id_var: ContextVar[str] = ContextVar("correlation_id", default="-")
 
@@ -88,20 +90,16 @@ class RedactingFormatter(logging.Formatter):
 class SecureRotatingFileHandler(RotatingFileHandler):
     """RotatingFileHandler that enforces 0o600 permissions on every new/rotated log file."""
 
-    def _open(self):  # type: ignore[override]
+    def _open(self) -> Any:
         stream = super()._open()
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(self.baseFilename, 0o600)
-        except OSError:
-            pass
         return stream
 
     def doRollover(self) -> None:
         super().doRollover()
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(self.baseFilename, 0o600)
-        except OSError:
-            pass
 
 
 def setup_logging(
@@ -120,10 +118,8 @@ def setup_logging(
         backupCount=backup_count,
         encoding="utf-8",
     )
-    try:
+    with contextlib.suppress(OSError):
         os.chmod(log_path, 0o600)
-    except OSError:
-        pass
 
     handler.setFormatter(RedactingFormatter(_LOG_FORMAT))
     handler.addFilter(CorrelationIdFilter())

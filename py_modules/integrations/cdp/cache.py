@@ -1,11 +1,12 @@
 """Persistent JSON cache helpers for CDP discovery mixes and offline downloads."""
 
+import contextlib
 import json
 import os
 import threading
-import time
 
 from py_modules.core.config import DECK_HOME
+from py_modules.core.decky_shim import decky
 
 DISCOVERY_MIXES_CACHE_FILE = os.path.join(DECK_HOME, ".cache", "deckify", "discovery_mixes.json")
 OFFLINE_DOWNLOADS_CACHE_FILE = os.path.join(DECK_HOME, ".cache", "deckify", "offline_downloads.json")
@@ -18,7 +19,7 @@ def load_discovery_mixes_cache(cache_file: str | None = None) -> dict:
     if not os.path.exists(target):
         return {}
     try:
-        with open(target, "r", encoding="utf-8") as f:
+        with open(target, encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -38,10 +39,8 @@ def save_discovery_mixes_cache(data: dict, cache_file: str | None = None) -> Non
         os.replace(tmp_path, target)
     except Exception:
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         raise
 
 
@@ -80,7 +79,7 @@ def load_offline_downloads_cache(cache_file: str | None = None) -> dict:
     if not os.path.exists(target):
         return {}
     try:
-        with open(target, "r", encoding="utf-8") as f:
+        with open(target, encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -100,10 +99,8 @@ def _write_offline_cache_unlocked(data: dict, target: str) -> bool:
     except Exception as e:
         decky.logger.error("Failed to save offline downloads cache %s: %s", target, e)
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         return False
 
 

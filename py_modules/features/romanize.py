@@ -28,9 +28,7 @@ _RE_HIRAGANA = re.compile(r"[\u3040-\u309F]")
 _RE_KATAKANA = re.compile(r"[\u30A0-\u30FF]")
 _RE_HANGUL = re.compile(r"[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]")
 _RE_HAN = re.compile(r"[\u4E00-\u9FFF\u3400-\u4DBF]")
-_RE_CJK = re.compile(
-    r"[\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF]"
-)
+_RE_CJK = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF]")
 _RE_LRC_TAG = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
 _RE_MULTI_SPACE = re.compile(r" {2,}")
 
@@ -240,9 +238,14 @@ def romanize_japanese(text: str) -> str:
         # Single Kanji
         if ch in KANJI_READINGS:
             syl = KANJI_READINGS[ch]
-            if out and not out[-1].endswith(" ") and prev_was_kanji:
-                out.append(" ")
-            elif out and not out[-1].endswith(" ") and len(syl) >= 2:
+            if (
+                out
+                and not out[-1].endswith(" ")
+                and prev_was_kanji
+                or out
+                and not out[-1].endswith(" ")
+                and len(syl) >= 2
+            ):
                 out.append(" ")
             if double_next and syl:
                 c = "t" if syl.startswith("ch") else syl[0]

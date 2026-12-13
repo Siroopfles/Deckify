@@ -200,7 +200,7 @@ class SpectrumAnalyzer:
         try:
             proc.terminate()
             await asyncio.wait_for(proc.wait(), timeout=0.05)
-        except (asyncio.TimeoutError, ProcessLookupError):
+        except (TimeoutError, ProcessLookupError):
             try:
                 proc.kill()
                 await asyncio.wait_for(proc.wait(), timeout=0.04)
@@ -290,7 +290,7 @@ class SpectrumAnalyzer:
                             self._proc.stdout.readexactly(frame_bytes),
                             timeout=0.15,
                         )
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         if not self._active:
                             break
                         decayed = [round(b * 0.55, 3) for b in self._last_bands]
@@ -307,7 +307,7 @@ class SpectrumAnalyzer:
                             (0.65 * r + 0.35 * prev) if r >= prev else (0.45 * r + 0.55 * prev),
                             3,
                         )
-                        for r, prev in zip(raw_bands, self._last_bands)
+                        for r, prev in zip(raw_bands, self._last_bands, strict=False)
                     ]
                     self._last_bands = smoothed
 

@@ -1,6 +1,7 @@
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
+import deckifyPlugin from "./scripts/eslint-plugin-deckify.mjs";
 
 export default tseslint.config(
   {
@@ -12,6 +13,7 @@ export default tseslint.config(
     files: ["src/**/*.{ts,tsx}"],
     plugins: {
       "react-hooks": reactHooks,
+      deckify: deckifyPlugin,
     },
     rules: {
       // Relax recommended rules for existing code
@@ -37,6 +39,15 @@ export default tseslint.config(
       ],
       "@typescript-eslint/no-explicit-any": "warn",
 
+      // Custom Deckify AST rules (D-06)
+      "deckify/valid-i18n-key": "error",
+      "deckify/no-flow-children-row": "error",
+      "deckify/no-raw-img": "error",
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
       // Controller focus guard: prefer DeckifyPillButton or explicit onGamepadFocus when styling DialogButton
       "no-restricted-syntax": [
         "warn",
@@ -47,6 +58,13 @@ export default tseslint.config(
             "Styled <DialogButton> without onGamepadFocus can hide SteamOS controller focus highlights. Use DeckifyPillButton or add onGamepadFocus/onGamepadBlur.",
         },
       ],
+    },
+  },
+  {
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off",
+      "max-lines-per-function": "off",
     },
   },
 );

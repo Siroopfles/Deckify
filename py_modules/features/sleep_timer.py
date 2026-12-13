@@ -1,6 +1,7 @@
 """Gentle Sleep Timer optional feature managed via FeatureRegistry."""
 
 import asyncio
+import contextlib
 import time
 from typing import Any
 
@@ -35,10 +36,8 @@ class SleepTimerManager:
     async def _cancel_active_task(self) -> None:
         if self._task and not self._task.done():
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
         self._task = None
 
     def _sync_plugin_attrs(self) -> None:
@@ -106,9 +105,12 @@ class SleepTimerManager:
     ) -> dict:
         """Configure or cancel the sleep timer."""
         is_cancel = (minutes is None or minutes <= 0) and not end_of_track
-        if not is_cancel and self._ctx.feature_registry is not None:
-            if not self._ctx.feature_registry.is_enabled("sleep_timer"):
-                return {"ok": False, "error": "Sleep timer module is disabled"}
+        if (
+            not is_cancel
+            and self._ctx.feature_registry is not None
+            and not self._ctx.feature_registry.is_enabled("sleep_timer")
+        ):
+            return {"ok": False, "error": "Sleep timer module is disabled"}
 
         await self._cancel_active_task()
         self._fading = False
@@ -191,9 +193,9 @@ class SleepTimerManager:
                 await asyncio.sleep(1.2)
                 await fader.release_sleep_lock(0.0, wait=True)
 
-            if self._shutdown and self._plugin is not None and hasattr(self._plugin, "shutdown_system"):
+            if self._shutdown and self._plugin is not None and hasattr(self._plugin, "_shutdown_system"):
                 self._ctx.logger.info("Sleep timer triggering system shutdown")
-                await self._plugin.shutdown_system()
+                await self._plugin._shutdown_system()
         except asyncio.CancelledError:
             self._fading = False
             self._sync_plugin_attrs()

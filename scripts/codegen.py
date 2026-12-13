@@ -259,7 +259,7 @@ def _render_module_schema(mod_name: str, classes: list[type], all_classes: dict[
 
 
 def _render_rpc_ts(topo: list[type], all_classes: dict[str, type]) -> str:
-    lines: list[str] = [GENERATED_BANNER, "/* eslint-disable @typescript-eslint/no-empty-object-type */", ""]
+    lines: list[str] = [GENERATED_BANNER, ""]
     for cls in topo:
         hints = get_type_hints(cls, include_extras=True)
         lines.append(f"export interface {cls.__name__} {{")

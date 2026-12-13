@@ -7,10 +7,12 @@ export async function run(ctx) {
   await ctx.openModalTab("Soundtracks", 600);
   const stMetrics = await ctx.getContentPaneMetrics();
   const stCheck = await ctx.bpm.evaluate(() => {
-    const pane = Array.from(document.querySelectorAll("div")).find((el) => {
-      const r = el.getBoundingClientRect();
-      return r.left > 240 && r.width > 300 && el.scrollHeight > 100;
-    });
+    const pane =
+      document.querySelector('[data-testid="content-pane-focusable"]') ||
+      Array.from(document.querySelectorAll("div")).find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left > 240 && r.width > 300 && el.scrollHeight > 100;
+      });
     const noHorizOverflow =
       document.documentElement.scrollWidth <= window.innerWidth + 2 &&
       (!pane || pane.scrollWidth <= pane.clientWidth + 2);
@@ -60,10 +62,12 @@ export async function run(ctx) {
   await ctx.openModalTab("Devices", 750);
   const devMetrics = await ctx.getContentPaneMetrics();
   const devCheck = await ctx.bpm.evaluate(() => {
-    const pane = Array.from(document.querySelectorAll("div")).find((el) => {
-      const r = el.getBoundingClientRect();
-      return r.left > 240 && r.width > 300 && el.scrollHeight > 100;
-    });
+    const pane =
+      document.querySelector('[data-testid="content-pane-focusable"]') ||
+      Array.from(document.querySelectorAll("div")).find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left > 240 && r.width > 300 && el.scrollHeight > 100;
+      });
     const noHorizOverflow =
       document.documentElement.scrollWidth <= window.innerWidth + 2 &&
       (!pane || pane.scrollWidth <= pane.clientWidth + 2);
@@ -80,8 +84,9 @@ export async function run(ctx) {
     const hasMinWidthZero = rightEls.some((el) => el.style.minWidth === "0px" || el.style.minWidth === "0");
 
     const badgeEls = rightEls.filter((el) => {
+      if (el.tagName !== "SPAN") return false;
       const txt = (el.innerText || "").trim();
-      return txt === "Active" || txt === "Fixed Volume" || txt.includes("Fixed Volume");
+      return txt === "Active" || txt === "Fixed Volume";
     });
     const badgesNowrap =
       badgeEls.length === 0 ||

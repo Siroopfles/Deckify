@@ -15,10 +15,7 @@ export async function run(ctx) {
   );
 
   // Open Options (Y) modal on first track result
-  const openedOptions = await ctx.clickButtonByText("Options (Y)", {
-    leafSelector: "button, div, span",
-    waitMs: 600,
-  });
+  const openedOptions = await ctx.clickBySelector('[data-testid="track-row-more-actions"]', 600);
 
   let modalVisible = false;
   let closedCleanly = true;

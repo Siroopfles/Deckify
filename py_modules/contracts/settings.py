@@ -177,6 +177,13 @@ class OverlaySettings:
         ),
     ] = "left_bars"
     tv_burnin_guard_enabled: bool = False
+    tv_layout_override: Annotated[
+        Literal["auto", "tv", "handheld"],
+        FieldMeta(
+            options=("auto", "tv", "handheld"),
+            description="TV Split-View layout override",
+        ),
+    ] = "auto"
 
 
 @contract(passthrough=False)
@@ -245,6 +252,10 @@ class FeaturesSettings:
         FieldMeta(min=0.5, max=50.0, step=0.5, description="Minimum free disk space guardrail (GB)"),
     ] = 3.0
     offline_storage_path: str = ""
+    cache_quota_mb: Annotated[
+        int,
+        FieldMeta(min=250, max=1024, step=64, description="Local cover art and cache disk quota (MB)"),
+    ] = 500
     stats_tracking_enabled: bool = True
 
 
@@ -254,6 +265,7 @@ class ChordsSettings:
     """Global controller chord bindings and trigger navigation preferences."""
 
     gamepad_chords_enabled: bool = True
+    desktop_chords_opt_in: bool = False
     gamepad_chord_bindings: dict[str, list[int]] = field(default_factory=dict)
     trigger_nav_enabled: bool = True
     trigger_seek_seconds: Annotated[

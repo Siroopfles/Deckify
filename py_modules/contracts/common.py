@@ -1,7 +1,10 @@
 """Common pure-stdlib contract primitives and decorators."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
+
+_T = TypeVar("_T", bound=type[Any])
 
 
 @dataclass(frozen=True)
@@ -16,12 +19,12 @@ class FieldMeta:
     deprecated_alias: str | None = None
 
 
-def contract(*, passthrough: bool = False):
+def contract(*, passthrough: bool = False) -> Callable[[_T], _T]:
     """Mark a dataclass contract as strict (passthrough=False) or loose (passthrough=True)."""
 
-    def decorator(cls: type) -> type:
-        setattr(cls, "__is_contract__", True)
-        setattr(cls, "__contract_passthrough__", passthrough)
+    def decorator(cls: _T) -> _T:
+        cls.__is_contract__ = True
+        cls.__contract_passthrough__ = passthrough
         return cls
 
     return decorator

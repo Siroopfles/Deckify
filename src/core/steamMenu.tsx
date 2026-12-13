@@ -1,11 +1,11 @@
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { findInReactTree, getReactRoot } from "@decky/ui";
 
 export interface SteamMenuEntry {
   id: string;
   label: string;
   route: string;
-  icon: any;
+  icon: ReactElement;
   order: number;
   onSecondary?: () => void;
 }
@@ -13,116 +13,168 @@ export interface SteamMenuEntry {
 interface State {
   entries: Map<string, SteamMenuEntry>;
   dispose?: () => void;
-  timer?: any;
+  timer?: ReturnType<typeof setInterval>;
   revision?: number;
+}
+
+interface MenuElementProps {
+  route?: string;
+  label?: string;
+  icon?: ReactElement;
+  children?: unknown;
+  onFocus?: (...args: unknown[]) => void;
+  onGamepadFocus?: (...args: unknown[]) => void;
+}
+
+interface MenuElement {
+  key?: string | number | null;
+  type?: ((...args: unknown[]) => unknown) | string;
+  props?: MenuElementProps & { children?: MenuElement };
+}
+
+interface RenderOutput {
+  props?: {
+    children?: {
+      props?: {
+        children?: MenuElement[];
+      };
+    };
+  };
+}
+
+interface FiberNode {
+  memoizedProps?: { navID?: string };
+  return?: {
+    type?: (...args: unknown[]) => unknown;
+    alternate?: { type?: (...args: unknown[]) => unknown } | null;
+  };
 }
 
 const REVISION = 1;
 const KEY = "__deckifySteamMenuV1";
-const state = (): State => ((window as any)[KEY] ||= { entries: new Map() });
+const state = (): State => {
+  const win = window as unknown as Record<string, State | undefined>;
+  return (win[KEY] ||= { entries: new Map() });
+};
 
-function ownedItem(item: any): boolean {
-  const key = String(item?.key || "");
+function ownedItem(item: unknown): boolean {
+  const el = item as MenuElement | null | undefined;
+  const key = String(el?.key || "");
   return (
     key.startsWith("deckify-menu:") ||
-    (key === "deckify" && item?.props?.route === "/deckify")
+    (key === "deckify" && el?.props?.route === "/deckify")
   );
+}
+
+function isMenuItem(e: unknown): e is MenuElement {
+  const el = e as MenuElement | null | undefined;
+  return Boolean(
+    el?.props?.label &&
+    (el.props.onFocus || el.props.onGamepadFocus) &&
+    el.props.route
+  );
+}
+
+function getMenuPosition(): number {
+  let position = 3;
+  try {
+    position = Number(localStorage.getItem("DECKIFY_MENU_POSITION") || 3);
+  } catch (err) {
+    console.debug("[Deckify Steam Menu] localStorage unavailable:", err);
+  }
+  return !Number.isFinite(position) || position < 1 || position > 9 ? 3 : position;
+}
+
+function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>): unknown {
+  const items = findInReactTree(
+    output,
+    (n: unknown) => Array.isArray(n) && n.some(isMenuItem)
+  ) as MenuElement[] | null;
+  if (!Array.isArray(items)) return output;
+
+  arrays.add(items);
+  if (arrays.size > 32) {
+    const oldest = arrays.values().next().value;
+    if (oldest) arrays.delete(oldest);
+  }
+
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (ownedItem(items[i])) items.splice(i, 1);
+  }
+
+  const template = items.find(isMenuItem);
+  if (!template?.type || !template.props) return output;
+
+  const entries = [...s.entries.values()].sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id)
+  );
+  const position = getMenuPosition();
+  const indexes = items.flatMap((e, i) => (isMenuItem(e) ? [i] : []));
+  const index =
+    position === 9
+      ? indexes[indexes.length - 1] + 1
+      : indexes[position - 1] ?? indexes[indexes.length - 1] + 1;
+
+  items.splice(
+    index,
+    0,
+    ...entries.map((entry) =>
+      createElement(template.type as string, {
+        key: "deckify-menu:" + entry.id,
+        route: entry.route,
+        label: entry.label,
+        ...(template.props?.onGamepadFocus
+          ? { onGamepadFocus: template.props.onGamepadFocus }
+          : { onFocus: template.props?.onFocus }),
+        ...(entry.onSecondary
+          ? {
+              onSecondaryActionDescription: "Change Position",
+              onSecondaryButton: entry.onSecondary,
+            }
+          : {}),
+        ...(template.props?.icon
+          ? { icon: entry.icon }
+          : { children: entry.icon }),
+      }) as MenuElement
+    )
+  );
+  return output;
 }
 
 function install(s: State): boolean {
   const root = document.getElementById("root");
   if (!root) return false;
-  const node: any = findInReactTree(
-    getReactRoot(root as any),
-    (n: any) => n?.memoizedProps?.navID === "MainNavMenuContainer"
-  );
+  const node = findInReactTree(
+    getReactRoot(root as unknown as HTMLElement),
+    (n: unknown) => (n as FiberNode | null)?.memoizedProps?.navID === "MainNavMenuContainer"
+  ) as FiberNode | null;
   if (!node?.return?.type || typeof node.return.type !== "function") return false;
   const parent = node.return;
-  const original = parent.type;
-  let innerOriginal: any;
-  let innerWrapper: any;
-  const elements = new Set<any>();
-  const arrays = new Set<any[]>();
+  const original: (...args: unknown[]) => unknown = node.return.type;
+  let innerOriginal: ((...args: unknown[]) => unknown) | undefined;
+  let innerWrapper: ((...args: unknown[]) => unknown) | undefined;
+  const elements = new Set<MenuElement>();
+  const arrays = new Set<MenuElement[]>();
 
-  const wrapper = function (this: any, ...args: any[]) {
-    const result = original.apply(this, args);
+  const wrapper = function (this: unknown, ...args: unknown[]) {
+    const result = original.apply(this, args) as RenderOutput | null | undefined;
     const element = result?.props?.children?.props?.children?.[0];
     if (!element?.type || typeof element.type !== "function") return result;
 
     if (!innerWrapper) {
       innerOriginal = element.type;
-      innerWrapper = function (this: any, ...innerArgs: any[]) {
-        const output = innerOriginal.apply(this, innerArgs);
-        const isItem = (e: any) =>
-          e?.props?.label &&
-          (e.props.onFocus || e.props.onGamepadFocus) &&
-          e.props.route;
-        const items: any = findInReactTree(
-          output,
-          (n: any) => Array.isArray(n) && n.some(isItem)
-        );
-        if (!Array.isArray(items)) return output;
-
-        arrays.add(items);
-        if (arrays.size > 32) {
-          const oldest = arrays.values().next().value;
-          if (oldest) arrays.delete(oldest);
-        }
-
-        // Clean up previously injected items
-        for (let i = items.length - 1; i >= 0; i--) {
-          if (ownedItem(items[i])) items.splice(i, 1);
-        }
-
-        const template = items.find(isItem);
-        if (!template) return output;
-
-        const entries = [...s.entries.values()].sort(
-          (a, b) => a.order - b.order || a.id.localeCompare(b.id)
-        );
-        let position = 3;
-        try {
-          position = Number(localStorage.getItem("DECKIFY_MENU_POSITION") || 3);
-        } catch {}
-        if (!Number.isFinite(position) || position < 1 || position > 9) position = 3;
-
-        const indexes = items.flatMap((e: any, i: number) => (isItem(e) ? [i] : []));
-        const index =
-          position === 9
-            ? indexes[indexes.length - 1] + 1
-            : indexes[position - 1] ?? indexes[indexes.length - 1] + 1;
-
-        items.splice(
-          index,
-          0,
-          ...entries.map((entry) =>
-            createElement(template.type, {
-              key: "deckify-menu:" + entry.id,
-              route: entry.route,
-              label: entry.label,
-              ...(template.props.onGamepadFocus
-                ? { onGamepadFocus: template.props.onGamepadFocus }
-                : { onFocus: template.props.onFocus }),
-              ...(entry.onSecondary
-                ? {
-                    onSecondaryActionDescription: "Change Position",
-                    onSecondaryButton: entry.onSecondary,
-                  }
-                : {}),
-              ...(template.props.icon
-                ? { icon: entry.icon }
-                : { children: entry.icon }),
-            })
-          )
-        );
-        return output;
+      innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
+        return injectMenuItems(innerOriginal?.apply(this, innerArgs), s, arrays);
       };
     }
 
     if (element.type === innerOriginal) {
       element.type = innerWrapper;
       elements.add(element);
-      if (elements.size > 32) elements.delete(elements.values().next().value);
+      if (elements.size > 32) {
+        const oldest = elements.values().next().value;
+        if (oldest) elements.delete(oldest);
+      }
     }
     return result;
   };

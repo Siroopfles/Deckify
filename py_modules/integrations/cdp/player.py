@@ -1,15 +1,14 @@
 """CDP playback state, speed, queue, radio URI, and Spotify Jam helpers."""
 
 import json
-import re
 
-from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, SPOTIFY_CDP_PORT, decky
+from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, SPOTIFY_CDP_PORT
 from py_modules.integrations.cdp.client import (
     DEFAULT_CDP_TIMEOUT,
-    _safe_image_url,
     _strip_html,
     evaluate_with_registry,
 )
+
 
 def cdp_set_playback_speed(
     speed: float,
@@ -154,7 +153,11 @@ def cdp_get_player_state(
       ctxMeta.image_large_url;
     const imageUrl = String((typeof rawImg === 'string' ? parseImg([rawImg]) : parseImg(rawImg)) || '');
 
-    const nextEntry = (Array.isArray(state.nextItems) && state.nextItems[0]) || (Array.isArray(state.future) && state.future[0]) || null;
+    const nextEntry = (
+      (Array.isArray(state.nextItems) && state.nextItems[0])
+      || (Array.isArray(state.future) && state.future[0])
+      || null
+    );
     const nextName = String(nextEntry?.name || nextEntry?.metadata?.title || '').trim();
     const nextArtist = String(
       (Array.isArray(nextEntry?.artists) ? nextEntry.artists.map((a) => a?.name).filter(Boolean).join(', ') : '') ||
@@ -193,8 +196,12 @@ def cdp_get_player_state(
       try {
         const widget = document.querySelector('[data-testid="now-playing-widget"]');
         if (widget) {
-          const trackEl = widget.querySelector('[data-testid="context-item-info-title"], a[href*="/track/"], [data-testid="now-playing-track-name"]');
-          const artistEl = widget.querySelector('[data-testid="context-item-info-subtitles"], a[href*="/artist/"], [data-testid="now-playing-artist"]');
+          const trackEl = widget.querySelector(
+            '[data-testid="context-item-info-title"], a[href*="/track/"], [data-testid="now-playing-track-name"]'
+          );
+          const artistEl = widget.querySelector(
+            '[data-testid="context-item-info-subtitles"], a[href*="/artist/"], [data-testid="now-playing-artist"]'
+          );
           const domTitle = String(trackEl?.textContent || '').trim();
           const domSub = String(artistEl?.textContent || '').trim();
           if (domTitle && (!title || (isDjInterlude && !hasExplicitItemTitle))) {
@@ -299,8 +306,6 @@ def cdp_set_playlist_mix(
     return {"ok": False, "error": res.get("error") or "Official Spotify Client did not respond over CDP"}
 
 
-
-
 def cdp_play_context(
     uri: str,
     port: int = SPOTIFY_CDP_PORT,
@@ -329,8 +334,6 @@ def cdp_play_context(
     if res.get("ok"):
         return res
     return {"ok": False, "error": res.get("error") or "CDP PlayerAPI.play failed"}
-
-
 
 
 def cdp_fetch_station_radio_uris(
@@ -418,8 +421,6 @@ def cdp_fetch_station_radio_uris(
             if len(out) >= 30:
                 break
     return out
-
-
 
 
 def cdp_remove_from_queue(
@@ -656,8 +657,6 @@ def cdp_reorder_queue(
     return out
 
 
-
-
 def _normalize_jam_guests(raw_guests, session_owner_id: str | None = None) -> list[dict]:
     if not isinstance(raw_guests, list):
         return []
@@ -719,10 +718,7 @@ def _normalize_jam_response(res: dict, default_error: str) -> dict:
     if not isinstance(guest_count, int) or guest_count < 0:
         guest_count = len(guests)
     join_url = res.get("join_url") or None
-    if isinstance(join_url, str):
-        join_url = join_url.strip() or None
-    else:
-        join_url = None
+    join_url = join_url.strip() or None if isinstance(join_url, str) else None
     return {
         "ok": True,
         "active": bool(join_url and res.get("active", True)),
@@ -978,5 +974,3 @@ def cdp_end_spotify_jam(
         "active": False,
         "error": (res.get("error") if isinstance(res, dict) else None) or "CDP SocialConnectAPI end failed",
     }
-
-

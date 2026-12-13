@@ -1,0 +1,36 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - Bearer REDACTED
+    method: GET
+    uri: https://api.spotify.com/v1/me/player
+  response:
+    body:
+      string: '{"is_playing": true, "progress_ms": 42000, "item": {"id": "track_vcr_001", "name": "Offline Cassette Track", "duration_ms": 195000, "artists": [{"name": "Deckify Test Artist"}], "album": {"name": "VCR Fixtures"}}, "device": {"id": "device_steam_deck", "name": "Steam Deck", "volume_percent": 65}}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: grant_type=refresh_token&refresh_token=REDACTED&client_secret=REDACTED
+    headers:
+      Content-Type:
+      - application/x-www-form-urlencoded
+    method: POST
+    uri: https://accounts.spotify.com/api/token
+  response:
+    body:
+      string: '{"access_token": "REDACTED", "refresh_token": "REDACTED", "client_secret": "REDACTED", "token_type": "Bearer", "expires_in": 3600}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

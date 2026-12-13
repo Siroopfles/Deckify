@@ -1,32 +1,33 @@
 """Deckify backend package barrel exports (prefer importing from py_modules.core/domains/integrations/features)."""
 
+from py_modules.core import resilience
 from py_modules.core.config import (
-    SETTINGS_FILE,
-    LIBRESPOT_BIN,
+    _API_SSL_CTX,
     CACHE_DIR,
+    CURRENT_SCOPES_VERSION,
+    DEFAULT_SETTINGS,
+    LIBRESPOT_BIN,
     LIBRESPOT_PID_FILE,
-    SPOTIFY_CLIENT_PID_FILE,
-    ONEVENT_SOCK_FILE,
+    MAX_IMAGE_BYTES,
+    OAUTH_SERVER_PORT,
     ONEVENT_EMITTER_SCRIPT,
+    ONEVENT_SOCK_FILE,
     SESSION_BOOKMARK_FILE,
+    SETTINGS_FILE,
+    SPOTIFY_API_BASE,
+    SPOTIFY_AUTH_URL,
+    SPOTIFY_CDP_PORT,
+    SPOTIFY_CLIENT_CACHE_DIR,
+    SPOTIFY_CLIENT_CONFIG_DIR,
+    SPOTIFY_CLIENT_PID_FILE,
+    SPOTIFY_FLATPAK_ID,
+    SPOTIFY_SCOPES,
+    SPOTIFY_TOKEN_URL,
     SSL_CERT,
     SSL_KEY,
     VALID_AUDIO_BACKENDS,
     VALID_LIBRESPOT_QUALITIES,
     VALID_SPOTIFY_CLIENT_QUALITIES,
-    SPOTIFY_FLATPAK_ID,
-    SPOTIFY_CDP_PORT,
-    SPOTIFY_CLIENT_CONFIG_DIR,
-    SPOTIFY_CLIENT_CACHE_DIR,
-    DEFAULT_SETTINGS,
-    SPOTIFY_AUTH_URL,
-    SPOTIFY_TOKEN_URL,
-    SPOTIFY_API_BASE,
-    SPOTIFY_SCOPES,
-    CURRENT_SCOPES_VERSION,
-    OAUTH_SERVER_PORT,
-    MAX_IMAGE_BYTES,
-    _API_SSL_CTX,
     _load_settings,
     _save_settings,
 )
@@ -39,53 +40,50 @@ from py_modules.core.decky_shim import (
     XDG_RUNTIME_DIR,
 )
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.domains.audio.device import (
+    SuspendResumeMonitor,
+    _ensure_ssl_cert,
+    _get_lan_ip,
+    _get_mdns_host,
+    resolve_device_hostname,
+    shutdown_system_sync,
+)
+from py_modules.domains.audio.engine import (
+    _cdp_call,
+    _cdp_evaluate,
+    _cdp_get_page_target,
+    _fetch_spotify_cdp_folder_tree,
+    _get_pactl_sinks,
+    _parse_pactl_sink_inputs,
+    _set_pactl_sink_input,
+    _update_spotify_prefs_content,
+    get_spotify_client_auth_status,
+)
+from py_modules.domains.playback import lyrics_offsets, volume
+from py_modules.features import equalizer
 from py_modules.integrations.images.proxy import (
-    _validate_image_url,
-    _ImageRedirectHandler,
     _fetch_spotify_image,
-    _proxy_spotify_image_url,
     _image_url,
+    _ImageRedirectHandler,
     _proxy_folder_tree_images,
+    _proxy_spotify_image_url,
+    _validate_image_url,
     get_cached_image_file_uri,
 )
+from py_modules.integrations.mpris import service as mpris
 from py_modules.integrations.spotify.auth import (
     _generate_pkce_pair,
     _spotify_token_request,
 )
 from py_modules.integrations.spotify.client import (
-    _spotify_api_request,
+    _clear_lyrics_cache,
+    _fetch_lyrics_sync,
     _parse_spotify_error,
     _parse_spotify_rootlist_folders,
-    _fetch_lyrics_sync,
     _sanitize_track_title,
-    _clear_lyrics_cache,
+    _spotify_api_request,
 )
-from py_modules.domains.audio.engine import (
-    _update_spotify_prefs_content,
-    _parse_pactl_sink_inputs,
-    _get_pactl_sinks,
-    _set_pactl_sink_input,
-    _cdp_get_page_target,
-    _cdp_call,
-    _cdp_evaluate,
-    get_spotify_client_auth_status,
-    _fetch_spotify_cdp_folder_tree,
-)
-from py_modules.domains.audio.device import (
-    resolve_device_hostname,
-    _get_lan_ip,
-    _get_mdns_host,
-    _ensure_ssl_cert,
-    shutdown_system_sync,
-    SuspendResumeMonitor,
-)
-from py_modules.domains.playback import lyrics_offsets, volume
 from py_modules.integrations.steam import system
-from py_modules.features import equalizer
-from py_modules import rpc_playback
-from py_modules import rpc_library
-from py_modules.core import resilience
-from py_modules.integrations.mpris import service as mpris
 
 __all__ = [
     "SETTINGS_FILE",
@@ -155,4 +153,9 @@ __all__ = [
     "shutdown_system_sync",
     "SuspendResumeMonitor",
     "mpris",
+    "resilience",
+    "lyrics_offsets",
+    "volume",
+    "equalizer",
+    "system",
 ]

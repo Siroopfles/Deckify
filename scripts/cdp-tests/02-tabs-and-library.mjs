@@ -8,7 +8,7 @@ const DATA_TABS = new Set([
   "Liked Songs",
   "Albums",
   "Artists",
-  "Recently Played",
+  "Recent",
   "Podcasts",
   "Devices",
   "Settings",
@@ -17,7 +17,7 @@ const DATA_TABS = new Set([
 const CONTENT_CHECK_TABS = new Set([
   "Albums",
   "Artists",
-  "Recently Played",
+  "Recent",
   "Podcasts",
   "Soundtracks",
 ]);
@@ -30,7 +30,7 @@ const ALL_TABS = [
   "Liked Songs",
   "Albums",
   "Artists",
-  "Recently Played",
+  "Recent",
   "Podcasts",
   "Deck Wrapped",
   "Search",

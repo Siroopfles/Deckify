@@ -118,6 +118,45 @@
 
 ---
 
+## Milestone: v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness
+
+**Shipped:** 2026-12-13
+**Phases:** 12 (Phases 31–37.4.1) | **Plans:** 66 | **Tasks:** 125
+
+### What Was Built
+- **Foundation, Domain Layout & Monolith Decomposition (Phases 31, 37.4):** Decomposed all 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) into domain packages under `AppContext` DI and 12 `FeatureRegistry` kill-switches, authored 5 MADR ADRs (`docs/adr/0001`–`0005`), and removed all transitional shims in Phase 37.4.
+- **Contracts, Playback FSM, SettingsV2 & Unified Storage (Phases 32, 37.1, 37.3):** Pure-stdlib dataclass SSOT generating JSON Schema/TS/Valibot validators, 100% `rpcClient.ts` migration (106 `callable()` sites eliminated), backend-authoritative `PlaybackStateMachine`, `v1 -> v2` settings schema with `DeprecationRegistry`, and crash-safe SQLite WAL `deckify.db` + atomic JSON I/O.
+- **Resilience, Rate-Limit Discipline & PipeWire/Audio Hardening (Phases 33, 37.2):** Uniform `{ ok, data, error }` `@rpc_safe` envelopes, priority-aware `TokenBucketScheduler`, circuit breakers, `AbortController` coalescing, `TaskSupervisor`, and `steamwebhelper`-isolated PipeWire/Connect sink-loss auto-pause.
+- **Security, Privacy, Compliance & GitHub Environment (Phases 34, 37.4.1):** Path-traversal guards, `0o600` OAuth tokens & `127.0.0.1` binds, `RedactingFilter` rotating logs, Factory Reset, Diagnostics Zip, SAST (`bandit`/`semgrep`/`gitleaks`), `THIRD_PARTY_LICENSES`, community health files, SHA-pinned CI/SLSA release workflows, and `settings_rpc.get_settings` redaction.
+- **Frontend Engineering, Controller UX, Performance & i18n (Phases 35, 37.4):** Focus-pinned `@tanstack/react-virtual` lists, `DeckifyErrorBoundary`, semantic CSS Loader tokens, `bannerBus` deduplication, 9-locale typed `useTranslation()`, docs-sync check, `<= 1.50 MB` bundle budget, and zero production ESLint warnings.
+- **Data Integrity, Offline Continuity & SteamOS Hardware Depth (Phase 36):** SQLite offline mutation outbox, battery-aware N+1 prefetch, SHA-256 Backup v2, SSD write coalescing/quotas, Game/Desktop/Headless mode detection, chord collision warnings, and `vdf_parser.py` hysteresis.
+- **Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary (Phase 37):** Modular test pyramid, offline VCR/MSW cassettes, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak harness, scoped mutation gates, `pyproject.toml`/ESLint AST guardrails, `docs/COMPATIBILITY.md`, and 11/11 live Steam Machine CDP canary.
+
+### What Worked
+- **Pure-stdlib contracts & zero C-extensions:** Dataclass SSOT + `scripts/codegen.py` + Valibot caught drift across Python and TypeScript without breaking Decky Loader's sandboxed Python runtime.
+- **Dedicated gap-closure & cleanup phases (37.1–37.4.1):** Eliminating raw `callable()` sites, fixing `RPC_SPECS` wire names, removing transitional shims, and clearing all ESLint warnings yielded a clean `v0.8.0-beta.6` release.
+- **Live Steam Machine CDP canary:** Running the modular `scripts/cdp-tests/` suite caught real CEF overflow/wrapping and `DockAudioSwitcher` issues before tagging.
+
+### What Was Inefficient
+- **Stale `VERIFICATION.md` hashes & unarchived debug sessions:** Sequential phases editing shared files (`main.py`, `src/`) triggered stale verifier digests in `init.manager`, and 6 already-resolved audit items needed acknowledgment at closeout.
+- **YAML frontmatter formatting in 6 SUMMARY files:** Unquoted colons in YAML block sequences triggered `summary-extract` warnings during milestone close.
+
+### Patterns Established
+- **Contract-first RPC (`py_modules/contracts/` → `rpcClient.ts`):** Every frontend RPC routes through Valibot-validated `rpcClient.*` with 1:1 wire-name parity verified by contract tests.
+- **Kill-switch isolation:** Optional subsystems register with `FeatureRegistry` so failures quarantine cleanly without degrading core playback.
+- **Zero transitional shims post-refactor:** Keep forwarding proxies strictly during migration, then delete them in a dedicated cleanup phase.
+
+### Key Lessons
+1. Always quote YAML frontmatter strings containing `: ` so automated summary extraction never skips entries.
+2. Delete transitional re-export shims and resolve ESLint warnings before tagging a Beta milestone so the codebase starts the next cycle clean.
+3. Run `scripts/steam-cdp-verify.mjs` after every cross-cutting UI/audio change to keep GamepadUI behavior locked in.
+
+### Cost Observations
+- Timeline: 10 days (2026-12-03 → 2026-12-13)
+- Notable: 12/12 phases verified, 12/12 Nyquist compliant, 55/55 requirements satisfied, 6/6 E2E flows wired, 0 production ESLint warnings.
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -128,6 +167,7 @@
 | v0.5 | 8 | 22 | Added automated milestone audit, Nyquist validation, and dedicated tech-debt/todo closure phases (11.1, 12) |
 | v0.6 | 7 | 14 | Stream-isolated PipeWire DSP/docking, pure-Python D-Bus MPRIS2, `--onevent` push resilience, and 100% Nyquist compliance |
 | v0.7 | 13 | 98 | Unified CDP Platform Bridge, TV Split-View + `parec` visualizer, Offline Travel Mode, Queue/Playlist Studio, Stats & Backups |
+| v0.8.0-beta.6 | 12 | 66 | 51-pillar + Group J modernization: domain packages, codegen contracts, Playback FSM, SQLite WAL, resilience/PipeWire hardening, SAST/SLSA CI, i18n, test pyramid, shim removal & 11/11 live CDP canary |
 
 ### Cumulative Quality
 
@@ -137,6 +177,7 @@
 | v0.5 | 152 (16 files) | 458 | 13,995 TS + 5,776 Python |
 | v0.6 | 175 (16 files) | 547 | 17,581 TS + 11,028 Python |
 | v0.7 | 475 (36 files) | 846 | 48,477 TS + 22,105 Python |
+| v0.8.0-beta.6 | 561+ (53 files) | 840+ | 60,896 TS + 30,725 Python |
 
 ### Top Lessons (Verified Across Milestones)
 

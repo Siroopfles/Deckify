@@ -1,9 +1,10 @@
+import contextlib
 import hashlib
 import os
 import urllib.parse
 import urllib.request
-from pathlib import Path
-from py_modules.core.config import CACHE_DIR, MAX_IMAGE_BYTES, _API_SSL_CTX
+
+from py_modules.core.config import _API_SSL_CTX, CACHE_DIR, MAX_IMAGE_BYTES
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.core.storage import (
     DEFAULT_CACHE_TTL_SECONDS,
@@ -103,14 +104,14 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
     meta_path = str(resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.meta"))
     if os.path.isfile(cache_path) and os.path.isfile(meta_path):
         try:
-            with open(meta_path, "r", encoding="utf-8") as f:
+            with open(meta_path, encoding="utf-8") as f:
                 content_type = f.read().strip()
             with open(cache_path, "rb") as f:
                 body = f.read()
             # Update atime
             os.utime(cache_path, None)
             if active_storage is not None:
-                try:
+                with contextlib.suppress(Exception):
                     active_storage.touch_cache_entry(
                         url_hash,
                         "images",
@@ -118,8 +119,6 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
                         len(body),
                         ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
                     )
-                except Exception:
-                    pass
             return content_type, body
         except Exception:
             pass
@@ -144,7 +143,7 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
             with open(cache_path, "wb") as f:
                 f.write(body)
             if active_storage is not None:
-                try:
+                with contextlib.suppress(Exception):
                     active_storage.touch_cache_entry(
                         url_hash,
                         "images",
@@ -152,8 +151,6 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
                         len(body),
                         ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
                     )
-                except Exception:
-                    pass
             _clean_image_cache_lru(storage=active_storage)
         except Exception:
             pass

@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timedelta
 import json
 import os
 import re
 import threading
 import time
+from datetime import datetime, timedelta
 
 from py_modules.core.atomic_io import atomic_write_json
 from py_modules.core.decky_shim import decky
@@ -216,7 +216,7 @@ class StatsTracker:
         if not self._stats_file or not os.path.isfile(self._stats_file):
             return {"version": 1, "days": {}}
         try:
-            with open(self._stats_file, "r", encoding="utf-8") as f:
+            with open(self._stats_file, encoding="utf-8") as f:
                 raw = json.load(f)
             return _sanitize_stats_payload(raw)
         except Exception:
@@ -438,10 +438,18 @@ class StatsTracker:
             if self._dirty:
                 self._save_unlocked()
 
-    def flush(self) -> None:
+    def flush(self, reason: str = "manual") -> None:
         with self._lock:
             if self._dirty:
                 self._save_unlocked()
+        if self._storage is not None and reason in (
+            "pause",
+            "track_change",
+            "sleep",
+            "unload",
+            "close",
+        ):
+            self._storage.flush_all_coalesced(reason=reason)
 
     def get_stats(self, time_range: str = "all_time", game_catalog: dict | None = None) -> dict:
         if time_range not in ("week", "month", "all_time"):

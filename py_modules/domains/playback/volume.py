@@ -1,21 +1,23 @@
 import asyncio
+import contextlib
 import math
 import os
+import shutil
 import subprocess
 import time
 import urllib.error
+
 from py_modules.core.config import _save_settings
 from py_modules.core.decky_shim import PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
 from py_modules.domains.audio.engine import (
     _parse_pactl_sink_inputs,
-    _get_pactl_sinks,
     _set_pactl_sink_input,
     resolve_spotify_sink_input_ids,
 )
 from py_modules.integrations.spotify.client import (
-    _spotify_api_request,
     _parse_spotify_error,
+    _spotify_api_request,
 )
 
 
@@ -28,7 +30,10 @@ async def set_volume(plugin, volume_percent: int) -> dict:
     volume_percent = max(0, min(100, int(volume_percent)))
     try:
         await _exec(
-            _spotify_api_request, "me/player/volume", token, "PUT",
+            _spotify_api_request,
+            "me/player/volume",
+            token,
+            "PUT",
             {"volume_percent": volume_percent},
         )
         return {"ok": True}
@@ -77,9 +82,12 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
         env["PULSE_SERVER"] = PULSE_SERVER
 
         def _list_sinks():
+            pactl = shutil.which("pactl") or "/usr/bin/pactl"
             return subprocess.run(
-                ["pactl", "list", "sink-inputs"],
-                capture_output=True, text=True, env=env,
+                [pactl, "list", "sink-inputs"],
+                capture_output=True,
+                text=True,
+                env=env,
             )
 
         result = await _exec(_list_sinks)
@@ -93,11 +101,16 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
                 sink_input_id = current_id
                 break
         if sink_input_id:
+
             def _set_vol():
+                pactl = shutil.which("pactl") or "/usr/bin/pactl"
                 return subprocess.run(
-                    ["pactl", "set-sink-input-volume", sink_input_id, f"{int(percent)}%"],
-                    capture_output=True, text=True, env=env,
+                    [pactl, "set-sink-input-volume", sink_input_id, f"{int(percent)}%"],
+                    capture_output=True,
+                    text=True,
+                    env=env,
                 )
+
             await _exec(_set_vol)
             return True
     except Exception as e:
@@ -175,8 +188,10 @@ async def refresh_audio_stream_info(plugin) -> None:
         env["PULSE_SERVER"] = PULSE_SERVER
         res = await _exec(
             lambda: subprocess.run(
-                ["pactl", "list", "sink-inputs"],
-                capture_output=True, text=True, env=env,
+                [shutil.which("pactl") or "/usr/bin/pactl", "list", "sink-inputs"],
+                capture_output=True,
+                text=True,
+                env=env,
             ),
             timeout=4,
         )
@@ -300,7 +315,9 @@ class VolumeFader:
             pids = set()
             if getattr(self.plugin, "_process", None) and hasattr(self.plugin._process, "pid"):
                 pids.add(str(self.plugin._process.pid))
-            if getattr(self.plugin, "_spotify_client_process", None) and hasattr(self.plugin._spotify_client_process, "pid"):
+            if getattr(self.plugin, "_spotify_client_process", None) and hasattr(
+                self.plugin._spotify_client_process, "pid"
+            ):
                 pids.add(str(self.plugin._spotify_client_process.pid))
 
             ids = resolve_spotify_sink_input_ids(res.stdout, pids)
@@ -316,9 +333,9 @@ class VolumeFader:
             return False
         clamped_pct = max(0.0, min(150.0, float(percent)))
         try:
-            cmd, env = _build_deck_command([
-                "pactl", "set-sink-input-volume", str(sink_input_id), f"{int(round(clamped_pct))}%"
-            ])
+            cmd, env = _build_deck_command(
+                ["pactl", "set-sink-input-volume", str(sink_input_id), f"{int(round(clamped_pct))}%"]
+            )
             res = await _exec(
                 lambda: subprocess.run(cmd, capture_output=True, text=True, env=env),
                 timeout=2,
@@ -482,18 +499,14 @@ class VolumeFader:
         while self._fade_task and not self._fade_task.done():
             task = self._fade_task
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
             if my_seq != self._fade_seq:
                 return
         if my_seq != self._fade_seq:
             return
 
-        self._fade_task = asyncio.create_task(
-            self._execute_fade(target_sink_volume, duration_sec)
-        )
+        self._fade_task = asyncio.create_task(self._execute_fade(target_sink_volume, duration_sec))
 
     async def _execute_fade(self, target_vol: float, duration_sec: float) -> None:
         start_vol = self._current_sink_volume
@@ -545,13 +558,16 @@ class VolumeFader:
         base_vol = getattr(self.plugin, "_poll_volume", 80) or 80
         effective_vol = max(0, min(100, int(round(base_vol * ratio))))
 
-        await decky.emit("ducking_state_changed", {
-            "is_ducked": self.is_ducked,
-            "effective_volume": effective_vol,
-            "base_volume": base_vol,
-            "duck_reasons": list(self._duck_reasons),
-            "has_game_override": self.has_game_override,
-        })
+        await decky.emit(
+            "ducking_state_changed",
+            {
+                "is_ducked": self.is_ducked,
+                "effective_volume": effective_vol,
+                "base_volume": base_vol,
+                "duck_reasons": list(self._duck_reasons),
+                "has_game_override": self.has_game_override,
+            },
+        )
 
 
 class VoiceActivityDetector:
@@ -575,10 +591,8 @@ class VoiceActivityDetector:
     async def stop(self):
         if self._worker_task and not self._worker_task.done():
             self._worker_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._worker_task
-            except asyncio.CancelledError:
-                pass
             self._worker_task = None
 
     async def check_recording_streams(self) -> bool:
@@ -619,7 +633,9 @@ class VoiceActivityDetector:
                 await self.fader.set_ducking(False, reason="voice")
             return 2.0
 
-        is_playing = getattr(self.plugin, "_is_playing", False) or (getattr(self.plugin, "_poll_play_state", None) == "playing")
+        is_playing = getattr(self.plugin, "_is_playing", False) or (
+            getattr(self.plugin, "_poll_play_state", None) == "playing"
+        )
         if not is_playing:
             if self._voice_active:
                 self._voice_active = False
@@ -636,10 +652,9 @@ class VoiceActivityDetector:
                 self._voice_active = True
                 await self.fader.set_ducking(True, reason="voice")
         else:
-            if self._voice_active:
-                if now - self._last_speech_time >= hold_delay:
-                    self._voice_active = False
-                    await self.fader.set_ducking(False, reason="voice")
+            if self._voice_active and now - self._last_speech_time >= hold_delay:
+                self._voice_active = False
+                await self.fader.set_ducking(False, reason="voice")
 
         return 0.35
 
@@ -654,8 +669,6 @@ class VoiceActivityDetector:
             except Exception as e:
                 decky.logger.warning("VoiceActivityDetector error: %s", e)
                 await asyncio.sleep(1.0)
-
-
 
 
 def validate_eq_bands(bands: list[float]) -> tuple[list[float] | None, str | None]:

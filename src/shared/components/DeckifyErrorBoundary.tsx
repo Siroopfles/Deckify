@@ -15,6 +15,7 @@ export interface DeckifyErrorBoundaryProps {
 export interface DeckifyErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
+  retryFocused?: boolean;
 }
 
 const DEFAULT_ERROR_MESSAGE =
@@ -101,6 +102,8 @@ export class DeckifyErrorBoundary extends Component<
         <div>
           <DialogButton
             onClick={this.handleReset}
+            onGamepadFocus={() => this.setState({ retryFocused: true })}
+            onGamepadBlur={() => this.setState({ retryFocused: false })}
             style={{
               width: "auto",
               minWidth: "auto",
@@ -108,6 +111,8 @@ export class DeckifyErrorBoundary extends Component<
               padding: "8px 16px",
               fontSize: "calc(13px * var(--deckify-scale, 1))",
               fontWeight: 700,
+              outline: this.state.retryFocused ? "var(--deckify-focus-ring, 2px solid #1DB954)" : undefined,
+              outlineOffset: this.state.retryFocused ? "1px" : undefined,
             }}
           >
             {buttonLabel}

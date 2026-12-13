@@ -1,0 +1,17 @@
+{
+  "testRunner": "vitest",
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.json",
+  "mutate": [
+    "src/utils/playback.ts",
+    "src/core/rpcClient.ts",
+    "src/core/coalesce.ts"
+  ],
+  "thresholds": {
+    "high": 90,
+    "low": 80,
+    "break": 80
+  },
+  "tempDirName": "artifacts/stryker-tmp",
+  "reporters": ["clear-text", "progress"]
+}

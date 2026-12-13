@@ -1,6 +1,7 @@
 """Handheld battery Eco-Mode power governor and Linux sysfs battery reader."""
 
 import asyncio
+import contextlib
 import os
 import time
 
@@ -13,7 +14,7 @@ VALID_ECO_TIMEOUTS = frozenset({5, 10, 15, 20, 25, 30})
 
 def _read_sysfs_attr(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
         return ""
@@ -51,6 +52,37 @@ def read_power_supply_state(
     except OSError:
         return (False, False)
     return (has_battery, on_battery)
+
+
+def read_battery_capacity_pct(
+    sysfs_root: str = DEFAULT_SYSFS_POWER_SUPPLY,
+) -> int | None:
+    """Read system battery capacity percentage (0..100) from Linux sysfs, or None if unavailable."""
+    capacities: list[int] = []
+    try:
+        with os.scandir(sysfs_root) as entries:
+            for entry in entries:
+                try:
+                    if not entry.is_dir(follow_symlinks=True):
+                        continue
+                    supply_type = _read_sysfs_attr(os.path.join(entry.path, "type"))
+                    if supply_type != "Battery":
+                        continue
+                    scope = _read_sysfs_attr(os.path.join(entry.path, "scope"))
+                    if scope == "Device":
+                        continue
+                    raw_cap = _read_sysfs_attr(os.path.join(entry.path, "capacity"))
+                    if not raw_cap:
+                        continue
+                    cap_val = max(0, min(100, int(raw_cap)))
+                    capacities.append(cap_val)
+                except (OSError, ValueError):
+                    continue
+    except OSError:
+        return None
+    if not capacities:
+        return None
+    return min(capacities)
 
 
 class PowerGovernor:
@@ -94,10 +126,8 @@ class PowerGovernor:
         self._running = False
         if self._monitor_task:
             self._monitor_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._monitor_task
-            except asyncio.CancelledError:
-                pass
             self._monitor_task = None
 
     async def _monitor_loop(self) -> None:
@@ -215,10 +245,8 @@ class PowerGovernor:
             if prev_anim_suspended != self._animations_suspended:
                 analyzer = getattr(self._plugin, "_spectrum_analyzer", None)
                 if analyzer is not None and callable(getattr(analyzer, "evaluate_state", None)):
-                    try:
+                    with contextlib.suppress(Exception):
                         await analyzer.evaluate_state()
-                    except Exception:
-                        pass
 
             status_dict = self.get_status_dict()
             self._emit_if_changed(status_dict)
@@ -235,7 +263,7 @@ class PowerGovernor:
         if not engine_running and hasattr(self._plugin, "start_librespot"):
             start_res = await self._plugin.start_librespot()
             if isinstance(start_res, dict) and start_res.get("ok"):
-                from py_modules import rpc_playback
+                from py_modules.domains.playback import controls as rpc_playback
 
                 for _ in range(4):
                     await asyncio.sleep(0.3)

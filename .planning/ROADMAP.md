@@ -6,7 +6,8 @@
 - ✅ **v0.5: In-Game Flow & Music Discovery** — Phases 6-12 (shipped 2026-11-15) — [Full Archive](.planning/milestones/v0.5-ROADMAP.md)
 - ✅ **v0.6: Audio DSP, Docked Flow & System Resilience** — Phases 13-18.1 (shipped 2026-11-18) — [Full Archive](.planning/milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7: Studio, Living Room TV, Offline Travel & Ultimate Immersion** — Phases 19-30.1 (shipped 2026-12-03) — [Full Archive](.planning/milestones/v0.7-ROADMAP.md)
-- 🚧 **v0.8.0-beta.3: Industry Standards Modernization & Beta Readiness** — Phases 31-37 (in progress)
+- ✅ **v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness** — Phases 31-37.4.1 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
+- 🚧 **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (in progress)
 
 ## Phases
 
@@ -75,213 +76,61 @@
 
 </details>
 
-### 🚧 v0.8.0-beta.3: Industry Standards Modernization & Beta Readiness (In Progress)
+<details>
+<summary>✅ v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness (Phases 31-37.4.1) — SHIPPED 2026-12-13</summary>
 
-**Milestone Goal:** Benchmark Deckify against modern industry standards across all 51 pillars and Group J, decompose remaining monoliths with zero feature loss, enforce all 8 Hard Platform Invariants, and achieve rock-solid Beta readiness.
+- [x] **Phase 31: Foundation, Directory Layout & Monolith Decomposition** (6/6 plans) — Domain package layout, `AppContext` DI, `FeatureRegistry` kill-switches, decomposition of all 7 monoliths with zero feature loss, and initial ADRs (completed 2026-12-03)
+- [x] **Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage** (6/6 plans) — Code-generated Python/TS/Valibot RPC contracts, deterministic `PlaybackStateMachine` SSOT, `v1 -> v2` settings schema & deprecation policy, and SQLite WAL + atomic JSON storage (completed 2026-12-03)
+- [x] **Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening** (6/6 plans) — Uniform `{ ok, data, error }` envelopes, token-bucket priority scheduler + `--onevent` push, `AbortController`, `TaskGroup` sleep/wake supervision, and `steamwebhelper`-isolated PipeWire/Connect routing (completed 2026-12-06)
+- [x] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** (9/9 plans) — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation (completed 2026-12-06)
+- [x] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** (8/8 plans) — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n (completed 2026-12-07)
+- [x] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** (6/6 plans) — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis (completed 2026-12-07)
+- [x] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** (9/9 plans) — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary (completed 2026-12-07)
+- [x] **Phase 37.1: Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup** (7/7 plans, INSERTED) — Aligned metadata on `v0.8.0-beta.6`, fixed `privacy.py` storage reset, migrated all 106 `callable()` sites to `rpcClient.ts`, and backfilled `SUMMARY.md`/`VALIDATION.md` (completed 2026-12-07)
+- [x] **Phase 37.2: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata** (1/1 plan, INSERTED) — Exposed `Plugin.get_deprecation_warnings`, fixed `dock_sw.start()` watchdog call, and closed remaining audit warnings (completed 2026-12-07)
+- [x] **Phase 37.3: Close gap: rpcClient toggle_like and set_native_mix RPC names** (1/1 plan, INSERTED) — Aligned `toggleLike`/`setNativeMix` wire names 1:1 with `RPC_SPECS` and `main.Plugin` (completed 2026-12-08)
+- [x] **Phase 37.4: Address tech debt: ESLint warnings & transitional shims** (5/5 plans, INSERTED) — Eliminated all production ESLint warnings and removed all 25 backend + 29 frontend transitional shims (completed 2026-12-13)
+- [x] **Phase 37.4.1: Address tech debt: audit metadata & unused RPC methods** (2/2 plans, INSERTED) — Redacted `settings_rpc.get_settings`, privatized internal methods, removed unused RPCs, and backfilled audit metadata (completed 2026-12-13)
 
-- [ ] **Phase 31: Foundation, Directory Layout & Monolith Decomposition** — Domain package layout, `AppContext` DI, `FeatureRegistry` kill-switches, decomposition of all 7 monoliths with zero feature loss, and initial ADRs.
-- [x] **Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage** — Code-generated Python/TS/Valibot RPC contracts, deterministic `PlaybackStateMachine` SSOT, `v1 -> v2` settings schema & deprecation policy, and SQLite WAL + atomic JSON storage. (completed 2026-12-03)
-- [x] **Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening** — Uniform `{ ok, data, error }` envelopes, token-bucket priority scheduler + `--onevent` push, `AbortController`, `TaskGroup` sleep/wake supervision, and `steamwebhelper`-isolated PipeWire/Connect routing. (completed 2026-12-06)
-- [x] **Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment** — OAuth/PKCE & `_root` least-privilege audit, SAST/secret scanning, log redaction + Factory Reset + Diagnostics Zip, Decky Store metadata, license attribution, and full `.github/` automation. (completed 2026-12-06)
-- [ ] **Phase 35: Frontend Engineering, Controller UX, Performance & i18n** — Focus-pinned `@tanstack/react-virtual` lists, React Error Boundaries, CSS Loader semantic theming, bundle/memory budgets, `bannerBus` deduplication, and typed `useTranslation()` i18n. (gap closure in progress)
-- [ ] **Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth** — SQLite offline mutation outbox, battery-safe N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop/TV mode transitions, chord collision checks, and `vdf_parser.py` hysteresis.
-- [ ] **Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml` + custom ESLint guardrails, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak, compatibility matrix, CI benchmarks, scoped mutation gates, and live Steam Machine canary.
+*Archived in:* [.planning/milestones/v0.8.0-beta.6-ROADMAP.md](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
 
-## Phase Details
+</details>
 
-### Phase 31: Foundation, Directory Layout & Monolith Decomposition
-**Goal**: Establish the extensible domain directory layout (`py_modules/{contracts,core,domains,integrations,features}/`, `src/{contracts,core,app,features,shared}/`), `AppContext` DI, `FeatureRegistry` kill-switches, and decompose all 7 monoliths with zero feature loss and initial ADRs.
-**Depends on**: Nothing (first phase of `v0.8.0-beta.3`, continuing from `v0.7` Phase 30.1)
-**Requirements**: ARCH-01, ARCH-02, ARCH-03, GOV-01
-**Success Criteria** (what must be TRUE):
-  1. Deckify builds and runs inside SteamOS GamepadUI with all root entrypoints (`main.py`, `plugin.json`, `dist/index.js`, `bin/librespot`) intact and zero `bin/py_modules/` shadowing.
-  2. Every capability from the 7 decomposed monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) operates with 100% feature parity using `AppContext` DI instead of `common._MAIN_MODULE` or wildcard imports.
-  3. Disabling any optional subsystem (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`, `input_chords`, `sleep_timer`) via `FeatureRegistry` runtime kill-switches cleanly isolates that feature without degrading core playback.
-  4. Architecture Decision Records in `docs/adr/` document all core platform invariants (Base64 CSP proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` isolation, CDP bridge, `__name__ == "_"`).
-**Plans:** 6/6 plans executed
+## Active Milestone: v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure
 
-Plans:
-**Wave 1**
-- [x] 31-01-PLAN.md — Core directory layout, AppContext DI, FeatureRegistry & sleep_timer tracer
-- [x] 31-02-PLAN.md — MADR Architecture Decision Records (docs/adr/0001-0005)
+- [ ] **Phase 38: CI Strict Quality Gates & PR #29 Closure** — Restore all strict lint/type/coverage/SAST gates without relaxing thresholds and get PR #29 100% green for merge into `main`.
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 31-03-PLAN.md — Backend standalone relocation & cdp_bridge/mpris monolith decomposition
-- [x] 31-05-PLAN.md — Frontend contracts/core/shared extraction & src/index.tsx decomposition
+### Phase 38: CI Strict Quality Gates & PR #29 Closure
 
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 31-04-PLAN.md — Backend rpc_playback/rpc_library/main.py decomposition & 12-module wiring
-- [x] 31-06-PLAN.md — Frontend features/ tabs, DeckifyExpandedModal & SettingsTab kill-switches
-
-### Phase 32: Contracts, Playback FSM, Settings Schema & Unified Storage
-**Goal**: Establish type-safe Python ↔ TypeScript RPC contracts, a deterministic `PlaybackStateMachine` SSOT, versioned schema-driven settings (`v1 -> v2`), and crash-safe SQLite WAL + atomic JSON persistence.
-**Depends on**: Phase 31
-**Requirements**: CONTRACT-01, STATE-01, SETTINGS-01, STORAGE-01, DATA-03, ENG-04
-**Success Criteria** (what must be TRUE):
-  1. Running the contract generator from `py_modules/contracts/` produces `contracts/*.schema.json`, `src/contracts/rpc.ts`, and Valibot guards, and all frontend RPC calls route through `src/core/rpcClient.ts` with zero drift.
-  2. Rapidly alternating playback sources (`librespot --onevent`, CDP, Spotify Web API, and optimistic actions) resolves deterministically in `PlaybackStateMachine` without rubberbanding or split-brain state.
-  3. Existing `v1` `settings.json` files migrate automatically to `v2` on startup with deprecated keys emitting structured warnings and preserving all user preferences.
-  4. Stats, lyrics offsets, queue metadata, and cache indices persist in SQLite WAL (`deckify.db`), while `settings.json` and `tokens.json` survive simulated power-loss via `temp + fsync + os.replace` atomic writes.
-**Plans**: 6/6 plans complete
-- [x] 32-01-PLAN.md
-- [x] 32-02-PLAN.md
-- [x] 32-03-PLAN.md
-- [x] 32-04-PLAN.md
-- [x] 32-05-PLAN.md
-- [x] 32-06-PLAN.md
-
-### Phase 33: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
-**Goal**: Wrap all external I/O, daemon lifecycles, and PipeWire/Connect audio routing in uniform error envelopes, token-bucket rate limiting, `TaskGroup` supervision, and deterministic audio guardrails.
-**Depends on**: Phase 32
-**Requirements**: RESIL-01, RESIL-02, RESIL-03, RESIL-04, RESIL-05, AUDIO-01, AUDIO-02, AUDIO-03, PLAT-05
-**Success Criteria** (what must be TRUE):
-  1. Every RPC endpoint returns a uniform `{ ok, data, error }` envelope and never crashes the Decky event loop, while Spotify Web API, LRCLIB, and CDP calls respect circuit breakers, `Retry-After` headers, and user-action preemption.
-  2. Rapid D-pad/trigger bursts are coalesced and cancelled cleanly via `AbortController`, and `_unload` / `sleep` / `wake` transitions leave zero zombie `librespot` or `pactl` processes.
-  3. Dock/HDMI/BT/USB audio hot-plug switching, 10-band EQ, ReplayGain, and crossfade operate without muting or altering `steamwebhelper` or `Chromium` UI sounds, and unplugged/missing sinks trigger clean auto-pause and recovery.
-  4. External Spotify Connect devices taking over or yielding playback hand off cleanly without state fights, and watchdogs auto-recover from corrupt caches or crashed `librespot` daemons.
-**Plans:** 6/6 plans complete
+**Goal:** Resolve all remaining CI failures on PR #29 strictly (zero relaxed thresholds) so `v0.8.0-beta.7` can be merged into `main` immediately before opening `v0.9.0-beta.1`.
+**Depends on:** Nothing
+**Requirements:** CI-01, CI-02, CI-03, CI-04, CI-05
+**Success Criteria:**
+1. `ruff check .` passes with the full `select = ["E", "F", "I", "UP", "B", "SIM"]` rule set and zero temporary ignores in `pyproject.toml`.
+2. `mypy py_modules/contracts py_modules/core` passes with `strict = true`.
+3. `pnpm exec vitest run --coverage` passes with `>= 95%` global `lines`, `functions`, and `statements` coverage in `vitest.config.ts`.
+4. `scripts/check_test_parity.py`, `pytest --cov-fail-under=95`, and `pytest -m "fuzz or chaos"` all pass in CI.
+5. Bandit SARIF upload runs without the `-ll` filter and all PR #29 checks are green and ready to merge.
+**Plans:** 7 plans
 
 Plans:
-**Wave 1**
-- [x] 33-01-PLAN.md — Contracts (RpcError.retryable, RpcEnvelope, StatusResponse.device_name, SettingsV2 audio fields), codegen, CircuitBreaker & @rpc_safe
-- [x] 33-02-PLAN.md — TaskSupervisor (asyncio.TaskGroup + process-group cleanup) & non-blocking startup/watchdog self-heal
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 33-03-PLAN.md — TokenBucketScheduler priority queue, 429/breaker polling pause, LRCLIB breaker & main.py TaskSupervisor wiring
-- [x] 33-04-PLAN.md — PipeWire sink-loss auto-pause, paused reconnect binding, steamwebhelper isolation & librespot ReplayGain/EQ tuning
-- [x] 33-05-PLAN.md — Frontend coalescing (220ms seek/vol, 150ms next/prev) & AbortController cancellation across dynamic tabs
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 33-06-PLAN.md — PlaybackStatusPill, passive remote Connect ("Switch to Deck"), SettingsTab guardrails & audio_sink_event toasts
-
-### Phase 34: Security, Privacy, Decky Store Compliance & GitHub Environment
-**Goal**: Harden OAuth/PKCE, least-privilege execution, SAST/secret scanning, privacy controls, Decky Store packaging, license attribution, and full GitHub open-source automation.
-**Depends on**: Phase 31
-**Requirements**: SEC-01, SEC-02, PRIV-01, REL-01, ENG-03, GH-01, GH-02, GH-03, GH-04
-**Success Criteria** (what must be TRUE):
-  1. OAuth tokens (`0600` perms), `127.0.0.1`/`AF_UNIX` binds, path-traversal guards, `_root` privilege boundaries, and `bandit`/`semgrep`/`gitleaks` SAST checks pass in Husky hooks and CI with zero secret leaks in logs.
-  2. Users can trigger a 1-click "Factory Reset / Clear All Local Data" (and `uninstall.sh` cleanup) and export a 1-click anonymized Diagnostics Zip with all tokens/secrets redacted.
-  3. Decky Store compliance (`plugin.json`/`package.json` version sync, SHA-256 `librespot` checksums, `install.sh`/`uninstall.sh`), `pip-audit`/`pnpm audit`, and `THIRD_PARTY_LICENSES`/`NOTICE` checks pass in CI.
-  4. GitHub community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `CODEOWNERS`), Issue/PR templates, `dependabot.yml`, upgraded `ci.yml`, and `release.yml` (`git-cliff` + `SHA256SUMS.txt` + SLSA provenance) are active.
-**Plans:** 9/9 plans complete
-
-Plans:
-- [x] 34-08-PLAN.md
-
-**Wave 1**
-- [x] 34-01-PLAN.md — Path-traversal & inner-symlink guards (`paths.py`, `proxy.py`, `lyrics.py`, `backup.py`)
-- [x] 34-02-PLAN.md — Privacy, Structured Rotating Logging (`RedactingFilter`) & `uninstall.sh` (`--purge`)
-- [x] 34-07-PLAN.md — OAuth/PKCE bind/timeout hardening (`127.0.0.1` / `mode='qr'`) & `_root` subprocess audit
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 34-03-PLAN.md — Diagnostics Zip (`0o600`), Factory Reset UI/RPC, `install.sh` checksums & Decky Store compliance
-- [x] 34-04-PLAN.md — SAST/Secret Scanning (`bandit`, `semgrep`, `gitleaks`), `.husky/pre-commit` & `THIRD_PARTY_LICENSES`
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 34-05-PLAN.md — GitHub Community Health, CODEOWNERS, Issue/PR Templates & Dependabot
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 34-06-PLAN.md — CI Security/Compliance Gates (`ci.yml`) & SLSA Release Pipeline (`release.yml`, `cliff.toml`, `branch-protection.md`)
-
-**Wave 5** *(blocked on Wave 4 completion)*
-- [x] 34-08-PLAN.md — AI GitHub Workflow Skill (`.agents/skills/github-workflow/SKILL.md`), Fork Safety (`Siroopfles/Deckify`) & Validation Tests
-- [x] 34-09-PLAN.md — Gap Closure (`G-34-2`): Fix `upload-artifact@v4` stripped paths in `release.yml` & regression test in `test_github_env.py`
-
-### Phase 35: Frontend Engineering, Controller UX, Performance & i18n
-**Goal**: Deliver 60fps virtualized GamepadUI navigation, crash-isolated Error Boundaries, CSS Loader semantic theming, memory/bundle budgets, and typed localization.
-**Depends on**: Phase 32
-**Requirements**: UI-01, UI-02, PERF-01, PERF-02, I18N-01, UX-01, UX-02, UX-03, UX-04, UX-05
-**Success Criteria** (what must be TRUE):
-  1. Playlists and Liked Songs with 1,000+ tracks scroll at 60fps via `@tanstack/react-virtual` (`useFlushSync: false`) without losing D-pad spatial focus, while supporting touch and keyboard/mouse input alongside `flow-children="horizontal"` navigation.
-  2. React Error Boundaries isolate `DeckifyOverlay`, `TvSplitView`, modal tabs, and QAM sections so an individual panel failure never crashes Steam UI, while `bannerBus.ts` deduplicates gameplay notifications.
-  3. Semantic SteamOS CSS variables replace hardcoded colors/z-indexes for CSS Loader compatibility, skeleton loaders/optimistic rollbacks eliminate layout shift, and single-bundle `dist/index.js` + RAM/GC budgets stay within targets across multi-hour sessions.
-  4. Typed `useTranslation()` respects SteamOS/Decky locale, and CI verifies `README.md`, `README_JP.md`, `README_ZH.md`, and `site/index.html` remain synchronized.
-**Plans:** 6/8 plans complete
-
-Plans:
-**Wave 1**
-- [x] 35-01-PLAN.md — Package legitimacy gate, VirtualList tracer (`useFlushSync: false` + QueueTab), DeckifyErrorBoundary & SkeletonLoader
-- [x] 35-02-PLAN.md — Semantic CSS Loader tokens (`styles.ts` / `themeBus.ts`), ActionLegendBar, focus ring & `bannerBus` deduplication
-- [x] 35-03-PLAN.md — `SettingsV2.ui_language` + codegen, typed `useTranslation()` (9 locales) & frontend/backend LRU+TTL cache bounds
-- [ ] 35-07-PLAN.md — Gap Closure (`G-35-1`): Multi-window CEF `ownerDocument` CSS token injection & `ActionLegendBar` `B` hint
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 35-04-PLAN.md — Roll out VirtualList, SkeletonLoader, touch/mouse parity (`•••` + right-click) & sub-modal focus restoration across 7 library tabs
-- [ ] 35-08-PLAN.md — Gap Closure (`G-35-2`): Full `useTranslation()` wiring (`Sidebar`, `SettingsTab`, `QAM`, `hintText`) & `pluginRuntime` `ui_language` sync
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 35-05-PLAN.md — App shell integration: deferred tab mounting, 1Hz clock leaf isolation, ErrorBoundaries, optimistic rollbacks & i18n wiring
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 35-06-PLAN.md — Docs sync (`README*.md`, `site/index.html`), CI bundle-budget (`<= 1.50 MB`) & docs-sync gates, and Phase 35 CDP suite (`16-phase35-frontend-ux.mjs`)
-**UI hint**: yes
-
-### Phase 36: Data Integrity, Offline Continuity & SteamOS Hardware Depth
-**Goal**: Harden offline Travel Mode mutation replay, battery-aware prefetching, portable checksummed backups, SSD wear-leveling quotas, and SteamOS hardware/mode transitions.
-**Depends on**: Phase 32, Phase 33
-**Requirements**: DATA-01, DATA-02, DATA-04, DATA-05, PLAT-01, PLAT-02, PLAT-03, PLAT-04
-**Success Criteria** (what must be TRUE):
-  1. Likes, playlist edits, and lyrics offsets made while offline or in Travel Mode queue in SQLite and replay idempotently on reconnect without data loss, while next-in-queue cover art and lyrics prefetch within rate and battery limits.
-  2. Checksummed, schema-versioned `backup.py` archives export from Steam Deck and import cleanly onto Steam Machine (and vice versa), while disk quotas and write coalescing bound SSD writes.
-  3. Deckify detects GamepadUI vs. Desktop Mode vs. headless Steam Machine, transitions `TvSplitView` vs. handheld layouts cleanly on Dock/HDMI-CEC changes, and avoids chord collisions with SteamOS shortcuts.
-  4. Game launches, exits, and Non-Steam VDF shortcuts trigger soundtrack/profile switches without flapping during rapid Proton/launcher transitions.
-**Plans**: 6 plans
-
-Plans:
-**Wave 1**
-- [ ] 36-01-PLAN.md — SQLite v2 offline mutation outbox, LWW compaction, and 403/404/410 failure isolation (`DATA-01`)
-- [ ] 36-03-PLAN.md — Backup v2 SHA-256 checksums, Steam Deck ↔ Steam Machine hardware preservation, Merge/Overwrite & `~/Downloads` (`DATA-04`)
-- [ ] 36-04-PLAN.md — SteamOS mode detector (`gamepadui`/`desktop`/`headless`), `soundtrack.py` symmetric hysteresis & `vdf_parser.py` hardening (`PLAT-01`, `PLAT-03`)
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 36-02-PLAN.md — `SettingsV2` + `codegen`, battery-aware N+1/N+2 prefetching, SSD write coalescing & cache-quota eviction (`DATA-02`, `DATA-05`)
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 36-05-PLAN.md — Backend RPCs, sleep/unload flushes, Desktop Mode chord gating, chord collision warnings & Settings/Backup UI (`DATA-01`, `DATA-04`, `DATA-05`, `PLAT-01`, `PLAT-02`)
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 36-06-PLAN.md — Reconnect `bannerBus` sync prompt, QAM outbox/TV override, state-preserving `TvSplitView` transitions, 9-locale i18n & CDP suite (`DATA-01`, `PLAT-01`, `PLAT-02`, `PLAT-04`)
-**UI hint**: yes
-
-### Phase 37: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
-**Goal**: Complete the modular test pyramid, unify contributor DX and custom lint guardrails, and certify `v0.8.0-beta.3` via offline VCRs, fuzzing, chaos/24h soak, mutation gates, and live Steam Machine canary runs.
-**Depends on**: Phase 33, Phase 34, Phase 35, Phase 36
-**Requirements**: TEST-01, TEST-02, TEST-03, TEST-04, COMPAT-01, DX-01, ENG-01, ENG-02, ENG-05
-**Success Criteria** (what must be TRUE):
-  1. All unit, contract, integration, and E2E tests run in a modular `tests/` + `scripts/cdp-tests/` pyramid with deterministic offline VCR fixtures for Spotify Web API, LRCLIB, and Steam CDP in seconds.
-  2. `pyproject.toml` (`ruff`, `mypy`, `pytest`), strict `tsconfig.json`, and custom ESLint rules (banning `flow-children="row"`, raw `<img>`, missing i18n keys) pass with zero errors.
-  3. `hypothesis` and `fast-check` property fuzzing, fault-injection chaos tests, a 24-hour Steam Machine memory/handle soak test, CI micro-benchmarks, and scoped `mutmut`/Stryker mutation gates pass on core modules.
-  4. The SteamOS/Decky/CDP compatibility matrix is verified and `scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs` exit 0 with captured logs and screenshots on the live Steam Machine.
-**Plans**: TBD
-
-## Progress
-
-**Execution Order:**
-Phases execute in numeric order with parallel opportunities where dependencies allow: 31 → 32 / 34 → 33 / 35 → 36 → 37
-
-| Phase | Milestone | Plans Complete | Status | Completed |
-|-------|-----------|----------------|--------|-----------|
-| 1-5 | v0.4 | 7/7 | Complete | 2026-11-12 |
-| 6-12 | v0.5 | 22/22 | Complete | 2026-11-15 |
-| 13-18.1 | v0.6 | 14/14 | Complete | 2026-11-18 |
-| 19-30.1 | v0.7 | 98/98 | Complete | 2026-12-03 |
-| 31. Foundation, Directory Layout & Monolith Decomposition | v0.8.0-beta.3 | 6/6 | In Progress | - |
-| 32. Contracts, Playback FSM, Settings Schema & Unified Storage | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-03 |
-| 33. Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening | v0.8.0-beta.3 | 6/6 | Complete    | 2026-12-06 |
-| 34. Security, Privacy, Decky Store Compliance & GitHub Environment | v0.8.0-beta.3 | 9/9 | Complete    | 2026-12-06 |
-| 35. Frontend Engineering, Controller UX, Performance & i18n | v0.8.0-beta.3 | 6/8 | In Progress | - |
-| 36. Data Integrity, Offline Continuity & SteamOS Hardware Depth | v0.8.0-beta.3 | 0/? | Not started | - |
-| 37. Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary | v0.8.0-beta.3 | 0/? | Not started | - |
-
----
+- [ ] 38-01-PLAN.md — Wave 1: Mechanical CI config, test-parity baseline path, Bandit `-ll` removal & `B607` triage, `cjk_tables.py` dedup, full `ruff` rule set (CI-01, CI-04, CI-05)
+- [ ] 38-02-PLAN.md — Wave 2: Scoped `mypy` strict flags override fix + resolve all 139 errors in `py_modules/contracts` and `py_modules/core` (CI-02)
+- [ ] 38-03-PLAN.md — Wave 2: Frontend Vitest `>= 95%` coverage (`steamMenu.test.tsx`, `themeBus.test.ts`, expanded `rpcClient.test.ts` & `pluginRuntime.test.tsx`) (CI-03)
+- [ ] 38-05-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/library` (CI-04)
+- [ ] 38-06-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/playback` and `py_modules/domains/audio` (CI-04)
+- [ ] 38-04-PLAN.md — Wave 3: Fix 3 legacy e2e assertions + `py_modules/core` coverage boost + full `pytest --cov-fail-under=95` & `fuzz or chaos` gate (CI-04)
+- [ ] 38-07-PLAN.md — Wave 4: Full local gate run, push to `origin` (`Siroopfles/Deckify`), confirm all 18 non-skipped PR #29 checks pass (CI-01..CI-05)
 
 ## Backlog & Future Milestones
 
-See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan**:
-- **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music`) integrated alongside Spotify library tabs.
+See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
+- **UI/UX Revamp & Settings Overhaul**: Categorized/searchable Settings, QOL revamp, live Steam Machine CDP verification.
+- **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music` & Steam soundtracks).
 - **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
-- **SCROBBLE-01**: Built-in **Last.fm** and **ListenBrainz** scrobbling (50% / 4-minute rule with offline retry queue — deferred from v0.7 Phase 30 per `30-CONTEXT.md` D-08).
+- **Playlist Duplicate & Dead-Track Cleaner**: Always with confirm modal; test on dedicated test playlist only.
+- **Bluetooth Auto-Switching Audio Profiles**, **Diagnostic-Gated Safe Mode**, **TV Corner Mini-HUD**, **Spotify Canvas**, **Pocket Mode**, **Wake-on-LAN**, **Webhook/MQTT**, **Flatpak Installer**, **First-Run Onboarding Wizard**.
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

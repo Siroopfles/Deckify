@@ -1,7 +1,8 @@
 """Deduplicated session-scoped deprecation warning registry (ENG-04)."""
 
-from dataclasses import dataclass
+import contextlib
 import threading
+from dataclasses import dataclass
 from typing import Any
 
 from py_modules.core.decky_shim import decky
@@ -82,10 +83,8 @@ class DeprecationRegistry:
         if target_logger is not None:
             warn_fn = getattr(target_logger, "warning", None)
             if callable(warn_fn):
-                try:
+                with contextlib.suppress(Exception):
                     warn_fn(message)
-                except Exception:
-                    pass
         return True
 
     def get_summary(self) -> dict[str, Any]:

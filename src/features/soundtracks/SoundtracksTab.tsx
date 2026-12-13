@@ -20,7 +20,7 @@ import {
 } from "@decky/ui";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
-import { callable } from "@decky/api";
+import { rpcClient } from "../../core/rpcClient";
 import { FaGamepad, FaPlus, FaTimes, FaTrash, FaSearch, FaMusic, FaSlidersH } from "react-icons/fa";
 import {
   EqualizerPreset,
@@ -65,15 +65,6 @@ const TextFieldCompat = TextField as unknown as FC<TextFieldPropsLike>;
 
 const SAVE_ERROR_MESSAGE =
   "Failed to save game audio profile — verify Decky storage permissions and try again.";
-
-const backendGetInstalledGames = callable<[boolean?], InstalledGame[]>("get_installed_games");
-const backendGetProfiles = callable<[], Record<string, SoundtrackProfile>>("get_game_soundtrack_profiles");
-const backendSaveProfile = callable<[number, SoundtrackProfile], { ok: boolean; error?: string }>(
-  "save_game_soundtrack_profile"
-);
-const backendDeleteProfile = callable<[number], { ok: boolean; error?: string }>(
-  "delete_game_soundtrack_profile"
-);
 
 export interface SoundtracksTabProps {
   runningAppId?: number | null;
@@ -135,8 +126,8 @@ function executeSaveProfile(
   appId: number,
   updated: SoundtrackProfile,
   showToast?: (msg: string) => void
-): Promise<{ ok: boolean; error?: string }> {
-  return backendSaveProfile(appId, updated)
+): Promise<{ ok: boolean; error?: string | null }> {
+  return rpcClient.saveGameSoundtrackProfile(appId, updated)
     .then((res) => {
       if (!res?.ok) {
         showToast?.(SAVE_ERROR_MESSAGE);
@@ -737,7 +728,43 @@ function renderProfileDeleteActions(opts: {
   );
 }
 
-function renderGameCard(opts: {
+function renderGameCardBody(opts: GameCardOpts) {
+  const {
+    game, existingProfile, profile, isRunning, isConfirmingDelete, globalDuckingPct,
+    onPersist, onOpenPicker, onOpenEqModal, onStartConfirmDelete, onCancelConfirmDelete,
+    onConfirmDelete, btnFocus,
+  } = opts;
+  return (
+    <Focusable
+      flow-children="column"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        paddingTop: 8,
+        borderTop: "1px solid rgba(255,255,255,0.07)",
+      }}
+    >
+      {renderPlaylistSection({ game, profile, onPersist, onOpenPicker, btnFocus })}
+      {renderPlaybackDropdowns({ game, profile, onPersist })}
+      {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal, btnFocus })}
+      {renderAutoAndDuckTogglesRow({ game, profile, isRunning, onPersist })}
+      {renderVolumeOverrideRow({ game, profile, isRunning, onPersist })}
+      {renderDuckingOverrideRow({ game, profile, isRunning, globalDuckingPct, onPersist })}
+      {existingProfile &&
+        renderProfileDeleteActions({
+          appId: game.app_id,
+          isConfirming: isConfirmingDelete,
+          onStartConfirm: onStartConfirmDelete,
+          onCancelConfirm: onCancelConfirmDelete,
+          onConfirmDelete,
+          btnFocus,
+        })}
+    </Focusable>
+  );
+}
+
+type GameCardOpts = {
   game: InstalledGame;
   existingProfile: SoundtrackProfile | undefined;
   profile: SoundtrackProfile;
@@ -753,25 +780,10 @@ function renderGameCard(opts: {
   onCancelConfirmDelete: (appId?: number) => void;
   onConfirmDelete: (appId: number) => void;
   btnFocus: BtnFocusHandlers;
-}) {
-  const {
-    game,
-    existingProfile,
-    profile,
-    isRunning,
-    isExpanded,
-    isConfirmingDelete,
-    globalDuckingPct,
-    onToggleExpand,
-    onPersist,
-    onOpenPicker,
-    onOpenEqModal,
-    onStartConfirmDelete,
-    onCancelConfirmDelete,
-    onConfirmDelete,
-    btnFocus,
-  } = opts;
+};
 
+function renderGameCard(opts: GameCardOpts) {
+  const { game, profile, isRunning, isExpanded, onToggleExpand } = opts;
   return (
     <Focusable
       key={game.app_id}
@@ -784,37 +796,13 @@ function renderGameCard(opts: {
         display: "flex",
         flexDirection: "column",
         gap: 12,
+        minWidth: 0,
+        maxWidth: "100%",
+        boxSizing: "border-box",
       }}
     >
       {renderGameHeader({ game, profile, isRunning, onToggle: onToggleExpand })}
-      {isExpanded && (
-        <Focusable
-          flow-children="column"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            paddingTop: 8,
-            borderTop: "1px solid rgba(255,255,255,0.07)",
-          }}
-        >
-          {renderPlaylistSection({ game, profile, onPersist, onOpenPicker, btnFocus })}
-          {renderPlaybackDropdowns({ game, profile, onPersist })}
-          {renderEqPresetRow({ game, profile, isRunning, onPersist, onOpenEqModal, btnFocus })}
-          {renderAutoAndDuckTogglesRow({ game, profile, isRunning, onPersist })}
-          {renderVolumeOverrideRow({ game, profile, isRunning, onPersist })}
-          {renderDuckingOverrideRow({ game, profile, isRunning, globalDuckingPct, onPersist })}
-          {existingProfile &&
-            renderProfileDeleteActions({
-              appId: game.app_id,
-              isConfirming: isConfirmingDelete,
-              onStartConfirm: onStartConfirmDelete,
-              onCancelConfirm: onCancelConfirmDelete,
-              onConfirmDelete,
-              btnFocus,
-            })}
-        </Focusable>
-      )}
+      {isExpanded && renderGameCardBody(opts)}
     </Focusable>
   );
 }
@@ -910,7 +898,7 @@ function useProfileSaveActions(opts: {
       clearPendingSaveTimer(saveTimersRef.current, key);
       delete pendingSavesRef.current[key];
       try {
-        const res = await backendDeleteProfile(appId);
+        const res = await rpcClient.deleteGameSoundtrackProfile(appId);
         if (!res?.ok) {
           showToast?.(SAVE_ERROR_MESSAGE);
           return;
@@ -954,7 +942,7 @@ function useGameModalActions(opts: {
   globalEqPreset: EqualizerPreset;
   globalEqCustomBands?: number[];
   scheduleSave: (appId: number, updated: SoundtrackProfile) => void;
-  saveImmediate: (appId: number, updated: SoundtrackProfile) => Promise<{ ok: boolean; error?: string }>;
+  saveImmediate: (appId: number, updated: SoundtrackProfile) => Promise<{ ok: boolean; error?: string | null }>;
   showToast?: (msg: string) => void;
   onPickerOpenChangeRef: MutableRefObject<((open: boolean) => void) | undefined>;
 }) {
@@ -1053,8 +1041,8 @@ function useInitialSoundtrackLoad(opts: {
     const pickerOpenRef = onPickerOpenChangeRef;
     const toastRef = showToastRef;
     Promise.all([
-      backendGetInstalledGames(false).catch(() => []),
-      backendGetProfiles().catch(() => ({})),
+      rpcClient.getInstalledGames(false).catch(() => []),
+      rpcClient.getGameSoundtrackProfiles().catch(() => ({})),
     ]).then(([fetchedGames, fetchedProfiles]) => {
       if (!mounted) return;
       const gamesList = Array.isArray(fetchedGames) ? fetchedGames : [];
@@ -1145,7 +1133,7 @@ function renderGamesList(opts: {
     btnFocus,
   } = opts;
   return (
-    <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <Focusable flow-children="column" data-deckify-sorted="az" style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}>
       {visibleGames.map((game) => {
         const existingProfile = profiles[String(game.app_id)];
         const profile = existingProfile
@@ -1240,7 +1228,11 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
   const { t } = useTranslation();
 
   return (
-    <Focusable aria-label={t("tabs.soundtracks")} flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <Focusable
+      aria-label={t("tabs.soundtracks")}
+      flow-children="column"
+      style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", overflowX: "hidden" }}
+    >
       {renderTabHeader()}
       {renderSearchBar(searchQuery, setSearchQuery)}
       {renderStatusBanner(loading, games.length, visibleGames.length)}

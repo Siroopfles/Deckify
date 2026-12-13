@@ -1,0 +1,18 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+    method: GET
+    uri: https://lrclib.net/api/get?artist_name=Deckify+Test+Artist&track_name=Offline+Cassette+Track
+  response:
+    body:
+      string: '{"id": 1001, "trackName": "Offline Cassette Track", "artistName": "Deckify Test Artist", "syncedLyrics": "[00:01.00] First offline line\n[00:05.50] Second offline line", "plainLyrics": "First offline line\nSecond offline line"}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

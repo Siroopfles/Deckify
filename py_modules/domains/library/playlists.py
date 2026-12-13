@@ -1,35 +1,40 @@
 """Playlist CRUD, track management, mixes, and folder hierarchy handlers."""
 
-import json
+import contextlib
 import secrets
 import time
 import urllib.error
 import urllib.parse
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import SPOTIFY_CDP_PORT, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.audio.engine import _cdp_get_playlist_tracks, _fetch_spotify_cdp_folder_tree
-from py_modules.domains.library.offline import annotate_offline_metadata
-from py_modules.domains.playback.controls import annotate_tracks_liked
+from py_modules.domains.library.offline import (
+    annotate_offline_metadata,
+    enqueue_offline_mutation,
+    is_offline_or_travel_mode,
+)
 from py_modules.integrations.cdp import (
     client as cdp_client,
+)
+from py_modules.integrations.cdp import (
     library as cdp_library,
 )
-from py_modules.integrations.cdp.client import _strip_html, is_spotify_client_running
 from py_modules.integrations.cdp.cache import (
     load_discovery_mixes_cache,
     save_discovery_mixes_cache,
 )
+from py_modules.integrations.cdp.client import _strip_html, is_spotify_client_running
 from py_modules.integrations.cdp.discovery import _classify_discovery_kind
-from py_modules.integrations.cdp.library import cdp_get_playlist_tracks
 from py_modules.integrations.cdp.player import cdp_set_playlist_mix
 from py_modules.integrations.images.proxy import _image_url, _proxy_folder_tree_images
 from py_modules.integrations.spotify.client import (
     _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 async def _get_current_user_id(plugin, token: str) -> str:
     """Return cached Spotify user ID, fetching /v1/me once per plugin session."""
@@ -55,8 +60,7 @@ async def get_playlists(plugin, offset: int = 0) -> dict:
         data = await _exec(_spotify_api_request, "me/playlists", token, "GET", {"limit": 50, "offset": offset})
         items = data.get("items", []) if data else []
         needs_uid = any(
-            not p.get("collaborative")
-            and str((p.get("owner") or {}).get("id") or "") not in ("", "spotify")
+            not p.get("collaborative") and str((p.get("owner") or {}).get("id") or "") not in ("", "spotify")
             for p in items
             if p
         )
@@ -71,22 +75,21 @@ async def get_playlists(plugin, offset: int = 0) -> dict:
             if owner_id == "spotify":
                 is_editable = False
             else:
-                is_editable = bool(
-                    collaborative
-                    or (owner_id and current_user_id and owner_id == current_user_id)
-                )
-            playlists.append({
-                "id": p["id"],
-                "uri": p.get("uri") or f"spotify:playlist:{p['id']}",
-                "name": p.get("name", ""),
-                "description": p.get("description") or "",
-                "collaborative": collaborative,
-                "owner_id": owner_id,
-                "is_editable": is_editable,
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-                "track_count": (p.get("items") or p.get("tracks") or {}).get("total", 0),
-            })
+                is_editable = bool(collaborative or (owner_id and current_user_id and owner_id == current_user_id))
+            playlists.append(
+                {
+                    "id": p["id"],
+                    "uri": p.get("uri") or f"spotify:playlist:{p['id']}",
+                    "name": p.get("name", ""),
+                    "description": p.get("description") or "",
+                    "collaborative": collaborative,
+                    "owner_id": owner_id,
+                    "is_editable": is_editable,
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                    "track_count": (p.get("items") or p.get("tracks") or {}).get("total", 0),
+                }
+            )
         annotate_offline_metadata(playlists)
         total = data.get("total", 0) if data else 0
         return {"ok": True, "playlists": playlists, "total": total, "offset": offset}
@@ -134,12 +137,9 @@ def _refresh_cached_mix_tracks(
                 break
         if not updated:
             norm_uri = f"spotify:playlist:{pid}"
-            is_core = (
-                pid == "37i9dQZF1EP6YuccBxUcC1"
-                or (
-                    owner_id.lower() == "spotify"
-                    and _classify_discovery_kind(pid, norm_uri, clean_name, owner_id, clean_desc) == "core"
-                )
+            is_core = pid == "37i9dQZF1EP6YuccBxUcC1" or (
+                owner_id.lower() == "spotify"
+                and _classify_discovery_kind(pid, norm_uri, clean_name, owner_id, clean_desc) == "core"
             )
             if is_core:
                 mixes.append(
@@ -232,7 +232,9 @@ async def get_playlist_tracks(
             try:
                 data = await _exec(
                     _spotify_api_request,
-                    f"playlists/{pid}/items", token, "GET",
+                    f"playlists/{pid}/items",
+                    token,
+                    "GET",
                     {"limit": req_limit, "offset": cur_offset},
                 )
             except urllib.error.HTTPError as e:
@@ -240,7 +242,9 @@ async def get_playlist_tracks(
                     try:
                         data = await _exec(
                             _spotify_api_request,
-                            f"playlists/{pid}/tracks", token, "GET",
+                            f"playlists/{pid}/tracks",
+                            token,
+                            "GET",
                             {"limit": req_limit, "offset": cur_offset},
                         )
                     except Exception:
@@ -256,15 +260,15 @@ async def get_playlist_tracks(
             if isinstance(data, dict):
                 if not playlist_name and isinstance(data.get("name"), str) and data["name"].strip():
                     playlist_name = data["name"].strip()
-                if not playlist_description and isinstance(data.get("description"), str) and data["description"].strip():
+                if (
+                    not playlist_description
+                    and isinstance(data.get("description"), str)
+                    and data["description"].strip()
+                ):
                     playlist_description = _strip_html(data["description"])
                 if not playlist_owner and isinstance(data.get("owner"), dict):
                     playlist_owner = str(data["owner"].get("id") or data["owner"].get("username") or "").strip()
-            items_obj = (
-                (data.get("items") if "items" in data else data.get("tracks"))
-                if isinstance(data, dict)
-                else []
-            )
+            items_obj = (data.get("items") if "items" in data else data.get("tracks")) if isinstance(data, dict) else []
             if isinstance(items_obj, dict):
                 raw_items = items_obj.get("items", [])
                 total = items_obj.get("total", len(raw_items))
@@ -285,19 +289,21 @@ async def get_playlist_tracks(
                 artist_id = (t.get("artists") or [{}])[0].get("id", "")
                 album_id = t.get("album", {}).get("id", "")
                 added_at = str(item.get("added_at") or "")
-                tracks.append({
-                    "id": t.get("id"),
-                    "name": t.get("name", ""),
-                    "artist": artists,
-                    "album": t.get("album", {}).get("name", ""),
-                    "artist_id": artist_id,
-                    "album_id": album_id,
-                    "uri": t.get("uri", ""),
-                    "duration_ms": t.get("duration_ms", 0),
-                    "image_url": img_url,
-                    "artwork_url": img_url,
-                    "added_at": added_at,
-                })
+                tracks.append(
+                    {
+                        "id": t.get("id"),
+                        "name": t.get("name", ""),
+                        "artist": artists,
+                        "album": t.get("album", {}).get("name", ""),
+                        "artist_id": artist_id,
+                        "album_id": album_id,
+                        "uri": t.get("uri", ""),
+                        "duration_ms": t.get("duration_ms", 0),
+                        "image_url": img_url,
+                        "artwork_url": img_url,
+                        "added_at": added_at,
+                    }
+                )
             cur_offset += len(raw_items)
             if not fetch_all or not raw_items or cur_offset >= total or len(tracks) >= 1000:
                 break
@@ -312,9 +318,17 @@ async def get_playlist_tracks(
                             if isinstance(ct, dict) and "added_at" not in ct:
                                 ct["added_at"] = str(ct.get("addedAt") or "")
                         total = cdp_res.get("total", len(tracks))
-                        if not playlist_name and isinstance(cdp_res.get("playlist_name"), str) and cdp_res["playlist_name"].strip():
+                        if (
+                            not playlist_name
+                            and isinstance(cdp_res.get("playlist_name"), str)
+                            and cdp_res["playlist_name"].strip()
+                        ):
                             playlist_name = cdp_res["playlist_name"].strip()
-                        if not playlist_description and isinstance(cdp_res.get("playlist_description"), str) and cdp_res["playlist_description"].strip():
+                        if (
+                            not playlist_description
+                            and isinstance(cdp_res.get("playlist_description"), str)
+                            and cdp_res["playlist_description"].strip()
+                        ):
                             playlist_description = _strip_html(cdp_res["playlist_description"])
                         _refresh_cached_mix_tracks(pid, tracks, total)
                 except Exception as cdp_err:
@@ -375,10 +389,8 @@ async def get_playlist_tracks(
                                 ct["added_at"] = str(ct.get("addedAt") or "")
                         if cdp_tracks:
                             _refresh_cached_mix_tracks(pid, cdp_tracks, cdp_res.get("total", len(cdp_tracks)))
-                        try:
+                        with contextlib.suppress(Exception):
                             await plugin._annotate_tracks_liked(token, cdp_tracks)
-                        except Exception:
-                            pass
                         resp = {
                             "ok": True,
                             "tracks": cdp_tracks,
@@ -422,9 +434,6 @@ async def get_playlist_tracks(
 
 async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dict:
     """Add a track URI to a playlist via Spotify's /playlists/{id}/items endpoint with CDP fallback."""
-    token = await plugin._ensure_token()
-    if not token:
-        return {"ok": False, "error": "Not authenticated"}
     pid = (playlist_id or "").strip()
     if pid.startswith("spotify:playlist:"):
         pid = pid.split(":")[-1]
@@ -433,11 +442,24 @@ async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dic
         uri = f"spotify:track:{uri}"
     if not pid or not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
+    if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
+        enqueue_offline_mutation(
+            "playlist_add",
+            f"playlist:{pid}:track:{uri}",
+            {"playlist_id": pid, "track_uri": uri},
+        )
+        return {"ok": True, "queued": True, "playlist_id": pid, "track_uri": uri}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
     try:
         try:
             await _exec(
                 _spotify_api_request,
-                f"playlists/{pid}/items", token, "POST", None,
+                f"playlists/{pid}/items",
+                token,
+                "POST",
+                None,
                 {"uris": [uri]},
             )
             return {"ok": True, "playlist_id": pid, "track_uri": uri}
@@ -447,7 +469,10 @@ async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dic
             try:
                 await _exec(
                     _spotify_api_request,
-                    f"playlists/{pid}/tracks", token, "POST", None,
+                    f"playlists/{pid}/tracks",
+                    token,
+                    "POST",
+                    None,
                     {"uris": [uri]},
                 )
                 return {"ok": True, "playlist_id": pid, "track_uri": uri}
@@ -470,9 +495,10 @@ async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dic
 
 
 async def sync_native_spotify_folders(plugin) -> list[dict]:
-    """Extract recursive playlist folders from Official Spotify Client CDP RootlistAPI (cached across backends) and merge custom folders."""
+    """Extract recursive playlist folders from Official Spotify Client CDP RootlistAPI (cached across backends) and merge custom folders."""  # noqa: E501
     custom_folders = [
-        dict(f) for f in (plugin._settings.get("playlist_folders") or [])
+        dict(f)
+        for f in (plugin._settings.get("playlist_folders") or [])
         if isinstance(f, dict) and f.get("id") and f.get("source") not in ("spotify", "spotify_client")
     ]
     cached_tree = plugin._settings.get("spotify_folder_tree")
@@ -509,7 +535,8 @@ async def manage_playlist_folder(
 ) -> dict:
     """Create, rename, delete, or assign playlists to custom folders in Deckify."""
     current: list[dict] = [
-        dict(f) for f in (plugin._settings.get("playlist_folders") or [])
+        dict(f)
+        for f in (plugin._settings.get("playlist_folders") or [])
         if isinstance(f, dict) and f.get("id") and f.get("source") not in ("spotify", "spotify_client")
     ]
     act = (action or "").strip().lower()
@@ -520,18 +547,21 @@ async def manage_playlist_folder(
                 "name": str(f.get("name", "Folder")).strip() or "Folder",
                 "playlist_ids": [str(x) for x in (f.get("playlist_ids") or []) if x],
             }
-            for f in folders if isinstance(f, dict) and f.get("id") and f.get("source") not in ("spotify", "spotify_client")
+            for f in folders
+            if isinstance(f, dict) and f.get("id") and f.get("source") not in ("spotify", "spotify_client")
         ]
     elif act == "create":
         clean_name = (name or "").strip()
         if not clean_name:
             return {"ok": False, "error": "Folder name cannot be empty"}
         new_id = f"folder-{secrets.token_hex(4)}"
-        current.append({
-            "id": new_id,
-            "name": clean_name,
-            "playlist_ids": [playlist_id] if playlist_id else [],
-        })
+        current.append(
+            {
+                "id": new_id,
+                "name": clean_name,
+                "playlist_ids": [playlist_id] if playlist_id else [],
+            }
+        )
     elif act == "rename":
         clean_name = (name or "").strip()
         if not clean_name:
@@ -582,7 +612,11 @@ async def set_native_playlist_mix(plugin, playlist_id: str, enabled: bool = True
     uri = f"spotify:playlist:{pid}"
 
     is_librespot_running = bool(plugin._process and plugin._process.poll() is None)
-    active_type = (plugin._active_device.get("type") or "").lower() if hasattr(plugin, "_active_device") and plugin._active_device else ""
+    active_type = (
+        (plugin._active_device.get("type") or "").lower()
+        if hasattr(plugin, "_active_device") and plugin._active_device
+        else ""
+    )
     is_web_player = active_type in ("webplayer", "web_player")
 
     if plugin._settings.get("audio_backend") != "spotify_client" or is_librespot_running or is_web_player:
@@ -596,6 +630,7 @@ async def set_native_playlist_mix(plugin, playlist_id: str, enabled: bool = True
     try:
         res = await _exec(cdp_set_playlist_mix, pid, enabled, play_now, SPOTIFY_CDP_PORT, 6.0, timeout=7)
         if isinstance(res, dict) and res.get("ok"):
+
             def _update_mixed(nodes: list[dict]) -> None:
                 for folder in nodes:
                     for pl in folder.get("playlists") or []:
@@ -679,7 +714,11 @@ async def create_playlist(plugin, name: str, public: bool = False, description: 
     clean_desc = (description or "").strip()
     try:
         res = await _exec(
-            _spotify_api_request, "me/playlists", token, "POST", None,
+            _spotify_api_request,
+            "me/playlists",
+            token,
+            "POST",
+            None,
             {"name": clean_name, "public": bool(public), "description": clean_desc},
         )
         res = res or {}
@@ -836,7 +875,12 @@ async def reorder_playlist_tracks(
     try:
         try:
             res = await _exec(
-                _spotify_api_request, f"playlists/{pid}/items", token, "PUT", None, payload,
+                _spotify_api_request,
+                f"playlists/{pid}/items",
+                token,
+                "PUT",
+                None,
+                payload,
             )
             return {"ok": True, "snapshot_id": (res or {}).get("snapshot_id", ""), "insert_before": insert_before}
         except urllib.error.HTTPError as e:
@@ -844,16 +888,16 @@ async def reorder_playlist_tracks(
                 raise
             try:
                 res = await _exec(
-                    _spotify_api_request, f"playlists/{pid}/tracks", token, "PUT", None, payload,
+                    _spotify_api_request,
+                    f"playlists/{pid}/tracks",
+                    token,
+                    "PUT",
+                    None,
+                    payload,
                 )
                 return {"ok": True, "snapshot_id": (res or {}).get("snapshot_id", ""), "insert_before": insert_before}
             except urllib.error.HTTPError as e2:
-                if (
-                    e2.code in (400, 403, 404)
-                    and cdp_client.is_spotify_client_running(plugin)
-                    and uid
-                    and target_uid
-                ):
+                if e2.code in (400, 403, 404) and cdp_client.is_spotify_client_running(plugin) and uid and target_uid:
                     cdp_res = await _exec(
                         cdp_library.cdp_reorder_playlist_track,
                         f"spotify:playlist:{pid}",
@@ -879,15 +923,27 @@ async def remove_track_from_playlist(
     uid: str = "",
 ) -> dict:
     """Remove a track URI (or single instance by position/uid) from a playlist."""
-    token = await plugin._ensure_token()
-    if not token:
-        return {"ok": False, "error": "Not authenticated"}
     pid = _normalize_playlist_id(playlist_id)
     uri = (track_uri or "").strip()
     if uri and not uri.startswith("spotify:"):
         uri = f"spotify:track:{uri}"
     if not pid or not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
+    if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
+        enqueue_offline_mutation(
+            "playlist_remove",
+            f"playlist:{pid}:track:{uri}",
+            {
+                "playlist_id": pid,
+                "track_uri": uri,
+                "position": position,
+                "uid": uid,
+            },
+        )
+        return {"ok": True, "queued": True, "playlist_id": pid, "track_uri": uri}
+    token = await plugin._ensure_token()
+    if not token:
+        return {"ok": False, "error": "Not authenticated"}
 
     item_obj: dict = {"uri": uri}
     if position is not None:
@@ -896,7 +952,11 @@ async def remove_track_from_playlist(
     try:
         try:
             await _exec(
-                _spotify_api_request, f"playlists/{pid}/items", token, "DELETE", None,
+                _spotify_api_request,
+                f"playlists/{pid}/items",
+                token,
+                "DELETE",
+                None,
                 {"items": [item_obj]},
             )
             return {"ok": True}
@@ -905,7 +965,11 @@ async def remove_track_from_playlist(
                 raise
             try:
                 await _exec(
-                    _spotify_api_request, f"playlists/{pid}/tracks", token, "DELETE", None,
+                    _spotify_api_request,
+                    f"playlists/{pid}/tracks",
+                    token,
+                    "DELETE",
+                    None,
                     {"tracks": [item_obj]},
                 )
                 return {"ok": True}
@@ -925,5 +989,3 @@ async def remove_track_from_playlist(
         return {"ok": False, "error": _parse_spotify_error(e)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
-
-

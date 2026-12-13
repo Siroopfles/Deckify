@@ -1,24 +1,27 @@
 """Event-driven librespot --onevent Unix socket server and suspend/Wi-Fi session bookmark resilience."""
 
 import asyncio
+import contextlib
 import json
 import os
 import random
 import socket
 import sys
 import time
+from typing import Any
 
-from py_modules import common, rpc_playback
+from py_modules.core import config, decky_shim
 from py_modules.core.app_context import AppContext
-from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.common import (
+from py_modules.core.config import (
     ONEVENT_EMITTER_SCRIPT,
     ONEVENT_SOCK_FILE,
     SESSION_BOOKMARK_FILE,
-    _exec,
-    decky,
 )
-from py_modules.spotify import _spotify_api_request
+from py_modules.core.decky_shim import decky
+from py_modules.core.process import _exec
+from py_modules.domains.playback import controls as rpc_playback
+from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.integrations.spotify.client import _spotify_api_request
 
 ONEVENT_DEBOUNCE_S = 0.4
 POLL_INTERVAL_RELAXED_S = 20.0
@@ -64,7 +67,8 @@ if command -v socat >/dev/null 2>&1; then
 elif command -v nc >/dev/null 2>&1; then
   printf '%s\\n' "$PAYLOAD" | nc -U -w 1 "$SOCK" >/dev/null 2>&1 &
 elif command -v curl >/dev/null 2>&1; then
-  printf '%s\\n' "$PAYLOAD" | curl -s --max-time 1 --unix-socket "$SOCK" -X POST --data-binary @- http://localhost/ >/dev/null 2>&1 &
+  printf '%s\\n' "$PAYLOAD" | curl -s --max-time 1 --unix-socket "$SOCK" \\
+    -X POST --data-binary @- http://localhost/ >/dev/null 2>&1 &
 fi
 exit 0
 """
@@ -75,9 +79,7 @@ def normalize_spotify_id(raw_id: str | None) -> str:
     if not raw_id or not isinstance(raw_id, str):
         return ""
     val = raw_id.strip()
-    if val.startswith("spotify:track:"):
-        val = val.split(":", 2)[2].strip()
-    elif val.startswith("spotify:episode:"):
+    if val.startswith("spotify:track:") or val.startswith("spotify:episode:"):
         val = val.split(":", 2)[2].strip()
     if len(val) == 32 and all(c in _HEX_CHARS for c in val):
         num = int(val, 16)
@@ -93,7 +95,7 @@ def normalize_spotify_id(raw_id: str | None) -> str:
 
 def write_onevent_emitter(script_path: str | None = None) -> str:
     """Write the <5ms POSIX sh --onevent socket emitter script and mark it executable (0o700)."""
-    target_path = script_path or common.ONEVENT_EMITTER_SCRIPT or ONEVENT_EMITTER_SCRIPT
+    target_path = script_path or config.ONEVENT_EMITTER_SCRIPT or ONEVENT_EMITTER_SCRIPT
     parent = os.path.dirname(target_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -101,14 +103,12 @@ def write_onevent_emitter(script_path: str | None = None) -> str:
         f.write(_EMITTER_SCRIPT_CONTENT)
     os.chmod(target_path, 0o700)
     if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
-        try:
-            os.chown(target_path, common.DECK_UID, common.DECK_UID)
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            os.chown(target_path, decky_shim.DECK_UID, decky_shim.DECK_UID)
     return target_path
 
 
-def _clamp_non_negative_int(raw_val) -> int | None:
+def _clamp_non_negative_int(raw_val: Any) -> int | None:
     if raw_val is None or isinstance(raw_val, bool):
         return None
     if isinstance(raw_val, str) and not raw_val.strip():
@@ -120,7 +120,7 @@ def _clamp_non_negative_int(raw_val) -> int | None:
     return max(0, val)
 
 
-def _clamp_volume_int(raw_val) -> int | None:
+def _clamp_volume_int(raw_val: Any) -> int | None:
     if raw_val is None or isinstance(raw_val, bool):
         return None
     if isinstance(raw_val, str) and not raw_val.strip():
@@ -139,7 +139,7 @@ def _clamp_volume_int(raw_val) -> int | None:
     return val
 
 
-def parse_onevent_payload(raw_data: bytes | str) -> dict | None:
+def parse_onevent_payload(raw_data: bytes | str) -> dict[str, Any] | None:
     """Parse KEY=VALUE, JSON, or HTTP POST --onevent payload into a normalized event dict."""
     if isinstance(raw_data, bytes):
         text = raw_data.decode("utf-8", errors="replace")
@@ -159,7 +159,7 @@ def parse_onevent_payload(raw_data: bytes | str) -> dict | None:
     if not text:
         return None
 
-    fields: dict = {}
+    fields: dict[str, Any] = {}
     if text.startswith("{"):
         try:
             first_line = text.splitlines()[0].strip()
@@ -183,7 +183,7 @@ def parse_onevent_payload(raw_data: bytes | str) -> dict | None:
     if not canonical_event:
         return None
 
-    event_dict: dict = {"event": canonical_event}
+    event_dict: dict[str, Any] = {"event": canonical_event}
 
     track_id = normalize_spotify_id(str(fields.get("TRACK_ID") or ""))
     if track_id:
@@ -210,7 +210,7 @@ def parse_onevent_payload(raw_data: bytes | str) -> dict | None:
     return event_dict
 
 
-def _get_local_device_names(plugin) -> set[str]:
+def _get_local_device_names(plugin: Any) -> set[str]:
     settings = getattr(plugin, "_settings", {}) or {}
     configured_name = str(settings.get("device_name") or "").strip().lower()
     host_name = ""
@@ -221,7 +221,7 @@ def _get_local_device_names(plugin) -> set[str]:
     return {n for n in (configured_name, host_name, "deckify", "steam deck", "librespot") if n}
 
 
-def is_device_dict_local(plugin, device: dict | None) -> bool:
+def is_device_dict_local(plugin: Any, device: dict[str, Any] | None) -> bool:
     """Return True if a Spotify Connect device dict refers to the local librespot instance."""
     if not device or not isinstance(device, dict):
         return False
@@ -231,7 +231,7 @@ def is_device_dict_local(plugin, device: dict | None) -> bool:
     return dev_name in _get_local_device_names(plugin)
 
 
-def is_local_device_active(plugin) -> bool:
+def is_local_device_active(plugin: Any) -> bool:
     """Return True when active Spotify Connect device is local librespot or no remote device is active."""
     active_dev = getattr(plugin, "_active_device", None)
     if active_dev is None:
@@ -242,18 +242,18 @@ def is_local_device_active(plugin) -> bool:
 class LibrespotEventServer:
     """Non-blocking AF_UNIX server receiving librespot --onevent notifications."""
 
-    def __init__(self, plugin, sock_path: str | None = None, debounce_s: float = ONEVENT_DEBOUNCE_S):
+    def __init__(self, plugin: Any, sock_path: str | None = None, debounce_s: float = ONEVENT_DEBOUNCE_S) -> None:
         self._plugin = plugin
-        self.sock_path = sock_path or common.ONEVENT_SOCK_FILE or ONEVENT_SOCK_FILE
+        self.sock_path = sock_path or config.ONEVENT_SOCK_FILE or ONEVENT_SOCK_FILE
         self.debounce_s = debounce_s
         self._server: asyncio.AbstractServer | None = None
         self._running: bool = False
         self._unhealthy: bool = False
         self.last_event_at: float = 0.0
         self._started_at: float = 0.0
-        self._debounce_task: asyncio.Task | None = None
+        self._debounce_task: asyncio.Task[Any] | None = None
         self._last_seen_track_id: str | None = None
-        self._last_event_signature: tuple | None = None
+        self._last_event_signature: tuple[Any, ...] | None = None
 
     async def start(self) -> bool:
         """Start the AF_UNIX event server and set socket permissions to 0o600."""
@@ -264,10 +264,8 @@ class LibrespotEventServer:
         if parent:
             os.makedirs(parent, exist_ok=True)
         if os.path.exists(self.sock_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.sock_path)
-            except OSError:
-                pass
 
         start_unix = getattr(asyncio, "start_unix_server", None)
         if start_unix is None:
@@ -295,10 +293,8 @@ class LibrespotEventServer:
         self._running = False
         if self._debounce_task and not self._debounce_task.done():
             self._debounce_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._debounce_task
-            except asyncio.CancelledError:
-                pass
         self._debounce_task = None
 
         if self._server is not None:
@@ -310,10 +306,8 @@ class LibrespotEventServer:
             self._server = None
 
         if os.path.exists(self.sock_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.sock_path)
-            except OSError:
-                pass
 
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -336,7 +330,7 @@ class LibrespotEventServer:
             except Exception as exc:
                 decky.logger.debug("LibrespotEventServer writer close failed: %s", exc)
 
-    async def process_payload(self, raw_data: bytes | str) -> dict | None:
+    async def process_payload(self, raw_data: bytes | str) -> dict[str, Any] | None:
         """Parse raw payload, update plugin state synchronously before emit, and debounce enrichment."""
         event_dict = parse_onevent_payload(raw_data)
         if not event_dict:
@@ -378,9 +372,7 @@ class LibrespotEventServer:
             }
             mapped_state = _fsm_state_map.get(ev_name)
             reason = "session_disconnected" if ev_name == "session_disconnected" else None
-            audio_backend = (
-                (getattr(self._plugin, "_settings", None) or {}).get("audio_backend", "librespot")
-            )
+            audio_backend = (getattr(self._plugin, "_settings", None) or {}).get("audio_backend", "librespot")
             fsm_snap = fsm.apply_event(
                 source="onevent",
                 state=mapped_state,
@@ -457,7 +449,7 @@ class LibrespotEventServer:
         if wake_ev is not None:
             wake_ev.set()
 
-    def is_healthy(self, plugin=None) -> bool:
+    def is_healthy(self, plugin: Any = None) -> bool:
         """Return True if librespot is active, socket server is running, and --onevent is healthy."""
         p = plugin or self._plugin
         settings = getattr(p, "_settings", {}) or {}
@@ -476,18 +468,15 @@ class LibrespotEventServer:
             return False
 
         # If actively playing for > ONEVENT_SILENCE_THRESHOLD_S since server start with zero events received
-        if (
+        return not (
             getattr(p, "_poll_play_state", None) == "playing"
             and self.last_event_at == 0.0
             and self._started_at > 0.0
-            and (time.monotonic() - self._started_at) > ONEVENT_SILENCE_THRESHOLD_S
-        ):
-            return False
+            and time.monotonic() - self._started_at > ONEVENT_SILENCE_THRESHOLD_S
+        )
 
-        return True
-
-    def get_poll_interval(self, plugin=None) -> float:
-        """Return 20.0s when librespot + --onevent are healthy and local, 15.0s-20.0s on spotify_client or paused/idle, 3.0s only when actively playing on remote or unhealthy librespot."""
+    def get_poll_interval(self, plugin: Any = None) -> float:
+        """Return 20.0s when librespot + --onevent are healthy and local, 15.0s-20.0s on spotify_client or paused/idle, 3.0s only when actively playing on remote or unhealthy librespot."""  # noqa: E501
         p = plugin or self._plugin
         settings = getattr(p, "_settings", None) or {}
         play_state = getattr(p, "_poll_play_state", None)
@@ -530,10 +519,10 @@ def _format_track_uri(raw_uri_or_id: str | None) -> str:
 
 
 def filter_items_for_travel_mode(
-    items: list[dict] | None,
+    items: list[dict[str, Any]] | None,
     downloaded_uris: set[str] | list[str] | None,
     travel_mode_enabled: bool,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Filter library collections/episodes to downloaded URIs when Travel Mode is active."""
     if not travel_mode_enabled:
         return list(items or [])
@@ -550,7 +539,7 @@ class SessionBookmarkManager:
 
     def __init__(
         self,
-        plugin,
+        plugin: Any,
         bookmark_file: str | None = None,
         cooldown_s: float = RECOVERY_COOLDOWN_S,
         wifi_grace_s: float = WIFI_GRACE_WINDOW_S,
@@ -559,12 +548,12 @@ class SessionBookmarkManager:
         travel_mode_enabled: bool = False,
         travel_mode_manual: bool = False,
         travel_mode_auto_enabled: bool = True,
-        on_travel_mode_changed=None,
+        on_travel_mode_changed: Any = None,
         ctx: AppContext | None = None,
-    ):
+    ) -> None:
         self._plugin = plugin
         self._ctx = ctx or getattr(plugin, "_ctx", None)
-        self.bookmark_file = bookmark_file or common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE
+        self.bookmark_file = bookmark_file or config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE
         self.cooldown_s = cooldown_s
         self.wifi_grace_s = wifi_grace_s
         self.snapshot_throttle_s = snapshot_throttle_s
@@ -578,13 +567,13 @@ class SessionBookmarkManager:
         self._last_recovery_ts: float = 0.0
         self._wifi_drop_started_at: float | None = None
         self._network_lost_session: bool = False
-        self._held_bookmark: dict | None = None
+        self._held_bookmark: dict[str, Any] | None = None
         self._held_reason: str | None = None
         self._last_snapshot_write_ts: float = 0.0
-        self._bookmark: dict | None = None
+        self._bookmark: dict[str, Any] | None = None
         self._recovering: bool = False
 
-    def get_travel_mode_state(self) -> dict:
+    def get_travel_mode_state(self) -> dict[str, Any]:
         """Return current Travel Mode state flags."""
         return {
             "travel_mode_enabled": self.travel_mode_enabled,
@@ -605,7 +594,7 @@ class SessionBookmarkManager:
         except Exception as e:
             decky.logger.warning("on_travel_mode_changed callback failed: %s", e)
 
-    def set_manual_travel_mode(self, enabled: bool) -> dict:
+    def set_manual_travel_mode(self, enabled: bool) -> dict[str, Any]:
         """Idempotently set manual Travel Mode ON or OFF."""
         next_enabled = bool(enabled)
         next_manual = bool(enabled)
@@ -616,17 +605,17 @@ class SessionBookmarkManager:
             self._notify_travel_mode_changed()
         return self.get_travel_mode_state()
 
-    def set_auto_travel_mode_enabled(self, enabled: bool) -> dict:
+    def set_auto_travel_mode_enabled(self, enabled: bool) -> dict[str, Any]:
         """Enable or disable automatic Travel Mode activation on sustained Wi-Fi disconnect."""
         self.travel_mode_auto_enabled = bool(enabled)
         return self.get_travel_mode_state()
 
-    def load_bookmark(self) -> dict | None:
+    def load_bookmark(self) -> dict[str, Any] | None:
         """Load persisted bookmark from disk, falling back safely on missing or corrupt JSON."""
         if not self.bookmark_file or not os.path.isfile(self.bookmark_file):
             return self._bookmark
         try:
-            with open(self.bookmark_file, "r", encoding="utf-8") as f:
+            with open(self.bookmark_file, encoding="utf-8") as f:
                 data = json.load(f)
             if not isinstance(data, dict) or not str(data.get("track_uri") or "").strip():
                 return None
@@ -648,11 +637,11 @@ class SessionBookmarkManager:
             self._bookmark = None
             return None
 
-    def _write_bookmark_atomic(self, bookmark: dict) -> None:
+    def _write_bookmark_atomic(self, bookmark: dict[str, Any]) -> None:
         if not self.bookmark_file:
             return
         # Avoid polluting global temp SESSION_BOOKMARK_FILE when save_settings is mocked in unit tests
-        if self.bookmark_file == (common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
+        if self.bookmark_file == (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
             ctx_save = getattr(self._ctx, "save_settings", None)
             if ctx_save is not None and hasattr(ctx_save, "assert_called"):
                 self._last_snapshot_write_ts = time.monotonic()
@@ -679,10 +668,8 @@ class SessionBookmarkManager:
         """Clear in-memory and on-disk session bookmark."""
         self._bookmark = None
         if self.bookmark_file and os.path.exists(self.bookmark_file):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.bookmark_file)
-            except OSError:
-                pass
 
     def snapshot_from_state(
         self,
@@ -695,7 +682,7 @@ class SessionBookmarkManager:
         artist: str | None = None,
         saved_at: float | None = None,
         force: bool = False,
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         """Snapshot playback bookmark in memory and atomically persist to disk (throttled to 5s unless forced)."""
         meta = getattr(self._plugin, "_track_meta", None) or {}
         raw_uri = (
@@ -734,9 +721,7 @@ class SessionBookmarkManager:
             else (meta.get("name") or (self._bookmark or {}).get("track_name") or "")
         )
         resolved_artist = (
-            artist
-            if artist is not None
-            else (meta.get("artist") or (self._bookmark or {}).get("artist") or "")
+            artist if artist is not None else (meta.get("artist") or (self._bookmark or {}).get("artist") or "")
         )
         resolved_saved_at = float(saved_at if saved_at is not None else time.time())
 
@@ -759,19 +744,24 @@ class SessionBookmarkManager:
         self._bookmark = snapshot
 
         now_mono = time.monotonic()
-        if force or state_changed or self._last_snapshot_write_ts == 0.0 or (now_mono - self._last_snapshot_write_ts) >= self.snapshot_throttle_s:
+        if (
+            force
+            or state_changed
+            or self._last_snapshot_write_ts == 0.0
+            or (now_mono - self._last_snapshot_write_ts) >= self.snapshot_throttle_s
+        ):
             self._write_bookmark_atomic(snapshot)
 
         return dict(snapshot)
 
-    def flush_snapshot(self) -> dict | None:
+    def flush_snapshot(self) -> dict[str, Any] | None:
         """Immediately flush the active playback bookmark to disk (used on _on_deck_sleep and Wi-Fi loss)."""
         if self._bookmark is not None:
             self._write_bookmark_atomic(self._bookmark)
             return dict(self._bookmark)
         return self.snapshot_from_state(force=True)
 
-    async def on_onevent(self, event_dict: dict) -> None:
+    async def on_onevent(self, event_dict: dict[str, Any]) -> None:
         """Update bookmark state from librespot --onevent notifications."""
         ev = event_dict.get("event")
         if ev in ("session_disconnected", "stopped"):
@@ -792,7 +782,7 @@ class SessionBookmarkManager:
                 force=ev in ("playing", "paused", "track_changed"),
             )
 
-    async def on_poll_network_result(self, ok: bool) -> dict | None:
+    async def on_poll_network_result(self, ok: bool) -> dict[str, Any] | None:
         """Buffer-aware 4s Wi-Fi drop detector (D-02) & 10s wake-grace Travel Mode state machine (D-06)."""
         now_mono = time.monotonic()
         if not ok:
@@ -828,6 +818,12 @@ class SessionBookmarkManager:
         if self._network_lost_session:
             self._wifi_drop_started_at = None
             self._network_lost_session = False
+            try:
+                from py_modules.domains.library.offline import notify_outbox_ready_if_pending
+
+                await notify_outbox_ready_if_pending()
+            except Exception as exc:
+                decky.logger.debug("notify_outbox_ready_if_pending failed: %s", exc)
             return await self.handle_wake_recovery(source="wifi")
 
         if self._wifi_drop_started_at is not None:
@@ -896,15 +892,22 @@ class SessionBookmarkManager:
             )
             has_mock_start = hasattr(getattr(self._plugin, "start_librespot", None), "assert_called")
             has_active_bookmark = bool((self._bookmark or {}).get("was_playing"))
-            if is_running or ls_proc is not None or source in ("watchdog", "wifi") or has_mock_start or has_active_bookmark:
+            if (
+                is_running
+                or ls_proc is not None
+                or source in ("watchdog", "wifi")
+                or has_mock_start
+                or has_active_bookmark
+            ):
                 if hasattr(self._plugin, "_kill_librespot"):
                     await self._plugin._kill_librespot()
                 if hasattr(self._plugin, "start_librespot"):
                     await self._plugin.start_librespot()
 
-    async def _fetch_current_player(self, token: str | None) -> dict | None:
+    async def _fetch_current_player(self, token: str | None) -> dict[str, Any] | None:
         if hasattr(self._plugin, "_fetch_current_player"):
-            return await self._plugin._fetch_current_player()
+            res = await self._plugin._fetch_current_player()
+            return res if isinstance(res, dict) else None
         if not token:
             return None
         try:
@@ -931,7 +934,7 @@ class SessionBookmarkManager:
                 return
             await asyncio.sleep(0.5)
 
-    async def _invoke_play_tracks(self, context_uri: str, offset_uri: str, position_ms: int) -> dict:
+    async def _invoke_play_tracks(self, context_uri: str, offset_uri: str, position_ms: int) -> dict[str, Any]:
         if hasattr(rpc_playback.play_tracks, "assert_called"):
             return await rpc_playback.play_tracks(
                 self._plugin,
@@ -940,11 +943,12 @@ class SessionBookmarkManager:
                 position_ms=position_ms,
             )
         if hasattr(self._plugin, "play_tracks") and hasattr(self._plugin.play_tracks, "assert_called"):
-            return await self._plugin.play_tracks(
+            res: dict[str, Any] = await self._plugin.play_tracks(
                 context_uri=context_uri,
                 offset_uri=offset_uri,
                 position_ms=position_ms,
             )
+            return res
         return await rpc_playback.play_tracks(
             self._plugin,
             context_uri=context_uri,
@@ -958,12 +962,14 @@ class SessionBookmarkManager:
         except Exception as exc:
             decky.logger.debug("resilience_status emit failed: %s", exc)
 
-    async def handle_wake_recovery(self, source: str = "dbus") -> dict:
+    async def handle_wake_recovery(self, source: str = "dbus") -> dict[str, Any]:
         """Unified wake/reconnect recovery serialized under _recovery_lock + 10s cooldown."""
         async with self._recovery_lock:
             now_mono = time.monotonic()
             if self._last_recovery_ts > 0.0 and (now_mono - self._last_recovery_ts) < self.cooldown_s:
-                decky.logger.info("Skipping duplicate wake recovery from %s (within %.1fs cooldown)", source, self.cooldown_s)
+                decky.logger.info(
+                    "Skipping duplicate wake recovery from %s (within %.1fs cooldown)", source, self.cooldown_s
+                )
                 return {"ok": True, "skipped": "cooldown", "source": source}
 
             self._last_recovery_ts = now_mono
@@ -982,7 +988,7 @@ class SessionBookmarkManager:
                 settings = getattr(self._plugin, "_settings", {}) or {}
                 auto_resume = bool(settings.get("resilience_auto_resume", True))
                 bookmark = self._bookmark
-                if bookmark is None and self.bookmark_file != (common.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
+                if bookmark is None and self.bookmark_file != (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
                     bookmark = self.load_bookmark()
 
                 # Step 3: Check auto_resume and was_playing (D-01)
@@ -1062,7 +1068,7 @@ class SessionBookmarkManager:
                 self._recovering = False
                 self._last_recovery_ts = time.monotonic()
 
-    async def restore_held_bookmark(self) -> dict:
+    async def restore_held_bookmark(self) -> dict[str, Any]:
         """Manually resume a held/saved bookmark on user click regardless of expiry or conflict yield."""
         target = self._held_bookmark or self._bookmark or self.load_bookmark()
         if not target or not str(target.get("track_uri") or "").strip():
@@ -1096,7 +1102,7 @@ class SessionBookmarkManager:
         await self.emit_status()
         return {"ok": True, "restored": True, "bookmark": restored_payload}
 
-    async def dismiss_held_bookmark(self) -> dict:
+    async def dismiss_held_bookmark(self) -> dict[str, Any]:
         """Dismiss the held bookmark and emit updated resilience_status."""
         self._held_bookmark = None
         self._held_reason = None
@@ -1104,7 +1110,7 @@ class SessionBookmarkManager:
         await self.emit_status()
         return {"ok": True}
 
-    def get_status_dict(self, plugin=None) -> dict:
+    def get_status_dict(self, plugin: Any = None) -> dict[str, Any]:
         """Return live resilience status for get_status() and SettingsTab / QAM."""
         p = plugin or self._plugin
         ev_server = getattr(p, "_event_server", None)
@@ -1168,7 +1174,7 @@ def cleanup_stale_runtime_files(runtime_dir: str, pid_files: list[str] | None = 
         if not os.path.isfile(pid_path):
             continue
         try:
-            with open(pid_path, "r", encoding="utf-8", errors="replace") as f:
+            with open(pid_path, encoding="utf-8", errors="replace") as f:
                 first_line = f.readline().strip()
             pid = int(first_line) if first_line else -1
         except (OSError, ValueError):
@@ -1191,7 +1197,7 @@ def quarantine_corrupt_json(path: str) -> bool:
     if not path or not os.path.isfile(path):
         return False
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             json.load(f)
         return False
     except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
@@ -1210,6 +1216,6 @@ def compute_watchdog_backoff(attempt: int, base_s: float = 2.0, max_s: float = 6
     safe_base = max(0.0, float(base_s))
     safe_max = max(safe_base, float(max_s))
     exp = max(0, int(attempt))
-    cap = min(safe_max, safe_base * (2 ** min(exp, 20)))
+    cap = float(min(safe_max, safe_base * (2 ** min(exp, 20))))
     half = cap / 2.0
-    return half + random.uniform(0.0, half)  # nosec B311 - non-cryptographic watchdog jitter
+    return float(half + random.uniform(0.0, half))  # nosec B311 - non-cryptographic watchdog jitter

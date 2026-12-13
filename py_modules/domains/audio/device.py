@@ -9,6 +9,8 @@ try:
     import decky
 except ImportError:
     from py_modules.core.decky_shim import decky
+import contextlib
+
 from py_modules.core.config import SSL_CERT, SSL_KEY
 from py_modules.core.process import spawn_deck_subprocess_env
 
@@ -111,10 +113,8 @@ class SuspendResumeMonitor:
             self._proc = None
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
 
     async def _monitor_loop(self):

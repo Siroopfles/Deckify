@@ -9,14 +9,17 @@ game and SteamOS input is never blocked or starved.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+import contextlib
 import glob
 import inspect
 import os
 import re
 import struct
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+from py_modules.integrations.steam.mode import detect_steamos_mode
 
 VALVE_VENDOR_ID = 0x28DE
 DECK_PRODUCT_ID = 0x1205
@@ -205,7 +208,7 @@ class _OpenDevice:
 
 def _read_text(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8", errors="ignore") as f:
             return f.read()
     except OSError:
         return ""
@@ -231,11 +234,16 @@ class ControllerInputWatcher:
         on_button_event: Callable[[int, bool, str], Awaitable[None] | None],
         logger=None,
         sysfs_root: str = "/sys",
+        desktop_chords_opt_in: bool = False,
+        mode_detector: Callable[[], str] | None = None,
     ) -> None:
         self._on_button_event = on_button_event
         self._logger = logger
         self._sysfs_root = sysfs_root
         self._enabled = True
+        self._desktop_chords_opt_in = bool(desktop_chords_opt_in)
+        self._mode_detector = mode_detector or detect_steamos_mode
+        self._mode_override: str | None = None
         self._running = False
         self._open_devices: dict[str, _OpenDevice] = {}
         self._recent_events: dict[tuple[int, bool], float] = {}
@@ -243,6 +251,21 @@ class ControllerInputWatcher:
 
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
+
+    def set_desktop_opt_in(self, opt_in: bool) -> None:
+        self._desktop_chords_opt_in = bool(opt_in)
+
+    def set_steamos_mode(self, mode: str | None) -> None:
+        self._mode_override = mode
+
+    def is_emission_allowed(self) -> bool:
+        if not self._enabled:
+            return False
+        try:
+            mode = self._mode_override if self._mode_override is not None else self._mode_detector()
+        except Exception:
+            mode = "gamepadui"
+        return not (mode == "desktop" and not self._desktop_chords_opt_in)
 
     def discover_devices(self) -> list[DiscoveredDevice]:
         hidraw_devices: list[DiscoveredDevice] = []
@@ -350,10 +373,8 @@ class ControllerInputWatcher:
             open_dev = _OpenDevice(path=path, kind=dev.kind, fd=fd)
             self._open_devices[path] = open_dev
             if loop is not None:
-                try:
+                with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError):
                     loop.add_reader(fd, self._on_fd_readable, path)
-                except (NotImplementedError, RuntimeError, AttributeError):
-                    pass
 
     def _close_device(self, path: str) -> None:
         dev = self._open_devices.pop(path, None)
@@ -361,16 +382,12 @@ class ControllerInputWatcher:
             return
         try:
             loop = asyncio.get_running_loop()
-            try:
+            with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError, ValueError):
                 loop.remove_reader(dev.fd)
-            except (NotImplementedError, RuntimeError, AttributeError, ValueError):
-                pass
         except RuntimeError:
             pass
-        try:
+        with contextlib.suppress(OSError):
             os.close(dev.fd)
-        except OSError:
-            pass
 
     def _on_fd_readable(self, path: str) -> None:
         dev = self._open_devices.get(path)
@@ -413,7 +430,7 @@ class ControllerInputWatcher:
             self._close_device(path)
             return
 
-        if not self._enabled or not transitions:
+        if not self.is_emission_allowed() or not transitions:
             return
 
         try:
@@ -425,7 +442,7 @@ class ControllerInputWatcher:
             loop.create_task(self._emit_transition(btn_id, pressed, dev.kind))
 
     async def _emit_transition(self, button: int, pressed: bool, source: str) -> None:
-        if not self._enabled:
+        if not self.is_emission_allowed():
             return
         now = time.monotonic()
         key = (int(button), bool(pressed))
@@ -463,10 +480,8 @@ class ControllerInputWatcher:
         self._running = False
         if self._rescan_task and not self._rescan_task.done():
             self._rescan_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._rescan_task
-            except asyncio.CancelledError:
-                pass
         self._rescan_task = None
         for path in list(self._open_devices.keys()):
             self._close_device(path)

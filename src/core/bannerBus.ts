@@ -9,6 +9,11 @@ const PRIORITY_RANK: Record<BannerPriority, number> = {
   critical: 3,
 };
 
+export interface BannerAction {
+  label: string;
+  onAction: () => void;
+}
+
 export interface BannerPayload {
   id: number;
   text: string;
@@ -18,6 +23,7 @@ export interface BannerPayload {
   key?: string;
   priority?: BannerPriority;
   replace?: boolean;
+  action?: BannerAction;
 }
 
 const subscribers = new Set<(banner: BannerPayload) => void>();
@@ -69,6 +75,7 @@ export function emitBanner(
     key: dedupKey,
     priority,
     replace: inputObj.replace,
+    action: inputObj.action,
   };
   subscribers.forEach((cb) => {
     cb(payload);

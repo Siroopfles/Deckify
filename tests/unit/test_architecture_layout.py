@@ -52,7 +52,7 @@ class TestArchitectureLayout(unittest.TestCase):
 
     def test_main_py_uses_safe_sys_modules_get(self):
         main_path = os.path.join(ROOT_DIR, "main.py")
-        with open(main_path, "r", encoding="utf-8") as f:
+        with open(main_path, encoding="utf-8") as f:
             content = f.read()
         self.assertIn("sys.modules.get(__name__)", content)
         self.assertIsNone(

@@ -4,17 +4,16 @@ import base64
 import urllib.error
 import urllib.parse
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.domains.audio.engine import _cdp_get_liked_tracks
 from py_modules.domains.library.offline import annotate_offline_metadata
-from py_modules.domains.playback.controls import annotate_tracks_liked
 from py_modules.integrations.images.proxy import _fetch_spotify_image, _image_url
 from py_modules.integrations.spotify.client import (
     _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 async def get_liked_tracks(plugin, offset: int = 0, fetch_all: bool = True) -> dict:
     """Fetch saved tracks (Liked Songs)."""
