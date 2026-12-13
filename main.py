@@ -1212,6 +1212,22 @@ class Plugin:
         return {"ok": True, **res}
 
     @rpc_safe
+    async def get_storage_usage(self) -> dict:
+        return await settings_rpc.get_storage_usage(self)
+
+    @rpc_safe
+    async def clear_image_cache(self) -> dict:
+        return await settings_rpc.clear_image_cache(self)
+
+    @rpc_safe
+    async def clear_spotify_cache(self) -> dict:
+        return await settings_rpc.clear_spotify_cache(self)
+
+    @rpc_safe
+    async def get_decky_health(self) -> dict:
+        return await settings_rpc.get_decky_health(self)
+
+    @rpc_safe
     async def factory_reset(self, preserve_backups: bool = True) -> dict:
         return await settings_rpc.factory_reset(self, preserve_backups=preserve_backups)
 

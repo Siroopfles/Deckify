@@ -257,6 +257,7 @@ class FeaturesSettings:
         FieldMeta(min=250, max=1024, step=64, description="Local cover art and cache disk quota (MB)"),
     ] = 500
     stats_tracking_enabled: bool = True
+    onboarding_completed: bool = False
 
 
 @contract(passthrough=False)

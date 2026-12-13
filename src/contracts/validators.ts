@@ -309,6 +309,7 @@ export const FeaturesSettingsSchema = v.strictObject({
   offline_storage_path: v.optional(v.string()),
   cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
+  onboarding_completed: v.optional(v.boolean()),
 });
 
 export const ChordsSettingsSchema = v.strictObject({

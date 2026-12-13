@@ -581,6 +581,11 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "stats_tracking_enabled",
     "default": true
   },
+  "features.onboarding_completed": {
+    "section": "features",
+    "key": "onboarding_completed",
+    "default": false
+  },
   "chords.gamepad_chords_enabled": {
     "section": "chords",
     "key": "gamepad_chords_enabled",

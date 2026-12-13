@@ -164,6 +164,7 @@ async def get_status(self: Any) -> dict[str, Any]:
         "stats_tracking_enabled",
         "cache_quota_mb",
         "desktop_chords_opt_in",
+        "onboarding_completed",
     )
     bm = getattr(self, "_bookmark_manager", None)
     travel_state = (
@@ -308,6 +309,191 @@ async def get_deprecation_warnings(self: Any) -> dict[str, Any]:
         "count": summary["unique_count"],
         "warnings": summary["entries"],
         **summary,
+    }
+
+
+def _scan_cache_dir(path: str) -> dict[str, int]:
+    """Sum regular-file sizes/counts under ``path`` without following symlinks (read-only)."""
+    total = 0
+    count = 0
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                            count += 1
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return {"bytes": total, "files": count}
+
+
+def _image_cache_dir() -> str:
+    from py_modules.integrations.images import proxy
+
+    return str(proxy.IMAGE_CACHE_DIR)
+
+
+def _lyrics_cache_dir() -> str:
+    from py_modules.integrations.spotify import client
+
+    return str(client.LYRICS_CACHE_DIR)
+
+
+def _spotify_cache_dirs() -> list[str]:
+    dirs = [str(common.SPOTIFY_CLIENT_CACHE_DIR)]
+    librespot_dir = os.path.join(str(common.CACHE_DIR), "librespot")
+    if os.path.isdir(librespot_dir):
+        dirs.append(librespot_dir)
+    return dirs
+
+
+async def get_storage_usage(self: Any) -> dict[str, Any]:
+    """Lazy, read-only storage breakdown for the Settings storage dashboard."""
+
+    def _run() -> dict[str, Any]:
+        image_dir = _image_cache_dir()
+        lyrics_dir = _lyrics_cache_dir()
+        spotify_dirs = _spotify_cache_dirs()
+        spotify_total = {"bytes": 0, "files": 0}
+        for d in spotify_dirs:
+            part = _scan_cache_dir(d)
+            spotify_total["bytes"] += part["bytes"]
+            spotify_total["files"] += part["files"]
+        settings = getattr(self, "_settings", {}) or {}
+        offline_path = str(settings.get("offline_storage_path") or common.SPOTIFY_CLIENT_CACHE_DIR)
+        offline = _scan_cache_dir(offline_path)
+        disk_path = offline_path if os.path.isdir(offline_path) else str(common.CACHE_DIR)
+        total_bytes = 0
+        try:
+            import shutil
+
+            probe = disk_path if os.path.exists(disk_path) else os.path.dirname(disk_path) or "."
+            total_bytes = int(shutil.disk_usage(probe).total)
+        except (OSError, ValueError):
+            total_bytes = 0
+        return {
+            "ok": True,
+            "image_cache": {**_scan_cache_dir(image_dir), "path": image_dir},
+            "lyrics_cache": {**_scan_cache_dir(lyrics_dir), "path": lyrics_dir},
+            "spotify_cache": {**spotify_total, "path": spotify_dirs[0]},
+            "offline_summary": {"count": offline["files"], "bytes": offline["bytes"]},
+            "disk": {
+                "free_bytes": int(common.get_disk_free_bytes(disk_path)),
+                "total_bytes": total_bytes,
+                "path": disk_path,
+            },
+        }
+
+    try:
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
+    except Exception as e:
+        decky.logger.error("get_storage_usage failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+def _clear_dir_safely(cache_dir: str) -> tuple[int, int, list[str]]:
+    """Delete top-level regular files in ``cache_dir`` validated via resolve_safe_cache_path."""
+    from py_modules.core.paths import resolve_safe_cache_path
+
+    deleted = 0
+    freed = 0
+    removed: list[str] = []
+    try:
+        names = os.listdir(cache_dir)
+    except OSError:
+        return 0, 0, removed
+    for name in names:
+        try:
+            safe = resolve_safe_cache_path(cache_dir, name)
+            if not safe.is_file():
+                continue
+            size = safe.stat().st_size
+            safe.unlink()
+            deleted += 1
+            freed += size
+            removed.append(str(safe))
+        except (OSError, ValueError):
+            continue
+    return deleted, freed, removed
+
+
+async def clear_image_cache(self: Any) -> dict[str, Any]:
+    def _run() -> dict[str, Any]:
+        deleted, freed, removed = _clear_dir_safely(_image_cache_dir())
+        storage = getattr(self, "_storage", None)
+        if storage is not None and removed:
+            try:
+                with storage._lock:
+                    conn = storage._require_conn()
+                    with conn:
+                        for p in removed:
+                            conn.execute("DELETE FROM cache_index WHERE file_path = ?", (p,))
+            except Exception as exc:
+                decky.logger.debug("clear_image_cache index cleanup error: %s", exc)
+        return {"ok": True, "deleted": deleted, "freed_bytes": freed}
+
+    try:
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
+    except Exception as e:
+        decky.logger.error("clear_image_cache failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def clear_spotify_cache(self: Any) -> dict[str, Any]:
+    def _run() -> dict[str, Any]:
+        deleted = 0
+        freed = 0
+        for d in _spotify_cache_dirs():
+            n, b, _ = _clear_dir_safely(d)
+            deleted += n
+            freed += b
+        return {"ok": True, "deleted": deleted, "freed_bytes": freed}
+
+    try:
+        res: dict[str, Any] = await _m("_exec", _exec)(_run)
+        return res
+    except Exception as e:
+        decky.logger.error("clear_spotify_cache failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_decky_health(self: Any) -> dict[str, Any]:
+    """Strictly read-only Decky/CEF health snapshot (no tokens, env, or subprocesses)."""
+    import socket
+
+    version = str(getattr(decky, "DECKY_VERSION", "") or "unknown")
+    runtime_dir = getattr(decky, "DECKY_PLUGIN_RUNTIME_DIR", None)
+    plugin_ok = bool(runtime_dir) and os.path.isdir(str(runtime_dir))
+
+    def _probe() -> bool:
+        try:
+            with socket.create_connection(("127.0.0.1", 9229), timeout=0.3):
+                return True
+        except OSError:
+            return False
+
+    try:
+        cdp = await _m("_exec", _exec)(_probe)
+    except Exception:
+        cdp = False
+    return {
+        "ok": True,
+        "decky_version": version,
+        "plugin_runtime_ok": plugin_ok,
+        "cef_cdp_reachable": bool(cdp),
+        "cef_port": 9229,
     }
 
 

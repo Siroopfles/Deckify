@@ -308,6 +308,7 @@ export interface FeaturesSettings {
   offline_storage_path?: string;
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
+  onboarding_completed?: boolean;
 }
 
 export interface ChordsSettings {

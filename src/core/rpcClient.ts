@@ -744,6 +744,31 @@ export const rpcClient = {
     GenericOkResult & { cleared_entries?: number; freed_bytes?: number }
   > => invokeOk("clear_all_cache"),
 
+  getStorageUsage: (): Promise<
+    GenericOkResult & {
+      image_cache?: { bytes: number; files: number; path: string };
+      lyrics_cache?: { bytes: number; files: number; path: string };
+      spotify_cache?: { bytes: number; files: number; path: string };
+      offline_summary?: { count: number; bytes: number };
+      disk?: { free_bytes: number; total_bytes: number; path: string };
+    }
+  > => invokeOk("get_storage_usage"),
+
+  clearImageCache: (): Promise<GenericOkResult & { deleted?: number; freed_bytes?: number }> =>
+    invokeOk("clear_image_cache"),
+
+  clearSpotifyCache: (): Promise<GenericOkResult & { deleted?: number; freed_bytes?: number }> =>
+    invokeOk("clear_spotify_cache"),
+
+  getDeckyHealth: (): Promise<
+    GenericOkResult & {
+      decky_version?: string;
+      plugin_runtime_ok?: boolean;
+      cef_cdp_reachable?: boolean;
+      cef_port?: number;
+    }
+  > => invokeOk("get_decky_health"),
+
   dismissFailedOutboxItems: (): Promise<GenericOkResult & { dismissed?: number }> =>
     invokeOk("dismiss_failed_outbox_items"),
 

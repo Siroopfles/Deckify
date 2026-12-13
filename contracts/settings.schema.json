@@ -354,6 +354,9 @@
         },
         "stats_tracking_enabled": {
           "type": "boolean"
+        },
+        "onboarding_completed": {
+          "type": "boolean"
         }
       },
       "required": []
