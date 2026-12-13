@@ -117,7 +117,7 @@ class TestStorageV2ToV3Migration:
         db_path = tmp_path / "deckify.db"
         _create_v2_database(db_path)
 
-        assert SCHEMA_VERSION == 3
+        assert SCHEMA_VERSION >= 3
         with StorageService(str(db_path)) as store:
             assert "local_tracks" in store.list_tables()
             assert store.get_lyrics_offset("track_legacy") == 250

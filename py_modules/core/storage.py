@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -17,7 +18,7 @@ from py_modules.core.config import CACHE_DIR
 from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_safe_cache_path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DEFAULT_PROFILE_ID = "default"
 DEFAULT_CACHE_QUOTA_MB = 500
 MIN_CACHE_QUOTA_MB = 250
@@ -399,6 +400,74 @@ class StorageService:
                     (3, time.time()),
                 )
 
+            if current_version < 4:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS playlist_cleaner_snapshots (
+                        undo_id TEXT PRIMARY KEY,
+                        profile_id TEXT NOT NULL DEFAULT 'default',
+                        playlist_id TEXT NOT NULL,
+                        snapshot_id TEXT NOT NULL DEFAULT '',
+                        removed_items_json TEXT NOT NULL,
+                        restored INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_cleaner_snapshots_profile_playlist "
+                    "ON playlist_cleaner_snapshots (profile_id, playlist_id, created_at)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS audio_features_cache (
+                        track_id TEXT PRIMARY KEY,
+                        source TEXT NOT NULL DEFAULT '',
+                        bpm REAL,
+                        energy REAL,
+                        pitch_class INTEGER,
+                        mode INTEGER,
+                        found INTEGER NOT NULL DEFAULT 1,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS play_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        profile_id TEXT NOT NULL DEFAULT 'default',
+                        track_id TEXT NOT NULL DEFAULT '',
+                        track_uri TEXT NOT NULL,
+                        played_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_play_history_profile_time "
+                    "ON play_history (profile_id, played_at)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_play_history_profile_uri "
+                    "ON play_history (profile_id, track_uri, played_at)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS artist_releases_cache (
+                        profile_id TEXT NOT NULL DEFAULT 'default',
+                        artist_id TEXT NOT NULL,
+                        artist_name TEXT NOT NULL DEFAULT '',
+                        releases_json TEXT NOT NULL,
+                        checked_at REAL NOT NULL,
+                        PRIMARY KEY (profile_id, artist_id)
+                    )
+                    """
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                    (4, time.time()),
+                )
+
     def initialize(self) -> None:
         """Open SQLite WAL connection, verify integrity (quarantining corrupt DBs), and apply migrations."""
         with self._lock:
@@ -631,11 +700,23 @@ class StorageService:
                 bookmark_del = conn.execute(
                     "DELETE FROM session_bookmarks WHERE profile_id = ?", (pid,)
                 ).rowcount
+                snapshots_del = conn.execute(
+                    "DELETE FROM playlist_cleaner_snapshots WHERE profile_id = ?", (pid,)
+                ).rowcount
+                history_del = conn.execute(
+                    "DELETE FROM play_history WHERE profile_id = ?", (pid,)
+                ).rowcount
+                releases_del = conn.execute(
+                    "DELETE FROM artist_releases_cache WHERE profile_id = ?", (pid,)
+                ).rowcount
             return {
                 "outbox": int(outbox_del or 0),
                 "stats": int(stats_del or 0),
                 "lyrics_offsets": int(offsets_del or 0),
                 "session_bookmarks": int(bookmark_del or 0),
+                "playlist_cleaner_snapshots": int(snapshots_del or 0),
+                "play_history": int(history_del or 0),
+                "artist_releases_cache": int(releases_del or 0),
             }
 
     # ------------------------------------------------------------------
@@ -1582,3 +1663,320 @@ class StorageService:
             with conn:
                 cur = conn.executemany("DELETE FROM local_tracks WHERE path = ?", clean)
                 return int(cur.rowcount or 0)
+
+    # ------------------------------------------------------------------
+    # Phase 41: Playlist Cleaner Snapshots (Schema v4, LIB-01 / D-04)
+    # ------------------------------------------------------------------
+
+    def save_cleaner_snapshot(
+        self,
+        playlist_id: str,
+        removed_items: list[dict[str, Any]],
+        snapshot_id: str = "",
+        profile_id: str | None = None,
+    ) -> str:
+        """Persist a one-time undo snapshot for a playlist clean operation and return undo_id."""
+        clean_playlist_id = str(playlist_id or "").strip()
+        if not clean_playlist_id:
+            raise ValueError("playlist_id must be a non-empty string")
+        undo_id = secrets.token_hex(8)
+        raw_items = json.dumps(list(removed_items or []))
+        now = time.time()
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO playlist_cleaner_snapshots (
+                        undo_id, profile_id, playlist_id, snapshot_id,
+                        removed_items_json, restored, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, 0, ?)
+                    """,
+                    (undo_id, pid, clean_playlist_id, str(snapshot_id or ""), raw_items, now),
+                )
+        return undo_id
+
+    def get_cleaner_snapshot(self, undo_id: str, profile_id: str | None = None) -> dict[str, Any] | None:
+        """Return a cleaner snapshot scoped to the active or given profile_id, or None."""
+        clean_undo_id = str(undo_id or "").strip()
+        if not clean_undo_id:
+            return None
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            row = conn.execute(
+                """
+                SELECT undo_id, profile_id, playlist_id, snapshot_id,
+                       removed_items_json, restored, created_at
+                FROM playlist_cleaner_snapshots
+                WHERE undo_id = ? AND profile_id = ?
+                """,
+                (clean_undo_id, pid),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                removed_items = json.loads(row["removed_items_json"])
+                if not isinstance(removed_items, list):
+                    removed_items = []
+            except (ValueError, TypeError):
+                removed_items = []
+            return {
+                "undo_id": str(row["undo_id"]),
+                "profile_id": str(row["profile_id"]),
+                "playlist_id": str(row["playlist_id"]),
+                "snapshot_id": str(row["snapshot_id"] or ""),
+                "removed_items": removed_items,
+                "restored": bool(row["restored"]),
+                "created_at": float(row["created_at"]),
+            }
+
+    def mark_cleaner_snapshot_restored(self, undo_id: str, profile_id: str | None = None) -> bool:
+        """Atomically mark a snapshot restored (0 -> 1); returns True only on first claim."""
+        clean_undo_id = str(undo_id or "").strip()
+        if not clean_undo_id:
+            return False
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                cur = conn.execute(
+                    """
+                    UPDATE playlist_cleaner_snapshots
+                    SET restored = 1
+                    WHERE undo_id = ? AND profile_id = ? AND restored = 0
+                    """,
+                    (clean_undo_id, pid),
+                )
+                return int(cur.rowcount or 0) == 1
+
+    # ------------------------------------------------------------------
+    # Phase 41: Audio Features Cache (Schema v4, LIB-03 / D-09)
+    # ------------------------------------------------------------------
+
+    def get_cached_audio_features(self, track_ids: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        """Return cached audio features (including negative-cache entries) keyed by track_id."""
+        clean_ids = list({str(tid).strip() for tid in (track_ids or []) if str(tid or "").strip()})
+        if not clean_ids:
+            return {}
+        result: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            conn = self._require_conn()
+            for idx in range(0, len(clean_ids), 500):
+                batch = clean_ids[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT track_id, source, bpm, energy, pitch_class, mode, found, updated_at
+                    FROM audio_features_cache
+                    WHERE track_id IN ({placeholders})
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    tuple(batch),
+                ).fetchall()
+                for row in rows:
+                    tid = str(row["track_id"])
+                    result[tid] = {
+                        "track_id": tid,
+                        "source": str(row["source"] or ""),
+                        "bpm": float(row["bpm"]) if row["bpm"] is not None else None,
+                        "energy": float(row["energy"]) if row["energy"] is not None else None,
+                        "pitch_class": int(row["pitch_class"]) if row["pitch_class"] is not None else None,
+                        "mode": int(row["mode"]) if row["mode"] is not None else None,
+                        "found": bool(row["found"]),
+                        "updated_at": float(row["updated_at"]),
+                    }
+        return result
+
+    def upsert_audio_features(self, rows: list[dict[str, Any]]) -> None:
+        """Insert or update cached audio features rows (supports negative caching with found=False)."""
+        if not rows:
+            return
+        now = time.time()
+        params: list[tuple[Any, ...]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            tid = str(row.get("track_id") or "").strip()
+            if not tid:
+                continue
+            bpm = float(row["bpm"]) if row.get("bpm") is not None else None
+            energy = float(row["energy"]) if row.get("energy") is not None else None
+            pitch_class = int(row["pitch_class"]) if row.get("pitch_class") is not None else None
+            mode = int(row["mode"]) if row.get("mode") is not None else None
+            found = 1 if row.get("found", True) else 0
+            params.append(
+                (
+                    tid,
+                    str(row.get("source") or ""),
+                    bpm,
+                    energy,
+                    pitch_class,
+                    mode,
+                    found,
+                    float(row.get("updated_at") or now),
+                )
+            )
+        if not params:
+            return
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.executemany(
+                    """
+                    INSERT INTO audio_features_cache (
+                        track_id, source, bpm, energy, pitch_class, mode, found, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(track_id) DO UPDATE SET
+                        source = excluded.source,
+                        bpm = excluded.bpm,
+                        energy = excluded.energy,
+                        pitch_class = excluded.pitch_class,
+                        mode = excluded.mode,
+                        found = excluded.found,
+                        updated_at = excluded.updated_at
+                    """,
+                    params,
+                )
+
+    # ------------------------------------------------------------------
+    # Phase 41: Play History for Smart Shuffle (Schema v4, LIB-04 / D-11)
+    # ------------------------------------------------------------------
+
+    def record_track_play(
+        self,
+        track_id: str,
+        track_uri: str,
+        played_at: float | None = None,
+        profile_id: str | None = None,
+    ) -> None:
+        """Record a played track event for the active or given profile_id."""
+        uri = str(track_uri or "").strip()
+        tid = str(track_id or "").strip()
+        if not uri and tid:
+            uri = tid if tid.startswith("spotify:") else f"spotify:track:{tid}"
+        if not uri:
+            return
+        ts = float(played_at if played_at is not None else time.time())
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO play_history (profile_id, track_id, track_uri, played_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (pid, tid, uri, ts),
+                )
+
+    def get_recent_play_history(
+        self,
+        track_uris: list[str] | set[str],
+        window_s: float = 86400,
+        profile_id: str | None = None,
+    ) -> dict[str, float]:
+        """Return {track_uri: last_played_at} for tracks played within window_s for the active profile."""
+        clean_uris = list({str(u).strip() for u in (track_uris or []) if str(u or "").strip()})
+        if not clean_uris:
+            return {}
+        cutoff = time.time() - max(0.0, float(window_s))
+        result: dict[str, float] = {}
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            for idx in range(0, len(clean_uris), 500):
+                batch = clean_uris[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT track_uri, MAX(played_at) AS last_played_at
+                    FROM play_history
+                    WHERE profile_id = ? AND played_at >= ? AND track_uri IN ({placeholders})
+                    GROUP BY track_uri
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    (pid, cutoff, *batch),
+                ).fetchall()
+                for row in rows:
+                    result[str(row["track_uri"])] = float(row["last_played_at"])
+        return result
+
+    # ------------------------------------------------------------------
+    # Phase 41: Artist Releases Cache for New Drops (Schema v4, LIB-04 / D-14)
+    # ------------------------------------------------------------------
+
+    def get_cached_artist_releases(
+        self,
+        artist_ids: list[str] | set[str],
+        max_age_s: float = 21600,
+        profile_id: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Return non-expired cached artist releases keyed by artist_id for the active profile."""
+        clean_ids = list({str(aid).strip() for aid in (artist_ids or []) if str(aid or "").strip()})
+        if not clean_ids:
+            return {}
+        cutoff = time.time() - max(0.0, float(max_age_s))
+        result: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            for idx in range(0, len(clean_ids), 500):
+                batch = clean_ids[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT artist_id, artist_name, releases_json, checked_at
+                    FROM artist_releases_cache
+                    WHERE profile_id = ? AND checked_at >= ? AND artist_id IN ({placeholders})
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    (pid, cutoff, *batch),
+                ).fetchall()
+                for row in rows:
+                    aid = str(row["artist_id"])
+                    try:
+                        releases = json.loads(row["releases_json"])
+                        if not isinstance(releases, list):
+                            releases = []
+                    except (ValueError, TypeError):
+                        releases = []
+                    result[aid] = {
+                        "artist_id": aid,
+                        "artist_name": str(row["artist_name"] or ""),
+                        "releases": releases,
+                        "checked_at": float(row["checked_at"]),
+                    }
+        return result
+
+    def upsert_artist_releases(
+        self,
+        artist_id: str,
+        artist_name: str,
+        releases: list[dict[str, Any]],
+        checked_at: float | None = None,
+        profile_id: str | None = None,
+    ) -> None:
+        """Insert or update cached New Drops releases for an artist scoped to profile_id."""
+        clean_aid = str(artist_id or "").strip()
+        if not clean_aid:
+            return
+        raw_releases = json.dumps(list(releases or []))
+        ts = float(checked_at if checked_at is not None else time.time())
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO artist_releases_cache (
+                        profile_id, artist_id, artist_name, releases_json, checked_at
+                    )
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(profile_id, artist_id) DO UPDATE SET
+                        artist_name = excluded.artist_name,
+                        releases_json = excluded.releases_json,
+                        checked_at = excluded.checked_at
+                    """,
+                    (pid, clean_aid, str(artist_name or ""), raw_releases, ts),
+                )
