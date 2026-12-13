@@ -5,12 +5,12 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 DEFAULT_BASELINE = (
-    ".planning/phases/37-verification-pyramid-dx-chaos-soak-fuzzing-live-canary/"
+    ".planning/milestones/v0.8.0-beta.6-phases/37-verification-pyramid-dx-chaos-soak-fuzzing-live-canary/"
     "test-parity-baseline.json"
 )
 
@@ -40,9 +40,8 @@ def _count_python_file(path: Path) -> tuple[int, int]:
             assertions += 1
         elif isinstance(node, ast.Call):
             func = node.func
-            if isinstance(func, ast.Attribute):
-                if func.attr.startswith("assert") or func.attr == "raises":
-                    assertions += 1
+            if isinstance(func, ast.Attribute) and (func.attr.startswith("assert") or func.attr == "raises"):
+                assertions += 1
     return test_cases, assertions
 
 
