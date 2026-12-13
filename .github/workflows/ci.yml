@@ -125,7 +125,7 @@ jobs:
       - name: Install SAST tools
         run: python3 -m pip install --no-cache-dir "bandit[sarif]" semgrep
       - name: Run Bandit (SARIF)
-        run: bandit -r py_modules main.py -c .bandit.yaml -ll -f sarif -o bandit.sarif || true
+        run: bandit -r py_modules main.py -c .bandit.yaml -f sarif -o bandit.sarif || true
       - name: Upload Bandit SARIF
         if: always()
         continue-on-error: true
