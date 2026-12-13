@@ -1,0 +1,337 @@
+"""Unit tests for OAuth add_account atomic commit, switch_active_profile, and Steam auto-switch (MULTI-01)."""
+
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from py_modules.core.profiles import MAX_PROFILES, ProfileManager
+from py_modules.domains.playback.fsm import PlaybackStateMachine
+from py_modules.integrations.spotify import oauth_server
+
+
+class _FakeWriter:
+    def __init__(self):
+        self.buf = bytearray()
+        self.closed = False
+
+    def write(self, data: bytes):
+        self.buf.extend(data)
+
+    async def drain(self):
+        return None
+
+    def close(self):
+        self.closed = True
+
+    def text(self) -> str:
+        return self.buf.decode("utf-8", errors="replace")
+
+
+class _FakePlugin:
+    def __init__(self, pm: ProfileManager, storage=None):
+        self._profiles_manager = pm
+        self._storage = storage
+        self._settings = {"spotify_client_id": "orig-client-id", "audio_backend": "librespot"}
+        self._access_token = "orig-access"
+        self._refresh_token = "orig-refresh"
+        self._token_expires_at = 9999999999.0
+        self._token_retry_at = 0.0
+        self._oauth_server = None
+        self._oauth_timeout_task = None
+        self._oauth_state = "valid-state"
+        self._pkce_verifier = "verifier"
+        self._oauth_redirect_uri = "https://127.0.0.1:8888/callback"
+        self._oauth_purpose = "add_account"
+        self._oauth_client_id = "new-client-id"
+        self._poll_play_state = "playing"
+        self._poll_track_id = "track-1"
+        self._poll_progress_ms = 5000
+        self._poll_duration_ms = 180000
+        self._track_meta = {"name": "Song"}
+        self._context_uri = "spotify:playlist:1"
+        self._active_device = {"id": "dev-1"}
+        self._liked_cache = {"track-1": (1.0, True)}
+        self._is_liked = True
+        self._last_event = {"event": "playing"}
+        self._playback_fsm = PlaybackStateMachine(audio_backend="librespot")
+        self._playback_fsm.apply_event("onevent", state="playing", position_ms=5000, duration_ms=180000)
+        self._librespot_process = MagicMock()
+        self._librespot_process.terminate = MagicMock()
+        self._librespot_process.kill = MagicMock()
+
+    async def _send_html(self, writer, status, html):
+        return await oauth_server._send_html(self, writer, status, html)
+
+    async def _send_http_response(self, writer, status, body):
+        return await oauth_server._send_http_response(self, writer, status, body)
+
+    async def _stop_oauth_server(self):
+        return await oauth_server._stop_oauth_server(self)
+
+    def _start_api_poll(self):
+        return None
+
+
+class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
+    def _make_pm(self, tmpdir: str) -> ProfileManager:
+        pm = ProfileManager(tmpdir)
+        pm.upsert_profile(
+            spotify_user_id="user_orig",
+            display_name="Original",
+            tokens={
+                "access_token": "orig-access",
+                "refresh_token": "orig-refresh",
+                "token_expires_at": 9999999999.0,
+                "spotify_client_id": "orig-client-id",
+            },
+            profile_id="default",
+            make_active=True,
+        )
+        return pm
+
+    async def test_add_account_invalid_state_leaves_active_session_intact(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            writer = _FakeWriter()
+
+            with patch("py_modules.integrations.spotify.oauth_server._spotify_token_request") as mock_tok:
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=wrong-state", writer)
+                mock_tok.assert_not_called()
+
+            self.assertIn("400 Bad Request", writer.text())
+            self.assertEqual(plugin._access_token, "orig-access")
+            self.assertEqual(plugin._refresh_token, "orig-refresh")
+            self.assertEqual(pm.get_active_profile_id(), "default")
+            self.assertEqual(len(pm.list_profiles()), 1)
+
+    async def test_add_account_me_failure_leaves_active_session_intact(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            writer = _FakeWriter()
+
+            async def fake_exec(fn, *args, **kwargs):
+                if fn is oauth_server._spotify_token_request:
+                    return {"access_token": "cand-tok", "refresh_token": "cand-ref", "expires_in": 3600}
+                raise RuntimeError("Spotify 503")
+
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
+            ):
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
+
+            self.assertIn("502", writer.text())
+            self.assertEqual(plugin._access_token, "orig-access")
+            self.assertEqual(pm.get_active_profile_id(), "default")
+            self.assertEqual(len(pm.list_profiles()), 1)
+            mock_emit.assert_not_awaited()
+
+    async def test_add_account_max_profiles_cap_leaves_active_session_intact(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            for i in range(2, MAX_PROFILES + 1):
+                pm.upsert_profile(
+                    spotify_user_id=f"user_{i}",
+                    display_name=f"User {i}",
+                    tokens={"access_token": f"tok-{i}", "refresh_token": f"ref-{i}"},
+                    make_active=False,
+                )
+            self.assertEqual(len(pm.list_profiles()), MAX_PROFILES)
+
+            plugin = _FakePlugin(pm)
+            writer = _FakeWriter()
+
+            async def fake_exec(fn, *args, **kwargs):
+                if fn is oauth_server._spotify_token_request:
+                    return {"access_token": "tok-6", "refresh_token": "ref-6", "expires_in": 3600}
+                return {"id": "user_6", "display_name": "Sixth User", "images": []}
+
+            with patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec):
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
+
+            self.assertIn("400 Bad Request", writer.text())
+            self.assertIn("Maximum of 5", writer.text())
+            self.assertEqual(len(pm.list_profiles()), MAX_PROFILES)
+            self.assertEqual(plugin._access_token, "orig-access")
+
+    async def test_add_account_dedups_existing_user_in_place(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            writer = _FakeWriter()
+
+            async def fake_exec(fn, *args, **kwargs):
+                if fn is oauth_server._spotify_token_request:
+                    return {"access_token": "new-orig-tok", "refresh_token": "new-orig-ref", "expires_in": 3600}
+                return {"id": "user_orig", "display_name": "Original Updated", "images": [{"url": "https://i.scdn.co/a"}]}
+
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
+            ):
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
+
+            self.assertIn("200 OK", writer.text())
+            self.assertEqual(len(pm.list_profiles()), 1)
+            self.assertEqual(pm.list_profiles()[0]["display_name"], "Original Updated")
+            self.assertEqual(pm.get_tokens("default")["access_token"], "new-orig-tok")
+            mock_emit.assert_awaited_once()
+            self.assertEqual(mock_emit.call_args[0][0], "profiles_changed")
+            self.assertFalse(mock_emit.call_args[0][1]["created"])
+
+    async def test_add_account_success_commits_atomically_without_clobbering_active(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            writer = _FakeWriter()
+
+            async def fake_exec(fn, *args, **kwargs):
+                if fn is oauth_server._spotify_token_request:
+                    return {"access_token": "tok-second", "refresh_token": "ref-second", "expires_in": 3600}
+                return {"id": "user_two", "display_name": "Second User", "images": []}
+
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
+            ):
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
+
+            self.assertIn("200 OK", writer.text())
+            self.assertIn("Account Added", writer.text())
+            self.assertEqual(len(pm.list_profiles()), 2)
+            # Active session untouched until user switches
+            self.assertEqual(pm.get_active_profile_id(), "default")
+            self.assertEqual(plugin._access_token, "orig-access")
+            mock_emit.assert_awaited_once()
+            self.assertEqual(mock_emit.call_args[0][0], "profiles_changed")
+            self.assertTrue(mock_emit.call_args[0][1]["created"])
+
+    async def test_switch_active_profile_pauses_clears_caches_and_preserves_librespot(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            second = pm.upsert_profile(
+                spotify_user_id="user_two",
+                display_name="Second",
+                spotify_client_id="client-two",
+                tokens={
+                    "access_token": "tok-two",
+                    "refresh_token": "ref-two",
+                    "token_expires_at": 123456.0,
+                },
+                make_active=False,
+            )
+            target_pid = second["profile_id"]
+            storage = MagicMock()
+            plugin = _FakePlugin(pm, storage=storage)
+
+            with (
+                patch(
+                    "py_modules.domains.playback.controls.control_playback",
+                    new=AsyncMock(return_value={"ok": True}),
+                ) as mock_ctrl,
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
+            ):
+                res = await oauth_server.switch_active_profile(plugin, target_pid)
+
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["active_profile_id"], target_pid)
+            mock_ctrl.assert_awaited_once_with(plugin, "pause")
+            storage.flush_all_coalesced.assert_called_once_with(reason="profile_switch")
+            storage.set_active_profile_id.assert_called_once_with(target_pid)
+            self.assertEqual(plugin._liked_cache, {})
+            self.assertIsNone(plugin._poll_play_state)
+            self.assertIsNone(plugin._poll_track_id)
+            self.assertIsNone(plugin._track_meta)
+            self.assertEqual(plugin._context_uri, "")
+            self.assertIsNone(plugin._active_device)
+            self.assertEqual(plugin._access_token, "tok-two")
+            self.assertEqual(plugin._refresh_token, "ref-two")
+            self.assertEqual(plugin._settings["spotify_client_id"], "client-two")
+            self.assertEqual(plugin._playback_fsm.state, "idle")
+            plugin._librespot_process.terminate.assert_not_called()
+            plugin._librespot_process.kill.assert_not_called()
+            mock_emit.assert_awaited_once()
+            self.assertEqual(mock_emit.call_args[0][0], "profiles_changed")
+
+    async def test_concurrent_switch_serialized_by_lock(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            p2 = pm.upsert_profile(
+                spotify_user_id="user_two",
+                display_name="Two",
+                tokens={"access_token": "tok-2", "refresh_token": "ref-2"},
+                make_active=False,
+            )["profile_id"]
+            p3 = pm.upsert_profile(
+                spotify_user_id="user_three",
+                display_name="Three",
+                tokens={"access_token": "tok-3", "refresh_token": "ref-3"},
+                make_active=False,
+            )["profile_id"]
+            plugin = _FakePlugin(pm)
+
+            order: list[str] = []
+            orig_pause = AsyncMock()
+
+            async def slow_pause(_plugin, action):
+                order.append(f"pause:{pm.get_active_profile_id()}")
+                await asyncio.sleep(0.02)
+                return {"ok": True}
+
+            orig_pause.side_effect = slow_pause
+            with (
+                patch("py_modules.domains.playback.controls.control_playback", new=orig_pause),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()),
+            ):
+                r1, r2 = await asyncio.gather(
+                    oauth_server.switch_active_profile(plugin, p2),
+                    oauth_server.switch_active_profile(plugin, p3),
+                )
+
+            self.assertTrue(r1["ok"])
+            self.assertTrue(r2["ok"])
+            self.assertEqual(pm.get_active_profile_id(), p3)
+            self.assertEqual(plugin._access_token, "tok-3")
+
+    async def test_handle_active_steam_user_auto_switch_and_unlinked_noop(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            p2 = pm.upsert_profile(
+                spotify_user_id="user_two",
+                display_name="Two",
+                tokens={"access_token": "tok-2", "refresh_token": "ref-2"},
+                make_active=False,
+            )["profile_id"]
+            pm.link_steam_user(p2, "76561198000000002", "DeckUser2")
+            plugin = _FakePlugin(pm)
+
+            with (
+                patch(
+                    "py_modules.domains.playback.controls.control_playback",
+                    new=AsyncMock(return_value={"ok": True}),
+                ),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()),
+            ):
+                # Unlinked Steam user -> no-op
+                unlinked = await oauth_server.handle_active_steam_user(plugin, "76561198000000099")
+                self.assertFalse(unlinked["switched"])
+                self.assertEqual(pm.get_active_profile_id(), "default")
+
+                # Linked Steam user -> auto-switch
+                switched = await oauth_server.handle_active_steam_user(plugin, "76561198000000002")
+                self.assertTrue(switched["switched"])
+                self.assertEqual(pm.get_active_profile_id(), p2)
+
+                # Same active Steam user -> no-op
+                again = await oauth_server.handle_active_steam_user(plugin, "76561198000000002")
+                self.assertFalse(again["switched"])
+                self.assertEqual(again["reason"], "already_active")
+
+
+if __name__ == "__main__":
+    unittest.main()

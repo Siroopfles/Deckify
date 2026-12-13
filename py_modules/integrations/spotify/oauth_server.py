@@ -9,6 +9,7 @@ import sys
 import time
 import urllib.parse
 from html import escape
+from typing import Any
 
 from py_modules.core.config import (
     CURRENT_SCOPES_VERSION,
@@ -19,11 +20,14 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.storage import get_active_storage
 from py_modules.domains.audio.device import _ensure_ssl_cert, _get_mdns_host
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.integrations.spotify.auth import (
     _generate_pkce_pair,
     _spotify_token_request,
 )
+from py_modules.integrations.spotify.client import _spotify_api_request
 
 OAUTH_TIMEOUT_SECONDS = 240
 
@@ -33,11 +37,15 @@ def _m(name: str, default):
     return getattr(mod, name, default) if mod is not None else default
 
 
-async def start_oauth(self, mode: str = "local") -> dict:
+async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict:
     if mode not in ("local", "qr"):
         return {"ok": False, "error": f"Invalid OAuth mode: {mode}"}
+    if purpose not in ("login", "add_account"):
+        return {"ok": False, "error": f"Invalid OAuth purpose: {purpose}"}
 
     await self._stop_oauth_server()
+    self._oauth_purpose = purpose
+    self._oauth_client_id = None
 
     ssl_ctx, ssl_err = _m("_ensure_ssl_cert", _ensure_ssl_cert)()
     if not ssl_ctx:
@@ -62,8 +70,8 @@ async def start_oauth(self, mode: str = "local") -> dict:
         return {"ok": False, "error": f"Cannot start OAuth server: {e}"}
 
     self._oauth_timeout_task = asyncio.create_task(self._auto_shutdown_after_timeout())
-    decky.logger.info("OAuth started (mode=%s), landing URL: %s", mode, base_url)
-    return {"ok": True, "landing_url": base_url}
+    decky.logger.info("OAuth started (mode=%s, purpose=%s), landing URL: %s", mode, purpose, base_url)
+    return {"ok": True, "landing_url": base_url, "purpose": purpose}
 
 async def get_auth_status(self) -> dict:
     if self._access_token and self._refresh_token:
@@ -142,7 +150,11 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
                 return
             self._oauth_state = None
 
-        client_id = self._settings.get("spotify_client_id", "").strip()
+        purpose = getattr(self, "_oauth_purpose", "login")
+        client_id = (
+            (getattr(self, "_oauth_client_id", None) if purpose == "add_account" else None)
+            or self._settings.get("spotify_client_id", "")
+        ).strip()
         token_data = await _m("_exec", _exec)(_spotify_token_request, {
             "grant_type": "authorization_code",
             "code": code,
@@ -150,6 +162,93 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
             "client_id": client_id,
             "code_verifier": self._pkce_verifier,
         })
+
+        if purpose == "add_account":
+            candidate_access = str(token_data.get("access_token") or "").strip()
+            if not candidate_access:
+                await self._send_http_response(writer, 500, "Spotify did not return an access token.")
+                return
+            try:
+                me = await _m("_exec", _exec)(
+                    _m("_spotify_api_request", _spotify_api_request),
+                    "me",
+                    candidate_access,
+                    "GET",
+                )
+            except Exception as me_err:
+                decky.logger.warning("add_account /v1/me lookup failed: %s", me_err)
+                await self._send_http_response(writer, 502, "Failed to verify Spotify account profile.")
+                return
+            if not isinstance(me, dict) or not str(me.get("id") or "").strip():
+                await self._send_http_response(writer, 502, "Spotify returned an invalid account profile.")
+                return
+
+            pm = getattr(self, "_profiles_manager", None)
+            if pm is None:
+                await self._send_http_response(writer, 500, "Profile manager is unavailable.")
+                return
+
+            spotify_user_id = str(me["id"]).strip()
+            display_name = str(me.get("display_name") or "").strip()
+            images = me.get("images") or []
+            avatar_url = (
+                str(images[0].get("url") or "").strip()
+                if isinstance(images, list) and images and isinstance(images[0], dict)
+                else ""
+            )
+            now_ts = _m("time", time).time()
+            candidate_tokens = {
+                "access_token": candidate_access,
+                "refresh_token": token_data.get("refresh_token"),
+                "token_expires_at": now_ts + token_data.get("expires_in", 3600) - 60,
+                "spotify_client_id": client_id,
+                "scopes_version": CURRENT_SCOPES_VERSION,
+            }
+            upsert_res = pm.upsert_profile(
+                spotify_user_id=spotify_user_id,
+                tokens=candidate_tokens,
+                display_name=display_name,
+                avatar_url=avatar_url,
+                spotify_client_id=client_id,
+                scopes_version=CURRENT_SCOPES_VERSION,
+                make_active=False,
+            )
+            if not upsert_res.get("ok"):
+                err_code = upsert_res.get("error") or "upsert_failed"
+                msg = (
+                    "Maximum of 5 Spotify profiles reached. Remove an existing profile first."
+                    if err_code == "max_profiles_reached"
+                    else f"Could not save Spotify profile: {err_code}"
+                )
+                await self._send_http_response(writer, 400, msg)
+                return
+
+            html = (
+                '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<title>Deckify</title></head>'
+                '<body style="background:#121212;color:#fff;display:flex;justify-content:center;'
+                'align-items:center;min-height:100vh;margin:0;font-family:-apple-system,sans-serif">'
+                '<div style="text-align:center">'
+                '<h2 style="color:#1DB954">Account Added</h2>'
+                '<p style="color:#b3b3b3">You can close this page and return to your Steam Deck.</p>'
+                '</div></body></html>'
+            )
+            await self._send_html(writer, 200, html)
+            await decky.emit(
+                "profiles_changed",
+                {
+                    "active_profile_id": pm.get_active_profile_id(),
+                    "profiles": pm.list_profiles(),
+                    "added_profile_id": upsert_res.get("profile_id"),
+                    "created": bool(upsert_res.get("created")),
+                },
+            )
+            decky.logger.info(
+                "OAuth add_account complete (profile_id=%s, created=%s)",
+                upsert_res.get("profile_id"),
+                bool(upsert_res.get("created")),
+            )
+            return
 
         self._access_token = token_data["access_token"]
         self._refresh_token = token_data.get("refresh_token")
@@ -219,9 +318,12 @@ async def _handle_auth_redirect(self, query: str, writer: asyncio.StreamWriter):
     if self._oauth_state is not None:
         await self._send_http_response(writer, 409, "OAuth flow already in progress")
         return
-    self._settings["spotify_client_id"] = client_id
-    _m("_save_settings", _save_settings)(self._settings)
-    decky.logger.info("Client ID saved from web form")
+    if getattr(self, "_oauth_purpose", "login") == "add_account":
+        self._oauth_client_id = client_id
+    else:
+        self._settings["spotify_client_id"] = client_id
+        _m("_save_settings", _save_settings)(self._settings)
+        decky.logger.info("Client ID saved from web form")
     await self._redirect_to_spotify(client_id, writer)
 
 async def _redirect_to_spotify(self, client_id: str, writer: asyncio.StreamWriter):
@@ -285,6 +387,8 @@ async def _stop_oauth_server(self):
         decky.logger.info("OAuth callback server stopped")
     self._oauth_state = None
     self._pkce_verifier = None
+    self._oauth_purpose = "login"
+    self._oauth_client_id = None
 
 async def _ensure_token(self) -> str | None:
     if not self._access_token:
@@ -338,4 +442,134 @@ async def _ensure_token(self) -> str | None:
             self._token_retry_at = _m("time", time).monotonic() + 30
             decky.logger.error("Token refresh failed: %s", e)
             return None
+
+
+def _get_profile_switch_lock(plugin: Any) -> asyncio.Lock:
+    lock = getattr(plugin, "_profile_switch_lock", None)
+    if not isinstance(lock, asyncio.Lock):
+        lock = asyncio.Lock()
+        plugin._profile_switch_lock = lock
+    return lock
+
+
+async def switch_active_profile(plugin: Any, profile_id: str) -> dict[str, Any]:
+    """Safely switch active Spotify profile under an asyncio.Lock without killing librespot (D-23, D-25)."""
+    lock = _get_profile_switch_lock(plugin)
+    async with lock:
+        pm = getattr(plugin, "_profiles_manager", None)
+        if pm is None:
+            return {"ok": False, "error": "Profile manager unavailable"}
+
+        try:
+            target_tokens = pm.get_tokens(profile_id)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+        # Verify profile exists before mutating playback or caches
+        profiles = pm.list_profiles()
+        target_public = next((p for p in profiles if p.get("profile_id") == profile_id), None)
+        if target_public is None:
+            return {"ok": False, "error": "not_found"}
+
+        # 1. Pause active Spotify playback best-effort
+        if getattr(plugin, "_poll_play_state", None) == "playing":
+            try:
+                from py_modules.domains.playback import controls as playback_controls
+
+                await playback_controls.control_playback(plugin, "pause")
+            except Exception as exc:
+                decky.logger.debug("switch_active_profile pause failed: %s", exc)
+
+        # 2. Flush coalesced SQLite writes before changing profile namespace
+        storage = getattr(plugin, "_storage", None) or get_active_storage()
+        if storage is not None and hasattr(storage, "flush_all_coalesced"):
+            with contextlib.suppress(Exception):
+                storage.flush_all_coalesced(reason="profile_switch")
+
+        # 3. Clear per-profile in-memory caches
+        plugin._liked_cache = {}
+        plugin._is_liked = False
+        plugin._poll_play_state = None
+        plugin._poll_track_id = None
+        plugin._poll_progress_ms = 0
+        plugin._poll_duration_ms = 0
+        plugin._track_meta = None
+        plugin._context_uri = ""
+        plugin._active_device = None
+        plugin._last_event = None
+
+        # 4. Activate profile in ProfileManager and swap active token state
+        set_res = pm.set_active_profile(profile_id)
+        if not set_res.get("ok"):
+            return set_res
+
+        plugin._access_token = target_tokens.get("access_token")
+        plugin._refresh_token = target_tokens.get("refresh_token")
+        plugin._token_expires_at = float(target_tokens.get("token_expires_at") or 0)
+        plugin._token_retry_at = 0
+        settings = getattr(plugin, "_settings", None)
+        if isinstance(settings, dict):
+            profile_client_id = str(
+                target_tokens.get("spotify_client_id") or target_public.get("spotify_client_id") or ""
+            ).strip()
+            if profile_client_id:
+                settings["spotify_client_id"] = profile_client_id
+
+        # 5. Update SQLite active profile namespace
+        if storage is not None and hasattr(storage, "set_active_profile_id"):
+            with contextlib.suppress(Exception):
+                storage.set_active_profile_id(profile_id)
+
+        # 6. Reset PlaybackStateMachine to idle WITHOUT hard-killing librespot/spotify_client
+        fsm = get_playback_fsm(plugin)
+        if fsm is not None:
+            audio_backend = (
+                (settings or {}).get("audio_backend", "librespot")
+                if isinstance(settings, dict)
+                else "librespot"
+            )
+            fsm.apply_event(
+                source="system",
+                state="idle",
+                position_ms=0,
+                duration_ms=0,
+                audio_backend=audio_backend,
+            )
+
+        updated_profiles = pm.list_profiles()
+        public_profile = next((p for p in updated_profiles if p.get("profile_id") == profile_id), target_public)
+        await decky.emit(
+            "profiles_changed",
+            {
+                "active_profile_id": profile_id,
+                "profiles": updated_profiles,
+                "switched": True,
+            },
+        )
+        decky.logger.info("Switched active Spotify profile to %s", profile_id)
+        return {
+            "ok": True,
+            "active_profile_id": profile_id,
+            "profile": public_profile,
+        }
+
+
+async def handle_active_steam_user(plugin: Any, steam_id64: str) -> dict[str, Any]:
+    """Auto-switch to the Spotify profile linked to steam_id64 if different from active (D-28)."""
+    pm = getattr(plugin, "_profiles_manager", None)
+    if pm is None or not isinstance(steam_id64, str) or not steam_id64.strip():
+        return {"ok": True, "switched": False, "reason": "unlinked"}
+    clean_id = steam_id64.strip()
+    target = pm.find_profile_by_steam_id(clean_id)
+    if target is None:
+        return {"ok": True, "switched": False, "reason": "unlinked"}
+    target_pid = target["profile_id"]
+    if target_pid == pm.get_active_profile_id():
+        return {"ok": True, "switched": False, "reason": "already_active", "profile_id": target_pid}
+    res = await switch_active_profile(plugin, target_pid)
+    return {
+        **res,
+        "switched": bool(res.get("ok")),
+        "steam_id64": clean_id,
+    }
 
