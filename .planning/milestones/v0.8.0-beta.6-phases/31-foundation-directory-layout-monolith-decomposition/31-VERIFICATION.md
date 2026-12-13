@@ -45,6 +45,10 @@ human_verification:
   - test: "In SteamOS GamepadUI SettingsTab -> Modules / Advanced, toggle optional subsystems (e.g., `soundtrack`, `stats`, `romanize`, `spectrum`) off and on with the D-pad."
     expected: "Related tabs/widgets (`SoundtracksTab`, `StatsTab`, romanize pill, spectrum visualizer) hide immediately without leaving dead D-pad focus targets, core playback remains responsive, and toggling back on restores them live without reloading Decky."
     why_human: "Spatial D-pad focus flow (`flow-children=\"horizontal\"`) and live GamepadUI visual layout transitions must be confirmed in the Steam CEF renderer."
+audit_acknowledged:
+  milestone: v0.8.0-beta.6
+  at: 2026-12-13
+  status: human_needed
 ---
 
 # Phase 31: Foundation, Directory Layout & Monolith Decomposition Verification Report

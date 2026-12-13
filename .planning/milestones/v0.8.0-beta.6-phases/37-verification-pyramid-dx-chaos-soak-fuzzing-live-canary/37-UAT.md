@@ -4,6 +4,10 @@ phase: 37-verification-pyramid-dx-chaos-soak-fuzzing-live-canary
 source: [37-01-SUMMARY.md, 37-02-SUMMARY.md, 37-03-SUMMARY.md, 37-04-SUMMARY.md, 37-05-SUMMARY.md, 37-06-SUMMARY.md, 37-07-SUMMARY.md, 37-08-SUMMARY.md, 37-VERIFICATION.md]
 started: 2026-12-07T18:47:20+01:00
 updated: 2026-12-07T17:51:27.746Z
+audit_acknowledged:
+  milestone: v0.8.0-beta.6
+  at: 2026-12-13
+  gap_snapshot: "diagnosed::scenarios=0"
 ---
 
 ## Current Test

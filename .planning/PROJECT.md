@@ -10,19 +10,13 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
-- **Active Milestone:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (bump beta suffix for any intermediate test releases)
-- **Codebase Health:** Modular TypeScript frontend (`src/`, 48,477 LOC) and Python backend (`main.py` + `py_modules/`, 22,105 LOC), 846 Python `unittest` tests, 475 Vitest tests across 36 files, zero TypeScript errors, zero ESLint errors.
+- **Current Version:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (shipped 2026-12-13)
+- **Previous Baseline:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
+- **Codebase Health:** Modular TypeScript frontend (`src/`, 134 files, 60,896 LOC) and Python backend (`main.py` + `py_modules/`, 82 files, 30,725 LOC), 0 production ESLint warnings, 0 drifted contract files, 0 dangling transitional shims, 12/12 phases verified and Nyquist compliant (55/55 requirements, 6/6 E2E flows).
 
-## Current Milestone: v0.8.0-beta.6 Industry Standards Modernization & Beta Readiness
+## Next Milestone
 
-**Goal:** Benchmark Deckify against modern industry standards across all 51 pillars, decompose remaining monoliths with zero feature loss, and build a prioritized refactoring/modernization roadmap toward a rock-solid Beta.
-
-**Target features:**
-- Complete 51-pillar industry-standards research & architecture blueprint (Groups A–I in `.planning/notes/industry-standards-modernization.md` and `.planning/research/questions.md`)
-- Monolith decomposition & dead-code inventory (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) with zero feature loss
-- End-to-end type-safe Python ↔ TypeScript RPC contracts, Playback State Machine, and schema-driven settings/storage
-- Resilience, PipeWire/D-Bus/SteamOS hardening, security/SAST, UI/UX & performance budgets, modular test pyramid, and Beta release/CI readiness
+Run `/gsd-new-milestone` to define the next milestone scope (post-Beta `v1.0+` candidates queued in Backlog: `SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01`).
 
 ## Requirements
 
@@ -64,11 +58,17 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 - ✓ CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam (`CDP-01`, `CDP-02`, `JAM-01`) — `OfflineAPI` downloads with `os.statvfs` 3.0 GB disk guardrail, automatic Travel Mode after 10s wake grace window, and scannable `QRCodeSVG` Spotify Jam sharing — shipped in v0.7 (Phase 28)
 - ✓ 10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer (`TV-01`, `TV-02`) — 50/50 TV Split-View with 10-foot dual-line karaoke lyrics, queue preview, and `<100ms`-terminated 16-band `parec` PipeWire visualizer — shipped in v0.7 (Phase 29)
 - ✓ "Deck Wrapped" Listening Stats & Profile Backup (`STATS-01`, `STATS-02`) — Local listening analytics with Top Game + Soundtrack pairings (`accumulated_play_ms`) and secret-redacted 1-click JSON profile backup/restore (Replace & Merge) — shipped in v0.7 (Phase 30)
+- ✓ Architecture, Domain Layout & Monolith Decomposition (`ARCH-01`–`ARCH-03`, `GOV-01`) — Domain packages, `AppContext` DI, 12 `FeatureRegistry` kill-switches, all 7 monoliths decomposed with zero feature loss, and 5 MADR ADRs (`docs/adr/0001`–`0005`) — shipped in v0.8.0-beta.6 (Phases 31, 37.4)
+- ✓ Contracts, Playback FSM, SettingsV2 & Unified Storage (`CONTRACT-01`, `STATE-01`, `SETTINGS-01`, `STORAGE-01`, `DATA-03`, `ENG-04`) — Pure-stdlib dataclass SSOT generating JSON Schema/TS/Valibot, 100% `rpcClient.ts` migration, deterministic `PlaybackStateMachine`, `v1 -> v2` settings migration with `DeprecationRegistry`, and SQLite WAL `deckify.db` + atomic JSON I/O — shipped in v0.8.0-beta.6 (Phases 32, 37.1–37.3)
+- ✓ Resilience, Rate-Limit Discipline, Lifecycle & Audio Hardening (`RESIL-01`–`RESIL-05`, `AUDIO-01`–`AUDIO-03`, `PLAT-05`) — Uniform `{ ok, data, error }` `@rpc_safe` envelopes, `TokenBucketScheduler`, circuit breakers, `AbortController` coalescing, `TaskSupervisor`, and `steamwebhelper`-isolated PipeWire/Connect sink-loss auto-pause — shipped in v0.8.0-beta.6 (Phases 33, 37.2)
+- ✓ Security, Privacy, Decky Store Compliance & GitHub Environment (`SEC-01`–`SEC-02`, `PRIV-01`, `REL-01`, `ENG-03`, `GH-01`–`GH-04`) — Path-traversal guards, `0o600` OAuth tokens & `127.0.0.1` binds, `RedactingFilter`, Factory Reset, Diagnostics Zip, SAST (`bandit`/`semgrep`/`gitleaks`), `THIRD_PARTY_LICENSES`, community health files, and SHA-pinned CI/SLSA release workflows — shipped in v0.8.0-beta.6 (Phases 34, 37.4.1)
+- ✓ Frontend Engineering, Controller UX, Performance & i18n (`UI-01`–`UI-02`, `PERF-01`–`PERF-02`, `I18N-01`, `UX-01`–`UX-05`) — Focus-pinned `@tanstack/react-virtual` lists, `DeckifyErrorBoundary`, semantic CSS Loader tokens, `bannerBus` deduplication, 9-locale typed `useTranslation()`, docs-sync check, and `<= 1.50 MB` bundle budget — shipped in v0.8.0-beta.6 (Phases 35, 37.4)
+- ✓ Data Integrity, Offline Continuity & SteamOS Hardware Depth (`DATA-01`, `DATA-02`, `DATA-04`, `DATA-05`, `PLAT-01`–`PLAT-04`) — SQLite offline mutation outbox, battery-aware N+1 prefetch, SHA-256 Backup v2, SSD write coalescing/quotas, Game/Desktop/Headless mode detection, chord collision warnings, and `vdf_parser.py` hysteresis — shipped in v0.8.0-beta.6 (Phase 36)
+- ✓ Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary (`TEST-01`–`TEST-04`, `COMPAT-01`, `DX-01`, `ENG-01`, `ENG-02`, `ENG-05`) — Modular test pyramid, offline VCR/MSW cassettes, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak harness, scoped mutation gates, `pyproject.toml`/ESLint AST guardrails, `docs/COMPATIBILITY.md`, and 11/11 live Steam Machine CDP canary — shipped in v0.8.0-beta.6 (Phase 37)
 
 ### Active
 
-- Industry Standards Modernization & Beta Readiness across all 51 pillars (`.planning/notes/industry-standards-modernization.md`)
-- (`SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` remain queued in Backlog)
+- Post-Beta (`v1.0+`) candidates queued in Backlog: `SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` (awaiting `/gsd-new-milestone`)
 
 ### Out of Scope
 
@@ -113,6 +113,12 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 | Pure-Python stdlib CJK romanization + local `.lrc` cache | Avoids C-extension bloat in Decky PyInstaller sandbox while supporting offline and dual-line lyrics | ✓ Shipped in Phase 23 |
 | Strictly modal-scoped 15 Hz `parec --monitor-stream` visualizer | Prevents GPU composition frame-pacing drops in AAA games and terminates within `<100ms` on exit | ✓ Shipped in Phase 29 |
 | Secret-redacted JSON profile backups (`backups/`) & `StatsTracker` | Enables safe config portability and local game-soundtrack analytics (`SCROBBLE-01` deferred to backlog) | ✓ Shipped in Phase 30 |
+| Domain packages with `AppContext` DI & 12 `FeatureRegistry` kill-switches | Eliminated monolith coupling and enabled fault-isolated subsystem toggles across 7 decomposed modules | ✓ Shipped in Phase 31 |
+| Pure-stdlib dataclass contract SSOT + Valibot + `rpcClient.ts` | Eliminates Python↔TS RPC drift without C-extensions (`pydantic-core`), with 100% `callable()` migration | ✓ Shipped in Phases 32, 37.1, 37.3 |
+| Backend-authoritative `PlaybackStateMachine` + SQLite WAL `StorageService` | Prevents split-brain rubberbanding across 4 sources and ensures crash-safe local persistence | ✓ Shipped in Phase 32 |
+| `@rpc_safe` envelopes, `TokenBucketScheduler`, `TaskSupervisor` & `steamwebhelper` isolation | Prevents event-loop crashes, HTTP 429 bans, zombie daemons, and muted Steam UI sounds | ✓ Shipped in Phases 33, 37.2 |
+| Remove all 25 backend + frontend transitional shims & zero production ESLint warnings | Leaves a clean domain architecture after decomposition with strict lint enforcement | ✓ Shipped in Phase 37.4 |
+| Redact internal setting keys in `settings_rpc.get_settings` & privatize internal RPCs | Reduces public RPC attack surface and closes audit metadata gaps | ✓ Shipped in Phase 37.4.1 |
 
 ## Evolution
 
@@ -132,4 +138,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-07 after setting active milestone to v0.8.0-beta.6*
+*Last updated: 2026-12-13 after v0.8.0-beta.6 milestone*

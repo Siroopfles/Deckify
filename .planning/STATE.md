@@ -1,46 +1,43 @@
 ---
 gsd_state_version: "1.0"
 milestone: v0.8.0-beta.6
-milestone_name: Industry Standards Modernization & Beta Readiness (In Progress)
-current_phase: "37.4"
-current_phase_name: "Address tech debt: ESLint warnings & transitional shims"
-status: Complete
-stopped_at: Completed 37.4-05-PLAN.md (Phase 37.4 complete)
-last_updated: "2026-12-13T10:55:00.000Z"
+milestone_name: Industry Standards Modernization & Beta Readiness
+status: Awaiting next milestone
+stopped_at: Phase 37.4.1 complete — all phases complete
+last_updated: "2026-12-13T11:49:19.044Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 37.4 complete (0 prod ESLint warnings, 0 transitional shims)
-state_head: bcc30962de3d897a6ea49b2e2da2ba186c79f496
+last_activity_desc: Milestone v0.8.0-beta.6 completed and archived
+state_head: 09814a504865ca214c8ab04061cb7a7056d5df66
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 64
-  completed_plans: 64
+  total_phases: 12
+  completed_phases: 12
+  total_plans: 66
+  completed_plans: 66
   percent: 100
+current_phase: 37.4.1
 ---
 
 # Project State
 
 ## Project Reference
 
-See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-03)
+See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 37.4 — Address tech debt: ESLint warnings & transitional shims
+**Current focus:** Planning next milestone
 
 ## Current Position
 
-Phase: 37.4 (Address tech debt: ESLint warnings & transitional shims) — COMPLETE
-Plan: 5 of 5 complete
-Status: Complete
-Last activity: 2026-12-13 — Phase 37.4 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v0.8.0-beta.6 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-13 — Milestone v0.8.0-beta.6 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed (prior milestones): 133 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7)
-- Active milestone (`v0.8.0-beta.6`): 27 plans completed
+- Total plans completed (prior milestones): 207 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7, 66 in v0.8.0-beta.6)
+- Active milestone: None (awaiting `/gsd-new-milestone`)
 
 **By Phase:**
 
@@ -56,6 +53,7 @@ Progress: [██████████] 100%
 | 37.1 | 7 | - | - |
 | 37.2 | 1 | - | - |
 | 37.3 | 1 | - | - |
+| 37.4.1 | 2 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -190,6 +188,7 @@ None yet.
 - Phase 37.2 inserted after Phase 37: Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata (URGENT)
 - Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
 - Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
+- Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
 
 ### Quick Tasks Completed
 
@@ -202,8 +201,23 @@ None yet.
 
 Prior milestone (`v0.7`) deferred items are archived in [.planning/milestones/v0.7-ROADMAP.md](file:///C:/Users/djdje/Deckify/.planning/milestones/v0.7-ROADMAP.md) and `.planning/todos/`.
 
+Items acknowledged and deferred at milestone close, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| debug_sessions | `deckify-css-tokens-and-legend-b-hint` | diagnosed (resolved in Phase 35-07) | 2026-12-13 | v0.8.0-beta.6 |
+| debug_sessions | `phase-37-cdp-and-rpc-gaps` | diagnosed (resolved in Phase 37-08/37-09) | 2026-12-13 | v0.8.0-beta.6 |
+| debug_sessions | `ui-language-switch-not-updating-ui` | diagnosed (resolved in Phase 35-08) | 2026-12-13 | v0.8.0-beta.6 |
+| uat_gaps | Phase 37: `37-UAT.md` (0 pending scenarios) | diagnosed | 2026-12-13 | v0.8.0-beta.6 |
+| verification_gaps | Phase 31: `31-VERIFICATION.md` (covered by Phase 37 11/11 CDP canary) | human_needed | 2026-12-13 | v0.8.0-beta.6 |
+| deferred_items | Phase 37: `deferred-items.md` (4 pre-existing Vitest failures from Plan 37-01 `9a6720d`) | deferred | 2026-12-13 | v0.8.0-beta.6 |
+
 ## Session Continuity
 
 Last session: 2026-12-13T10:55:00.000Z
-Stopped at: Completed Phase 37.4 (37.4-01..37.4-05)
+Stopped at: Phase 37.4.1 complete — all phases complete
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

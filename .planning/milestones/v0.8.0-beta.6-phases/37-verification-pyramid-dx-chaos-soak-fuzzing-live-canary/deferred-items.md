@@ -8,3 +8,4 @@ The following 4 test files fail on HEAD (`9a6720d`) prior to any Phase 37 code c
 2. `src/index.test.tsx` — `hides pinned pills strip when 0 items are pinned` (expected 0 horizontal strips, received 1)
 3. `src/components/tabs/ChordBindingsCard.test.tsx` — `immediately cancels recording and warns on STEAM/QAM button press` (`isChordRecordingActive()` remained `true`)
 4. `src/components/tabs/SettingsTab.test.tsx` — `RestoreBackupConfirmModal` (`onConfirm` called with `("merge", false)` instead of `("merge")`)
+  status: acknowledged

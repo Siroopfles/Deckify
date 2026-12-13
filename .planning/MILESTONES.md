@@ -1,5 +1,62 @@
 # Milestones
 
+## v0.8.0-beta.6 Industry Standards Modernization & Beta Readiness (Shipped: 2026-12-13)
+
+**Phases completed:** 12 phases, 66 plans, 125 tasks
+**Closeout type:** `override_closeout` — Known verification overrides: 6 newly acknowledged, 47 carried forward (all 55/55 requirements verified, 12/12 Nyquist compliant, 6/6 E2E flows wired).
+
+**Key accomplishments:**
+- Domain directory skeleton, `AppContext` dependency injection, `FeatureRegistry` with 12 runtime kill-switches + session quarantine, and `SleepTimerManager` tracer wired end-to-end in `main.py`
+- Authored `docs/adr/README.md` and 5 full-MADR Architecture Decision Records (`0001`–`0005`) documenting Deckify's Base64 CSP image proxy, `LD_LIBRARY_PATH` stripping, `steamwebhelper` PipeWire isolation, Spotify CEF CDP `Platform.Registry` bridge, and Decky `__name__ == "_"` sandbox handling.
+- Relocated all 17 standalone backend modules into `py_modules/{features,domains/audio,integrations}/`, decomposed `cdp_bridge.py` (3,314 lines) into 6 focused `cdp/` submodules, and decomposed `mpris.py` (1,545 lines) into `mpris/{dbus_wire,service,worker}.py` with verified 3-level `_PLUGIN_ROOT` resolution
+- Decomposed `rpc_playback.py`, `rpc_library.py`, `volume.py`, `lyrics_offsets.py`, and `main.py` into `py_modules/domains/{playback,library}/` and a 799-line `Plugin` composition root wired to all 12 `FeatureRegistry` kill-switches
+- Pure-stdlib Python dataclass contracts in `py_modules/contracts/` generating JSON Schemas, TypeScript interfaces, and Valibot `v.strictObject`/`v.looseObject` validators via `scripts/codegen.py`, wired into `src/core/rpcClient.ts` and Husky `codegen:check`.
+- Pure-stdlib crash-safe atomic file I/O (`NamedTemporaryFile` + `fsync` + `os.replace` + `.corrupt.<ts>` quarantine) and thread-safe deduplicated `DeprecationRegistry`
+- Backend-authoritative `PlaybackStateMachine` (`STATE-01`) with 8 FSM states, monotonic `seq`, per-boot `boot_id`, engine-dependent source priority, 1.8s user-intent protection, and `device_scope` (`local`/`remote`), wired into `resilience.py`, `polling.py`, `controls.py`, `settings_rpc.py`, and `main.py`.
+- `SettingsV2` 6-domain dataclass schema (`py_modules/contracts/settings.py`) with generated `SETTINGS_META` (`src/contracts/settingsMeta.ts`), eager `v1 -> v2` migration with `.v1.bak` + `0o600` `tokens.json` extraction, crash-safe `atomic_write_json` persistence, and `DeprecationRegistry` wiring.
+- Unified SQLite WAL `StorageService` (`deckify.db`) with startup corruption quarantine, one-time `.migrated.bak` JSON migration, shutdown `wal_checkpoint(TRUNCATE)`, bounded LRU/TTL cache eviction, and domain/feature wiring
+- Wired `StorageService`, `PlaybackStateMachine`, `SettingsV2`, and `DeprecationRegistry` into `AppContext`/`main.py`, enforced `seq`/`boot_id` ordering with a non-blocking `PlaybackStatusPill` in QAM/Modal, bound `SettingsTab` controls to `SETTINGS_META`, and bundled `15-phase32-contracts-fsm.mjs`.
+- Priority-aware `TokenBucketScheduler` (`RESIL-02`), `spotify_api`/`lrclib` `CircuitBreaker` wiring (`RESIL-01`), open-breaker polling pause + `StatusResponse.device_name`, and `main.py` `TaskSupervisor` + `@rpc_safe` lifecycle hardening (`RESIL-04`, `RESIL-05`).
+- Hardened PipeWire hot-plug sink-loss auto-pause, paused reconnect binding, `steamwebhelper`/`Chromium` stream isolation, and `librespot` ReplayGain `"track"` default.
+- Trailing 220ms/150ms input coalescing utilities, AbortSignal-aware RPC client, 220ms seek clock alignment, and silent AbortController cancellation across all 7 dynamic tabs
+- Circuit-breaker `Reconnecting…` pill, passive `Playing on {deviceName}` Connect handoff with `"Switch to Deck"` CTA, coalesced QAM/modal controls, `SETTINGS_META`-bound audio guardrails, and deduplicated `audio_sink_event` notifications
+- Symlink-root-preserving `resolve_safe_cache_path` guard enforced across image proxy, lyrics `.lrc` cache, and profile backup storage
+- Implemented pure-stdlib `RedactingFilter` rotating logging, `factory_reset` storage/cache teardown, and `uninstall.sh` default cache removal with TTY-gated `--purge`.
+- Implemented anonymized `0o600` Diagnostics Zip export, wired `setup_logging`, `factory_reset`, and `export_diagnostics_zip` into `main.py` and `SettingsTab`, hardened `install.sh` with `SHA256SUMS.txt` verification, and added `scripts/check_decky_compliance.py`.
+- Configured Gitleaks, Bandit, and Semgrep SAST rulesets with graceful `.husky/pre-commit` hooks, and implemented deterministic `THIRD_PARTY_LICENSES` / `NOTICE` generation with CI `--check` drift detection.
+- Published GitHub community health docs (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`), `@Siroopfles` `CODEOWNERS`, SteamOS-aware YAML Issue Forms, 8-Invariant PR checklist, and weekly `dependabot.yml` targeting `Siroopfles/Deckify`.
+- Upgraded `.github/workflows/ci.yml` and `.github/workflows/release.yml` with SHA-pinned SAST, secret scanning, dependency audits, Decky Store compliance, license bundling, `git-cliff` (`cliff.toml`), `SHA256SUMS.txt`, SLSA provenance, `docs/branch-protection.md`, and `tests/unit/test_github_env.py` targeting `Siroopfles/Deckify`.
+- Replaced hardcoded nested `upload-artifact` copy paths in `.github/workflows/release.yml` with scoped `find` lookups and fail-fast diagnostics, backed by a regression test in `tests/unit/test_github_env.py`.
+- Focus-pinned `@tanstack/react-virtual` `VirtualList` (`useFlushSync: false`) wired into `QueueTab` with `_rowKey` `getItemKey` and Grab/Move `scrollToIndex`, plus `DeckifyErrorBoundary` and zero-CLS `SkeletonLoader` primitives.
+- Rolled out `VirtualList` (`useFlushSync: false`), `SkeletonList`, `useVirtualListJump` L2/R2 `scrollToIndex` focus transfer, `EmptyStateBox`, touch/mouse parity (`•••` 44px button + `onContextMenu`), and sub-modal focus restoration across `TrackRowItem`, 5 sub-modals, and all 7 remaining long-list tabs.
+- Synchronized all 4 documentation files to v0.8.0-beta.3, locked in 1.50 MB bundle budget and docs-sync CI gates, and bundled the Phase 35 CDP verification suite (`16-phase35-frontend-ux.mjs`)
+- SQLite v2 `offline_mutation_outbox` with LWW compaction, permanent 403/404/410 isolation, and offline queuing across likes, playlists, and lyrics offsets
+- Extended `SettingsV2` via `codegen`, implemented battery-aware N+1/N+2 `PrefetchCoordinator` at `PRIORITY_BACKGROUND`, and added `StorageService` 45s write coalescing and dynamic `cache_quota_mb` eviction
+- Upgraded `ProfileBackupManager` to schema v2 with canonical SHA-256 checksums, Steam Deck ↔ Steam Machine hardware-field preservation, `~/Downloads` path-safe IO, pre-import preview diffs, Merge/Overwrite modes with automatic pre-import safety backups, and explicit `allow_unverified` override.
+- Implemented pure-stdlib SteamOS mode detection (`gamepadui`/`desktop`/`headless`), symmetric launch/exit hysteresis in `SoundtrackManager`, and `mtime`-invalidated `shortcuts.vdf` reloading with unsigned 32-bit AppID normalization and title/exe fallback.
+- Wired Phase 36 backend RPCs, lifecycle coalescing flushes, prefetch triggers, and Desktop Mode chord gating, and implemented chord collision warnings, two-stage backup preview/override UI, cache-quota slider, and offline outbox management across all 9 locales
+- Wired `offline_outbox_ready` and `steamos_mode_changed` listeners with `bannerBus`/toast sync confirmation, added QAM Offline Sync Queue and TV layout override controls, implemented state-preserving Handheld ↔ `TvSplitView` transitions with `TvLayoutTransition.test.tsx`, completed 9-locale i18n parity, and added `scripts/cdp-tests/17-phase36-hardware.mjs`
+- Unified `pyproject.toml` (ruff, strict mypy, pytest, 95% coverage, mutmut), ESLint 10 AST rules (`deckify/valid-i18n-key`, `flow-children="row"`, raw `<img>`), `<DeckifyImage>` migration across all 4 call sites, and `scripts/dev-watch.mjs` (`pnpm run dev:sync`).
+- Decomposed frontend test monoliths (`src/index.test.tsx`, `src/components/DeckifyExpandedModal.test.tsx`) and 47 legacy Python root tests into the modular verification pyramid with 100% assertion parity (`988/988` Python cases, `542/542` Vitest cases) and `>= 95%` core coverage thresholds in `vitest.config.ts`.
+- Hypothesis and fast-check property fuzzers, deterministic fault-injection chaos tests, and the 24-hour Steam Machine RSS/FD/TaskSupervisor/cache soak harness implemented and verified.
+- Delivered the SteamOS/Decky/CDP compatibility matrix (`COMPAT-01`), automated CDP selector-resilience suite (`18-compat-selectors.mjs`), and snapshot-protected live Steam Machine canary wrappers (`ENG-05`) in Bash and PowerShell.
+- Deterministic offline `vcrpy` (`record_mode="none"`) and `msw/node` (`onUnhandledFrame`/`onUnhandledRequest: "error"`) integration suites with automatic OAuth token scrubbing, plus fast `unit` + `contract` pre-commit wiring.
+- StorageService now accepts and clamps `cache_quota_mb` on initialization, and the SteamOS soak and canary scripts handle `PluginLoader` PID matching and missing local `playwright` cleanly.
+- Fixed modal horizontal overflow, `Fixed Volume` wrapping, and deterministic `tv-play-pause-btn` targeting, and aligned CDP test modules (`02`, `03`, `05`, `_bootstrap`) with Phase 35/36 UI labels and selectors.
+- Resolved Phase 37 UAT gap `G-37-2` by implementing `DockAudioSwitcher.on_tv_mode_changed` with fault isolation in `Plugin.set_tv_mode_active`, eliminating horizontal `scrollWidth` overflow and `engineStatus` badge wrapping in `DevicesTab`/`SoundtracksTab`/`DeckifyExpandedModal`, and verifying all 11/11 CDP suites on the live Steam Machine.
+- Fixed unreachable `StorageService` re-initialization in `py_modules/core/privacy.py`, aligned all package/docs/planning metadata on `v0.8.0-beta.6`, and installed `msw`/`fast-check` devDependencies.
+- Completed end-to-end Valibot RPC contract coverage across all 79 remaining frontend RPCs in `py_modules/contracts/rpc.py` + `src/core/rpcClient.ts` and migrated `pluginRuntime.tsx`, `usePlaybackStatus.ts`, `imagePipeline.ts`, and `useFeatureStatuses.ts` off raw `callable()`.
+- Alle 8 ontbrekende Fase 33- en Fase 34-vereisten (`RESIL-03`, `RESIL-04`, `AUDIO-03`, `SEC-02`, `ENG-03`, `GH-01`, `GH-02`, `GH-04`) zijn aangevuld in de `requirements-completed` YAML-frontmatter van de bijbehorende `SUMMARY.md`-bestanden.
+- Backfilled all 11 missing `requirements-completed` IDs across Phase 35 (`35-01..35-05`) and Phase 37 (`37-01..37-06`) `SUMMARY.md` files, completing 3-source requirement traceability for `DEBT-01`.
+- All 8 automated verification gates passed (`559` Vitest + `788` pytest unit tests, 0 lint/type/codegen/docs/bundle/compliance errors) and `VALIDATION.md` for Phases 31, 32, 36, 37, and 37.1 promoted to `status: validated` and `nyquist_compliant: true`.
+- Exposed `Plugin.get_deprecation_warnings` with a 107-method `RPC_SPECS` contract guard, fixed synchronous `dock_sw.start()` watchdog recovery, and closed `factory_reset`, `clearOfflineOutbox`, and `pyproject.toml` audit warnings
+- Aligned `rpcClient.toggleLike` (`toggle_like_track`) and `rpcClient.setNativeMix` (`set_native_playlist_mix`) 1:1 with `RPC_SPECS` and `main.Plugin`, enforced by a cross-layer contract test and verified across all 561 Vitest and 840 Python unit/contract tests
+- Eliminated all 118 ESLint warnings across `QuickAccessMenu.tsx` (60 -> 0) and `DeckifyExpandedModal.tsx` (58 -> 0) while keeping 53/53 Vitest test files (561/561 tests) green.
+- Eliminated all 129 ESLint warnings across all 20 files in `src/features/` (`settings`, `library`, `playback`, `soundtracks`, `stats`) with zero `eslint-disable` comments.
+- Removed all 29 frontend transitional re-export shims, consolidated 53 canonical implementations and co-located tests into `src/{app,features,shared}/`, eliminated the Rollup circular dependency warning, rebuilt `dist/index.js` (1.235 MB <= 1.50 MB), and passed the full verification gate.
+
+---
+
 ## v0.7 Studio, Living Room TV, Offline Travel & Ultimate Immersion (Shipped: 2026-12-03)
 
 **Phases completed:** 13 phases, 98 plans, 171 tasks

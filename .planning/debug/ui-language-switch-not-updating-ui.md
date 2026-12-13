@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "ui-language-switch-not-updating-ui: Het kiezen van een taal (zoals Nederlands) in SettingsTab -> UI Language schakelt de UI live om naar die taal."
 created: 2026-12-06T19:15:53Z
 updated: 2026-12-06T19:17:10Z
+audit_acknowledged:
+  milestone: v0.8.0-beta.6
+  at: 2026-12-13
+  status: diagnosed
 ---
 
 ## Current Focus

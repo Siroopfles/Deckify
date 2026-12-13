@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Diagnose UAT gap G-37-2 for Phase 37 (live Steam Machine CDP failures in 05-tv-split-view, 07-phase19-22-uat, and DockAudioSwitcher.on_tv_mode_changed RPC error)"
 created: 2026-12-07T17:52:00Z
 updated: 2026-12-07T17:54:00Z
+audit_acknowledged:
+  milestone: v0.8.0-beta.6
+  at: 2026-12-13
+  status: diagnosed
 ---
 
 ## Current Focus
