@@ -198,6 +198,7 @@ vi.mock("react", () => ({
 }));
 
 import { subscribeBanner, resetBannerBusForTests } from "./bannerBus";
+import { resetThemeBusForTest } from "./themeBus";
 import { setChordRecordingActive, isChordRecordingActive } from "./chords";
 import { DeckifyOverlay } from "../app/overlay/DeckifyOverlay";
 import { SilentBanner } from "../app/overlay/SilentBanner";
@@ -1617,6 +1618,165 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
     expect(mockControlPlayback).toHaveBeenCalledWith("next", "");
 
     plugin.onDismount?.();
+  });
+});
+
+describe("Plan 38-03: pluginRuntime exported helpers & event handlers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetBannerBusForTests();
+    resetThemeBusForTest();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    resetThemeBusForTest();
+    vi.useRealTimers();
+  });
+
+  it("handleAudioSinkEvent handles invalid payloads, messages, fallback text, dedup, and toast errors", async () => {
+    const { handleAudioSinkEvent } = await import("./pluginRuntime");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // Non-object and empty message are no-ops
+    handleAudioSinkEvent(null);
+    handleAudioSinkEvent({ type: "unknown" });
+    expect(mockToasterToast).not.toHaveBeenCalled();
+
+    // Disconnected default message
+    handleAudioSinkEvent({ type: "disconnected", sink: "alsa_1" });
+    expect(mockToasterToast).toHaveBeenCalledWith({
+      title: "Deckify",
+      body: "Audio output disconnected — paused",
+      duration: 3500,
+    });
+
+    // Dedup within 2000ms window
+    handleAudioSinkEvent({ type: "disconnected", sink: "alsa_1" });
+    expect(mockToasterToast).toHaveBeenCalledTimes(1);
+
+    // After 2000ms same event fires again
+    vi.advanceTimersByTime(2500);
+    handleAudioSinkEvent({ type: "disconnected", sink: "alsa_1" });
+    expect(mockToasterToast).toHaveBeenCalledTimes(2);
+
+    // Connected with sink_name fallback message
+    handleAudioSinkEvent({ type: "connected", sink: "bt_1", sink_name: "Headphones" });
+    expect(mockToasterToast).toHaveBeenLastCalledWith({
+      title: "Deckify",
+      body: "Audio output connected (Headphones) — press Play to resume",
+      duration: 3500,
+    });
+
+    // Explicit message trimmed + toast error caught safely
+    mockToasterToast.mockImplementationOnce(() => {
+      throw new Error("toast failed");
+    });
+    handleAudioSinkEvent({ type: "custom", sink: "s1", message: "  Custom sink alert  " });
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("handleOfflineOutboxReady validates pending_count, emits banner with sync action, and handles toast errors", async () => {
+    const { handleOfflineOutboxReady, syncNotificationSettings } = await import("./pluginRuntime");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const received: any[] = [];
+    const unsubscribe = subscribeBanner((b) => received.push(b));
+
+    handleOfflineOutboxReady(null);
+    handleOfflineOutboxReady({ pending_count: 0 });
+    handleOfflineOutboxReady({ pending_count: Number.NaN });
+    expect(received).toHaveLength(0);
+
+    // Normal pending_count emits banner with action callback
+    syncNotificationSettings({ silent_banner_enabled: true });
+    handleOfflineOutboxReady({ pending_count: 3.9 });
+    expect(received.length).toBeGreaterThan(0);
+    const banner = received[received.length - 1];
+    expect(banner?.text).toBe("3 offline changes ready to sync?");
+    expect(typeof banner?.action?.onAction).toBe("function");
+    banner.action.onAction();
+    await flushMicrotasks();
+
+    // Disable silent banner so notifyToast invokes toaster.toast path and handles error
+    vi.advanceTimersByTime(60000);
+    syncNotificationSettings({ silent_banner_enabled: false });
+    mockToasterToast.mockImplementationOnce(() => {
+      throw new Error("offline toast fail");
+    });
+    handleOfflineOutboxReady({ pending_count: 2 });
+    expect(warnSpy).toHaveBeenCalled();
+
+    // Restore silent banner default
+    syncNotificationSettings({ silent_banner_enabled: true });
+    unsubscribe();
+  });
+
+  it("handleSteamosModeChanged updates runtimeState and notifies registered listeners", async () => {
+    const { handleSteamosModeChanged, steamosModeListeners, runtimeState } = await import("./pluginRuntime");
+    const listener = vi.fn();
+    steamosModeListeners.add(listener);
+
+    handleSteamosModeChanged(null);
+    handleSteamosModeChanged({ mode: "invalid" });
+    expect(listener).not.toHaveBeenCalled();
+
+    handleSteamosModeChanged({ mode: "desktop" });
+    expect(runtimeState.steamosMode).toBe("desktop");
+    expect(listener).toHaveBeenCalledWith("desktop");
+
+    handleSteamosModeChanged({ mode: "headless" });
+    expect(runtimeState.steamosMode).toBe("headless");
+    expect(listener).toHaveBeenLastCalledWith("headless");
+
+    steamosModeListeners.delete(listener);
+  });
+
+  it("syncLibrespotEvent, syncNotificationSettings, and syncRuntimeStatus cover remaining state branches", async () => {
+    const {
+      syncLibrespotEvent,
+      syncNotificationSettings,
+      syncRuntimeStatus,
+      runtimeState,
+    } = await import("./pluginRuntime");
+
+    // syncLibrespotEvent guards and branches
+    syncLibrespotEvent(null);
+    syncLibrespotEvent({ event: "playing", volume: 80 });
+    expect(runtimeState.cachedVolume).toBe(80);
+    syncLibrespotEvent({ event: "paused", volume: 40 });
+    expect(runtimeState.cachedVolume).toBe(40);
+    syncLibrespotEvent({ event: "stopped" });
+    syncLibrespotEvent({ event: "session_disconnected" });
+
+    // syncNotificationSettings guards and accent_theme / empty pinned list reset
+    syncNotificationSettings(null);
+    syncNotificationSettings({
+      accent_theme: "steamos_blue",
+      pinned_playlists: [],
+      ui_language: "en",
+      toast_sound_enabled: true,
+      overlay_lyrics_enabled: true,
+    });
+
+    // syncRuntimeStatus with track: null, eco_status, context_uri, and track.is_liked
+    syncRuntimeStatus(null);
+    syncRuntimeStatus({
+      track: null,
+      eco_status: { animations_suspended: true },
+      context_uri: "spotify:playlist:abc",
+      volume: 55,
+      is_playing: false,
+    } as any);
+    expect(runtimeState.cachedArtworkUrl).toBeNull();
+    expect(runtimeState.cachedAnimationsSuspended).toBe(true);
+    expect(runtimeState.cachedContextUri).toBe("spotify:playlist:abc");
+    expect(runtimeState.cachedVolume).toBe(55);
+
+    syncRuntimeStatus({
+      track: { name: "Liked Song", artist: "Artist", is_liked: true },
+    } as any);
+    expect(runtimeState.cachedIsLiked).toBe(true);
   });
 });
 
