@@ -1,4 +1,8 @@
 import { FC } from "react";
+import { Focusable, ToggleField } from "@decky/ui";
+import { translate } from "../../i18n";
+import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { CARD_STYLE } from "./StorageDashboardCard";
 import type {
   AccentThemeMode,
   EcoStatusInfo,
@@ -104,10 +108,92 @@ export function buildAppearanceHudEntries({
         refreshStatus,
       }),
     },
+    {
+      id: "appearance-audio-features-lyrics",
+      categoryId: "appearance_hud",
+      title: "Audio Features & Lyrics",
+      keywords: "bpm energy key camelot reccobeats fallback privacy lyrics translation tlyric karaoke netease",
+      node: (
+        <AudioFeaturesLyricsCard
+          badgesEnabled={readBoolSetting(ls, rs, "audio_features_badges_enabled", true)}
+          keyFormat={
+            readStrSetting(ls, rs, "audio_features_key_format", "standard") === "camelot"
+              ? "camelot"
+              : "standard"
+          }
+          externalFallback={readBoolSetting(ls, rs, "audio_features_external_fallback", false)}
+          translationDefault={readBoolSetting(ls, rs, "lyrics_translation_enabled", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
   );
 
   return entries;
 }
+
+const AudioFeaturesLyricsCard: FC<{
+  badgesEnabled: boolean;
+  keyFormat: "standard" | "camelot";
+  externalFallback: boolean;
+  translationDefault: boolean;
+  onUpdateSetting: (key: string, val: unknown) => void;
+}> = ({ badgesEnabled, keyFormat, externalFallback, translationDefault, onUpdateSetting }) => (
+  <div data-testid="audio-features-lyrics-card" style={CARD_STYLE}>
+    <h3 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px 0", color: "var(--deckify-accent, #1DB954)" }}>
+      {translate("audioFeatures.settingsCardTitle")}
+    </h3>
+    <ToggleField
+      label={translate("audioFeatures.showBadgesLabel")}
+      checked={badgesEnabled}
+      onChange={(val) => onUpdateSetting("audio_features_badges_enabled", val)}
+    />
+    <div style={{ margin: "8px 0 12px 0", opacity: badgesEnabled ? 1 : 0.5 }}>
+      <div style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 6 }}>
+        {translate("audioFeatures.keyFormatLabel")}
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {(["standard", "camelot"] as const).map((fmt) => {
+          const active = keyFormat === fmt;
+          const labelKey = fmt === "standard" ? "audioFeatures.keyFormatStandard" : "audioFeatures.keyFormatCamelot";
+          return (
+            <DeckifyPillButton
+              key={fmt}
+              data-testid={`settings-key-format-${fmt}`}
+              disabled={!badgesEnabled}
+              onClick={() => onUpdateSetting("audio_features_key_format", fmt)}
+              style={{
+                minHeight: 36,
+                width: "auto",
+                padding: "6px 14px",
+                fontSize: 12,
+                fontWeight: 600,
+                border: active ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
+                background: active
+                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
+                  : "var(--deckify-surface, rgba(255,255,255,0.06))",
+                color: active ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+              }}
+            >
+              {translate(labelKey)}
+            </DeckifyPillButton>
+          );
+        })}
+      </Focusable>
+    </div>
+    <ToggleField
+      label={translate("audioFeatures.externalFallbackLabel")}
+      description={translate("audioFeatures.externalFallbackHint")}
+      checked={externalFallback}
+      onChange={(val) => onUpdateSetting("audio_features_external_fallback", val)}
+    />
+    <ToggleField
+      label={translate("lyrics.translationDefaultLabel")}
+      checked={translationDefault}
+      onChange={(val) => onUpdateSetting("lyrics_translation_enabled", val)}
+    />
+  </div>
+);
 
 export const AppearanceHudCategory: FC<AppearanceHudCategoryProps> = (props) => (
   <>

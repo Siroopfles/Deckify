@@ -1,7 +1,7 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
-import { FaCompass, FaExclamationTriangle, FaLock, FaSync } from "react-icons/fa";
+import { FaCompactDisc, FaCompass, FaExclamationTriangle, FaLock, FaSync } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
   AlbumItem,
@@ -14,7 +14,7 @@ import {
   TrackItem,
 } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
-import { focusHalo } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, focusHalo } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { translate } from "../../i18n";
@@ -733,6 +733,204 @@ function renderDiscoveryFeedSections(feed: DiscoveryFeedResponse | null, props: 
   );
 }
 
+interface NewDropRelease {
+  id?: string;
+  uri?: string;
+  name?: string;
+  artist?: string;
+  album_type?: string;
+  release_date?: string;
+  image_url?: string | null;
+}
+
+interface NewDropsScanStatus {
+  scanning?: boolean;
+  checked?: number;
+  total?: number;
+  rate_limited?: boolean;
+}
+
+function useNewDrops() {
+  const [releases, setReleases] = useState<NewDropRelease[]>([]);
+  const [status, setStatus] = useState<NewDropsScanStatus>({ scanning: false, checked: 0, total: 0, rate_limited: false });
+  const [loading, setLoading] = useState(true);
+  const [errorCached, setErrorCached] = useState(false);
+
+  const fetchDrops = useCallback(async (force: boolean) => {
+    setLoading(true);
+    setErrorCached(false);
+    try {
+      const res = force ? await rpcClient.refreshNewDrops(30) : await rpcClient.getNewDrops(false, 21600, 30);
+      const list = Array.isArray(res?.releases) ? (res.releases as NewDropRelease[]) : [];
+      const st = (res?.status && typeof res.status === "object" ? res.status : {}) as NewDropsScanStatus;
+      setReleases(list);
+      setStatus(st);
+      if (st.rate_limited || res?.ok === false) {
+        setErrorCached(true);
+      }
+    } catch {
+      setErrorCached(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const call = rpcClient.getNewDrops;
+    if (typeof call !== "function") {
+      setLoading(false);
+      return;
+    }
+    call(false, 21600, 30)
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.releases) ? (res.releases as NewDropRelease[]) : [];
+        const st = (res?.status && typeof res.status === "object" ? res.status : {}) as NewDropsScanStatus;
+        setReleases(list);
+        setStatus(st);
+        if (st.rate_limited || res?.ok === false) setErrorCached(true);
+      })
+      .catch(() => {
+        if (!cancelled) setErrorCached(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return { releases, status, loading, errorCached, refresh: () => void fetchDrops(true) };
+}
+
+const NewDropsSection: FC<{
+  onOpenAlbum: DiscoveryTabProps["onOpenAlbum"];
+  onFocusCollection: DiscoveryTabProps["onFocusCollection"];
+}> = ({ onOpenAlbum, onFocusCollection }) => {
+  const { releases, status, loading, errorCached, refresh } = useNewDrops();
+  const isScanning = Boolean(status.scanning) || loading;
+  const checked = typeof status.checked === "number" ? status.checked : 0;
+  const total = typeof status.total === "number" ? status.total : 0;
+
+  return (
+    <div data-testid="discovery-new-drops-section" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <Focusable
+        flow-children="horizontal"
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
+            {translate("newDrops.sectionTitle")}
+          </div>
+          {isScanning && total > 0 && (
+            <span
+              data-testid="new-drops-progress"
+              style={{
+                fontSize: 12,
+                fontVariantNumeric: "tabular-nums",
+                color: "var(--deckify-text-muted, #B8BCBF)",
+                padding: "2px 8px",
+                borderRadius: 12,
+                background: "var(--deckify-surface, rgba(255,255,255,0.06))",
+              }}
+            >
+              {translate("newDrops.progress", { checked, total })}
+            </span>
+          )}
+        </div>
+        <DeckifyPillButton
+          data-testid="new-drops-refresh-btn"
+          disabled={isScanning}
+          onClick={refresh}
+          style={{
+            minHeight: 36,
+            width: "auto",
+            padding: "6px 14px",
+            fontSize: 12,
+            fontWeight: 600,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            opacity: isScanning ? 0.6 : 1,
+          }}
+        >
+          <FaSync size={10} />
+          <span>{translate("newDrops.refreshBtn")}</span>
+        </DeckifyPillButton>
+      </Focusable>
+      {errorCached && (
+        <div
+          style={{
+            fontSize: 12,
+            color: "var(--deckify-text-muted, #B8BCBF)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <FaExclamationTriangle size={11} style={{ color: "#f59e0b", flexShrink: 0 }} />
+          <span>{translate("newDrops.errorCached")}</span>
+        </div>
+      )}
+      {!isScanning && releases.length === 0 ? (
+        <div
+          style={{
+            background: "var(--deckify-surface, #1C1C1C)",
+            color: "var(--deckify-text-muted, #B8BCBF)",
+            borderRadius: 10,
+            padding: 16,
+            fontSize: 13,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <FaCompactDisc size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
+          <span>{translate("newDrops.empty")}</span>
+        </div>
+      ) : releases.length > 0 ? (
+        <Focusable
+          flow-children="horizontal"
+          data-testid="discovery-carousel-new-drops"
+          style={{ display: "flex", gap: 16, overflowX: "auto", padding: "6px 4px 10px" }}
+        >
+          {releases.map((rel, idx) => {
+            const subParts = [rel.artist, rel.album_type, rel.release_date].filter(Boolean);
+            return (
+              <DiscoveryCard
+                key={rel.id || rel.uri || idx}
+                testId={`discovery-card-new-drop-${idx}`}
+                imageUrl={rel.image_url}
+                title={rel.name || "Untitled"}
+                subtitle={subParts.join(" · ")}
+                onActivate={() =>
+                  onOpenAlbum({
+                    id: rel.id || "",
+                    name: rel.name || "",
+                    artist: rel.artist || "",
+                    image_url: rel.image_url ?? undefined,
+                    uri: rel.uri || "",
+                  })
+                }
+                onCardFocus={() =>
+                  onFocusCollection({
+                    uri: rel.uri || "",
+                    name: rel.name || "",
+                    image_url: rel.image_url ?? undefined,
+                    type: "album",
+                  })
+                }
+              />
+            );
+          })}
+        </Focusable>
+      ) : null}
+    </div>
+  );
+};
+
 export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
   const { onFocusTrack, onFocusCollection } = props;
   const [timeRange, setTimeRange] = useState<DiscoveryTimeRange>("medium_term");
@@ -777,6 +975,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
         </div>
       )}
       {!loading && feed && !feedHasItems(feed) && !feed.needs_reauth && renderDiscoveryEmptyState({ rateLimited: feed.rate_limited })}
+      <NewDropsSection onOpenAlbum={props.onOpenAlbum} onFocusCollection={props.onFocusCollection} />
       {renderDiscoveryFeedSections(feed, props)}
     </div>
   );

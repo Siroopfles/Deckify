@@ -28,6 +28,7 @@ vi.mock("react-icons/fa", () => ({
   FaCheckCircle: () => ({ type: "FaCheckCircle" }),
   FaDownload: () => ({ type: "FaDownload" }),
   FaPlane: () => ({ type: "FaPlane" }),
+  FaCompactDisc: () => ({ type: "FaCompactDisc" }),
 }));
 
 vi.mock("react/jsx-dev-runtime", () => ({
@@ -64,7 +65,7 @@ vi.mock("react", () => ({
     return [stateValues[idx], setter];
   },
   useEffect: (fn: any, deps?: any[]) => {
-    lastEffectDeps = deps;
+    if (deps && deps.length > 0) lastEffectDeps = deps;
     return fn();
   },
   useCallback: (fn: any) => fn,
