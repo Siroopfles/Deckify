@@ -1,8 +1,8 @@
 """Secret-redacted, checksummed JSON Profile Backup & Restore manager (Phase 30 / Phase 36 v2)."""
 from __future__ import annotations
 
+import contextlib
 import copy
-from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -11,6 +11,7 @@ import os
 import re
 import stat
 import tempfile
+from datetime import UTC, datetime
 
 from py_modules.core.config import (
     CHORD_ACTION_IDS,
@@ -165,10 +166,8 @@ def _compute_listening_hours(stats_data: dict) -> float:
             for key in ("music_ms", "podcast_ms"):
                 raw = day_val.get(key, 0)
                 if not isinstance(raw, bool):
-                    try:
+                    with contextlib.suppress(TypeError, ValueError):
                         total_ms += max(0, int(raw))
-                    except (TypeError, ValueError):
-                        pass
     return round(total_ms / 3_600_000, 2)
 
 
@@ -182,16 +181,12 @@ def _write_json_0600(target_path: str, payload: dict) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
         os.replace(tmp_path, target_path)
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(target_path, 0o600)
-        except OSError:
-            pass
     except Exception:
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         raise
 
 
@@ -243,10 +238,8 @@ class ProfileBackupManager:
             return None, f"Invalid backup JSON: {e}"
         finally:
             if fd != -1:
-                try:
+                with contextlib.suppress(OSError):
                     os.close(fd)
-                except OSError:
-                    pass
         if not isinstance(payload, dict):
             return None, "Backup root must be a JSON object"
         return payload, None
@@ -302,7 +295,7 @@ class ProfileBackupManager:
             target = self._resolve_safe_backup_path(filename, source=source)
             suffix += 1
 
-        created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        created_at = datetime.now(UTC).isoformat(timespec="seconds")
         resolved_device = str(source_device or _detect_source_device() or "Local Device")
         payload = {
             "schema_version": BACKUP_SCHEMA_VERSION,
@@ -423,10 +416,8 @@ class ProfileBackupManager:
             validated = _load_settings(tmp_settings_path)
         finally:
             if os.path.exists(tmp_settings_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.remove(tmp_settings_path)
-                except OSError:
-                    pass
         validated["eq_custom_bands"] = _clamp_eq_bands(validated.get("eq_custom_bands"))
         validated["game_audio_profiles"] = _sanitize_game_profiles(
             validated.get("game_audio_profiles")
@@ -582,13 +573,16 @@ class ProfileBackupManager:
 
         if mode == "replace":
             raw_offline_path = raw_settings.get("offline_storage_path")
-            if isinstance(raw_offline_path, str) and raw_offline_path.strip():
-                if not self._is_existing_safe_offline_dir(raw_offline_path.strip()):
-                    sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
-                    warnings.append(
-                        f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "
-                        f"fell back to '{SPOTIFY_CLIENT_CACHE_DIR}'."
-                    )
+            if (
+                isinstance(raw_offline_path, str)
+                and raw_offline_path.strip()
+                and not self._is_existing_safe_offline_dir(raw_offline_path.strip())
+            ):
+                sanitized_imported["offline_storage_path"] = SPOTIFY_CLIENT_CACHE_DIR
+                warnings.append(
+                    f"Offline storage path '{raw_offline_path.strip()}' does not exist on this device; "
+                    f"fell back to '{SPOTIFY_CLIENT_CACHE_DIR}'."
+                )
             next_settings = sanitized_imported
             next_offsets = imported_offsets
         else:

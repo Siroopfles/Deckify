@@ -1,13 +1,9 @@
 import asyncio
-import io
-import json
 import os
 import sys
-import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
-from urllib.error import HTTPError
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
@@ -62,14 +58,15 @@ class PluginAdvancedTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(err_rename_nf["ok"])
 
         # 4. Remove playlist
-        res_rem = await self.plugin.manage_playlist_folder(action="remove_playlist", folder_id=folder_id, playlist_id="p1")
+        res_rem = await self.plugin.manage_playlist_folder(
+            action="remove_playlist", folder_id=folder_id, playlist_id="p1"
+        )
         self.assertTrue(res_rem["ok"])
         self.assertNotIn("p1", self.plugin._settings["playlist_folders"][0]["playlist_ids"])
 
         # 5. Save folders list directly
         res_save = await self.plugin.manage_playlist_folder(
-            action="save",
-            folders=[{"id": "saved-1", "name": "Saved Folder", "playlist_ids": ["sp1"]}]
+            action="save", folders=[{"id": "saved-1", "name": "Saved Folder", "playlist_ids": ["sp1"]}]
         )
         self.assertTrue(res_save["ok"])
         self.assertEqual(self.plugin._settings["playlist_folders"][0]["id"], "saved-1")
@@ -232,8 +229,10 @@ Sink Input #1
         Corked: no
         Volume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
         """
+
         async def fake_exec(fn, *a, **k):
             return fn(*a)
+
         self.execute.side_effect = fake_exec
 
         self.plugin._process = MagicMock(pid=1234)

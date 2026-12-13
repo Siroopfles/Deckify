@@ -4,7 +4,6 @@ import os
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
 
 from py_modules.core.storage import COALESCE_FLUSH_INTERVAL_S, StorageService
 from py_modules.features.stats import StatsTracker
@@ -129,31 +128,30 @@ class TestDynamicCacheQuotaAndClear(unittest.TestCase):
                 self.assertTrue(os.path.exists(f2))
 
     def test_clear_all_cache_removes_safe_files_and_ignores_outside_paths(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with tempfile.TemporaryDirectory() as outside_tmp:
-                db_path = os.path.join(tmp, "deckify.db")
-                cache_dir = os.path.join(tmp, "images")
-                os.makedirs(cache_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside_tmp:
+            db_path = os.path.join(tmp, "deckify.db")
+            cache_dir = os.path.join(tmp, "images")
+            os.makedirs(cache_dir, exist_ok=True)
 
-                safe_file = os.path.join(cache_dir, "safe.bin")
-                outside_file = os.path.join(outside_tmp, "secret.txt")
-                with open(safe_file, "wb") as fp:
-                    fp.write(b"cached")
-                with open(outside_file, "wb") as fp:
-                    fp.write(b"do_not_delete")
+            safe_file = os.path.join(cache_dir, "safe.bin")
+            outside_file = os.path.join(outside_tmp, "secret.txt")
+            with open(safe_file, "wb") as fp:
+                fp.write(b"cached")
+            with open(outside_file, "wb") as fp:
+                fp.write(b"do_not_delete")
 
-                with StorageService(db_path, cache_root=tmp) as storage:
-                    storage.touch_cache_entry("safe", "images", safe_file, 6)
-                    storage.touch_cache_entry("outside", "images", outside_file, 13)
+            with StorageService(db_path, cache_root=tmp) as storage:
+                storage.touch_cache_entry("safe", "images", safe_file, 6)
+                storage.touch_cache_entry("outside", "images", outside_file, 13)
 
-                    res = storage.clear_all_cache()
-                    self.assertEqual(res["cleared_entries"], 2)
-                    self.assertFalse(os.path.exists(safe_file))
-                    # T-36-09: never unlink arbitrary paths outside Deckify's cache directory
-                    self.assertTrue(os.path.exists(outside_file))
-                    usage = storage.get_cache_usage()
-                    self.assertEqual(usage["entry_count"], 0)
-                    self.assertEqual(usage["used_bytes"], 0)
+                res = storage.clear_all_cache()
+                self.assertEqual(res["cleared_entries"], 2)
+                self.assertFalse(os.path.exists(safe_file))
+                # T-36-09: never unlink arbitrary paths outside Deckify's cache directory
+                self.assertTrue(os.path.exists(outside_file))
+                usage = storage.get_cache_usage()
+                self.assertEqual(usage["entry_count"], 0)
+                self.assertEqual(usage["used_bytes"], 0)
 
 
 if __name__ == "__main__":

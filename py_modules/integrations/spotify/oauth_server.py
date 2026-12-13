@@ -1,14 +1,14 @@
 """Spotify OAuth 2.0 PKCE local HTTPS server and token lifecycle handlers."""
 
 import asyncio
-from html import escape
+import contextlib
 import json
 import re
 import secrets
-import ssl
 import sys
 import time
 import urllib.parse
+from html import escape
 
 from py_modules.core.config import (
     CURRENT_SCOPES_VERSION,
@@ -24,8 +24,6 @@ from py_modules.integrations.spotify.auth import (
     _generate_pkce_pair,
     _spotify_token_request,
 )
-from py_modules.integrations.spotify.client import _spotify_api_request
-
 
 OAUTH_TIMEOUT_SECONDS = 240
 
@@ -121,18 +119,14 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
             await self._handle_auth_redirect(parsed.query, writer)
         else:
             await self._send_landing_page(writer)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         decky.logger.debug("OAuth connection timed out (no data received)")
-        try:
+        with contextlib.suppress(Exception):
             writer.close()
-        except Exception:
-            pass
     except Exception as e:
         decky.logger.error("OAuth connection error [%s]: %s", type(e).__name__, e)
-        try:
+        with contextlib.suppress(Exception):
             await self._send_http_response(writer, 500, f"Error: {e}")
-        except Exception:
-            pass
 
 async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter):
     try:
@@ -281,10 +275,8 @@ async def _stop_oauth_server(self):
     if timeout_task is not None:
         if timeout_task is not asyncio.current_task() and not timeout_task.done():
             timeout_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await timeout_task
-            except asyncio.CancelledError:
-                pass
         self._oauth_timeout_task = None
     if self._oauth_server:
         self._oauth_server.close()

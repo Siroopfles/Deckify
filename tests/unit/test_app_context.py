@@ -1,7 +1,7 @@
 import os
 import sys
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 sys.modules.setdefault(
@@ -14,7 +14,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core.app_context import AppContext
+from py_modules.core.app_context import AppContext  # noqa: E402
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -60,7 +60,7 @@ class TestAppContext(unittest.IsolatedAsyncioTestCase):
                 targets.append(os.path.join(core_dir, fname))
 
         for path in targets:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 content = f.read()
             self.assertNotIn("_MAIN_MODULE", content, f"_MAIN_MODULE found in {path}")
             self.assertNotIn("_get_main_attr", content, f"_get_main_attr found in {path}")
@@ -70,7 +70,7 @@ class TestAppContext(unittest.IsolatedAsyncioTestCase):
         for fname in os.listdir(core_dir):
             if fname.endswith(".py"):
                 path = os.path.join(core_dir, fname)
-                with open(path, "r", encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as f:
                     for line_no, line in enumerate(f, start=1):
                         stripped = line.strip()
                         if stripped.startswith("#"):

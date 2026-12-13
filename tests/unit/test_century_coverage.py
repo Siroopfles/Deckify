@@ -1,11 +1,6 @@
 import asyncio
-import base64
-import errno
-import glob
 import json
 import os
-import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -13,12 +8,11 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
-from py_modules.core import config as common
+
 from py_modules.domains.audio import device, engine
 from py_modules.integrations.images import proxy as images
 from py_modules.integrations.spotify import client as spotify
@@ -112,16 +106,17 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             call_count += 1
             mon._running = False
 
-        with patch("os.path.exists", return_value=True), \
-             patch("asyncio.create_subprocess_exec", side_effect=Exception("DBus failed")), \
-             patch("asyncio.sleep", side_effect=mock_sleep):
+        with (
+            patch("os.path.exists", return_value=True),
+            patch("asyncio.create_subprocess_exec", side_effect=Exception("DBus failed")),
+            patch("asyncio.sleep", side_effect=mock_sleep),
+        ):
             mon._running = True
             await mon._monitor_loop()
             self.assertEqual(call_count, 1)
 
         # Cover line 132 (EOF break) and line 157 (CancelledError break)
-        with patch("os.path.exists", return_value=True), \
-             patch("asyncio.create_subprocess_exec") as mock_exec:
+        with patch("os.path.exists", return_value=True), patch("asyncio.create_subprocess_exec") as mock_exec:
             proc = MagicMock()
             proc.stdout.readline = AsyncMock(return_value=b"")
             mock_exec.side_effect = [proc, asyncio.CancelledError()]
@@ -132,7 +127,9 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
 
     def test_engine_full_coverage(self):
         # 1. _parse_pactl_sink_inputs with invalid Hz rate
-        info = engine._parse_pactl_sink_inputs("Sink Input #1\nSample Specification: s16le 2ch notAnIntHz\nResample method: src\nCorked: no\napplication.name = \"librespot\"")
+        info = engine._parse_pactl_sink_inputs(
+            'Sink Input #1\nSample Specification: s16le 2ch notAnIntHz\nResample method: src\nCorked: no\napplication.name = "librespot"'  # noqa: E501
+        )
         self.assertIsNotNone(info)
         self.assertEqual(info["application"], "librespot")
         self.assertIn("notAnIntHz", info["format_label"])
@@ -146,16 +143,26 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tgt, {"type": "background"})
 
         # 3. _cdp_call socket closed during handshake
-        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
-             patch("socket.create_connection") as mock_conn:
+        with (
+            patch(
+                "py_modules.domains.audio.engine._cdp_get_page_target",
+                return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"},
+            ),
+            patch("socket.create_connection") as mock_conn,
+        ):
             sock = MagicMock()
             sock.recv.return_value = b""  # EOF
             mock_conn.return_value = sock
             self.assertIsNone(engine._cdp_call("Test.method"))
 
         # 4. _cdp_call frame with plen=126 and < 4 bytes
-        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
-             patch("socket.create_connection") as mock_conn:
+        with (
+            patch(
+                "py_modules.domains.audio.engine._cdp_get_page_target",
+                return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"},
+            ),
+            patch("socket.create_connection") as mock_conn,
+        ):
             sock = MagicMock()
             sock.recv.side_effect = [
                 b"HTTP/1.1 101 Switching Protocols\r\n\r\n",
@@ -166,8 +173,13 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(engine._cdp_call("Test.method"))
 
         # 5. _cdp_call frame with plen=127 and masked
-        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
-             patch("socket.create_connection") as mock_conn:
+        with (
+            patch(
+                "py_modules.domains.audio.engine._cdp_get_page_target",
+                return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"},
+            ),
+            patch("socket.create_connection") as mock_conn,
+        ):
             sock = MagicMock()
             payload = b'{"id":1,"result":"val127"}'
             plen = len(payload)
@@ -194,8 +206,13 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             engine._cdp_call("Test.method")
 
         # 6. _cdp_call invalid JSON in frame
-        with patch("py_modules.domains.audio.engine._cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"}), \
-             patch("socket.create_connection") as mock_conn:
+        with (
+            patch(
+                "py_modules.domains.audio.engine._cdp_get_page_target",
+                return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9222/p"},
+            ),
+            patch("socket.create_connection") as mock_conn,
+        ):
             sock = MagicMock()
             bad_frame = bytearray([0x81, 6]) + b"NOT_JS"
             sock.recv.side_effect = [
@@ -211,13 +228,17 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
     async def test_main_system_helpers_and_paths(self):
         # 1. _load_settings with malformed config values
         with tempfile.NamedTemporaryFile("w+", delete=False) as f:
-            f.write(json.dumps({
-                "audio_backend": "invalid",
-                "audio_quality": "9999",
-                "playlist_folders": 123,
-                "spotify_folder_tree": 456,
-                "game_audio_profiles": "str",
-            }))
+            f.write(
+                json.dumps(
+                    {
+                        "audio_backend": "invalid",
+                        "audio_quality": "9999",
+                        "playlist_folders": 123,
+                        "spotify_folder_tree": 456,
+                        "game_audio_profiles": "str",
+                    }
+                )
+            )
             temp_path = f.name
         try:
             with patch.object(main, "SETTINGS_FILE", temp_path):
@@ -267,11 +288,12 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._process = None
 
         # 6. _write_spotify_client_prefs chown exception
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            with patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir), \
-                 patch("os.geteuid", return_value=0, create=True), \
-                 patch("os.chown", side_effect=OSError("Chown fail"), create=True):
-                self.plugin._write_spotify_client_prefs()
+        with (
+            tempfile.TemporaryDirectory() as tmp_dir, patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir),
+            patch("os.geteuid", return_value=0, create=True),
+            patch("os.chown", side_effect=OSError("Chown fail"), create=True),
+        ):
+            self.plugin._write_spotify_client_prefs()
 
     async def test_main_settings_and_playback_branches(self):
         # 1. start_librespot binary not found
@@ -328,7 +350,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(pls["playlists"]), 1)
 
         # 10. get_playlist_tracks item has track None
-        self.execute.side_effect = [{"items": [{"track": None}, {"track": {"id": "t1", "name": "T1"}}], "total": 1}, [False]]
+        self.execute.side_effect = [
+            {"items": [{"track": None}, {"track": {"id": "t1", "name": "T1"}}], "total": 1},
+            [False],
+        ]
         pts = await self.plugin.get_playlist_tracks("p1")
         self.assertEqual(len(pts["tracks"]), 1)
 
@@ -344,7 +369,13 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.plugin.manage_playlist_folder(action="create", name=""))["ok"])
         self.assertFalse((await self.plugin.manage_playlist_folder(action="rename", folder_id=""))["ok"])
         self.assertFalse((await self.plugin.manage_playlist_folder(action="add_playlist", folder_id=""))["ok"])
-        self.assertFalse((await self.plugin.manage_playlist_folder(action="add_playlist", folder_id="nonexistent", playlist_id="p1"))["ok"])
+        self.assertFalse(
+            (
+                await self.plugin.manage_playlist_folder(
+                    action="add_playlist", folder_id="nonexistent", playlist_id="p1"
+                )
+            )["ok"]
+        )
         self.assertFalse((await self.plugin.manage_playlist_folder(action="remove_playlist", folder_id=""))["ok"])
 
         # 13. set_native_playlist_mix missing playlist_id and recursive subfolders
@@ -363,22 +394,28 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("logged_in", stat)
 
         # 19. get_recently_played track None and seen uri
-        self.execute.side_effect = [{
-            "items": [
-                {"track": None},
-                {"track": {"id": "t1", "uri": "spotify:track:t1", "name": "T1"}},
-                {"track": {"id": "t1", "uri": "spotify:track:t1", "name": "T1_dup"}},
-            ]
-        }, [False]]
+        self.execute.side_effect = [
+            {
+                "items": [
+                    {"track": None},
+                    {"track": {"id": "t1", "uri": "spotify:track:t1", "name": "T1"}},
+                    {"track": {"id": "t1", "uri": "spotify:track:t1", "name": "T1_dup"}},
+                ]
+            },
+            [False],
+        ]
         rp = await self.plugin.get_recently_played()
         self.assertEqual(len(rp["tracks"]), 1)
 
         # 20. search_spotify with formatting items
-        self.execute.side_effect = [{
-            "artists": {"items": [{"id": "a1", "name": "Art", "images": []}]},
-            "albums": {"items": [{"id": "al1", "name": "Alb", "artists": [{"name": "A"}], "images": []}]},
-            "playlists": {"items": [None, {"id": "p1", "name": "Pl", "images": []}]},
-        }, []]
+        self.execute.side_effect = [
+            {
+                "artists": {"items": [{"id": "a1", "name": "Art", "images": []}]},
+                "albums": {"items": [{"id": "al1", "name": "Alb", "artists": [{"name": "A"}], "images": []}]},
+                "playlists": {"items": [None, {"id": "p1", "name": "Pl", "images": []}]},
+            },
+            [],
+        ]
         s_res = await self.plugin.search_spotify("test")
         self.assertEqual(len(s_res["artists"]), 1)
         self.assertEqual(len(s_res["albums"]), 1)
@@ -392,8 +429,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         # 22. start_oauth ssl failure & OSError
         with patch.object(main, "_ensure_ssl_cert", return_value=(None, "No SSL")):
             self.assertFalse((await self.plugin.start_oauth())["ok"])
-        with patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)), \
-             patch("asyncio.start_server", side_effect=OSError("Port bound")):
+        with (
+            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("asyncio.start_server", side_effect=OSError("Port bound")),
+        ):
             self.assertFalse((await self.plugin.start_oauth())["ok"])
 
         # 26. _kill_spotify_client process termination exceptions
@@ -416,8 +455,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             f.write("9999\n")
             p_file = f.name
         try:
-            with patch.object(main, "LIBRESPOT_PID_FILE", p_file), \
-                 patch("os.kill", side_effect=[None, ProcessLookupError()]):
+            with (
+                patch.object(main, "LIBRESPOT_PID_FILE", p_file),
+                patch("os.kill", side_effect=[None, ProcessLookupError()]),
+            ):
                 self.plugin._kill_stale_librespot()
         finally:
             if os.path.exists(p_file):
@@ -481,8 +522,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             pfile = os.path.join(tmp_dir, "prefs")
             with open(pfile, "w") as f:
                 f.write("test")
-            with patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir), \
-                 patch("builtins.open", side_effect=[PermissionError("Denied"), MagicMock()]):
+            with (
+                patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir),
+                patch("builtins.open", side_effect=[PermissionError("Denied"), MagicMock()]),
+            ):
                 self.plugin._write_spotify_client_prefs()
 
         with patch("os.makedirs", side_effect=OSError("MKDIR fail")):
@@ -491,8 +534,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         # 4. start_librespot with invalid quality defaulting to 320
         self.plugin._settings["audio_backend"] = "librespot"
         self.plugin._settings["audio_quality"] = "invalid_q"
-        with patch("os.path.isfile", return_value=True), \
-             patch("subprocess.Popen") as mock_popen:
+        with patch("os.path.isfile", return_value=True), patch("subprocess.Popen") as mock_popen:
             mock_proc = MagicMock(pid=1234, poll=MagicMock(return_value=None))
             mock_popen.return_value = mock_proc
             res_start = await self.plugin.start_librespot()
@@ -527,7 +569,9 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.execute.side_effect = [{"items": [{"track": None}, {"track": {"id": "t1", "name": "T1"}}], "total": 1}]
         self.assertEqual(len((await self.plugin.get_liked_tracks())["tracks"]), 1)
 
-        self.execute.side_effect = [{"items": [{"episode": None}, {"episode": {"id": "ep1", "name": "EP1"}}], "total": 1}]
+        self.execute.side_effect = [
+            {"items": [{"episode": None}, {"episode": {"id": "ep1", "name": "EP1"}}], "total": 1}
+        ]
         self.assertEqual(len((await self.plugin.get_saved_episodes())["episodes"]), 1)
 
         self.execute.side_effect = [{"items": [{"album": None}, {"album": {"id": "a1", "name": "A1"}}], "total": 1}]
@@ -581,8 +625,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             f.write("5555\n")
             p_file = f.name
         try:
-            with patch.object(main, "LIBRESPOT_PID_FILE", p_file), \
-                 patch("os.kill", side_effect=ProcessLookupError()):
+            with patch.object(main, "LIBRESPOT_PID_FILE", p_file), patch("os.kill", side_effect=ProcessLookupError()):
                 self.plugin._kill_stale_librespot()
         finally:
             if os.path.exists(p_file):
@@ -612,10 +655,12 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
 
         t_base = 1000.0
         time_seq = [t_base, t_base, t_base + 100.0, t_base + 100.0, t_base + 100.0, t_base + 100.0]
-        with patch.object(self.plugin, "start_spotify_client", new_callable=AsyncMock) as m_start_sc, \
-             patch.object(self.plugin, "_refresh_audio_stream_info", new_callable=AsyncMock), \
-             patch("time.time", side_effect=time_seq), \
-             patch("asyncio.sleep", new_callable=AsyncMock):
+        with (
+            patch.object(self.plugin, "start_spotify_client", new_callable=AsyncMock) as m_start_sc,
+            patch.object(self.plugin, "_refresh_audio_stream_info", new_callable=AsyncMock),
+            patch("time.time", side_effect=time_seq),
+            patch("asyncio.sleep", new_callable=AsyncMock),
+        ):
             m_start_sc.return_value = {"ok": False, "error": "SC crash"}
             await self.plugin._monitor_process()
             self.assertIsNone(self.plugin._spotify_client_process)

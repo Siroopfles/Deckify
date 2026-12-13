@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from urllib.error import HTTPError
 
-
 sys.modules.setdefault(
     "decky",
     SimpleNamespace(
@@ -19,7 +18,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-import main
+import main  # noqa: E402
 
 
 class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):

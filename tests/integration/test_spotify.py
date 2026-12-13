@@ -22,9 +22,10 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import resilience
-from py_modules.integrations.spotify import client as spotify
-from test_token_refresh import main
+from test_token_refresh import main  # noqa: E402
+
+from py_modules.core import resilience  # noqa: E402
+from py_modules.integrations.spotify import client as spotify  # noqa: E402
 
 
 class _FakeResponse:
@@ -122,9 +123,11 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             hdrs={"Retry-After": "999"},
             fp=io.BytesIO(b""),
         )
-        with patch("urllib.request.urlopen", side_effect=err):
-            with self.assertRaises(spotify.SpotifyRateLimitError) as ctx:
-                spotify._spotify_api_request("me/player", "tok-429", "GET")
+        with (
+            patch("urllib.request.urlopen", side_effect=err),
+            self.assertRaises(spotify.SpotifyRateLimitError) as ctx,
+        ):
+            spotify._spotify_api_request("me/player", "tok-429", "GET")
         err.close()
         self.assertLessEqual(ctx.exception.retry_after, 60.0)
         self.assertTrue(spotify.is_rate_limit_breaker_open())
@@ -171,9 +174,10 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         plugin._is_spotify_client_running = MagicMock(return_value=True)
         plugin._ensure_token = AsyncMock(return_value="tok-123")
 
-        with patch.object(main, "_cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp, patch.object(
-            main, "_spotify_api_request"
-        ) as mock_api:
+        with (
+            patch.object(main, "_cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp,
+            patch.object(main, "_spotify_api_request") as mock_api,
+        ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)
         mock_cdp.assert_called_once()
@@ -181,9 +185,10 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
 
         # Now open breaker and verify Web API is skipped even when playing
         plugin._poll_play_state = "playing"
-        with patch.object(main, "is_rate_limit_breaker_open", return_value=True), patch.object(
-            main, "_spotify_api_request"
-        ) as mock_api:
+        with (
+            patch.object(main, "is_rate_limit_breaker_open", return_value=True),
+            patch.object(main, "_spotify_api_request") as mock_api,
+        ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)
         mock_api.assert_not_called()

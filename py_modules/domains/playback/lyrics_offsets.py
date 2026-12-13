@@ -29,7 +29,7 @@ def _load_unlocked(path: str) -> dict[str, int]:
     if not path or not os.path.isfile(path):
         return {}
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             raw = json.load(f)
     except Exception:
         return {}

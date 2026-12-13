@@ -117,7 +117,12 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
 
     async def test_plugin_start_oauth_forwards_mode(self):
         plugin = main.Plugin()
-        with patch.object(oauth_server, "start_oauth", new_callable=AsyncMock, return_value={"ok": True, "landing_url": "https://steamdeck.local:39281"}) as mock_start:
+        with patch.object(
+            oauth_server,
+            "start_oauth",
+            new_callable=AsyncMock,
+            return_value={"ok": True, "landing_url": "https://steamdeck.local:39281"},
+        ) as mock_start:
             res = await plugin.start_oauth(mode="qr")
 
         self.assertTrue(res["ok"])

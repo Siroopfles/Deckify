@@ -1,16 +1,15 @@
 """CDP library, playlist, folder tree, liked tracks, and podcast episode helpers."""
 
 import json
-import re
 
-from py_modules.core.config import SPOTIFY_CDP_PORT, decky
+from py_modules.core.config import SPOTIFY_CDP_PORT
 from py_modules.integrations.cdp.client import (
-    DEFAULT_CDP_TIMEOUT,
     _REGISTRY_PREAMBLE_JS,
-    _safe_image_url,
+    DEFAULT_CDP_TIMEOUT,
     _strip_html,
     evaluate_with_registry,
 )
+
 
 def cdp_fetch_folder_tree(
     port: int = SPOTIFY_CDP_PORT,
@@ -61,7 +60,10 @@ def cdp_fetch_folder_tree(
         subfolders
       };
     };
-    const tree = (root.items || []).filter(i => i.type === 'folder').map(mapFolder).filter(f => f.playlists.length > 0 || f.subfolders.length > 0);
+    const tree = (root.items || [])
+      .filter(i => i.type === 'folder')
+      .map(mapFolder)
+      .filter(f => f.playlists.length > 0 || f.subfolders.length > 0);
     return { ok: true, tree };
     """
     if eval_fn is None:
@@ -134,7 +136,9 @@ def cdp_get_liked_tracks(
     fetch_all_js = "true" if fetch_all else "false"
     body_js = f"""
     const libApi = getService('LibraryAPI');
-    if (!libApi || typeof libApi.getTracks !== 'function') return {{ ok: false, error: 'LibraryAPI.getTracks not found' }};
+    if (!libApi || typeof libApi.getTracks !== 'function') {{
+      return {{ ok: false, error: 'LibraryAPI.getTracks not found' }};
+    }}
     const startOffset = {safe_offset};
     const fetchAll = {fetch_all_js};
     const limit = {safe_limit};
@@ -144,7 +148,9 @@ def cdp_get_liked_tracks(
     while (true) {{
       const page = await libApi.getTracks({{ offset: curOffset, limit }});
       const items = Array.isArray(page?.items) ? page.items : [];
-      total = typeof page?.totalLength === 'number' ? page.totalLength : (typeof page?.total === 'number' ? page.total : items.length);
+      total = typeof page?.totalLength === 'number'
+        ? page.totalLength
+        : (typeof page?.total === 'number' ? page.total : items.length);
       for (const t of items) {{
         if (!t) continue;
         const uri = t.uri || '';
@@ -225,7 +231,9 @@ def cdp_get_playlist_tracks(
       }}
       if (page) lastPage = page;
       const items = Array.isArray(page?.items) ? page.items : [];
-      total = typeof page?.totalLength === 'number' ? page.totalLength : (typeof page?.total === 'number' ? page.total : items.length);
+      total = typeof page?.totalLength === 'number'
+        ? page.totalLength
+        : (typeof page?.total === 'number' ? page.total : items.length);
       for (const entry of items) {{
         const t = entry?.item || entry?.track || entry;
         if (!t || (!t.uri && !t.name)) continue;
@@ -262,7 +270,10 @@ def cdp_get_playlist_tracks(
     }}
     const playlistName = String(meta?.name || meta?.title || lastPage?.name || '').trim();
     const playlistDescription = String(meta?.description || lastPage?.description || '').trim();
-    return {{ ok: true, tracks, total: total || tracks.length, offset: startOffset, playlist_name: playlistName, playlist_description: playlistDescription }};
+    return {{
+      ok: true, tracks, total: total || tracks.length, offset: startOffset,
+      playlist_name: playlistName, playlist_description: playlistDescription
+    }};
     """
     res = evaluate_with_registry(body_js, port=port, timeout=timeout, eval_fn=eval_fn)
     if res.get("ok"):
@@ -324,8 +335,6 @@ def cdp_get_saved_episodes(
     if res.get("ok"):
         return res
     return {"ok": False, "error": res.get("error") or "CDP Your Episodes failed"}
-
-
 
 
 def _normalize_playlist_uri(playlist_uri: str) -> str:
@@ -546,5 +555,3 @@ def cdp_add_to_playlist(
     if res.get("ok"):
         return {"ok": True}
     return {"ok": False, "error": res.get("error") or "CDP PlaylistAPI add failed"}
-
-

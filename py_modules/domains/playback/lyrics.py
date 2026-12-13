@@ -1,5 +1,7 @@
 """Lyrics fetching, romanization kill-switch guard, and per-track sync offset handlers."""
 
+import contextlib
+
 from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
@@ -77,10 +79,8 @@ async def set_track_lyrics_offset(
                 queue_offline=offline,
             )
         )
-        try:
+        with contextlib.suppress(Exception):
             await decky.emit("lyrics_offset_changed", {"track_id": tid, "offset_ms": clamped})
-        except Exception:
-            pass
         result = {"ok": True, "track_id": tid, "offset_ms": clamped}
         if offline:
             result["queued"] = True

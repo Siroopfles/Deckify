@@ -1,13 +1,8 @@
 import asyncio
-import io
-import json
 import os
 import sys
-import tempfile
-import time
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
@@ -28,22 +23,26 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
     # ── Startup & Teardown ─────────────────────────────────────
 
     async def test_main_lifecycle(self):
-        with patch.object(main, "_load_settings", return_value={"access_token": "valid"}), \
-             patch.object(self.plugin, "_start_api_poll") as m_poll, \
-             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock) as m_folders, \
-             patch.object(self.plugin, "start_librespot", new_callable=AsyncMock) as m_librespot, \
-             patch.object(main, "SuspendResumeMonitor"):
+        with (
+            patch.object(main, "_load_settings", return_value={"access_token": "valid"}),
+            patch.object(self.plugin, "_start_api_poll") as m_poll,
+            patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock) as m_folders,
+            patch.object(self.plugin, "start_librespot", new_callable=AsyncMock) as m_librespot,
+            patch.object(main, "SuspendResumeMonitor"),
+        ):
             await self.plugin._main()
             m_poll.assert_called_once()
             m_folders.assert_awaited_once()
             m_librespot.assert_awaited_once()
 
     async def test_unload_and_uninstall(self):
-        with patch.object(self.plugin, "_stop_monitor", new_callable=AsyncMock) as m_mon, \
-             patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock) as m_klib, \
-             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock) as m_ksp, \
-             patch.object(self.plugin, "_stop_oauth_server", new_callable=AsyncMock) as m_oauth, \
-             patch.object(self.plugin, "_stop_api_poll", new_callable=AsyncMock) as m_poll:
+        with (
+            patch.object(self.plugin, "_stop_monitor", new_callable=AsyncMock) as m_mon,
+            patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock) as m_klib,
+            patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock) as m_ksp,
+            patch.object(self.plugin, "_stop_oauth_server", new_callable=AsyncMock) as m_oauth,
+            patch.object(self.plugin, "_stop_api_poll", new_callable=AsyncMock) as m_poll,
+        ):
             await self.plugin._unload()
             m_mon.assert_awaited_once()
             m_klib.assert_awaited_once()
@@ -65,11 +64,13 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["message"], "already running")
 
     async def test_start_spotify_client_launch(self):
-        with patch("subprocess.Popen") as mock_popen, \
-             patch("glob.glob", side_effect=[["/tmp/.X11-unix/X0"], ["/tmp/.X11-unix/X0", "/tmp/.X11-unix/X2"]]), \
-             patch("asyncio.sleep", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_write_spotify_client_prefs"), \
-             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock):
+        with (
+            patch("subprocess.Popen") as mock_popen,
+            patch("glob.glob", side_effect=[["/tmp/.X11-unix/X0"], ["/tmp/.X11-unix/X0", "/tmp/.X11-unix/X2"]]),
+            patch("asyncio.sleep", new_callable=AsyncMock),
+            patch.object(self.plugin, "_write_spotify_client_prefs"),
+            patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
+        ):
             mock_proc = MagicMock()
             mock_proc.pid = 9999
             mock_proc.poll.return_value = None
@@ -81,9 +82,11 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.plugin._virtual_display, ":2")
 
     async def test_start_spotify_client_failure(self):
-        with patch("subprocess.Popen", side_effect=RuntimeError("Cannot spawn kwin")), \
-             patch.object(self.plugin, "_write_spotify_client_prefs"), \
-             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock):
+        with (
+            patch("subprocess.Popen", side_effect=RuntimeError("Cannot spawn kwin")),
+            patch.object(self.plugin, "_write_spotify_client_prefs"),
+            patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
+        ):
             res = await self.plugin.start_spotify_client()
             self.assertFalse(res["ok"])
             self.assertIn("Cannot spawn kwin", res["error"])
@@ -111,10 +114,12 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("not found", res_no_bin["error"])
 
         # 3. Successful launch
-        with patch("os.path.isfile", return_value=True), \
-             patch("os.access", return_value=True), \
-             patch("subprocess.Popen") as mock_popen, \
-             patch.object(self.plugin, "_kill_stale_librespot"):
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("os.access", return_value=True),
+            patch("subprocess.Popen") as mock_popen,
+            patch.object(self.plugin, "_kill_stale_librespot"),
+        ):
             mock_proc = MagicMock()
             mock_proc.pid = 5555
             mock_proc.poll.return_value = None
@@ -148,10 +153,12 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             if len(self.plugin._crash_timestamps) >= 5:
                 raise asyncio.CancelledError()
 
-        with patch("asyncio.sleep", side_effect=fake_sleep), \
-             patch.object(self.plugin, "start_librespot", side_effect=mock_start), \
-             patch.object(self.plugin, "_boost_pa_volume", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_refresh_audio_stream_info", new_callable=AsyncMock):
+        with (
+            patch("asyncio.sleep", side_effect=fake_sleep),
+            patch.object(self.plugin, "start_librespot", side_effect=mock_start),
+            patch.object(self.plugin, "_boost_pa_volume", new_callable=AsyncMock),
+            patch.object(self.plugin, "_refresh_audio_stream_info", new_callable=AsyncMock),
+        ):
             await self.plugin._monitor_process()
 
         self.assertGreaterEqual(len(self.plugin._crash_timestamps), 5)
@@ -160,8 +167,10 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         async def fake_sleep(d):
             raise asyncio.CancelledError()
 
-        with patch.object(self.plugin, "_poll_playback", new_callable=AsyncMock) as m_poll, \
-             patch("asyncio.sleep", side_effect=fake_sleep):
+        with (
+            patch.object(self.plugin, "_poll_playback", new_callable=AsyncMock) as m_poll,
+            patch("asyncio.sleep", side_effect=fake_sleep),
+        ):
             await self.plugin._poll_api_loop()
             m_poll.assert_awaited_once()
 
@@ -170,8 +179,10 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_oauth_flow_methods(self):
         self.plugin._dashboard_server = MagicMock()
         # 1. start_oauth
-        with patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)), \
-             patch("asyncio.start_server", new_callable=AsyncMock) as mock_srv:
+        with (
+            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("asyncio.start_server", new_callable=AsyncMock) as mock_srv,
+        ):
             res = await self.plugin.start_oauth()
             self.assertTrue(res["ok"])
             self.assertIn("landing_url", res)
@@ -237,11 +248,13 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
     # ── TaskSupervisor & @rpc_safe Hardening (Phase 33) ────────
 
     async def test_main_and_unload_manage_task_supervisor_cleanly(self):
-        with patch.object(main, "_load_settings", return_value={"access_token": "valid"}), \
-             patch.object(self.plugin, "_start_api_poll"), \
-             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
-             patch.object(self.plugin, "start_librespot", new_callable=AsyncMock), \
-             patch.object(main, "SuspendResumeMonitor") as mock_susp:
+        with (
+            patch.object(main, "_load_settings", return_value={"access_token": "valid"}),
+            patch.object(self.plugin, "_start_api_poll"),
+            patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock),
+            patch.object(self.plugin, "start_librespot", new_callable=AsyncMock),
+            patch.object(main, "SuspendResumeMonitor") as mock_susp,
+        ):
             mock_susp.return_value.stop = AsyncMock()
             await self.plugin._main()
             self.assertIsInstance(self.plugin._supervisor, main.TaskSupervisor)
@@ -257,19 +270,17 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_all_public_rpc_methods_wrapped_with_rpc_safe(self):
         public_methods = [
-            name
-            for name, member in vars(main.Plugin).items()
-            if not name.startswith("_") and callable(member)
+            name for name, member in vars(main.Plugin).items() if not name.startswith("_") and callable(member)
         ]
         self.assertGreater(len(public_methods), 80)
         unwrapped = [
-            name
-            for name in public_methods
-            if getattr(getattr(main.Plugin, name), "__wrapped__", None) is None
+            name for name in public_methods if getattr(getattr(main.Plugin, name), "__wrapped__", None) is None
         ]
         self.assertEqual(unwrapped, [], f"Public RPC methods missing @rpc_safe: {unwrapped}")
 
-        with patch.object(main.settings_rpc, "get_status", new_callable=AsyncMock, side_effect=RuntimeError("boom Bearer secret_tok")):
+        with patch.object(
+            main.settings_rpc, "get_status", new_callable=AsyncMock, side_effect=RuntimeError("boom Bearer secret_tok")
+        ):
             res = await self.plugin.get_status()
 
         self.assertFalse(res["ok"])

@@ -1,5 +1,5 @@
-import urllib.error
 import unittest
+import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -9,9 +9,12 @@ except ImportError:
     from tests.test_token_refresh import main as main_mod
 
 from py_modules.core import config as common
-from py_modules.domains import library as rpc_library, playback as rpc_playback
-from py_modules.domains.library import catalog as lib_catalog, discovery as lib_discovery
-from py_modules.domains.playback import controls as playback_controls, radio as playback_radio
+from py_modules.domains import library as rpc_library
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.library import catalog as lib_catalog
+from py_modules.domains.library import discovery as lib_discovery
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.playback import radio as playback_radio
 
 
 def make_plugin(audio_backend: str = "spotify_client"):
@@ -38,14 +41,18 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
             rec_tracks[0] = {"uri": "spotify:track:seed-1"}
             rec_tracks[2] = {"uri": "spotify:track:rec-1"}
 
-            async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None):
+            async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None, _rec=rec_tracks):
                 if endpoint == "recommendations":
                     self.assertEqual(params["seed_tracks"], "seed-1")
-                    return {"tracks": rec_tracks}
+                    return {"tracks": _rec}
                 raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-            with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-                 patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+            with (
+                patch.object(playback_radio, "_exec", side_effect=fake_exec),
+                patch.object(
+                    playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}
+                ) as mock_play,
+            ):
                 res = await rpc_playback.start_radio(
                     plugin,
                     seed_type="track",
@@ -95,8 +102,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="artist",
@@ -132,8 +141,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="track",
@@ -165,8 +176,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+        ):
             res = await rpc_playback.start_radio(plugin, seed_type="album", seed_id="alb-1")
 
         self.assertTrue(res.get("ok"))
@@ -178,8 +191,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
         async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None):
             raise urllib.error.HTTPError("https://api.spotify.com", 403, "Forbidden", {}, None)
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock) as mock_play,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="track",
@@ -193,7 +208,9 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
 
     async def test_plugin_start_radio_delegates_to_rpc_playback(self):
         plugin = main_mod.Plugin()
-        with patch.object(main_mod.rpc_playback, "start_radio", new_callable=AsyncMock, return_value={"ok": True, "count": 5}) as mock_sr:
+        with patch.object(
+            main_mod.rpc_playback, "start_radio", new_callable=AsyncMock, return_value={"ok": True, "count": 5}
+        ) as mock_sr:
             res = await plugin.start_radio("track", "t1", "spotify:track:t1", "Song", "Artist")
         self.assertEqual(res, {"ok": True, "count": 5})
         mock_sr.assert_awaited_once_with(plugin, "track", "t1", "spotify:track:t1", "Song", "Artist")
@@ -218,9 +235,11 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": [{"uri": "spotify:track:fb-1"}, {"uri": "spotify:track:fb-2"}]}
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play, \
-             patch.object(playback_radio.decky.logger, "warning") as mock_warn:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+            patch.object(playback_radio.decky.logger, "warning") as mock_warn,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="artist",
@@ -259,12 +278,14 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 items = []
                 for i in range(6):
                     art = f"art-{i % 3}"
-                    items.append({
-                        "track": {
-                            "uri": f"spotify:track:pl-{i}",
-                            "artists": [{"id": art, "name": f"Artist {i % 3}"}],
+                    items.append(
+                        {
+                            "track": {
+                                "uri": f"spotify:track:pl-{i}",
+                                "artists": [{"id": art, "name": f"Artist {i % 3}"}],
+                            }
                         }
-                    })
+                    )
                 return {"total": 6, "items": items}
             if endpoint == "search" and (params or {}).get("type") == "track":
                 q = (params or {}).get("q", "")
@@ -284,8 +305,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint} {params}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="artist",
@@ -330,7 +353,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                     return {
                         "tracks": {
                             "items": [
-                                {"uri": f"spotify:track:gen-{i}", "artists": [{"id": f"gen-art-{i}", "name": f"Gen {i}"}]}
+                                {
+                                    "uri": f"spotify:track:gen-{i}",
+                                    "artists": [{"id": f"gen-art-{i}", "name": f"Gen {i}"}],
+                                }
                                 for i in range(8)
                             ]
                         }
@@ -350,8 +376,10 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint} {params}")
 
-        with patch.object(playback_radio, "_exec", side_effect=fake_exec), \
-             patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_radio, "_exec", side_effect=fake_exec),
+            patch.object(playback_radio, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play,
+        ):
             res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="track",
@@ -414,8 +442,12 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
                 }
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
 
-        with patch.object(lib_catalog, "_exec", side_effect=fake_exec), \
-             patch.object(lib_catalog, "_image_url", side_effect=lambda imgs: f"proxy:{imgs[0]['url']}" if imgs else None):
+        with (
+            patch.object(lib_catalog, "_exec", side_effect=fake_exec),
+            patch.object(
+                lib_catalog, "_image_url", side_effect=lambda imgs: f"proxy:{imgs[0]['url']}" if imgs else None
+            ),
+        ):
             res = await rpc_library.get_artist_all_tracks(plugin, "art-1", album_offset=0, album_limit=3)
 
         self.assertTrue(res.get("ok"), msg=res)
@@ -468,8 +500,10 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
                 "images": [{"url": "https://i.scdn.co/image/art1"}],
             }
 
-        with patch.object(lib_catalog, "_exec", side_effect=fake_exec), \
-             patch.object(lib_catalog, "_image_url", return_value="data:image/jpeg;base64,ABC"):
+        with (
+            patch.object(lib_catalog, "_exec", side_effect=fake_exec),
+            patch.object(lib_catalog, "_image_url", return_value="data:image/jpeg;base64,ABC"),
+        ):
             res = await rpc_library.get_artist_info(plugin, " art 1 ")
 
         self.assertTrue(res.get("ok"))
@@ -477,8 +511,14 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["artist"]["image_url"], "data:image/jpeg;base64,ABC")
 
         p = main_mod.Plugin()
-        with patch.object(main_mod.rpc_library, "get_artist_info", new_callable=AsyncMock, return_value={"ok": True}) as m_info, \
-             patch.object(main_mod.rpc_library, "get_artist_all_tracks", new_callable=AsyncMock, return_value={"ok": True}) as m_all:
+        with (
+            patch.object(
+                main_mod.rpc_library, "get_artist_info", new_callable=AsyncMock, return_value={"ok": True}
+            ) as m_info,
+            patch.object(
+                main_mod.rpc_library, "get_artist_all_tracks", new_callable=AsyncMock, return_value={"ok": True}
+            ) as m_all,
+        ):
             await p.get_artist_info("art-1")
             await p.get_artist_all_tracks("art-1", 3, 3)
         m_info.assert_awaited_once_with(p, "art-1")
@@ -602,8 +642,12 @@ class TestSearchHistoryAndPodcastSearch(unittest.IsolatedAsyncioTestCase):
                 },
             }
 
-        with patch.object(lib_discovery, "_exec", side_effect=fake_exec), \
-             patch.object(lib_discovery, "_image_url", side_effect=lambda imgs: f"proxy:{imgs[0]['url']}" if imgs else None):
+        with (
+            patch.object(lib_discovery, "_exec", side_effect=fake_exec),
+            patch.object(
+                lib_discovery, "_image_url", side_effect=lambda imgs: f"proxy:{imgs[0]['url']}" if imgs else None
+            ),
+        ):
             res = await rpc_library.search_spotify(
                 plugin,
                 "deck",
@@ -631,11 +675,11 @@ class TestPhase26CdpRadioAndCachedMixPlayback(unittest.IsolatedAsyncioTestCase):
     async def test_try_cdp_station_radio_fast_fails_without_calling_cdp_when_not_running(self):
         for backend in ("librespot", "spotify_client"):
             plugin = make_plugin(backend)
-            with patch.object(playback_radio, "is_spotify_client_running", return_value=False), \
-                 patch.object(playback_radio, "cdp_fetch_station_radio_uris") as mock_cdp:
-                res = await playback_radio._try_cdp_station_radio(
-                    plugin, "track", "trk-1", "spotify:track:trk-1"
-                )
+            with (
+                patch.object(playback_radio, "is_spotify_client_running", return_value=False),
+                patch.object(playback_radio, "cdp_fetch_station_radio_uris") as mock_cdp,
+            ):
+                res = await playback_radio._try_cdp_station_radio(plugin, "track", "trk-1", "spotify:track:trk-1")
             self.assertEqual(res, [])
             mock_cdp.assert_not_called()
 
@@ -645,11 +689,11 @@ class TestPhase26CdpRadioAndCachedMixPlayback(unittest.IsolatedAsyncioTestCase):
         raw_uris.insert(1, "spotify:track:cdp-0")  # duplicate
         raw_uris.insert(2, "spotify:episode:not-a-track")  # non-track filtered out
 
-        with patch.object(playback_radio, "is_spotify_client_running", return_value=True), \
-             patch.object(playback_radio, "cdp_fetch_station_radio_uris", return_value=raw_uris) as mock_cdp:
-            res = await playback_radio._try_cdp_station_radio(
-                plugin, "artist", "art-1", "spotify:artist:art-1"
-            )
+        with (
+            patch.object(playback_radio, "is_spotify_client_running", return_value=True),
+            patch.object(playback_radio, "cdp_fetch_station_radio_uris", return_value=raw_uris) as mock_cdp,
+        ):
+            res = await playback_radio._try_cdp_station_radio(plugin, "artist", "art-1", "spotify:artist:art-1")
 
         mock_cdp.assert_called_once_with("artist", "art-1", "spotify:artist:art-1")
         self.assertEqual(len(res), 30)
@@ -680,9 +724,11 @@ class TestPhase26CdpRadioAndCachedMixPlayback(unittest.IsolatedAsyncioTestCase):
             captured_bodies.append((endpoint, method, body))
             return {}
 
-        with patch.object(playback_controls, "is_spotify_client_running", return_value=False), \
-             patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache), \
-             patch.object(playback_controls, "_exec", side_effect=fake_exec):
+        with (
+            patch.object(playback_controls, "is_spotify_client_running", return_value=False),
+            patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache),
+            patch.object(playback_controls, "_exec", side_effect=fake_exec),
+        ):
             res = await rpc_playback.play_tracks(
                 plugin,
                 context_uri=mix_uri,
@@ -720,9 +766,11 @@ class TestPhase26CdpRadioAndCachedMixPlayback(unittest.IsolatedAsyncioTestCase):
                 raise urllib.error.HTTPError("https://api.spotify.com", 403, "Forbidden", {}, None)
             return {}
 
-        with patch.object(playback_controls, "is_spotify_client_running", return_value=True), \
-             patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache), \
-             patch.object(playback_controls, "_exec", side_effect=fake_exec):
+        with (
+            patch.object(playback_controls, "is_spotify_client_running", return_value=True),
+            patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache),
+            patch.object(playback_controls, "_exec", side_effect=fake_exec),
+        ):
             res = await rpc_playback.play_tracks(
                 plugin,
                 context_uri=mix_uri,
@@ -756,9 +804,11 @@ class TestPhase26CdpRadioAndCachedMixPlayback(unittest.IsolatedAsyncioTestCase):
             captured_bodies.append(dict(body or {}))
             return {}
 
-        with patch.object(playback_controls, "is_spotify_client_running", return_value=False), \
-             patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache), \
-             patch.object(playback_controls, "_exec", side_effect=fake_exec):
+        with (
+            patch.object(playback_controls, "is_spotify_client_running", return_value=False),
+            patch.object(playback_controls, "load_discovery_mixes_cache", return_value=cached_cache),
+            patch.object(playback_controls, "_exec", side_effect=fake_exec),
+        ):
             res = await rpc_playback.quick_play_pinned(plugin, mix_uri)
 
         self.assertTrue(res.get("ok"), msg=res)

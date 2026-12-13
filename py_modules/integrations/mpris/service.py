@@ -1,18 +1,19 @@
 """MPRIS D-Bus service lifecycle, Properties/Player handlers, and UID 1000 bridge."""
 
 import asyncio
+import contextlib
 import json
 import os
-from pathlib import Path
 import posixpath
 import re
 import shutil
 import struct
 import subprocess
-import sys
 import time
 import urllib.parse
-from typing import Any, Callable
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 from py_modules.core import resilience
 from py_modules.core.config import (
@@ -36,9 +37,7 @@ from py_modules.integrations.mpris.dbus_wire import (
     HDR_PATH,
     HDR_REPLY_SERIAL,
     HDR_SENDER,
-    HDR_SIGNATURE,
     INTROSPECT_XML,
-    MAX_DBUS_BODY_BYTES,
     MPRIS_BUS_NAME,
     MPRIS_OBJECT_PATH,
     MPRIS_PLAYER_IFACE,
@@ -48,14 +47,27 @@ from py_modules.integrations.mpris.dbus_wire import (
     MSG_METHOD_RETURN,
     MSG_SIGNAL,
     NO_TRACK_PATH,
-    DbusMarshaller,
-    DbusUnmarshaller,
     build_mpris_metadata,
     format_mpris_track_id,
     pack_dbus_message,
     read_dbus_message_from_stream,
-    unpack_dbus_message,
 )
+from py_modules.integrations.mpris.dbus_wire import (
+    HDR_SIGNATURE as HDR_SIGNATURE,
+)
+from py_modules.integrations.mpris.dbus_wire import (
+    MAX_DBUS_BODY_BYTES as MAX_DBUS_BODY_BYTES,
+)
+from py_modules.integrations.mpris.dbus_wire import (
+    DbusMarshaller as DbusMarshaller,
+)
+from py_modules.integrations.mpris.dbus_wire import (
+    DbusUnmarshaller as DbusUnmarshaller,
+)
+from py_modules.integrations.mpris.dbus_wire import (
+    unpack_dbus_message as unpack_dbus_message,
+)
+
 
 class MprisDbusSession:
     """Pure-Python asyncio D-Bus session managing org.mpris.MediaPlayer2.deckify."""
@@ -146,9 +158,7 @@ class MprisDbusSession:
         """Authenticate, start reader loop, call Hello, and RequestName for MPRIS_BUS_NAME."""
         await self.authenticate()
         self._reader_task = asyncio.create_task(self.run())
-        hello_res = await self.call_method(
-            DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello"
-        )
+        hello_res = await self.call_method(DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello")
         self.unique_name = str(hello_res[0]) if hello_res else ""
         # Flags: ALLOW_REPLACEMENT (1) | REPLACE_EXISTING (2) | DO_NOT_QUEUE (4) = 0x7
         req_res = await self.call_method(
@@ -337,13 +347,19 @@ class MprisDbusSession:
                     else:
                         if not no_reply:
                             await self._send_error(
-                                serial, sender, "org.freedesktop.DBus.Error.InvalidArgs", f"Unknown interface: {target_iface}"
+                                serial,
+                                sender,
+                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                f"Unknown interface: {target_iface}",
                             )
                         return
                     if prop_name not in props:
                         if not no_reply:
                             await self._send_error(
-                                serial, sender, "org.freedesktop.DBus.Error.InvalidArgs", f"Unknown property: {prop_name}"
+                                serial,
+                                sender,
+                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                f"Unknown property: {prop_name}",
                             )
                         return
                     if not no_reply:
@@ -363,7 +379,10 @@ class MprisDbusSession:
                     else:
                         if not no_reply:
                             await self._send_error(
-                                serial, sender, "org.freedesktop.DBus.Error.InvalidArgs", f"Unknown interface: {target_iface}"
+                                serial,
+                                sender,
+                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                f"Unknown interface: {target_iface}",
                             )
                         return
                     if not no_reply:
@@ -382,7 +401,10 @@ class MprisDbusSession:
                     if target_iface != MPRIS_PLAYER_IFACE:
                         if not no_reply:
                             await self._send_error(
-                                serial, sender, "org.freedesktop.DBus.Error.InvalidArgs", f"Unknown interface: {target_iface}"
+                                serial,
+                                sender,
+                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                f"Unknown interface: {target_iface}",
                             )
                         return
                     if prop_name == "Volume":
@@ -398,13 +420,18 @@ class MprisDbusSession:
                         if loop_s not in ("None", "Track", "Playlist"):
                             raise ValueError(f"Invalid LoopStatus: {loop_s}")
                         self._loop_status = loop_s
-                        await self._dispatch_command({"type": "set_property", "property": "LoopStatus", "value": loop_s})
+                        await self._dispatch_command(
+                            {"type": "set_property", "property": "LoopStatus", "value": loop_s}
+                        )
                     elif prop_name == "Rate":
                         pass
                     else:
                         if not no_reply:
                             await self._send_error(
-                                serial, sender, "org.freedesktop.DBus.Error.PropertyReadOnly", f"Property not writable: {prop_name}"
+                                serial,
+                                sender,
+                                "org.freedesktop.DBus.Error.PropertyReadOnly",
+                                f"Property not writable: {prop_name}",
                             )
                         return
                     if not no_reply:
@@ -504,14 +531,10 @@ class MprisDbusSession:
         self.bus_registered = False
         if self._reader_task and not self._reader_task.done():
             self._reader_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._reader_task
-            except (asyncio.CancelledError, Exception):
-                pass
-        try:
+        with contextlib.suppress(Exception):
             self.writer.close()
-        except Exception:
-            pass
 
 
 _VALID_SPOTIFY_URI_TYPES = ("track", "album", "playlist", "artist", "episode", "show")
@@ -697,10 +720,8 @@ class MprisBridge:
         self._bus_registered = False
         if self._worker_reader_task and not self._worker_reader_task.done():
             self._worker_reader_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._worker_reader_task
-            except (asyncio.CancelledError, Exception):
-                pass
             self._worker_reader_task = None
         if self._worker_proc is not None:
             try:
@@ -709,10 +730,8 @@ class MprisBridge:
                 self._worker_proc.terminate()
                 await asyncio.wait_for(self._worker_proc.wait(), timeout=2.0)
             except Exception:
-                try:
+                with contextlib.suppress(Exception):
                     self._worker_proc.kill()
-                except Exception:
-                    pass
             self._worker_proc = None
         if self._session is not None:
             await self._session.close()
@@ -749,9 +768,7 @@ class MprisBridge:
             try:
                 cmd, env = _build_deck_command([mpris_proxy_bin])
                 env.pop("LD_LIBRARY_PATH", None)
-                proc = subprocess.Popen(
-                    cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
+                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self._proxy_proc = proc
                 self._proxy_running = True
                 self._proxy_managed = True
@@ -768,10 +785,8 @@ class MprisBridge:
                 self._proxy_proc.terminate()
                 self._proxy_proc.wait(timeout=2.0)
             except Exception:
-                try:
+                with contextlib.suppress(Exception):
                     self._proxy_proc.kill()
-                except Exception:
-                    pass
             self._proxy_proc = None
         self._proxy_running = False
         self._proxy_managed = False
@@ -917,9 +932,7 @@ class MprisBridge:
 
         track_meta = getattr(self._plugin, "_track_meta", None)
         poll_tid = resilience.normalize_spotify_id(getattr(self._plugin, "_poll_track_id", None))
-        meta_tid = resilience.normalize_spotify_id(
-            (track_meta or {}).get("track_id") or (track_meta or {}).get("id")
-        )
+        meta_tid = resilience.normalize_spotify_id((track_meta or {}).get("track_id") or (track_meta or {}).get("id"))
         last_ev = getattr(self._plugin, "_last_event", None) or {}
         last_ev_tid = resilience.normalize_spotify_id(last_ev.get("track_id"))
 
@@ -960,20 +973,20 @@ class MprisBridge:
             self._session.update_position_anchor(self._pos_ms * 1000)
             if changed:
                 await self._session.emit_properties_changed(changed)
-        elif self._worker_proc is not None and self._worker_proc.stdin is not None:
-            if changed:
-                try:
-                    payload = json.dumps(
+        elif self._worker_proc is not None and self._worker_proc.stdin is not None and changed:
+            try:
+                payload = (
+                    json.dumps(
                         {
                             "type": "state",
                             "snapshot": snapshot,
                             "changed": changed,
                             "position_us": self._pos_ms * 1000,
                         }
-                    ) + "\n"
-                    self._worker_proc.stdin.write(payload.encode("utf-8"))
-                    await self._worker_proc.stdin.drain()
-                except Exception:
-                    pass
-
-
+                    )
+                    + "\n"
+                )
+                self._worker_proc.stdin.write(payload.encode("utf-8"))
+                await self._worker_proc.stdin.drain()
+            except Exception:
+                pass

@@ -1,12 +1,13 @@
 """Offline downloads, travel mode, disk guardrail, and offline metadata annotation."""
 
 import asyncio
+import contextlib
 import time
-from typing import Any
 import urllib.error
+from typing import Any
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core import config as common
+from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import (
     SPOTIFY_CLIENT_CACHE_DIR,
     _save_settings,
@@ -17,12 +18,16 @@ from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.storage import StorageService, get_active_storage
 from py_modules.domains.audio import engine
-from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.cdp import (
     cache as cdp_cache,
+)
+from py_modules.integrations.cdp import (
     client as cdp_client,
+)
+from py_modules.integrations.cdp import (
     offline as cdp_offline,
 )
+from py_modules.integrations.spotify.client import _spotify_api_request
 
 
 def annotate_offline_metadata(items: list[dict], cache: dict | None = None) -> list[dict]:
@@ -506,10 +511,8 @@ async def replay_offline_mutations(
             transient_errors += 1
 
     summary = st.get_outbox_summary()
-    try:
+    with contextlib.suppress(Exception):
         await decky.emit("offline_outbox_updated", summary)
-    except Exception:
-        pass
     return {
         "ok": True,
         "replayed": replayed,

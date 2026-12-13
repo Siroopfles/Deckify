@@ -1,8 +1,9 @@
 """Pure-stdlib SteamOS runtime mode detector (GamepadUI / Desktop / Headless)."""
 
-from dataclasses import dataclass
+import contextlib
 import os
-from typing import Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 from py_modules.features.eco import read_power_supply_state
 
@@ -41,10 +42,8 @@ def _read_sysfs_status(status_path: str) -> str:
         return ""
     finally:
         if fd >= 0:
-            try:
+            with contextlib.suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
 
 
 def probe_drm_connected(drm_root: str = DEFAULT_DRM_ROOT) -> bool | None:

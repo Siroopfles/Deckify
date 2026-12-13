@@ -8,8 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
+
 from py_modules.domains import playback as rpc_playback
-from py_modules.domains.playback import controls as playback_controls, queue as playback_queue
+from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.playback import queue as playback_queue
 from py_modules.integrations import cdp as cdp_bridge
 from py_modules.integrations.cdp import player as cdp_player
 
@@ -43,7 +45,7 @@ class TestCdpQueueHelpers(unittest.TestCase):
             return {"ok": True}
 
         uri = 'spotify:track:abc"123'
-        uid = 'uid\'with"quotes'
+        uid = "uid'with\"quotes"
         res = cdp_bridge.cdp_remove_from_queue(uri, uid=uid, eval_fn=fake_eval)
         self.assertEqual(res, {"ok": True})
         self.assertIn(json.dumps(uri), captured["expr"])
@@ -84,9 +86,7 @@ class TestCdpQueueHelpers(unittest.TestCase):
         res_clear_empty = cdp_bridge.cdp_clear_queue(eval_fn=lambda *a, **kw: {"ok": True})
         self.assertEqual(res_clear_empty, {"ok": True, "has_context_tracks": False})
 
-        res_reorder = cdp_bridge.cdp_reorder_queue(
-            1, 3, uid='u"1', target_uid='u"3', eval_fn=fake_eval
-        )
+        res_reorder = cdp_bridge.cdp_reorder_queue(1, 3, uid='u"1', target_uid='u"3', eval_fn=fake_eval)
         self.assertEqual(res_reorder, {"ok": True})
         self.assertIn("reorderQueue", captured["expr"])
         self.assertIn(json.dumps('u"1'), captured["expr"])
@@ -324,8 +324,10 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(playback_queue._get_valid_optimistic_queue(plugin))
 
         # play_tracks, add_to_queue, and control_playback("next") invalidate snapshot
-        with patch.object(playback_queue, "_spotify_api_request", return_value={}), \
-             patch.object(playback_controls, "_spotify_api_request", return_value={}):
+        with (
+            patch.object(playback_queue, "_spotify_api_request", return_value={}),
+            patch.object(playback_controls, "_spotify_api_request", return_value={}),
+        ):
             playback_queue._set_optimistic_queue_snapshot(plugin, snap_items, ttl_s=4.5)
             await rpc_playback.add_to_queue(plugin, "spotify:track:t9")
             self.assertIsNone(plugin._optimistic_queue_snapshot)
@@ -393,7 +395,13 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
                 return {
                     "currently_playing": {"id": "curr", "uri": "spotify:track:curr", "name": "Curr", "artists": []},
                     "queue": [
-                        {"id": "auto1", "uid": "u_auto", "uri": "spotify:track:auto1", "name": "Autoplay", "artists": []}
+                        {
+                            "id": "auto1",
+                            "uid": "u_auto",
+                            "uri": "spotify:track:auto1",
+                            "name": "Autoplay",
+                            "artists": [],
+                        }
                     ],
                 }
             return {}
@@ -426,7 +434,9 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             playback_queue,
             "_spotify_api_request",
-            side_effect=AssertionError("should suppress get_queue while _pending_queue_override/_queue_cleared_for_track_id matches"),
+            side_effect=AssertionError(
+                "should suppress get_queue while _pending_queue_override/_queue_cleared_for_track_id matches"
+            ),
         ):
             q_suppressed = await rpc_playback.get_queue(plugin)
         self.assertTrue(q_suppressed["ok"])
@@ -446,8 +456,10 @@ class TestQueueStudioRpc(unittest.IsolatedAsyncioTestCase):
         plugin._poll_track_id = "track_curr"
         plugin._queue_cleared_for_track_id = "track_curr"
         plugin._pending_queue_override = {"for_track_id": "track_curr", "upcoming_uris": [], "cleared": True}
-        with patch.object(playback_queue, "_spotify_api_request", return_value={}), \
-             patch.object(playback_controls, "_spotify_api_request", return_value={}):
+        with (
+            patch.object(playback_queue, "_spotify_api_request", return_value={}),
+            patch.object(playback_controls, "_spotify_api_request", return_value={}),
+        ):
             await rpc_playback.add_to_queue(plugin, "spotify:track:new")
         self.assertIsNone(plugin._queue_cleared_for_track_id)
         self.assertIsNone(plugin._pending_queue_override)

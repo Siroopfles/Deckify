@@ -6,11 +6,11 @@ import argparse
 import base64
 import json
 import os
-from pathlib import Path
 import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 DEFAULT_CEILINGS_MS: dict[str, float] = {
     "main_startup_ms": 4000.0,

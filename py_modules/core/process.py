@@ -6,12 +6,12 @@ import re
 import sys
 
 from py_modules.core.decky_shim import (
+    _VALID_USERNAME_RE,
     DBUS_SESSION_BUS_ADDRESS,
     DECK_HOME,
     DECK_USER,
     PULSE_SERVER,
     XDG_RUNTIME_DIR,
-    _VALID_USERNAME_RE,
     strip_ld_library_path,
 )
 
@@ -26,8 +26,8 @@ async def _exec_impl(fn, *args, **kwargs):
             loop.run_in_executor(None, fn, *args),
             timeout=timeout,
         )
-    except asyncio.TimeoutError:
-        raise TimeoutError(f"Request timed out after {timeout}s")
+    except TimeoutError as exc:
+        raise TimeoutError(f"Request timed out after {timeout}s") from exc
 
 
 async def _exec(fn, *args, **kwargs):

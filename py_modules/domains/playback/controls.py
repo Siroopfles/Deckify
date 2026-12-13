@@ -8,31 +8,27 @@ import time
 import urllib.error
 import urllib.parse
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.storage import get_active_storage
-from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.audio.engine import _cdp_set_playback_speed, _cdp_toggle_like_track
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.playback.queue import _invalidate_optimistic_queue
 from py_modules.features.eco import read_power_supply_state
-from py_modules.integrations.cdp import (
-    cache as cdp_cache,
-    client as cdp_client,
-    player as cdp_player,
-)
 from py_modules.integrations.cdp import (
     cdp_play_context,
     is_spotify_client_running,
     load_discovery_mixes_cache,
 )
-from py_modules.integrations.images.proxy import _image_url
+from py_modules.integrations.cdp import (
+    client as cdp_client,
+)
 from py_modules.integrations.spotify.client import (
-    SpotifyRateLimitError,
     _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 async def auto_transfer_and_play(plugin, token: str, device_id: str = "", play: bool = True) -> dict:
     """Attempt automatic playback transfer to available Spotify device."""
@@ -75,7 +71,11 @@ async def auto_transfer_and_play(plugin, token: str, device_id: str = "", play: 
     try:
         decky.logger.info("Auto-transferring playback to %s (play=%s)", device_id, bool(play))
         await _exec(
-            _spotify_api_request, "me/player", token, "PUT", None,
+            _spotify_api_request,
+            "me/player",
+            token,
+            "PUT",
+            None,
             {"device_ids": [device_id], "play": bool(play)},
         )
         if play:
@@ -192,10 +192,13 @@ async def set_shuffle(plugin, state: bool, device_id: str = "") -> dict:
         await _exec(_spotify_api_request, "me/player/shuffle", token, "PUT", params)
         plugin._shuffle_state = state_bool
         _invalidate_optimistic_queue(plugin)
-        await decky.emit("playback_modes", {
-            "shuffle_state": plugin._shuffle_state,
-            "repeat_state": plugin._repeat_state,
-        })
+        await decky.emit(
+            "playback_modes",
+            {
+                "shuffle_state": plugin._shuffle_state,
+                "repeat_state": plugin._repeat_state,
+            },
+        )
         mpris_bridge = getattr(plugin, "_mpris_bridge", None)
         if mpris_bridge is not None and hasattr(mpris_bridge, "sync_from_plugin"):
             await mpris_bridge.sync_from_plugin()
@@ -222,10 +225,13 @@ async def set_repeat(plugin, state: str, device_id: str = "") -> dict:
     try:
         await _exec(_spotify_api_request, "me/player/repeat", token, "PUT", params)
         plugin._repeat_state = state
-        await decky.emit("playback_modes", {
-            "shuffle_state": plugin._shuffle_state,
-            "repeat_state": plugin._repeat_state,
-        })
+        await decky.emit(
+            "playback_modes",
+            {
+                "shuffle_state": plugin._shuffle_state,
+                "repeat_state": plugin._repeat_state,
+            },
+        )
         mpris_bridge = getattr(plugin, "_mpris_bridge", None)
         if mpris_bridge is not None and hasattr(mpris_bridge, "sync_from_plugin"):
             await mpris_bridge.sync_from_plugin()
@@ -265,15 +271,18 @@ async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[s
         return result
 
     for i in range(0, len(missing_ids), 40):
-        chunk = missing_ids[i:i + 40]
+        chunk = missing_ids[i : i + 40]
         uris_str = ",".join(f"spotify:track:{tid}" for tid in chunk)
         try:
             res = await _exec(
-                _spotify_api_request, "me/library/contains", token, "GET",
+                _spotify_api_request,
+                "me/library/contains",
+                token,
+                "GET",
                 {"uris": uris_str},
             )
             if isinstance(res, list):
-                for tid, flag in zip(chunk, res):
+                for tid, flag in zip(chunk, res, strict=False):
                     b_flag = bool(flag)
                     result[tid] = b_flag
                     if callable(set_liked):
@@ -348,7 +357,10 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
     method = "PUT" if target_liked else "DELETE"
     try:
         await _exec(
-            _spotify_api_request, "me/library", token, method,
+            _spotify_api_request,
+            "me/library",
+            token,
+            method,
             {"uris": f"spotify:track:{target_id}"},
         )
         now = time.time()
@@ -364,12 +376,8 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
         return {"ok": True, "track_id": target_id, "is_liked": target_liked}
     except urllib.error.HTTPError as e:
         if getattr(e, "code", None) == 403:
-            is_spotify_client = (
-                plugin._settings.get("audio_backend") == "spotify_client"
-                and bool(
-                    getattr(plugin, "_spotify_client_process", None)
-                    and plugin._spotify_client_process.poll() is None
-                )
+            is_spotify_client = plugin._settings.get("audio_backend") == "spotify_client" and bool(
+                getattr(plugin, "_spotify_client_process", None) and plugin._spotify_client_process.poll() is None
             )
             if is_spotify_client:
                 try:
@@ -398,13 +406,12 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
             decky.logger.warning("toggle_like_track(%s) 403 Forbidden: %s", target_id, e)
             return {
                 "ok": False,
-                "error": "Spotify rejected library access (403 Forbidden). Re-authenticate in Settings or check Spotify Developer Mode allowlist.",
+                "error": "Spotify rejected library access (403 Forbidden). Re-authenticate in Settings or check Spotify Developer Mode allowlist.",  # noqa: E501
             }
         return {"ok": False, "error": _parse_spotify_error(e)}
     except Exception as e:
         decky.logger.error("toggle_like_track(%s) failed: %s", target_id, e)
         return {"ok": False, "error": str(e)}
-
 
 
 def _resolve_cached_mix_uris(context_uri: str) -> list[str]:
@@ -532,9 +539,8 @@ async def play_tracks(
     tried_cached_mix = False
     if context_uri:
         settings = getattr(plugin, "_settings", {}) or {}
-        use_cached_mix = (
-            settings.get("audio_backend", "librespot") == "librespot"
-            or not is_spotify_client_running(plugin)
+        use_cached_mix = settings.get("audio_backend", "librespot") == "librespot" or not is_spotify_client_running(
+            plugin
         )
         cached_uris = _resolve_cached_mix_uris(context_uri) if (use_cached_mix and not uris) else []
         if cached_uris:
@@ -572,6 +578,7 @@ async def play_tracks(
             if pid:
                 try:
                     from py_modules.domains.library.playlists import get_playlist_tracks
+
                     res = await get_playlist_tracks(plugin, pid, offset=0, fetch_all=False)
                     if isinstance(res, dict):
                         return [t["uri"] for t in (res.get("tracks") or []) if isinstance(t, dict) and t.get("uri")]
@@ -581,7 +588,12 @@ async def play_tracks(
 
     try:
         await _exec(
-            _spotify_api_request, "me/player/play", token, "PUT", None, body,
+            _spotify_api_request,
+            "me/player/play",
+            token,
+            "PUT",
+            None,
+            body,
         )
         _invalidate_optimistic_queue(plugin)
         return {"ok": True}
@@ -603,9 +615,13 @@ async def play_tracks(
         if e.code == 404:
             transfer_play = not bool(body)
             transfer_res = await _try_transfer(transfer_play)
-            if not transfer_res.get("ok") and power_gov is not None and (
-                getattr(power_gov, "engine_sleeping", False)
-                or (hasattr(plugin, "_is_engine_running") and not plugin._is_engine_running())
+            if (
+                not transfer_res.get("ok")
+                and power_gov is not None
+                and (
+                    getattr(power_gov, "engine_sleeping", False)
+                    or (hasattr(plugin, "_is_engine_running") and not plugin._is_engine_running())
+                )
             ):
                 await power_gov.wake_for_playback()
                 transfer_res = await _try_transfer(transfer_play)
@@ -630,7 +646,12 @@ async def play_tracks(
                 retry_params = {"device_id": target_dev} if target_dev else None
                 try:
                     await _exec(
-                        _spotify_api_request, "me/player/play", token, "PUT", retry_params, body,
+                        _spotify_api_request,
+                        "me/player/play",
+                        token,
+                        "PUT",
+                        retry_params,
+                        body,
                     )
                     _invalidate_optimistic_queue(plugin)
                     return {"ok": True}
@@ -684,7 +705,7 @@ async def play_tracks(
 def _read_dmi_attr(dmi_root: str, attr: str) -> str:
     """Safely read a DMI sysfs attribute, returning empty string on OSError."""
     try:
-        with open(os.path.join(dmi_root, attr), "r", encoding="utf-8") as f:
+        with open(os.path.join(dmi_root, attr), encoding="utf-8") as f:
             return f.read().strip().lower()
     except OSError:
         return ""
@@ -815,7 +836,11 @@ async def transfer_playback(plugin, device_id: str) -> dict:
         return {"ok": False, "error": "Not authenticated"}
     try:
         await _exec(
-            _spotify_api_request, "me/player", token, "PUT", None,
+            _spotify_api_request,
+            "me/player",
+            token,
+            "PUT",
+            None,
             {"device_ids": [device_id]},
         )
         return {"ok": True}
@@ -929,5 +954,3 @@ async def play_ai_dj(
     if isinstance(res, dict) and res.get("ok"):
         return {"ok": True, "uri": clean_uri}
     return res if isinstance(res, dict) else {"ok": False, "error": "Failed to start AI DJ"}
-
-

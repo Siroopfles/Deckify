@@ -2,8 +2,7 @@ import json
 import os
 import tempfile
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 try:
     from test_token_refresh import main

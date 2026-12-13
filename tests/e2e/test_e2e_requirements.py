@@ -22,7 +22,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.error import HTTPError
 
 # Ensure decky environment is mocked for imports outside Decky Loader daemon
@@ -36,10 +36,8 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-import main
-import py_modules.core.config as common
-import py_modules.domains.audio.engine as engine
-import py_modules.integrations.spotify.client as spotify
+import main  # noqa: E402
+import py_modules.core.config as common  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +45,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # ============================================================================
 # Helpers & Mocks for Opaque-Box Contract Testing
 # ============================================================================
+
 
 def read_project_file(rel_path: str) -> str:
     """Read file contents relative to project root."""
@@ -94,6 +93,7 @@ def sanitize_track_title_spec(title: str) -> str:
 # ============================================================================
 # Tier 1: Feature Coverage (R1 through R12, >=5 tests per requirement)
 # ============================================================================
+
 
 class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     """
@@ -214,6 +214,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     def test_r2_multiple_gamepad_events_dispatched_in_single_push(self):
         """R2.5: SSE handler processes multiple event tokens sequentially."""
         dispatched = []
+
         def mock_dispatch(ev):
             dispatched.append(ev)
 
@@ -272,6 +273,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     def test_r4_get_playlist_tracks_chunked_pagination_parameters(self):
         """R4.1: get_playlist_tracks accepts offset, fetch_all=False, limit=50."""
         import inspect
+
         sig = inspect.signature(self.plugin.get_playlist_tracks)
         params = sig.parameters
         self.assertIn("playlist_id", params)
@@ -305,16 +307,13 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     async def test_r4_like_annotation_scoped_strictly_to_loaded_chunk(self):
         """R4.3: Likes are annotated ONLY for the returned chunk slice."""
         mock_api_resp = {
-            "items": [
-                {"track": {"id": f"t-{i}", "name": f"Track {i}", "artists": [], "album": {}}}
-                for i in range(50)
-            ],
+            "items": [{"track": {"id": f"t-{i}", "name": f"Track {i}", "artists": [], "album": {}}} for i in range(50)],
             "total": 500,
         }
         self.execute.return_value = mock_api_resp
         with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:
             try:
-                res = await self.plugin.get_playlist_tracks("pl-big", offset=100, fetch_all=False, limit=50)
+                await self.plugin.get_playlist_tracks("pl-big", offset=100, fetch_all=False, limit=50)
             except TypeError as e:
                 self.fail(f"get_playlist_tracks signature mismatch: {e}")
 
@@ -342,8 +341,14 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 
     async def test_r4_fetch_all_backward_compatibility(self):
         """R4.5: fetch_all=True fetches all tracks across multiple pages."""
-        page1 = {"items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100)], "total": 150}
-        page2 = {"items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100, 150)], "total": 150}
+        page1 = {
+            "items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100)],
+            "total": 150,
+        }
+        page2 = {
+            "items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100, 150)],
+            "total": 150,
+        }
         self.execute.side_effect = [page1, page2]
 
         with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):
@@ -359,6 +364,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     def test_r5_search_spotify_expanded_limit_parameter(self):
         """R5.1: search_spotify accepts limit parameter with default >= 50."""
         import inspect
+
         sig = inspect.signature(self.plugin.search_spotify)
         params = sig.parameters
         if "limit" not in params:
@@ -389,7 +395,16 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
     async def test_r5_search_spotify_artists_payload_structure(self):
         """R5.3: Artist results contain name, id, uri, image_url."""
         mock_search_data = {
-            "artists": {"items": [{"id": "art-99", "name": "Radiohead", "uri": "spotify:artist:art-99", "images": [{"url": "http://img.jpg"}]}]},
+            "artists": {
+                "items": [
+                    {
+                        "id": "art-99",
+                        "name": "Radiohead",
+                        "uri": "spotify:artist:art-99",
+                        "images": [{"url": "http://img.jpg"}],
+                    }
+                ]
+            },
         }
         self.execute.return_value = mock_search_data
         with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):
@@ -662,7 +677,11 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
         """R10.1: Gamepad Y button opens action menu across views in modal."""
         content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
-            bool(re.search(r"(?:GamepadButton\.Y|['\"]Y['\"]|button\s*===\s*['\"]Y['\"]).*action", content, re.IGNORECASE)),
+            bool(
+                re.search(
+                    r"(?:GamepadButton\.Y|['\"]Y['\"]|button\s*===\s*['\"]Y['\"]).*action", content, re.IGNORECASE
+                )
+            ),
             "Gamepad Y button handler must open action menu across modal views",
         )
 
@@ -670,7 +689,13 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
         """R10.2: Gamepad X button toggles like status on focused track."""
         content = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertTrue(
-            bool(re.search(r"(?:GamepadButton\.X|['\"]X['\"]|button\s*===\s*['\"]X['\"]).*(?:like|toggle)", content, re.IGNORECASE)),
+            bool(
+                re.search(
+                    r"(?:GamepadButton\.X|['\"]X['\"]|button\s*===\s*['\"]X['\"]).*(?:like|toggle)",
+                    content,
+                    re.IGNORECASE,
+                )
+            ),
             "Gamepad X button handler must toggle track like status",
         )
 
@@ -798,6 +823,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
 # Tier 2: Boundary & Corner Cases (R1 - R12, >=5 tests per requirement)
 # ============================================================================
 
+
 class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     """
     Tier 2: Boundary & Corner Cases validating extreme values, error conditions,
@@ -877,8 +903,10 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     def test_r2_b4_sse_disconnect_and_reconnect_resilience(self):
         """R2.B4: SSE reconnection initializes new event handler cleanly."""
         connection_state = {"connected": False}
+
         def connect():
             connection_state["connected"] = True
+
         def disconnect():
             connection_state["connected"] = False
 
@@ -1063,7 +1091,7 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     # --- R7 Boundaries ---
     async def test_r7_b1_invalid_overlay_enabled_type_rejection(self):
         """R7.B1: Non-boolean for overlay_enabled handled safely."""
-        res = await self.plugin.set_setting("overlay_enabled", "not_a_bool")
+        await self.plugin.set_setting("overlay_enabled", "not_a_bool")
         val = self.plugin._settings.get("overlay_enabled")
         self.assertIsInstance(val, bool)
 
@@ -1189,6 +1217,7 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
         """R10.B5: Debounce logic prevents double-triggering like toggle."""
         busy = False
         toggles = 0
+
         def try_toggle():
             nonlocal busy, toggles
             if busy:
@@ -1274,6 +1303,7 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
 # Tier 3: Cross-Feature Combinations (Pairwise Interactions)
 # ============================================================================
 
+
 class TestTier3CrossFeatureCombinations(unittest.IsolatedAsyncioTestCase):
     """
     Tier 3: Pairwise and multi-feature interaction tests validating
@@ -1295,8 +1325,7 @@ class TestTier3CrossFeatureCombinations(unittest.IsolatedAsyncioTestCase):
     async def test_tier3_r4_chunked_likes_and_r10_controller_like_toggle(self):
         """Pair 1: R4 (Chunked Likes) + R10 (Universal Like Indicator & Controller X Shortcut)."""
         chunk_items = [
-            {"track": {"id": f"track_{i}", "name": f"Song {i}", "artists": [{"name": "Band"}]}}
-            for i in range(50)
+            {"track": {"id": f"track_{i}", "name": f"Song {i}", "artists": [{"name": "Band"}]}} for i in range(50)
         ]
         self.execute.return_value = {"items": chunk_items, "total": 300}
         with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):
@@ -1397,6 +1426,7 @@ class TestTier3CrossFeatureCombinations(unittest.IsolatedAsyncioTestCase):
 # Tier 4: Real-World Application Scenarios (End-to-End User Workflows)
 # ============================================================================
 
+
 class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
     """
     Tier 4: Realistic end-to-end user workflows validating complete
@@ -1421,9 +1451,16 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         plays directly -> scrubs progress bar -> synchronizes lyrics.
         """
         mock_search = {
-            "tracks": {"items": [
-                {"id": "t-aerodynamic", "name": "Aerodynamic", "artists": [{"name": "Daft Punk"}], "duration_ms": 212000}
-            ]},
+            "tracks": {
+                "items": [
+                    {
+                        "id": "t-aerodynamic",
+                        "name": "Aerodynamic",
+                        "artists": [{"name": "Daft Punk"}],
+                        "duration_ms": 212000,
+                    }
+                ]
+            },
             "artists": {"items": [{"id": "a-dp", "name": "Daft Punk"}]},
         }
         self.execute.return_value = mock_search
@@ -1723,7 +1760,9 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         tab = read_project_file("src/features/soundtracks/SoundtracksTab.tsx")
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
-        runtime_tsx = read_project_file("src/core/pluginRuntime.tsx") + "\n" + read_project_file("src/core/rpcClient.ts")
+        runtime_tsx = (
+            read_project_file("src/core/pluginRuntime.tsx") + "\n" + read_project_file("src/core/rpcClient.ts")
+        )
         qam_tsx = read_project_file("src/app/qam/QuickAccessMenu.tsx")
         self.assertIn("handle_app_lifetime_event", runtime_tsx)
         self.assertIn("bind_current_music_to_game", runtime_tsx)
@@ -1868,10 +1907,7 @@ class TestPhase10OverlaySettings(unittest.IsolatedAsyncioTestCase):
         res_bool = await self.plugin.set_setting("overlay_lyrics_enabled", True)
         self.assertTrue(res_bool["ok"])
         self.assertIs(res_bool["settings"]["overlay_lyrics_enabled"], True)
-        expected_public = {
-            k: v for k, v in self.plugin._settings.items()
-            if k not in main._INTERNAL_SETTING_KEYS
-        }
+        expected_public = {k: v for k, v in self.plugin._settings.items() if k not in main._INTERNAL_SETTING_KEYS}
         self.emit.assert_awaited_with("settings_changed", expected_public)
         self.assertNotIn("active_game_override_snapshot", res_bool["settings"])
 

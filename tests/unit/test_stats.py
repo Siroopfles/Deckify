@@ -1,10 +1,10 @@
 import asyncio
-from datetime import datetime, timedelta
 import json
 import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -18,9 +18,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.features import stats
-import main
+import main  # noqa: E402
+from py_modules.core import config as common  # noqa: E402
+from py_modules.features import stats  # noqa: E402
 
 
 class StatsTrackerTests(unittest.TestCase):
@@ -182,9 +182,33 @@ class StatsTrackerTests(unittest.TestCase):
             payload = {
                 "version": 1,
                 "days": {
-                    d_today: {"music_ms": 1000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}},
-                    d_10: {"music_ms": 2000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}},
-                    d_45: {"music_ms": 4000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}},
+                    d_today: {
+                        "music_ms": 1000,
+                        "podcast_ms": 0,
+                        "music_tracks": {},
+                        "music_artists": {},
+                        "podcast_episodes": {},
+                        "podcast_shows": {},
+                        "games": {},
+                    },
+                    d_10: {
+                        "music_ms": 2000,
+                        "podcast_ms": 0,
+                        "music_tracks": {},
+                        "music_artists": {},
+                        "podcast_episodes": {},
+                        "podcast_shows": {},
+                        "games": {},
+                    },
+                    d_45: {
+                        "music_ms": 4000,
+                        "podcast_ms": 0,
+                        "music_tracks": {},
+                        "music_artists": {},
+                        "podcast_episodes": {},
+                        "podcast_shows": {},
+                        "games": {},
+                    },
                 },
             }
             tracker.import_data(payload, mode="replace")
@@ -198,14 +222,22 @@ class StatsTrackerTests(unittest.TestCase):
             meta = {"name": "Song", "artist": "Artist", "media_type": "track"}
             t = [10.0]
             with patch.object(stats.time, "monotonic", side_effect=lambda: t[0]):
-                tracker.record_tick(is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=True)
+                tracker.record_tick(
+                    is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=True
+                )
                 t[0] = 22.0
-                tracker.record_tick(is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=True)
+                tracker.record_tick(
+                    is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=True
+                )
                 # Opt-out
                 t[0] = 30.0
-                tracker.record_tick(is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=False)
+                tracker.record_tick(
+                    is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=False
+                )
                 t[0] = 40.0
-                tracker.record_tick(is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=False)
+                tracker.record_tick(
+                    is_playing=True, track_id="s1", track_meta=meta, active_game_app_id=None, enabled=False
+                )
             self.assertEqual(tracker.get_stats("all_time")["music_ms"], 12_000)
 
             res = tracker.reset()

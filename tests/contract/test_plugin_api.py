@@ -1,12 +1,9 @@
 import asyncio
-import io
 import json
 import os
 import sys
-import tempfile
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
@@ -547,8 +544,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             self.emit.assert_awaited_with("deck_resumed")
 
     async def test_migration(self):
-        setattr(main.decky, "DECKY_USER_HOME", "/home/deck")
-        setattr(main.decky, "DECKY_HOME", "/home/deck")
+        main.decky.DECKY_USER_HOME = "/home/deck"
+        main.decky.DECKY_HOME = "/home/deck"
         with patch.object(main.decky, "migrate_logs", create=True) as m_logs, \
              patch.object(main.decky, "migrate_settings", create=True) as m_settings, \
              patch.object(main.decky, "migrate_runtime", create=True) as m_runtime:
@@ -677,6 +674,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
     def test_rpc_client_wire_names_match_rpc_specs_and_plugin(self):
         import re
         from pathlib import Path
+
         from py_modules.contracts.rpc import RPC_SPECS
 
         rpc_client_path = Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"

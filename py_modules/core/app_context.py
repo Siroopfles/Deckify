@@ -1,7 +1,8 @@
 """Explicit Dependency Injection container replacing legacy global module lookups."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec_impl

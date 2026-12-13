@@ -21,7 +21,7 @@ class TestAtomicIO(unittest.TestCase):
             atomic_write_json(target, payload)
 
             self.assertTrue(os.path.isfile(target))
-            with open(target, "r", encoding="utf-8") as f:
+            with open(target, encoding="utf-8") as f:
                 loaded = json.load(f)
             self.assertEqual(loaded, payload)
 
@@ -50,11 +50,13 @@ class TestAtomicIO(unittest.TestCase):
             original = {"schema_version": 2, "keep": "original"}
             atomic_write_json(target, original)
 
-            with patch("py_modules.core.atomic_io.os.fsync", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    atomic_write_json(target, {"schema_version": 2, "keep": "corrupted"})
+            with (
+                patch("py_modules.core.atomic_io.os.fsync", side_effect=OSError("disk full")),
+                self.assertRaises(OSError),
+            ):
+                atomic_write_json(target, {"schema_version": 2, "keep": "corrupted"})
 
-            with open(target, "r", encoding="utf-8") as f:
+            with open(target, encoding="utf-8") as f:
                 self.assertEqual(json.load(f), original)
 
             leftovers = [name for name in os.listdir(tmpdir) if name.startswith(".tmp_")]
@@ -69,7 +71,7 @@ class TestAtomicIO(unittest.TestCase):
             with self.assertRaises(TypeError):
                 atomic_write_json(target, {"bad": object()})
 
-            with open(target, "r", encoding="utf-8") as f:
+            with open(target, encoding="utf-8") as f:
                 self.assertEqual(json.load(f), original)
 
             leftovers = [name for name in os.listdir(tmpdir) if name.startswith(".tmp_")]
@@ -88,7 +90,7 @@ class TestAtomicIO(unittest.TestCase):
             self.assertEqual(backup, f"{corrupt}.corrupt.20261203T193500Z")
             self.assertFalse(os.path.exists(corrupt))
             self.assertTrue(os.path.isfile(backup))
-            with open(backup, "r", encoding="utf-8") as f:
+            with open(backup, encoding="utf-8") as f:
                 self.assertEqual(f.read(), "{not valid json")
 
     def test_quarantine_corrupt_file_never_raises_on_os_error(self):

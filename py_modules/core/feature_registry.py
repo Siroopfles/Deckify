@@ -1,9 +1,11 @@
 """Runtime kill-switch registry and fail-open session quarantine for optional subsystems."""
 
 import asyncio
-from dataclasses import dataclass
+import contextlib
 import inspect
-from typing import Any, Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 from py_modules.contracts.features import (
     FEATURE_LABELS,
@@ -94,14 +96,12 @@ class FeatureRegistry:
         entry.quarantined = True
         entry.running = False
         entry.last_error = error_text
-        try:
+        with contextlib.suppress(Exception):
             self._ctx.logger.error(
                 "Feature '%s' quarantined for session due to error: %s",
                 feature_id,
                 error_text,
             )
-        except Exception:
-            pass
         return error_text
 
     async def _quarantine_async(self, feature_id: str, exc: BaseException) -> None:
@@ -142,10 +142,8 @@ class FeatureRegistry:
                 try:
                     await self._invoke_hook(entry.stop_fn)
                 except Exception as e:
-                    try:
+                    with contextlib.suppress(Exception):
                         self._ctx.logger.error("Error stopping feature '%s': %s", fid, e)
-                    except Exception:
-                        pass
             entry.running = False
 
     async def set_enabled(self, feature_id: str, enabled: bool) -> dict:
@@ -155,10 +153,7 @@ class FeatureRegistry:
 
         enabled_bool = bool(enabled)
         switches = self._ctx.settings.get("feature_kill_switches")
-        if not isinstance(switches, dict):
-            switches = {fid: True for fid in OPTIONAL_FEATURE_IDS}
-        else:
-            switches = dict(switches)
+        switches = {fid: True for fid in OPTIONAL_FEATURE_IDS} if not isinstance(switches, dict) else dict(switches)
         for fid in OPTIONAL_FEATURE_IDS:
             if fid not in switches or not isinstance(switches[fid], bool):
                 switches[fid] = True
@@ -168,10 +163,8 @@ class FeatureRegistry:
         try:
             self._ctx.persist_settings()
         except Exception as e:
-            try:
+            with contextlib.suppress(Exception):
                 self._ctx.logger.error("Failed to persist feature_kill_switches: %s", e)
-            except Exception:
-                pass
             return {"ok": False, "error": str(e)}
 
         entry = self._entries[feature_id]

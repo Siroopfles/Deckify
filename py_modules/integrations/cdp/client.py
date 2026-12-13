@@ -1,6 +1,7 @@
 """CDP WebSocket/HTTP transport, Platform.Registry preamble, and sanitization helpers."""
 
 import html
+
 try:
     from html.parser import HTMLParser
 except ImportError:  # Decky Loader frozen Python omits html.parser

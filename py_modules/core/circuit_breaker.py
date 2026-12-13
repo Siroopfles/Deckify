@@ -11,7 +11,8 @@ import re
 import sys
 import threading
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 _FALLBACK_LOGGER = logging.getLogger("deckify.resilience")
 

@@ -19,22 +19,44 @@ from py_modules.contracts.settings import (
 )
 from py_modules.core.atomic_io import atomic_write_json, quarantine_corrupt_file
 from py_modules.core.decky_shim import (
-    DBUS_SESSION_BUS_ADDRESS,
+    _VALID_USERNAME_RE as _VALID_USERNAME_RE,
+)
+from py_modules.core.decky_shim import (
+    DBUS_SESSION_BUS_ADDRESS as DBUS_SESSION_BUS_ADDRESS,
+)
+from py_modules.core.decky_shim import (
     DECK_HOME,
-    DECK_UID,
-    DECK_USER,
-    PULSE_SERVER,
-    XDG_RUNTIME_DIR,
-    _VALID_USERNAME_RE,
-    _async_noop,
     decky,
-    strip_ld_library_path,
+)
+from py_modules.core.decky_shim import (
+    DECK_UID as DECK_UID,
+)
+from py_modules.core.decky_shim import (
+    DECK_USER as DECK_USER,
+)
+from py_modules.core.decky_shim import (
+    PULSE_SERVER as PULSE_SERVER,
+)
+from py_modules.core.decky_shim import (
+    XDG_RUNTIME_DIR as XDG_RUNTIME_DIR,
+)
+from py_modules.core.decky_shim import (
+    _async_noop as _async_noop,
+)
+from py_modules.core.decky_shim import (
+    strip_ld_library_path as strip_ld_library_path,
 )
 from py_modules.core.process import (
-    _ENV_KEY_RE,
-    _build_deck_command,
-    _exec,
-    _exec_impl,
+    _ENV_KEY_RE as _ENV_KEY_RE,
+)
+from py_modules.core.process import (
+    _build_deck_command as _build_deck_command,
+)
+from py_modules.core.process import (
+    _exec as _exec,
+)
+from py_modules.core.process import (
+    _exec_impl as _exec_impl,
 )
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
@@ -241,12 +263,14 @@ def _sanitize_pinned_playlists(raw) -> list[dict]:
             item_type = "playlist"
         raw_img = item.get("image_url")
         image_url = raw_img.strip() if isinstance(raw_img, str) and raw_img.strip() else None
-        result.append({
-            "uri": uri,
-            "name": name.strip(),
-            "type": item_type,
-            "image_url": image_url,
-        })
+        result.append(
+            {
+                "uri": uri,
+                "name": name.strip(),
+                "type": item_type,
+                "image_url": image_url,
+            }
+        )
         if len(result) >= MAX_PINNED_PLAYLISTS:
             break
     return result
@@ -271,7 +295,7 @@ def _normalize_chord_buttons(raw_btns) -> tuple[list[int] | None, str | None]:
     if any(b in GUIDE_BUTTON_IDS for b in normalized):
         return (
             None,
-            "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",
+            "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",  # noqa: E501
         )
     if (
         len(normalized) == 2
@@ -293,10 +317,7 @@ def _sanitize_chord_bindings(raw) -> dict[str, list[int]]:
             candidate = list(DEFAULT_CHORD_BINDINGS[action])
         else:
             norm, err = _normalize_chord_buttons(raw[action])
-            if err is not None or norm is None:
-                candidate = list(DEFAULT_CHORD_BINDINGS[action])
-            else:
-                candidate = norm
+            candidate = list(DEFAULT_CHORD_BINDINGS[action]) if err is not None or norm is None else norm
         chord_key = tuple(candidate)
         if chord_key:
             if chord_key in used_chords:
@@ -307,13 +328,11 @@ def _sanitize_chord_bindings(raw) -> dict[str, list[int]]:
     return result
 
 
-def _validate_chord_bindings(
-    raw, base_bindings: dict | None = None
-) -> tuple[dict[str, list[int]] | None, str | None]:
+def _validate_chord_bindings(raw, base_bindings: dict | None = None) -> tuple[dict[str, list[int]] | None, str | None]:
     """Strictly validate a gamepad_chord_bindings payload for set_setting."""
     if not isinstance(raw, dict):
         return None, "gamepad_chord_bindings must be a dict"
-    for action_key in raw.keys():
+    for action_key in raw:
         if action_key not in CHORD_ACTION_IDS:
             return None, f"Unknown chord action: {action_key}"
     if base_bindings is not None:
@@ -350,7 +369,7 @@ def load_tokens(tokens_file: str | None = None) -> dict[str, Any]:
     if not os.path.exists(target):
         return {}
     try:
-        with open(target, "r", encoding="utf-8") as f:
+        with open(target, encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict):
             quarantine_corrupt_file(target)
@@ -589,13 +608,9 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     if norm_banner_pos not in ("top-left", "top-right", "bottom-left", "bottom-right"):
         norm_banner_pos = "top-right"
     merged["silent_banner_position"] = norm_banner_pos
-    merged["gamepad_chord_bindings"] = _sanitize_chord_bindings(
-        merged.get("gamepad_chord_bindings")
-    )
+    merged["gamepad_chord_bindings"] = _sanitize_chord_bindings(merged.get("gamepad_chord_bindings"))
     merged["pinned_playlists"] = _sanitize_pinned_playlists(merged.get("pinned_playlists"))
-    merged["feature_kill_switches"] = sanitize_feature_kill_switches(
-        merged.get("feature_kill_switches")
-    )
+    merged["feature_kill_switches"] = sanitize_feature_kill_switches(merged.get("feature_kill_switches"))
     return merged
 
 
@@ -646,11 +661,7 @@ def migrate_v1_to_v2(
     if not os.path.exists(bak_path):
         atomic_write_json(bak_path, raw_v1, mode=0o600)
 
-    extracted_tokens = {
-        k: raw_v1[k]
-        for k in TOKEN_KEYS
-        if k in raw_v1 and raw_v1[k] not in (None, "")
-    }
+    extracted_tokens = {k: raw_v1[k] for k in TOKEN_KEYS if k in raw_v1 and raw_v1[k] not in (None, "")}
     if extracted_tokens:
         existing_tokens = load_tokens(target_tokens)
         merged_tokens = {**existing_tokens, **extracted_tokens}
@@ -674,14 +685,14 @@ def load_settings_v2(
         return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
 
     try:
-        with open(target_file, "r", encoding="utf-8") as f:
+        with open(target_file, encoding="utf-8") as f:
             saved = json.load(f)
     except json.JSONDecodeError:
         quarantine_corrupt_file(target_file)
         bak_path = f"{target_file}.v1.bak"
         if os.path.exists(bak_path):
             try:
-                with open(bak_path, "r", encoding="utf-8") as bf:
+                with open(bak_path, encoding="utf-8") as bf:
                     bak_data = json.load(bf)
                 if isinstance(bak_data, dict):
                     return migrate_v1_to_v2(bak_data, target_file, target_tokens)
@@ -712,9 +723,7 @@ def resolve_setting_key(
     if "." in key:
         domain, field_name = key.split(".", 1)
         domain_cls = SETTINGS_DOMAIN_CLASSES.get(domain)
-        if domain_cls is not None and any(
-            f.name == field_name for f in dataclasses.fields(domain_cls)
-        ):
+        if domain_cls is not None and any(f.name == field_name for f in dataclasses.fields(domain_cls)):
             return (domain, field_name)
         return None
     target = V1_TO_V2_MAP.get(key)
@@ -834,11 +843,11 @@ def check_disk_guardrail(path: str, min_free_gb: float = 3.0) -> dict:
     target_path = str(path or SPOTIFY_CLIENT_CACHE_DIR)
     free_bytes = get_disk_free_bytes(target_path)
     min_gb = clamp_offline_min_free_gb(min_free_gb)
-    required_bytes = int(min_gb * (1024 ** 3))
+    required_bytes = int(min_gb * (1024**3))
     return {
         "allowed": free_bytes >= required_bytes,
         "free_bytes": free_bytes,
-        "free_gb": round(free_bytes / (1024 ** 3), 2),
+        "free_gb": round(free_bytes / (1024**3), 2),
         "min_free_gb": min_gb,
         "path": target_path,
     }

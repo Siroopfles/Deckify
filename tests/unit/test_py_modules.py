@@ -1,8 +1,5 @@
-import asyncio
 import io
 import json
-import socket
-import ssl
 import sys
 import tempfile
 import time
@@ -21,13 +18,17 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common, process as core_process
-from py_modules.domains import library as rpc_library, playback as rpc_playback
-from py_modules.domains.library import playlists as lib_playlists, podcasts as lib_podcasts
-from py_modules.domains.playback import controls as playback_controls
-from py_modules.domains.audio import device, engine
-from py_modules.integrations.images import proxy as images
-from py_modules.integrations.spotify import auth, client as spotify
+from py_modules.core import config as common  # noqa: E402
+from py_modules.core import process as core_process  # noqa: E402
+from py_modules.domains import library as rpc_library  # noqa: E402
+from py_modules.domains import playback as rpc_playback  # noqa: E402
+from py_modules.domains.audio import device, engine  # noqa: E402
+from py_modules.domains.library import playlists as lib_playlists  # noqa: E402
+from py_modules.domains.library import podcasts as lib_podcasts  # noqa: E402
+from py_modules.domains.playback import controls as playback_controls  # noqa: E402
+from py_modules.integrations.images import proxy as images  # noqa: E402
+from py_modules.integrations.spotify import auth  # noqa: E402
+from py_modules.integrations.spotify import client as spotify  # noqa: E402
 
 
 class PyModulesAuthTests(unittest.TestCase):
@@ -99,11 +100,13 @@ class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
     async def test_exec_async_helper(self):
         def blocking_fn(x, y):
             return x + y
+
         res = await core_process._exec(blocking_fn, 5, 7, timeout=2)
         self.assertEqual(res, 12)
 
         def slow_fn():
             time.sleep(0.5)
+
         with self.assertRaises(TimeoutError):
             await core_process._exec(slow_fn, timeout=0.05)
 
@@ -128,9 +131,8 @@ class PyModulesImagesTests(unittest.TestCase):
             "https://user:pass@i.scdn.co/image",
         ]
         for url in invalid_urls:
-            with self.subTest(url=url):
-                with self.assertRaises(ValueError):
-                    images._validate_image_url(url)
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                images._validate_image_url(url)
 
     def test_proxy_spotify_image_url(self):
         self.assertIsNone(images._proxy_spotify_image_url(None))
@@ -162,14 +164,8 @@ class PyModulesImagesTests(unittest.TestCase):
                     {"id": "p2", "name": "Metal", "image_url": None},
                 ],
                 "subfolders": [
-                    {
-                        "id": "f2",
-                        "name": "Sub",
-                        "playlists": [
-                            {"id": "p3", "image_url": "https://i.scdn.co/image/xyz"}
-                        ]
-                    }
-                ]
+                    {"id": "f2", "name": "Sub", "playlists": [{"id": "p3", "image_url": "https://i.scdn.co/image/xyz"}]}
+                ],
             }
         ]
         result = images._proxy_folder_tree_images(raw_tree)
@@ -204,7 +200,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
     def test_spotify_api_request_invalid_json(self, mock_urlopen):
         mock_resp = MagicMock()
         mock_resp.status = 200
-        mock_resp.read.return_value = b'not json'
+        mock_resp.read.return_value = b"not json"
         mock_resp.__enter__.return_value = mock_resp
         mock_urlopen.return_value = mock_resp
 
@@ -215,7 +211,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         err = HTTPError("http://example.com", 400, "Bad Request", {}, io.BytesIO(b'{"error":{"message":"Invalid ID"}}'))
         self.assertEqual(spotify._parse_spotify_error(err), "Invalid ID")
 
-        err_fallback = HTTPError("http://example.com", 500, "Server Error", {}, io.BytesIO(b'broken'))
+        err_fallback = HTTPError("http://example.com", 500, "Server Error", {}, io.BytesIO(b"broken"))
         self.assertEqual(spotify._parse_spotify_error(err_fallback), "Spotify API error: 500")
 
     @patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None)
@@ -223,10 +219,12 @@ class PyModulesSpotifyTests(unittest.TestCase):
     def test_fetch_lyrics_sync(self, mock_urlopen, mock_cdp):
         spotify._clear_lyrics_cache()
         mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({
-            "syncedLyrics": "[00:10.00] Line 1\n[00:15.00] Line 2",
-            "plainLyrics": "Line 1\nLine 2",
-        }).encode("utf-8")
+        mock_resp.read.return_value = json.dumps(
+            {
+                "syncedLyrics": "[00:10.00] Line 1\n[00:15.00] Line 2",
+                "plainLyrics": "Line 1\nLine 2",
+            }
+        ).encode("utf-8")
         mock_resp.__enter__.return_value = mock_resp
         mock_urlopen.return_value = mock_resp
 
@@ -269,6 +267,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         spotify._clear_lyrics_cache()
 
         req_count = 0
+
         def fake_urlopen(req, timeout=3.5, context=None):
             nonlocal req_count
             req_count += 1
@@ -276,10 +275,12 @@ class PyModulesSpotifyTests(unittest.TestCase):
             if "duration=180" in url:
                 raise HTTPError(url, 404, "Not Found", {}, None)
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps({
-                "syncedLyrics": "[00:10.00] Fallback line",
-                "plainLyrics": "Fallback line",
-            }).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                {
+                    "syncedLyrics": "[00:10.00] Fallback line",
+                    "plainLyrics": "Fallback line",
+                }
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
             return mock_resp
 
@@ -299,21 +300,23 @@ class PyModulesSpotifyTests(unittest.TestCase):
             if "/api/get" in url:
                 raise HTTPError(url, 404, "Not Found", {}, None)
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps([
-                {
-                    "trackName": "Song (Live)",
-                    "artistName": "Artist",
-                    "duration": 300,
-                    "plainLyrics": "Live plain line",
-                },
-                {
-                    "trackName": "Song",
-                    "artistName": "Artist",
-                    "duration": 182,
-                    "syncedLyrics": "[00:10.00] Studio synced line",
-                    "plainLyrics": "Studio synced line",
-                },
-            ]).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                [
+                    {
+                        "trackName": "Song (Live)",
+                        "artistName": "Artist",
+                        "duration": 300,
+                        "plainLyrics": "Live plain line",
+                    },
+                    {
+                        "trackName": "Song",
+                        "artistName": "Artist",
+                        "duration": 182,
+                        "syncedLyrics": "[00:10.00] Studio synced line",
+                        "plainLyrics": "Studio synced line",
+                    },
+                ]
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
             return mock_resp
 
@@ -329,10 +332,12 @@ class PyModulesSpotifyTests(unittest.TestCase):
         spotify._clear_lyrics_cache()
 
         mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({
-            "syncedLyrics": "[00:05.00] Cached line",
-            "plainLyrics": "Cached line",
-        }).encode("utf-8")
+        mock_resp.read.return_value = json.dumps(
+            {
+                "syncedLyrics": "[00:05.00] Cached line",
+                "plainLyrics": "Cached line",
+            }
+        ).encode("utf-8")
         mock_resp.__enter__.return_value = mock_resp
         mock_urlopen.return_value = mock_resp
 
@@ -365,9 +370,11 @@ class PyModulesDeviceTests(unittest.TestCase):
     def test_get_mdns_host(self):
         with patch("socket.gethostname", return_value="steamdeck"):
             self.assertEqual(device._get_mdns_host(), "steamdeck.local")
-        with patch("socket.gethostname", side_effect=Exception):
-            with patch.object(device, "_get_lan_ip", return_value="192.168.1.50"):
-                self.assertEqual(device._get_mdns_host(), "192.168.1.50")
+        with (
+            patch("socket.gethostname", side_effect=Exception),
+            patch.object(device, "_get_lan_ip", return_value="192.168.1.50"),
+        ):
+            self.assertEqual(device._get_mdns_host(), "192.168.1.50")
 
     @patch("subprocess.Popen")
     def test_shutdown_system_sync(self, mock_popen):
@@ -395,17 +402,27 @@ class PyModulesDeviceTests(unittest.TestCase):
 class PyModulesLyricsWaterfallTests(unittest.TestCase):
     def test_fetch_lyrics_waterfall_fallback_and_offset(self):
         spotify._clear_lyrics_cache()
-        with patch.object(spotify, "_fetch_spotify_cdp_lyrics", return_value=None), \
-             patch.object(spotify, "_http_lrclib_request", return_value=None), \
-             patch.object(spotify, "_fetch_netease_lyrics", return_value={"syncedLyrics": "[00:01.00] NetEase line", "plainLyrics": None}):
+        with (
+            patch.object(spotify, "_fetch_spotify_cdp_lyrics", return_value=None),
+            patch.object(spotify, "_http_lrclib_request", return_value=None),
+            patch.object(
+                spotify,
+                "_fetch_netease_lyrics",
+                return_value={"syncedLyrics": "[00:01.00] NetEase line", "plainLyrics": None},
+            ),
+        ):
             res = spotify._fetch_lyrics_sync("Waterfall Song", "Test Artist", duration_sec=180, provider_offset=0)
             self.assertTrue(res["ok"])
             self.assertEqual(res["source"], "NetEase")
             self.assertIn("NetEase line", res["synced_lyrics"])
 
         # Offset skips first 3 providers and tries Musixmatch
-        with patch.object(spotify, "_fetch_musixmatch_lyrics", return_value={"syncedLyrics": None, "plainLyrics": "Musixmatch plain"}):
-            res_offset = spotify._fetch_lyrics_sync("Waterfall Song", "Test Artist", duration_sec=180, provider_offset=3)
+        with patch.object(
+            spotify, "_fetch_musixmatch_lyrics", return_value={"syncedLyrics": None, "plainLyrics": "Musixmatch plain"}
+        ):
+            res_offset = spotify._fetch_lyrics_sync(
+                "Waterfall Song", "Test Artist", duration_sec=180, provider_offset=3
+            )
             self.assertTrue(res_offset["ok"])
             self.assertEqual(res_offset["source"], "Musixmatch")
             self.assertEqual(res_offset["plain_lyrics"], "Musixmatch plain")
@@ -413,10 +430,11 @@ class PyModulesLyricsWaterfallTests(unittest.TestCase):
 
 class PyModulesEngineTests(unittest.TestCase):
     def test_cdp_evaluate_and_call_parsing(self):
-        with patch.object(engine, "_cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9229/page/1"}):
-            with patch.object(engine, "_cdp_call", return_value={"result": {"value": 42}}):
-                val = engine._cdp_evaluate("1 + 41")
-                self.assertEqual(val, 42)
+        with patch.object(
+            engine, "_cdp_get_page_target", return_value={"webSocketDebuggerUrl": "ws://127.0.0.1:9229/page/1"}
+        ), patch.object(engine, "_cdp_call", return_value={"result": {"value": 42}}):
+            val = engine._cdp_evaluate("1 + 41")
+            self.assertEqual(val, 42)
 
     def test_cdp_evaluate_positional_timeout_typeguard(self):
         """Test that _cdp_evaluate treats a float passed as 3rd arg as timeout."""
@@ -434,10 +452,16 @@ class PyModulesEngineTests(unittest.TestCase):
     def test_cdp_get_page_target(self):
         with patch("urllib.request.urlopen") as mock_open:
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps([
-                {"title": "Background", "type": "background_page"},
-                {"title": "SharedJSContext", "type": "page", "webSocketDebuggerUrl": "ws://127.0.0.1:8080/devtools/page/xyz"},
-            ]).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                [
+                    {"title": "Background", "type": "background_page"},
+                    {
+                        "title": "SharedJSContext",
+                        "type": "page",
+                        "webSocketDebuggerUrl": "ws://127.0.0.1:8080/devtools/page/xyz",
+                    },
+                ]
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
             mock_open.return_value = mock_resp
 
@@ -502,9 +526,11 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
                 raise HTTPError(endpoint, 404, "Not Found", {}, io.BytesIO(b"{}"))
             return {}
 
-        with patch.object(playback_controls, "_spotify_api_request", side_effect=fake_api), \
-             patch.object(playback_controls, "get_devices", AsyncMock(return_value={"devices": [{"id": "dev-1"}]})), \
-             patch("asyncio.sleep", AsyncMock()):
+        with (
+            patch.object(playback_controls, "_spotify_api_request", side_effect=fake_api),
+            patch.object(playback_controls, "get_devices", AsyncMock(return_value={"devices": [{"id": "dev-1"}]})),
+            patch("asyncio.sleep", AsyncMock()),
+        ):
             res = await rpc_playback.play_tracks(plugin, context_uri="spotify:playlist:pl1", position=3)
 
         self.assertTrue(res["ok"])
@@ -513,9 +539,13 @@ class PyModulesPlaylistPlaybackTests(unittest.IsolatedAsyncioTestCase):
 
         # Also verify offset_uri takes precedence when provided
         with patch.object(playback_controls, "_spotify_api_request", return_value={}) as mock_api:
-            res2 = await rpc_playback.play_tracks(plugin, context_uri="spotify:playlist:pl1", offset_uri="spotify:track:t2")
+            res2 = await rpc_playback.play_tracks(
+                plugin, context_uri="spotify:playlist:pl1", offset_uri="spotify:track:t2"
+            )
         self.assertTrue(res2["ok"])
-        self.assertEqual(mock_api.call_args[0][4], {"context_uri": "spotify:playlist:pl1", "offset": {"uri": "spotify:track:t2"}})
+        self.assertEqual(
+            mock_api.call_args[0][4], {"context_uri": "spotify:playlist:pl1", "offset": {"uri": "spotify:track:t2"}}
+        )
 
     async def test_get_saved_episodes_handles_null_show_and_direct_items(self):
         plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))

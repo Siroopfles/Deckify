@@ -3,8 +3,8 @@
 import asyncio
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any
 
 # Ensure plugin root is on sys.path when invoked as `--worker` subprocess (3 levels up)
@@ -17,6 +17,7 @@ from py_modules.integrations.mpris.service import (  # noqa: E402
     MprisDbusSession,
     _parse_unix_bus_socket,
 )
+
 
 async def _run_worker_main() -> None:
     """UID 1000 D-Bus worker loop exchanging JSON lines over stdin/stdout."""

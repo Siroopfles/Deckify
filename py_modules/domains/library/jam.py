@@ -3,7 +3,8 @@
 from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.process import _exec
 from py_modules.domains.library.offline import _is_cdp_not_ready_error
-from py_modules.integrations.cdp import client as cdp_client, player as cdp_player
+from py_modules.integrations.cdp import client as cdp_client
+from py_modules.integrations.cdp import player as cdp_player
 
 
 async def start_spotify_jam(plugin_or_ctx) -> dict:

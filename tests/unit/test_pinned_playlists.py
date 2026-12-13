@@ -16,9 +16,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.domains import playback as rpc_playback
-from py_modules.domains.playback import controls as playback_controls
+from py_modules.core import config as common  # noqa: E402
+from py_modules.domains import playback as rpc_playback  # noqa: E402
+from py_modules.domains.playback import controls as playback_controls  # noqa: E402
 
 try:
     from test_token_refresh import main
@@ -41,12 +41,15 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
         ]
         sanitized = common._sanitize_pinned_playlists(raw)
         self.assertEqual(len(sanitized), common.MAX_PINNED_PLAYLISTS)
-        self.assertEqual([item["uri"] for item in sanitized], [
-            "spotify:playlist:1",
-            "spotify:album:2",
-            "spotify:collection:tracks",
-            "spotify:playlist:4",
-        ])
+        self.assertEqual(
+            [item["uri"] for item in sanitized],
+            [
+                "spotify:playlist:1",
+                "spotify:album:2",
+                "spotify:collection:tracks",
+                "spotify:playlist:4",
+            ],
+        )
         self.assertEqual(sanitized[0]["image_url"], "https://i.scdn.co/1.jpg")
         self.assertIsNone(sanitized[1]["image_url"])
         self.assertEqual(sanitized[2]["type"], "liked_songs")
@@ -56,24 +59,30 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_path = os.path.join(tmpdir, "settings.json")
             with open(settings_path, "w") as f:
-                json.dump({
-                    "pinned_playlists": [
-                        {"uri": "spotify:playlist:a", "name": "A", "type": "playlist"},
-                        {"uri": "spotify:playlist:a", "name": "A dup", "type": "playlist"},
-                        {"uri": "spotify:playlist:b", "name": "B", "type": "invalid"},
-                        {"uri": "spotify:playlist:c", "name": "C", "type": "album"},
-                        {"uri": "spotify:playlist:d", "name": "D", "type": "liked_songs"},
-                        {"uri": "spotify:playlist:e", "name": "E", "type": "playlist"},
-                    ]
-                }, f)
+                json.dump(
+                    {
+                        "pinned_playlists": [
+                            {"uri": "spotify:playlist:a", "name": "A", "type": "playlist"},
+                            {"uri": "spotify:playlist:a", "name": "A dup", "type": "playlist"},
+                            {"uri": "spotify:playlist:b", "name": "B", "type": "invalid"},
+                            {"uri": "spotify:playlist:c", "name": "C", "type": "album"},
+                            {"uri": "spotify:playlist:d", "name": "D", "type": "liked_songs"},
+                            {"uri": "spotify:playlist:e", "name": "E", "type": "playlist"},
+                        ]
+                    },
+                    f,
+                )
             loaded = common._load_settings(settings_path)
             self.assertEqual(len(loaded["pinned_playlists"]), 4)
-            self.assertEqual([p["uri"] for p in loaded["pinned_playlists"]], [
-                "spotify:playlist:a",
-                "spotify:playlist:b",
-                "spotify:playlist:c",
-                "spotify:playlist:d",
-            ])
+            self.assertEqual(
+                [p["uri"] for p in loaded["pinned_playlists"]],
+                [
+                    "spotify:playlist:a",
+                    "spotify:playlist:b",
+                    "spotify:playlist:c",
+                    "spotify:playlist:d",
+                ],
+            )
             self.assertEqual(loaded["pinned_playlists"][1]["type"], "playlist")
 
     async def test_set_setting_pinned_playlists_accepts_4_and_rejects_5(self):
@@ -84,21 +93,18 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             {"uri": f"spotify:playlist:{i}", "name": f"Mix {i}", "type": "playlist", "image_url": None}
             for i in range(4)
         ]
-        with patch.object(main, "_save_settings") as mock_save, \
-             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        with (
+            patch.object(main, "_save_settings") as mock_save,
+            patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             res = await plugin.set_setting("pinned_playlists", four_items)
             self.assertTrue(res["ok"])
             self.assertEqual(len(plugin._settings["pinned_playlists"]), 4)
             mock_save.assert_called_once()
-            expected_public = {
-                k: v for k, v in plugin._settings.items()
-                if k not in main._INTERNAL_SETTING_KEYS
-            }
+            expected_public = {k: v for k, v in plugin._settings.items() if k not in main._INTERNAL_SETTING_KEYS}
             mock_emit.assert_awaited_once_with("settings_changed", expected_public)
 
-            five_items = four_items + [
-                {"uri": "spotify:playlist:5", "name": "Mix 5", "type": "playlist"}
-            ]
+            five_items = four_items + [{"uri": "spotify:playlist:5", "name": "Mix 5", "type": "playlist"}]
             res_reject = await plugin.set_setting("pinned_playlists", five_items)
             self.assertFalse(res_reject["ok"])
             self.assertEqual(res_reject["error"], "Max 4 pinned items — unpin one first")
@@ -122,7 +128,9 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             _poll_play_state=None,
             _context_uri=None,
         )
-        with patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with patch.object(
+            playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}
+        ) as mock_play:
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:album:abc", "album")
             self.assertTrue(res["ok"])
             plugin.start_librespot.assert_not_awaited()
@@ -139,12 +147,21 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             _poll_play_state=None,
             _context_uri=None,
         )
-        with patch.object(playback_controls, "get_devices", new_callable=AsyncMock, side_effect=[
-            {"ok": True, "devices": []},
-            {"ok": True, "devices": [{"id": "dev1", "name": "Deckify"}]},
-        ]) as mock_devs, \
-             patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play, \
-             patch.object(playback_controls.asyncio, "sleep", new_callable=AsyncMock) as mock_sleep:
+        with (
+            patch.object(
+                playback_controls,
+                "get_devices",
+                new_callable=AsyncMock,
+                side_effect=[
+                    {"ok": True, "devices": []},
+                    {"ok": True, "devices": [{"id": "dev1", "name": "Deckify"}]},
+                ],
+            ) as mock_devs,
+            patch.object(
+                playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}
+            ) as mock_play,
+            patch.object(playback_controls.asyncio, "sleep", new_callable=AsyncMock) as mock_sleep,
+        ):
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:playlist:xyz", "playlist")
             self.assertTrue(res["ok"])
             plugin.start_librespot.assert_awaited_once()
@@ -165,8 +182,12 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
                 {"track": {"uri": "spotify:track:t2"}},
             ]
         }
-        with patch.object(playback_controls, "_exec", new_callable=AsyncMock, return_value=liked_payload) as mock_exec, \
-             patch.object(playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}) as mock_play:
+        with (
+            patch.object(playback_controls, "_exec", new_callable=AsyncMock, return_value=liked_payload) as mock_exec,
+            patch.object(
+                playback_controls, "play_tracks", new_callable=AsyncMock, return_value={"ok": True}
+            ) as mock_play,
+        ):
             res = await rpc_playback.quick_play_pinned(plugin, "spotify:collection:tracks", "liked_songs")
             self.assertTrue(res["ok"])
             mock_exec.assert_awaited_once_with(

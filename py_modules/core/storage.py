@@ -1,13 +1,15 @@
 """Unified SQLite WAL storage service with migrations, quarantine, and bounded cache eviction."""
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import contextlib
 import json
 import os
-from pathlib import Path
 import sqlite3
 import threading
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
@@ -24,13 +26,15 @@ DEFAULT_IMAGE_CACHE_BYTES = 50 * 1024 * 1024  # 50 MB
 DEFAULT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
 COALESCE_FLUSH_INTERVAL_S = 45.0
 MAX_OUTBOX_ROWS = 1000
-ALLOWED_OUTBOX_MUTATION_TYPES = frozenset({
-    "like_track",
-    "unlike_track",
-    "playlist_add",
-    "playlist_remove",
-    "lyrics_offset",
-})
+ALLOWED_OUTBOX_MUTATION_TYPES = frozenset(
+    {
+        "like_track",
+        "unlike_track",
+        "playlist_add",
+        "playlist_remove",
+        "lyrics_offset",
+    }
+)
 
 LEGACY_JSON_FILES = (
     "listening_stats.json",
@@ -71,9 +75,7 @@ class StorageService:
         self._db_path = os.path.abspath(db_path)
         self._cache_root = os.path.abspath(cache_root) if cache_root else None
         self._cache_quota_mb = (
-            self._clamp_quota_mb(cache_quota_mb)
-            if cache_quota_mb is not None
-            else DEFAULT_CACHE_QUOTA_MB
+            self._clamp_quota_mb(cache_quota_mb) if cache_quota_mb is not None else DEFAULT_CACHE_QUOTA_MB
         )
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
@@ -118,15 +120,13 @@ class StorageService:
             if row is None or str(row[0]).lower() != "ok":
                 raise sqlite3.DatabaseError(f"PRAGMA quick_check failed: {row[0] if row else 'empty'}")
         except Exception:
-            try:
+            with contextlib.suppress(Exception):
                 conn.close()
-            except Exception:
-                pass
             raise
         return conn
 
     def _quarantine_db_files(self) -> None:
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         for suffix in ("", "-wal", "-shm"):
             target = f"{self._db_path}{suffix}"
             if os.path.exists(target):
@@ -196,12 +196,8 @@ class StorageService:
                     )
                     """
                 )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_cache_cat_lru ON cache_index (category, last_accessed_at)"
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_index (expires_at)"
-                )
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_cat_lru ON cache_index (category, last_accessed_at)")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_index (expires_at)")
                 conn.execute(
                     "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (1, time.time()),
@@ -224,7 +220,7 @@ class StorageService:
                     """
                 )
                 conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON offline_mutation_outbox (status, created_at)"
+                    "CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON offline_mutation_outbox (status, created_at)"  # noqa: E501
                 )
                 conn.execute(
                     "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
@@ -239,28 +235,22 @@ class StorageService:
             try:
                 conn = self._connect_and_verify()
             except (sqlite3.DatabaseError, OSError) as exc:
-                try:
+                with contextlib.suppress(Exception):
                     decky.logger.warning(
-                        f"[StorageService] Corrupt or unreadable database at {self._db_path}: {exc}; quarantining and reinitializing."
+                        f"[StorageService] Corrupt or unreadable database at {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
                     )
-                except Exception:
-                    pass
                 self._quarantine_db_files()
                 conn = self._connect_and_verify()
 
             try:
                 self._apply_migrations(conn)
             except sqlite3.DatabaseError as exc:
-                try:
+                with contextlib.suppress(Exception):
                     conn.close()
-                except Exception:
-                    pass
-                try:
+                with contextlib.suppress(Exception):
                     decky.logger.warning(
-                        f"[StorageService] Schema migration failed on {self._db_path}: {exc}; quarantining and reinitializing."
+                        f"[StorageService] Schema migration failed on {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
                     )
-                except Exception:
-                    pass
                 self._quarantine_db_files()
                 conn = self._connect_and_verify()
                 self._apply_migrations(conn)
@@ -279,18 +269,12 @@ class StorageService:
         """Flush coalesced writes, run PRAGMA wal_checkpoint(TRUNCATE), and close cleanly."""
         with self._lock:
             if self._conn is not None:
-                try:
+                with contextlib.suppress(Exception):
                     self.flush_all_coalesced(reason="unload")
-                except Exception:
-                    pass
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                except sqlite3.Error:
-                    pass
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     self._conn.close()
-                except sqlite3.Error:
-                    pass
                 self._conn = None
                 self._initialized = False
 
@@ -507,11 +491,7 @@ class StorageService:
                 category = args[1] if len(args) > 1 else kwargs["category"]
                 file_path = args[2] if len(args) > 2 else kwargs.get("file_path")
                 size_bytes = args[3] if len(args) > 3 else kwargs.get("size_bytes", 0)
-                ttl_seconds = (
-                    args[4]
-                    if len(args) > 4
-                    else kwargs.get("ttl_seconds", DEFAULT_CACHE_TTL_SECONDS)
-                )
+                ttl_seconds = args[4] if len(args) > 4 else kwargs.get("ttl_seconds", DEFAULT_CACHE_TTL_SECONDS)
                 now_val = args[5] if len(args) > 5 else kwargs.get("now")
                 if not isinstance(cache_key, str) or not cache_key.strip():
                     raise ValueError("cache_key must be a non-empty string")
@@ -538,11 +518,7 @@ class StorageService:
         """Flush coalesced writes if COALESCE_FLUSH_INTERVAL_S has elapsed."""
         current_mono = float(now if now is not None else time.monotonic())
         with self._lock:
-            has_dirty = bool(
-                self._dirty_cache_touches
-                or self._dirty_bookmark_pending
-                or self._dirty_queue_meta
-            )
+            has_dirty = bool(self._dirty_cache_touches or self._dirty_bookmark_pending or self._dirty_queue_meta)
             if not has_dirty or (current_mono - self._last_coalesce_flush_mono) < COALESCE_FLUSH_INTERVAL_S:
                 return {
                     "flushed_cache_touches": 0,
@@ -589,7 +565,9 @@ class StorageService:
                 for cache_key, (category, file_path, size_val, ts, expires_at) in self._dirty_cache_touches.items():
                     conn.execute(
                         """
-                        INSERT INTO cache_index (cache_key, category, file_path, size_bytes, last_accessed_at, expires_at)
+                        INSERT INTO cache_index (
+                            cache_key, category, file_path, size_bytes, last_accessed_at, expires_at
+                        )
                         VALUES (?, ?, ?, ?, ?, ?)
                         ON CONFLICT(cache_key) DO UPDATE SET
                             category = excluded.category,
@@ -688,11 +666,7 @@ class StorageService:
     def get_cache_usage(self, quota_mb: int | None = None) -> dict[str, Any]:
         """Return live disk cache usage statistics for the Settings UI."""
         with self._lock:
-            resolved_quota = (
-                self._clamp_quota_mb(quota_mb)
-                if quota_mb is not None
-                else self._cache_quota_mb
-            )
+            resolved_quota = self._clamp_quota_mb(quota_mb) if quota_mb is not None else self._cache_quota_mb
             conn = self._require_conn()
             row = conn.execute(
                 "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes, COUNT(*) AS entry_count FROM cache_index"
@@ -858,9 +832,7 @@ class StorageService:
                     else:
                         candidates = []
                 else:
-                    total_row = conn.execute(
-                        "SELECT COALESCE(SUM(size_bytes), 0) AS total FROM cache_index"
-                    ).fetchone()
+                    total_row = conn.execute("SELECT COALESCE(SUM(size_bytes), 0) AS total FROM cache_index").fetchone()
                     total_bytes = int(total_row["total"]) if total_row is not None else 0
                     if total_bytes > effective_max_bytes:
                         candidates = conn.execute(
@@ -909,13 +881,11 @@ class StorageService:
                 continue
 
             try:
-                with open(src, "r", encoding="utf-8") as f:
+                with open(src, encoding="utf-8") as f:
                     raw = json.load(f)
             except (OSError, ValueError, TypeError) as exc:
-                try:
+                with contextlib.suppress(Exception):
                     decky.logger.warning(f"[StorageService] Corrupt legacy JSON {src}: {exc}; quarantining.")
-                except Exception:
-                    pass
                 quarantine_corrupt_file(src)
                 statuses[fname] = "quarantined"
                 continue
@@ -980,10 +950,8 @@ class StorageService:
                 os.replace(src, bak)
                 statuses[fname] = "migrated"
             except Exception as exc:
-                try:
+                with contextlib.suppress(Exception):
                     decky.logger.warning(f"[StorageService] Failed migrating {src}: {exc}; quarantining.")
-                except Exception:
-                    pass
                 quarantine_corrupt_file(src)
                 statuses[fname] = "quarantined"
 
@@ -1034,12 +1002,9 @@ class StorageService:
             if len(group) < 2:
                 continue
             types = [str(r["mutation_type"]) for r in group]
-            if all(t in ("like_track", "unlike_track") for t in types):
-                if types[0] != types[-1]:
-                    ids_to_delete.extend(int(r["id"]) for r in group)
-                else:
-                    ids_to_delete.extend(int(r["id"]) for r in group[:-1])
-            elif all(t in ("playlist_add", "playlist_remove") for t in types):
+            if all(t in ("like_track", "unlike_track") for t in types) or all(
+                t in ("playlist_add", "playlist_remove") for t in types
+            ):
                 if types[0] != types[-1]:
                     ids_to_delete.extend(int(r["id"]) for r in group)
                 else:

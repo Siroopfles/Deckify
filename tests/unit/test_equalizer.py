@@ -150,10 +150,12 @@ class TestCommonSettingsEQ(unittest.TestCase):
                     json.dump({"active_game_override_snapshot": valid_snap}, f)
                 self.assertEqual(common._load_settings()["active_game_override_snapshot"], valid_snap)
 
-                for bad in ("bad", 123, {"app_id": True}, {"app_id": 0}, {"app_id": -5}, {"app_id": 2 ** 33}, {}):
+                for bad in ("bad", 123, {"app_id": True}, {"app_id": 0}, {"app_id": -5}, {"app_id": 2**33}, {}):
                     with open(settings_path, "w", encoding="utf-8") as f:
                         json.dump({"active_game_override_snapshot": bad}, f)
-                    self.assertIsNone(common._load_settings()["active_game_override_snapshot"], f"Expected None for {bad}")
+                    self.assertIsNone(
+                        common._load_settings()["active_game_override_snapshot"], f"Expected None for {bad}"
+                    )
 
 
 class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
@@ -182,7 +184,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         def fake_run(cmd, **kwargs):
             joined = " ".join(cmd)
             if "pactl list short sinks" in joined:
-                return SimpleNamespace(returncode=0, stdout="42\tdeckify_eq_sink\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n", stderr="")
+                return SimpleNamespace(
+                    returncode=0, stdout="42\tdeckify_eq_sink\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n", stderr=""
+                )
             if "pw-dump" in joined:
                 return SimpleNamespace(returncode=0, stdout=pw_dump_json, stderr="")
             if "pw-cli" in joined:
@@ -197,8 +201,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        with patch("subprocess.Popen", return_value=fake_proc) as mock_popen, \
-             patch("subprocess.run", side_effect=fake_run) as mock_run:
+        with (
+            patch("subprocess.Popen", return_value=fake_proc) as mock_popen,
+            patch("subprocess.run", side_effect=fake_run) as mock_run,
+        ):
             res = await self.mgr.apply_preset("bass")
             self.assertTrue(res["ok"])
             self.assertFalse(res["bypassed"])
@@ -232,8 +238,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         self.mgr._process = fake_proc
         self.mgr._node_id = 333
 
-        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run, \
-             patch.object(equalizer, "_save_settings") as mock_save:
+        with (
+            patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run,
+            patch.object(equalizer, "_save_settings") as mock_save,
+        ):
             for val in (1.0, 2.0, 3.0, 4.5):
                 res = await self.mgr.set_bands([val] + [0.0] * 9)
                 self.assertTrue(res["ok"])
@@ -257,8 +265,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         fake_proc.poll.return_value = 1
         fake_proc.returncode = 1
 
-        with patch("subprocess.Popen", return_value=fake_proc), \
-             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock) as mock_route:
+        with (
+            patch("subprocess.Popen", return_value=fake_proc),
+            patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock) as mock_route,
+        ):
             res = await self.mgr.apply_preset("bass")
             self.assertFalse(res["ok"])
             self.assertIn("error", res)
@@ -293,7 +303,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
 
             # Custom ephemeral bands stay isolated from global custom bands
             custom_curve = [4.0, 2.0] + [0.0] * 8
-            await self.mgr.apply_ephemeral_preset("custom", custom_bands=custom_curve, app_id=1091500, app_name="Cyberpunk 2077")
+            await self.mgr.apply_ephemeral_preset(
+                "custom", custom_bands=custom_curve, app_id=1091500, app_name="Cyberpunk 2077"
+            )
             self.assertEqual(self.mock_plugin._settings["eq_custom_bands"], [1.0] * 10)
             self.assertEqual(applied[-1], ("custom", custom_curve))
 
@@ -315,10 +327,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         self.mgr._ephemeral_preset = "gaming"
         self.mgr._ephemeral_app_id = 1091500
 
-        with patch.object(self.mgr, "apply_preset", new_callable=AsyncMock) as mock_apply, \
-             patch.object(volume, "_save_settings") as mock_vol_save, \
-             patch.object(equalizer, "_save_settings") as mock_eq_save, \
-             patch.object(volume.decky, "emit", new_callable=AsyncMock):
+        with (
+            patch.object(self.mgr, "apply_preset", new_callable=AsyncMock) as mock_apply,
+            patch.object(volume, "_save_settings") as mock_vol_save,
+            patch.object(equalizer, "_save_settings") as mock_eq_save,
+            patch.object(volume.decky, "emit", new_callable=AsyncMock),
+        ):
             res = await volume.apply_equalizer_preset(self.mock_plugin, "vocal")
             self.assertTrue(res["ok"])
             self.assertTrue(res.get("deferred_by_game_override"))
@@ -347,9 +361,11 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         self.mock_plugin._settings["eq_preset"] = "flat"
         self.mock_plugin._settings["eq_custom_bands"] = [0.0] * 10
 
-        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run, \
-             patch.object(equalizer, "_save_settings") as mock_save, \
-             patch.object(self.mgr, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as mock_apply:
+        with (
+            patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run,
+            patch.object(equalizer, "_save_settings") as mock_save,
+            patch.object(self.mgr, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as mock_apply,
+        ):
             res = await self.mgr.preview_bands([6.0, -3.0] + [0.0] * 8)
             self.assertTrue(res["ok"])
             self.assertTrue(self.mgr._preview_active)
@@ -391,8 +407,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
     async def test_eq_pid_lifecycle_and_cleanup_stale_process(self):
         with open(self.mgr.pid_path, "w", encoding="utf-8") as f:
             f.write("98765")
-        with patch("os.kill") as mock_kill, \
-             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb:
+        with (
+            patch("os.kill") as mock_kill,
+            patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
+        ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_awaited_once()
             self.assertEqual(mock_kill.call_args_list[0][0], (98765, 0))
@@ -425,10 +443,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
                 return io.BytesIO(b"/usr/lib/systemd/systemd\x00--user\x00")
             return orig_open(path, mode, *args, **kwargs)
 
-        with patch("os.kill") as mock_kill, \
-             patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)), \
-             patch("builtins.open", side_effect=fake_open_other), \
-             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb:
+        with (
+            patch("os.kill") as mock_kill,
+            patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)),
+            patch("builtins.open", side_effect=fake_open_other),
+            patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
+        ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
             self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
@@ -443,10 +463,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
                 return io.BytesIO(b"pipewire\x00-c\x00/home/deck/.config/deckify/eq-filter-chain.conf\x00")
             return orig_open(path, mode, *args, **kwargs)
 
-        with patch("os.kill") as mock_kill, \
-             patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)), \
-             patch("builtins.open", side_effect=fake_open_pipewire), \
-             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb:
+        with (
+            patch("os.kill") as mock_kill,
+            patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)),
+            patch("builtins.open", side_effect=fake_open_pipewire),
+            patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
+        ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_awaited_once()
             self.assertEqual(
@@ -464,10 +486,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
                 raise OSError("proc vanished")
             return orig_open(path, mode, *args, **kwargs)
 
-        with patch("os.kill") as mock_kill, \
-             patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)), \
-             patch("builtins.open", side_effect=fake_open_err), \
-             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb:
+        with (
+            patch("os.kill") as mock_kill,
+            patch("os.path.exists", side_effect=lambda p: True if p == cmdline_target else orig_exists(p)),
+            patch("builtins.open", side_effect=fake_open_err),
+            patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
+        ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
             self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
@@ -488,8 +512,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             order.append("stop")
             self.mgr._process = None
 
-        with patch.object(self.mgr, "_fallback_to_hardware_sink", side_effect=rec_fb), \
-             patch.object(self.mgr, "stop", side_effect=rec_stop):
+        with (
+            patch.object(self.mgr, "_fallback_to_hardware_sink", side_effect=rec_fb),
+            patch.object(self.mgr, "stop", side_effect=rec_stop),
+        ):
             res = await self.mgr.clear_ephemeral_override()
             self.assertTrue(res["ok"])
             self.assertEqual(order, ["fallback", "stop"])
@@ -513,10 +539,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             applied_bands.append(list(bands))
             return True
 
-        with patch.object(self.mgr, "_start_process", side_effect=slow_start), \
-             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True), \
-             patch.object(self.mgr, "_route_eq_output_to_sink", new_callable=AsyncMock, return_value=True), \
-             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli):
+        with (
+            patch.object(self.mgr, "_start_process", side_effect=slow_start),
+            patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
+            patch.object(self.mgr, "_route_eq_output_to_sink", new_callable=AsyncMock, return_value=True),
+            patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
+        ):
             preview_task = asyncio.create_task(self.mgr.preview_bands([8.0] + [0.0] * 9))
             await start_entered.wait()
             clear_task = asyncio.create_task(self.mgr.clear_preview())
@@ -548,14 +576,14 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             applied_bands.append(list(bands))
             return True
 
-        with patch.object(self.mgr, "_start_process", side_effect=slow_start), \
-             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True), \
-             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli):
+        with (
+            patch.object(self.mgr, "_start_process", side_effect=slow_start),
+            patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
+            patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
+        ):
             preview_task = asyncio.create_task(self.mgr.preview_bands([9.0] + [0.0] * 9))
             await start_entered.wait()
-            ephem_task = asyncio.create_task(
-                self.mgr.apply_ephemeral_preset("gaming", app_id=77, app_name="TestGame")
-            )
+            ephem_task = asyncio.create_task(self.mgr.apply_ephemeral_preset("gaming", app_id=77, app_name="TestGame"))
             await asyncio.sleep(0)
             release_start.set()
             preview_res, ephem_res = await asyncio.gather(preview_task, ephem_task)
@@ -572,15 +600,15 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         applied_bands.clear()
         start_entered.clear()
         release_start.clear()
-        with patch.object(self.mgr, "_start_process", side_effect=slow_start), \
-             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True), \
-             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli), \
-             patch.object(equalizer, "_save_settings"):
+        with (
+            patch.object(self.mgr, "_start_process", side_effect=slow_start),
+            patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
+            patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
+            patch.object(equalizer, "_save_settings"),
+        ):
             set_task = asyncio.create_task(self.mgr.set_bands([7.0] + [0.0] * 9))
             await start_entered.wait()
-            ephem_task2 = asyncio.create_task(
-                self.mgr.apply_ephemeral_preset("vocal", app_id=77, app_name="TestGame")
-            )
+            ephem_task2 = asyncio.create_task(self.mgr.apply_ephemeral_preset("vocal", app_id=77, app_name="TestGame"))
             await asyncio.sleep(0)
             release_start.set()
             set_res, _ = await asyncio.gather(set_task, ephem_task2)
@@ -685,8 +713,10 @@ class TestSinkIsolationAndVolumeEQ(unittest.IsolatedAsyncioTestCase):
         eq_mgr.apply_preset = AsyncMock(return_value={"ok": True, "preset": "vocal", "bypassed": False})
         self.mock_plugin._equalizer_manager = eq_mgr
 
-        with patch.object(volume, "_save_settings") as mock_save, \
-             patch.object(volume.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        with (
+            patch.object(volume, "_save_settings") as mock_save,
+            patch.object(volume.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             res = await volume.apply_equalizer_preset(self.mock_plugin, "vocal")
             self.assertTrue(res["ok"])
             eq_mgr.apply_preset.assert_awaited_once_with("vocal")
@@ -695,7 +725,8 @@ class TestSinkIsolationAndVolumeEQ(unittest.IsolatedAsyncioTestCase):
             mock_emit.assert_awaited_once_with("eq_preset_changed", {"preset": "vocal"})
 
 
-from test_token_refresh import main
+from test_token_refresh import main  # noqa: E402
+
 
 class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -704,16 +735,22 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
         self.plugin._equalizer_manager = MagicMock()
         self.plugin._equalizer_manager.apply_preset = AsyncMock(return_value={"ok": True})
-        self.plugin._equalizer_manager.set_bands = AsyncMock(return_value={"ok": True, "preset": "custom", "bands": [0.0] * 10})
-        self.plugin._equalizer_manager.preview_bands = AsyncMock(return_value={"ok": True, "preview": True, "bands": [0.0] * 10})
+        self.plugin._equalizer_manager.set_bands = AsyncMock(
+            return_value={"ok": True, "preset": "custom", "bands": [0.0] * 10}
+        )
+        self.plugin._equalizer_manager.preview_bands = AsyncMock(
+            return_value={"ok": True, "preview": True, "bands": [0.0] * 10}
+        )
         self.plugin._equalizer_manager.clear_preview = AsyncMock(return_value={"ok": True})
         self.plugin._equalizer_manager.unload = AsyncMock()
         self.plugin._equalizer_manager.on_librespot_started = AsyncMock(return_value=True)
 
     async def test_set_setting_eq_preset_accepts_all_7_presets_and_rejects_unknown(self):
-        with patch.object(main, "_save_settings"), \
-             patch.object(main.volume, "_save_settings"), \
-             patch.object(main.decky, "emit", new_callable=AsyncMock):
+        with (
+            patch.object(main, "_save_settings"),
+            patch.object(main.volume, "_save_settings"),
+            patch.object(main.decky, "emit", new_callable=AsyncMock),
+        ):
             for preset in ("flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"):
                 res = await self.plugin.set_setting("eq_preset", preset)
                 self.assertTrue(res["ok"], f"Expected ok for preset {preset}, got {res}")
@@ -752,7 +789,9 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.plugin._equalizer_manager.preview_bands.assert_not_awaited()
 
     async def test_set_audio_sink_passes_plugin_self(self):
-        with patch.object(main.volume, "set_audio_sink", new_callable=AsyncMock, return_value={"ok": True}) as mock_sink:
+        with patch.object(
+            main.volume, "set_audio_sink", new_callable=AsyncMock, return_value={"ok": True}
+        ) as mock_sink:
             res = await self.plugin.set_audio_sink("alsa_output.test")
             self.assertTrue(res["ok"])
             mock_sink.assert_awaited_once_with("alsa_output.test", plugin=self.plugin)
@@ -763,11 +802,13 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.plugin._suspend_monitor = None
         self.plugin._voice_detector = None
         self.plugin._volume_fader = None
-        with patch.object(self.plugin, "_stop_monitor", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_stop_oauth_server", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_stop_api_poll", new_callable=AsyncMock):
+        with (
+            patch.object(self.plugin, "_stop_monitor", new_callable=AsyncMock),
+            patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock),
+            patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
+            patch.object(self.plugin, "_stop_oauth_server", new_callable=AsyncMock),
+            patch.object(self.plugin, "_stop_api_poll", new_callable=AsyncMock),
+        ):
             eq_mgr = self.plugin._equalizer_manager
             await self.plugin._unload()
             eq_mgr.unload.assert_awaited_once()
@@ -780,15 +821,17 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         fake_proc = MagicMock()
         fake_proc.pid = 7777
         fake_proc.poll.return_value = None
-        with patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_kill_stale_librespot"), \
-             patch("os.path.isfile", return_value=True), \
-             patch("os.makedirs"), \
-             patch("subprocess.Popen", return_value=fake_proc), \
-             patch.object(self.plugin, "_write_pid"), \
-             patch.object(self.plugin, "_start_monitor"), \
-             patch.object(main.decky, "emit", new_callable=AsyncMock):
+        with (
+            patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
+            patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
+            patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("os.path.isfile", return_value=True),
+            patch("os.makedirs"),
+            patch("subprocess.Popen", return_value=fake_proc),
+            patch.object(self.plugin, "_write_pid"),
+            patch.object(self.plugin, "_start_monitor"),
+            patch.object(main.decky, "emit", new_callable=AsyncMock),
+        ):
             res = await self.plugin.start_librespot()
             self.assertTrue(res["ok"])
             self.plugin._equalizer_manager.on_librespot_started.assert_awaited_once()
@@ -847,15 +890,17 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         fake_proc.pid = 8888
         fake_proc.poll.return_value = None
 
-        with patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_kill_stale_librespot"), \
-             patch("os.path.isfile", return_value=True), \
-             patch("os.makedirs"), \
-             patch("subprocess.Popen", return_value=fake_proc), \
-             patch.object(self.plugin, "_write_pid"), \
-             patch.object(self.plugin, "_start_monitor"), \
-             patch.object(main.decky, "emit", new_callable=AsyncMock):
+        with (
+            patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
+            patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
+            patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("os.path.isfile", return_value=True),
+            patch("os.makedirs"),
+            patch("subprocess.Popen", return_value=fake_proc),
+            patch.object(self.plugin, "_write_pid"),
+            patch.object(self.plugin, "_start_monitor"),
+            patch.object(main.decky, "emit", new_callable=AsyncMock),
+        ):
             res = await self.plugin.start_librespot()
             self.assertTrue(res["ok"])
             self.plugin._equalizer_manager.on_librespot_started.assert_awaited_once()

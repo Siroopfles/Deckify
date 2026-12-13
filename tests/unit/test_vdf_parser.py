@@ -17,7 +17,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.integrations.steam import vdf_parser
+from py_modules.integrations.steam import vdf_parser  # noqa: E402
 
 
 def _s(key, val):
@@ -52,12 +52,19 @@ class TestBinaryVdf(unittest.TestCase):
         self.assertEqual(entry["tags"], {"0": "fav"})
 
     def test_types(self):
-        data = (_i("a", 5) + b"\x03f\x00" + struct.pack("<f", 1.5)
-                + b"\x07q\x00" + struct.pack("<q", 2 ** 40) + _s("s", "x") + b"\x08")
+        data = (
+            _i("a", 5)
+            + b"\x03f\x00"
+            + struct.pack("<f", 1.5)
+            + b"\x07q\x00"
+            + struct.pack("<q", 2**40)
+            + _s("s", "x")
+            + b"\x08"
+        )
         parsed = vdf_parser.parse_binary_vdf(data)
         self.assertEqual(parsed["a"], 5)
         self.assertAlmostEqual(parsed["f"], 1.5)
-        self.assertEqual(parsed["q"], 2 ** 40)
+        self.assertEqual(parsed["q"], 2**40)
         self.assertEqual(parsed["s"], "x")
 
     def test_truncated_returns_partial(self):
@@ -81,10 +88,13 @@ class TestNonSteamAppId(unittest.TestCase):
     def test_raw_signed_becomes_unsigned(self):
         app_id = vdf_parser.compute_non_steam_appid("x", "y", -1)
         self.assertEqual(app_id, 0xFFFFFFFF)
-        self.assertEqual(vdf_parser.compute_non_steam_appid("x", "y", struct.unpack("<i", struct.pack("<I", 0x80001234))[0]), 0x80001234)
+        self.assertEqual(
+            vdf_parser.compute_non_steam_appid("x", "y", struct.unpack("<i", struct.pack("<I", 0x80001234))[0]),
+            0x80001234,
+        )
 
 
-LIB_VDF = '''"libraryfolders"
+LIB_VDF = """"libraryfolders"
 {
 	"0"
 	{
@@ -96,15 +106,15 @@ LIB_VDF = '''"libraryfolders"
 		"path"		"/run/media/mmcblk0p1"
 	}
 }
-'''
+"""
 
-ACF = '''"AppState"
+ACF = """"AppState"
 {
 	"appid"		"620"
 	"name"		"Portal 2"
 	"installdir"		"Portal 2"
 }
-'''
+"""
 
 
 class TestTextVdf(unittest.TestCase):
@@ -144,8 +154,10 @@ class TestInstalledGames(unittest.TestCase):
                 self.assertEqual(len(vdf_parser.get_installed_games(force_refresh=True)), 1)
 
     def test_ttl_expiry(self):
-        with patch.object(vdf_parser, "_scan_steam_games", return_value=[]) as scan, \
-                patch.object(vdf_parser, "_scan_non_steam_games", return_value=[]):
+        with (
+            patch.object(vdf_parser, "_scan_steam_games", return_value=[]) as scan,
+            patch.object(vdf_parser, "_scan_non_steam_games", return_value=[]),
+        ):
             vdf_parser.get_installed_games(force_refresh=True)
             vdf_parser.get_installed_games()
             self.assertEqual(scan.call_count, 1)
@@ -170,8 +182,10 @@ class TestInstalledGames(unittest.TestCase):
                 self.assertTrue(games[0]["icon_url"].startswith("data:image/png;base64,"))
 
             # Oversized file (> MAX_IMAGE_BYTES) should return ""
-            with patch.object(vdf_parser, "MAX_IMAGE_BYTES", 4), \
-                    patch.object(vdf_parser, "_steam_roots", return_value=[root]):
+            with (
+                patch.object(vdf_parser, "MAX_IMAGE_BYTES", 4),
+                patch.object(vdf_parser, "_steam_roots", return_value=[root]),
+            ):
                 games_oversize = vdf_parser._scan_non_steam_games()
                 self.assertEqual(games_oversize[0]["icon_url"], "")
 
@@ -195,10 +209,14 @@ class TestNonSteamHardening(unittest.TestCase):
 
                 # Update shortcuts.vdf with a new mtime inside the 30s TTL window
                 with open(vdf_path, "wb") as f:
-                    f.write(_shortcuts([
-                        {"name": "Alpha", "exe": "/bin/alpha"},
-                        {"name": "Beta", "exe": "/bin/beta"},
-                    ]))
+                    f.write(
+                        _shortcuts(
+                            [
+                                {"name": "Alpha", "exe": "/bin/alpha"},
+                                {"name": "Beta", "exe": "/bin/beta"},
+                            ]
+                        )
+                    )
                 os.utime(vdf_path, (1_700_000_005, 1_700_000_005))
 
                 second = vdf_parser.get_installed_games()
@@ -232,7 +250,9 @@ class TestNonSteamHardening(unittest.TestCase):
         )
         # 3. Exe basename fallback when AppID and title miss
         self.assertEqual(
-            vdf_parser.match_non_steam_game(0x80009999, title="Other", exe="/opt/games/hollowknight.exe", games=games)["app_id"],
+            vdf_parser.match_non_steam_game(0x80009999, title="Other", exe="/opt/games/hollowknight.exe", games=games)[
+                "app_id"
+            ],
             0x80005555,
         )
         self.assertIsNone(vdf_parser.match_non_steam_game(0x80009999, title="Unknown", exe="/bin/nope", games=games))

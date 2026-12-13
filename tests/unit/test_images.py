@@ -4,11 +4,12 @@ from unittest.mock import Mock, patch
 from urllib.request import Request
 
 from test_token_refresh import main
+
 from py_modules.integrations.images.proxy import (
-    _validate_image_url,
-    _proxy_spotify_image_url,
     _fetch_spotify_image,
     _ImageRedirectHandler,
+    _proxy_spotify_image_url,
+    _validate_image_url,
 )
 
 IMAGE = "https://i.scdn.co/image/album-cover"
@@ -117,9 +118,8 @@ class ImageTests(unittest.TestCase):
         opener = Mock()
         opener.open.return_value = resp
 
-        with patch("urllib.request.build_opener", return_value=opener):
-            with self.assertRaises(RuntimeError):
-                _fetch_spotify_image(IMAGE + "/html")
+        with patch("urllib.request.build_opener", return_value=opener), self.assertRaises(RuntimeError):
+            _fetch_spotify_image(IMAGE + "/html")
 
     def test_oversized_images_are_rejected(self):
         msg = Message()
@@ -131,10 +131,12 @@ class ImageTests(unittest.TestCase):
         opener = Mock()
         opener.open.return_value = resp
 
-        with patch("urllib.request.build_opener", return_value=opener), \
-             patch("py_modules.integrations.images.proxy._get_max_image_bytes", return_value=4):
-            with self.assertRaises(RuntimeError):
-                _fetch_spotify_image(IMAGE + "/oversized")
+        with (
+            patch("urllib.request.build_opener", return_value=opener),
+            patch("py_modules.integrations.images.proxy._get_max_image_bytes", return_value=4),
+            self.assertRaises(RuntimeError),
+        ):
+            _fetch_spotify_image(IMAGE + "/oversized")
 
     def test_steam_cdn_domains_are_allowed(self):
         valid_steam_urls = [

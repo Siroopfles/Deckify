@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
+
 from py_modules.domains import library as rpc_library
 from py_modules.domains.library import discovery as lib_discovery
 from py_modules.integrations import cdp as cdp_bridge
@@ -82,13 +83,23 @@ class TestBrowseCategoriesDomFallback(unittest.TestCase):
         }
         fn, _ = _make_eval({"ok": True, "categories": []}, dom)
         res = cdp_bridge.cdp_fetch_browse_categories(eval_fn=fn)
-        self.assertEqual(res, [
-            {"id": "pop", "name": "Pop", "image_url": "https://i.scdn.co/image/abc", "uri": "spotify:genre:pop"},
-            {"id": "jazz_01-a", "name": "Jazz", "image_url": "https://i.scdn.co/image/abc", "uri": "spotify:genre:jazz_01-a"},
-        ])
+        self.assertEqual(
+            res,
+            [
+                {"id": "pop", "name": "Pop", "image_url": "https://i.scdn.co/image/abc", "uri": "spotify:genre:pop"},
+                {
+                    "id": "jazz_01-a",
+                    "name": "Jazz",
+                    "image_url": "https://i.scdn.co/image/abc",
+                    "uri": "spotify:genre:jazz_01-a",
+                },
+            ],
+        )
 
     def test_4b_connection_failure_skips_dom_fallback(self):
-        fn, calls = _make_eval({"ok": False, "error": "CDP connection refused"}, {"ok": True, "categories": [_cat("pop", "Pop")]})
+        fn, calls = _make_eval(
+            {"ok": False, "error": "CDP connection refused"}, {"ok": True, "categories": [_cat("pop", "Pop")]}
+        )
         res = cdp_bridge.cdp_fetch_browse_categories(eval_fn=fn)
         self.assertEqual(res, [])
         self.assertEqual(calls["api"], 1)

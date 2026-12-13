@@ -1,6 +1,6 @@
 import tempfile
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 with patch.dict(

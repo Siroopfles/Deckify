@@ -1,10 +1,6 @@
 import asyncio
-import math
-import os
-import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,9 +15,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.domains.playback import volume
-from py_modules.domains.playback.volume import VolumeFader, VoiceActivityDetector, cosine_ease
+from py_modules.core import config as common  # noqa: E402
+from py_modules.domains.playback import volume  # noqa: E402
+from py_modules.domains.playback.volume import VoiceActivityDetector, VolumeFader, cosine_ease  # noqa: E402
 
 
 class TestVolumeFader(unittest.IsolatedAsyncioTestCase):

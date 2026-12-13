@@ -54,6 +54,8 @@ _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
+import contextlib  # noqa: E402
+
 from py_modules.contracts.playback import SpotifyDevice, TrackMeta  # noqa: E402
 from py_modules.domains.playback.fsm import (  # noqa: E402
     VALID_FSM_STATES,
@@ -253,14 +255,10 @@ class TestFuzzParsers(unittest.TestCase):
             pass
 
         if isinstance(payload, dict):
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 TrackMeta(**{k: v for k, v in payload.items() if isinstance(k, str)})
-            except (TypeError, ValueError):
-                pass
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 SpotifyDevice(**{k: v for k, v in payload.items() if isinstance(k, str)})
-            except (TypeError, ValueError):
-                pass
 
 
 if __name__ == "__main__":

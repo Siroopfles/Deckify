@@ -3,16 +3,15 @@
 import urllib.error
 import urllib.parse
 
-from py_modules.core.app_context import is_feature_enabled, resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.domains.audio.engine import _cdp_get_saved_episodes
 from py_modules.domains.library.offline import annotate_offline_metadata
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
-    _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 async def get_saved_episodes(plugin, offset: int = 0) -> dict:
     """Fetch saved podcast episodes."""
@@ -22,7 +21,10 @@ async def get_saved_episodes(plugin, offset: int = 0) -> dict:
     try:
         episodes = []
         data = await _exec(
-            _spotify_api_request, "me/episodes", token, "GET",
+            _spotify_api_request,
+            "me/episodes",
+            token,
+            "GET",
             {"limit": 50, "offset": offset, "market": "from_token"},
         )
         items = data.get("items", []) if data else []
@@ -45,24 +47,22 @@ async def get_saved_episodes(plugin, offset: int = 0) -> dict:
             dur_ms = int(ep.get("duration_ms") or 0)
             if dur_ms <= 0 and ep_id:
                 missing_duration_ids.append(ep_id)
-            episodes.append({
-                "id": ep_id,
-                "name": ep_name,
-                "show_name": show.get("name", ""),
-                "uri": ep.get("uri", ""),
-                "duration_ms": dur_ms,
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-                "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
-                "fully_played": bool(resume_point.get("fully_played", False)),
-            })
+            episodes.append(
+                {
+                    "id": ep_id,
+                    "name": ep_name,
+                    "show_name": show.get("name", ""),
+                    "uri": ep.get("uri", ""),
+                    "duration_ms": dur_ms,
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                    "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
+                    "fully_played": bool(resume_point.get("fully_played", False)),
+                }
+            )
         if len(episodes) < len(items):
-            is_spotify_client = (
-                plugin._settings.get("audio_backend") == "spotify_client"
-                and bool(
-                    getattr(plugin, "_spotify_client_process", None)
-                    and plugin._spotify_client_process.poll() is None
-                )
+            is_spotify_client = plugin._settings.get("audio_backend") == "spotify_client" and bool(
+                getattr(plugin, "_spotify_client_process", None) and plugin._spotify_client_process.poll() is None
             )
             if is_spotify_client:
                 try:
@@ -85,7 +85,9 @@ async def get_saved_episodes(plugin, offset: int = 0) -> dict:
                     if isinstance(full_ep, dict) and full_ep.get("id"):
                         dur_map[full_ep["id"]] = (
                             int(full_ep.get("duration_ms") or 0),
-                            (full_ep.get("show") or {}).get("name", "") if isinstance(full_ep.get("show"), dict) else "",
+                            (full_ep.get("show") or {}).get("name", "")
+                            if isinstance(full_ep.get("show"), dict)
+                            else "",
                         )
                 for row in episodes:
                     if row.get("duration_ms", 0) <= 0 and row.get("id") in dur_map:
@@ -111,7 +113,10 @@ async def get_saved_shows(plugin, offset: int = 0) -> dict:
     try:
         shows = []
         data = await _exec(
-            _spotify_api_request, "me/shows", token, "GET",
+            _spotify_api_request,
+            "me/shows",
+            token,
+            "GET",
             {"limit": 50, "offset": offset},
         )
         items = data.get("items", []) if data else []
@@ -120,15 +125,17 @@ async def get_saved_shows(plugin, offset: int = 0) -> dict:
             if not show:
                 continue
             images = show.get("images") or []
-            shows.append({
-                "id": show.get("id"),
-                "name": show.get("name", ""),
-                "publisher": show.get("publisher", ""),
-                "uri": show.get("uri", ""),
-                "total_episodes": show.get("total_episodes", 0),
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-            })
+            shows.append(
+                {
+                    "id": show.get("id"),
+                    "name": show.get("name", ""),
+                    "publisher": show.get("publisher", ""),
+                    "uri": show.get("uri", ""),
+                    "total_episodes": show.get("total_episodes", 0),
+                    "image_url": _image_url(images),
+                    "artwork_url": _image_url(images),
+                }
+            )
         annotate_offline_metadata(shows)
         total = data.get("total", 0) if data else 0
         return {"ok": True, "shows": shows, "total": total, "offset": offset}
@@ -153,9 +160,7 @@ async def get_show_episodes(plugin, show_id: str, offset: int = 0) -> dict:
         show_name = ""
         show_images: list = []
         try:
-            show_data = await _exec(
-                _spotify_api_request, f"shows/{safe_id}", token, "GET", {"market": "from_token"}
-            )
+            show_data = await _exec(_spotify_api_request, f"shows/{safe_id}", token, "GET", {"market": "from_token"})
             if isinstance(show_data, dict):
                 show_name = show_data.get("name", "") or ""
                 show_images = show_data.get("images") or []
@@ -183,23 +188,23 @@ async def get_show_episodes(plugin, show_id: str, offset: int = 0) -> dict:
             resume_point = ep.get("resume_point") or {}
             if not isinstance(resume_point, dict):
                 resume_point = {}
-            episodes.append({
-                "id": ep_id,
-                "name": ep_name,
-                "show_name": show_name or (ep.get("show") or {}).get("name", ""),
-                "uri": ep.get("uri", ""),
-                "duration_ms": int(ep.get("duration_ms") or 0),
-                "release_date": ep.get("release_date", ""),
-                "image_url": img_url,
-                "artwork_url": img_url,
-                "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
-                "fully_played": bool(resume_point.get("fully_played", False)),
-            })
+            episodes.append(
+                {
+                    "id": ep_id,
+                    "name": ep_name,
+                    "show_name": show_name or (ep.get("show") or {}).get("name", ""),
+                    "uri": ep.get("uri", ""),
+                    "duration_ms": int(ep.get("duration_ms") or 0),
+                    "release_date": ep.get("release_date", ""),
+                    "image_url": img_url,
+                    "artwork_url": img_url,
+                    "resume_position_ms": int(resume_point.get("resume_position_ms") or 0),
+                    "fully_played": bool(resume_point.get("fully_played", False)),
+                }
+            )
         annotate_offline_metadata(episodes)
         total = data.get("total", len(episodes)) if isinstance(data, dict) else len(episodes)
         return {"ok": True, "episodes": episodes, "total": total, "offset": safe_offset}
     except Exception as e:
         decky.logger.error("get_show_episodes failed: %s", e)
         return {"ok": False, "error": str(e)}
-
-

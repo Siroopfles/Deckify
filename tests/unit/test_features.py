@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import tempfile
 import time
 import unittest
@@ -514,10 +515,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(active_not_fading["fading"])
         finally:
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
 
     async def test_sleep_timer_fade_settings_defaults_and_clamping(self):
         self.assertTrue(main.DEFAULT_SETTINGS.get("sleep_timer_fade_enabled"))
@@ -553,6 +552,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         import json
         import os
         import tempfile
+
         from py_modules.core.config import _load_settings
 
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
@@ -618,6 +618,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
     async def test_play_tracks_context_uri_404_transfers_with_play_false(self):
         import io
         from urllib.error import HTTPError
+
         from py_modules.domains import playback as rpc_playback
         from py_modules.domains.playback import controls as playback_controls
 

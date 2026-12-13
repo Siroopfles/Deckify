@@ -9,7 +9,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
-from py_modules.core import config as common, resilience
+
+from py_modules.core import config as common
+from py_modules.core import resilience
 
 
 class TestTravelModeStateMachine(unittest.IsolatedAsyncioTestCase):
@@ -108,13 +110,17 @@ class TestTravelModeStateMachine(unittest.IsolatedAsyncioTestCase):
 
         s1 = mgr.set_manual_travel_mode(True)
         s2 = mgr.set_manual_travel_mode(True)
-        self.assertEqual(s1, {"travel_mode_enabled": True, "travel_mode_manual": True, "travel_mode_auto_enabled": True})
+        self.assertEqual(
+            s1, {"travel_mode_enabled": True, "travel_mode_manual": True, "travel_mode_auto_enabled": True}
+        )
         self.assertEqual(s2, s1)
         self.assertEqual(len(self.events), 1)
 
         s3 = mgr.set_manual_travel_mode(False)
         s4 = mgr.set_manual_travel_mode(False)
-        self.assertEqual(s3, {"travel_mode_enabled": False, "travel_mode_manual": False, "travel_mode_auto_enabled": True})
+        self.assertEqual(
+            s3, {"travel_mode_enabled": False, "travel_mode_manual": False, "travel_mode_auto_enabled": True}
+        )
         self.assertEqual(s4, s3)
         self.assertEqual(len(self.events), 2)
 
@@ -200,16 +206,18 @@ class TestTravelModeSettingsAndWiring(unittest.IsolatedAsyncioTestCase):
         plugin._start_monitor = MagicMock()
         fake_proc = SimpleNamespace(pid=4321, poll=lambda: None)
 
-        with patch.object(main.glob, "glob", return_value=[]):
-            with patch.object(main, "_build_deck_command", side_effect=lambda cmd, **kw: (cmd, {})):
-                with patch.object(main.subprocess, "Popen", return_value=fake_proc):
-                    with patch(
-                        "py_modules.integrations.cdp.client.wait_for_cdp_ready",
-                        return_value={"ok": True, "ready": True},
-                    ) as mock_wait:
-                        with patch.object(main.decky, "emit", new_callable=AsyncMock):
-                            with patch.object(main.asyncio, "sleep", new_callable=AsyncMock):
-                                res = await plugin.start_spotify_client()
+        with (
+            patch.object(main.glob, "glob", return_value=[]),
+            patch.object(main, "_build_deck_command", side_effect=lambda cmd, **kw: (cmd, {})),
+            patch.object(main.subprocess, "Popen", return_value=fake_proc),
+            patch(
+                "py_modules.integrations.cdp.client.wait_for_cdp_ready",
+                return_value={"ok": True, "ready": True},
+            ) as mock_wait,
+            patch.object(main.decky, "emit", new_callable=AsyncMock),
+            patch.object(main.asyncio, "sleep", new_callable=AsyncMock),
+        ):
+            res = await plugin.start_spotify_client()
 
         self.assertTrue(res["ok"])
         self.assertEqual(res["pid"], 4321)
@@ -217,13 +225,13 @@ class TestTravelModeSettingsAndWiring(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_travel_mode_emits_travel_mode_changed_once(self):
         plugin = self._make_plugin()
-        with patch.object(main, "_save_settings"):
-            with patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit:
-                res = await plugin.set_travel_mode(enabled=True, manual=True)
+        with (
+            patch.object(main, "_save_settings"),
+            patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
+            res = await plugin.set_travel_mode(enabled=True, manual=True)
         self.assertTrue(res["ok"])
-        travel_mode_calls = [
-            c for c in mock_emit.call_args_list if c.args and c.args[0] == "travel_mode_changed"
-        ]
+        travel_mode_calls = [c for c in mock_emit.call_args_list if c.args and c.args[0] == "travel_mode_changed"]
         self.assertEqual(len(travel_mode_calls), 1)
         self.assertEqual(
             travel_mode_calls[0].args[1],

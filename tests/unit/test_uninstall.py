@@ -1,10 +1,8 @@
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-
 
 SHELL = "/bin/sh" if os.path.isfile("/bin/sh") else None
 if not SHELL and os.name == "nt":
@@ -34,7 +32,9 @@ class UninstallTests(unittest.TestCase):
             'printf "\\n" >> "$COMMAND_LOG"\n'
             'if [ "$1" = rm ] && [ "$FAIL_REMOVE" = 1 ]; then exit 1; fi\n'
             'if [ "$1 $2" = "systemctl stop" ] && [ "$FAIL_STOP" = 1 ]; then exit 1; fi\n'
-            'exit 0\n', encoding="utf-8", newline="\n",
+            "exit 0\n",
+            encoding="utf-8",
+            newline="\n",
         )
         sudo.chmod(0o755)
         self.script = self.directory / "uninstall.sh"
@@ -42,15 +42,33 @@ class UninstallTests(unittest.TestCase):
         self.script.write_text(source.read_text(), encoding="utf-8", newline="\n")
 
     def run_script(self, *args, **overrides):
-        env = {**os.environ, "TEST_HOME": overrides.pop("HOME", shell_path(self.home)),
-               "TEST_SCRIPT": shell_path(self.script), "TEST_BIN": shell_path(self.bin),
-               "COMMAND_LOG": shell_path(self.log), "FAIL_REMOVE": "0", "FAIL_STOP": "0", **overrides}
+        env = {
+            **os.environ,
+            "TEST_HOME": overrides.pop("HOME", shell_path(self.home)),
+            "TEST_SCRIPT": shell_path(self.script),
+            "TEST_BIN": shell_path(self.bin),
+            "COMMAND_LOG": shell_path(self.log),
+            "FAIL_REMOVE": "0",
+            "FAIL_STOP": "0",
+            **overrides,
+        }
         result = subprocess.run(
-            [SHELL, "-c", 'PATH="$TEST_BIN:$PATH"; HOME="$TEST_HOME"; export PATH HOME; . "$TEST_SCRIPT"',
-             "uninstall-test", *args],
-            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+            [
+                SHELL,
+                "-c",
+                'PATH="$TEST_BIN:$PATH"; HOME="$TEST_HOME"; export PATH HOME; . "$TEST_SCRIPT"',
+                "uninstall-test",
+                *args,
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
-        commands = [line.rstrip("\t").split("\t") for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        commands = (
+            [line.rstrip("\t").split("\t") for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        )
         return result, commands
 
     def test_default_uninstall_removes_plugin_and_cache_only(self):
@@ -62,11 +80,14 @@ class UninstallTests(unittest.TestCase):
 
         result, commands = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(commands, [
-            ["systemctl", "stop", "plugin_loader"],
-            ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
-            ["systemctl", "start", "plugin_loader"],
-        ])
+        self.assertEqual(
+            commands,
+            [
+                ["systemctl", "stop", "plugin_loader"],
+                ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
+                ["systemctl", "start", "plugin_loader"],
+            ],
+        )
         self.assertTrue((settings_dir / "settings.json").is_file())
         self.assertTrue((settings_dir / "tokens.json").is_file())
         self.assertTrue((settings_dir / "deckify.db").is_file())
@@ -75,15 +96,23 @@ class UninstallTests(unittest.TestCase):
         result, commands = self.run_script("--purge")
         self.assertEqual(result.returncode, 0, result.stderr)
         targets = [
-            "homebrew/settings/Deckify", "homebrew/data/Deckify", "homebrew/logs/Deckify",
-            "homebrew/settings/deckify.json", "homebrew/deckify", ".config/deckify", ".local/share/deckify",
+            "homebrew/settings/Deckify",
+            "homebrew/data/Deckify",
+            "homebrew/logs/Deckify",
+            "homebrew/settings/deckify.json",
+            "homebrew/deckify",
+            ".config/deckify",
+            ".local/share/deckify",
         ]
-        self.assertEqual(commands, [
-            ["systemctl", "stop", "plugin_loader"],
-            ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
-            ["rm", "-rf", "--", *[shell_path(self.home / target) for target in targets]],
-            ["systemctl", "start", "plugin_loader"],
-        ])
+        self.assertEqual(
+            commands,
+            [
+                ["systemctl", "stop", "plugin_loader"],
+                ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
+                ["rm", "-rf", "--", *[shell_path(self.home / target) for target in targets]],
+                ["systemctl", "start", "plugin_loader"],
+            ],
+        )
 
     def test_purge_works_after_plugin_was_already_removed(self):
         self.plugin.rmdir()

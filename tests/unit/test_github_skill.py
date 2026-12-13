@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_PATH = REPO_ROOT / ".agents" / "skills" / "github-workflow" / "SKILL.md"
@@ -21,7 +21,9 @@ class TestGitHubSkill(unittest.TestCase):
         match = FRONTMATTER_RE.match(content)
         self.assertIsNotNone(match, "SKILL.md must begin with YAML frontmatter delimited by ---")
         frontmatter = match.group(1)
-        self.assertRegex(frontmatter, r"(?m)^name:\s*github-workflow\s*$", "Frontmatter must declare name: github-workflow")
+        self.assertRegex(
+            frontmatter, r"(?m)^name:\s*github-workflow\s*$", "Frontmatter must declare name: github-workflow"
+        )
         desc_match = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
         self.assertIsNotNone(desc_match, "Frontmatter must declare a description")
         self.assertGreater(len(desc_match.group(1).strip()), 10, "Frontmatter description must be non-empty")

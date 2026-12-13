@@ -1,6 +1,7 @@
 """Real-time PipeWire filter-chain 10-band biquad equalizer for Deckify."""
 
 import asyncio
+import contextlib
 import json
 import math
 import os
@@ -93,9 +94,7 @@ def _is_valid_sink_name(sink_name: str | None) -> bool:
     stripped = sink_name.strip()
     if not stripped or stripped.startswith("-"):
         return False
-    if any(ch in stripped for ch in ('"', "'", "\n", "\r", "{", "}")):
-        return False
-    return True
+    return not any(ch in stripped for ch in ('"', "'", "\n", "\r", "{", "}"))
 
 
 def generate_filter_chain_conf(bands: list[float], target_sink: str | None = None) -> str:
@@ -104,9 +103,9 @@ def generate_filter_chain_conf(bands: list[float], target_sink: str | None = Non
     mult = _compute_preamp_mult(clamped)
 
     node_lines = [
-        f'                    {{ type = builtin name = eq_preamp label = linear     control = {{ "Mult" = {mult} "Add" = 0.0 }} }}'
+        f'                    {{ type = builtin name = eq_preamp label = linear     control = {{ "Mult" = {mult} "Add" = 0.0 }} }}'  # noqa: E501
     ]
-    for idx, (freq, gain) in enumerate(zip(EQ_BAND_FREQS, clamped)):
+    for idx, (freq, gain) in enumerate(zip(EQ_BAND_FREQS, clamped, strict=False)):
         if idx == 0:
             label = "bq_lowshelf "
             q_val = 0.707
@@ -117,15 +116,13 @@ def generate_filter_chain_conf(bands: list[float], target_sink: str | None = Non
             label = "bq_peaking  "
             q_val = 1.414
         node_lines.append(
-            f'                    {{ type = builtin name = eq_band_{idx} label = {label} '
+            f"                    {{ type = builtin name = eq_band_{idx} label = {label} "
             f'control = {{ "Freq" = {freq:<7} "Q" = {q_val} "Gain" = {gain} }} }}'
         )
 
     link_lines = ['                    { output = "eq_preamp:Out" input = "eq_band_0:In" }']
     for idx in range(9):
-        link_lines.append(
-            f'                    {{ output = "eq_band_{idx}:Out" input = "eq_band_{idx + 1}:In" }}'
-        )
+        link_lines.append(f'                    {{ output = "eq_band_{idx}:Out" input = "eq_band_{idx + 1}:In" }}')
 
     target_line = ""
     if _is_valid_sink_name(target_sink):
@@ -218,9 +215,7 @@ class EqualizerManager:
     def __init__(self, plugin: Any, conf_path: str | None = None, pid_path: str | None = None):
         self.plugin = plugin
         self.conf_path = conf_path or EQ_CONF_PATH
-        self.pid_path = pid_path or (
-            os.path.join(os.path.dirname(conf_path), "eq.pid") if conf_path else EQ_PID_FILE
-        )
+        self.pid_path = pid_path or (os.path.join(os.path.dirname(conf_path), "eq.pid") if conf_path else EQ_PID_FILE)
         self._process: subprocess.Popen | None = None
         self._node_id: int | None = None
         self._target_hardware_sink: str | None = None
@@ -275,7 +270,7 @@ class EqualizerManager:
         if not self.pid_path:
             return
         try:
-            with open(self.pid_path, "r", encoding="utf-8") as f:
+            with open(self.pid_path, encoding="utf-8") as f:
                 old_pid = int(f.read().strip())
         except (FileNotFoundError, ValueError, OSError):
             return
@@ -365,7 +360,7 @@ class EqualizerManager:
             cmd, env = self._deck_cmd(["pactl", "list", "short", "sinks"])
             try:
                 res = await _exec(
-                    lambda: subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=2),
+                    lambda c=cmd, e=env: subprocess.run(c, env=e, capture_output=True, text=True, timeout=2),
                     timeout=3,
                 )
                 if res.returncode == 0 and EQ_SINK_NAME in (res.stdout or ""):
@@ -461,10 +456,8 @@ class EqualizerManager:
 
     async def _fallback_to_hardware_sink(self) -> None:
         fallback_sink = await self._resolve_hardware_sink()
-        try:
+        with contextlib.suppress(Exception):
             await self._route_librespot_to_sink(fallback_sink)
-        except Exception:
-            pass
 
     def _resolve_preset_bands(self, preset: str, custom_bands: list[float] | None = None) -> list[float]:
         if preset == "custom":
@@ -732,19 +725,15 @@ class EqualizerManager:
                 proc.terminate()
                 await _exec(proc.wait, timeout=1.0)
             except Exception:
-                try:
+                with contextlib.suppress(Exception):
                     proc.kill()
-                except Exception:
-                    pass
         self._clear_pid()
 
     async def unload(self) -> None:
         """Cleanly cancel pending tasks and stop the filter-chain process on plugin unload."""
         if self._save_task is not None and not self._save_task.done():
             self._save_task.cancel()
-            try:
+            with contextlib.suppress(Exception):
                 _save_settings(self.plugin._settings)
-            except Exception:
-                pass
         self._save_task = None
         await self.stop()

@@ -1,6 +1,7 @@
 """Event-driven librespot --onevent Unix socket server and suspend/Wi-Fi session bookmark resilience."""
 
 import asyncio
+import contextlib
 import json
 import os
 import random
@@ -65,7 +66,8 @@ if command -v socat >/dev/null 2>&1; then
 elif command -v nc >/dev/null 2>&1; then
   printf '%s\\n' "$PAYLOAD" | nc -U -w 1 "$SOCK" >/dev/null 2>&1 &
 elif command -v curl >/dev/null 2>&1; then
-  printf '%s\\n' "$PAYLOAD" | curl -s --max-time 1 --unix-socket "$SOCK" -X POST --data-binary @- http://localhost/ >/dev/null 2>&1 &
+  printf '%s\\n' "$PAYLOAD" | curl -s --max-time 1 --unix-socket "$SOCK" \\
+    -X POST --data-binary @- http://localhost/ >/dev/null 2>&1 &
 fi
 exit 0
 """
@@ -76,9 +78,7 @@ def normalize_spotify_id(raw_id: str | None) -> str:
     if not raw_id or not isinstance(raw_id, str):
         return ""
     val = raw_id.strip()
-    if val.startswith("spotify:track:"):
-        val = val.split(":", 2)[2].strip()
-    elif val.startswith("spotify:episode:"):
+    if val.startswith("spotify:track:") or val.startswith("spotify:episode:"):
         val = val.split(":", 2)[2].strip()
     if len(val) == 32 and all(c in _HEX_CHARS for c in val):
         num = int(val, 16)
@@ -102,10 +102,8 @@ def write_onevent_emitter(script_path: str | None = None) -> str:
         f.write(_EMITTER_SCRIPT_CONTENT)
     os.chmod(target_path, 0o700)
     if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
-        try:
+        with contextlib.suppress(OSError):
             os.chown(target_path, decky_shim.DECK_UID, decky_shim.DECK_UID)
-        except OSError:
-            pass
     return target_path
 
 
@@ -265,10 +263,8 @@ class LibrespotEventServer:
         if parent:
             os.makedirs(parent, exist_ok=True)
         if os.path.exists(self.sock_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.sock_path)
-            except OSError:
-                pass
 
         start_unix = getattr(asyncio, "start_unix_server", None)
         if start_unix is None:
@@ -296,10 +292,8 @@ class LibrespotEventServer:
         self._running = False
         if self._debounce_task and not self._debounce_task.done():
             self._debounce_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._debounce_task
-            except asyncio.CancelledError:
-                pass
         self._debounce_task = None
 
         if self._server is not None:
@@ -311,10 +305,8 @@ class LibrespotEventServer:
             self._server = None
 
         if os.path.exists(self.sock_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.sock_path)
-            except OSError:
-                pass
 
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -379,9 +371,7 @@ class LibrespotEventServer:
             }
             mapped_state = _fsm_state_map.get(ev_name)
             reason = "session_disconnected" if ev_name == "session_disconnected" else None
-            audio_backend = (
-                (getattr(self._plugin, "_settings", None) or {}).get("audio_backend", "librespot")
-            )
+            audio_backend = (getattr(self._plugin, "_settings", None) or {}).get("audio_backend", "librespot")
             fsm_snap = fsm.apply_event(
                 source="onevent",
                 state=mapped_state,
@@ -477,18 +467,15 @@ class LibrespotEventServer:
             return False
 
         # If actively playing for > ONEVENT_SILENCE_THRESHOLD_S since server start with zero events received
-        if (
+        return not (
             getattr(p, "_poll_play_state", None) == "playing"
             and self.last_event_at == 0.0
             and self._started_at > 0.0
-            and (time.monotonic() - self._started_at) > ONEVENT_SILENCE_THRESHOLD_S
-        ):
-            return False
-
-        return True
+            and time.monotonic() - self._started_at > ONEVENT_SILENCE_THRESHOLD_S
+        )
 
     def get_poll_interval(self, plugin=None) -> float:
-        """Return 20.0s when librespot + --onevent are healthy and local, 15.0s-20.0s on spotify_client or paused/idle, 3.0s only when actively playing on remote or unhealthy librespot."""
+        """Return 20.0s when librespot + --onevent are healthy and local, 15.0s-20.0s on spotify_client or paused/idle, 3.0s only when actively playing on remote or unhealthy librespot."""  # noqa: E501
         p = plugin or self._plugin
         settings = getattr(p, "_settings", None) or {}
         play_state = getattr(p, "_poll_play_state", None)
@@ -627,7 +614,7 @@ class SessionBookmarkManager:
         if not self.bookmark_file or not os.path.isfile(self.bookmark_file):
             return self._bookmark
         try:
-            with open(self.bookmark_file, "r", encoding="utf-8") as f:
+            with open(self.bookmark_file, encoding="utf-8") as f:
                 data = json.load(f)
             if not isinstance(data, dict) or not str(data.get("track_uri") or "").strip():
                 return None
@@ -680,10 +667,8 @@ class SessionBookmarkManager:
         """Clear in-memory and on-disk session bookmark."""
         self._bookmark = None
         if self.bookmark_file and os.path.exists(self.bookmark_file):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(self.bookmark_file)
-            except OSError:
-                pass
 
     def snapshot_from_state(
         self,
@@ -735,9 +720,7 @@ class SessionBookmarkManager:
             else (meta.get("name") or (self._bookmark or {}).get("track_name") or "")
         )
         resolved_artist = (
-            artist
-            if artist is not None
-            else (meta.get("artist") or (self._bookmark or {}).get("artist") or "")
+            artist if artist is not None else (meta.get("artist") or (self._bookmark or {}).get("artist") or "")
         )
         resolved_saved_at = float(saved_at if saved_at is not None else time.time())
 
@@ -760,7 +743,12 @@ class SessionBookmarkManager:
         self._bookmark = snapshot
 
         now_mono = time.monotonic()
-        if force or state_changed or self._last_snapshot_write_ts == 0.0 or (now_mono - self._last_snapshot_write_ts) >= self.snapshot_throttle_s:
+        if (
+            force
+            or state_changed
+            or self._last_snapshot_write_ts == 0.0
+            or (now_mono - self._last_snapshot_write_ts) >= self.snapshot_throttle_s
+        ):
             self._write_bookmark_atomic(snapshot)
 
         return dict(snapshot)
@@ -831,6 +819,7 @@ class SessionBookmarkManager:
             self._network_lost_session = False
             try:
                 from py_modules.domains.library.offline import notify_outbox_ready_if_pending
+
                 await notify_outbox_ready_if_pending()
             except Exception as exc:
                 decky.logger.debug("notify_outbox_ready_if_pending failed: %s", exc)
@@ -902,7 +891,13 @@ class SessionBookmarkManager:
             )
             has_mock_start = hasattr(getattr(self._plugin, "start_librespot", None), "assert_called")
             has_active_bookmark = bool((self._bookmark or {}).get("was_playing"))
-            if is_running or ls_proc is not None or source in ("watchdog", "wifi") or has_mock_start or has_active_bookmark:
+            if (
+                is_running
+                or ls_proc is not None
+                or source in ("watchdog", "wifi")
+                or has_mock_start
+                or has_active_bookmark
+            ):
                 if hasattr(self._plugin, "_kill_librespot"):
                     await self._plugin._kill_librespot()
                 if hasattr(self._plugin, "start_librespot"):
@@ -969,7 +964,9 @@ class SessionBookmarkManager:
         async with self._recovery_lock:
             now_mono = time.monotonic()
             if self._last_recovery_ts > 0.0 and (now_mono - self._last_recovery_ts) < self.cooldown_s:
-                decky.logger.info("Skipping duplicate wake recovery from %s (within %.1fs cooldown)", source, self.cooldown_s)
+                decky.logger.info(
+                    "Skipping duplicate wake recovery from %s (within %.1fs cooldown)", source, self.cooldown_s
+                )
                 return {"ok": True, "skipped": "cooldown", "source": source}
 
             self._last_recovery_ts = now_mono
@@ -1174,7 +1171,7 @@ def cleanup_stale_runtime_files(runtime_dir: str, pid_files: list[str] | None = 
         if not os.path.isfile(pid_path):
             continue
         try:
-            with open(pid_path, "r", encoding="utf-8", errors="replace") as f:
+            with open(pid_path, encoding="utf-8", errors="replace") as f:
                 first_line = f.readline().strip()
             pid = int(first_line) if first_line else -1
         except (OSError, ValueError):
@@ -1197,7 +1194,7 @@ def quarantine_corrupt_json(path: str) -> bool:
     if not path or not os.path.isfile(path):
         return False
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             json.load(f)
         return False
     except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:

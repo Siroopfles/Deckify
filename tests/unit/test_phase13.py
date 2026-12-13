@@ -8,10 +8,12 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main
-from py_modules.domains import library as rpc_library, playback as rpc_playback
+
+from py_modules.domains import library as rpc_library
+from py_modules.domains import playback as rpc_playback
+from py_modules.domains.audio import engine
 from py_modules.domains.library import catalog as lib_catalog
 from py_modules.domains.playback import controls as playback_controls
-from py_modules.domains.audio import engine
 
 
 class TestPhase13LibraryAndGuardrails(unittest.IsolatedAsyncioTestCase):
@@ -151,32 +153,32 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
     MULTI_STREAM_FIXTURE = (
         "Sink Input #10\n"
         "    Driver: PipeWire\n"
-        "    application.name = \"Chromium\"\n"
-        "    application.process.binary = \"steamwebhelper\"\n"
-        "    application.process.id = \"1001\"\n"
-        "    media.name = \"spotify\"\n"
+        '    application.name = "Chromium"\n'
+        '    application.process.binary = "steamwebhelper"\n'
+        '    application.process.id = "1001"\n'
+        '    media.name = "spotify"\n'
         "Sink Input #11\n"
         "    Driver: PipeWire\n"
-        "    application.name = \"Chromium\"\n"
-        "    application.process.binary = \"chromium\"\n"
-        "    application.process.id = \"1002\"\n"
+        '    application.name = "Chromium"\n'
+        '    application.process.binary = "chromium"\n'
+        '    application.process.id = "1002"\n'
         "Sink Input #12\n"
         "    Driver: PipeWire\n"
-        "    application.name = \"Cyberpunk2077\"\n"
-        "    application.process.binary = \"wine64-preloader\"\n"
-        "    application.process.id = \"2001\"\n"
+        '    application.name = "Cyberpunk2077"\n'
+        '    application.process.binary = "wine64-preloader"\n'
+        '    application.process.id = "2001"\n'
         "Sink Input #13\n"
         "    Driver: PipeWire\n"
-        "    application.name = \"librespot\"\n"
-        "    application.process.id = \"3001\"\n"
+        '    application.name = "librespot"\n'
+        '    application.process.id = "3001"\n'
         "Sink Input #14\n"
         "    Driver: PipeWire\n"
-        "    node.name = \"com.spotify.client\"\n"
-        "    application.process.id = \"3002\"\n"
+        '    node.name = "com.spotify.client"\n'
+        '    application.process.id = "3002"\n'
         "Sink Input #15\n"
         "    Driver: PipeWire\n"
-        "    node.name = \"deckify_eq_out\"\n"
-        "    application.process.id = \"3003\"\n"
+        '    node.name = "deckify_eq_out"\n'
+        '    application.process.id = "3003"\n'
     )
 
     def test_resolve_spotify_sink_input_ids_filters_denylist_and_games(self):
@@ -191,7 +193,9 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
         list_proc = SimpleNamespace(returncode=0, stdout=self.MULTI_STREAM_FIXTURE, stderr="")
         move_proc = SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        with patch("py_modules.domains.audio.engine.subprocess.run", side_effect=[list_proc, move_proc, move_proc, move_proc]) as mock_run:
+        with patch(
+            "py_modules.domains.audio.engine.subprocess.run", side_effect=[list_proc, move_proc, move_proc, move_proc]
+        ) as mock_run:
             ok = engine._set_pactl_sink_input("alsa_output.pci")
 
         self.assertTrue(ok)
@@ -211,16 +215,18 @@ class TestPhase13SinkInputGuardrails(unittest.TestCase):
 
         no_spotify_stdout = (
             "Sink Input #10\n"
-            "    application.name = \"Chromium\"\n"
-            "    application.process.binary = \"steamwebhelper\"\n"
+            '    application.name = "Chromium"\n'
+            '    application.process.binary = "steamwebhelper"\n'
             "Sink Input #12\n"
-            "    application.name = \"Cyberpunk2077\"\n"
-            "    application.process.binary = \"wine64-preloader\"\n"
+            '    application.name = "Cyberpunk2077"\n'
+            '    application.process.binary = "wine64-preloader"\n'
         )
         list_proc = SimpleNamespace(returncode=0, stdout=no_spotify_stdout, stderr="")
 
-        with patch("py_modules.domains.audio.engine.subprocess.run", return_value=list_proc) as mock_run, \
-             patch.object(engine.decky.logger, "debug") as mock_debug:
+        with (
+            patch("py_modules.domains.audio.engine.subprocess.run", return_value=list_proc) as mock_run,
+            patch.object(engine.decky.logger, "debug") as mock_debug,
+        ):
             ok = engine._set_pactl_sink_input("alsa_output.pci")
 
         self.assertFalse(ok)

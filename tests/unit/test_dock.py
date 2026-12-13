@@ -20,7 +20,6 @@ with patch.dict(
 from py_modules.domains.playback import volume
 from py_modules.features import dock
 
-
 PACTL_SINKS_SAMPLE = """Sink #42
 \tState: RUNNING
 \tName: alsa_output.pci-0000_04_00.6.acp5x.HiFi__hw_acp5x_1__sink
@@ -262,7 +261,9 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         switcher = dock.DockAudioSwitcher(plugin)
 
         with (
-            patch.object(dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["hdmi"], s["usb"]], s["internal"]["name"]))),
+            patch.object(
+                dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["hdmi"], s["usb"]], s["internal"]["name"]))
+            ),
             patch.object(volume, "set_audio_sink", new=AsyncMock(return_value={"ok": True})) as m_set,
             patch.object(volume, "configure_pipewire_clock", new=AsyncMock()),
             patch.object(dock.decky, "emit", new=AsyncMock()),
@@ -277,7 +278,9 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         switcher = dock.DockAudioSwitcher(plugin)
 
         with (
-            patch.object(dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["hdmi"], s["usb"]], s["internal"]["name"]))),
+            patch.object(
+                dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["hdmi"], s["usb"]], s["internal"]["name"]))
+            ),
             patch.object(volume, "set_audio_sink", new=AsyncMock(return_value={"ok": True})) as m_set,
             patch.object(volume, "configure_pipewire_clock", new=AsyncMock()),
             patch.object(dock.decky, "emit", new=AsyncMock()),
@@ -292,7 +295,9 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         switcher = dock.DockAudioSwitcher(plugin)
 
         with (
-            patch.object(dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["bt"], s["usb"]], s["bt"]["name"]))),
+            patch.object(
+                dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["bt"], s["usb"]], s["bt"]["name"]))
+            ),
             patch.object(volume, "set_audio_sink", new=AsyncMock(return_value={"ok": True})) as m_set,
             patch.object(volume, "configure_pipewire_clock", new=AsyncMock()),
             patch.object(dock.decky, "emit", new=AsyncMock()),
@@ -318,7 +323,9 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         plugin2 = self._make_plugin(dock_respect_bluetooth=False)
         switcher2 = dock.DockAudioSwitcher(plugin2)
         with (
-            patch.object(dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["bt"], s["usb"]], s["bt"]["name"]))),
+            patch.object(
+                dock, "_exec", new=AsyncMock(return_value=([s["internal"], s["bt"], s["usb"]], s["bt"]["name"]))
+            ),
             patch.object(volume, "set_audio_sink", new=AsyncMock(return_value={"ok": True})) as m_set3,
             patch.object(volume, "configure_pipewire_clock", new=AsyncMock()),
             patch.object(dock.decky, "emit", new=AsyncMock()),
@@ -813,7 +820,11 @@ class TestSinkLossAndWatchdog(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(dock.shutil, "which", return_value="/usr/bin/pactl"),
-            patch.object(dock, "_build_deck_command", return_value=(["pactl", "subscribe"], {"LD_LIBRARY_PATH": "/bad", "PATH": "/usr/bin"})),
+            patch.object(
+                dock,
+                "_build_deck_command",
+                return_value=(["pactl", "subscribe"], {"LD_LIBRARY_PATH": "/bad", "PATH": "/usr/bin"}),
+            ),
             patch.object(dock.asyncio, "create_subprocess_exec", side_effect=_fake_exec),
             patch.object(dock.asyncio, "sleep", side_effect=_fake_sleep),
         ):
@@ -908,4 +919,3 @@ class TestDockWatchdogRecovery(unittest.IsolatedAsyncioTestCase):
 
         dock_sw.start.assert_called_once_with()
         m_warn.assert_not_called()
-

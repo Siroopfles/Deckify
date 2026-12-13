@@ -5,7 +5,7 @@ import secrets
 import urllib.parse
 import urllib.request
 
-from py_modules.core.config import SPOTIFY_TOKEN_URL, _API_SSL_CTX
+from py_modules.core.config import _API_SSL_CTX, SPOTIFY_TOKEN_URL
 
 
 def _generate_pkce_pair() -> tuple[str, str]:

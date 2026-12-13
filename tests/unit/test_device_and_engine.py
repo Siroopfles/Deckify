@@ -1,10 +1,5 @@
-import asyncio
-import io
 import json
 import os
-import socket
-import ssl
-import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -34,9 +29,11 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     def test_get_mdns_host(self):
         with patch("socket.gethostname", return_value="steamdeck"):
             self.assertEqual(device._get_mdns_host(), "steamdeck.local")
-        with patch("socket.gethostname", side_effect=Exception("error")):
-            with patch.object(device, "_get_lan_ip", return_value="192.168.1.50"):
-                self.assertEqual(device._get_mdns_host(), "192.168.1.50")
+        with (
+            patch("socket.gethostname", side_effect=Exception("error")),
+            patch.object(device, "_get_lan_ip", return_value="192.168.1.50"),
+        ):
+            self.assertEqual(device._get_mdns_host(), "192.168.1.50")
 
     def test_ensure_ssl_cert_paths(self):
         with tempfile.TemporaryDirectory() as tmpdir:

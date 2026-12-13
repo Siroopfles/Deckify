@@ -5,6 +5,7 @@ Parses Valve binary KeyValues (shortcuts.vdf), text KeyValues
 for Non-Steam shortcuts matching SteamClient.Apps `unAppID`.
 """
 import base64
+import contextlib
 import glob
 import os
 import re
@@ -90,7 +91,7 @@ def compute_non_steam_appid(exe: str, app_name: str, raw_appid: int | None = Non
         normalized = normalize_appid(raw_appid)
         if normalized is not None:
             return normalized
-    crc = zlib.crc32(f"{exe}{app_name}".encode("utf-8")) & 0xFFFFFFFF
+    crc = zlib.crc32(f"{exe}{app_name}".encode()) & 0xFFFFFFFF
     return (crc | 0x80000000) & 0xFFFFFFFF
 
 
@@ -180,7 +181,7 @@ def _steam_roots() -> list[str]:
 
 def _read_text(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
     except OSError:
         return ""
@@ -266,10 +267,8 @@ def _read_image_data_uri(file_path: str) -> str:
         return ""
     finally:
         if fd >= 0:
-            try:
+            with contextlib.suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
     if not raw or len(raw) > MAX_IMAGE_BYTES:
         return ""
     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
@@ -329,10 +328,8 @@ def _read_bounded_vdf(path: str) -> bytes | None:
         return None
     finally:
         if fd >= 0:
-            try:
+            with contextlib.suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
     if len(data) > _MAX_VDF_BYTES:
         return None
     return data

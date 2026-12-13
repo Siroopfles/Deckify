@@ -15,9 +15,11 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.features import soundtrack
-from py_modules.features.soundtrack import SoundtrackManager
+import contextlib  # noqa: E402
+
+from py_modules.core import config as common  # noqa: E402
+from py_modules.features import soundtrack  # noqa: E402
+from py_modules.features.soundtrack import SoundtrackManager  # noqa: E402
 
 PL_A = "spotify:playlist:aaa"
 PL_B = "spotify:playlist:bbb"
@@ -79,10 +81,18 @@ class TestProfiles(SoundtrackBase):
         self.assertIsNone(self.mgr.get_profile(100))
 
     def test_validation(self):
-        for bad in (0, -5, "abc", None, 2 ** 33, True):
+        for bad in (0, -5, "abc", None, 2**33, True):
             self.assertFalse(self.mgr.save_profile(bad, {})["ok"])
-        self.mgr.save_profile(5, {"mode": "bogus", "exit_policy": "x", "playlists": [{"uri": "http://evil"}, {"uri": PL_A}],
-                                  "volume_override": 500, "unknown_key": 1})
+        self.mgr.save_profile(
+            5,
+            {
+                "mode": "bogus",
+                "exit_policy": "x",
+                "playlists": [{"uri": "http://evil"}, {"uri": PL_A}],
+                "volume_override": 500,
+                "unknown_key": 1,
+            },
+        )
         p = self.mgr.get_profile(5)
         self.assertEqual(p["mode"], "shuffle")
         self.assertEqual(p["exit_policy"], "restore_snapshot")
@@ -144,16 +154,27 @@ class TestLifecycle(SoundtrackBase):
 
     async def test_prompt_when_already_playing(self):
         self.mgr.save_profile(10, {"playlists": [{"uri": PL_A}], "always_auto_start": False})
-        with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap())), \
-                patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as emit:
+        with (
+            patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap())),
+            patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as emit,
+        ):
             await self.mgr.handle_app_lifecycle(10, True)
             await self.settle()
         self.plugin.play_tracks.assert_not_called()
         emit.assert_any_await("soundtrack_prompt_switch", {"app_id": 10, "app_name": ""})
 
     async def test_resume_position_on_launch(self):
-        self.mgr.save_profile(10, {"playlists": [{"uri": PL_A}], "always_auto_start": True, "mode": "random",
-                                   "last_track_uri": "spotify:track:t9", "last_position_ms": 5555, "last_context_uri": PL_A})
+        self.mgr.save_profile(
+            10,
+            {
+                "playlists": [{"uri": PL_A}],
+                "always_auto_start": True,
+                "mode": "random",
+                "last_track_uri": "spotify:track:t9",
+                "last_position_ms": 5555,
+                "last_context_uri": PL_A,
+            },
+        )
         with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=False))):
             await self.mgr.handle_app_lifecycle(10, True)
             await self.settle()
@@ -162,7 +183,16 @@ class TestLifecycle(SoundtrackBase):
 
     async def test_exit_saves_position_and_restores_snapshot(self):
         self.mgr.save_profile(10, {"playlists": [{"uri": PL_A}], "always_auto_start": True, "mode": "random"})
-        states = [snap(), {"is_playing": True, "context_uri": PL_A, "track_uri": "spotify:track:g1", "position_ms": 9999, "volume": 70}]
+        states = [
+            snap(),
+            {
+                "is_playing": True,
+                "context_uri": PL_A,
+                "track_uri": "spotify:track:g1",
+                "position_ms": 9999,
+                "volume": 70,
+            },
+        ]
         with patch.object(self.mgr, "get_player_state", AsyncMock(side_effect=states)):
             await self.mgr.handle_app_lifecycle(10, True)
             await self.settle()
@@ -298,11 +328,19 @@ class TestSettingsSanitize(unittest.TestCase):
     def test_load_settings_bounds(self):
         import json
         import os
+
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "s.json")
             with open(path, "w") as f:
-                json.dump({"soundtrack_launch_debounce": 99, "soundtrack_exit_debounce": "x",
-                           "soundtrack_unbound_policy": "boom", "soundtrack_default_mode": 3}, f)
+                json.dump(
+                    {
+                        "soundtrack_launch_debounce": 99,
+                        "soundtrack_exit_debounce": "x",
+                        "soundtrack_unbound_policy": "boom",
+                        "soundtrack_default_mode": 3,
+                    },
+                    f,
+                )
             s = common._load_settings(path)
         self.assertEqual(s["soundtrack_launch_debounce"], 10.0)
         self.assertEqual(s["soundtrack_exit_debounce"], 3.0)
@@ -313,6 +351,7 @@ class TestSettingsSanitize(unittest.TestCase):
 class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         from test_token_refresh import main
+
         self.main = main
         self.plugin = main.Plugin()
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
@@ -328,7 +367,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.plugin.get_game_soundtrack_profiles(), {})
 
     async def test_rejects_bad_app_ids(self):
-        for bad in (-1, 0, "x", None, 2 ** 40):
+        for bad in (-1, 0, "x", None, 2**40):
             self.assertFalse((await self.plugin.save_game_soundtrack_profile(bad, {}))["ok"])
             self.assertFalse((await self.plugin.handle_app_lifetime_event(bad, True))["ok"])
             self.assertFalse((await self.plugin.delete_game_soundtrack_profile(bad))["ok"])
@@ -383,7 +422,6 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             await self.plugin.play_tracks(context_uri=PL_A)
         self.assertNotIn("position_ms", ex.await_args.args[-1])
 
-
     async def test_get_playlists_and_search_include_uri(self):
         from py_modules.domains import library as rpc_library
 
@@ -393,7 +431,14 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
         playlists_resp = {
             "items": [
-                {"id": "pl1", "name": "With URI", "uri": "spotify:playlist:pl1", "images": [], "tracks": {"total": 5}, "owner": {"id": "u1"}},
+                {
+                    "id": "pl1",
+                    "name": "With URI",
+                    "uri": "spotify:playlist:pl1",
+                    "images": [],
+                    "tracks": {"total": 5},
+                    "owner": {"id": "u1"},
+                },
                 {"id": "pl2", "name": "Without URI", "images": [], "tracks": {"total": 3}, "owner": {"id": "u1"}},
             ],
             "total": 2,
@@ -421,34 +466,45 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
     async def test_bind_current_music_appends_and_resolves_name(self):
         mgr = self.plugin._get_soundtrack_manager()
-        mgr.save_profile(1245620, {
-            "app_name": "Elden Ring",
-            "playlists": [{"uri": "spotify:playlist:existing", "name": "Existing", "image": ""}],
-            "mode": "rotation",
-        })
-        mgr.get_player_state = AsyncMock(return_value={
-            "is_playing": True,
-            "context_uri": "spotify:playlist:new123",
-            "track_uri": "spotify:track:t1",
-            "position_ms": 1000,
-            "volume": 80,
-        })
+        mgr.save_profile(
+            1245620,
+            {
+                "app_name": "Elden Ring",
+                "playlists": [{"uri": "spotify:playlist:existing", "name": "Existing", "image": ""}],
+                "mode": "rotation",
+            },
+        )
+        mgr.get_player_state = AsyncMock(
+            return_value={
+                "is_playing": True,
+                "context_uri": "spotify:playlist:new123",
+                "track_uri": "spotify:track:t1",
+                "position_ms": 1000,
+                "volume": 80,
+            }
+        )
         self.plugin._ensure_token = AsyncMock(return_value="tok")
-        mock_api = lambda *a, **kw: {
-            "name": "Boss Music",
-            "images": [{"url": "https://i.scdn.co/image/boss"}],
-        }
+
+        def mock_api(*a, **kw):
+            return {
+                "name": "Boss Music",
+                "images": [{"url": "https://i.scdn.co/image/boss"}],
+            }
+
         with patch.dict(mgr._resolve_context_metadata.__globals__, {"_spotify_api_request": mock_api}):
             res = await mgr.bind_current_music_to_game(1245620, "Elden Ring")
         self.assertTrue(res["ok"])
         pls = res["profile"]["playlists"]
         self.assertEqual(len(pls), 2)
         self.assertEqual(pls[0]["uri"], "spotify:playlist:existing")
-        self.assertEqual(pls[1], {
-            "uri": "spotify:playlist:new123",
-            "name": "Boss Music",
-            "image": "",
-        })
+        self.assertEqual(
+            pls[1],
+            {
+                "uri": "spotify:playlist:new123",
+                "name": "Boss Music",
+                "image": "",
+            },
+        )
         self.assertEqual(res["profile"]["mode"], "rotation")
 
     async def test_save_and_delete_profile_refresh_active_overrides(self):
@@ -532,10 +588,8 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             mock_set_duck.assert_awaited_once_with(False, reason="voice")
         finally:
             mgr._exit_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await mgr._exit_task
-            except asyncio.CancelledError:
-                pass
 
     async def test_status_and_ducking_state_expose_game_override_and_hide_snapshot(self):
         from py_modules.features import equalizer
@@ -580,14 +634,18 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.plugin._settings.get("active_game_override_snapshot"))
 
     async def test_set_setting_strips_internal_keys_from_event_and_response(self):
-        self.plugin._settings.update({
-            "active_game_override_snapshot": {"app_id": 1091500, "eq_preset": "gaming"},
-            "access_token": "secret-access",
-            "refresh_token": "secret-refresh",
-            "token_expires_at": 9999999999,
-        })
-        with patch.object(self.main, "_save_settings"), \
-             patch.object(self.main.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        self.plugin._settings.update(
+            {
+                "active_game_override_snapshot": {"app_id": 1091500, "eq_preset": "gaming"},
+                "access_token": "secret-access",
+                "refresh_token": "secret-refresh",
+                "token_expires_at": 9999999999,
+            }
+        )
+        with (
+            patch.object(self.main, "_save_settings"),
+            patch.object(self.main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             res = await self.plugin.set_setting("toast_enabled", False)
 
         self.assertTrue(res["ok"])
@@ -607,25 +665,31 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             self.assertIn(internal_key, self.plugin._settings)
 
     async def test_main_boot_crash_recovery_flat_running_and_sleep_locked(self):
-        # 1. Stale snapshot + initial_eq == "flat" -> cleans stale PID, clears snapshot, tears down EQ, fades to baseline
+        # 1. Stale snapshot + initial_eq == "flat" -> cleans stale PID, clears snapshot, tears down EQ, fades to baseline  # noqa: E501
         flat_settings = {
             **self.main.DEFAULT_SETTINGS,
             "eq_preset": "flat",
             "active_game_override_snapshot": {"app_id": 1091500, "eq_preset": "gaming"},
         }
-        with patch.object(self.main, "_load_settings", return_value=flat_settings), \
-             patch.object(self.main, "_exec", new_callable=AsyncMock), \
-             patch.object(self.main, "SuspendResumeMonitor"), \
-             patch.object(self.main.volume.VoiceActivityDetector, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock), \
-             patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock), \
-             patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
-             patch.object(self.plugin, "start_librespot", new_callable=AsyncMock), \
-             patch.object(self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock) as m_clean, \
-             patch.object(self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as m_apply, \
-             patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade:
+        with (
+            patch.object(self.main, "_load_settings", return_value=flat_settings),
+            patch.object(self.main, "_exec", new_callable=AsyncMock),
+            patch.object(self.main, "SuspendResumeMonitor"),
+            patch.object(self.main.volume.VoiceActivityDetector, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock),
+            patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock),
+            patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock),
+            patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock),
+            patch.object(self.plugin, "start_librespot", new_callable=AsyncMock),
+            patch.object(
+                self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock
+            ) as m_clean,
+            patch.object(
+                self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}
+            ) as m_apply,
+            patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade,
+        ):
             await self.plugin._main()
             m_clean.assert_awaited_once()
             m_apply.assert_awaited_once_with("flat")
@@ -644,21 +708,27 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
         async def mark_running():
             self.plugin._soundtrack_manager._active_game_app_id = 1091500
 
-        with patch.object(self.main, "_load_settings", return_value=running_settings), \
-             patch.object(self.main, "_exec", new_callable=AsyncMock), \
-             patch.object(self.main, "SuspendResumeMonitor"), \
-             patch.object(self.main.volume.VoiceActivityDetector, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock), \
-             patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock), \
-             patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
-             patch.object(self.plugin, "start_librespot", side_effect=mark_running), \
-             patch.object(self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock), \
-             patch.object(self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as m_apply, \
-             patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade:
+        with (
+            patch.object(self.main, "_load_settings", return_value=running_settings),
+            patch.object(self.main, "_exec", new_callable=AsyncMock),
+            patch.object(self.main, "SuspendResumeMonitor"),
+            patch.object(self.main.volume.VoiceActivityDetector, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock),
+            patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock),
+            patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock),
+            patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock),
+            patch.object(self.plugin, "start_librespot", side_effect=mark_running),
+            patch.object(self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock),
+            patch.object(
+                self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}
+            ) as m_apply,
+            patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade,
+        ):
             await self.plugin._main()
-            self.assertEqual(self.plugin._settings["active_game_override_snapshot"], {"app_id": 1091500, "eq_preset": "gaming"})
+            self.assertEqual(
+                self.plugin._settings["active_game_override_snapshot"], {"app_id": 1091500, "eq_preset": "gaming"}
+            )
             m_apply.assert_not_awaited()
             m_fade.assert_not_awaited()
 
@@ -673,19 +743,23 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             self.plugin._volume_fader._sleep_locked = True
             self.plugin._volume_fader._duck_reasons.add("game")
 
-        with patch.object(self.main, "_load_settings", return_value=sleep_settings), \
-             patch.object(self.main, "_exec", new_callable=AsyncMock), \
-             patch.object(self.main, "SuspendResumeMonitor"), \
-             patch.object(self.main.volume.VoiceActivityDetector, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "start"), \
-             patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock), \
-             patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock), \
-             patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock), \
-             patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
-             patch.object(self.plugin, "start_librespot", side_effect=lock_sleep), \
-             patch.object(self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock), \
-             patch.object(self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as m_apply, \
-             patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade:
+        with (
+            patch.object(self.main, "_load_settings", return_value=sleep_settings),
+            patch.object(self.main, "_exec", new_callable=AsyncMock),
+            patch.object(self.main, "SuspendResumeMonitor"),
+            patch.object(self.main.volume.VoiceActivityDetector, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "start"),
+            patch.object(self.main.dock.DockAudioSwitcher, "evaluate_now", new_callable=AsyncMock),
+            patch.object(self.main.resilience.LibrespotEventServer, "start", new_callable=AsyncMock),
+            patch.object(self.main.mpris.MprisBridge, "start", new_callable=AsyncMock),
+            patch.object(self.plugin, "_sync_native_spotify_folders", new_callable=AsyncMock),
+            patch.object(self.plugin, "start_librespot", side_effect=lock_sleep),
+            patch.object(self.main.equalizer.EqualizerManager, "cleanup_stale_process", new_callable=AsyncMock),
+            patch.object(
+                self.main.equalizer.EqualizerManager, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}
+            ) as m_apply,
+            patch.object(self.main.volume.VolumeFader, "fade_to", new_callable=AsyncMock) as m_fade,
+        ):
             await self.plugin._main()
             self.assertIsNone(self.plugin._settings["active_game_override_snapshot"])
             m_apply.assert_awaited_once_with("bass")
@@ -695,9 +769,11 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
     async def test_save_game_soundtrack_profile_offloads_cold_vdf_and_falls_back_for_sync_mock(self):
         loop = asyncio.get_running_loop()
         vdf_mod = self.main.soundtrack.vdf_parser
-        # 1. Cold VDF miss via Plugin.save_game_soundtrack_profile offloads once via run_in_executor (no double VDF scan)
-        with patch.object(vdf_mod, "get_installed_games", return_value=[]) as mock_vdf, \
-             patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec:
+        # 1. Cold VDF miss via Plugin.save_game_soundtrack_profile offloads once via run_in_executor (no double VDF scan)  # noqa: E501
+        with (
+            patch.object(vdf_mod, "get_installed_games", return_value=[]) as mock_vdf,
+            patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec,
+        ):
             res_miss = await self.plugin.save_game_soundtrack_profile(888001, {"eq_preset": "gaming"})
         self.assertTrue(res_miss["ok"])
         self.assertEqual(res_miss["profile"]["app_name"], "")
@@ -706,11 +782,14 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
         # 2. Cold VDF hit offloads once and stores resolved app_name
         self.plugin._settings["game_audio_profiles"].pop("888002", None)
-        with patch.object(
-            vdf_mod,
-            "get_installed_games",
-            return_value=[{"app_id": 888002, "name": "Executor Game"}],
-        ) as mock_vdf_hit, patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec_hit:
+        with (
+            patch.object(
+                vdf_mod,
+                "get_installed_games",
+                return_value=[{"app_id": 888002, "name": "Executor Game"}],
+            ) as mock_vdf_hit,
+            patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec_hit,
+        ):
             res_hit = await self.plugin.save_game_soundtrack_profile(888002, {"eq_preset": "bass"})
         self.assertTrue(res_hit["ok"])
         self.assertEqual(res_hit["profile"]["app_name"], "Executor Game")
@@ -730,12 +809,15 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
 class TestPerGameAudioProfiles(SoundtrackBase):
     def test_sanitize_profile_phase19_fields_and_boundaries(self):
-        self.mgr.save_profile(50, {
-            "eq_preset": "GAMING",
-            "eq_custom_bands": [15.0, -15.0, 1.236, float("nan"), True, "bad"],
-            "ducking_level_override": 99,
-            "volume_override": True,
-        })
+        self.mgr.save_profile(
+            50,
+            {
+                "eq_preset": "GAMING",
+                "eq_custom_bands": [15.0, -15.0, 1.236, float("nan"), True, "bad"],
+                "ducking_level_override": 99,
+                "volume_override": True,
+            },
+        )
         p = self.mgr.get_profile(50)
         self.assertEqual(p["eq_preset"], "gaming")
         self.assertEqual(p["eq_custom_bands"][:6], [12.0, -12.0, 1.24, 0.0, 0.0, 0.0])
@@ -743,12 +825,15 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         self.assertIsNone(p["volume_override"])
 
         # "global" -> None, invalid preset -> None, bool ducking_level_override -> None, -5 -> 0
-        self.mgr.save_profile(50, {
-            "eq_preset": "global",
-            "eq_custom_bands": "not-a-list",
-            "ducking_level_override": True,
-            "volume_override": -1,
-        })
+        self.mgr.save_profile(
+            50,
+            {
+                "eq_preset": "global",
+                "eq_custom_bands": "not-a-list",
+                "ducking_level_override": True,
+                "volume_override": -1,
+            },
+        )
         p2 = self.mgr.get_profile(50)
         self.assertIsNone(p2["eq_preset"])
         self.assertIsNone(p2["eq_custom_bands"])
@@ -762,15 +847,20 @@ class TestPerGameAudioProfiles(SoundtrackBase):
 
     async def test_audio_only_profile_and_prompt_switch_apply_overrides(self):
         # 0-playlist audio-only profile while music is already playing -> applies EQ & volume, zero prompt_switch
-        self.mgr.save_profile(101, {
-            "app_name": "Hades",
-            "playlists": [],
-            "eq_preset": "bass",
-            "volume_override": 65,
-            "ducking_override": False,
-        })
-        with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))), \
-             patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        self.mgr.save_profile(
+            101,
+            {
+                "app_name": "Hades",
+                "playlists": [],
+                "eq_preset": "bass",
+                "volume_override": 65,
+                "ducking_override": False,
+            },
+        )
+        with (
+            patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))),
+            patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             await self.mgr.handle_app_lifecycle(101, True)
             await self.settle()
 
@@ -791,16 +881,21 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         # Linked playlist with always_auto_start=False while music is playing -> prompt_switch AND audio overrides
         self.plugin._equalizer_manager.apply_ephemeral_preset.reset_mock()
         self.plugin._volume_fader.apply_game_override.reset_mock()
-        self.mgr.save_profile(102, {
-            "app_name": "Elden Ring",
-            "playlists": [{"uri": PL_A, "name": "Epic"}],
-            "always_auto_start": False,
-            "eq_preset": "gaming",
-            "volume_override": 70,
-            "ducking_level_override": 40,
-        })
-        with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))), \
-             patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        self.mgr.save_profile(
+            102,
+            {
+                "app_name": "Elden Ring",
+                "playlists": [{"uri": PL_A, "name": "Epic"}],
+                "always_auto_start": False,
+                "eq_preset": "gaming",
+                "volume_override": 70,
+                "ducking_level_override": 40,
+            },
+        )
+        with (
+            patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))),
+            patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             await self.mgr.handle_app_lifecycle(102, True)
             await self.settle()
 
@@ -838,11 +933,14 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         self.plugin._equalizer_manager.clear_ephemeral_override = AsyncMock(side_effect=rec_eq_clear)
         self.plugin._volume_fader.clear_game_override = AsyncMock(side_effect=rec_fader_clear)
 
-        self.mgr.save_profile(200, {
-            "app_name": "Portal 2",
-            "eq_preset": "vocal",
-            "volume_override": 75,
-        })
+        self.mgr.save_profile(
+            200,
+            {
+                "app_name": "Portal 2",
+                "eq_preset": "vocal",
+                "volume_override": 75,
+            },
+        )
         await self.mgr._run_launch(200)
         self.assertEqual(events, ["eq_apply", "fader_apply"])
         self.assertEqual(self.plugin._settings["active_game_override_snapshot"]["app_id"], 200)
@@ -853,20 +951,26 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         self.assertIsNone(self.plugin._settings["active_game_override_snapshot"])
 
     async def test_back_to_back_game_switch_preserves_pre_game_snapshot(self):
-        self.mgr.save_profile(301, {
-            "app_name": "Game A",
-            "playlists": [{"uri": PL_A}],
-            "always_auto_start": True,
-            "eq_preset": "bass",
-            "volume_override": 60,
-        })
-        self.mgr.save_profile(302, {
-            "app_name": "Game B",
-            "playlists": [],
-            "eq_preset": None,  # Use Global
-            "volume_override": 85,
-            "ducking_override": False,
-        })
+        self.mgr.save_profile(
+            301,
+            {
+                "app_name": "Game A",
+                "playlists": [{"uri": PL_A}],
+                "always_auto_start": True,
+                "eq_preset": "bass",
+                "volume_override": 60,
+            },
+        )
+        self.mgr.save_profile(
+            302,
+            {
+                "app_name": "Game B",
+                "playlists": [],
+                "eq_preset": None,  # Use Global
+                "volume_override": 85,
+                "ducking_override": False,
+            },
+        )
 
         snap_pre = snap(playing=True, ctx="spotify:playlist:orig", track="spotify:track:orig", pos=12345)
         snap_in_a = snap(playing=True, ctx=PL_A, track="spotify:track:gameA", pos=9000)
@@ -892,13 +996,16 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         )
 
     async def test_exit_always_restores_eq_and_volume_on_keep_playing_and_manual_pause(self):
-        self.mgr.save_profile(401, {
-            "playlists": [{"uri": PL_A}],
-            "always_auto_start": True,
-            "exit_policy": "keep_playing",
-            "eq_preset": "gaming",
-            "volume_override": 55,
-        })
+        self.mgr.save_profile(
+            401,
+            {
+                "playlists": [{"uri": PL_A}],
+                "always_auto_start": True,
+                "exit_policy": "keep_playing",
+                "eq_preset": "gaming",
+                "volume_override": 55,
+            },
+        )
         with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))):
             await self.mgr.handle_app_lifecycle(401, True)
             await self.settle()
@@ -913,15 +1020,18 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         self.plugin.control_playback.assert_not_called()
 
     async def test_sleep_locked_exit_restores_eq_and_clears_snapshot_without_unduck_or_play(self):
-        self.mgr.save_profile(501, {
-            "app_name": "Skyrim",
-            "playlists": [{"uri": PL_A}],
-            "always_auto_start": True,
-            "exit_policy": "restore_snapshot",
-            "eq_preset": "custom",
-            "eq_custom_bands": [3.0] * 10,
-            "volume_override": 65,
-        })
+        self.mgr.save_profile(
+            501,
+            {
+                "app_name": "Skyrim",
+                "playlists": [{"uri": PL_A}],
+                "always_auto_start": True,
+                "exit_policy": "restore_snapshot",
+                "eq_preset": "custom",
+                "eq_custom_bands": [3.0] * 10,
+                "volume_override": 65,
+            },
+        )
         with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))):
             await self.mgr.handle_app_lifecycle(501, True)
             await self.settle()
@@ -989,8 +1099,10 @@ class TestPerGameAudioProfiles(SoundtrackBase):
 
             # Explicit name overrides fallback; empty bind falls back to existing/vdf_parser
             self.plugin._settings["game_audio_profiles"].pop(str(non_steam_id), None)
-            with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))), \
-                 patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))):
+            with (
+                patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))),
+                patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))),
+            ):
                 res_bind = await self.mgr.bind_current_music_to_game(non_steam_id, "")
             self.assertTrue(res_bind["ok"])
             self.assertEqual(res_bind["profile"]["app_name"], "PCSX2")
@@ -998,8 +1110,10 @@ class TestPerGameAudioProfiles(SoundtrackBase):
             # Preserves explicit non-empty name
             res_explicit = self.mgr.save_profile(non_steam_id, {"app_name": "Custom Label"})
             self.assertEqual(res_explicit["profile"]["app_name"], "Custom Label")
-            with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_B))), \
-                 patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST2", ""))):
+            with (
+                patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_B))),
+                patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST2", ""))),
+            ):
                 res_bind_keep = await self.mgr.bind_current_music_to_game(non_steam_id, "")
             self.assertEqual(res_bind_keep["profile"]["app_name"], "Custom Label")
 
@@ -1016,12 +1130,15 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         self.plugin._settings["game_audio_profiles"][str(non_steam_id)] = legacy_profile
         self.plugin._save_settings.reset_mock()
 
-        with patch.object(
-            soundtrack.vdf_parser,
-            "get_installed_games",
-            return_value=[{"app_id": non_steam_id, "name": "PCSX2"}],
-        ), patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit, \
-           patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))):
+        with (
+            patch.object(
+                soundtrack.vdf_parser,
+                "get_installed_games",
+                return_value=[{"app_id": non_steam_id, "name": "PCSX2"}],
+            ),
+            patch.object(soundtrack.decky, "emit", new_callable=AsyncMock) as mock_emit,
+            patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(playing=True))),
+        ):
             await self.mgr.handle_app_lifecycle(non_steam_id, True)
             await self.settle()
 
@@ -1034,16 +1151,22 @@ class TestPerGameAudioProfiles(SoundtrackBase):
             self.plugin._settings["active_game_override_snapshot"]["app_name"],
             "PCSX2",
         )
-        mock_emit.assert_any_await("game_audio_override_changed", {
-            "active": True,
-            "app_id": non_steam_id,
-            "app_name": "PCSX2",
-            "eq_preset": "gaming",
-        })
-        mock_emit.assert_any_await("soundtrack_prompt_switch", {
-            "app_id": non_steam_id,
-            "app_name": "PCSX2",
-        })
+        mock_emit.assert_any_await(
+            "game_audio_override_changed",
+            {
+                "active": True,
+                "app_id": non_steam_id,
+                "app_name": "PCSX2",
+                "eq_preset": "gaming",
+            },
+        )
+        mock_emit.assert_any_await(
+            "soundtrack_prompt_switch",
+            {
+                "app_id": non_steam_id,
+                "app_name": "PCSX2",
+            },
+        )
 
     async def test_resolve_app_name_sanitizes_bounds_whitespace_and_bool_app_id(self):
         long_title = "X" * 250
@@ -1056,11 +1179,11 @@ class TestPerGameAudioProfiles(SoundtrackBase):
                 {"app_id": 1, "name": vdf_long},
             ],
         ):
-            # Whitespace-only app_name triggers fallback, skips bool app_id==True for app_id=1, and bounds to MAX_STR (200)
+            # Whitespace-only app_name triggers fallback, skips bool app_id==True for app_id=1, and bounds to MAX_STR (200)  # noqa: E501
             res_ws = self.mgr.save_profile(1, {"app_name": "   \t\n  "})
             self.assertTrue(res_ws["ok"])
             self.assertLessEqual(len(res_ws["profile"]["app_name"]), soundtrack.MAX_STR)
-            self.assertEqual(res_ws["profile"]["app_name"], vdf_long[:soundtrack.MAX_STR].strip())
+            self.assertEqual(res_ws["profile"]["app_name"], vdf_long[: soundtrack.MAX_STR].strip())
 
             # Explicit oversized app_name in save_profile and bind_current_music_to_game is bounded to MAX_STR
             res_long = self.mgr.save_profile(1, {"app_name": long_title})
@@ -1068,10 +1191,12 @@ class TestPerGameAudioProfiles(SoundtrackBase):
             self.assertEqual(res_long["profile"]["app_name"], "X" * soundtrack.MAX_STR)
 
             self.plugin._settings["game_audio_profiles"].pop("1", None)
-            with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))), \
-                 patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))):
+            with (
+                patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))),
+                patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))),
+            ):
                 res_bind_ws = await self.mgr.bind_current_music_to_game(1, "   ")
-                self.assertEqual(res_bind_ws["profile"]["app_name"], vdf_long[:soundtrack.MAX_STR].strip())
+                self.assertEqual(res_bind_ws["profile"]["app_name"], vdf_long[: soundtrack.MAX_STR].strip())
 
                 res_bind_long = await self.mgr.bind_current_music_to_game(1, "B" * 250)
                 self.assertEqual(len(res_bind_long["profile"]["app_name"]), soundtrack.MAX_STR)
@@ -1081,7 +1206,9 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         loop = asyncio.get_running_loop()
 
         # 1. Unbound game launch (profile is None) never calls vdf_parser.get_installed_games
-        with patch.object(soundtrack.vdf_parser, "get_installed_games", side_effect=AssertionError("unbound must skip VDF")) as mock_vdf:
+        with patch.object(
+            soundtrack.vdf_parser, "get_installed_games", side_effect=AssertionError("unbound must skip VDF")
+        ) as mock_vdf:
             await self.mgr.apply_active_audio_profile(999111, None)
             await self.mgr._run_launch(999111)
         mock_vdf.assert_not_called()
@@ -1094,18 +1221,22 @@ class TestPerGameAudioProfiles(SoundtrackBase):
             "eq_preset": "gaming",
         }
         self.plugin._settings["game_audio_profiles"]["999222"] = profile
-        with patch.object(soundtrack.vdf_parser, "get_installed_games", return_value=[]) as mock_vdf_miss, \
-             patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec:
+        with (
+            patch.object(soundtrack.vdf_parser, "get_installed_games", return_value=[]) as mock_vdf_miss,
+            patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec,
+        ):
             await self.mgr.apply_active_audio_profile(999222, profile)
         mock_vdf_miss.assert_called_once_with()
         mock_exec.assert_any_call(None, mock_vdf_miss)
         self.assertEqual(profile["app_name"], "")
 
         # 3. bind_current_music_to_game offloads cold VDF once on miss (no second sync scan in save_profile)
-        with patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))), \
-             patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))), \
-             patch.object(soundtrack.vdf_parser, "get_installed_games", return_value=[]) as mock_vdf_bind, \
-             patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec_bind:
+        with (
+            patch.object(self.mgr, "get_player_state", AsyncMock(return_value=snap(ctx=PL_A))),
+            patch.object(self.mgr, "_resolve_context_metadata", AsyncMock(return_value=("OST", ""))),
+            patch.object(soundtrack.vdf_parser, "get_installed_games", return_value=[]) as mock_vdf_bind,
+            patch.object(loop, "run_in_executor", wraps=loop.run_in_executor) as mock_exec_bind,
+        ):
             res_bind = await self.mgr.bind_current_music_to_game(999333, "")
         self.assertTrue(res_bind["ok"])
         self.assertEqual(res_bind["profile"]["app_name"], "")
@@ -1115,7 +1246,9 @@ class TestPerGameAudioProfiles(SoundtrackBase):
         # 4. save_profile_async validation errors and known app_name skip VDF completely
         self.assertFalse((await self.mgr.save_profile_async(-1, {}))["ok"])
         self.assertFalse((await self.mgr.save_profile_async(999444, "not-a-dict"))["ok"])
-        with patch.object(soundtrack.vdf_parser, "get_installed_games", side_effect=AssertionError("known name must skip VDF")):
+        with patch.object(
+            soundtrack.vdf_parser, "get_installed_games", side_effect=AssertionError("known name must skip VDF")
+        ):
             res_known = await self.mgr.save_profile_async(999444, {"app_name": "Explicit Game", "eq_preset": "bass"})
             self.assertTrue(res_known["ok"])
             self.assertEqual(res_known["profile"]["app_name"], "Explicit Game")

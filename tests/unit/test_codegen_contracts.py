@@ -14,6 +14,7 @@ class TestCodegenContracts(unittest.TestCase):
     """Verify pure-stdlib dataclass contracts, codegen output, and --check drift gate."""
 
     def test_codegen_generates_schemas_ts_and_validators(self) -> None:
+        import scripts.codegen as codegen
         from py_modules.contracts.common import RpcError, RpcResult
         from py_modules.contracts.playback import (
             PlaybackIntent,
@@ -22,7 +23,6 @@ class TestCodegenContracts(unittest.TestCase):
             StatusResponse,
             TrackMeta,
         )
-        import scripts.codegen as codegen
 
         self.assertTrue(getattr(TrackMeta, "__contract_passthrough__", False))
         self.assertTrue(getattr(SpotifyDevice, "__contract_passthrough__", False))

@@ -1,6 +1,7 @@
 """Handheld battery Eco-Mode power governor and Linux sysfs battery reader."""
 
 import asyncio
+import contextlib
 import os
 import time
 
@@ -13,7 +14,7 @@ VALID_ECO_TIMEOUTS = frozenset({5, 10, 15, 20, 25, 30})
 
 def _read_sysfs_attr(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
         return ""
@@ -125,10 +126,8 @@ class PowerGovernor:
         self._running = False
         if self._monitor_task:
             self._monitor_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._monitor_task
-            except asyncio.CancelledError:
-                pass
             self._monitor_task = None
 
     async def _monitor_loop(self) -> None:
@@ -246,10 +245,8 @@ class PowerGovernor:
             if prev_anim_suspended != self._animations_suspended:
                 analyzer = getattr(self._plugin, "_spectrum_analyzer", None)
                 if analyzer is not None and callable(getattr(analyzer, "evaluate_state", None)):
-                    try:
+                    with contextlib.suppress(Exception):
                         await analyzer.evaluate_state()
-                    except Exception:
-                        pass
 
             status_dict = self.get_status_dict()
             self._emit_if_changed(status_dict)

@@ -5,11 +5,11 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from py_modules.contracts.settings import (
@@ -110,7 +110,7 @@ class TestSettingsV2Migration(unittest.TestCase):
             # .v1.bak preserved once
             bak_path = f"{settings_path}.v1.bak"
             self.assertTrue(os.path.isfile(bak_path))
-            with open(bak_path, "r", encoding="utf-8") as bf:
+            with open(bak_path, encoding="utf-8") as bf:
                 bak_data = json.load(bf)
             self.assertEqual(bak_data["access_token"], "secret-access")
 
@@ -121,7 +121,7 @@ class TestSettingsV2Migration(unittest.TestCase):
             self.assertEqual(tokens["refresh_token"], "secret-refresh")
             self.assertEqual(tokens["token_expires_at"], 1893456000.0)
 
-            with open(settings_path, "r", encoding="utf-8") as sf:
+            with open(settings_path, encoding="utf-8") as sf:
                 disk_v2 = json.load(sf)
             self.assertEqual(disk_v2["schema_version"], 2)
             for tk in ("access_token", "refresh_token", "token_expires_at"):

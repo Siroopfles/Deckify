@@ -18,10 +18,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.domains.playback import lyrics_offsets
-from py_modules.features import backup, stats
-import main
+import main  # noqa: E402
+from py_modules.core import config as common  # noqa: E402
+from py_modules.features import backup, stats  # noqa: E402
 
 
 class ProfileBackupManagerTests(unittest.TestCase):
@@ -49,20 +48,23 @@ class ProfileBackupManagerTests(unittest.TestCase):
     def test_create_backup_redacts_secrets_and_sets_0600_permissions(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             tracker, mgr, backups_dir = self._make_managers(tmp_dir)
-            tracker.import_data({
-                "version": 1,
-                "days": {
-                    "2026-12-01": {
-                        "music_ms": 3_600_000,
-                        "podcast_ms": 0,
-                        "music_tracks": {},
-                        "music_artists": {},
-                        "podcast_episodes": {},
-                        "podcast_shows": {},
-                        "games": {},
-                    }
+            tracker.import_data(
+                {
+                    "version": 1,
+                    "days": {
+                        "2026-12-01": {
+                            "music_ms": 3_600_000,
+                            "podcast_ms": 0,
+                            "music_tracks": {},
+                            "music_artists": {},
+                            "podcast_episodes": {},
+                            "podcast_shows": {},
+                            "games": {},
+                        }
+                    },
                 },
-            }, mode="replace")
+                mode="replace",
+            )
 
             settings = {
                 **dict(common.DEFAULT_SETTINGS),
@@ -90,7 +92,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 mode = stat.S_IMODE(os.stat(fpath).st_mode)
                 self.assertEqual(mode, 0o600)
 
-            with open(fpath, "r", encoding="utf-8") as f:
+            with open(fpath, encoding="utf-8") as f:
                 data = json.load(f)
 
             exported_settings = data["settings"]
@@ -119,26 +121,36 @@ class ProfileBackupManagerTests(unittest.TestCase):
             tracker, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261201-120000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = self._seal_v2({
-                "created_at": "2026-12-01T12:00:00+00:00",
-                "settings": {
-                    "access_token": "ATTACKER_TOKEN",
-                    "spotify_client_id": "ATTACKER_CLIENT",
-                    "eq_preset": "custom",
-                    "eq_custom_bands": [99.0, -99.0, 1.5, 0, 0, 0, 0, 0, 0, 0],
-                    "offline_storage_path": tmp_dir,
-                    "pinned_playlists": [
-                        {"uri": "spotify:playlist:a", "name": "A", "type": "playlist"},
-                    ],
-                },
-                "lyrics_offsets": {"trkA": 50000, "trkB": 0, "trkC": -300},
-                "listening_stats": {
-                    "version": 1,
-                    "days": {
-                        "2026-12-01": {"music_ms": 5000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}}
+            payload = self._seal_v2(
+                {
+                    "created_at": "2026-12-01T12:00:00+00:00",
+                    "settings": {
+                        "access_token": "ATTACKER_TOKEN",
+                        "spotify_client_id": "ATTACKER_CLIENT",
+                        "eq_preset": "custom",
+                        "eq_custom_bands": [99.0, -99.0, 1.5, 0, 0, 0, 0, 0, 0, 0],
+                        "offline_storage_path": tmp_dir,
+                        "pinned_playlists": [
+                            {"uri": "spotify:playlist:a", "name": "A", "type": "playlist"},
+                        ],
                     },
-                },
-            })
+                    "lyrics_offsets": {"trkA": 50000, "trkB": 0, "trkC": -300},
+                    "listening_stats": {
+                        "version": 1,
+                        "days": {
+                            "2026-12-01": {
+                                "music_ms": 5000,
+                                "podcast_ms": 0,
+                                "music_tracks": {},
+                                "music_artists": {},
+                                "podcast_episodes": {},
+                                "podcast_shows": {},
+                                "games": {},
+                            }
+                        },
+                    },
+                }
+            )
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -167,35 +179,56 @@ class ProfileBackupManagerTests(unittest.TestCase):
     def test_merge_restore_combines_profiles_pinned_chords_offsets_and_stats(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             tracker, mgr, backups_dir = self._make_managers(tmp_dir)
-            tracker.import_data({
-                "version": 1,
-                "days": {
-                    "2026-12-01": {"music_ms": 2000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}}
+            tracker.import_data(
+                {
+                    "version": 1,
+                    "days": {
+                        "2026-12-01": {
+                            "music_ms": 2000,
+                            "podcast_ms": 0,
+                            "music_tracks": {},
+                            "music_artists": {},
+                            "podcast_episodes": {},
+                            "podcast_shows": {},
+                            "games": {},
+                        }
+                    },
                 },
-            }, mode="replace")
+                mode="replace",
+            )
 
             fname = "deckify-backup-20261201-130000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = self._seal_v2({
-                "settings": {
-                    "game_audio_profiles": {"200": {"app_id": 200, "app_name": "Game B"}},
-                    "pinned_playlists": [
-                        {"uri": "spotify:playlist:1", "name": "One", "type": "playlist"},
-                        {"uri": "spotify:playlist:2", "name": "Two", "type": "playlist"},
-                    ],
-                    "playlist_folders": [{"id": "f2", "name": "Chill"}],
-                    "gamepad_chord_bindings": {**common.DEFAULT_CHORD_BINDINGS, "next": [17]},
-                    "eq_custom_bands": [2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                    "offline_storage_path": tmp_dir,
-                },
-                "lyrics_offsets": {"trk2": 150},
-                "listening_stats": {
-                    "version": 1,
-                    "days": {
-                        "2026-12-01": {"music_ms": 3000, "podcast_ms": 0, "music_tracks": {}, "music_artists": {}, "podcast_episodes": {}, "podcast_shows": {}, "games": {}}
+            payload = self._seal_v2(
+                {
+                    "settings": {
+                        "game_audio_profiles": {"200": {"app_id": 200, "app_name": "Game B"}},
+                        "pinned_playlists": [
+                            {"uri": "spotify:playlist:1", "name": "One", "type": "playlist"},
+                            {"uri": "spotify:playlist:2", "name": "Two", "type": "playlist"},
+                        ],
+                        "playlist_folders": [{"id": "f2", "name": "Chill"}],
+                        "gamepad_chord_bindings": {**common.DEFAULT_CHORD_BINDINGS, "next": [17]},
+                        "eq_custom_bands": [2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        "offline_storage_path": tmp_dir,
                     },
-                },
-            })
+                    "lyrics_offsets": {"trk2": 150},
+                    "listening_stats": {
+                        "version": 1,
+                        "days": {
+                            "2026-12-01": {
+                                "music_ms": 3000,
+                                "podcast_ms": 0,
+                                "music_tracks": {},
+                                "music_artists": {},
+                                "podcast_episodes": {},
+                                "podcast_shows": {},
+                                "games": {},
+                            }
+                        },
+                    },
+                }
+            )
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -224,13 +257,15 @@ class ProfileBackupManagerTests(unittest.TestCase):
             _, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261201-140000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = self._seal_v2({
-                "settings": {
-                    "offline_storage_path": "/nonexistent/deckify/path/12345",
-                },
-                "lyrics_offsets": {},
-                "listening_stats": {"version": 1, "days": {}},
-            })
+            payload = self._seal_v2(
+                {
+                    "settings": {
+                        "offline_storage_path": "/nonexistent/deckify/path/12345",
+                    },
+                    "lyrics_offsets": {},
+                    "listening_stats": {"version": 1, "days": {}},
+                }
+            )
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -253,8 +288,10 @@ class ProfileBackupManagerTests(unittest.TestCase):
             sfile = os.path.join(tmp_dir, "settings.json")
             ofile = os.path.join(tmp_dir, "lyrics_offsets.json")
 
-            with patch.object(main, "SETTINGS_FILE", sfile), \
-                 patch.object(main.lyrics_offsets, "LYRICS_OFFSETS_FILE", ofile):
+            with (
+                patch.object(main, "SETTINGS_FILE", sfile),
+                patch.object(main.lyrics_offsets, "LYRICS_OFFSETS_FILE", ofile),
+            ):
                 created = asyncio.run(plugin.create_profile_backup())
                 self.assertTrue(created["ok"])
                 listed = asyncio.run(plugin.list_profile_backups())
@@ -287,38 +324,42 @@ class ProfileBackupManagerTests(unittest.TestCase):
             self.assertEqual(res["source_device"], "Steam Deck")
             self.assertEqual(len(res["sha256"]), 64)
 
-            with open(os.path.join(backups_dir, res["filename"]), "r", encoding="utf-8") as f:
+            with open(os.path.join(backups_dir, res["filename"]), encoding="utf-8") as f:
                 raw = json.load(f)
             body = {k: v for k, v in raw.items() if k != "sha256"}
             self.assertEqual(backup._compute_backup_sha256(body), raw["sha256"])
-            self.assertEqual(backup._compute_backup_sha256(body), backup._compute_backup_sha256(dict(reversed(list(body.items())))))
+            self.assertEqual(
+                backup._compute_backup_sha256(body), backup._compute_backup_sha256(dict(reversed(list(body.items()))))
+            )
 
     def test_cross_device_hardware_fields_preserved_and_uninstalled_profiles_kept(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             _, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261207-100000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = self._seal_v2({
-                "source_device": "Steam Deck",
-                "settings": {
-                    "dock_target_sink": "alsa_output.pci-deck-speaker",
-                    "dock_auto_switch_enabled": False,
-                    "dock_respect_bluetooth": False,
-                    "dock_pause_on_undock": False,
-                    "offline_storage_path": "/home/deck/.cache/deckify/offline",
-                    "device_name": "My Steam Deck",
-                    "device_name_customized": True,
-                    "tv_auto_activate_mode": "never",
-                    "tv_layout_override": "handheld",
-                    "audio_backend": "spotifyd",
-                    "eq_preset": "bass",
-                    "game_audio_profiles": {
-                        "9999999": {"app_id": 9999999, "app_name": "Uninstalled Game"},
+            payload = self._seal_v2(
+                {
+                    "source_device": "Steam Deck",
+                    "settings": {
+                        "dock_target_sink": "alsa_output.pci-deck-speaker",
+                        "dock_auto_switch_enabled": False,
+                        "dock_respect_bluetooth": False,
+                        "dock_pause_on_undock": False,
+                        "offline_storage_path": "/home/deck/.cache/deckify/offline",
+                        "device_name": "My Steam Deck",
+                        "device_name_customized": True,
+                        "tv_auto_activate_mode": "never",
+                        "tv_layout_override": "handheld",
+                        "audio_backend": "spotifyd",
+                        "eq_preset": "bass",
+                        "game_audio_profiles": {
+                            "9999999": {"app_id": 9999999, "app_name": "Uninstalled Game"},
+                        },
                     },
-                },
-                "lyrics_offsets": {"trk9": 400},
-                "listening_stats": {"version": 1, "days": {}},
-            })
+                    "lyrics_offsets": {"trk9": 400},
+                    "listening_stats": {"version": 1, "days": {}},
+                }
+            )
             with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
                 json.dump(payload, f)
 
@@ -364,7 +405,9 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 "game_audio_profiles": {"1091500": {"app_id": 1091500, "app_name": "Cyberpunk 2077"}},
                 "pinned_playlists": [{"uri": "spotify:playlist:1", "name": "Favs", "type": "playlist"}],
             }
-            exp = mgr.export_profile_backup(settings, lyrics_offsets={"trk1": 100}, source="downloads", source_device="Steam Machine")
+            exp = mgr.export_profile_backup(
+                settings, lyrics_offsets={"trk1": 100}, source="downloads", source_device="Steam Machine"
+            )
             self.assertTrue(exp["ok"])
             self.assertEqual(exp["source"], "downloads")
 
@@ -393,20 +436,24 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 os.symlink(os.path.join(dl_dir, exp["filename"]), sym_path)
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks not supported on this filesystem")
-            self.assertFalse(mgr.preview_profile_backup("deckify-backup-20261207-999999.json", source="downloads")["ok"])
+            self.assertFalse(
+                mgr.preview_profile_backup("deckify-backup-20261207-999999.json", source="downloads")["ok"]
+            )
 
     def test_tampered_or_version_mismatched_backup_rejected_unless_allow_unverified(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             _, mgr, backups_dir = self._make_managers(tmp_dir)
             fname = "deckify-backup-20261207-110000.json"
             os.makedirs(backups_dir, exist_ok=True)
-            payload = self._seal_v2({
-                "settings": {
-                    "eq_custom_bands": [42.0, -42.0, 1.0, 0, 0, 0, 0, 0, 0, 0],
-                },
-                "lyrics_offsets": {"trk1": 99999},
-                "listening_stats": {"version": 1, "days": {}},
-            })
+            payload = self._seal_v2(
+                {
+                    "settings": {
+                        "eq_custom_bands": [42.0, -42.0, 1.0, 0, 0, 0, 0, 0, 0, 0],
+                    },
+                    "lyrics_offsets": {"trk1": 99999},
+                    "listening_stats": {"version": 1, "days": {}},
+                }
+            )
             # Tamper with payload after sealing
             payload["settings"]["eq_preset"] = "rock"
             fpath = os.path.join(backups_dir, fname)
@@ -448,7 +495,9 @@ class ProfileBackupManagerTests(unittest.TestCase):
             v1_preview = mgr.preview_profile_backup(v1_fname)
             self.assertTrue(v1_preview["ok"])
             self.assertTrue(v1_preview["version_mismatch"])
-            v1_refused = mgr.restore_profile_backup(v1_fname, mode="merge", current_settings=dict(common.DEFAULT_SETTINGS))
+            v1_refused = mgr.restore_profile_backup(
+                v1_fname, mode="merge", current_settings=dict(common.DEFAULT_SETTINGS)
+            )
             self.assertFalse(v1_refused["ok"])
             self.assertEqual(v1_refused["error"], "version_mismatch")
 

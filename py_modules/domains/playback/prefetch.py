@@ -1,9 +1,10 @@
 """Battery-aware N+1 / N+2 cover art and LRCLIB lyrics prefetching (DATA-02, D-05, D-06)."""
 from __future__ import annotations
 
-from collections import OrderedDict
 import threading
-from typing import Any, Callable
+from collections import OrderedDict
+from collections.abc import Callable
+from typing import Any
 
 from py_modules.core.decky_shim import decky
 from py_modules.features.eco import (
@@ -13,8 +14,8 @@ from py_modules.features.eco import (
 )
 from py_modules.integrations.images.proxy import _fetch_spotify_image
 from py_modules.integrations.spotify.client import (
-    PRIORITY_BACKGROUND,
     _SCHEDULER,
+    PRIORITY_BACKGROUND,
     _fetch_lyrics_sync,
     is_rate_limit_breaker_open,
 )
@@ -164,23 +165,25 @@ class PrefetchCoordinator:
 
             if image_url:
                 img_key = f"img:{image_url}"
-                if not self._mark_seen(img_key):
-                    if self._scheduler.acquire(priority=PRIORITY_BACKGROUND, timeout=0.2):
-                        try:
-                            self._fetch_image(image_url)
-                            did_work = True
-                        except Exception as exc:
-                            decky.logger.debug("Prefetch image failed for %s: %s", image_url, exc)
+                if not self._mark_seen(img_key) and self._scheduler.acquire(
+                    priority=PRIORITY_BACKGROUND, timeout=0.2
+                ):
+                    try:
+                        self._fetch_image(image_url)
+                        did_work = True
+                    except Exception as exc:
+                        decky.logger.debug("Prefetch image failed for %s: %s", image_url, exc)
 
             if name and artist:
                 lyr_key = f"lyr:{track_id or name}:{artist}"
-                if not self._mark_seen(lyr_key):
-                    if self._scheduler.acquire(priority=PRIORITY_BACKGROUND, timeout=0.2):
-                        try:
-                            self._fetch_lyrics(name, artist, duration_sec, 0, track_id)
-                            did_work = True
-                        except Exception as exc:
-                            decky.logger.debug("Prefetch lyrics failed for %s: %s", name, exc)
+                if not self._mark_seen(lyr_key) and self._scheduler.acquire(
+                    priority=PRIORITY_BACKGROUND, timeout=0.2
+                ):
+                    try:
+                        self._fetch_lyrics(name, artist, duration_sec, 0, track_id)
+                        did_work = True
+                    except Exception as exc:
+                        decky.logger.debug("Prefetch lyrics failed for %s: %s", name, exc)
 
             if did_work:
                 prefetched += 1

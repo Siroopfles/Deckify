@@ -22,7 +22,8 @@ with patch.dict(
     },
 ):
     from py_modules.domains import playback as rpc_playback
-    from py_modules.domains.playback import controls as playback_controls, radio as playback_radio
+    from py_modules.domains.playback import controls as playback_controls
+    from py_modules.domains.playback import radio as playback_radio
     from py_modules.integrations.spotify import client as spotify
 
 
@@ -56,13 +57,12 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
             playback_radio, "_spotify_api_request", side_effect=fake_api
-        ):
-            with self.assertRaises(spotify.SpotifyRateLimitError):
-                await rpc_playback.start_radio(
-                    plugin,
-                    seed_type="track",
-                    seed_id="4uLU6hMCjMI75M1A2tKUQC",
-                )
+        ), self.assertRaises(spotify.SpotifyRateLimitError):
+            await rpc_playback.start_radio(
+                plugin,
+                seed_type="track",
+                seed_id="4uLU6hMCjMI75M1A2tKUQC",
+            )
 
         # Must abort right after tracks/{id} 429 without firing search/top-tracks/albums
         self.assertEqual(len(api_calls), 2)

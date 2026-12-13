@@ -1,9 +1,8 @@
-"""Fault-injection chaos suite for resilience under 429s, network drops, corrupt storage, and sleep/wake (TEST-02, D-09)."""
+"""Fault-injection chaos suite for resilience under 429s, network drops, corrupt storage, and sleep/wake (TEST-02, D-09)."""  # noqa: E501
 
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import sys
 import tempfile

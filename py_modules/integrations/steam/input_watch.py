@@ -9,14 +9,15 @@ game and SteamOS input is never blocked or starved.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+import contextlib
 import glob
 import inspect
 import os
 import re
 import struct
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 
 from py_modules.integrations.steam.mode import detect_steamos_mode
 
@@ -207,7 +208,7 @@ class _OpenDevice:
 
 def _read_text(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8", errors="ignore") as f:
             return f.read()
     except OSError:
         return ""
@@ -264,9 +265,7 @@ class ControllerInputWatcher:
             mode = self._mode_override if self._mode_override is not None else self._mode_detector()
         except Exception:
             mode = "gamepadui"
-        if mode == "desktop" and not self._desktop_chords_opt_in:
-            return False
-        return True
+        return not (mode == "desktop" and not self._desktop_chords_opt_in)
 
     def discover_devices(self) -> list[DiscoveredDevice]:
         hidraw_devices: list[DiscoveredDevice] = []
@@ -374,10 +373,8 @@ class ControllerInputWatcher:
             open_dev = _OpenDevice(path=path, kind=dev.kind, fd=fd)
             self._open_devices[path] = open_dev
             if loop is not None:
-                try:
+                with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError):
                     loop.add_reader(fd, self._on_fd_readable, path)
-                except (NotImplementedError, RuntimeError, AttributeError):
-                    pass
 
     def _close_device(self, path: str) -> None:
         dev = self._open_devices.pop(path, None)
@@ -385,16 +382,12 @@ class ControllerInputWatcher:
             return
         try:
             loop = asyncio.get_running_loop()
-            try:
+            with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError, ValueError):
                 loop.remove_reader(dev.fd)
-            except (NotImplementedError, RuntimeError, AttributeError, ValueError):
-                pass
         except RuntimeError:
             pass
-        try:
+        with contextlib.suppress(OSError):
             os.close(dev.fd)
-        except OSError:
-            pass
 
     def _on_fd_readable(self, path: str) -> None:
         dev = self._open_devices.get(path)
@@ -487,10 +480,8 @@ class ControllerInputWatcher:
         self._running = False
         if self._rescan_task and not self._rescan_task.done():
             self._rescan_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._rescan_task
-            except asyncio.CancelledError:
-                pass
         self._rescan_task = None
         for path in list(self._open_devices.keys()):
             self._close_device(path)

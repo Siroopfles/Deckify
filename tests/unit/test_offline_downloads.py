@@ -9,11 +9,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
+
 from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains.audio import engine
 from py_modules.integrations import cdp as cdp_bridge
-from py_modules.integrations.cdp import cache as cdp_cache, offline as cdp_offline, player as cdp_player
+from py_modules.integrations.cdp import cache as cdp_cache
+from py_modules.integrations.cdp import offline as cdp_offline
+from py_modules.integrations.cdp import player as cdp_player
 
 
 class TestOfflineDownloads(unittest.TestCase):
@@ -49,23 +52,25 @@ class TestOfflineDownloads(unittest.TestCase):
 
     def test_get_disk_free_bytes_windows_fallback(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            fake_usage = SimpleNamespace(free=8 * (1024 ** 3))
-            with patch("py_modules.core.config.hasattr", return_value=False, create=True):
-                with patch("py_modules.core.config.shutil.disk_usage", return_value=fake_usage) as mock_du:
-                    free_bytes = common.get_disk_free_bytes(tmpdir)
+            fake_usage = SimpleNamespace(free=8 * (1024**3))
+            with (
+                patch("py_modules.core.config.hasattr", return_value=False, create=True),
+                patch("py_modules.core.config.shutil.disk_usage", return_value=fake_usage) as mock_du,
+            ):
+                free_bytes = common.get_disk_free_bytes(tmpdir)
             mock_du.assert_called_once_with(tmpdir)
-            self.assertEqual(free_bytes, 8 * (1024 ** 3))
+            self.assertEqual(free_bytes, 8 * (1024**3))
 
     def test_check_disk_guardrail_blocks_below_threshold(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            low_bytes = int(2.5 * (1024 ** 3))
+            low_bytes = int(2.5 * (1024**3))
             with patch("py_modules.core.config.get_disk_free_bytes", return_value=low_bytes):
                 res = common.check_disk_guardrail(tmpdir, 3.0)
             self.assertFalse(res["allowed"])
             self.assertEqual(res["free_bytes"], low_bytes)
             self.assertEqual(res["min_free_gb"], 3.0)
 
-            ok_bytes = int(4.5 * (1024 ** 3))
+            ok_bytes = int(4.5 * (1024**3))
             with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
                 res_ok = common.check_disk_guardrail(tmpdir, 3.0)
             self.assertTrue(res_ok["allowed"])
@@ -74,7 +79,7 @@ class TestOfflineDownloads(unittest.TestCase):
     def test_cdp_set_offline_download_blocked_by_disk_guardrail(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_file = os.path.join(tmpdir, "offline_downloads.json")
-            low_bytes = int(1.0 * (1024 ** 3))
+            low_bytes = int(1.0 * (1024**3))
             eval_fn = MagicMock()
             with patch("py_modules.core.config.get_disk_free_bytes", return_value=low_bytes):
                 res = cdp_bridge.cdp_set_offline_download(
@@ -92,7 +97,7 @@ class TestOfflineDownloads(unittest.TestCase):
     def test_cdp_set_offline_download_idempotent_and_removal(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_file = os.path.join(tmpdir, "offline_downloads.json")
-            ok_bytes = int(10.0 * (1024 ** 3))
+            ok_bytes = int(10.0 * (1024**3))
 
             def fake_eval(expr, port=9229, timeout=4.0):
                 self.assertIn("OfflineAPI", expr)
@@ -135,7 +140,7 @@ class TestOfflineDownloads(unittest.TestCase):
     def test_offline_downloads_cache_concurrent_atomic_writes(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_file = os.path.join(tmpdir, "offline_downloads.json")
-            ok_bytes = int(10.0 * (1024 ** 3))
+            ok_bytes = int(10.0 * (1024**3))
             errors = []
 
             def worker(idx):
@@ -159,7 +164,7 @@ class TestOfflineDownloads(unittest.TestCase):
                 t.join()
 
             self.assertEqual(errors, [])
-            with open(cache_file, "r", encoding="utf-8") as f:
+            with open(cache_file, encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual(len(data), 8)
 
@@ -247,7 +252,7 @@ class TestOfflineDownloads(unittest.TestCase):
             self.assertNotIn("--filesystem=host", cmd_arg)
             self.assertNotIn("shell", runner.call_args[1])
 
-            with open(prefs_file, "r", encoding="utf-8") as f:
+            with open(prefs_file, encoding="utf-8") as f:
                 prefs_text = f.read()
             self.assertIn("audio.gapless_v2=true", prefs_text)
             self.assertIn(f'storage.offline-path="{os.path.abspath(target)}"', prefs_text)
@@ -268,20 +273,24 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
         low_guard = {"allowed": False, "free_gb": 1.2, "min_free_gb": 3.0, "free_bytes": 1200}
         ok_guard = {"allowed": True, "free_gb": 10.0, "min_free_gb": 3.0, "free_bytes": 10000}
 
-        with patch.object(main.common, "check_disk_guardrail", return_value=low_guard):
-            with patch.object(cdp_offline, "cdp_set_offline_download") as mock_cdp:
-                res = await plugin.toggle_offline_download("spotify:playlist:p1", download=True)
+        with (
+            patch.object(main.common, "check_disk_guardrail", return_value=low_guard),
+            patch.object(cdp_offline, "cdp_set_offline_download") as mock_cdp,
+        ):
+            res = await plugin.toggle_offline_download("spotify:playlist:p1", download=True)
         self.assertFalse(res["success"])
         self.assertTrue(res["low_disk_space"])
         mock_cdp.assert_not_called()
 
-        with patch.object(main.common, "check_disk_guardrail", return_value=ok_guard):
-            with patch.object(
+        with (
+            patch.object(main.common, "check_disk_guardrail", return_value=ok_guard),
+            patch.object(
                 cdp_offline,
                 "cdp_set_offline_download",
                 return_value={"ok": True, "uri": "spotify:playlist:p1", "offline_state": "downloading", "progress": 0},
-            ) as mock_cdp:
-                res_ok = await plugin.toggle_offline_download("spotify:playlist:p1", download=True)
+            ) as mock_cdp,
+        ):
+            res_ok = await plugin.toggle_offline_download("spotify:playlist:p1", download=True)
         self.assertTrue(res_ok["success"])
         self.assertEqual(res_ok["offline_state"], "downloading")
         mock_cdp.assert_called_once()
@@ -297,21 +306,23 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
                 "progress": 42,
             }
         }
-        with patch.object(main, "_spotify_api_request", return_value=None):
-            with patch.object(cdp_cache, "load_offline_downloads_cache", return_value=cache_data):
-                with patch.object(
-                    cdp_offline,
-                    "cdp_get_offline_status",
-                    return_value={"ok": True, "items": dict(cache_data), "source": "cache"},
-                ):
-                    with patch.object(main.common, "check_disk_guardrail", return_value=low_guard):
-                        with patch.object(
-                            cdp_offline,
-                            "cdp_set_offline_download",
-                            return_value={"ok": True, "offline_state": "not_downloaded"},
-                        ) as mock_cancel:
-                            with patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit:
-                                ok = await plugin._poll_playback()
+        with (
+            patch.object(main, "_spotify_api_request", return_value=None),
+            patch.object(cdp_cache, "load_offline_downloads_cache", return_value=cache_data),
+            patch.object(
+                cdp_offline,
+                "cdp_get_offline_status",
+                return_value={"ok": True, "items": dict(cache_data), "source": "cache"},
+            ),
+            patch.object(main.common, "check_disk_guardrail", return_value=low_guard),
+            patch.object(
+                cdp_offline,
+                "cdp_set_offline_download",
+                return_value={"ok": True, "offline_state": "not_downloaded"},
+            ) as mock_cancel,
+            patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
+            ok = await plugin._poll_playback()
         self.assertTrue(ok)
         mock_cancel.assert_called_once_with("spotify:playlist:dl1", False)
         emitted_events = [c.args[0] for c in mock_emit.call_args_list]
@@ -319,9 +330,11 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_travel_mode_persists_and_updates_status(self):
         plugin = self._make_plugin()
-        with patch.object(main, "_save_settings") as mock_save:
-            with patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit:
-                res = await plugin.set_travel_mode(enabled=True, manual=True)
+        with (
+            patch.object(main, "_save_settings") as mock_save,
+            patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
+            res = await plugin.set_travel_mode(enabled=True, manual=True)
         self.assertTrue(res["ok"])
         self.assertTrue(res["travel_mode_enabled"])
         self.assertTrue(res["travel_mode_manual"])
@@ -427,7 +440,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
     def test_cdp_set_offline_download_album_and_offline_api_fallbacks(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_file = os.path.join(tmpdir, "offline_downloads.json")
-            ok_bytes = int(10.0 * (1024 ** 3))
+            ok_bytes = int(10.0 * (1024**3))
             captured_exprs = []
 
             def fake_eval(expr, port=9229, timeout=4.0):
@@ -525,7 +538,12 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
                     "items": [
                         {"uri": "spotify:playlist:downloading", "name": "Roadtrip", "type": "playlist"},
                         {"uri": "spotify:playlist:done", "name": "Chill", "type": "playlist"},
-                        {"uri": "spotify:album:avail", "name": "Avail Album", "type": "album", "availability": "available"},
+                        {
+                            "uri": "spotify:album:avail",
+                            "name": "Avail Album",
+                            "type": "album",
+                            "availability": "available",
+                        },
                         {"uri": "spotify:album:new", "name": "New Album", "type": "album"},
                     ],
                 }

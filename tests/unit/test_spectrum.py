@@ -264,7 +264,9 @@ class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
     def test_classify_sink_displayport_returns_hdmi(self):
         self.assertEqual(dock.classify_sink("alsa_output.pci-0000_0c_00.1.displayport-stereo"), "hdmi")
         self.assertEqual(dock.classify_sink("alsa_output.pci-0000_0c_00.1.dp-stereo"), "hdmi")
-        self.assertEqual(dock.classify_sink("alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__Speaker__sink"), "internal")
+        self.assertEqual(
+            dock.classify_sink("alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__Speaker__sink"), "internal"
+        )
 
     def test_build_tv_hardware_context_variants(self):
         # 1. Steam Machine: no battery, no acp5x, DP/HDMI sink
@@ -348,7 +350,14 @@ class TestTvContextAndSettings(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             dock,
             "get_tv_hardware_context",
-            AsyncMock(return_value={"is_steam_machine": True, "is_tv_connected": True, "has_external_tv_sink": True, "hardware_label": "Steam Machine"}),
+            AsyncMock(
+                return_value={
+                    "is_steam_machine": True,
+                    "is_tv_connected": True,
+                    "has_external_tv_sink": True,
+                    "hardware_label": "Steam Machine",
+                }
+            ),
         ):
             ctx_res = await plugin.get_tv_context()
             self.assertTrue(ctx_res["ok"])

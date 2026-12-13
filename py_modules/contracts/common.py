@@ -20,8 +20,8 @@ def contract(*, passthrough: bool = False):
     """Mark a dataclass contract as strict (passthrough=False) or loose (passthrough=True)."""
 
     def decorator(cls: type) -> type:
-        setattr(cls, "__is_contract__", True)
-        setattr(cls, "__contract_passthrough__", passthrough)
+        cls.__is_contract__ = True
+        cls.__contract_passthrough__ = passthrough
         return cls
 
     return decorator

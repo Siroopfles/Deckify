@@ -1,19 +1,20 @@
 """Playback queue CRUD and optimistic queue snapshot handlers."""
 
 import asyncio
-from functools import partial
 import time
 import urllib.error
+from functools import partial
 
-from py_modules.core.app_context import resolve_plugin_ctx
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
-from py_modules.integrations.cdp import client as cdp_client, player as cdp_player
+from py_modules.integrations.cdp import client as cdp_client
+from py_modules.integrations.cdp import player as cdp_player
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
     _parse_spotify_error,
     _spotify_api_request,
 )
+
 
 def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
     if plugin is None or not queue_items:
@@ -28,7 +29,8 @@ def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
             plugin._prefetch_coordinator = coord
         settings = getattr(plugin, "_settings", {}) or {}
         eco_active = bool(getattr(getattr(plugin, "_power_governor", None), "is_eco_active", False)) or bool(
-            settings.get("eco_mode_enabled", False) and getattr(getattr(plugin, "_power_governor", None), "_on_battery", False)
+            settings.get("eco_mode_enabled", False)
+            and getattr(getattr(plugin, "_power_governor", None), "_on_battery", False)
         )
         is_offline = is_offline_or_travel_mode(plugin)
         fn = partial(
@@ -69,9 +71,7 @@ def _get_valid_optimistic_queue(plugin) -> list[dict] | None:
     curr_track_id = getattr(plugin, "_poll_track_id", None)
     pending = getattr(plugin, "_pending_queue_override", None)
     has_active_override = (
-        isinstance(pending, dict)
-        and bool(curr_track_id)
-        and pending.get("for_track_id") == curr_track_id
+        isinstance(pending, dict) and bool(curr_track_id) and pending.get("for_track_id") == curr_track_id
     )
     if not has_active_override and time.monotonic() >= float(snap.get("expires_at", 0.0)):
         plugin._optimistic_queue_snapshot = None
@@ -299,11 +299,7 @@ async def flush_pending_queue_override(plugin, prev_track_id: str | None) -> dic
         if pending.get("cleared"):
             await _exec(_spotify_api_request, "me/player/pause", token, "PUT")
             return {"ok": True, "action": "paused"}
-        upcoming_uris = [
-            str(u).strip()
-            for u in (pending.get("upcoming_uris") or [])
-            if str(u).strip()
-        ][:100]
+        upcoming_uris = [str(u).strip() for u in (pending.get("upcoming_uris") or []) if str(u).strip()][:100]
         if upcoming_uris:
             await _exec(
                 _spotify_api_request,
@@ -466,5 +462,3 @@ async def clear_queue(plugin) -> dict:
     plugin._queue_cleared_for_track_id = getattr(plugin, "_poll_track_id", None)
     _set_optimistic_queue_snapshot(plugin, [])
     return {"ok": True, "queue": []}
-
-

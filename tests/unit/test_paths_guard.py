@@ -42,9 +42,8 @@ class TestPathsGuard(unittest.TestCase):
             "   ",
         ]
         for name in bad_names:
-            with self.subTest(name=name):
-                with self.assertRaises(ValueError):
-                    resolve_safe_cache_path(cache_dir, name)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                resolve_safe_cache_path(cache_dir, name)
 
     def test_rejects_non_string_filename(self) -> None:
         cache_dir = self.root / "cache"
@@ -72,9 +71,8 @@ class TestPathsGuard(unittest.TestCase):
     def test_rejects_inner_symlink_via_mock(self) -> None:
         cache_dir = self.root / "cache"
         cache_dir.mkdir()
-        with patch.object(Path, "is_symlink", return_value=True):
-            with self.assertRaises(ValueError):
-                resolve_safe_cache_path(cache_dir, "link.bin")
+        with patch.object(Path, "is_symlink", return_value=True), self.assertRaises(ValueError):
+            resolve_safe_cache_path(cache_dir, "link.bin")
 
     def test_rejects_inner_symlink_real_fs(self) -> None:
         cache_dir = self.root / "cache"
@@ -102,10 +100,9 @@ class TestPathsGuard(unittest.TestCase):
 
         with (
             patch.object(Path, "is_symlink", return_value=False),
-            patch.object(Path, "resolve", fake_resolve),
+            patch.object(Path, "resolve", fake_resolve),self.assertRaises(ValueError)
         ):
-            with self.assertRaises(ValueError):
-                resolve_safe_cache_path(cache_dir, "escape.bin")
+            resolve_safe_cache_path(cache_dir, "escape.bin")
 
     def test_proxy_fetch_spotify_image_uses_resolve_safe_cache_path(self) -> None:
         cache_dir = self.root / "images"
@@ -206,9 +203,8 @@ class TestPathsGuard(unittest.TestCase):
         with self.assertRaises(ValueError):
             mgr._resolve_safe_backup_path("../escape.json")
 
-        with patch.object(Path, "is_symlink", return_value=True):
-            with self.assertRaises(ValueError):
-                mgr._resolve_safe_backup_path(valid_name)
+        with patch.object(Path, "is_symlink", return_value=True), self.assertRaises(ValueError):
+            mgr._resolve_safe_backup_path(valid_name)
 
 
 if __name__ == "__main__":

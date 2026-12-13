@@ -1,18 +1,15 @@
 import asyncio
-import inspect
-import io
-import json
 import os
-import struct
 import sys
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
+import contextlib
+
 from test_token_refresh import main
 
 
@@ -101,10 +98,8 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
              patch("asyncio.sleep", new_callable=AsyncMock), \
              patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock) as m_kill, \
              patch.object(self.plugin, "start_librespot", new_callable=AsyncMock) as m_start:
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self.plugin._monitor_process()
-            except asyncio.CancelledError:
-                pass
             m_kill.assert_awaited_once()
             m_start.assert_awaited_once()
 
@@ -134,7 +129,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
 
                 prefs_file = os.path.join(config_dir, "prefs")
                 self.assertTrue(os.path.isfile(prefs_file))
-                with open(prefs_file, "r", encoding="utf-8") as f:
+                with open(prefs_file, encoding="utf-8") as f:
                     content = f.read()
                 self.assertIn("audio.sync_bitrate_enumeration=5", content)
                 self.assertIn("audio.gapless_v2=true", content)
@@ -166,7 +161,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(main, "LIBRESPOT_PID_FILE", pid_file):
                 main.Plugin._write_pid(4321)
                 self.assertTrue(os.path.isfile(pid_file))
-                with open(pid_file, "r") as f:
+                with open(pid_file) as f:
                     self.assertEqual(f.read().strip(), "4321")
 
                 main.Plugin._clear_pid()

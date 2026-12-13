@@ -3,7 +3,6 @@ import os
 import struct
 import tempfile
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
@@ -112,7 +111,14 @@ class TestInputWatchParsing(unittest.TestCase):
 
 
 class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
-    def _create_sysfs_tree(self, root: str, *, include_hidraw: bool = True, include_virtual_evdev: bool = True, include_third_party_evdev: bool = True):
+    def _create_sysfs_tree(
+        self,
+        root: str,
+        *,
+        include_hidraw: bool = True,
+        include_virtual_evdev: bool = True,
+        include_third_party_evdev: bool = True,
+    ):
         if include_hidraw:
             h_dev = os.path.join(root, "class", "hidraw", "hidraw2", "device")
             os.makedirs(h_dev, exist_ok=True)
@@ -124,7 +130,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             os.makedirs(os.path.join(e_dev, "id"), exist_ok=True)
             os.makedirs(os.path.join(e_dev, "capabilities"), exist_ok=True)
             with open(os.path.join(e_dev, "uevent"), "w") as f:
-                f.write("PRODUCT=3/28de/11ff/111\nNAME=\"Microsoft X-Box 360 pad\"\n")
+                f.write('PRODUCT=3/28de/11ff/111\nNAME="Microsoft X-Box 360 pad"\n')
             with open(os.path.join(e_dev, "id", "vendor"), "w") as f:
                 f.write("28de\n")
             with open(os.path.join(e_dev, "id", "product"), "w") as f:
@@ -135,7 +141,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             os.makedirs(os.path.join(e3_dev, "id"), exist_ok=True)
             os.makedirs(os.path.join(e3_dev, "capabilities"), exist_ok=True)
             with open(os.path.join(e3_dev, "uevent"), "w") as f:
-                f.write("PRODUCT=5/054c/0ce6/100\nNAME=\"DualSense Wireless Controller\"\n")
+                f.write('PRODUCT=5/054c/0ce6/100\nNAME="DualSense Wireless Controller"\n')
             with open(os.path.join(e3_dev, "id", "vendor"), "w") as f:
                 f.write("054c\n")
             with open(os.path.join(e3_dev, "id", "product"), "w") as f:
@@ -150,7 +156,9 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
         from py_modules.integrations.steam import input_watch
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            self._create_sysfs_tree(tmpdir, include_hidraw=True, include_virtual_evdev=True, include_third_party_evdev=True)
+            self._create_sysfs_tree(
+                tmpdir, include_hidraw=True, include_virtual_evdev=True, include_third_party_evdev=True
+            )
             watcher = input_watch.ControllerInputWatcher(
                 on_button_event=AsyncMock(),
                 sysfs_root=tmpdir,
@@ -167,7 +175,9 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
         from py_modules.integrations.steam import input_watch
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            self._create_sysfs_tree(tmpdir, include_hidraw=False, include_virtual_evdev=True, include_third_party_evdev=False)
+            self._create_sysfs_tree(
+                tmpdir, include_hidraw=False, include_virtual_evdev=True, include_third_party_evdev=False
+            )
             watcher = input_watch.ControllerInputWatcher(
                 on_button_event=AsyncMock(),
                 sysfs_root=tmpdir,
@@ -185,7 +195,9 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
             events.append((btn, pressed, source))
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            self._create_sysfs_tree(tmpdir, include_hidraw=True, include_virtual_evdev=False, include_third_party_evdev=False)
+            self._create_sysfs_tree(
+                tmpdir, include_hidraw=True, include_virtual_evdev=False, include_third_party_evdev=False
+            )
             watcher = input_watch.ControllerInputWatcher(
                 on_button_event=on_btn,
                 sysfs_root=tmpdir,
@@ -198,18 +210,22 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
 
             # Successful open uses O_RDONLY | O_NONBLOCK
             loop = asyncio.get_running_loop()
-            with patch("py_modules.integrations.steam.input_watch.os.open", return_value=42) as mock_open, \
-                 patch("py_modules.integrations.steam.input_watch.os.close") as mock_close, \
-                 patch.object(loop, "add_reader", create=True), \
-                 patch.object(loop, "remove_reader", create=True):
+            with (
+                patch("py_modules.integrations.steam.input_watch.os.open", return_value=42) as mock_open,
+                patch("py_modules.integrations.steam.input_watch.os.close") as mock_close,
+                patch.object(loop, "add_reader", create=True),
+                patch.object(loop, "remove_reader", create=True),
+            ):
                 watcher.rescan()
                 mock_open.assert_called_once_with("/dev/hidraw2", os.O_RDONLY | getattr(os, "O_NONBLOCK", 0o4000))
                 self.assertIn("/dev/hidraw2", watcher._open_devices)
 
                 # Emit deduplication within 30ms
-                with patch("py_modules.integrations.steam.input_watch.time.monotonic", side_effect=[100.000, 100.010, 100.050]):
+                with patch(
+                    "py_modules.integrations.steam.input_watch.time.monotonic", side_effect=[100.000, 100.010, 100.050]
+                ):
                     await watcher._emit_transition(27, True, "hidraw")
-                    await watcher._emit_transition(27, True, "evdev")   # suppressed (10ms)
+                    await watcher._emit_transition(27, True, "evdev")  # suppressed (10ms)
                     await watcher._emit_transition(27, True, "hidraw")  # allowed (50ms)
 
                 self.assertEqual(events, [(27, True, "hidraw"), (27, True, "hidraw")])
@@ -238,25 +254,27 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
         mock_watcher.stop = AsyncMock()
         mock_watcher.set_enabled = MagicMock()
 
-        with patch.object(main, "_load_settings", return_value={"gamepad_chords_enabled": False}), \
-             patch.object(main, "SuspendResumeMonitor") as mock_suspend, \
-             patch.object(main.volume, "VolumeFader"), \
-             patch.object(main.volume, "VoiceActivityDetector") as mock_vad, \
-             patch.object(main.soundtrack, "SoundtrackManager"), \
-             patch.object(main.equalizer, "EqualizerManager") as mock_eq, \
-             patch.object(main.dock, "DockAudioSwitcher") as mock_dock, \
-             patch.object(main.resilience, "SessionBookmarkManager"), \
-             patch.object(main.resilience, "LibrespotEventServer") as mock_ev, \
-             patch.object(main.mpris, "MprisBridge") as mock_mpris, \
-             patch.object(main, "_save_settings"), \
-             patch.object(plugin, "_sync_native_spotify_folders", new_callable=AsyncMock), \
-             patch.object(plugin, "start_librespot", new_callable=AsyncMock), \
-             patch.object(plugin, "_stop_monitor", new_callable=AsyncMock), \
-             patch.object(plugin, "_kill_librespot", new_callable=AsyncMock), \
-             patch.object(plugin, "_kill_spotify_client", new_callable=AsyncMock), \
-             patch.object(plugin, "_stop_oauth_server", new_callable=AsyncMock), \
-             patch.object(plugin, "_stop_api_poll", new_callable=AsyncMock), \
-             patch.object(main.input_watch, "ControllerInputWatcher", return_value=mock_watcher) as mock_cls:
+        with (
+            patch.object(main, "_load_settings", return_value={"gamepad_chords_enabled": False}),
+            patch.object(main, "SuspendResumeMonitor") as mock_suspend,
+            patch.object(main.volume, "VolumeFader"),
+            patch.object(main.volume, "VoiceActivityDetector") as mock_vad,
+            patch.object(main.soundtrack, "SoundtrackManager"),
+            patch.object(main.equalizer, "EqualizerManager") as mock_eq,
+            patch.object(main.dock, "DockAudioSwitcher") as mock_dock,
+            patch.object(main.resilience, "SessionBookmarkManager"),
+            patch.object(main.resilience, "LibrespotEventServer") as mock_ev,
+            patch.object(main.mpris, "MprisBridge") as mock_mpris,
+            patch.object(main, "_save_settings"),
+            patch.object(plugin, "_sync_native_spotify_folders", new_callable=AsyncMock),
+            patch.object(plugin, "start_librespot", new_callable=AsyncMock),
+            patch.object(plugin, "_stop_monitor", new_callable=AsyncMock),
+            patch.object(plugin, "_kill_librespot", new_callable=AsyncMock),
+            patch.object(plugin, "_kill_spotify_client", new_callable=AsyncMock),
+            patch.object(plugin, "_stop_oauth_server", new_callable=AsyncMock),
+            patch.object(plugin, "_stop_api_poll", new_callable=AsyncMock),
+            patch.object(main.input_watch, "ControllerInputWatcher", return_value=mock_watcher) as mock_cls,
+        ):
             mock_suspend.return_value.stop = AsyncMock()
             mock_vad.return_value.stop = AsyncMock()
             mock_eq.return_value.cleanup_stale_process = AsyncMock()
@@ -291,8 +309,10 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
         mock_watcher.rescan = MagicMock()
         plugin._input_watcher = mock_watcher
 
-        with patch.object(main, "_save_settings"), \
-             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit:
+        with (
+            patch.object(main, "_save_settings"),
+            patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
+        ):
             res = await plugin.set_setting("gamepad_chords_enabled", False)
             self.assertTrue(res["ok"])
             mock_watcher.set_enabled.assert_called_once_with(False)

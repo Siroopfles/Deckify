@@ -1,21 +1,18 @@
 import asyncio
-import base64
-import errno
-import inspect
 import json
 import os
-import socket
-import struct
 import sys
 import tempfile
 import time
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
+import contextlib
+
 from test_token_refresh import main
+
 from py_modules.core import config as common
 from py_modules.domains.audio import device, engine
 
@@ -409,10 +406,8 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
              patch("asyncio.sleep", side_effect=asyncio.CancelledError):
             # Advance time by 45s to trigger SUSPEND_THRESHOLD
             mock_time.side_effect = [100.0, 100.0, 145.0, 145.0, 145.0, 145.0]
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self.plugin._monitor_process()
-            except asyncio.CancelledError:
-                pass
             m_kill.assert_awaited()
             m_start.assert_awaited()
 

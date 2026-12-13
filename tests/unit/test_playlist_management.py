@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_token_refresh import main  # noqa: F401
+
 from py_modules.domains import library as rpc_library
 from py_modules.domains.library import playlists as lib_playlists
 from py_modules.integrations import cdp as cdp_bridge
@@ -29,7 +30,9 @@ def _make_plugin(audio_backend: str = "librespot", running: bool = False, settin
     proc = MagicMock(poll=MagicMock(return_value=None)) if running else None
     return SimpleNamespace(
         _ensure_token=AsyncMock(return_value="tok_test"),
-        _settings=settings if settings is not None else {
+        _settings=settings
+        if settings is not None
+        else {
             "audio_backend": audio_backend,
             "pinned_playlists": [],
             "playlist_folders": [],
@@ -120,13 +123,18 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bad_update, {"ok": False, "error": "Playlist name cannot be empty"})
 
         # Web API 403 triggers CDP fallback for create_playlist
-        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)):
-            with patch.object(
-                cdp_library,
-                "cdp_create_playlist",
-                return_value={"ok": True, "uri": "spotify:playlist:cdp1", "id": "cdp1", "name": "Roadtrip", "description": "Chill"},
-            ) as mock_cdp_create:
-                res_create = await rpc_library.create_playlist(plugin, " Roadtrip ", False, " Chill ")
+        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)), patch.object(
+            cdp_library,
+            "cdp_create_playlist",
+            return_value={
+                "ok": True,
+                "uri": "spotify:playlist:cdp1",
+                "id": "cdp1",
+                "name": "Roadtrip",
+                "description": "Chill",
+            },
+        ) as mock_cdp_create:
+            res_create = await rpc_library.create_playlist(plugin, " Roadtrip ", False, " Chill ")
 
         self.assertTrue(res_create["ok"])
         self.assertEqual(res_create["source"], "cdp")
@@ -136,13 +144,15 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
         mock_cdp_create.assert_called_once_with("Roadtrip", "Chill")
 
         # Web API 403 triggers CDP fallback for update_playlist_details
-        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)):
-            with patch.object(
+        with (
+            patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)),
+            patch.object(
                 cdp_library,
                 "cdp_update_playlist_details",
                 return_value={"ok": True, "uri": "spotify:playlist:p1", "name": "Renamed", "description": "New desc"},
-            ) as mock_cdp_upd:
-                res_upd = await rpc_library.update_playlist_details(plugin, "spotify:playlist:p1", "Renamed", "New desc")
+            ) as mock_cdp_upd,
+        ):
+            res_upd = await rpc_library.update_playlist_details(plugin, "spotify:playlist:p1", "Renamed", "New desc")
 
         self.assertTrue(res_upd["ok"])
         self.assertEqual(res_upd["source"], "cdp")
@@ -161,10 +171,12 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
         }
         plugin = _make_plugin(settings=settings)
 
-        with patch.object(lib_playlists, "_spotify_api_request", return_value={}) as mock_api:
-            with patch.object(lib_playlists, "_save_settings") as mock_save:
-                res1 = await rpc_library.delete_playlist(plugin, "spotify:playlist:p_del")
-                res2 = await rpc_library.delete_playlist(plugin, "p_del")
+        with (
+            patch.object(lib_playlists, "_spotify_api_request", return_value={}) as mock_api,
+            patch.object(lib_playlists, "_save_settings") as mock_save,
+        ):
+            res1 = await rpc_library.delete_playlist(plugin, "spotify:playlist:p_del")
+            res2 = await rpc_library.delete_playlist(plugin, "p_del")
 
         self.assertTrue(res1["ok"])
         self.assertTrue(res2["ok"])
@@ -193,11 +205,11 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls[1][2]["insert_before"], 4)
 
         # Moving up (3 -> 1): insert_before = 1, plus CDP fallback when both /items and /tracks return 403
-        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)):
-            with patch.object(cdp_library, "cdp_reorder_playlist_track", return_value={"ok": True}) as mock_cdp_move:
-                res_up = await rpc_library.reorder_playlist_tracks(
-                    plugin, "p1", 3, 1, uid="uid_3", target_uid="uid_1"
-                )
+        with (
+            patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)),
+            patch.object(cdp_library, "cdp_reorder_playlist_track", return_value={"ok": True}) as mock_cdp_move,
+        ):
+            res_up = await rpc_library.reorder_playlist_tracks(plugin, "p1", 3, 1, uid="uid_3", target_uid="uid_1")
         self.assertTrue(res_up["ok"])
         self.assertEqual(res_up["source"], "cdp")
         self.assertEqual(res_up["insert_before"], 1)
@@ -212,18 +224,20 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
             return {"snapshot_id": "s1"}
 
         with patch.object(lib_playlists, "_spotify_api_request", side_effect=fake_items_ok):
-            res = await rpc_library.remove_track_from_playlist(
-                plugin, "p1", "spotify:track:t1", position=4, uid="u4"
-            )
+            res = await rpc_library.remove_track_from_playlist(plugin, "p1", "spotify:track:t1", position=4, uid="u4")
         self.assertTrue(res["ok"])
-        self.assertEqual(captured[0], ("playlists/p1/items", "DELETE", {"items": [{"uri": "spotify:track:t1", "positions": [4]}]}))
+        self.assertEqual(
+            captured[0], ("playlists/p1/items", "DELETE", {"items": [{"uri": "spotify:track:t1", "positions": [4]}]})
+        )
 
         # Both /items and /tracks return 403 -> CDP PlaylistAPI.remove with uid
-        with patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)):
-            with patch.object(cdp_library, "cdp_remove_from_playlist", return_value={"ok": True}) as mock_cdp_rem:
-                res_cdp = await rpc_library.remove_track_from_playlist(
-                    plugin, "p1", "spotify:track:t1", position=4, uid="u4"
-                )
+        with (
+            patch.object(lib_playlists, "_spotify_api_request", side_effect=_http_error(403)),
+            patch.object(cdp_library, "cdp_remove_from_playlist", return_value={"ok": True}) as mock_cdp_rem,
+        ):
+            res_cdp = await rpc_library.remove_track_from_playlist(
+                plugin, "p1", "spotify:track:t1", position=4, uid="u4"
+            )
         self.assertTrue(res_cdp["ok"])
         self.assertEqual(res_cdp["source"], "cdp")
         mock_cdp_rem.assert_called_once_with("spotify:playlist:p1", "spotify:track:t1", "u4")
@@ -234,7 +248,13 @@ class TestPlaylistManagement(unittest.IsolatedAsyncioTestCase):
         def fake_eval(expr, port=9229, timeout=4.0):
             seen.append(expr)
             if "createPlaylist" in expr:
-                return {"ok": True, "uri": "spotify:playlist:abc", "id": "abc", "name": 'My "Mix"', "description": "Line\n2"}
+                return {
+                    "ok": True,
+                    "uri": "spotify:playlist:abc",
+                    "id": "abc",
+                    "name": 'My "Mix"',
+                    "description": "Line\n2",
+                }
             return {"ok": True}
 
         res = cdp_bridge.cdp_create_playlist('My "Mix"', "Line\n2", eval_fn=fake_eval)

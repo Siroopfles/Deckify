@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
 from test_token_refresh import main  # noqa: F401
+
 from py_modules.domains.audio import engine
 from py_modules.integrations import cdp as cdp_bridge
 from py_modules.integrations.cdp import discovery as cdp_discovery
@@ -122,7 +123,12 @@ class TestCdpBridge(unittest.TestCase):
         cats_payload = {
             "ok": True,
             "categories": [
-                {"id": "gaming", "name": "Gaming", "image_url": "https://i.scdn.co/image/g", "uri": "spotify:genre:gaming"}
+                {
+                    "id": "gaming",
+                    "name": "Gaming",
+                    "image_url": "https://i.scdn.co/image/g",
+                    "uri": "spotify:genre:gaming",
+                }
             ],
         }
         cats = cdp_bridge.cdp_fetch_browse_categories(eval_fn=lambda *a, **kw: cats_payload)
@@ -137,7 +143,9 @@ class TestCdpBridge(unittest.TestCase):
             captured_mix["expr"] = expr
             return {"ok": True, "playlist_id": "pl1", "uri": "spotify:playlist:pl1", "is_mixed": True}
 
-        mix_res = cdp_bridge.cdp_set_playlist_mix("spotify:playlist:pl1", enabled=True, play_now=False, eval_fn=fake_mix_eval)
+        mix_res = cdp_bridge.cdp_set_playlist_mix(
+            "spotify:playlist:pl1", enabled=True, play_now=False, eval_fn=fake_mix_eval
+        )
         self.assertTrue(mix_res["ok"])
         self.assertTrue(mix_res["is_mixed"])
         self.assertIn(json.dumps("spotify:playlist:pl1"), captured_mix["expr"])
@@ -172,12 +180,16 @@ class TestCdpBridge(unittest.TestCase):
             self.assertEqual(engine._cdp_toggle_like_track("spotify:track:1", True), {"ok": True})
             self.assertTrue(mock_eval.called)
 
-        with patch.object(engine, "_cdp_evaluate", return_value={"ok": True, "tracks": [], "total": 0, "offset": 0}) as mock_eval:
+        with patch.object(
+            engine, "_cdp_evaluate", return_value={"ok": True, "tracks": [], "total": 0, "offset": 0}
+        ) as mock_eval:
             res = engine._cdp_get_liked_tracks(offset=0, fetch_all=False)
             self.assertTrue(res["ok"])
             self.assertTrue(mock_eval.called)
 
-        with patch.object(engine, "_cdp_evaluate", return_value={"ok": True, "tracks": [], "total": 0, "offset": 0}) as mock_eval:
+        with patch.object(
+            engine, "_cdp_evaluate", return_value={"ok": True, "tracks": [], "total": 0, "offset": 0}
+        ) as mock_eval:
             res = engine._cdp_get_playlist_tracks("pl1", offset=0, fetch_all=False)
             self.assertTrue(res["ok"])
             self.assertTrue(mock_eval.called)
@@ -185,7 +197,9 @@ class TestCdpBridge(unittest.TestCase):
     def test_discovery_kind_classification_and_cdp_play_context(self):
         # _classify_discovery_kind
         self.assertEqual(
-            cdp_bridge._classify_discovery_kind("37i9dQZF1EP6YuccBxUyC1", "spotify:playlist:37i9dQZF1EP6YuccBxUyC1", "daylist", "Spotify"),
+            cdp_bridge._classify_discovery_kind(
+                "37i9dQZF1EP6YuccBxUyC1", "spotify:playlist:37i9dQZF1EP6YuccBxUyC1", "daylist", "Spotify"
+            ),
             "core",
         )
         self.assertEqual(
@@ -209,7 +223,9 @@ class TestCdpBridge(unittest.TestCase):
             "core",
         )
         self.assertEqual(
-            cdp_bridge._classify_discovery_kind("37i9dQZF1EJabc123", "spotify:playlist:37i9dQZF1EJabc123", "Alice + Bob", "Spotify"),
+            cdp_bridge._classify_discovery_kind(
+                "37i9dQZF1EJabc123", "spotify:playlist:37i9dQZF1EJabc123", "Alice + Bob", "Spotify"
+            ),
             "blend",
         )
         self.assertEqual(
@@ -217,7 +233,9 @@ class TestCdpBridge(unittest.TestCase):
             "blend",
         )
         self.assertEqual(
-            cdp_bridge._classify_discovery_kind("37i9dQZF1EYkqdzj48dyYq", "spotify:playlist:37i9dQZF1EYkqdzj48dyYq", "DJ", "Spotify"),
+            cdp_bridge._classify_discovery_kind(
+                "37i9dQZF1EYkqdzj48dyYq", "spotify:playlist:37i9dQZF1EYkqdzj48dyYq", "DJ", "Spotify"
+            ),
             "dj",
         )
         # Editorial clutter and false-positive substrings like "Djent" must be editorial
@@ -226,11 +244,15 @@ class TestCdpBridge(unittest.TestCase):
             "editorial",
         )
         self.assertEqual(
-            cdp_bridge._classify_discovery_kind("37i9dQZF1DX2", "spotify:playlist:37i9dQZF1DX2", "Today's Top Hits", "Spotify"),
+            cdp_bridge._classify_discovery_kind(
+                "37i9dQZF1DX2", "spotify:playlist:37i9dQZF1DX2", "Today's Top Hits", "Spotify"
+            ),
             "editorial",
         )
         self.assertEqual(
-            cdp_bridge._classify_discovery_kind("37i9dQZF1DX3", "spotify:playlist:37i9dQZF1DX3", "Made for Gaming", "Spotify"),
+            cdp_bridge._classify_discovery_kind(
+                "37i9dQZF1DX3", "spotify:playlist:37i9dQZF1DX3", "Made for Gaming", "Spotify"
+            ),
             "editorial",
         )
 
@@ -241,7 +263,12 @@ class TestCdpBridge(unittest.TestCase):
             "items": [
                 {"id": "dl1", "name": "daylist", "uri": "spotify:playlist:dl1", "owner": "Spotify"},
                 {"id": "37i9dQZF1EJ1", "name": "A + B", "uri": "spotify:playlist:37i9dQZF1EJ1", "owner": "Spotify"},
-                {"id": "37i9dQZF1EYkqdzj48dyYq", "name": "DJ", "uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq", "owner": "Spotify"},
+                {
+                    "id": "37i9dQZF1EYkqdzj48dyYq",
+                    "name": "DJ",
+                    "uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq",
+                    "owner": "Spotify",
+                },
                 {"id": "37i9dQZF1DX9", "name": "Djent", "uri": "spotify:playlist:37i9dQZF1DX9", "owner": "Spotify"},
             ],
         }
@@ -253,11 +280,14 @@ class TestCdpBridge(unittest.TestCase):
 
         res = cdp_bridge.cdp_fetch_discovery_mixes(eval_fn=fake_mixes_eval)
         self.assertTrue(res["ok"])
-        self.assertEqual([(it["name"], it["kind"]) for it in res["items"]], [
-            ("daylist", "core"),
-            ("A + B", "blend"),
-            ("DJ", "dj"),
-        ])
+        self.assertEqual(
+            [(it["name"], it["kind"]) for it in res["items"]],
+            [
+                ("daylist", "core"),
+                ("A + B", "blend"),
+                ("DJ", "dj"),
+            ],
+        )
         self.assertIn("SearchAPI", captured_mixes_js["expr"])
         self.assertIn("getHomeSections", captured_mixes_js["expr"])
 
@@ -276,7 +306,9 @@ class TestCdpBridge(unittest.TestCase):
         self.assertIn("PlayerAPI", captured_play["expr"])
         self.assertIn(json.dumps("spotify:playlist:37i9dQZF1EYkqdzj48dyYq"), captured_play["expr"])
 
-        with patch.object(engine, "_cdp_evaluate", return_value={"ok": True, "episodes": [], "total": 0, "offset": 0}) as mock_eval:
+        with patch.object(
+            engine, "_cdp_evaluate", return_value={"ok": True, "episodes": [], "total": 0, "offset": 0}
+        ) as mock_eval:
             res = engine._cdp_get_saved_episodes(offset=0)
             self.assertTrue(res["ok"])
             self.assertTrue(mock_eval.called)
@@ -481,6 +513,7 @@ class TestCdpBridge(unittest.TestCase):
 
     def test_rpc_search_spotify_prefers_cdp_on_spotify_client(self):
         import asyncio
+
         from py_modules.domains import library as rpc_library
         from py_modules.domains.library import discovery as lib_discovery
 
@@ -500,9 +533,10 @@ class TestCdpBridge(unittest.TestCase):
             "episodes": [],
         }
 
-        with patch.object(lib_discovery, "cdp_search", return_value=cdp_payload) as mock_cdp, patch.object(
-            lib_discovery, "_spotify_api_request"
-        ) as mock_api:
+        with (
+            patch.object(lib_discovery, "cdp_search", return_value=cdp_payload) as mock_cdp,
+            patch.object(lib_discovery, "_spotify_api_request") as mock_api,
+        ):
             res = asyncio.run(rpc_library.search_spotify(plugin, "lofi", "track", 10, 0))
 
         self.assertTrue(res["ok"])

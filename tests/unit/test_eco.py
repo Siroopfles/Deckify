@@ -1,4 +1,3 @@
-import asyncio
 import os
 import tempfile
 import unittest
@@ -66,12 +65,8 @@ def _make_plugin(
             "eco_sleep_spotify_client": sleep_spotify_client,
             "audio_backend": audio_backend,
         },
-        _dock_switcher=SimpleNamespace(
-            get_status_dict=lambda: {"status": dock_status}
-        ),
-        _soundtrack_manager=SimpleNamespace(
-            _active_game_app_id=active_game_app_id
-        ),
+        _dock_switcher=SimpleNamespace(get_status_dict=lambda: {"status": dock_status}),
+        _soundtrack_manager=SimpleNamespace(_active_game_app_id=active_game_app_id),
         _poll_play_state=play_state,
         _is_engine_running=lambda: engine_running,
         stop_librespot=AsyncMock(return_value={"ok": True}),
@@ -211,9 +206,11 @@ class TestPowerGovernor(unittest.IsolatedAsyncioTestCase):
                 plugin.stop_librespot.assert_awaited_once()
 
             # Wake for playback
-            with patch("py_modules.domains.playback.controls.get_devices", new=AsyncMock(return_value={"ok": True, "devices": [{"id": "d1"}]})):
-                with patch("py_modules.features.eco.asyncio.sleep", new=AsyncMock()):
-                    await gov.wake_for_playback()
+            with patch(
+                "py_modules.domains.playback.controls.get_devices",
+                new=AsyncMock(return_value={"ok": True, "devices": [{"id": "d1"}]}),
+            ), patch("py_modules.features.eco.asyncio.sleep", new=AsyncMock()):
+                await gov.wake_for_playback()
             self.assertFalse(gov.engine_sleeping)
             plugin.start_librespot.assert_awaited_once()
 
@@ -250,7 +247,9 @@ class TestPhase21SettingsAndWake(unittest.IsolatedAsyncioTestCase):
         p = main.Plugin()
         p._settings = dict(common.DEFAULT_SETTINGS)
         p._access_token = "tok"
-        p._power_governor = eco.PowerGovernor(p, sysfs_root=os.path.join(tempfile.gettempdir(), "nonexistent_sysfs_test"))
+        p._power_governor = eco.PowerGovernor(
+            p, sysfs_root=os.path.join(tempfile.gettempdir(), "nonexistent_sysfs_test")
+        )
         return p
 
     def test_default_settings_include_phase21_keys(self):

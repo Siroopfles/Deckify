@@ -24,6 +24,8 @@ with patch.dict(
     },
 ):
     from py_modules.core import config as common
+import contextlib
+
 from py_modules.integrations.images import proxy as images
 from py_modules.integrations.mpris import service as mpris
 
@@ -97,21 +99,20 @@ class TestDbusCodecAndMetadata(unittest.TestCase):
     def test_get_cached_image_file_uri_cached_and_fallback(self):
         cdn_url = "https://i.scdn.co/image/ab67616d0000b2731234567890abcdef"
         url_hash = hashlib.sha256(cdn_url.encode("utf-8")).hexdigest()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with patch.object(images, "IMAGE_CACHE_DIR", tmpdir):
-                # Uncached -> HTTPS fallback
-                self.assertEqual(images.get_cached_image_file_uri(cdn_url), cdn_url)
-                self.assertEqual(images.get_cached_image_file_uri(""), "")
-                self.assertEqual(images.get_cached_image_file_uri(None), "")
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(images, "IMAGE_CACHE_DIR", tmpdir):
+            # Uncached -> HTTPS fallback
+            self.assertEqual(images.get_cached_image_file_uri(cdn_url), cdn_url)
+            self.assertEqual(images.get_cached_image_file_uri(""), "")
+            self.assertEqual(images.get_cached_image_file_uri(None), "")
 
-                # Cached -> file:// URI
-                bin_path = os.path.join(tmpdir, f"{url_hash}.bin")
-                with open(bin_path, "wb") as f:
-                    f.write(b"\xff\xd8\xff\xe0test-jpeg")
-                expected_uri = Path(bin_path).resolve().as_uri()
-                resolved = images.get_cached_image_file_uri(cdn_url)
-                self.assertTrue(resolved.startswith("file://"))
-                self.assertEqual(resolved, expected_uri)
+            # Cached -> file:// URI
+            bin_path = os.path.join(tmpdir, f"{url_hash}.bin")
+            with open(bin_path, "wb") as f:
+                f.write(b"\xff\xd8\xff\xe0test-jpeg")
+            expected_uri = Path(bin_path).resolve().as_uri()
+            resolved = images.get_cached_image_file_uri(cdn_url)
+            self.assertTrue(resolved.startswith("file://"))
+            self.assertEqual(resolved, expected_uri)
 
     def test_format_mpris_track_id_and_build_metadata(self):
         self.assertEqual(mpris.format_mpris_track_id(None), mpris.NO_TRACK_PATH)
@@ -169,10 +170,8 @@ class TestMprisDbusSessionProtocol(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         if hasattr(self, "session") and self.session:
             await self.session.close()
-        try:
+        with contextlib.suppress(Exception):
             self.bus_writer.close()
-        except Exception:
-            pass
         self.server.close()
         await self.server.wait_closed()
 
@@ -237,9 +236,7 @@ class TestMprisDbusSessionProtocol(unittest.IsolatedAsyncioTestCase):
         async def on_cmd(cmd):
             self.commands.append(cmd)
 
-        self.session = mpris.MprisDbusSession(
-            self.client_reader, self.client_writer, on_command=on_cmd, uid=1000
-        )
+        self.session = mpris.MprisDbusSession(self.client_reader, self.client_writer, on_command=on_cmd, uid=1000)
         daemon_task = asyncio.create_task(self._run_mock_dbus_daemon())
         await self.session.register()
         await daemon_task
@@ -263,9 +260,7 @@ class TestMprisDbusSessionProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(pos_variant[1], 10_020_000)
 
         # GetAll
-        all_reply = await self._bus_call(
-            12, mpris.DBUS_PROPERTIES_IFACE, "GetAll", "s", [mpris.MPRIS_PLAYER_IFACE]
-        )
+        all_reply = await self._bus_call(12, mpris.DBUS_PROPERTIES_IFACE, "GetAll", "s", [mpris.MPRIS_PLAYER_IFACE])
         self.assertEqual(all_reply["args"][0]["PlaybackStatus"], ("s", "Playing"))
 
         # Properties.Set Volume, Shuffle, LoopStatus
@@ -431,7 +426,7 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
         plugin.set_volume.assert_not_awaited()
         fader.fade_to.assert_not_awaited()
 
-        # _sleep_locked=False & is_ducked=True -> updates volume & recalculates ducked sink target without clearing _duck_reasons
+        # _sleep_locked=False & is_ducked=True -> updates volume & recalculates ducked sink target without clearing _duck_reasons  # noqa: E501
         fader._sleep_locked = False
         await bridge.handle_dbus_command({"type": "set_property", "property": "Volume", "value": 0.5})
         plugin.set_volume.assert_awaited_once_with(50)
@@ -483,9 +478,11 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
         bridge = mpris.MprisBridge(plugin)
 
         # Case 1: pgrep finds existing mpris-proxy -> do NOT spawn
-        with patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"), \
-             patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=0))), \
-             patch.object(mpris.subprocess, "Popen") as mock_popen:
+        with (
+            patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"),
+            patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=0))),
+            patch.object(mpris.subprocess, "Popen") as mock_popen,
+        ):
             await bridge._ensure_mpris_proxy()
             mock_popen.assert_not_called()
             self.assertTrue(bridge._proxy_running)
@@ -494,10 +491,12 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
 
         # Case 2: pgrep returns 1 -> spawn via _build_deck_command with LD_LIBRARY_PATH stripped
         fake_proc = MagicMock()
-        with patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"), \
-             patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=1))), \
-             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/pyinstaller"}), \
-             patch.object(mpris.subprocess, "Popen", return_value=fake_proc) as mock_popen:
+        with (
+            patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"),
+            patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=1))),
+            patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/pyinstaller"}),
+            patch.object(mpris.subprocess, "Popen", return_value=fake_proc) as mock_popen,
+        ):
             await bridge._ensure_mpris_proxy()
             mock_popen.assert_called_once()
             spawn_env = mock_popen.call_args.kwargs["env"]
@@ -523,9 +522,11 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mstatus["bus_name"], mpris.MPRIS_BUS_NAME)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            sfile = os.path.join(tmpdir, "settings.json")
-            with patch.object(main, "_save_settings") as mock_save, \
-                 patch.object(p._mpris_bridge, "on_settings_changed", AsyncMock()) as mock_chg:
+            os.path.join(tmpdir, "settings.json")
+            with (
+                patch.object(main, "_save_settings") as mock_save,
+                patch.object(p._mpris_bridge, "on_settings_changed", AsyncMock()) as mock_chg,
+            ):
                 res = await p.set_setting("mpris_enabled", False)
                 self.assertTrue(res["ok"])
                 mock_save.assert_called_once()

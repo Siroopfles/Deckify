@@ -1,7 +1,7 @@
 """Unit tests for SQLite v2 offline_mutation_outbox, LWW compaction, and replay (Phase 36-01)."""
+
 from __future__ import annotations
 
-import asyncio
 import io
 import os
 import sqlite3
@@ -43,9 +43,7 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
             try:
                 self.assertIn("offline_mutation_outbox", st.list_tables())
                 with st._lock:
-                    row = st._require_conn().execute(
-                        "SELECT MAX(version) AS v FROM schema_migrations"
-                    ).fetchone()
+                    row = st._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
                     self.assertEqual(int(row["v"]), 2)
             finally:
                 st.close()
@@ -54,15 +52,13 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
             v1_path = os.path.join(tmp, "v1.db")
             conn = sqlite3.connect(v1_path)
             with conn:
-                conn.execute(
-                    "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL)"
-                )
+                conn.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL)")
                 conn.execute(
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)",
                     (time.time(),),
                 )
                 conn.execute(
-                    "CREATE TABLE lyrics_offsets (track_id TEXT PRIMARY KEY, offset_ms INTEGER NOT NULL, updated_at REAL NOT NULL)"
+                    "CREATE TABLE lyrics_offsets (track_id TEXT PRIMARY KEY, offset_ms INTEGER NOT NULL, updated_at REAL NOT NULL)"  # noqa: E501
                 )
                 conn.execute(
                     "INSERT INTO lyrics_offsets (track_id, offset_ms, updated_at) VALUES ('t1', 300, ?)",
@@ -75,9 +71,7 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
                 self.assertIn("offline_mutation_outbox", migrated.list_tables())
                 self.assertEqual(migrated.get_lyrics_offset("t1"), 300)
                 with migrated._lock:
-                    row = migrated._require_conn().execute(
-                        "SELECT MAX(version) AS v FROM schema_migrations"
-                    ).fetchone()
+                    row = migrated._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
                     self.assertEqual(int(row["v"]), 2)
             finally:
                 migrated.close()
@@ -91,9 +85,7 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     st.enqueue_outbox_mutation("like_track", "   ", {})
 
-                mid = st.enqueue_outbox_mutation(
-                    "like_track", "track:abc", {"track_id": "abc"}, created_at=100.0
-                )
+                mid = st.enqueue_outbox_mutation("like_track", "track:abc", {"track_id": "abc"}, created_at=100.0)
                 self.assertGreater(mid, 0)
                 items = st.list_outbox_mutations(status="pending")
                 self.assertEqual(len(items), 1)
@@ -209,8 +201,10 @@ class TestOfflineOutboxReplayAndWiring(unittest.IsolatedAsyncioTestCase):
             set_active_storage(st)
             plugin = _FakePlugin(travel_mode=True)
             try:
-                with mock.patch.object(controls_mod.decky, "emit", new=mock.AsyncMock()), \
-                     mock.patch.object(lyrics_mod.decky, "emit", new=mock.AsyncMock()):
+                with (
+                    mock.patch.object(controls_mod.decky, "emit", new=mock.AsyncMock()),
+                    mock.patch.object(lyrics_mod.decky, "emit", new=mock.AsyncMock()),
+                ):
                     like_res = await controls_mod.toggle_like_track(plugin, "t_like", liked=True)
                     self.assertTrue(like_res["ok"])
                     self.assertTrue(like_res["queued"])
@@ -245,7 +239,7 @@ class TestOfflineOutboxReplayAndWiring(unittest.IsolatedAsyncioTestCase):
                 enqueue_offline_mutation("like_track", "track:cancel", {"track_id": "cancel"}, created_at=1.0)
                 enqueue_offline_mutation("unlike_track", "track:cancel", {"track_id": "cancel"}, created_at=2.0)
 
-                # Permanent 404 playlist_add, permanent 403 like_track, transient 503 playlist_remove, and succeeding like_track
+                # Permanent 404 playlist_add, permanent 403 like_track, transient 503 playlist_remove, and succeeding like_track  # noqa: E501
                 enqueue_offline_mutation(
                     "playlist_add",
                     "playlist:deleted:track:spotify:track:1",
@@ -283,14 +277,16 @@ class TestOfflineOutboxReplayAndWiring(unittest.IsolatedAsyncioTestCase):
                         raise urllib.error.HTTPError(endpoint, 503, "Service Unavailable", {}, io.BytesIO(b""))
                     return {}
 
-                with mock.patch.object(offline_mod, "_spotify_api_request", side_effect=fake_spotify_api), \
-                     mock.patch.object(offline_mod.decky, "emit", new=mock.AsyncMock()):
+                with (
+                    mock.patch.object(offline_mod, "_spotify_api_request", side_effect=fake_spotify_api),
+                    mock.patch.object(offline_mod.decky, "emit", new=mock.AsyncMock()),
+                ):
                     res = await replay_offline_mutations(plugin)
 
                 self.assertTrue(res["ok"])
                 self.assertEqual(res["replayed"], 1)  # track:succeeds
-                self.assertEqual(res["failed"], 2)    # 404 + 403
-                self.assertEqual(res["pending"], 1)   # 503 retained as pending
+                self.assertEqual(res["failed"], 2)  # 404 + 403
+                self.assertEqual(res["pending"], 1)  # 503 retained as pending
                 self.assertEqual(res["transient_errors"], 1)
                 # Cancelled pair was never sent
                 self.assertFalse(any("cancel" in str(c) for c in calls))
@@ -316,8 +312,10 @@ class TestOfflineOutboxReplayAndWiring(unittest.IsolatedAsyncioTestCase):
             try:
                 enqueue_offline_mutation("like_track", "track:t1", {"track_id": "t1"}, created_at=1.0)
                 emit_mock = mock.AsyncMock()
-                with mock.patch.object(offline_mod.decky, "emit", new=emit_mock), \
-                     mock.patch.object(offline_mod, "replay_offline_mutations", new=mock.AsyncMock()) as replay_mock:
+                with (
+                    mock.patch.object(offline_mod.decky, "emit", new=emit_mock),
+                    mock.patch.object(offline_mod, "replay_offline_mutations", new=mock.AsyncMock()) as replay_mock,
+                ):
                     pending = await notify_outbox_ready_if_pending()
                     self.assertEqual(pending, 1)
                     emit_mock.assert_awaited_once_with(

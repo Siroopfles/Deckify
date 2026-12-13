@@ -1,12 +1,13 @@
 """Automatic docked USB-DAC / HDMI audio switching and PipeWire sink classification."""
 
 import asyncio
+import contextlib
 import shutil
 import subprocess
 
-from py_modules.domains.playback import volume
 from py_modules.core.config import _build_deck_command, _exec, decky
 from py_modules.domains.audio.engine import _get_pactl_sinks
+from py_modules.domains.playback import volume
 from py_modules.features.equalizer import EQ_SINK_NAME
 
 DOCK_HOTPLUG_DEBOUNCE_S = 1.8
@@ -167,10 +168,8 @@ class DockAudioSwitcher:
         self._running = False
         if self._debounce_task:
             self._debounce_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._debounce_task
-            except asyncio.CancelledError:
-                pass
             self._debounce_task = None
         if self._proc:
             try:
@@ -181,10 +180,8 @@ class DockAudioSwitcher:
             self._proc = None
         if self._monitor_task:
             self._monitor_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._monitor_task
-            except asyncio.CancelledError:
-                pass
             self._monitor_task = None
 
     def _schedule_debounced_evaluate(self) -> None:
@@ -249,7 +246,9 @@ class DockAudioSwitcher:
 
     def on_manual_sink_selected(self, sink_name: str) -> None:
         """Mark a per-dock-session manual override when the user selects another sink while docked."""
-        if (self._docked_sink is not None or self._dock_session_sink is not None) and sink_name != self._dock_session_sink:
+        if (
+            self._docked_sink is not None or self._dock_session_sink is not None
+        ) and sink_name != self._dock_session_sink:
             self._manual_override = True
             self._docked_sink = None
             self._docked_sink_label = ""
@@ -326,7 +325,11 @@ class DockAudioSwitcher:
     async def _restore_pre_dock(self, sinks: list[dict], default_sink: str, skip_pause: bool = False) -> None:
         """Restore pre-dock hardware sink, reset PipeWire clock, optionally pause, and emit undocked event."""
         sink_names = {s.get("name") for s in sinks}
-        if self._pre_dock_sink and self._pre_dock_sink in sink_names and classify_sink(self._pre_dock_sink) != "eq_virtual":
+        if (
+            self._pre_dock_sink
+            and self._pre_dock_sink in sink_names
+            and classify_sink(self._pre_dock_sink) != "eq_virtual"
+        ):
             restored_sink = self._pre_dock_sink
         elif default_sink and classify_sink(default_sink) != "eq_virtual":
             restored_sink = default_sink
@@ -336,9 +339,8 @@ class DockAudioSwitcher:
         restored_label = self._resolve_sink_label(restored_sink, sinks)
         await volume.set_audio_sink(restored_sink, plugin=self._plugin, is_auto_dock=True)
         settings = getattr(self._plugin, "_settings", {}) or {}
-        preserve_lossless_clock = (
-            settings.get("audio_quality") == "lossless"
-            and bool(settings.get("bit_perfect_clock", False))
+        preserve_lossless_clock = settings.get("audio_quality") == "lossless" and bool(
+            settings.get("bit_perfect_clock", False)
         )
         if not preserve_lossless_clock:
             await volume.configure_pipewire_clock(False)
@@ -414,10 +416,7 @@ class DockAudioSwitcher:
     ) -> bool:
         """Handle sink-loss auto-pause (D-07) and paused reconnect binding (D-08)."""
         current_names = {s.get("name") for s in sinks if s.get("name")}
-        non_null_sinks = [
-            s for s in sinks
-            if s.get("name") and "auto_null" not in str(s.get("name")).lower()
-        ]
+        non_null_sinks = [s for s in sinks if s.get("name") and "auto_null" not in str(s.get("name")).lower()]
 
         if self._known_sink_names is None:
             self._known_sink_names = set(current_names)
@@ -428,27 +427,29 @@ class DockAudioSwitcher:
         paused_on_sink_loss = False
         prev_active = self._active_sink
         active_lost = bool(
-            prev_active
-            and prev_active not in current_names
-            and classify_sink(prev_active) in _EXTERNAL_SINK_KINDS
+            prev_active and prev_active not in current_names and classify_sink(prev_active) in _EXTERNAL_SINK_KINDS
         )
         all_sinks_lost = len(non_null_sinks) == 0 and bool(self._known_sink_names)
 
-        if (active_lost or all_sinks_lost) and self._is_plugin_playing():
-            if bool(settings.get("auto_pause_on_sink_loss", True)) and hasattr(self._plugin, "control_playback"):
-                try:
-                    await self._plugin.control_playback("pause")
-                    paused_on_sink_loss = True
-                except Exception as err:
-                    decky.logger.warning("Failed to auto-pause on sink loss: %s", err)
-                await decky.emit(
-                    "audio_sink_event",
-                    {
-                        "type": "disconnected",
-                        "sink": prev_active or "",
-                        "message": "Audio output disconnected — paused",
-                    },
-                )
+        if (
+            (active_lost or all_sinks_lost)
+            and self._is_plugin_playing()
+            and bool(settings.get("auto_pause_on_sink_loss", True))
+            and hasattr(self._plugin, "control_playback")
+        ):
+            try:
+                await self._plugin.control_playback("pause")
+                paused_on_sink_loss = True
+            except Exception as err:
+                decky.logger.warning("Failed to auto-pause on sink loss: %s", err)
+            await decky.emit(
+                "audio_sink_event",
+                {
+                    "type": "disconnected",
+                    "sink": prev_active or "",
+                    "message": "Audio output disconnected — paused",
+                },
+            )
 
         added_names = current_names - self._known_sink_names
         dock_auto_enabled = bool(settings.get("dock_auto_switch_enabled", False))
@@ -611,8 +612,8 @@ def build_tv_hardware_context(
 
 async def get_tv_hardware_context(plugin) -> dict:
     """Query live sinks, hardware label, and power supply state to build TV context."""
-    from py_modules.features.eco import read_power_supply_state
     from py_modules.domains.playback.controls import detect_host_hardware_label
+    from py_modules.features.eco import read_power_supply_state
 
     sinks, _ = await _exec(get_detailed_sinks, timeout=4)
     sink_list = list(sinks or [])

@@ -1,12 +1,9 @@
 import asyncio
 import io
-import json
 import os
 import sys
-import tempfile
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))

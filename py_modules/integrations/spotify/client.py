@@ -1,19 +1,20 @@
-from collections import OrderedDict
+import contextlib
 import hashlib
 import heapq
 import itertools
 import json
 import os
-from pathlib import Path
 import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
+from pathlib import Path
 
 from py_modules.core.circuit_breaker import get_breaker
-from py_modules.core.config import DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT, _API_SSL_CTX
+from py_modules.core.config import _API_SSL_CTX, DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.romanize import enrich_lyrics_lines
 
@@ -109,7 +110,9 @@ class TokenBucketScheduler:
                 while True:
                     now = time.monotonic()
                     self._refill_locked(now)
-                    if not self._has_higher_priority_waiter_locked(int(priority), seq) and self._can_acquire_locked(priority):
+                    if not self._has_higher_priority_waiter_locked(int(priority), seq) and self._can_acquire_locked(
+                        priority
+                    ):
                         self._tokens -= 1.0
                         entry[2] = True
                         self._prune_cancelled_locked()
@@ -453,11 +456,13 @@ def _format_lrc_content(
     ]
     if romalrc and isinstance(romalrc, str) and romalrc.strip():
         lines.append(f"[deckify-romalrc:{json.dumps(romalrc)}]")
-    lines.extend([
-        "",
-        body.rstrip("\r\n"),
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            body.rstrip("\r\n"),
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -529,10 +534,8 @@ def _clear_lyrics_cache() -> None:
                 with os.scandir(LYRICS_CACHE_DIR) as entries:
                     for f in entries:
                         if f.is_file() and (f.name.endswith(".lrc") or f.name.endswith(".json")):
-                            try:
+                            with contextlib.suppress(OSError):
                                 os.remove(f.path)
-                            except OSError:
-                                pass
             except Exception:  # nosec B110 - best-effort lyrics cache directory cleanup
                 pass
 
@@ -554,7 +557,7 @@ def _get_cached_lyrics(key: str) -> dict | None:
         disk_file = _find_lrc_by_track_id(key)
         if disk_file:
             try:
-                with open(disk_file, "r", encoding="utf-8") as f:
+                with open(disk_file, encoding="utf-8") as f:
                     parsed = _parse_lrc_content(f.read())
                 if parsed:
                     stored = dict(parsed)
@@ -602,19 +605,14 @@ def _put_cached_lyrics(
             suffix = f"[{key}].lrc"
             with os.scandir(LYRICS_CACHE_DIR) as entries:
                 for entry in entries:
-                    if (
-                        entry.is_file(follow_symlinks=False)
-                        and entry.name.endswith(suffix)
-                    ):
+                    if entry.is_file(follow_symlinks=False) and entry.name.endswith(suffix):
                         try:
                             entry_target = str(resolve_safe_cache_path(LYRICS_CACHE_DIR, entry.name))
                         except ValueError:
                             continue
                         if entry_target != target:
-                            try:
+                            with contextlib.suppress(OSError):
                                 os.remove(entry_target)
-                            except OSError:
-                                pass
 
             lrc_text = _format_lrc_content(
                 title=title,
@@ -639,39 +637,39 @@ def _sanitize_track_title(title: str) -> str:
     cleaned = title
     # 1. Strip parenthesized or bracketed feat/ft/featuring/with
     cleaned = re.sub(
-        r'\s*[\(\[](?:feat\.?|ft\.?|featuring|with)\b[^\)\]]*[\)\]]',
-        '',
+        r"\s*[\(\[](?:feat\.?|ft\.?|featuring|with)\b[^\)\]]*[\)\]]",
+        "",
         cleaned,
         flags=re.IGNORECASE,
     )
     # 2. Strip parenthesized or bracketed descriptors
     cleaned = re.sub(
-        r'\s*[\(\[](?:(?:(?:\d{4}(?:\s*-\s*\d{4})?\s+)?remaster(?:ed)?(?:\s+version)?|remastered(?:\s+\d{4})?)|deluxe(?: edition)?|anniversary(?: edition)?|\d+(?:th|st|nd|rd)\s+anniversary(?: edition)?|bonus(?: track)?|live\b[^\)\]]*|radio edit|edit|single|version|mix|original mix|mono|stereo|re-recorded|expanded|acoustic|instrumental|explicit|clean|\d{4}\s+mix)[^\)\]]*[\)\]]',
-        '',
+        r"\s*[\(\[](?:(?:(?:\d{4}(?:\s*-\s*\d{4})?\s+)?remaster(?:ed)?(?:\s+version)?|remastered(?:\s+\d{4})?)|deluxe(?: edition)?|anniversary(?: edition)?|\d+(?:th|st|nd|rd)\s+anniversary(?: edition)?|bonus(?: track)?|live\b[^\)\]]*|radio edit|edit|single|version|mix|original mix|mono|stereo|re-recorded|expanded|acoustic|instrumental|explicit|clean|\d{4}\s+mix)[^\)\]]*[\)\]]",  # noqa: E501
+        "",
         cleaned,
         flags=re.IGNORECASE,
     )
     # 3. Strip trailing ' - feat / ft / featuring / with ...' or inline ' feat. / ft. ...'
     cleaned = re.sub(
-        r'\s*-\s*(?:feat\.?|ft\.?|featuring|with)\b.*$',
-        '',
+        r"\s*-\s*(?:feat\.?|ft\.?|featuring|with)\b.*$",
+        "",
         cleaned,
         flags=re.IGNORECASE,
     )
     cleaned = re.sub(
-        r'\s+(?:feat\.?|ft\.?)\s+.+$',
-        '',
+        r"\s+(?:feat\.?|ft\.?)\s+.+$",
+        "",
         cleaned,
         flags=re.IGNORECASE,
     )
     # 4. Strip trailing hyphen descriptors
     cleaned = re.sub(
-        r'\s*-\s*(?:(?:\d{4}(?:\s*-\s*\d{4})?\s+)?remaster(?:ed)?(?:\s+version)?|remastered(?:\s+\d{4})?|deluxe(?: edition)?|anniversary(?: edition)?|\d+(?:th|st|nd|rd)\s+anniversary(?: edition)?|bonus(?: track)?|live\b.*|radio edit|single(?: version)?|album version|original mix|\d{4}\s+mix|mono\b.*|stereo\b.*|re-recorded|acoustic|instrumental).*$',
-        '',
+        r"\s*-\s*(?:(?:\d{4}(?:\s*-\s*\d{4})?\s+)?remaster(?:ed)?(?:\s+version)?|remastered(?:\s+\d{4})?|deluxe(?: edition)?|anniversary(?: edition)?|\d+(?:th|st|nd|rd)\s+anniversary(?: edition)?|bonus(?: track)?|live\b.*|radio edit|single(?: version)?|album version|original mix|\d{4}\s+mix|mono\b.*|stereo\b.*|re-recorded|acoustic|instrumental).*$",  # noqa: E501
+        "",
         cleaned,
         flags=re.IGNORECASE,
     )
-    cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned if cleaned else title
 
 
@@ -736,7 +734,7 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
             except (TypeError, ValueError):
                 retry_after = 5.0
             breaker.record_failure(retry_after_s=min(60.0, retry_after))
-            raise RuntimeError("LRCLIB rate limit exceeded")
+            raise RuntimeError("LRCLIB rate limit exceeded") from e
         if e.code >= 500:
             breaker.record_failure()
         return None
@@ -749,10 +747,13 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
 def _fetch_spotify_cdp_lyrics() -> dict | None:
     try:
         from py_modules.domains.audio.engine import _cdp_evaluate
+
         expr = """
         (async () => {
           try {
-            const lines = Array.from(document.querySelectorAll('[data-testid="lyrics-line"], .lyrics-lyricsContent-lyric'));
+            const lines = Array.from(
+              document.querySelectorAll('[data-testid="lyrics-line"], .lyrics-lyricsContent-lyric')
+            );
             if (!lines || lines.length === 0) return null;
             const text = lines.map(el => el.textContent.trim()).filter(Boolean).join('\\n');
             if (text) {
@@ -776,7 +777,7 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
         query = urllib.parse.quote(f"{clean_title} {artist}".strip())
         search_url = f"https://music.163.com/api/search/get/web?s={query}&type=1&offset=0&total=true&limit=5"
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",  # noqa: E501
             "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
@@ -906,21 +907,26 @@ def _fetch_lyrics_sync(
     if provider_offset <= 0:
         cdp_res = _fetch_spotify_cdp_lyrics()
         if cdp_res and (cdp_res.get("syncedLyrics") or cdp_res.get("plainLyrics")):
-            return _cache_and_return({
-                "ok": True,
-                "synced_lyrics": cdp_res.get("syncedLyrics"),
-                "plain_lyrics": cdp_res.get("plainLyrics"),
-                "source": "Spotify",
-            })
+            return _cache_and_return(
+                {
+                    "ok": True,
+                    "synced_lyrics": cdp_res.get("syncedLyrics"),
+                    "plain_lyrics": cdp_res.get("plainLyrics"),
+                    "source": "Spotify",
+                }
+            )
 
     # Step 2: LRCLIB
     if provider_offset <= 1:
+
         def _try_get_lrclib(title: str, artist: str, dur: int) -> dict | None:
             p = {"track_name": title, "artist_name": artist}
             if dur > 0:
                 p["duration"] = dur
             data = _http_lrclib_request("/api/get", p)
-            if isinstance(data, dict) and (data.get("syncedLyrics") or data.get("plainLyrics") or data.get("instrumental")):
+            if isinstance(data, dict) and (
+                data.get("syncedLyrics") or data.get("plainLyrics") or data.get("instrumental")
+            ):
                 return data
             return None
 
@@ -955,17 +961,21 @@ def _fetch_lyrics_sync(
         if not lrclib_item and clean_title != t_name:
             lrclib_item = _try_get_lrclib(t_name, a_name, 0) or _try_search_lrclib({"q": f"{t_name} {a_name}".strip()})
 
-        if lrclib_item and (lrclib_item.get("syncedLyrics") or lrclib_item.get("plainLyrics") or lrclib_item.get("instrumental")):
+        if lrclib_item and (
+            lrclib_item.get("syncedLyrics") or lrclib_item.get("plainLyrics") or lrclib_item.get("instrumental")
+        ):
             synced = lrclib_item.get("syncedLyrics")
             plain = lrclib_item.get("plainLyrics")
             if not synced and not plain and lrclib_item.get("instrumental"):
                 plain = "♪ Instrumental ♪"
-            return _cache_and_return({
-                "ok": True,
-                "synced_lyrics": synced,
-                "plain_lyrics": plain,
-                "source": "LRCLIB",
-            })
+            return _cache_and_return(
+                {
+                    "ok": True,
+                    "synced_lyrics": synced,
+                    "plain_lyrics": plain,
+                    "source": "LRCLIB",
+                }
+            )
 
     # Step 3: NetEase Cloud Music
     if provider_offset <= 2:
@@ -973,13 +983,15 @@ def _fetch_lyrics_sync(
         if not ne_res and primary_artist != a_name:
             ne_res = _fetch_netease_lyrics(clean_title, primary_artist)
         if ne_res and (ne_res.get("syncedLyrics") or ne_res.get("plainLyrics")):
-            return _cache_and_return({
-                "ok": True,
-                "synced_lyrics": ne_res.get("syncedLyrics"),
-                "plain_lyrics": ne_res.get("plainLyrics"),
-                "source": "NetEase",
-                "romalrc": ne_res.get("romalrc", ""),
-            })
+            return _cache_and_return(
+                {
+                    "ok": True,
+                    "synced_lyrics": ne_res.get("syncedLyrics"),
+                    "plain_lyrics": ne_res.get("plainLyrics"),
+                    "source": "NetEase",
+                    "romalrc": ne_res.get("romalrc", ""),
+                }
+            )
 
     # Step 4: Musixmatch fallback
     if provider_offset <= 3:
@@ -987,21 +999,25 @@ def _fetch_lyrics_sync(
         if not mm_res and primary_artist != a_name:
             mm_res = _fetch_musixmatch_lyrics(clean_title, primary_artist)
         if mm_res and (mm_res.get("syncedLyrics") or mm_res.get("plainLyrics")):
-            return _cache_and_return({
-                "ok": True,
-                "synced_lyrics": mm_res.get("syncedLyrics"),
-                "plain_lyrics": mm_res.get("plainLyrics"),
-                "source": "Musixmatch",
-            })
+            return _cache_and_return(
+                {
+                    "ok": True,
+                    "synced_lyrics": mm_res.get("syncedLyrics"),
+                    "plain_lyrics": mm_res.get("plainLyrics"),
+                    "source": "Musixmatch",
+                }
+            )
 
     # Step 5: Plain-text fallback (Lyrics.ovh)
     ovh_res = _fetch_plain_lyrics_fallback(clean_title, primary_artist)
     if ovh_res and ovh_res.get("plainLyrics"):
-        return _cache_and_return({
-            "ok": True,
-            "synced_lyrics": None,
-            "plain_lyrics": ovh_res.get("plainLyrics"),
-            "source": "Lyrics.ovh",
-        })
+        return _cache_and_return(
+            {
+                "ok": True,
+                "synced_lyrics": None,
+                "plain_lyrics": ovh_res.get("plainLyrics"),
+                "source": "Lyrics.ovh",
+            }
+        )
 
     return {"ok": False, "error": "Lyrics not found"}

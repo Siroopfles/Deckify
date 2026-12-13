@@ -17,9 +17,9 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from py_modules.core import config as common
-from py_modules.domains.playback import lyrics_offsets
-from py_modules.integrations.spotify import client as spotify
+from py_modules.core import config as common  # noqa: E402
+from py_modules.domains.playback import lyrics_offsets  # noqa: E402
+from py_modules.integrations.spotify import client as spotify  # noqa: E402
 
 
 class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
@@ -27,14 +27,18 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(spotify, "LYRICS_CACHE_DIR", tmp_dir):
             spotify._clear_lyrics_cache()
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps({
-                "syncedLyrics": "[00:10.00] Line 1\n[00:15.00] Line 2",
-                "plainLyrics": "Line 1\nLine 2",
-            }).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                {
+                    "syncedLyrics": "[00:10.00] Line 1\n[00:15.00] Line 2",
+                    "plainLyrics": "Line 1\nLine 2",
+                }
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
-                 patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen:
+            with (
+                patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
+                patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+            ):
                 res1 = spotify._fetch_lyrics_sync(
                     "My Song",
                     "My Artist",
@@ -47,7 +51,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
                 expected_path = os.path.join(tmp_dir, "My Artist - My Song [4uLU6hMCjMI75M1A2tKUQC].lrc")
                 self.assertTrue(os.path.isfile(expected_path))
-                with open(expected_path, "r", encoding="utf-8") as f:
+                with open(expected_path, encoding="utf-8") as f:
                     lrc_text = f.read()
                 self.assertIn("[ti:My Song]", lrc_text)
                 self.assertIn("[ar:My Artist]", lrc_text)
@@ -75,21 +79,27 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(spotify, "LYRICS_CACHE_DIR", tmp_dir):
             spotify._clear_lyrics_cache()
             resp1 = MagicMock()
-            resp1.read.return_value = json.dumps({
-                "syncedLyrics": "[00:05.00] Old Line",
-                "plainLyrics": "Old Line",
-            }).encode("utf-8")
+            resp1.read.return_value = json.dumps(
+                {
+                    "syncedLyrics": "[00:05.00] Old Line",
+                    "plainLyrics": "Old Line",
+                }
+            ).encode("utf-8")
             resp1.__enter__.return_value = resp1
 
             resp2 = MagicMock()
-            resp2.read.return_value = json.dumps({
-                "syncedLyrics": "[00:05.00] Fresh Line",
-                "plainLyrics": "Fresh Line",
-            }).encode("utf-8")
+            resp2.read.return_value = json.dumps(
+                {
+                    "syncedLyrics": "[00:05.00] Fresh Line",
+                    "plainLyrics": "Fresh Line",
+                }
+            ).encode("utf-8")
             resp2.__enter__.return_value = resp2
 
-            with patch.object(spotify, "_fetch_spotify_cdp_lyrics", return_value=None), \
-                 patch("urllib.request.urlopen", side_effect=[resp1, resp2]):
+            with (
+                patch.object(spotify, "_fetch_spotify_cdp_lyrics", return_value=None),
+                patch("urllib.request.urlopen", side_effect=[resp1, resp2]),
+            ):
                 res1 = spotify._fetch_lyrics_sync("Track", "Artist", 180, track_id="trackRefresh1")
                 self.assertTrue(res1["ok"])
                 self.assertFalse(res1["cached"])
@@ -106,15 +116,19 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
                 self.assertIn("Fresh Line", res2["synced_lyrics"])
 
                 lrc_path = os.path.join(tmp_dir, "Artist - Track [trackRefresh1].lrc")
-                with open(lrc_path, "r", encoding="utf-8") as f:
+                with open(lrc_path, encoding="utf-8") as f:
                     self.assertIn("Fresh Line", f.read())
 
             # Miss must never write a negative-cache .lrc file
-            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
-                 patch("urllib.request.urlopen", side_effect=HTTPError("https://lrclib.net", 404, "Not Found", {}, None)), \
-                 patch("py_modules.integrations.spotify.client._fetch_netease_lyrics", return_value=None), \
-                 patch("py_modules.integrations.spotify.client._fetch_musixmatch_lyrics", return_value=None), \
-                 patch("py_modules.integrations.spotify.client._fetch_plain_lyrics_fallback", return_value=None):
+            with (
+                patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
+                patch(
+                    "urllib.request.urlopen", side_effect=HTTPError("https://lrclib.net", 404, "Not Found", {}, None)
+                ),
+                patch("py_modules.integrations.spotify.client._fetch_netease_lyrics", return_value=None),
+                patch("py_modules.integrations.spotify.client._fetch_musixmatch_lyrics", return_value=None),
+                patch("py_modules.integrations.spotify.client._fetch_plain_lyrics_fallback", return_value=None),
+            ):
                 miss = spotify._fetch_lyrics_sync("Missing Song", "Nobody", 180, track_id="missing123")
                 self.assertFalse(miss["ok"])
                 self.assertIsNone(spotify._find_lrc_by_track_id("missing123"))
@@ -125,13 +139,17 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             self.assertFalse(spotify._is_safe_lrc_path(os.path.join(tmp_dir, "..", "escape.lrc")))
 
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps({
-                "plainLyrics": "Safe lyrics",
-            }).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                {
+                    "plainLyrics": "Safe lyrics",
+                }
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
-                 patch("urllib.request.urlopen", return_value=mock_resp):
+            with (
+                patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
+                patch("urllib.request.urlopen", return_value=mock_resp),
+            ):
                 res = spotify._fetch_lyrics_sync(
                     "Song:Name?*",
                     "../Bad/Artist",
@@ -142,9 +160,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
                 files = os.listdir(tmp_dir)
                 self.assertEqual(len(files), 1)
                 written = os.path.join(tmp_dir, files[0])
-                self.assertTrue(
-                    os.path.realpath(written).startswith(os.path.realpath(tmp_dir) + os.sep)
-                )
+                self.assertTrue(os.path.realpath(written).startswith(os.path.realpath(tmp_dir) + os.sep))
                 self.assertNotIn("..", files[0])
 
     def test_clear_lyrics_cache_removes_lrc(self):
@@ -176,7 +192,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
             # Prune 0ms entry
             self.assertEqual(lyrics_offsets.set_track_offset("abc", 0, path=offsets_path), 0)
-            with open(offsets_path, "r", encoding="utf-8") as f:
+            with open(offsets_path, encoding="utf-8") as f:
                 raw = json.load(f)
             self.assertNotIn("abc", raw)
             self.assertEqual(raw.get("xyz"), -10000)
@@ -188,14 +204,18 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(spotify, "LYRICS_CACHE_DIR", tmp_dir):
             spotify._clear_lyrics_cache()
             mock_resp = MagicMock()
-            mock_resp.read.return_value = json.dumps({
-                "syncedLyrics": "[00:12.00] Compat line",
-                "plainLyrics": "Compat line",
-            }).encode("utf-8")
+            mock_resp.read.return_value = json.dumps(
+                {
+                    "syncedLyrics": "[00:12.00] Compat line",
+                    "plainLyrics": "Compat line",
+                }
+            ).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
 
-            with patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None), \
-                 patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen:
+            with (
+                patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
+                patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+            ):
                 res1 = spotify._fetch_lyrics_sync("Compat Song", "Compat Artist", 180)
                 self.assertTrue(res1["ok"])
                 self.assertFalse(res1["cached"])
@@ -210,11 +230,14 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             settings_path = os.path.join(tmp_dir, "settings.json")
             with open(settings_path, "w", encoding="utf-8") as f:
-                json.dump({
-                    "romanize_lyrics_enabled": "yes",
-                    "romanize_display_style": "invalid_style",
-                    "romanize_overlay_enabled": 1,
-                }, f)
+                json.dump(
+                    {
+                        "romanize_lyrics_enabled": "yes",
+                        "romanize_display_style": "invalid_style",
+                        "romanize_overlay_enabled": 1,
+                    },
+                    f,
+                )
             with patch.object(common, "SETTINGS_FILE", settings_path):
                 loaded = common._load_settings()
             self.assertIs(loaded["romanize_lyrics_enabled"], True)
@@ -225,16 +248,16 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(spotify, "LYRICS_CACHE_DIR", tmp_dir):
             spotify._clear_lyrics_cache()
             search_resp = MagicMock()
-            search_resp.read.return_value = json.dumps({
-                "result": {"songs": [{"id": 998877}]}
-            }).encode("utf-8")
+            search_resp.read.return_value = json.dumps({"result": {"songs": [{"id": 998877}]}}).encode("utf-8")
             search_resp.__enter__.return_value = search_resp
 
             lyric_resp = MagicMock()
-            lyric_resp.read.return_value = json.dumps({
-                "lrc": {"lyric": "[00:10.00] ありがとう\n[00:15.00] Hello"},
-                "romalrc": {"lyric": "[00:10.00] a ri ga tou"},
-            }).encode("utf-8")
+            lyric_resp.read.return_value = json.dumps(
+                {
+                    "lrc": {"lyric": "[00:10.00] ありがとう\n[00:15.00] Hello"},
+                    "romalrc": {"lyric": "[00:10.00] a ri ga tou"},
+                }
+            ).encode("utf-8")
             lyric_resp.__enter__.return_value = lyric_resp
 
             seen_urls = []
@@ -263,7 +286,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             self.assertEqual(res1["romanized_plain"], [])
 
             lrc_path = os.path.join(tmp_dir, "JP Artist - Arigatou [neRomalrc01].lrc")
-            with open(lrc_path, "r", encoding="utf-8") as f:
+            with open(lrc_path, encoding="utf-8") as f:
                 disk_lrc = f.read()
             self.assertIn("[deckify-romalrc:", disk_lrc)
 

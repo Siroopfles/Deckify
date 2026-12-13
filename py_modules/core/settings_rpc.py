@@ -1,48 +1,43 @@
 """Plugin status, settings retrieval, and validated settings mutation handlers."""
 
 import asyncio
+import contextlib
 import os
 import sys
 
-from py_modules.core import config as common, privacy
+from py_modules.core import config as common
+from py_modules.core import privacy
 from py_modules.core.config import (
-    ALLOWED_PLAYBACK_SPEEDS,
-    CHORD_ACTION_IDS,
-    DEFAULT_CHORD_BINDINGS,
     DEFAULT_SETTINGS,
     LIBRESPOT_BIN,
     MAX_PINNED_PLAYLISTS,
-    SETTINGS_FILE,
     VALID_AUDIO_BACKENDS,
     VALID_LIBRESPOT_QUALITIES,
     VALID_SPOTIFY_CLIENT_QUALITIES,
-    _save_settings,
-    _sanitize_chord_bindings,
     _sanitize_pinned_playlists,
+    _save_settings,
     _validate_chord_bindings,
     flat_to_v2,
     resolve_setting_key,
 )
 from py_modules.core.decky_shim import decky
 from py_modules.core.deprecation import DeprecationRegistry
-from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.core.process import _exec
-from py_modules.domains.playback import controls as rpc_playback, lyrics_offsets, volume
+from py_modules.domains.playback import controls as rpc_playback
+from py_modules.domains.playback import lyrics_offsets
+from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.features import backup, dock, equalizer
-from py_modules.integrations.cdp import (
-    cdp_get_player_state as _cdp_get_player_state,
-    is_spotify_client_running as _is_cdp_running,
-)
 from py_modules.integrations.mpris import service as mpris
-from py_modules.integrations.spotify.client import is_rate_limit_breaker_open
 from py_modules.integrations.steam import vdf_parser
 
-_INTERNAL_SETTING_KEYS = frozenset({
-    "access_token",
-    "refresh_token",
-    "token_expires_at",
-    "active_game_override_snapshot",
-})
+_INTERNAL_SETTING_KEYS = frozenset(
+    {
+        "access_token",
+        "refresh_token",
+        "token_expires_at",
+        "active_game_override_snapshot",
+    }
+)
 
 _DEFAULT_DEPRECATIONS = DeprecationRegistry()
 
@@ -88,39 +83,86 @@ async def get_status(self) -> dict:
     active_dev = getattr(self, "_active_device", None)
     device_name = fsm_device_name or (active_dev.get("name") if isinstance(active_dev, dict) else None)
     public_keys = (
-        "device_name", "audio_backend", "audio_quality", "bitrate",
-        "bit_perfect_clock", "spotify_client_id", "normalisation",
-        "normalisation_pregain", "gapless", "crossfade_seconds", "autoplay", "playlist_folders",
-        "spotify_folder_tree", "game_audio_profiles", "auto_ducking",
-        "auto_ducking_volume", "gamepad_chords_enabled", "silent_banner_enabled",
-        "silent_banner_position", "gamepad_chord_bindings", "toast_enabled",
-        "toast_sound_enabled", "toast_position", "overlay_enabled", "overlay_position",
-        "overlay_autohide", "overlay_show_progress",
-        "overlay_lyrics_enabled", "overlay_lyrics_offset_ms",
+        "device_name",
+        "audio_backend",
+        "audio_quality",
+        "bitrate",
+        "bit_perfect_clock",
+        "spotify_client_id",
+        "normalisation",
+        "normalisation_pregain",
+        "gapless",
+        "crossfade_seconds",
+        "autoplay",
+        "playlist_folders",
+        "spotify_folder_tree",
+        "game_audio_profiles",
+        "auto_ducking",
+        "auto_ducking_volume",
+        "gamepad_chords_enabled",
+        "silent_banner_enabled",
+        "silent_banner_position",
+        "gamepad_chord_bindings",
+        "toast_enabled",
+        "toast_sound_enabled",
+        "toast_position",
+        "overlay_enabled",
+        "overlay_position",
+        "overlay_autohide",
+        "overlay_show_progress",
+        "overlay_lyrics_enabled",
+        "overlay_lyrics_offset_ms",
         "overlay_autohide_duration_s",
-        "romanize_lyrics_enabled", "romanize_display_style", "romanize_overlay_enabled",
-        "eq_preset", "eq_custom_bands",
-        "trigger_nav_enabled", "trigger_seek_seconds",
-        "trigger_page_size", "show_controller_hints",
-        "duck_fade_down_duration", "duck_fade_up_duration", "ducking_mode",
-        "ducking_proportional_pct", "voice_ducking_enabled", "voice_ducking_volume",
-        "voice_ducking_hold_delay", "pinned_playlists",
-        "sleep_timer_fade_enabled", "sleep_timer_fade_duration",
-        "dock_auto_switch_enabled", "dock_target_sink",
-        "dock_respect_bluetooth", "dock_pause_on_undock",
+        "romanize_lyrics_enabled",
+        "romanize_display_style",
+        "romanize_overlay_enabled",
+        "eq_preset",
+        "eq_custom_bands",
+        "trigger_nav_enabled",
+        "trigger_seek_seconds",
+        "trigger_page_size",
+        "show_controller_hints",
+        "duck_fade_down_duration",
+        "duck_fade_up_duration",
+        "ducking_mode",
+        "ducking_proportional_pct",
+        "voice_ducking_enabled",
+        "voice_ducking_volume",
+        "voice_ducking_hold_delay",
+        "pinned_playlists",
+        "sleep_timer_fade_enabled",
+        "sleep_timer_fade_duration",
+        "dock_auto_switch_enabled",
+        "dock_target_sink",
+        "dock_respect_bluetooth",
+        "dock_pause_on_undock",
         "dock_toast_enabled",
-        "resilience_auto_resume", "resilience_bookmark_expiry_hours",
-        "resilience_bookmark_never_expires", "resilience_toast_enabled",
+        "resilience_auto_resume",
+        "resilience_bookmark_expiry_hours",
+        "resilience_bookmark_never_expires",
+        "resilience_toast_enabled",
         "resilience_prompt_held_enabled",
-        "mpris_enabled", "mpris_auto_proxy",
-        "accent_theme", "eco_mode_enabled",
-        "eco_timeout_minutes", "eco_sleep_spotify_client",
-        "preferred_podcast_speed", "search_history",
-        "travel_mode_enabled", "travel_mode_manual", "travel_mode_auto_enabled",
-        "offline_min_free_gb", "offline_storage_path",
-        "tv_auto_activate_mode", "tv_layout_override", "tv_visualizer_enabled",
-        "tv_visualizer_style", "tv_burnin_guard_enabled",
-        "stats_tracking_enabled", "cache_quota_mb", "desktop_chords_opt_in",
+        "mpris_enabled",
+        "mpris_auto_proxy",
+        "accent_theme",
+        "eco_mode_enabled",
+        "eco_timeout_minutes",
+        "eco_sleep_spotify_client",
+        "preferred_podcast_speed",
+        "search_history",
+        "travel_mode_enabled",
+        "travel_mode_manual",
+        "travel_mode_auto_enabled",
+        "offline_min_free_gb",
+        "offline_storage_path",
+        "tv_auto_activate_mode",
+        "tv_layout_override",
+        "tv_visualizer_enabled",
+        "tv_visualizer_style",
+        "tv_burnin_guard_enabled",
+        "stats_tracking_enabled",
+        "cache_quota_mb",
+        "desktop_chords_opt_in",
     )
     bm = getattr(self, "_bookmark_manager", None)
     travel_state = (
@@ -134,9 +176,7 @@ async def get_status(self) -> dict:
     )
     eq_mgr = getattr(self, "_equalizer_manager", None)
     raw_app_id = getattr(getattr(self, "_soundtrack_manager", None), "_active_game_app_id", None)
-    active_game_app_id = (
-        raw_app_id if isinstance(raw_app_id, int) and not isinstance(raw_app_id, bool) else None
-    )
+    active_game_app_id = raw_app_id if isinstance(raw_app_id, int) and not isinstance(raw_app_id, bool) else None
     active_game_override = (
         eq_mgr.get_active_override_info()
         if (
@@ -244,13 +284,11 @@ async def get_status(self) -> dict:
         "tv_context": dock.build_tv_hardware_context(
             getattr(getattr(self, "_dock_switcher", None), "_last_sinks", []) or [],
             dock_status=getattr(getattr(self, "_dock_switcher", None), "_status", "idle"),
-            power_state={
-                "has_battery": getattr(getattr(self, "_power_governor", None), "_has_battery", True)
-            },
-            hardware_label=getattr(self, "_host_hardware_label", None)
-            or rpc_playback.detect_host_hardware_label(),
+            power_state={"has_battery": getattr(getattr(self, "_power_governor", None), "_has_battery", True)},
+            hardware_label=getattr(self, "_host_hardware_label", None) or rpc_playback.detect_host_hardware_label(),
         ),
     }
+
 
 async def get_settings(self) -> dict:
     return _public_settings_payload(self)
@@ -274,6 +312,7 @@ async def get_deprecation_warnings(self) -> dict:
 
 def _public_settings_payload(self) -> dict:
     return {k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS}
+
 
 async def set_setting(self, key: str, value) -> dict:
     resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
@@ -330,11 +369,48 @@ async def set_setting(self, key: str, value) -> dict:
         value = bool(value)
         if not value and hasattr(self, "_volume_fader") and self._volume_fader:
             asyncio.create_task(self._volume_fader.set_ducking(False, reason="game"))
-    elif key in ("normalisation", "gapless", "autoplay", "bit_perfect_clock", "overlay_enabled", "toast_enabled", "toast_sound_enabled", "gamepad_chords_enabled", "desktop_chords_opt_in", "silent_banner_enabled", "overlay_autohide", "overlay_show_progress", "overlay_lyrics_enabled", "romanize_lyrics_enabled", "romanize_overlay_enabled", "voice_ducking_enabled", "sleep_timer_fade_enabled", "dock_auto_switch_enabled", "dock_respect_bluetooth", "dock_pause_on_undock", "dock_toast_enabled", "resilience_auto_resume", "resilience_bookmark_never_expires", "resilience_toast_enabled", "resilience_prompt_held_enabled", "mpris_enabled", "mpris_auto_proxy", "eco_mode_enabled", "eco_sleep_spotify_client", "tv_visualizer_enabled", "tv_burnin_guard_enabled", "stats_tracking_enabled"):
+    elif key in (
+        "normalisation",
+        "gapless",
+        "autoplay",
+        "bit_perfect_clock",
+        "overlay_enabled",
+        "toast_enabled",
+        "toast_sound_enabled",
+        "gamepad_chords_enabled",
+        "desktop_chords_opt_in",
+        "silent_banner_enabled",
+        "overlay_autohide",
+        "overlay_show_progress",
+        "overlay_lyrics_enabled",
+        "romanize_lyrics_enabled",
+        "romanize_overlay_enabled",
+        "voice_ducking_enabled",
+        "sleep_timer_fade_enabled",
+        "dock_auto_switch_enabled",
+        "dock_respect_bluetooth",
+        "dock_pause_on_undock",
+        "dock_toast_enabled",
+        "resilience_auto_resume",
+        "resilience_bookmark_never_expires",
+        "resilience_toast_enabled",
+        "resilience_prompt_held_enabled",
+        "mpris_enabled",
+        "mpris_auto_proxy",
+        "eco_mode_enabled",
+        "eco_sleep_spotify_client",
+        "tv_visualizer_enabled",
+        "tv_burnin_guard_enabled",
+        "stats_tracking_enabled",
+    ):
         value = bool(value)
         if key == "gamepad_chords_enabled" and getattr(self, "_input_watcher", None):
             self._input_watcher.set_enabled(value)
-        elif key == "desktop_chords_opt_in" and getattr(self, "_input_watcher", None) and hasattr(self._input_watcher, "set_desktop_opt_in"):
+        elif (
+            key == "desktop_chords_opt_in"
+            and getattr(self, "_input_watcher", None)
+            and hasattr(self._input_watcher, "set_desktop_opt_in")
+        ):
             self._input_watcher.set_desktop_opt_in(value)
     elif key == "romanize_display_style":
         if not isinstance(value, str):
@@ -422,9 +498,7 @@ async def set_setting(self, key: str, value) -> dict:
                 break
         value = cleaned_history
     elif key == "gamepad_chord_bindings":
-        validated, err = _validate_chord_bindings(
-            value, self._settings.get("gamepad_chord_bindings")
-        )
+        validated, err = _validate_chord_bindings(value, self._settings.get("gamepad_chord_bindings"))
         if err:
             return {"ok": False, "error": err}
         value = validated
@@ -534,17 +608,14 @@ async def set_setting(self, key: str, value) -> dict:
     _m("_save_settings", _save_settings)(self._settings)
     decky.logger.info("Setting updated: %s = %s", key, value)
 
-    if (
-        key in (
-            "dock_auto_switch_enabled",
-            "dock_target_sink",
-            "dock_respect_bluetooth",
-            "dock_pause_on_undock",
-            "dock_toast_enabled",
-            "bit_perfect_clock",
-        )
-        and getattr(self, "_dock_switcher", None)
-    ):
+    if key in (
+        "dock_auto_switch_enabled",
+        "dock_target_sink",
+        "dock_respect_bluetooth",
+        "dock_pause_on_undock",
+        "dock_toast_enabled",
+        "bit_perfect_clock",
+    ) and getattr(self, "_dock_switcher", None):
         await self._dock_switcher.on_settings_changed(key, value)
 
     if key in ("mpris_enabled", "mpris_auto_proxy") and getattr(self, "_mpris_bridge", None):
@@ -570,23 +641,20 @@ async def set_setting(self, key: str, value) -> dict:
         self._write_spotify_client_prefs()
         await self._sync_spotify_client_quality_cdp(str(self._settings.get("audio_quality", "320")))
         await self._configure_pipewire_clock(
-            self._settings.get("audio_quality") == "lossless"
-            and bool(self._settings.get("bit_perfect_clock", True))
+            self._settings.get("audio_quality") == "lossless" and bool(self._settings.get("bit_perfect_clock", True))
         )
     elif key == "crossfade_seconds" and self._settings.get("audio_backend") == "spotify_client":
         self._write_spotify_client_prefs()
         await self._sync_spotify_client_crossfade_cdp(int(value))
 
     public_settings = self._public_settings_payload()
-    try:
+    with contextlib.suppress(Exception):
         await decky.emit("settings_changed", public_settings)
-    except Exception:
-        pass
 
     return {"ok": True, "settings": public_settings}
 
-# ── Playback control callable methods (Delegated to py_modules) ────
 
+# ── Playback control callable methods (Delegated to py_modules) ────
 
 
 async def get_listening_stats(self, time_range: str = "all_time") -> dict:
@@ -596,11 +664,7 @@ async def get_listening_stats(self, time_range: str = "all_time") -> dict:
 
     def _run():
         games = vdf_parser.get_installed_games()
-        catalog = {
-            str(g["app_id"]): g
-            for g in (games or [])
-            if isinstance(g, dict) and g.get("app_id") is not None
-        }
+        catalog = {str(g["app_id"]): g for g in (games or []) if isinstance(g, dict) and g.get("app_id") is not None}
         return tracker.get_stats(time_range=time_range, game_catalog=catalog)
 
     try:
@@ -725,9 +789,7 @@ async def restore_profile_backup(
         if getattr(self, "_input_watcher", None):
             self._input_watcher.set_enabled(bool(self._settings.get("gamepad_chords_enabled", True)))
             if hasattr(self._input_watcher, "set_desktop_opt_in"):
-                self._input_watcher.set_desktop_opt_in(
-                    bool(self._settings.get("desktop_chords_opt_in", False))
-                )
+                self._input_watcher.set_desktop_opt_in(bool(self._settings.get("desktop_chords_opt_in", False)))
         if getattr(self, "_bookmark_manager", None):
             self._bookmark_manager.set_auto_travel_mode_enabled(
                 bool(self._settings.get("travel_mode_auto_enabled", True))
@@ -746,10 +808,8 @@ async def restore_profile_backup(
         decky.logger.warning("Re-sync runtime managers after backup restore failed: %s", e)
 
     public_settings = self._public_settings_payload()
-    try:
+    with contextlib.suppress(Exception):
         await decky.emit("settings_changed", public_settings)
-    except Exception:
-        pass
     return {
         "ok": True,
         "mode": res.get("mode", normalized_mode),

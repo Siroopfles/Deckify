@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
 import inspect
 import io
 import json
@@ -11,14 +10,15 @@ import platform
 import shutil
 import subprocess  # nosec B404
 import sys
-from typing import Any
 import zipfile
+from datetime import UTC, datetime
+from typing import Any
 
 from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import DEFAULT_SETTINGS
 from py_modules.core.decky_shim import DECK_HOME, decky
 from py_modules.core.logging import redact_text
-from py_modules.core.process import _build_deck_command, _exec, spawn_deck_subprocess_env
+from py_modules.core.process import _build_deck_command, _exec
 from py_modules.core.storage import StorageService, get_active_storage, set_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.features.backup import REDACTED_SETTING_KEYS
@@ -266,7 +266,7 @@ def _read_os_release() -> dict[str, str]:
     if not os.path.isfile(os_release_path):
         return result
     try:
-        with open(os_release_path, "r", encoding="utf-8", errors="replace") as f:
+        with open(os_release_path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
@@ -285,7 +285,7 @@ def _read_plugin_version() -> str:
         fpath = os.path.join(plugin_root, fname)
         if os.path.isfile(fpath):
             try:
-                with open(fpath, "r", encoding="utf-8") as f:
+                with open(fpath, encoding="utf-8") as f:
                     data = json.load(f)
                 ver = data.get("version")
                 if ver:
@@ -328,7 +328,7 @@ def _collect_redacted_logs(resolved_log_dir: str) -> dict[str, str]:
             if not os.path.isfile(fpath) or os.path.islink(fpath):
                 continue
             try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                with open(fpath, encoding="utf-8", errors="replace") as f:
                     lines = [redact_text(line) for line in f]
                 entries[f"logs/{fname}"] = "".join(lines)
             except OSError:
@@ -408,7 +408,7 @@ async def export_diagnostics_zip(
         json.dumps(env_payload, indent=2, sort_keys=True, default=str)
     )
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     filename = f"deckify-diagnostics-{timestamp}.zip"
     target_path = os.path.join(target_dir, filename)
 

@@ -22,7 +22,8 @@ with patch.dict(
         )
     },
 ):
-    from py_modules.core import config as common, resilience
+    from py_modules.core import config as common
+    from py_modules.core import resilience
 
 
 class TestResilienceNormalizationAndSettings(unittest.TestCase):
@@ -55,7 +56,7 @@ class TestResilienceNormalizationAndSettings(unittest.TestCase):
             returned_path = resilience.write_onevent_emitter(script_path)
             self.assertEqual(returned_path, script_path)
             self.assertTrue(os.path.isfile(script_path))
-            with open(script_path, "r", encoding="utf-8") as f:
+            with open(script_path, encoding="utf-8") as f:
                 content = f.read()
             self.assertTrue(content.startswith("#!/bin/sh\n"))
             self.assertNotIn("python", content.lower())
