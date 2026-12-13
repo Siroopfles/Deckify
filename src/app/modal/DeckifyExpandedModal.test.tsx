@@ -1243,8 +1243,8 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
       librespotTree,
       (n) => n.type === InteractiveRow && n.props?.style?.flexShrink === 0
     );
-    // Back, Play, Pin/Unpin on librespot
-    expect(headerButtons.length).toBe(3);
+    // Back, Play, Smart Shuffle, Pin/Unpin on librespot
+    expect(headerButtons.length).toBe(4);
 
     // 3. On spotify_client, Mix button is rendered with flexShrink: 0 and clicking it invokes onToggleMix
     const clientTree = PlaylistsTab({ ...baseProps, audioBackend: "spotify_client" });
