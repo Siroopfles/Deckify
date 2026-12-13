@@ -63,6 +63,8 @@ from py_modules.core.process import (
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 TOKENS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "tokens.json")
+PROFILES_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "profiles.json")
+PROFILES_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "profiles")
 TOKEN_KEYS = ("access_token", "refresh_token", "token_expires_at")
 LIBRESPOT_BIN = os.path.join(decky.DECKY_PLUGIN_DIR, "bin", "librespot")
 CACHE_DIR = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "cache")
@@ -200,6 +202,7 @@ DEFAULT_SETTINGS = {
     "stats_tracking_enabled": True,
     "cache_quota_mb": 500,
     "desktop_chords_opt_in": False,
+    "local_music_dirs": [],
     "feature_kill_switches": {fid: True for fid in OPTIONAL_FEATURE_IDS},
 }
 
