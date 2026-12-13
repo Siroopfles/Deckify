@@ -535,11 +535,11 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.plugin._settings.get("overlay_position"), "bottom-left")
 
     def test_r7_overlay_component_or_contract_exists(self):
-        """R7.5: src/components/DeckifyOverlay.tsx exists and renders overlay."""
-        overlay_path = PROJECT_ROOT / "src" / "components" / "DeckifyOverlay.tsx"
+        """R7.5: src/app/overlay/DeckifyOverlay.tsx exists and renders overlay."""
+        overlay_path = PROJECT_ROOT / "src" / "app" / "overlay" / "DeckifyOverlay.tsx"
         self.assertTrue(
             overlay_path.is_file(),
-            "DeckifyOverlay.tsx component file must exist in src/components/",
+            "DeckifyOverlay.tsx component file must exist in src/app/overlay/",
         )
 
     def test_r7_default_settings_includes_overlay_autohide(self):
@@ -679,11 +679,14 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(
             bool(
                 re.search(
-                    r"(?:GamepadButton\.Y|['\"]Y['\"]|button\s*===\s*['\"]Y['\"]).*action", content, re.IGNORECASE
+                    r'action\s*===\s*["\']Y["\'][\s\S]{0,300}setActionTrack\s*\(',
+                    content,
                 )
             ),
-            "Gamepad Y button handler must open action menu across modal views",
+            "Gamepad Y button handler must open action menu via setActionTrack across modal views",
         )
+        self.assertIn("setActionCollection(", content)
+        self.assertIn("handleGamepadTrackAction(", content)
 
     def test_r10_gamepad_x_button_toggles_focused_track_like(self):
         """R10.2: Gamepad X button toggles like status on focused track."""
@@ -1753,7 +1756,7 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
 
     def test_sound01_frontend_soundtracks_ui_and_qam_bind_contracts(self):
         """SOUND-01: Frontend SoundtracksTab, PlaylistPickerModal, Sidebar, and QAM 1-click bind exist."""
-        sidebar = read_project_file("src/components/common/Sidebar.tsx")
+        sidebar = read_project_file("src/shared/components/Sidebar.tsx")
         self.assertIn('"soundtracks"', sidebar)
         modal = read_project_file("src/app/modal/DeckifyExpandedModal.tsx")
         self.assertIn("SoundtracksTab", modal)
