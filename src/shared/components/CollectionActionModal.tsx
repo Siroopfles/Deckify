@@ -5,6 +5,7 @@ import {
   FaCompactDisc,
   FaDownload,
   FaEdit,
+  FaFolderOpen,
   FaHeart,
   FaListUl,
   FaPlay,
@@ -33,6 +34,7 @@ export interface CollectionActionModalProps {
   onPlay: (collection: CollectionActionItem) => void;
   onTogglePin: (collection: CollectionActionItem) => void;
   onToggleOfflineDownload?: (collection: CollectionActionItem) => void;
+  onMoveToFolder?: (collection: CollectionActionItem) => void;
   onEditPlaylist?: (collection: CollectionActionItem) => void;
   onDeletePlaylist?: (collection: CollectionActionItem) => void;
   returnFocusTarget?: HTMLElement | null;
@@ -133,18 +135,20 @@ function renderCollectionActionRows(params: {
   isEditablePlaylist: boolean;
   pinLabel: string;
   offlineLabel: string;
+  moveToFolderLabel: string;
   closeLabel: string;
   onClose: () => void;
   onPlay: (c: CollectionActionItem) => void;
   onTogglePin: (c: CollectionActionItem) => void;
   onToggleOfflineDownload?: (c: CollectionActionItem) => void;
+  onMoveToFolder?: (c: CollectionActionItem) => void;
   onEditPlaylist?: (c: CollectionActionItem) => void;
   onDeletePlaylist?: (c: CollectionActionItem) => void;
 }) {
   const {
     collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-    isEditablePlaylist, pinLabel, offlineLabel, closeLabel, onClose, onPlay,
-    onTogglePin, onToggleOfflineDownload, onEditPlaylist, onDeletePlaylist,
+    isEditablePlaylist, pinLabel, offlineLabel, moveToFolderLabel, closeLabel, onClose, onPlay,
+    onTogglePin, onToggleOfflineDownload, onMoveToFolder, onEditPlaylist, onDeletePlaylist,
   } = params;
   return (
     <Focusable
@@ -181,6 +185,16 @@ function renderCollectionActionRows(params: {
           <span>{offlineLabel}</span>
         </InteractiveRow>
       )}
+      {isPlaylist && onMoveToFolder && (
+        <InteractiveRow
+          data-testid="collection-move-to-folder"
+          onClick={() => { onMoveToFolder(collection); onClose(); }}
+          style={{ gap: 10 }}
+        >
+          <FaFolderOpen size={12} />
+          <span>{moveToFolderLabel}</span>
+        </InteractiveRow>
+      )}
       {isEditablePlaylist && (
         <InteractiveRow onClick={() => { onEditPlaylist?.(collection); onClose(); }} style={{ gap: 10 }}>
           <FaEdit size={12} />
@@ -210,6 +224,7 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
   onPlay,
   onTogglePin,
   onToggleOfflineDownload,
+  onMoveToFolder,
   onEditPlaylist,
   onDeletePlaylist,
   returnFocusTarget,
@@ -237,8 +252,10 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
     >
       {renderCollectionActionRows({
         collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-        isEditablePlaylist, pinLabel, offlineLabel, closeLabel: t("common.close"),
-        onClose, onPlay, onTogglePin, onToggleOfflineDownload, onEditPlaylist, onDeletePlaylist,
+        isEditablePlaylist, pinLabel, offlineLabel,
+        moveToFolderLabel: t("folderPicker.moveToFolder"),
+        closeLabel: t("common.close"),
+        onClose, onPlay, onTogglePin, onToggleOfflineDownload, onMoveToFolder, onEditPlaylist, onDeletePlaylist,
       })}
     </div>
   );
