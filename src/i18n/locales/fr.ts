@@ -207,6 +207,7 @@ export const fr: TranslationDictionary = {
       "Cela supprime les donnÃ©es Spotify en cache. Votre compte et vos rÃ©glages ne sont pas affectÃ©s.",
     clearedToast: "{{size}} libÃ©rÃ©s",
     clearFailedToast: "Ã‰chec du vidage du cache",
+    byAccountTitle: "Utilisation par compte",
   },
   deckyHealth: {
     title: "Ã‰tat de Decky",
@@ -265,5 +266,73 @@ export const fr: TranslationDictionary = {
     minuteCount_other: "{{count}} minutes",
     bandCount_one: "{{count}} bande",
     bandCount_other: "{{count}} bandes",
+  },
+  localMusic: {
+    tabTitle: "Local",
+    scanRefresh: "Analyser / Actualiser",
+    scanning: "Analyse…",
+    configureFolders: "Configurer les dossiers",
+    searchPlaceholder: "Filtrer la musique locale…",
+    filter: {
+      all: "Tous les titres",
+      albums: "Albums",
+      artists: "Artistes",
+      folders: "Dossiers",
+    },
+    emptyHeading: "Aucune musique locale trouvée",
+    emptyBody:
+      "Ajoutez des fichiers MP3 ou FLAC dans l'un des dossiers analysés ci-dessous, ou ajoutez un autre dossier (comme votre carte microSD) dans les Paramètres.",
+    searchEmpty:
+      "Aucun titre ne correspond à « {{query}} ». Effacez la recherche pour parcourir toute votre bibliothèque.",
+    scannedFolders: "Dossiers analysés",
+    folderDefaultBadge: "Par défaut",
+    folderMissingBadge: "Introuvable",
+    foldersTitle: "Dossiers de musique locale",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "Ajouter",
+    foldersRemoveTitle: "Retirer le dossier musical",
+    foldersRemoveBody:
+      "Arrêter l'analyse de « {{path}} » ? Vos fichiers audio sur le disque ne seront pas supprimés.",
+    trackCount_one: "{{count}} titre",
+    trackCount_other: "{{count}} titres",
+    likeUnavailableToast: "Non disponible pour les fichiers locaux",
+    decoderMissingError:
+      "Aucun décodeur audio disponible pour les fichiers {{format}}. Installez mpv, ffplay ou GStreamer sur SteamOS et réessayez.",
+    scanFailedError:
+      "Impossible d'analyser les dossiers de musique locale. Vérifiez les permissions et appuyez sur Analyser / Actualiser.",
+    actionPlayNext: "Lire ensuite",
+    actionRevealPath: "Afficher le chemin",
+    actionRefreshMetadata: "Actualiser les métadonnées",
+    revealPathTitle: "Chemin du fichier",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Comptes Spotify",
+    countPill: "{{count}} / 5",
+    activeBadge: "Actif",
+    addAccount: "+ Ajouter un compte",
+    maxAccountsReached:
+      "Limite maximale de 5 comptes Spotify atteinte. Supprimez d'abord un compte.",
+    switchBtn: "Changer",
+    switching: "Changement…",
+    switchedToast: "Basculé vers {{name}}",
+    switchFailedToast:
+      "Impossible de changer de compte. Votre session actuelle est inchangée.",
+    reauthBtn: "Réauthentifier",
+    editNicknameBtn: "Surnom",
+    nicknamePlaceholder: "Surnom personnalisé (facultatif)",
+    nicknameSave: "Enregistrer",
+    removeBtn: "Supprimer",
+    removeConfirmTitle: "Supprimer le compte Spotify",
+    removeConfirmBody:
+      "Supprimer « {{name}} » de Deckify ? Les jetons enregistrés, le cache des titres aimés et la file hors ligne de ce profil seront supprimés. S'il s'agit de votre compte actif, Deckify basculera vers le prochain profil disponible.",
+    steamLinkLabel: "Utilisateur Steam lié",
+    steamUnlinked: "Aucun (non lié)",
+    steamLinkedBadge: "Lié à {{steamName}}",
+    steamNoUsers: "Aucun utilisateur Steam local détecté",
+    steamMovedFromHint: "Actuellement : {{otherName}}",
+    steamLinkMovedToast:
+      "Compte Steam lié à {{name}} (déplacé depuis {{previous}}).",
+    qamSwitchLabel: "Compte",
   },
 };

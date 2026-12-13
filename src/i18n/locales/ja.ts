@@ -207,6 +207,7 @@ export const ja: TranslationDictionary = {
       "ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã•ã‚ŒãŸSpotifyãƒ‡ãƒ¼ã‚¿ã‚’å‰Šé™¤ã—ã¾ã™ã€‚ã‚¢ã‚«ã‚¦ãƒ³ãƒˆã¨è¨­å®šã«ã¯å½±éŸ¿ã—ã¾ã›ã‚“ã€‚",
     clearedToast: "{{size}} ã‚’ã‚¯ãƒªã‚¢ã—ã¾ã—ãŸ",
     clearFailedToast: "ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã®ã‚¯ãƒªã‚¢ã«å¤±æ•—ã—ã¾ã—ãŸ",
+    byAccountTitle: "アカウント別の使用量",
   },
   deckyHealth: {
     title: "Deckyã®çŠ¶æ…‹",
@@ -267,5 +268,73 @@ export const ja: TranslationDictionary = {
     minuteCount_other: "{{count}} 分",
     bandCount_one: "{{count}} バンド",
     bandCount_other: "{{count}} バンド",
+  },
+  localMusic: {
+    tabTitle: "ローカル",
+    scanRefresh: "スキャン / 更新",
+    scanning: "スキャン中…",
+    configureFolders: "フォルダ設定",
+    searchPlaceholder: "ローカル音楽を絞り込み…",
+    filter: {
+      all: "すべての曲",
+      albums: "アルバム",
+      artists: "アーティスト",
+      folders: "フォルダ",
+    },
+    emptyHeading: "ローカル音楽が見つかりません",
+    emptyBody:
+      "下のスキャン対象フォルダに MP3 または FLAC ファイルを追加するか、設定から別のフォルダ（microSD カードなど）を追加してください。",
+    searchEmpty:
+      "「{{query}}」に一致する曲はありません。検索をクリアしてライブラリ全体を表示してください。",
+    scannedFolders: "スキャン対象フォルダ",
+    folderDefaultBadge: "デフォルト",
+    folderMissingBadge: "見つかりません",
+    foldersTitle: "ローカル音楽フォルダ",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "追加",
+    foldersRemoveTitle: "音楽フォルダを削除",
+    foldersRemoveBody:
+      "「{{path}}」のスキャンを停止しますか？ディスク上の音声ファイルは削除されません。",
+    trackCount_one: "{{count}} 曲",
+    trackCount_other: "{{count}} 曲",
+    likeUnavailableToast: "ローカルファイルでは利用できません",
+    decoderMissingError:
+      "{{format}} ファイル用のオーディオデコーダーがありません。SteamOS に mpv、ffplay、または GStreamer をインストールして再試行してください。",
+    scanFailedError:
+      "ローカル音楽フォルダをスキャンできませんでした。権限を確認してスキャン / 更新を押してください。",
+    actionPlayNext: "次に再生",
+    actionRevealPath: "パスを表示",
+    actionRefreshMetadata: "メタデータを更新",
+    revealPathTitle: "ファイルパス",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Spotify アカウント",
+    countPill: "{{count}} / 5",
+    activeBadge: "アクティブ",
+    addAccount: "+ アカウントを追加",
+    maxAccountsReached:
+      "Spotify アカウントは最大 5 件です。先にいずれかのアカウントを削除してください。",
+    switchBtn: "切り替え",
+    switching: "切り替え中…",
+    switchedToast: "{{name}} に切り替えました",
+    switchFailedToast:
+      "アカウントを切り替えられませんでした。現在のセッションは変更されていません。",
+    reauthBtn: "再認証",
+    editNicknameBtn: "ニックネーム",
+    nicknamePlaceholder: "カスタム名（任意）",
+    nicknameSave: "保存",
+    removeBtn: "削除",
+    removeConfirmTitle: "Spotify アカウントを削除",
+    removeConfirmBody:
+      "「{{name}}」を Deckify から削除しますか？このプロフィールの保存トークン、いいねキャッシュ、オフラインキューが削除されます。アクティブなアカウントの場合、次に利用可能なプロフィールに切り替わります。",
+    steamLinkLabel: "リンクされた Steam ユーザー",
+    steamUnlinked: "なし（未リンク）",
+    steamLinkedBadge: "{{steamName}} にリンク済み",
+    steamNoUsers: "ローカルの Steam ユーザーが見つかりません",
+    steamMovedFromHint: "現在: {{otherName}}",
+    steamLinkMovedToast:
+      "Steam アカウントを {{name}} にリンクしました（{{previous}} から移動）。",
+    qamSwitchLabel: "アカウント",
   },
 };

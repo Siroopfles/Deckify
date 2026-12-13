@@ -207,6 +207,7 @@ export const ko: TranslationDictionary = {
       "ìºì‹œëœ Spotify ë°ì´í„°ë¥¼ ì‚­ì œí•©ë‹ˆë‹¤. ê³„ì •ê³¼ ì„¤ì •ì€ ì˜í–¥ë°›ì§€ ì•ŠìŠµë‹ˆë‹¤.",
     clearedToast: "{{size}} ì •ë¦¬ë¨",
     clearFailedToast: "ìºì‹œë¥¼ ì§€ìš°ì§€ ëª»í–ˆìŠµë‹ˆë‹¤",
+    byAccountTitle: "계정별 사용량",
   },
   deckyHealth: {
     title: "Decky ìƒíƒœ",
@@ -267,5 +268,73 @@ export const ko: TranslationDictionary = {
     minuteCount_other: "{{count}}분",
     bandCount_one: "{{count}}밴드",
     bandCount_other: "{{count}}밴드",
+  },
+  localMusic: {
+    tabTitle: "로컬",
+    scanRefresh: "스캔 / 새로고침",
+    scanning: "스캔 중…",
+    configureFolders: "폴더 설정",
+    searchPlaceholder: "로컬 음악 필터링…",
+    filter: {
+      all: "모든 트랙",
+      albums: "앨범",
+      artists: "아티스트",
+      folders: "폴더",
+    },
+    emptyHeading: "로컬 음악을 찾을 수 없습니다",
+    emptyBody:
+      "아래 스캔된 폴더 중 하나에 MP3 또는 FLAC 파일을 추가하거나 설정에서 다른 폴더(예: microSD 카드)를 추가하세요.",
+    searchEmpty:
+      "\"{{query}}\"와(과) 일치하는 트랙이 없습니다. 검색어를 지워 전체 라이브러리를 확인하세요.",
+    scannedFolders: "스캔된 폴더",
+    folderDefaultBadge: "기본값",
+    folderMissingBadge: "찾을 수 없음",
+    foldersTitle: "로컬 음악 폴더",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "추가",
+    foldersRemoveTitle: "음악 폴더 제거",
+    foldersRemoveBody:
+      "\"{{path}}\" 스캔을 중지할까요? 디스크의 오디오 파일은 삭제되지 않습니다.",
+    trackCount_one: "{{count}}곡",
+    trackCount_other: "{{count}}곡",
+    likeUnavailableToast: "로컬 파일에서는 사용할 수 없습니다",
+    decoderMissingError:
+      "{{format}} 파일용 오디오 디코더가 없습니다. SteamOS에 mpv, ffplay 또는 GStreamer를 설치한 후 다시 시도하세요.",
+    scanFailedError:
+      "로컬 음악 폴더를 스캔하지 못했습니다. 폴더 권한을 확인하고 스캔 / 새로고침을 누르세요.",
+    actionPlayNext: "다음에 재생",
+    actionRevealPath: "경로 표시",
+    actionRefreshMetadata: "메타데이터 새로고침",
+    revealPathTitle: "파일 경로",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Spotify 계정",
+    countPill: "{{count}} / 5",
+    activeBadge: "활성",
+    addAccount: "+ 계정 추가",
+    maxAccountsReached:
+      "최대 5개의 Spotify 계정에 도달했습니다. 먼저 계정을 제거하세요.",
+    switchBtn: "전환",
+    switching: "전환 중…",
+    switchedToast: "{{name}}(으)로 전환했습니다",
+    switchFailedToast:
+      "계정을 전환할 수 없습니다. 현재 세션은 변경되지 않았습니다.",
+    reauthBtn: "재인증",
+    editNicknameBtn: "별명",
+    nicknamePlaceholder: "사용자 지정 별명 (선택 사항)",
+    nicknameSave: "저장",
+    removeBtn: "제거",
+    removeConfirmTitle: "Spotify 계정 제거",
+    removeConfirmBody:
+      "Deckify에서 \"{{name}}\" 계정을 제거할까요? 저장된 토큰, 좋아요 캐시 및 오프라인 대기열이 삭제됩니다. 현재 활성 계정인 경우 다음 사용 가능한 프로필로 전환됩니다.",
+    steamLinkLabel: "연결된 Steam 사용자",
+    steamUnlinked: "없음 (연결 해제됨)",
+    steamLinkedBadge: "{{steamName}}에 연결됨",
+    steamNoUsers: "로컬 Steam 사용자를 감지하지 못했습니다",
+    steamMovedFromHint: "현재: {{otherName}}",
+    steamLinkMovedToast:
+      "Steam 계정이 {{name}}에 연결되었습니다 ({{previous}}에서 이동됨).",
+    qamSwitchLabel: "계정",
   },
 };

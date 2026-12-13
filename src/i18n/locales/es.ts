@@ -207,6 +207,7 @@ export const es: TranslationDictionary = {
       "Se eliminarÃ¡n los datos de Spotify en cachÃ©. Tu cuenta y tus ajustes no se verÃ¡n afectados.",
     clearedToast: "Se liberaron {{size}}",
     clearFailedToast: "No se pudo borrar la cachÃ©",
+    byAccountTitle: "Uso por cuenta",
   },
   deckyHealth: {
     title: "Estado de Decky",
@@ -264,5 +265,73 @@ export const es: TranslationDictionary = {
     minuteCount_other: "{{count}} minutos",
     bandCount_one: "{{count}} banda",
     bandCount_other: "{{count}} bandas",
+  },
+  localMusic: {
+    tabTitle: "Local",
+    scanRefresh: "Escanear / Actualizar",
+    scanning: "Escaneando…",
+    configureFolders: "Configurar carpetas",
+    searchPlaceholder: "Filtrar música local…",
+    filter: {
+      all: "Todas las pistas",
+      albums: "Álbumes",
+      artists: "Artistas",
+      folders: "Carpetas",
+    },
+    emptyHeading: "No se encontró música local",
+    emptyBody:
+      "Añade archivos MP3 o FLAC a una de las carpetas escaneadas a continuación, o añade otra carpeta (como tu tarjeta microSD) en Ajustes.",
+    searchEmpty:
+      "Ninguna pista coincide con \"{{query}}\". Borra la búsqueda para explorar tu biblioteca completa.",
+    scannedFolders: "Carpetas escaneadas",
+    folderDefaultBadge: "Predeterminada",
+    folderMissingBadge: "No encontrada",
+    foldersTitle: "Carpetas de música local",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "Añadir",
+    foldersRemoveTitle: "Quitar carpeta de música",
+    foldersRemoveBody:
+      "¿Dejar de escanear \"{{path}}\"? Tus archivos de audio en el disco no se eliminarán.",
+    trackCount_one: "{{count}} pista",
+    trackCount_other: "{{count}} pistas",
+    likeUnavailableToast: "No disponible para archivos locales",
+    decoderMissingError:
+      "No hay decodificador de audio disponible para archivos {{format}}. Instala mpv, ffplay o GStreamer en SteamOS e inténtalo de nuevo.",
+    scanFailedError:
+      "No se pudieron escanear las carpetas de música local. Comprueba los permisos y pulsa Escanear / Actualizar.",
+    actionPlayNext: "Reproducir a continuación",
+    actionRevealPath: "Mostrar ruta",
+    actionRefreshMetadata: "Actualizar metadatos",
+    revealPathTitle: "Ruta del archivo",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Cuentas de Spotify",
+    countPill: "{{count}} / 5",
+    activeBadge: "Activa",
+    addAccount: "+ Añadir cuenta",
+    maxAccountsReached:
+      "Se alcanzó el máximo de 5 cuentas de Spotify. Elimina una cuenta primero.",
+    switchBtn: "Cambiar",
+    switching: "Cambiando…",
+    switchedToast: "Se cambió a {{name}}",
+    switchFailedToast:
+      "No se pudo cambiar de cuenta. Tu sesión actual no cambió.",
+    reauthBtn: "Reautenticar",
+    editNicknameBtn: "Apodo",
+    nicknamePlaceholder: "Apodo personalizado (opcional)",
+    nicknameSave: "Guardar",
+    removeBtn: "Eliminar",
+    removeConfirmTitle: "Eliminar cuenta de Spotify",
+    removeConfirmBody:
+      "¿Eliminar \"{{name}}\" de Deckify? Se borrarán los tokens guardados, la caché de me gusta y la cola sin conexión de este perfil. Si es tu cuenta activa, Deckify cambiará al siguiente perfil disponible.",
+    steamLinkLabel: "Usuario de Steam vinculado",
+    steamUnlinked: "Ninguno (sin vincular)",
+    steamLinkedBadge: "Vinculado a {{steamName}}",
+    steamNoUsers: "No se detectaron usuarios locales de Steam",
+    steamMovedFromHint: "Actualmente: {{otherName}}",
+    steamLinkMovedToast:
+      "Cuenta de Steam vinculada a {{name}} (movida desde {{previous}}).",
+    qamSwitchLabel: "Cuenta",
   },
 };

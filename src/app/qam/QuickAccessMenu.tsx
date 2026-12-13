@@ -40,6 +40,7 @@ import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../s
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { useTranslation } from "../../i18n";
+import { rpcClient } from "../../core/rpcClient";
 import { SETTINGS_META } from "../../contracts/settingsMeta";
 import {
   activeGameListeners,
@@ -1783,6 +1784,150 @@ interface RenderQamSectionsArgs {
   t: ReturnType<typeof useTranslation>["t"];
 }
 
+interface QamProfileEntry {
+  profile_id: string;
+  spotify_user_id?: string | null;
+  display_name?: string | null;
+  nickname?: string | null;
+}
+
+function readActiveSteamId64(): string | null {
+  try {
+    const win = window as unknown as {
+      SteamClient?: { User?: { CurrentUser?: { strSteamID?: string } } };
+      App?: { GetCurrentUser?: () => { strSteamID?: string; steamid?: string } };
+    };
+    const fromClient = win?.SteamClient?.User?.CurrentUser?.strSteamID;
+    if (typeof fromClient === "string" && /^\d{17}$/.test(fromClient)) return fromClient;
+    const fromApp = win?.App?.GetCurrentUser?.();
+    const candidate = fromApp?.strSteamID || fromApp?.steamid;
+    if (typeof candidate === "string" && /^\d{17}$/.test(candidate)) return candidate;
+  } catch {
+    // defensive: ignore missing Steam client globals
+  }
+  return null;
+}
+
+function getQamProfileLabel(p: QamProfileEntry): string {
+  return (p.nickname || p.display_name || p.spotify_user_id || p.profile_id || "").trim();
+}
+
+const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
+  const { t } = useTranslation();
+  const [profiles, setProfiles] = useState<QamProfileEntry[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>("");
+  const [isSwitching, setIsSwitching] = useState(false);
+
+  const loadProfiles = useCallback(async () => {
+    try {
+      const res = await rpcClient.getProfiles();
+      if (res?.ok !== false && Array.isArray(res?.profiles)) {
+        setProfiles(res.profiles as QamProfileEntry[]);
+        setActiveProfileId(typeof res.active_profile_id === "string" ? res.active_profile_id : "");
+      }
+    } catch {
+      // ignore on older backends
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadProfiles();
+    const steamId = readActiveSteamId64();
+    if (steamId) {
+      rpcClient
+        .notifyActiveSteamUser(steamId)
+        .then((res) => {
+          if (res?.switched) {
+            const name = String(res.profile_name || res.display_name || res.active_profile_id || "");
+            toaster.toast({
+              title: "Deckify",
+              body: t("accounts.switchedToast", { name }),
+              duration: 3000,
+            });
+            void loadProfiles();
+            onSwitched();
+          }
+        })
+        .catch(() => {
+          // ignore auto-switch errors
+        });
+    }
+    const unsub = addEventListener<[Record<string, unknown>]>("profiles_changed", (payload) => {
+      if (payload && Array.isArray(payload.profiles)) {
+        setProfiles(payload.profiles as QamProfileEntry[]);
+      }
+      if (payload && typeof payload.active_profile_id === "string") {
+        setActiveProfileId(payload.active_profile_id);
+      }
+    });
+    return () => {
+      removeEventListener("profiles_changed", unsub);
+    };
+  }, [loadProfiles, onSwitched, t]);
+
+  if (profiles.length === 0) return null;
+
+  if (profiles.length === 1) {
+    return (
+      <PanelSectionRow>
+        <DialogButton
+          data-testid="qam-add-account-btn"
+          onClick={() => void rpcClient.startOAuth("qr", "add_account")}
+          style={{ minHeight: 36, fontSize: 12, fontWeight: 600 }}
+        >
+          {t("accounts.addAccount")}
+        </DialogButton>
+      </PanelSectionRow>
+    );
+  }
+
+  const options = [
+    ...profiles.map((p) => {
+      const label = getQamProfileLabel(p);
+      const suffix = p.profile_id === activeProfileId ? ` (${t("accounts.activeBadge")})` : "";
+      return { data: p.profile_id, label: `${label}${suffix}` };
+    }),
+    { data: "__add_account__", label: t("accounts.addAccount") },
+  ];
+
+  return (
+    <PanelSectionRow>
+      <DropdownItem
+        data-testid="qam-profile-dropdown"
+        label={isSwitching ? t("accounts.switching") : t("accounts.qamSwitchLabel")}
+        disabled={isSwitching}
+        rgOptions={options}
+        selectedOption={activeProfileId}
+        onChange={async (opt) => {
+          const targetId = String(opt.data ?? "");
+          if (targetId === "__add_account__") {
+            await rpcClient.startOAuth("qr", "add_account");
+            return;
+          }
+          if (!targetId || targetId === activeProfileId) return;
+          setIsSwitching(true);
+          try {
+            const res = await rpcClient.switchProfile(targetId);
+            if (res?.ok === false) {
+              toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+              return;
+            }
+            const targetProfile = profiles.find((p) => p.profile_id === targetId);
+            const name = targetProfile ? getQamProfileLabel(targetProfile) : targetId;
+            setActiveProfileId(targetId);
+            toaster.toast({ title: "Deckify", body: t("accounts.switchedToast", { name }), duration: 3000 });
+            onSwitched();
+          } catch {
+            toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+          } finally {
+            setIsSwitching(false);
+          }
+        }}
+      />
+    </PanelSectionRow>
+  );
+};
+
 function renderQamSections({
   s, clock, ecoSleepVisible, refreshStatus, transport, engine, actions, t,
 }: RenderQamSectionsArgs) {
@@ -1792,6 +1937,7 @@ function renderQamSections({
       : "auto";
   return (
     <PanelSection title="Deckify">
+      <QamProfileSwitcher onSwitched={() => void refreshStatus()} />
       <QamStatusBanner
         fsmState={s.fsmState} fsmReason={s.fsmReason} deviceScope={s.deviceScope}
         remoteDeviceName={s.remoteDeviceName} activeBackend={s.settings.audio_backend || "librespot"}

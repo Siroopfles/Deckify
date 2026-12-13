@@ -5,10 +5,12 @@ import { useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { COMPACT_BTN_STYLE, useEscapeAndRestoreFocus } from "./settingsCards";
 
-type StorageUsage = Awaited<ReturnType<typeof rpcClient.getStorageUsage>>;
+type StorageUsage = Awaited<ReturnType<typeof rpcClient.getStorageUsage>> & {
+  profiles_breakdown?: Array<{ profile_id?: string; label: string; bytes: number }>;
+};
 type ConfirmTarget = "all" | "spotify" | null;
 
-const CARD_STYLE = {
+export const CARD_STYLE = {
   marginBottom: 20,
   padding: 14,
   borderRadius: 10,
@@ -286,6 +288,62 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
           {t("storageDashboard.clearAll")}
         </DeckifyPillButton>
       </Focusable>
+      {usage?.profiles_breakdown && usage.profiles_breakdown.length >= 2 ? (
+        <div
+          data-testid="storage-profile-breakdown"
+          style={{
+            marginTop: 12,
+            paddingTop: 10,
+            borderTop: "1px solid rgba(255,255,255,0.08)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: "var(--deckify-text-muted, #B8BCBF)",
+            }}
+          >
+            {t("storageDashboard.byAccountTitle")}
+          </span>
+          {usage.profiles_breakdown.map((entry, idx) => (
+            <div
+              key={entry.profile_id || `${entry.label}-${idx}`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                fontSize: 12,
+              }}
+            >
+              <span
+                style={{
+                  color: "var(--deckify-text, #FFFFFF)",
+                  minWidth: 0,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {entry.label}
+              </span>
+              <span
+                style={{
+                  color: "var(--deckify-text-muted, #B8BCBF)",
+                  fontVariantNumeric: "tabular-nums",
+                  flexShrink: 0,
+                }}
+              >
+                {formatStorageBytes(entry.bytes)}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {confirmTarget ? (
         <StorageClearConfirmModal
           title={confirmTarget === "all" ? t("storageDashboard.confirmClearAllTitle") : t("storageDashboard.confirmClearSpotifyTitle")}

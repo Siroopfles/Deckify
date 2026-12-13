@@ -33,6 +33,7 @@ export type ViewMode =
   | "artists"
   | "recent"
   | "episodes"
+  | "local"
   | "stats"
   | "search"
   | "queue"
@@ -50,6 +51,7 @@ export const ALL_MODES: ViewMode[] = [
   "artists",
   "recent",
   "episodes",
+  "local",
   "stats",
   "search",
   "queue",

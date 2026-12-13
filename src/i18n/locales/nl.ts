@@ -206,6 +206,7 @@ export const nl: TranslationDictionary = {
       "Hiermee worden gecachete Spotify-gegevens verwijderd. Je account en instellingen blijven behouden.",
     clearedToast: "{{size}} gewist",
     clearFailedToast: "Cache wissen mislukt",
+    byAccountTitle: "Gebruik per account",
   },
   deckyHealth: {
     title: "Decky-status",
@@ -262,5 +263,73 @@ export const nl: TranslationDictionary = {
     minuteCount_other: "{{count}} minuten",
     bandCount_one: "{{count}} band",
     bandCount_other: "{{count}} banden",
+  },
+  localMusic: {
+    tabTitle: "Lokaal",
+    scanRefresh: "Scannen / Vernieuwen",
+    scanning: "Scannen…",
+    configureFolders: "Mappen instellen",
+    searchPlaceholder: "Lokale muziek filteren…",
+    filter: {
+      all: "Alle nummers",
+      albums: "Albums",
+      artists: "Artiesten",
+      folders: "Mappen",
+    },
+    emptyHeading: "Geen lokale muziek gevonden",
+    emptyBody:
+      "Voeg MP3- of FLAC-bestanden toe aan een van de gescande mappen hieronder, of voeg een andere map (zoals je microSD-kaart) toe in Instellingen.",
+    searchEmpty:
+      "Geen nummers komen overeen met \"{{query}}\". Wis de zoekopdracht om je volledige bibliotheek te bekijken.",
+    scannedFolders: "Gescande mappen",
+    folderDefaultBadge: "Standaard",
+    folderMissingBadge: "Niet gevonden",
+    foldersTitle: "Lokale muziekmappen",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "Toevoegen",
+    foldersRemoveTitle: "Muziekmap verwijderen",
+    foldersRemoveBody:
+      "Stoppen met scannen van \"{{path}}\"? Je audiobestanden op schijf worden niet verwijderd.",
+    trackCount_one: "{{count}} nummer",
+    trackCount_other: "{{count}} nummers",
+    likeUnavailableToast: "Niet beschikbaar voor lokale bestanden",
+    decoderMissingError:
+      "Geen audiodecoder beschikbaar voor {{format}}-bestanden. Installeer mpv, ffplay of GStreamer op SteamOS en probeer het opnieuw.",
+    scanFailedError:
+      "Kon lokale muziekmappen niet scannen. Controleer de mapmachtigingen en druk op Scannen / Vernieuwen.",
+    actionPlayNext: "Volgende afspelen",
+    actionRevealPath: "Pad tonen",
+    actionRefreshMetadata: "Metadata vernieuwen",
+    revealPathTitle: "Bestandspad",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Spotify-accounts",
+    countPill: "{{count}} / 5",
+    activeBadge: "Actief",
+    addAccount: "+ Account toevoegen",
+    maxAccountsReached:
+      "Maximum van 5 Spotify-accounts bereikt. Verwijder eerst een account.",
+    switchBtn: "Wisselen",
+    switching: "Wisselen…",
+    switchedToast: "Gewisseld naar {{name}}",
+    switchFailedToast:
+      "Kon niet wisselen van account. Je huidige sessie is ongewijzigd.",
+    reauthBtn: "Opnieuw inloggen",
+    editNicknameBtn: "Bijnaam",
+    nicknamePlaceholder: "Aangepaste bijnaam (optioneel)",
+    nicknameSave: "Opslaan",
+    removeBtn: "Verwijderen",
+    removeConfirmTitle: "Spotify-account verwijderen",
+    removeConfirmBody:
+      "\"{{name}}\" verwijderen uit Deckify? Opgeslagen tokens, likecache en offline wachtrij voor dit profiel worden verwijderd. Als dit je actieve account is, schakelt Deckify over naar het volgende beschikbare profiel.",
+    steamLinkLabel: "Gekoppelde Steam-gebruiker",
+    steamUnlinked: "Geen (niet gekoppeld)",
+    steamLinkedBadge: "Gekoppeld aan {{steamName}}",
+    steamNoUsers: "Geen lokale Steam-gebruikers gedetecteerd",
+    steamMovedFromHint: "Momenteel: {{otherName}}",
+    steamLinkMovedToast:
+      "Steam-account gekoppeld aan {{name}} (verplaatst vanaf {{previous}}).",
+    qamSwitchLabel: "Account",
   },
 };

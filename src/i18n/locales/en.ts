@@ -204,6 +204,7 @@ export const en = {
       "This removes cached Spotify data. Your account and settings are not affected.",
     clearedToast: "Cleared {{size}}",
     clearFailedToast: "Failed to clear cache",
+    byAccountTitle: "Usage by Account",
   },
   deckyHealth: {
     title: "Decky Health",
@@ -260,5 +261,73 @@ export const en = {
     minuteCount_other: "{{count}} minutes",
     bandCount_one: "{{count}} band",
     bandCount_other: "{{count}} bands",
+  },
+  localMusic: {
+    tabTitle: "Local",
+    scanRefresh: "Scan / Refresh",
+    scanning: "Scanning…",
+    configureFolders: "Configure Folders",
+    searchPlaceholder: "Filter local music…",
+    filter: {
+      all: "All Tracks",
+      albums: "Albums",
+      artists: "Artists",
+      folders: "Folders",
+    },
+    emptyHeading: "No local music found",
+    emptyBody:
+      "Add MP3 or FLAC files to one of the scanned folders below, or add another folder (such as your microSD card) in Settings.",
+    searchEmpty:
+      "No tracks match \"{{query}}\". Clear the search to browse your full library.",
+    scannedFolders: "Scanned folders",
+    folderDefaultBadge: "Default",
+    folderMissingBadge: "Not found",
+    foldersTitle: "Local Music Folders",
+    foldersAddPlaceholder: "/run/media/...",
+    foldersAddBtn: "Add",
+    foldersRemoveTitle: "Remove Music Folder",
+    foldersRemoveBody:
+      "Stop scanning \"{{path}}\"? Your audio files on disk will not be deleted.",
+    trackCount_one: "{{count}} track",
+    trackCount_other: "{{count}} tracks",
+    likeUnavailableToast: "Not available for local files",
+    decoderMissingError:
+      "No audio decoder available for {{format}} files. Install mpv, ffplay, or GStreamer on SteamOS and try again.",
+    scanFailedError:
+      "Could not scan local music folders. Check folder permissions and press Scan / Refresh.",
+    actionPlayNext: "Play Next",
+    actionRevealPath: "Reveal Path",
+    actionRefreshMetadata: "Refresh Metadata",
+    revealPathTitle: "File Path",
+    formatBadge: "{{format}}",
+  },
+  accounts: {
+    cardTitle: "Spotify Accounts",
+    countPill: "{{count}} / 5",
+    activeBadge: "Active",
+    addAccount: "+ Add Account",
+    maxAccountsReached:
+      "Maximum of 5 Spotify accounts reached. Remove an account first.",
+    switchBtn: "Switch",
+    switching: "Switching…",
+    switchedToast: "Switched to {{name}}",
+    switchFailedToast:
+      "Could not switch account. Your current session is unchanged.",
+    reauthBtn: "Re-auth",
+    editNicknameBtn: "Nickname",
+    nicknamePlaceholder: "Custom nickname (optional)",
+    nicknameSave: "Save",
+    removeBtn: "Remove",
+    removeConfirmTitle: "Remove Spotify Account",
+    removeConfirmBody:
+      "Remove \"{{name}}\" from Deckify? Saved tokens, liked cache, and offline queue for this profile will be deleted. If this is your active account, Deckify will switch to the next available profile.",
+    steamLinkLabel: "Linked Steam User",
+    steamUnlinked: "None (Unlinked)",
+    steamLinkedBadge: "Linked to {{steamName}}",
+    steamNoUsers: "No local Steam users detected",
+    steamMovedFromHint: "Currently: {{otherName}}",
+    steamLinkMovedToast:
+      "Steam account linked to {{name}} (moved from {{previous}}).",
+    qamSwitchLabel: "Account",
   },
 } as const;

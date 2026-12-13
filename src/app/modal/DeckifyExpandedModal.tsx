@@ -55,7 +55,9 @@ import { AlbumsTab } from "../../features/library/AlbumsTab";
 import { ArtistsTab } from "../../features/library/ArtistsTab";
 import { RecentTab } from "../../features/library/RecentTab";
 import { PodcastsTab } from "../../features/library/PodcastsTab";
+import { LocalMusicTab } from "../../features/local/LocalMusicTab";
 import { StatsTab } from "../../features/stats/StatsTab";
+import { setLastSettingsCategory } from "../../features/settings/settingsRegistry";
 import { SearchTab } from "../../features/library/SearchTab";
 import { QueueTab } from "../../features/playback/QueueTab";
 import { DevicesTab } from "../../features/playback/DevicesTab";
@@ -2335,6 +2337,7 @@ function renderModalCatalogTabs(
     artists: React.ComponentProps<typeof ArtistsTab>;
     recent: React.ComponentProps<typeof RecentTab>;
     episodes: React.ComponentProps<typeof PodcastsTab>;
+    local: React.ComponentProps<typeof LocalMusicTab>;
     stats: React.ComponentProps<typeof StatsTab>;
   },
 ): React.ReactNode {
@@ -2342,6 +2345,7 @@ function renderModalCatalogTabs(
   if (mode === "artists") return <ArtistsTab {...props.artists} />;
   if (mode === "recent") return <RecentTab {...props.recent} />;
   if (mode === "episodes") return <PodcastsTab {...props.episodes} />;
+  if (mode === "local") return <LocalMusicTab {...props.local} />;
   if (mode === "stats" && statsActive) return <StatsTab {...props.stats} />;
   return null;
 }
@@ -2960,6 +2964,13 @@ function renderBundlePlaylistLikedTabs(b: ModalBundle) {
 function renderBundleCatalogTabs(b: ModalBundle) {
   const { core, data, act, navRt } = b;
   return renderModalCatalogTabs(core.mode, isFeatureActive(navRt.featureStatuses, "stats"), {
+    local: {
+      showToast: data.toast.showToast,
+      onOpenSettingsFolders: () => {
+        setLastSettingsCategory("general");
+        core.setMode("engine");
+      },
+    },
     albums: {
       savedAlbums: core.lib.savedAlbums, activeAlbum: core.drill.activeAlbum, albumTracks: core.drill.albumTracks,
       loadingContent: core.lib.loadingContent, onOpenAlbum: data.colOpen.handleOpenAlbum,

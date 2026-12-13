@@ -4,6 +4,8 @@ import type { StatusResponse } from "../../contracts/types";
 import { isFeatureActive } from "../../contracts/types";
 import { type UiLanguageSetting, useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { LocalMusicFoldersCard } from "../local/LocalMusicTab";
+import { AccountsCard } from "./AccountsCard";
 import type { SettingsEntry } from "./settingsRegistry";
 import {
   COMPACT_BTN_STYLE,
@@ -33,6 +35,20 @@ export function buildGeneralEntries({
   const rs = status?.settings as SettingsMap | undefined;
   const ls = c.localSettings;
   const entries: SettingsEntry[] = [
+    {
+      id: "general-accounts",
+      categoryId: "general",
+      title: t("accounts.cardTitle"),
+      keywords: "account profile switch multi spotify steam link login user",
+      node: <AccountsCard showToast={showToast} />,
+    },
+    {
+      id: "general-local-music-folders",
+      categoryId: "general",
+      title: t("localMusic.foldersTitle"),
+      keywords: "local music folder path sd card mp3 flac scan",
+      node: <LocalMusicFoldersCard showToast={showToast} />,
+    },
     {
       id: "general-ui-language",
       categoryId: "general",
