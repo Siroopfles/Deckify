@@ -1,8 +1,8 @@
 ---
-status: awaiting_human_verify
+status: resolved
 trigger: "Investigate and fix the live Steam Machine UI bugs discovered in Phase 41 live verification: (1) QAM layout clipping/overflow bugs, (2) False Session expired / Reconnecting banner + Spotify API retry storm (get_devices & set_shuffle(False) hammering every ~1.5s), (3) Dark rectangle peeking above/below DeckifyExpandedModal."
 created: 2026-12-13T19:44:45Z
-updated: 2026-12-13T19:48:00Z
+updated: 2026-12-13T20:10:00Z
 ---
 
 ## Current Focus

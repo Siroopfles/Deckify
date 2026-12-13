@@ -1,16 +1,16 @@
 ---
 phase: 41-playlist-studio-discovery-lyrics-podcasts
-status: human_needed
-score: 6/6 automated checks verified (live Steam Machine CDP verification pending)
+status: passed
+score: 6/6 automated checks + live Steam Machine CDP & user visual verification passed
 requirements_verified:
   - LIB-01
   - LIB-02
   - LIB-03
   - LIB-04
   - LIB-05
-verified_at: "2026-12-13T19:27:00Z"
-re_verification: false
-behavior_unverified: 1
+verified_at: "2026-12-13T20:10:00Z"
+re_verification: true
+behavior_unverified: 0
 deferred_followups:
   - "Bundle budget exceeded: dist/index.js is 1635886 bytes (1.560 MB), over 1572864-byte (1.50 MB) limit by 63022 bytes (pnpm run check:bundle exits 1)"
   - "Ruff E501 in tests/unit/test_playlist_cleaner.py (lines 78, 79, 105 exceed 120 chars; 125-126 chars)"
