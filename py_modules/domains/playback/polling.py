@@ -390,11 +390,13 @@ async def _poll_playback(self) -> bool:
             artist = show.get("name") or "Unknown"
             album_name = ""
             images = item.get("images") or show.get("images") or []
+            description = str(item.get("description") or item.get("html_description") or "")
         else:
             album = item.get("album") or {}
             artist = ", ".join(a["name"] for a in item.get("artists", [])) or "Unknown"
             album_name = album.get("name", "")
             images = album.get("images") or []
+            description = ""
         artwork_url = _image_url(images)
         artist_id = (item.get("artists") or [{}])[0].get("id", "") if not is_spoken else ""
         album_id = (item.get("album") or {}).get("id", "") if not is_spoken else ""
@@ -413,6 +415,8 @@ async def _poll_playback(self) -> bool:
             "is_liked": is_liked,
             "media_type": media_type,
         }
+        if is_spoken:
+            meta["description"] = description
         self._track_meta = meta
         await decky.emit("track_metadata", meta)
 

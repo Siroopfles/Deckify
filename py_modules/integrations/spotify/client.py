@@ -441,6 +441,8 @@ def _format_lrc_content(
     synced_lyrics: str | None,
     plain_lyrics: str | None,
     romalrc: str = "",
+    klyric: str = "",
+    tlyric: str = "",
 ) -> str:
     """Serialize lyrics payload into human-readable .lrc format with metadata tags."""
     safe_ti = re.sub(r"[\r\n\[\]]", " ", title or "").strip()
@@ -456,6 +458,10 @@ def _format_lrc_content(
     ]
     if romalrc and isinstance(romalrc, str) and romalrc.strip():
         lines.append(f"[deckify-romalrc:{json.dumps(romalrc)}]")
+    if klyric and isinstance(klyric, str) and klyric.strip():
+        lines.append(f"[deckify-klyric:{json.dumps(klyric)}]")
+    if tlyric and isinstance(tlyric, str) and tlyric.strip():
+        lines.append(f"[deckify-tlyric:{json.dumps(tlyric)}]")
     lines.extend(
         [
             "",
@@ -473,6 +479,8 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
     source = "Cached"
     synced_flag: bool | None = None
     romalrc = ""
+    klyric = ""
+    tlyric = ""
     body_lines: list[str] = []
 
     for line in raw_text.splitlines():
@@ -494,6 +502,20 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
                         romalrc = decoded
                 except Exception:  # nosec B110 - optional romalrc base64 decode fallback
                     pass
+            elif tag_key == "deckify-klyric" and tag_val:
+                try:
+                    decoded = json.loads(tag_val)
+                    if isinstance(decoded, str):
+                        klyric = decoded
+                except Exception:  # nosec B110 - optional klyric json decode fallback
+                    pass
+            elif tag_key == "deckify-tlyric" and tag_val:
+                try:
+                    decoded = json.loads(tag_val)
+                    if isinstance(decoded, str):
+                        tlyric = decoded
+                except Exception:  # nosec B110 - optional tlyric json decode fallback
+                    pass
             continue
         body_lines.append(line)
 
@@ -513,6 +535,8 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
             "plain_lyrics": plain_text,
             "source": source,
             "romalrc": romalrc,
+            "klyric": klyric,
+            "tlyric": tlyric,
             "cached": True,
         }
     return {
@@ -521,6 +545,8 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
         "plain_lyrics": body,
         "source": source,
         "romalrc": romalrc,
+        "klyric": klyric,
+        "tlyric": tlyric,
         "cached": True,
     }
 
@@ -621,6 +647,8 @@ def _put_cached_lyrics(
                 synced_lyrics=data.get("synced_lyrics"),
                 plain_lyrics=data.get("plain_lyrics"),
                 romalrc=str(data.get("romalrc") or ""),
+                klyric=str(data.get("klyric") or ""),
+                tlyric=str(data.get("tlyric") or ""),
             )
             tmp_path = f"{target}.{os.getpid()}.tmp"
             with open(tmp_path, "w", encoding="utf-8") as f:
@@ -800,11 +828,25 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
         if not lrc_text:
             return None
         romalrc = (l_data.get("romalrc") or {}).get("lyric", "")
+        klyric = (l_data.get("klyric") or {}).get("lyric", "")
+        tlyric = (l_data.get("tlyric") or {}).get("lyric", "")
 
         # Check if synced LRC format [mm:ss.xx]
         if re.search(r"\[\d{2}:\d{2}\.\d{2,3}\]", lrc_text):
-            return {"syncedLyrics": lrc_text, "plainLyrics": None, "romalrc": romalrc}
-        return {"syncedLyrics": None, "plainLyrics": lrc_text, "romalrc": romalrc}
+            return {
+                "syncedLyrics": lrc_text,
+                "plainLyrics": None,
+                "romalrc": romalrc,
+                "klyric": klyric,
+                "tlyric": tlyric,
+            }
+        return {
+            "syncedLyrics": None,
+            "plainLyrics": lrc_text,
+            "romalrc": romalrc,
+            "klyric": klyric,
+            "tlyric": tlyric,
+        }
     except Exception:
         return None
 
@@ -990,6 +1032,8 @@ def _fetch_lyrics_sync(
                     "plain_lyrics": ne_res.get("plainLyrics"),
                     "source": "NetEase",
                     "romalrc": ne_res.get("romalrc", ""),
+                    "klyric": ne_res.get("klyric", ""),
+                    "tlyric": ne_res.get("tlyric", ""),
                 }
             )
 
