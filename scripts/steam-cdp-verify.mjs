@@ -960,8 +960,9 @@ async (page) => {
         const hasMinWidthZero = rightEls.some((el) => el.style.minWidth === "0px" || el.style.minWidth === "0");
     
         const badgeEls = rightEls.filter((el) => {
+          if (el.tagName !== "SPAN") return false;
           const txt = (el.innerText || "").trim();
-          return txt === "Active" || txt === "Fixed Volume" || txt.includes("Fixed Volume");
+          return txt === "Active" || txt === "Fixed Volume";
         });
         const badgesNowrap =
           badgeEls.length === 0 ||

@@ -1,6 +1,7 @@
 """Playback queue CRUD and optimistic queue snapshot handlers."""
 
 import asyncio
+from functools import partial
 import time
 import urllib.error
 
@@ -30,14 +31,22 @@ def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
             settings.get("eco_mode_enabled", False) and getattr(getattr(plugin, "_power_governor", None), "_on_battery", False)
         )
         is_offline = is_offline_or_travel_mode(plugin)
-        asyncio.create_task(
-            _exec(
-                coord.prefetch_upcoming,
-                list(queue_items),
-                eco_active=eco_active,
-                is_offline=is_offline,
-            )
+        fn = partial(
+            coord.prefetch_upcoming,
+            list(queue_items),
+            eco_active=eco_active,
+            is_offline=is_offline,
         )
+
+        async def _run_prefetch() -> None:
+            try:
+                await _exec(fn)
+            except TimeoutError:
+                decky.logger.debug("Queue prefetch timed out")
+            except Exception as exc:
+                decky.logger.debug("Queue prefetch failed: %s", exc)
+
+        asyncio.create_task(_run_prefetch())
     except Exception:
         pass
 
