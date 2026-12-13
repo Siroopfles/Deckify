@@ -85,10 +85,17 @@ When verifying frontend UI, Decky RPC responses, or Spotify Client CDP state dur
    - `18080` → Steam CEF CDP (`SharedJSContext`, `Steam Big Picture Mode`, `QuickAccess_uid2`, `MainMenu_uid2`)
    - `19229` → Spotify Client CEF CDP (`https://xpui.app.spotify.com/index.html`)
 
-2. **Run the modular 10-suite CDP verification script (`browser_run_code_unsafe`):**
+2. **Run the modular CDP verification script (`browser_run_code_unsafe`):**
    - Add or update per-feature suites in `scripts/cdp-tests/[0-9][0-9]-*.mjs` (shared startup/teardown lives in `scripts/cdp-tests/_bootstrap.mjs`).
    - Always bundle first with `node scripts/build-cdp-bundle.mjs` before running.
-   - Pass `filename: "scripts/steam-cdp-verify.mjs"` to `browser_run_code_unsafe` (never write ad-hoc CDP navigation snippets unless debugging something custom). It safely opens QAM + modal, checks all 14 tabs for real content-pane items/covers/D-pad focus, exercises Search, Playlist drill-down, Track Options, Settings EQ/TV Card, TvSplitView + live audio spectrum, and controller `focusHalo`, captures immediate per-suite screenshots (`steam-cdp-failure-<suite>.png`) on any failure, and returns `summaryReport` + `failureScreenshots`.
+   - **Selective suite filtering (bundle-time or runtime):**
+     - List available suites: `node scripts/build-cdp-bundle.mjs --list`
+     - Bundle only specific suites (exact name, numeric prefix, or substring): `node scripts/build-cdp-bundle.mjs --only 01,19` or `--only 06-settings-eq-and-backup,19-phase39-ui-revamp`
+     - Exclude specific suites: `node scripts/build-cdp-bundle.mjs --skip 02,05`
+     - Combine both: `node scripts/build-cdp-bundle.mjs --only settings,phase39 --skip 17`
+     - Rebuild full suite afterward before committing `scripts/steam-cdp-verify.mjs`: `node scripts/build-cdp-bundle.mjs`
+     - Optional runtime filter (without rebuilding): set `globalThis.__DECKIFY_CDP_FILTER__ = { only: ["01", "19"], skip: ["05"] }` before running the bundled script. The result JSON always includes `selectedSuites` and `skippedSuites`.
+   - Pass `filename: "scripts/steam-cdp-verify.mjs"` to `browser_run_code_unsafe` (never write ad-hoc CDP navigation snippets unless debugging something custom). It safely opens QAM + modal, runs the selected suites (all 12 by default: tabs, Search, Playlist drill-down, Track Options, Settings categories/EQ/backup, TvSplitView + live audio spectrum, controller `focusHalo`/D-pad checks, Phase 39 UI revamp), captures immediate per-suite screenshots (`steam-cdp-failure-<suite>.png`) on any failure, and returns `summaryReport`, `selectedSuites`, `skippedSuites`, and `failureScreenshots`.
 
    For custom read-only CDP snippets, follow this pattern:
    ```js
