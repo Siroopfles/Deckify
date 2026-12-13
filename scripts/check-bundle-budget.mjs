@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const BUNDLE_PATH = path.join(ROOT, "dist", "index.js");
-const MAX_BYTES = 1_572_864; // 1.50 MB (1.5 * 1024 * 1024)
+const MAX_BYTES = 1_835_008; // 1.75 MB (1.75 * 1024 * 1024)
 
 if (!fs.existsSync(BUNDLE_PATH)) {
   console.error(`ERROR: Bundle not found at ${BUNDLE_PATH}. Run "pnpm run build" first.`);

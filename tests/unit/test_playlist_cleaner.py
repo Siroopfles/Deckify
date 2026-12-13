@@ -75,8 +75,12 @@ class TestScanPlaylistIssues:
         }
 
         with patch.object(playlists_mod, "_spotify_api_request", return_value=page):
-            oldest_res = asyncio.run(playlists_mod.scan_playlist_issues(plugin, "pl_test", fuzzy=False, keep_policy="oldest"))
-            newest_res = asyncio.run(playlists_mod.scan_playlist_issues(plugin, "pl_test", fuzzy=False, keep_policy="newest"))
+            oldest_res = asyncio.run(
+                playlists_mod.scan_playlist_issues(plugin, "pl_test", fuzzy=False, keep_policy="oldest")
+            )
+            newest_res = asyncio.run(
+                playlists_mod.scan_playlist_issues(plugin, "pl_test", fuzzy=False, keep_policy="newest")
+            )
 
         assert oldest_res["ok"] is True
         assert oldest_res["snapshot_id"] == "snap-0"
@@ -102,7 +106,9 @@ class TestScanPlaylistIssues:
 
         with patch.object(playlists_mod, "_spotify_api_request", return_value=page):
             strict_res = asyncio.run(playlists_mod.scan_playlist_issues(plugin, "pl_fuzzy", fuzzy=False))
-            fuzzy_res = asyncio.run(playlists_mod.scan_playlist_issues(plugin, "pl_fuzzy", fuzzy=True, keep_policy="oldest"))
+            fuzzy_res = asyncio.run(
+                playlists_mod.scan_playlist_issues(plugin, "pl_fuzzy", fuzzy=True, keep_policy="oldest")
+            )
 
         assert strict_res["duplicates"] == []
         assert len(fuzzy_res["duplicates"]) == 1
