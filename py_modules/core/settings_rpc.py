@@ -371,7 +371,12 @@ async def get_storage_usage(self: Any) -> dict[str, Any]:
             spotify_total["files"] += part["files"]
         settings = getattr(self, "_settings", {}) or {}
         offline_path = str(settings.get("offline_storage_path") or common.SPOTIFY_CLIENT_CACHE_DIR)
-        offline = _scan_cache_dir(offline_path)
+        spotify_realpaths = {os.path.realpath(d) for d in spotify_dirs}
+        offline = (
+            {"bytes": 0, "files": 0}
+            if os.path.realpath(offline_path) in spotify_realpaths
+            else _scan_cache_dir(offline_path)
+        )
         disk_path = offline_path if os.path.isdir(offline_path) else str(common.CACHE_DIR)
         total_bytes = 0
         try:

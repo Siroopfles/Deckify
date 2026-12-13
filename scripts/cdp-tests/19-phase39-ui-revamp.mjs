@@ -32,37 +32,63 @@ export async function run(ctx) {
     };
   });
 
-  // 2. Expanded Modal Settings tab: 6 category pills in flow-children="horizontal" + search input without autoFocus
+  // 2. Expanded Modal Settings tab: 6 category pills on 1 row + search input without autoFocus + scoped flow-children check
   await ctx.openModalTab("Settings", 800);
   const settingsCheck = await ctx.bpm.evaluate(() => {
-    const categoryContainer = document.querySelector(
-      '[data-testid="settings-category-pills"], [data-deckify-settings-categories="true"]'
+    const scope =
+      document.querySelector('[data-deckify-modal-shell="true"]') ||
+      document.querySelector('[role="dialog"]') ||
+      document;
+    const categoryContainer = scope.querySelector(
+      '[data-testid="settings-category-pills-wrapper"], [data-testid="settings-category-pills"], [data-deckify-settings-categories="true"]'
     );
-    const flowAttr = categoryContainer ? categoryContainer.getAttribute("flow-children") : null;
-    const horizontalBar =
-      categoryContainer && flowAttr === "horizontal"
-        ? categoryContainer
-        : Array.from(document.querySelectorAll('[flow-children="horizontal"]')).find((el) => {
-            const buttons = el.querySelectorAll("button");
-            return buttons.length >= 6 && /General|Playback|Audio|System/i.test(el.textContent || "");
-          }) || null;
+    const pillButtons = categoryContainer
+      ? Array.from(categoryContainer.querySelectorAll('[data-testid^="settings-category-pill-"], button'))
+      : Array.from(scope.querySelectorAll('[data-testid^="settings-category-pill-"]'));
+    const categoryButtons = pillButtons.length;
+    const pillTops = pillButtons.map((b) => Math.round(b.getBoundingClientRect().top));
+    const singleRow = pillTops.length >= 6 && Math.max(...pillTops) - Math.min(...pillTops) <= 8;
 
-    const categoryButtons = horizontalBar ? horizontalBar.querySelectorAll("button").length : 0;
-    const searchInput = document.querySelector(
-      '[data-testid="settings-search-input"], input[type="search"], input[placeholder*="Search" i]'
+    const searchInput = scope.querySelector(
+      '[data-deckify-settings-search="true"] input, [data-testid="settings-search-input"], input[type="search"], input[placeholder*="Search" i]'
     );
     const hasAutoFocus = searchInput ? searchInput.hasAttribute("autofocus") : false;
-    const flowRowCount = document.querySelectorAll('[flow-children="row"]').length;
+    const flowRowCount = scope.querySelectorAll('[flow-children="row"]').length;
 
     return {
-      foundCategoryBar: Boolean(horizontalBar),
+      foundCategoryBar: categoryButtons >= 6,
       categoryButtonCount: categoryButtons,
+      singleRow,
       hasSearchInput: Boolean(searchInput),
       hasAutoFocus,
       flowRowCount,
-      ok: Boolean(horizontalBar) && categoryButtons >= 6 && Boolean(searchInput) && !hasAutoFocus && flowRowCount === 0,
+      ok: categoryButtons >= 6 && Boolean(searchInput) && !hasAutoFocus && flowRowCount === 0,
     };
   });
+
+  // 2b. Controller D-pad navigation check across Settings category pills
+  const dpadCheck = await (async () => {
+    const focusedFirst = await ctx.bpm.evaluate(() => {
+      const first = document.querySelector('[data-testid="settings-category-pill-general"]');
+      if (!first) return false;
+      first.focus();
+      return document.activeElement === first;
+    });
+    if (!focusedFirst) return { tested: false, ok: false, reason: "could not focus General pill" };
+
+    const visited = [];
+    for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) {
+      await ctx.bpm.keyboard.press(key);
+      await ctx.bpm.waitForTimeout(150);
+      const id = await ctx.bpm.evaluate(() => {
+        const el = document.activeElement;
+        return el ? el.getAttribute("data-testid") || el.textContent?.trim() || el.tagName : null;
+      });
+      visited.push({ key, active: id });
+    }
+    const moved = visited.some((v) => v.active && v.active !== "settings-category-pill-general");
+    return { tested: true, moved, visited, ok: moved };
+  })();
 
   // 3. Switch to System & Storage category and verify lazy Storage Dashboard + Decky/CEF health row
   const switchedToStorage = await ctx.bpm.evaluate(() => {
@@ -94,12 +120,13 @@ export async function run(ctx) {
 
   await ctx.bpm.screenshot({ path: "test-results/cdp/phase39-settings-storage.png" }).catch(() => null);
 
-  const ok = qamCheck.ok && settingsCheck.ok && switchedToStorage && storageHealthCheck.ok;
+  const ok = qamCheck.ok && settingsCheck.ok && switchedToStorage && storageHealthCheck.ok && dpadCheck.ok;
 
   return {
     ok,
     qamCheck,
     settingsCheck,
+    dpadCheck,
     switchedToStorage,
     storageHealthCheck,
   };

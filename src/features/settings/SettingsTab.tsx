@@ -248,8 +248,21 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
       flow-children="column"
       onButtonDown={handleButtonDown}
       {...({ vgp_onbuttondown: handleButtonDown } as Record<string, unknown>)}
-      style={{ maxWidth: 640 }}
+      style={{ maxWidth: 960, width: "100%" }}
     >
+      <style>{`
+        [data-deckify-settings-search="true"] input,
+        [data-deckify-settings-search="true"] input:focus {
+          background: var(--deckify-surface, rgba(255,255,255,0.08)) !important;
+          color: var(--deckify-text, #FFFFFF) !important;
+          border: 1px solid rgba(255,255,255,0.14) !important;
+          border-radius: 6px !important;
+          box-shadow: none !important;
+        }
+        [data-deckify-settings-search="true"] input:focus {
+          border-color: var(--deckify-accent, #4472D5) !important;
+        }
+      `}</style>
       <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>{t("settings.pageTitle")}</h2>
 
       {/* D-07: NO autoFocus — OSK opens only when the user explicitly presses A on the search field. */}
@@ -257,7 +270,7 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
         flow-children="horizontal"
         style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div data-deckify-settings-search="true" style={{ flex: 1, minWidth: 0 }}>
           <TextField
             {...({ "data-testid": "settings-search-input" } as Record<string, unknown>)}
             value={searchQuery}
@@ -280,39 +293,41 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
       </Focusable>
 
       {/* D-01: Horizontal pill bar (NEVER flow-children="row"). */}
-      <Focusable
-        flow-children="horizontal"
-        data-testid="settings-category-pills"
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 6,
-          marginBottom: 16,
-        }}
-      >
-        {SETTINGS_CATEGORIES.map((category) => {
-          const isActive = !isSearching && activeCategory === category.id;
-          return (
-            <DeckifyPillButton
-              key={category.id}
-              data-testid={`settings-category-pill-${category.id}`}
-              active={isActive}
-              onClick={() => {
-                if (isSearching) setSearchQuery("");
-                selectCategory(category.id);
-              }}
-              style={{
-                ...COMPACT_BTN_STYLE,
-                fontSize: 12,
-                fontWeight: isActive ? 700 : 500,
-                padding: "6px 12px",
-              }}
-            >
-              {t(category.labelKey)}
-            </DeckifyPillButton>
-          );
-        })}
-      </Focusable>
+      <div data-testid="settings-category-pills-wrapper">
+        <Focusable
+          flow-children="horizontal"
+          data-testid="settings-category-pills"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 6,
+            marginBottom: 16,
+          }}
+        >
+          {SETTINGS_CATEGORIES.map((category) => {
+            const isActive = !isSearching && activeCategory === category.id;
+            return (
+              <DeckifyPillButton
+                key={category.id}
+                data-testid={`settings-category-pill-${category.id}`}
+                active={isActive}
+                onClick={() => {
+                  if (isSearching) setSearchQuery("");
+                  selectCategory(category.id);
+                }}
+                style={{
+                  ...COMPACT_BTN_STYLE,
+                  fontSize: 12,
+                  fontWeight: isActive ? 700 : 500,
+                  padding: "6px 12px",
+                }}
+              >
+                {t(category.labelKey)}
+              </DeckifyPillButton>
+            );
+          })}
+        </Focusable>
+      </div>
 
       {isSearching ? (
         <div data-testid="settings-search-results">
