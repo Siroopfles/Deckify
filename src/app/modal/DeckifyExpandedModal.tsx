@@ -503,7 +503,9 @@ export const SEEK_ACCUMULATION_WINDOW_MS = 600;
 
 const FULL_BLEED = {
   width: "96vw",
+  minWidth: "96vw",
   maxWidth: "96vw",
+  flexShrink: 0,
   boxSizing: "border-box" as const,
 };
 
@@ -2590,6 +2592,8 @@ function renderModalShellRoot(opts: {
         style={{
           position: "fixed",
           inset: 0,
+          width: "100vw",
+          height: "100vh",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -2597,30 +2601,29 @@ function renderModalShellRoot(opts: {
           zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
         }}
       >
-        <div ref={attachNav} style={{ display: "contents" }}>
-          <div
-            data-testid="deckify-modal-shell"
-            data-active-tab={mode}
-            data-tv-mode={tvModeActive ? "true" : "false"}
-            style={{
-              ...getSemanticThemeVars(),
-              ...getThemeCssVars(accent, animationsSuspended),
-              ...FULL_BLEED,
-              height: "84vh",
-              display: "flex",
-              flexDirection: "column",
-              borderRadius: 14,
-              background: "var(--deckify-bg, #121212)",
-              color: "var(--deckify-text, #fff)",
-              overflow: "hidden",
-              boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              position: "relative",
-            }}
-          >
-            {renderModalAmbientGlow(artwork)}
-            {children}
-          </div>
+        <div
+          ref={attachNav}
+          data-testid="deckify-modal-shell"
+          data-active-tab={mode}
+          data-tv-mode={tvModeActive ? "true" : "false"}
+          style={{
+            ...getSemanticThemeVars(),
+            ...getThemeCssVars(accent, animationsSuspended),
+            ...FULL_BLEED,
+            height: "84vh",
+            display: "flex",
+            flexDirection: "column",
+            borderRadius: 14,
+            background: "var(--deckify-bg, #121212)",
+            color: "var(--deckify-text, #fff)",
+            overflow: "hidden",
+            boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            position: "relative",
+          }}
+        >
+          {renderModalAmbientGlow(artwork)}
+          {children}
         </div>
       </div>
     </ModalRootAny>
