@@ -34,6 +34,12 @@ vi.mock("../../shared/components/InteractiveRow", () => ({
   InteractiveRow: (props: any) => ({ type: "InteractiveRow", props }),
 }));
 
+vi.mock("../../core/rpcClient", () => ({
+  rpcClient: {
+    setSetting: vi.fn().mockResolvedValue({ ok: true }),
+  },
+}));
+
 import { LyricsTab, LyricsTabProps } from "./LyricsTab";
 
 function expandTree(node: any): any {

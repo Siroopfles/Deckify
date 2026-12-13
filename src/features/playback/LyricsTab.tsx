@@ -1,11 +1,161 @@
-import { FC, RefObject, useEffect, useRef } from "react";
+import { FC, RefObject, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
+import { rpcClient } from "../../core/rpcClient";
+import { translate } from "../../i18n";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
+
+export interface KlyricWord {
+  start_ms: number;
+  duration_ms: number;
+  text: string;
+}
+
+export interface KlyricLine {
+  timeMs: number;
+  durationMs: number;
+  text: string;
+  words: KlyricWord[];
+}
+
+export interface TlyricLine {
+  timeMs: number;
+  text: string;
+}
+
+const KLYRIC_LINE_RE = /^\[(\d+),(\d+)\](.*)$/;
+const KLYRIC_WORD_RE = /\((\d+),(\d+)(?:,\d+)?\)([^()]*)/g;
+const LRC_TIMESTAMP_RE = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/;
+
+function parseLrcTimestampLine(line: string): { timeMs: number; text: string } | null {
+  const m = LRC_TIMESTAMP_RE.exec(line.trim());
+  if (!m) return null;
+  const min = Number(m[1]);
+  const sec = Number(m[2]);
+  const fracRaw = m[3] ?? "0";
+  const fracMs = fracRaw.length === 3 ? Number(fracRaw) : fracRaw.length === 2 ? Number(fracRaw) * 10 : Number(fracRaw) * 100;
+  if (!Number.isFinite(min) || !Number.isFinite(sec) || !Number.isFinite(fracMs)) return null;
+  return { timeMs: (min * 60 + sec) * 1000 + fracMs, text: (m[4] ?? "").trim() };
+}
+
+export function parseKlyric(raw: string): KlyricLine[] {
+  if (!raw || typeof raw !== "string") return [];
+  const results: KlyricLine[] = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const km = KLYRIC_LINE_RE.exec(trimmed);
+    if (km) {
+      const startMs = Number(km[1]);
+      const durMs = Number(km[2]);
+      const body = km[3] ?? "";
+      const words: KlyricWord[] = [];
+      KLYRIC_WORD_RE.lastIndex = 0;
+      let wm: RegExpExecArray | null;
+      while ((wm = KLYRIC_WORD_RE.exec(body)) !== null) {
+        words.push({ start_ms: startMs + Number(wm[1]), duration_ms: Number(wm[2]), text: wm[3] ?? "" });
+      }
+      const text = words.length > 0 ? words.map((w) => w.text).join("") : body.trim();
+      results.push({ timeMs: startMs, durationMs: durMs, text, words });
+      continue;
+    }
+    const fallback = parseLrcTimestampLine(trimmed);
+    if (fallback) {
+      results.push({ timeMs: fallback.timeMs, durationMs: 0, text: fallback.text, words: [] });
+    }
+  }
+  return results.sort((a, b) => a.timeMs - b.timeMs);
+}
+
+export function parseTlyric(raw: string): TlyricLine[] {
+  if (!raw || typeof raw !== "string") return [];
+  const results: TlyricLine[] = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const parsed = parseLrcTimestampLine(rawLine);
+    if (parsed && parsed.text) results.push(parsed);
+  }
+  return results.sort((a, b) => a.timeMs - b.timeMs);
+}
+
+export function matchTlyricLine(tlyricLines: TlyricLine[], timeMs: number, toleranceMs = 500): string | null {
+  let bestText: string | null = null;
+  let bestDiff = toleranceMs + 1;
+  for (const entry of tlyricLines) {
+    const diff = Math.abs(entry.timeMs - timeMs);
+    if (diff <= toleranceMs && diff < bestDiff) {
+      bestDiff = diff;
+      bestText = entry.text;
+    }
+  }
+  return bestText;
+}
+
+function readKlyricWords(line: SyncedLine): KlyricWord[] {
+  const raw = (line as { words?: unknown }).words;
+  if (!Array.isArray(raw)) return [];
+  const words: KlyricWord[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const obj = entry as Record<string, unknown>;
+    const startMs = Number(obj.start_ms ?? obj.startMs ?? 0);
+    const durationMs = Number(obj.duration_ms ?? obj.durationMs ?? 0);
+    const text = typeof obj.text === "string" ? obj.text : "";
+    if (Number.isFinite(startMs) && Number.isFinite(durationMs) && text) {
+      words.push({ start_ms: startMs, duration_ms: durationMs, text });
+    }
+  }
+  return words;
+}
+
+function readTranslationText(line: SyncedLine): string | null {
+  const raw = (line as { translation?: unknown }).translation;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
+  return (
+    <span>
+      {words.map((word, idx) => {
+        const endMs = word.start_ms + Math.max(0, word.duration_ms);
+        const isDone = effectivePosMs >= endMs;
+        const isActive = effectivePosMs >= word.start_ms && effectivePosMs < endMs;
+        if (isDone) {
+          return (
+            <span key={idx} data-testid="klyric-word" style={{ color: "var(--deckify-accent, #1DB954)" }}>
+              {word.text}
+            </span>
+          );
+        }
+        if (isActive && word.duration_ms > 0) {
+          const pct = Math.min(100, Math.max(0, ((effectivePosMs - word.start_ms) / word.duration_ms) * 100));
+          return (
+            <span
+              key={idx}
+              data-testid="klyric-word"
+              style={{
+                color: "var(--deckify-accent, #1DB954)",
+                backgroundImage: `linear-gradient(to right, var(--deckify-accent, #1DB954) ${pct}%, var(--deckify-text, #FFFFFF) ${pct}%)`,
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+              }}
+            >
+              {word.text}
+            </span>
+          );
+        }
+        return (
+          <span key={idx} data-testid="klyric-word" style={{ color: "var(--deckify-text, #FFFFFF)", opacity: 0.7 }}>
+            {word.text}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 export const LYRICS_SOURCES = [
   { offset: 0, label: "Spotify" },
@@ -36,6 +186,10 @@ export interface LyricsTabProps {
   romanizeEnabled?: boolean;
   romanizeDisplayStyle?: "dual" | "romanized_only";
   onToggleRomanize?: () => void;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
+  onToggleKaraoke?: () => void;
+  onToggleTranslation?: () => void;
   travelModeEnabled?: boolean;
   featureStatuses?: FeatureStatus[];
 }
@@ -54,7 +208,19 @@ interface LyricsNudgeToolbarProps {
   romanizeEnabled: boolean;
   showRomanizeToggle?: boolean;
   onToggleRomanize?: () => void;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
+  onToggleKaraoke?: () => void;
+  onToggleTranslation?: () => void;
 }
+
+const COMPACT_TOGGLE_BASE = {
+  minHeight: 36,
+  padding: "8px 12px",
+  fontSize: 12,
+  fontWeight: 600,
+  borderRadius: 12,
+} as const;
 
 export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   trackOffsetMs,
@@ -63,6 +229,10 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   romanizeEnabled,
   showRomanizeToggle = true,
   onToggleRomanize,
+  karaokeEnabled = true,
+  translationEnabled = false,
+  onToggleKaraoke,
+  onToggleTranslation,
 }) => {
   const hasOffset = trackOffsetMs !== 0;
   return (
@@ -72,7 +242,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
     >
       <InteractiveRow
         onClick={() => onNudgeOffset?.(-500)}
-        style={{ minHeight: 36, padding: "8px 12px", fontSize: 12, fontWeight: 700, background: "rgba(255,255,255,0.08)", borderRadius: 12 }}
+        style={{ ...COMPACT_TOGGLE_BASE, fontWeight: 700, background: "rgba(255,255,255,0.08)" }}
       >
         <FaMinus size={10} style={{ marginRight: 4 }} />
         -0.5s
@@ -91,22 +261,14 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
       </span>
       <InteractiveRow
         onClick={() => onNudgeOffset?.(500)}
-        style={{ minHeight: 36, padding: "8px 12px", fontSize: 12, fontWeight: 700, background: "rgba(255,255,255,0.08)", borderRadius: 12 }}
+        style={{ ...COMPACT_TOGGLE_BASE, fontWeight: 700, background: "rgba(255,255,255,0.08)" }}
       >
         <FaPlus size={10} style={{ marginRight: 4 }} />
         +0.5s
       </InteractiveRow>
       <InteractiveRow
         onClick={() => onResetOffset?.()}
-        style={{
-          minHeight: 36,
-          padding: "8px 12px",
-          fontSize: 12,
-          fontWeight: 700,
-          background: "rgba(255,255,255,0.08)",
-          borderRadius: 12,
-          opacity: hasOffset ? 1 : 0.4,
-        }}
+        style={{ ...COMPACT_TOGGLE_BASE, fontWeight: 700, background: "rgba(255,255,255,0.08)", opacity: hasOffset ? 1 : 0.4 }}
       >
         <FaUndo size={10} style={{ marginRight: 4 }} />
         Reset
@@ -116,19 +278,44 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
           active={romanizeEnabled}
           onClick={() => onToggleRomanize?.()}
           style={{
-            minHeight: 36,
-            padding: "8px 12px",
-            fontSize: 12,
+            ...COMPACT_TOGGLE_BASE,
             fontWeight: 700,
             color: romanizeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
             background: romanizeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
-            borderRadius: 12,
           }}
         >
           <FaLanguage size={12} style={{ marginRight: 4 }} />
           Romanize
         </InteractiveRow>
       )}
+      <InteractiveRow
+        data-testid="lyrics-karaoke-toggle"
+        active={karaokeEnabled}
+        onClick={() => onToggleKaraoke?.()}
+        style={{
+          ...COMPACT_TOGGLE_BASE,
+          color: karaokeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
+          background: karaokeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
+          border: karaokeEnabled ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid transparent",
+        }}
+      >
+        <FaMicrophone size={11} style={{ marginRight: 4 }} />
+        {translate("lyrics.karaokeToggle")}
+      </InteractiveRow>
+      <InteractiveRow
+        data-testid="lyrics-translation-toggle"
+        active={translationEnabled}
+        onClick={() => onToggleTranslation?.()}
+        style={{
+          ...COMPACT_TOGGLE_BASE,
+          color: translationEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
+          background: translationEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
+          border: translationEnabled ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid transparent",
+        }}
+      >
+        <FaLanguage size={12} style={{ marginRight: 4 }} />
+        {translate("lyrics.translationToggle")}
+      </InteractiveRow>
       <span style={{ marginLeft: "auto", fontSize: 12, opacity: 0.55 }}>
         X -0.5s · Y +0.5s
       </span>
@@ -141,19 +328,50 @@ function renderLyricLineContent(
   romanized: string | null | undefined,
   romanizeEnabled: boolean,
   displayStyle: "dual" | "romanized_only",
+  options?: {
+    isCurrent?: boolean;
+    karaokeEnabled?: boolean;
+    words?: KlyricWord[];
+    effectivePosMs?: number;
+    translationEnabled?: boolean;
+    translation?: string | null;
+  },
 ) {
-  if (!romanizeEnabled || !romanized) {
-    return text;
+  const useKaraoke = Boolean(options?.isCurrent && options?.karaokeEnabled && options?.words && options.words.length > 0);
+  const primaryNode = useKaraoke
+    ? renderKaraokeWords(options!.words!, options!.effectivePosMs ?? 0)
+    : text;
+  const showRomanized = Boolean(romanizeEnabled && romanized);
+  const showTranslation = Boolean(options?.translationEnabled && options?.translation);
+
+  if (!showRomanized && !showTranslation) {
+    return primaryNode;
   }
-  if (displayStyle === "romanized_only") {
+  if (showRomanized && displayStyle === "romanized_only" && !showTranslation) {
     return romanized;
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <span>{text}</span>
-      <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.72, lineHeight: 1.3 }}>
-        {romanized}
-      </span>
+      <span>{showRomanized && displayStyle === "romanized_only" ? romanized : primaryNode}</span>
+      {showRomanized && displayStyle !== "romanized_only" && (
+        <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.72, lineHeight: 1.3 }}>
+          {romanized}
+        </span>
+      )}
+      {showTranslation && (
+        <span
+          data-testid="tlyric-line"
+          style={{
+            fontSize: 12,
+            fontWeight: 400,
+            lineHeight: 1.4,
+            color: "var(--deckify-text-muted, #B8BCBF)",
+            opacity: options?.isCurrent ? 0.95 : 0.65,
+          }}
+        >
+          {options!.translation}
+        </span>
+      )}
     </div>
   );
 }
@@ -268,6 +486,8 @@ interface SyncedLyricsListProps {
   trackOffsetMs: number;
   romanizeEnabled: boolean;
   romanizeDisplayStyle: "dual" | "romanized_only";
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
 }
 
 const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
@@ -279,14 +499,16 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   trackOffsetMs,
   romanizeEnabled,
   romanizeDisplayStyle,
+  karaokeEnabled = true,
+  translationEnabled = false,
 }) => {
   const livePositionMs = useClockPosition(
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     0,
   );
+  const effectivePosMs = livePositionMs - trackOffsetMs;
   let effectiveLineIndex = currentLineIndex;
   if (clockController && syncedLyrics.length > 0) {
-    const effectivePosMs = livePositionMs - trackOffsetMs;
     let idx = -1;
     for (let i = 0; i < syncedLyrics.length; i++) {
       if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
@@ -309,6 +531,8 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
     <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0" }}>
       {syncedLyrics.map((line, idx) => {
         const isCurrent = idx === effectiveLineIndex;
+        const words = isCurrent && karaokeEnabled ? readKlyricWords(line) : undefined;
+        const translation = translationEnabled ? readTranslationText(line) : null;
         return (
           <div key={idx} ref={isCurrent ? resolvedRef : undefined} data-active={isCurrent ? "true" : "false"}>
             <InteractiveRow
@@ -322,7 +546,14 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
                 padding: "8px 12px",
               }}
             >
-              {renderLyricLineContent(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
+              {renderLyricLineContent(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle, {
+                isCurrent,
+                karaokeEnabled,
+                words,
+                effectivePosMs,
+                translationEnabled,
+                translation,
+              })}
             </InteractiveRow>
           </div>
         );
@@ -401,9 +632,39 @@ export const LyricsTab: FC<LyricsTabProps> = ({
   romanizeEnabled = false,
   romanizeDisplayStyle = "dual",
   onToggleRomanize,
+  karaokeEnabled: karaokeEnabledProp,
+  translationEnabled: translationEnabledProp,
+  onToggleKaraoke,
+  onToggleTranslation,
   travelModeEnabled = false,
   featureStatuses,
 }) => {
+  const [localKaraoke, setLocalKaraoke] = useState(true);
+  const [localTranslation, setLocalTranslation] = useState(false);
+
+  const effectiveKaraoke = karaokeEnabledProp ?? localKaraoke;
+  const effectiveTranslation = translationEnabledProp ?? localTranslation;
+
+  const handleToggleKaraoke = () => {
+    const next = !effectiveKaraoke;
+    if (onToggleKaraoke) {
+      onToggleKaraoke();
+    } else {
+      setLocalKaraoke(next);
+    }
+    void Promise.resolve(rpcClient.setSetting("lyrics_karaoke_enabled", next)).catch(() => {});
+  };
+
+  const handleToggleTranslation = () => {
+    const next = !effectiveTranslation;
+    if (onToggleTranslation) {
+      onToggleTranslation();
+    } else {
+      setLocalTranslation(next);
+    }
+    void Promise.resolve(rpcClient.setSetting("lyrics_translation_enabled", next)).catch(() => {});
+  };
+
   const controllerRef: { current: AbortController | null } = { current: null };
   const safeNextLyricsSource = () =>
     runAbortableLyricsAction(controllerRef, handleNextLyricsSource, "Next lyrics source error");
@@ -432,6 +693,10 @@ export const LyricsTab: FC<LyricsTabProps> = ({
         romanizeEnabled={effectiveRomanizeEnabled}
         showRomanizeToggle={romanizeModuleActive}
         onToggleRomanize={onToggleRomanize}
+        karaokeEnabled={effectiveKaraoke}
+        translationEnabled={effectiveTranslation}
+        onToggleKaraoke={handleToggleKaraoke}
+        onToggleTranslation={handleToggleTranslation}
       />
       {loadingLyrics ? (
         <SkeletonLyrics />
@@ -445,6 +710,8 @@ export const LyricsTab: FC<LyricsTabProps> = ({
           trackOffsetMs={trackOffsetMs}
           romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle}
+          karaokeEnabled={effectiveKaraoke}
+          translationEnabled={effectiveTranslation}
         />
       ) : (
         <PlainLyricsBody
