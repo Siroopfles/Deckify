@@ -523,11 +523,12 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
     # ── Power & Lifecycle ──────────────────────────────────────
 
     async def test_shutdown_system(self):
+        self.assertFalse(hasattr(main.Plugin, "shutdown_system"))
         async def fake_exec(fn, *a, **k):
             return fn(*a)
         self.execute.side_effect = fake_exec
         with patch("subprocess.Popen") as mock_popen:
-            res = await self.plugin.shutdown_system()
+            res = await self.plugin._shutdown_system()
             self.assertTrue(res["ok"])
             mock_popen.assert_called_once()
 

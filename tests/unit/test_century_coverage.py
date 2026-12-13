@@ -620,9 +620,9 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             await self.plugin._monitor_process()
             self.assertIsNone(self.plugin._spotify_client_process)
 
-        # 23. shutdown_system exception branch
+        # 23. _shutdown_system exception branch
         self.execute.side_effect = Exception("Systemctl fail")
-        self.assertFalse((await self.plugin.shutdown_system())["ok"])
+        self.assertFalse((await self.plugin._shutdown_system())["ok"])
 
         # 24. play_tracks not authenticated & non-404 HTTPError
         self.plugin._access_token = ""

@@ -191,9 +191,9 @@ class SleepTimerManager:
                 await asyncio.sleep(1.2)
                 await fader.release_sleep_lock(0.0, wait=True)
 
-            if self._shutdown and self._plugin is not None and hasattr(self._plugin, "shutdown_system"):
+            if self._shutdown and self._plugin is not None and hasattr(self._plugin, "_shutdown_system"):
                 self._ctx.logger.info("Sleep timer triggering system shutdown")
-                await self._plugin.shutdown_system()
+                await self._plugin._shutdown_system()
         except asyncio.CancelledError:
             self._fading = False
             self._sync_plugin_attrs()

@@ -117,7 +117,7 @@ async def sleep_timer_worker(plugin):
 
         if plugin._sleep_timer_shutdown:
             decky.logger.info("Sleep timer triggering system shutdown")
-            await plugin.shutdown_system()
+            await plugin._shutdown_system()
     except asyncio.CancelledError:
         plugin._sleep_timer_fading = False
         if fader is not None and getattr(fader, "_sleep_locked", False):

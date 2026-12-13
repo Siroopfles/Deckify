@@ -398,7 +398,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._volume_fader.start_sleep_fade = AsyncMock(side_effect=mock_start_fade)
         self.plugin._volume_fader.release_sleep_lock = AsyncMock(side_effect=mock_release)
         self.plugin.control_playback = AsyncMock(side_effect=mock_control)
-        self.plugin.shutdown_system = AsyncMock(side_effect=mock_shutdown)
+        self.plugin._shutdown_system = AsyncMock(side_effect=mock_shutdown)
 
         sleep_calls = []
         real_sleep = asyncio.sleep

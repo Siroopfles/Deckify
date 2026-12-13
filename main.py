@@ -1071,8 +1071,7 @@ class Plugin:
     async def clear_lyrics_cache(self) -> dict: return await playback_lyrics.clear_lyrics_cache()
     @rpc_safe
     async def get_image(self, url: str) -> dict: return await library_catalog.get_image(url)
-    @rpc_safe
-    async def shutdown_system(self) -> dict: return await system.shutdown_system()
+    async def _shutdown_system(self) -> dict: return await system.shutdown_system()
     @rpc_safe
     async def play_tracks(
         self,
