@@ -1,26 +1,171 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (In Progress)",
+  "milestone": "v0.8.0-beta.7",
   "phases": [
     {
       "number": "1",
-      "name": "5",
+      "name": "Architecture & Monolith Decoupling",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Artwork & Image Pipeline Stabilization",
+      "status": "complete"
+    },
+    {
+      "number": "3",
+      "name": "Live Playback Ticker & Gamepad Seekbar Scrubbing",
+      "status": "complete"
+    },
+    {
+      "number": "4",
+      "name": "Queue Navigation & Live State Synchronization",
+      "status": "complete"
+    },
+    {
+      "number": "5",
+      "name": "In-Game HUD Overlay Restoration",
       "status": "complete"
     },
     {
       "number": "6",
-      "name": "12",
+      "name": "Smooth Audio Ducking Engine & PipeWire Fader",
+      "status": "complete"
+    },
+    {
+      "number": "7",
+      "name": "Game-Specific Soundtracks (appId Linking & Lifecycle Automation)",
+      "status": "complete"
+    },
+    {
+      "number": "8",
+      "name": "Controller L2/R2 Ergonomics & Trigger Navigation",
+      "status": "complete"
+    },
+    {
+      "number": "9",
+      "name": "QAM Pinned Playlists & Quick In-Game Switch",
+      "status": "complete"
+    },
+    {
+      "number": "10",
+      "name": "In-Game HUD Overlay 2.0 (Live Synced Lyrics)",
+      "status": "complete"
+    },
+    {
+      "number": "11",
+      "name": "Home & Discovery Hub Tab",
+      "status": "complete"
+    },
+    {
+      "number": "11.1",
+      "name": "Address tech debt: v0.5 integration & metadata cleanup",
+      "status": "complete"
+    },
+    {
+      "number": "12",
+      "name": "Resolve open todos & polish",
       "status": "complete"
     },
     {
       "number": "13",
-      "name": "18.1",
+      "name": "Like Button 403 Fix & Sink-Input Guardrails",
+      "status": "complete"
+    },
+    {
+      "number": "14",
+      "name": "Gentle Sleep Timer Fade-Out",
+      "status": "complete"
+    },
+    {
+      "number": "15",
+      "name": "Real PipeWire Biquad Equalizer",
+      "status": "complete"
+    },
+    {
+      "number": "16",
+      "name": "Automatic Docked Audio-Switching",
+      "status": "complete"
+    },
+    {
+      "number": "17",
+      "name": "Event-Driven librespot & Suspend/Wi-Fi Resilience",
+      "status": "complete"
+    },
+    {
+      "number": "18",
+      "name": "MPRIS2 D-Bus Bridge",
+      "status": "complete"
+    },
+    {
+      "number": "18.1",
+      "name": "Address tech debt: v0.6 undock clock & audit metadata",
       "status": "complete"
     },
     {
       "number": "19",
-      "name": "30.1",
+      "name": "Per-Game EQ & Volume Profiles",
+      "status": "complete"
+    },
+    {
+      "number": "20",
+      "name": "100% Silent HUD Toasts & Extended In-Game Quick-Chords",
+      "status": "complete"
+    },
+    {
+      "number": "21",
+      "name": "Dynamic Album-Art Accent Themes & Handheld Battery Eco-Mode",
+      "status": "complete"
+    },
+    {
+      "number": "22",
+      "name": "Spotify Connect Hub 2.0 & Native Crossfade",
+      "status": "complete"
+    },
+    {
+      "number": "23",
+      "name": "Lyrics 2.0 — Offline .lrc Cache, Per-Track Sync Nudge & CJK Romanization",
+      "status": "complete"
+    },
+    {
+      "number": "24",
+      "name": "Podcast & Audiobook Power Suite",
+      "status": "complete"
+    },
+    {
+      "number": "25",
+      "name": "Universal Artist/Album Drill-Down, Instant Radio & Search 2.0",
+      "status": "complete"
+    },
+    {
+      "number": "26",
+      "name": "Unified CDP Platform Bridge & Deep Discovery 2.0",
+      "status": "complete"
+    },
+    {
+      "number": "27",
+      "name": "Interactive Queue Studio & Controller Playlist Management",
+      "status": "complete"
+    },
+    {
+      "number": "28",
+      "name": "CDP Offline Downloads, Wi-Fi Travel Mode & Living Room Spotify Jam",
+      "status": "complete"
+    },
+    {
+      "number": "29",
+      "name": "10-Foot Docked TV Split-View Mode & PipeWire Spectrum Visualizer",
+      "status": "complete"
+    },
+    {
+      "number": "30",
+      "name": "\"Deck Wrapped\" Listening Stats & Profile Backup",
+      "status": "complete"
+    },
+    {
+      "number": "30.1",
+      "name": "Address tech debt: v0.7 metadata and hardware UAT",
       "status": "complete"
     },
     {
@@ -57,12 +202,37 @@
       "number": "37",
       "name": "Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary",
       "status": "complete"
+    },
+    {
+      "number": "37.1",
+      "name": "Address tech debt: v0.8.0-beta.6 version sync, rpcClient migration & cleanup",
+      "status": "complete"
+    },
+    {
+      "number": "37.2",
+      "name": "Close gap: Plugin.get_deprecation_warnings, watchdog sync call & metadata",
+      "status": "complete"
+    },
+    {
+      "number": "37.3",
+      "name": "Close gap: rpcClient toggle_like and set_native_mix RPC names",
+      "status": "complete"
+    },
+    {
+      "number": "37.4",
+      "name": "Address tech debt: ESLint warnings & transitional shims",
+      "status": "complete"
+    },
+    {
+      "number": "37.4.1",
+      "name": "Address tech debt: audit metadata & unused RPC methods",
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd-discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-12-13T11:49:19.136Z"
+  "updated_at": "2026-12-13T12:53:10.716Z"
 }

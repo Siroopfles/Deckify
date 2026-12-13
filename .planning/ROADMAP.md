@@ -111,7 +111,16 @@
 3. `pnpm exec vitest run --coverage` passes with `>= 95%` global `lines`, `functions`, and `statements` coverage in `vitest.config.ts`.
 4. `scripts/check_test_parity.py`, `pytest --cov-fail-under=95`, and `pytest -m "fuzz or chaos"` all pass in CI.
 5. Bandit SARIF upload runs without the `-ll` filter and all PR #29 checks are green and ready to merge.
-**Plans:** TBD
+**Plans:** 7 plans
+
+Plans:
+- [ ] 38-01-PLAN.md — Wave 1: Mechanical CI config, test-parity baseline path, Bandit `-ll` removal & `B607` triage, `cjk_tables.py` dedup, full `ruff` rule set (CI-01, CI-04, CI-05)
+- [ ] 38-02-PLAN.md — Wave 2: Scoped `mypy` strict flags override fix + resolve all 139 errors in `py_modules/contracts` and `py_modules/core` (CI-02)
+- [ ] 38-03-PLAN.md — Wave 2: Frontend Vitest `>= 95%` coverage (`steamMenu.test.tsx`, `themeBus.test.ts`, expanded `rpcClient.test.ts` & `pluginRuntime.test.tsx`) (CI-03)
+- [ ] 38-05-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/library` (CI-04)
+- [ ] 38-06-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/playback` and `py_modules/domains/audio` (CI-04)
+- [ ] 38-04-PLAN.md — Wave 3: Fix 3 legacy e2e assertions + `py_modules/core` coverage boost + full `pytest --cov-fail-under=95` & `fuzz or chaos` gate (CI-04)
+- [ ] 38-07-PLAN.md — Wave 4: Full local gate run, push to `origin` (`Siroopfles/Deckify`), confirm all 18 non-skipped PR #29 checks pass (CI-01..CI-05)
 
 ## Backlog & Future Milestones
 
