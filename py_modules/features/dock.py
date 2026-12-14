@@ -485,6 +485,12 @@ class DockAudioSwitcher:
             self._active_sink = new_active
         else:
             self._active_sink = self._resolve_current_active_sink(default_sink)
+        bt_mgr = getattr(self._plugin, "_bt_profile_manager", None)
+        if bt_mgr is not None and hasattr(bt_mgr, "on_sink_state_changed"):
+            try:
+                await bt_mgr.on_sink_state_changed(sinks, default_sink)
+            except Exception as err:
+                decky.logger.warning("BT profile switch failed during sink transition: %s", err)
         return paused_on_sink_loss
 
     async def evaluate_now(self) -> None:
@@ -606,6 +612,7 @@ def build_tv_hardware_context(
         "is_steam_machine": is_steam_machine,
         "is_tv_connected": is_tv_connected,
         "has_external_tv_sink": has_external_tv_sink,
+        "has_acp5x": has_internal_acp5x,
         "hardware_label": hardware_label,
     }
 
