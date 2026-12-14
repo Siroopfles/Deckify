@@ -51,8 +51,12 @@ fi
 if [ -n "$HAS_FRONTEND" ]; then
   pnpm exec lint-staged
   pnpm run typecheck
-  pnpm test
-  pnpm run build
+  STAGED_TS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^src/.*\.(ts|tsx)$' || true)
+  if [ -n "$STAGED_TS" ]; then
+    # Run only related tests sequentially with 1 worker to avoid CPU/RAM spikes on Windows.
+    # Full test suite and Rollup build remain enforced in CI.
+    pnpm exec vitest related --run --passWithNoTests --maxWorkers=1 --no-file-parallelism $STAGED_TS
+  fi
 fi
 
 if [ -n "$HAS_PYTHON" ]; then
@@ -66,9 +70,12 @@ if [ -n "$HAS_PYTHON" ]; then
   fi
   if [ -n "$PY_BIN" ]; then
     if "$PY_BIN" -m pytest --version >/dev/null 2>&1; then
-      "$PY_BIN" -m pytest tests/unit tests/contract -q
+      STAGED_PY_TESTS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^tests/.*\.py$' || true)
+      # Fast pre-commit check: contract tests + any staged test files.
+      # Full unit test suite remains enforced in CI.
+      "$PY_BIN" -m pytest tests/contract $STAGED_PY_TESTS -q -x
     else
-      "$PY_BIN" -m unittest discover -s tests/unit -p "test_*.py" -q && "$PY_BIN" -m unittest discover -s tests/contract -p "test_*.py" -q
+      "$PY_BIN" -m unittest discover -s tests/contract -p "test_*.py" -q
     fi
   else
     echo "[pre-commit] WARNING: Python not found; skipping Python test suite."
