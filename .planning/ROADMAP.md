@@ -173,6 +173,27 @@ Plans:
 - [ ] 44-05-PLAN.md — TV Corner Mini-HUD, Spotify Canvas UI surfaces & `PocketModeOverlay` (`ECO-01`, `ECO-02`, `ECO-03`)
 - [ ] 44-06-PLAN.md — Wake-on-LAN UI, Home Assistant Settings, Flatpak installer UI & read-only CDP test (`ECO-04`, `ECO-05`, `ECO-06`)
 
+### Phase 45: Safe Mode Recovery, Layout Portability & Live Verification
+
+**Goal:** Deliver diagnostic-gated Safe Mode Recovery (`SAFE-01`), Per-Device Layout Export/Import reusing `backup.py` v2 (`SAFE-02`), and full end-to-end read-only live Steam Machine CDP/SSH verification with green CI gates (`LIVE-01`).
+**Depends on:** Phase 44
+**Requirements:** SAFE-01, SAFE-02, LIVE-01
+**Plans:** 5 plans
+
+Plans:
+**Wave 1**
+- [ ] 45-01-PLAN.md — Pure-stdlib Safe Mode diagnostic runner & snapshot state machine (`SAFE-01`)
+- [ ] 45-02-PLAN.md — Extend `backup.py` v2 with `scope="layout"` & protected local keys (`SAFE-02`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 45-03-PLAN.md — `SettingsV2`, `RPC_SPECS`, codegen, `main.py`, `rpcClient.ts` & 9-locale i18n (`SAFE-01`, `SAFE-02`)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 45-04-PLAN.md — `SafeModeRecoveryCard`, QAM quarantine banner & `BackupManagerCard` Layout mode (`SAFE-01`, `SAFE-02`)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 45-05-PLAN.md — Read-only `25-phase45-safe-mode-layout.mjs` CDP module, bundle rebuild, CI gates & live Steam Machine verification (`LIVE-01`)
+
 ## Backlog & Future Milestones
 
 See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
