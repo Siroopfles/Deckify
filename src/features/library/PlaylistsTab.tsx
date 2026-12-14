@@ -1446,8 +1446,8 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
           duration: 3500,
         });
       }
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      console.debug("[Deckify PlaylistsTab] smart shuffle failed:", err);
     } finally {
       s.setSmartShuffling(false);
     }

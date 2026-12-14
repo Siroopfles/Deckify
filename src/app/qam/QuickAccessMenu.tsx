@@ -37,7 +37,7 @@ import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
-import { deriveFsmState, shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
+import { shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
@@ -73,7 +73,6 @@ import {
   backendReplayOfflineMutations,
   openExpandedView,
   runtimeState,
-  syncRuntimeStatus,
 } from "../../core/pluginRuntime";
 import {
   isFeatureActive,
@@ -106,52 +105,19 @@ function gamepadFocusProps(
   };
 }
 
-interface DuckingPayload {
-  is_ducked?: boolean;
-  has_game_override?: boolean;
-  effective_volume?: number;
-}
-
-interface SoundtrackPromptPayload {
-  app_name?: string;
-}
-
-interface DockAudioPayload {
-  toast_enabled?: boolean;
-  sink_label?: string;
-  sink?: string;
-  action?: string;
-}
-
-interface LibrespotEventPayload {
-  event?: string;
-  position_ms?: number;
-  duration_ms?: number;
-  volume?: number;
-}
-
-interface SessionRestoredPayload {
-  toast_enabled?: boolean;
-  track_name?: string;
-  artist?: string;
-}
-
-interface PlaybackSpeedPayload {
-  speed?: number;
-}
-
-interface TravelModePayload {
-  travel_mode_enabled?: boolean;
-}
-
-interface OutboxCountsPayload {
-  pending_count?: number;
-  failed_count?: number;
-}
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+import {
+  type DockAudioPayload,
+  type DuckingPayload,
+  type LibrespotEventPayload,
+  type OutboxCountsPayload,
+  type PlaybackSpeedPayload,
+  type SessionRestoredPayload,
+  type SoundtrackPromptPayload,
+  type TravelModePayload,
+  applyStatusSnapshot,
+  findLocalDeckDevice,
+  getErrorMessage,
+} from "./qamSnapshotHelpers";
 
 
 
@@ -234,72 +200,7 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
   );
 };
 
-interface StatusHandlers {
-  setFsmState: (s: FsmState) => void;
-  setFsmReason: (r: string | null) => void;
-  setDeviceScope: (s: "local" | "remote") => void;
-  setRemoteDeviceName: (n: string | null) => void;
-  setRunning: (r: boolean) => void;
-  setSettings: React.Dispatch<React.SetStateAction<EngineSettings>>;
-  setTrackMeta: (t: TrackMeta) => void;
-  setIsPlaying: (p: boolean) => void;
-  setServerPositionMs: (ms: number) => void;
-  setDurationMs: (ms: number) => void;
-  setVolume: (v: number) => void;
-  setShuffleState: (s: boolean) => void;
-  setRepeatState: (r: "off" | "context" | "track") => void;
-  setIsLiked: (l: boolean) => void;
-  setContextUri: (u: string | null) => void;
-  setAudioStreamInfo: (i: AudioStreamInfo | null) => void;
-  setResilienceStatus: (r: ResilienceStatusInfo | null) => void;
-  setEcoStatus: (e: EcoStatusInfo | null) => void;
-  setPlaybackSpeed: (s: number) => void;
-  setTravelModeEnabled: (t: boolean) => void;
-  setActiveDeviceId: (id: string) => void;
-}
 
-function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  h.setFsmState(deriveFsmState(status));
-  h.setFsmReason(status.error_message ?? null);
-  h.setDeviceScope(status.device_scope === "remote" ? "remote" : "local");
-  h.setRemoteDeviceName(status.device_name ?? status.active_device?.name ?? null);
-  syncRuntimeStatus(status);
-  h.setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
-  const t = status.track || status.track_meta;
-  if (t) h.setTrackMeta(t);
-  h.setIsPlaying(Boolean(status.is_playing));
-  h.setServerPositionMs(status.position_ms || 0);
-  h.setDurationMs(status.duration_ms || t?.duration_ms || 0);
-  if (typeof status.volume === "number") h.setVolume(status.volume);
-}
-
-function applyMetadataSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  if (status.settings) h.setSettings((prev) => ({ ...prev, ...status.settings }));
-  h.setShuffleState(Boolean(status.shuffle_state));
-  h.setRepeatState(status.repeat_state || "off");
-  h.setIsLiked(Boolean(status.is_liked));
-  h.setContextUri(status.context_uri ?? null);
-  h.setAudioStreamInfo(status.audio_stream_info || null);
-  if (status.resilience_status !== undefined) h.setResilienceStatus(status.resilience_status ?? null);
-  if (status.eco_status !== undefined) h.setEcoStatus(status.eco_status ?? null);
-  if (typeof status.playback_speed === "number") h.setPlaybackSpeed(status.playback_speed);
-  if (typeof status.travel_mode_enabled === "boolean") h.setTravelModeEnabled(status.travel_mode_enabled);
-  if (status.active_device?.id) h.setActiveDeviceId(status.active_device.id);
-}
-
-function applyStatusSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  applyPlaybackSnapshot(status, h);
-  applyMetadataSnapshot(status, h);
-}
-
-function findLocalDeckDevice(devices: SpotifyDevice[], targetName: string): SpotifyDevice | undefined {
-  const normalizedTarget = targetName.trim().toLowerCase();
-  return (
-    devices.find((d) => d.name?.trim().toLowerCase() === normalizedTarget) ||
-    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-    devices.find((d) => !d.is_active)
-  );
-}
 
 interface QamSubscriptionHandlers {
   setIsDucked: (v: boolean) => void;

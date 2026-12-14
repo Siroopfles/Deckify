@@ -221,12 +221,12 @@ export class PlaybackClockController {
               this.lastSeekTime = nowMs();
             },
             () => {
-              // Safe execution
+              console.debug("[Deckify PlaybackClock] seek commit rejected");
             },
           );
         }
-      } catch {
-        // Safe execution
+      } catch (err) {
+        console.debug("[Deckify PlaybackClock] seek commit threw:", err);
       }
     }
   }
@@ -404,12 +404,12 @@ function useClockScrubActions(params: ClockScrubParams) {
                 lastSeekTimeRef.current = nowMs();
               },
               () => {
-                /* ignore */
+                console.debug("[Deckify PlaybackClock] scrub seek commit rejected");
               },
             );
           }
-        } catch {
-          /* ignore */
+        } catch (err) {
+          console.debug("[Deckify PlaybackClock] scrub seek commit threw:", err);
         }
       }
     },

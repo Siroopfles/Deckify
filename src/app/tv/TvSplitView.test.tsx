@@ -530,4 +530,24 @@ describe("TvSplitView", () => {
     expect(findNodes(ecoTree, (n) => n.props["data-testid"] === "tv-canvas-video")).toHaveLength(0);
     expect(findNodes(ecoTree, (n) => n.type === "DeckifyImage")).toHaveLength(1);
   });
+
+  it("renders NetEase klyric karaoke words and tlyric translation lines via lyricsParsing helpers", () => {
+    const props = makeProps({
+      syncedLyrics: [],
+      plainLyrics: null,
+      klyricRaw: "[1000,2000](0,500,0)Hel(500,500,0)lo\n[4000,2000](0,500,0)Wor(500,500,0)ld",
+      tlyricRaw: "[00:01.00]Bonjour\n[00:04.00]Monde",
+      currentLineIndex: 0,
+      currentPositionMs: 1200,
+    });
+    const tree = renderView(props);
+    const wordNodes = findNodes(tree, (n) => n.props?.["data-testid"] === "tv-klyric-word");
+    const tlyricNodes = findNodes(tree, (n) => n.props?.["data-testid"] === "tv-tlyric-line");
+
+    expect(wordNodes).toHaveLength(2);
+    expect(wordNodes.map((n) => collectText(n)).join("")).toBe("Hello");
+    expect(tlyricNodes).toHaveLength(2);
+    expect(collectText(tlyricNodes[0])).toBe("Bonjour");
+    expect(collectText(tlyricNodes[1])).toBe("Monde");
+  });
 });

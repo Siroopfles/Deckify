@@ -9,112 +9,27 @@ import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 
-export interface KlyricWord {
-  start_ms: number;
-  duration_ms: number;
-  text: string;
-}
+import {
+  type KlyricLine,
+  type KlyricWord,
+  type TlyricLine,
+  buildLyricLineKey,
+  matchTlyricLine,
+  parseKlyric,
+  parseTlyric,
+  readKlyricWords,
+  readTranslationText,
+} from "./lyricsParsing";
 
-export interface KlyricLine {
-  timeMs: number;
-  durationMs: number;
-  text: string;
-  words: KlyricWord[];
-}
-
-export interface TlyricLine {
-  timeMs: number;
-  text: string;
-}
-
-const KLYRIC_LINE_RE = /^\[(\d+),(\d+)\](.*)$/;
-const KLYRIC_WORD_RE = /\((\d+),(\d+)(?:,\d+)?\)([^()]*)/g;
-const LRC_TIMESTAMP_RE = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/;
-
-function parseLrcTimestampLine(line: string): { timeMs: number; text: string } | null {
-  const m = LRC_TIMESTAMP_RE.exec(line.trim());
-  if (!m) return null;
-  const min = Number(m[1]);
-  const sec = Number(m[2]);
-  const fracRaw = m[3] ?? "0";
-  const fracMs = fracRaw.length === 3 ? Number(fracRaw) : fracRaw.length === 2 ? Number(fracRaw) * 10 : Number(fracRaw) * 100;
-  if (!Number.isFinite(min) || !Number.isFinite(sec) || !Number.isFinite(fracMs)) return null;
-  return { timeMs: (min * 60 + sec) * 1000 + fracMs, text: (m[4] ?? "").trim() };
-}
-
-export function parseKlyric(raw: string): KlyricLine[] {
-  if (!raw || typeof raw !== "string") return [];
-  const results: KlyricLine[] = [];
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    const km = KLYRIC_LINE_RE.exec(trimmed);
-    if (km) {
-      const startMs = Number(km[1]);
-      const durMs = Number(km[2]);
-      const body = km[3] ?? "";
-      const words: KlyricWord[] = [];
-      KLYRIC_WORD_RE.lastIndex = 0;
-      let wm: RegExpExecArray | null;
-      while ((wm = KLYRIC_WORD_RE.exec(body)) !== null) {
-        words.push({ start_ms: startMs + Number(wm[1]), duration_ms: Number(wm[2]), text: wm[3] ?? "" });
-      }
-      const text = words.length > 0 ? words.map((w) => w.text).join("") : body.trim();
-      results.push({ timeMs: startMs, durationMs: durMs, text, words });
-      continue;
-    }
-    const fallback = parseLrcTimestampLine(trimmed);
-    if (fallback) {
-      results.push({ timeMs: fallback.timeMs, durationMs: 0, text: fallback.text, words: [] });
-    }
-  }
-  return results.sort((a, b) => a.timeMs - b.timeMs);
-}
-
-export function parseTlyric(raw: string): TlyricLine[] {
-  if (!raw || typeof raw !== "string") return [];
-  const results: TlyricLine[] = [];
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const parsed = parseLrcTimestampLine(rawLine);
-    if (parsed && parsed.text) results.push(parsed);
-  }
-  return results.sort((a, b) => a.timeMs - b.timeMs);
-}
-
-export function matchTlyricLine(tlyricLines: TlyricLine[], timeMs: number, toleranceMs = 500): string | null {
-  let bestText: string | null = null;
-  let bestDiff = toleranceMs + 1;
-  for (const entry of tlyricLines) {
-    const diff = Math.abs(entry.timeMs - timeMs);
-    if (diff <= toleranceMs && diff < bestDiff) {
-      bestDiff = diff;
-      bestText = entry.text;
-    }
-  }
-  return bestText;
-}
-
-function readKlyricWords(line: SyncedLine): KlyricWord[] {
-  const raw = (line as { words?: unknown }).words;
-  if (!Array.isArray(raw)) return [];
-  const words: KlyricWord[] = [];
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object") continue;
-    const obj = entry as Record<string, unknown>;
-    const startMs = Number(obj.start_ms ?? obj.startMs ?? 0);
-    const durationMs = Number(obj.duration_ms ?? obj.durationMs ?? 0);
-    const text = typeof obj.text === "string" ? obj.text : "";
-    if (Number.isFinite(startMs) && Number.isFinite(durationMs) && text) {
-      words.push({ start_ms: startMs, duration_ms: durationMs, text });
-    }
-  }
-  return words;
-}
-
-function readTranslationText(line: SyncedLine): string | null {
-  const raw = (line as { translation?: unknown }).translation;
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
-}
+export {
+  type KlyricLine,
+  type KlyricWord,
+  type TlyricLine,
+  buildLyricLineKey,
+  matchTlyricLine,
+  parseKlyric,
+  parseTlyric,
+};
 
 function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
   return (
@@ -125,7 +40,7 @@ function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
         const isActive = effectivePosMs >= word.start_ms && effectivePosMs < endMs;
         if (isDone) {
           return (
-            <span key={idx} data-testid="klyric-word" style={{ color: "var(--deckify-accent, #1DB954)" }}>
+            <span key={`${word.start_ms}-${word.text}-${idx}`} data-testid="klyric-word" style={{ color: "var(--deckify-accent, #1DB954)" }}>
               {word.text}
             </span>
           );
@@ -134,7 +49,7 @@ function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
           const pct = Math.min(100, Math.max(0, ((effectivePosMs - word.start_ms) / word.duration_ms) * 100));
           return (
             <span
-              key={idx}
+              key={`${word.start_ms}-${word.text}-${idx}`}
               data-testid="klyric-word"
               style={{
                 color: "var(--deckify-accent, #1DB954)",
@@ -148,7 +63,7 @@ function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
           );
         }
         return (
-          <span key={idx} data-testid="klyric-word" style={{ color: "var(--deckify-text, #FFFFFF)", opacity: 0.7 }}>
+          <span key={`${word.start_ms}-${word.text}-${idx}`} data-testid="klyric-word" style={{ color: "var(--deckify-text, #FFFFFF)", opacity: 0.7 }}>
             {word.text}
           </span>
         );
@@ -538,7 +453,11 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
         const words = isCurrent && karaokeEnabled ? readKlyricWords(line) : undefined;
         const translation = translationEnabled ? readTranslationText(line) : null;
         return (
-          <div key={idx} ref={isCurrent ? resolvedRef : undefined} data-active={isCurrent ? "true" : "false"}>
+          <div
+            key={buildLyricLineKey(line.timeMs, line.text, idx)}
+            ref={isCurrent ? resolvedRef : undefined}
+            data-active={isCurrent ? "true" : "false"}
+          >
             <InteractiveRow
               onClick={() => onSeekPlayback(Math.max(0, line.timeMs + trackOffsetMs))}
               active={isCurrent}

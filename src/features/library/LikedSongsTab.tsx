@@ -253,8 +253,8 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = (props) => {
           duration: 3500,
         });
       }
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      console.debug("[Deckify LikedSongsTab] smart shuffle failed:", err);
     } finally {
       setSmartShuffling(false);
     }
