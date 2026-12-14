@@ -278,6 +278,10 @@ class EqualizerManager:
         self._ephemeral_bands: list[float] | None = None
         self._ephemeral_app_id: int | None = None
         self._ephemeral_app_name: str = ""
+        self._bt_profile_preset: str | None = None
+        self._bt_profile_bands: list[float] | None = None
+        self._bt_profile_preamp_mode: str | None = None
+        self._bt_profile_preamp_db: float | None = None
         self._preview_active: bool = False
         self._eq_seq: int = 0
         self._lock = asyncio.Lock()
@@ -285,6 +289,68 @@ class EqualizerManager:
     @property
     def has_ephemeral_override(self) -> bool:
         return isinstance(self._ephemeral_preset, str) and self._ephemeral_preset in EQ_PRESETS
+
+    def get_effective_preamp(self) -> tuple[str, float | None]:
+        """Resolve active preamp mode and dB (BT profile overrides global setting)."""
+        if self._bt_profile_preamp_mode is not None:
+            mode = self._bt_profile_preamp_mode if self._bt_profile_preamp_mode in ("auto", "manual") else "auto"
+            db = clamp_preamp_db(self._bt_profile_preamp_db) if self._bt_profile_preamp_db is not None else 0.0
+            return mode, db
+        settings = getattr(self.plugin, "_settings", None) or {}
+        raw_mode = settings.get("eq_preamp_mode", "auto")
+        mode = raw_mode if raw_mode in ("auto", "manual") else "auto"
+        db = clamp_preamp_db(settings.get("eq_preamp_db", 0.0))
+        return mode, db
+
+    async def set_bt_profile_override(
+        self,
+        preset: str | None,
+        bands: list[float] | None,
+        preamp_mode: str | None = None,
+        preamp_db: float | None = None,
+    ) -> bool:
+        """Store BT profile EQ/preamp baseline; apply immediately unless a game override is active."""
+        norm_preset: str | None = preset if isinstance(preset, str) and preset in EQ_PRESETS else None
+        norm_bands: list[float] | None = clamp_eq_bands(bands) if bands is not None else None
+        if norm_preset is None and norm_bands is not None:
+            norm_preset = "custom"
+        norm_mode: str | None = preamp_mode if preamp_mode in ("auto", "manual") else None
+        norm_db: float | None = clamp_preamp_db(preamp_db) if preamp_db is not None else None
+
+        self._bt_profile_preset = norm_preset
+        self._bt_profile_bands = norm_bands
+        self._bt_profile_preamp_mode = norm_mode
+        self._bt_profile_preamp_db = norm_db
+
+        if self.has_ephemeral_override:
+            return False
+
+        if norm_preset is not None:
+            res = await self.apply_preset(norm_preset, custom_bands=norm_bands)
+            return bool(res.get("ok"))
+        if norm_mode is not None:
+            global_preset = self.plugin._settings.get("eq_preset", "flat")
+            if not isinstance(global_preset, str) or global_preset not in EQ_PRESETS:
+                global_preset = "flat"
+            res = await self.apply_preset(global_preset)
+            return bool(res.get("ok"))
+        return True
+
+    async def clear_bt_profile_override(self) -> bool:
+        """Clear BT profile baseline and restore global EQ/preamp unless a game override is active."""
+        self._bt_profile_preset = None
+        self._bt_profile_bands = None
+        self._bt_profile_preamp_mode = None
+        self._bt_profile_preamp_db = None
+
+        if self.has_ephemeral_override:
+            return False
+
+        global_preset = self.plugin._settings.get("eq_preset", "flat")
+        if not isinstance(global_preset, str) or global_preset not in EQ_PRESETS:
+            global_preset = "flat"
+        res = await self.apply_preset(global_preset)
+        return bool(res.get("ok"))
 
     def get_active_override_info(self) -> dict | None:
         if not self.has_ephemeral_override:
@@ -443,7 +509,8 @@ class EqualizerManager:
             await self._discover_node_id()
         if not self._node_id:
             return False
-        payload = build_pw_cli_params(bands)
+        preamp_mode, preamp_db = self.get_effective_preamp()
+        payload = build_pw_cli_params(bands, preamp_mode=preamp_mode, preamp_db=preamp_db)
         cmd, env = self._deck_cmd(["pw-cli", "set-param", str(self._node_id), "Props", payload])
         try:
             res = await _exec(
@@ -459,7 +526,13 @@ class EqualizerManager:
         conf_dir = os.path.dirname(self.conf_path)
         if conf_dir:
             os.makedirs(conf_dir, exist_ok=True)
-        conf_content = generate_filter_chain_conf(bands, target_sink=self._target_hardware_sink)
+        preamp_mode, preamp_db = self.get_effective_preamp()
+        conf_content = generate_filter_chain_conf(
+            bands,
+            target_sink=self._target_hardware_sink,
+            preamp_mode=preamp_mode,
+            preamp_db=preamp_db,
+        )
         with open(self.conf_path, "w", encoding="utf-8") as f:
             f.write(conf_content)
 
@@ -517,6 +590,8 @@ class EqualizerManager:
                 return clamp_eq_bands(custom_bands)
             if self.has_ephemeral_override and self._ephemeral_bands is not None:
                 return clamp_eq_bands(self._ephemeral_bands)
+            if self._bt_profile_bands is not None:
+                return clamp_eq_bands(self._bt_profile_bands)
             return clamp_eq_bands(self.plugin._settings.get("eq_custom_bands"))
         return list(EQ_PRESETS[preset])
 
@@ -620,6 +695,10 @@ class EqualizerManager:
         self._ephemeral_app_id = None
         self._ephemeral_app_name = ""
         self._preview_active = False
+
+        if self._bt_profile_bands is not None or self._bt_profile_preset is not None:
+            bt_preset = self._bt_profile_preset if self._bt_profile_preset in EQ_PRESETS else "custom"
+            return await self.apply_preset(bt_preset, custom_bands=self._bt_profile_bands)
 
         global_preset = self.plugin._settings.get("eq_preset", "flat")
         if not isinstance(global_preset, str) or global_preset not in EQ_PRESETS:

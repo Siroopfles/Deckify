@@ -1014,6 +1014,50 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("quantum", conf.lower())
         self.assertNotIn("node.latency", conf.lower())
 
+    async def test_bt_profile_baseline_and_game_override_priority(self):
+        self.plugin._settings["eq_preset"] = "vocal"
+        self.plugin._settings["eq_preamp_mode"] = "auto"
+        self.plugin._settings["eq_preamp_db"] = 0.0
+        mgr = equalizer.EqualizerManager(self.plugin)
+        applied: list[tuple[str, list[float] | None, str, float | None]] = []
+
+        async def fake_apply(preset, custom_bands=None):
+            mode, db = mgr.get_effective_preamp()
+            applied.append((preset, custom_bands, mode, db))
+            return {"ok": True, "preset": preset}
+
+        with patch.object(mgr, "apply_preset", side_effect=fake_apply):
+            # 1. BT profile applies immediately when no game override is active
+            bt_bands = [3.0, 2.0] + [0.0] * 8
+            ok = await mgr.set_bt_profile_override("custom", bt_bands, preamp_mode="manual", preamp_db=-2.0)
+            self.assertTrue(ok)
+            self.assertEqual(mgr.get_effective_preamp(), ("manual", -2.0))
+            self.assertEqual(applied[-1], ("custom", bt_bands, "manual", -2.0))
+
+            # 2. Game ephemeral override takes precedence over BT profile
+            await mgr.apply_ephemeral_preset("gaming", app_id=1091500, app_name="Cyberpunk 2077")
+            self.assertTrue(mgr.has_ephemeral_override)
+            self.assertEqual(applied[-1][0], "gaming")
+
+            # 3. BT reconnect while game is active defers live apply (returns False)
+            new_bt_bands = [5.0, 4.0] + [0.0] * 8
+            deferred = await mgr.set_bt_profile_override(
+                "tv_soundbar", new_bt_bands, preamp_mode="manual", preamp_db=-3.0
+            )
+            self.assertFalse(deferred)
+            self.assertEqual(applied[-1][0], "gaming")
+
+            # 4. Game exit restores BT profile EQ/preamp instead of global "vocal"
+            await mgr.clear_ephemeral_override()
+            self.assertFalse(mgr.has_ephemeral_override)
+            self.assertEqual(applied[-1], ("tv_soundbar", new_bt_bands, "manual", -3.0))
+
+            # 5. BT disconnect restores global EQ and global preamp
+            restored = await mgr.clear_bt_profile_override()
+            self.assertTrue(restored)
+            self.assertEqual(mgr.get_effective_preamp(), ("auto", 0.0))
+            self.assertEqual(applied[-1], ("vocal", None, "auto", 0.0))
+
 
 if __name__ == "__main__":
     unittest.main()
