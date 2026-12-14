@@ -134,6 +134,13 @@
 - [x] 42-04-PLAN.md
 - [x] 42-05-PLAN.md
 
+### Phase 43: Offline Voice Search
+
+**Goal:** Deliver offline push-to-talk voice search (`VOICE-01`) on Steam Deck / Steam Machine microphone via PipeWire (`parec`) and external offline STT (`whisper.cpp` / `whisper-cli` primary, detectable alternatives fallback), with pure-stdlib EN/NL intent parsing, temporary playback ducking, offline Phase 40 local-library fallback, privacy-safe `0o600` temp buffer cleanup, and graceful fallback when unavailable.
+**Depends on:** Phase 42
+**Requirements:** VOICE-01
+**Plans:** TBD
+
 ## Backlog & Future Milestones
 
 See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
