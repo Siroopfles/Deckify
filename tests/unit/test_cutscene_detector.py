@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
+import os
 import struct
+import subprocess
 import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from py_modules.features.cutscene import (
+    CutsceneDetector,
     CutsceneHysteresis,
     compute_pcm_dbfs,
     resolve_game_sink_input_ids,
@@ -185,6 +190,149 @@ class TestCutsceneHysteresis(unittest.TestCase):
         h.reset()
         self.assertFalse(h.active)
         self.assertIsNone(h.update(-40.0, 1000.0, -26.0, 500, 1500))
+
+
+class _FakePlugin:
+    def __init__(self, settings: dict | None = None, play_state: str = "playing") -> None:
+        self._settings = settings if settings is not None else {}
+        self._poll_play_state = play_state
+        self.pause_playback = AsyncMock()
+        self.resume_playback = AsyncMock()
+        self._volume_fader = MagicMock()
+        self._volume_fader.set_ducking = AsyncMock()
+
+
+class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
+    async def test_start_refuses_when_no_game_running(self) -> None:
+        plugin = _FakePlugin({"cutscene_auto_pause_enabled": True})
+        detector = CutsceneDetector(plugin)
+        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"), patch(
+            "py_modules.features.cutscene.subprocess.Popen"
+        ) as mock_popen:
+            started = await detector.start(game_running=False)
+            self.assertFalse(started)
+            self.assertIsNone(detector._task)
+            mock_popen.assert_not_called()
+
+    async def test_start_refuses_when_disabled(self) -> None:
+        plugin = _FakePlugin({"cutscene_auto_pause_enabled": False})
+        detector = CutsceneDetector(plugin)
+        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"), patch(
+            "py_modules.features.cutscene.subprocess.Popen"
+        ) as mock_popen:
+            started = await detector.start(game_running=True)
+            self.assertFalse(started)
+            self.assertIsNone(detector._task)
+            mock_popen.assert_not_called()
+
+    async def test_start_degrades_gracefully_when_parec_missing(self) -> None:
+        plugin = _FakePlugin({"cutscene_auto_pause_enabled": True})
+        detector = CutsceneDetector(plugin)
+        with patch("py_modules.features.cutscene.shutil.which", return_value=None):
+            started = await detector.start(game_running=True)
+            self.assertFalse(started)
+            self.assertFalse(detector._running)
+
+    def test_build_parec_cmd_and_env_strip_ld_library_path(self) -> None:
+        plugin = _FakePlugin({})
+        detector = CutsceneDetector(plugin)
+        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"):
+            cmd = detector._build_parec_cmd(42)
+        self.assertEqual(
+            cmd,
+            [
+                "/usr/bin/parec",
+                "--monitor-stream=42",
+                "--rate=16000",
+                "--channels=1",
+                "--format=s16le",
+                "--latency-msec=60",
+            ],
+        )
+        with self.assertRaises(ValueError):
+            detector._build_parec_cmd(0)
+        with self.assertRaises(ValueError):
+            detector._build_parec_cmd(True)  # type: ignore[arg-type]
+
+        with patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/bad", "PULSE_SERVER": "unix:/run/pulse"}, clear=False):
+            env = detector._build_env()
+        self.assertNotIn("LD_LIBRARY_PATH", env)
+        self.assertEqual(env.get("PULSE_SERVER"), "unix:/run/pulse")
+
+    def test_terminate_proc_falls_back_to_kill_on_timeout(self) -> None:
+        plugin = _FakePlugin({})
+        detector = CutsceneDetector(plugin)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.wait.side_effect = [subprocess.TimeoutExpired(cmd="parec", timeout=0.05), 0]
+        detector._terminate_proc(proc)
+        proc.terminate.assert_called_once()
+        proc.kill.assert_called_once()
+        self.assertEqual(proc.wait.call_count, 2)
+
+    async def test_pause_mode_auto_resumes_and_respects_manual_pause(self) -> None:
+        plugin = _FakePlugin({"cutscene_action": "pause"}, play_state="playing")
+        detector = CutsceneDetector(plugin)
+
+        await detector._on_trigger()
+        self.assertTrue(detector._paused_by_cutscene)
+        plugin.pause_playback.assert_awaited_once()
+
+        await detector._on_release()
+        self.assertFalse(detector._paused_by_cutscene)
+        plugin.resume_playback.assert_awaited_once()
+
+        # Manual pause overrides auto-resume
+        plugin.resume_playback.reset_mock()
+        await detector._on_trigger()
+        self.assertTrue(detector._paused_by_cutscene)
+        detector.notify_manual_playback_change(False)
+        self.assertFalse(detector._paused_by_cutscene)
+        await detector._on_release()
+        plugin.resume_playback.assert_not_awaited()
+
+    async def test_pause_mode_noop_when_already_paused(self) -> None:
+        plugin = _FakePlugin({"cutscene_action": "pause"}, play_state="paused")
+        detector = CutsceneDetector(plugin)
+
+        await detector._on_trigger()
+        self.assertFalse(detector._paused_by_cutscene)
+        plugin.pause_playback.assert_not_awaited()
+
+    async def test_duck_mode_sets_and_clears_cutscene_reason(self) -> None:
+        plugin = _FakePlugin({"cutscene_action": "duck", "cutscene_duck_pct": 85})
+        detector = CutsceneDetector(plugin)
+
+        await detector._on_trigger()
+        self.assertTrue(detector._ducked_by_cutscene)
+        plugin._volume_fader.set_ducking.assert_awaited_with(True, reason="cutscene")
+
+        await detector._on_release()
+        self.assertFalse(detector._ducked_by_cutscene)
+        plugin._volume_fader.set_ducking.assert_awaited_with(False, reason="cutscene")
+
+    async def test_stop_terminates_proc_clears_duck_and_does_not_force_resume(self) -> None:
+        plugin = _FakePlugin({"cutscene_action": "duck"})
+        detector = CutsceneDetector(plugin)
+        detector._running = True
+        detector._paused_by_cutscene = True
+        detector._ducked_by_cutscene = True
+        detector._hysteresis.active = True
+        fake_proc = MagicMock()
+        fake_proc.poll.return_value = None
+        detector._process = fake_proc
+        detector._task = asyncio.create_task(asyncio.sleep(10.0))
+
+        await detector.stop()
+
+        self.assertFalse(detector._running)
+        self.assertFalse(detector._paused_by_cutscene)
+        self.assertFalse(detector._ducked_by_cutscene)
+        self.assertFalse(detector._hysteresis.active)
+        self.assertIsNone(detector._process)
+        fake_proc.terminate.assert_called_once()
+        plugin._volume_fader.set_ducking.assert_awaited_with(False, reason="cutscene")
+        plugin.resume_playback.assert_not_awaited()
 
 
 if __name__ == "__main__":
