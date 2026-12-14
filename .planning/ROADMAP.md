@@ -111,7 +111,7 @@
 - [x] **Phase 40: Local Music Library & Multi-Account Switcher** — Pure-stdlib MP3/FLAC library browser (`~/Music` & Steam soundtracks) with Base64 cover-art proxy, plus isolated multi-account Spotify profile switcher (`LOCAL-01`, `MULTI-01`). (completed 2026-12-13)
 - [x] **Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts** — Playlist Duplicate & Dead-Track Cleaner (confirm modal + dedicated test playlist), in-playlist search/sort/filter, BPM/Energy/Key badges, Smart Shuffle (24h no-repeat), Release Radar / New Drops, podcast chapters, and NetEase `klyric`/`tlyric` (`LIB-01`..`LIB-05`).
 - [ ] **Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking** — Phase 999.2 EQ (manual preamp + `TV / Soundbar` preset), per-device Bluetooth Auto-Switching Audio Profiles, Per-Game Auto-Mute on Alt-Tab/Overlay, Cutscene Auto-Pause, and Live Audio Latency Calibration Helper (`DSP-01`..`DSP-05`).
-- [ ] **Phase 43: Offline Voice Search** — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`).
+- [x] **Phase 43: Offline Voice Search** — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`). (completed 2026-12-14)
 - [ ] **Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations** — TV Corner Mini-HUD, Spotify Canvas via CDP (with toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), and 1-click Spotify Flatpak installer (`ECO-01`..`ECO-06`).
 - [ ] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and full live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`).
 
@@ -139,19 +139,19 @@
 **Goal:** Deliver offline push-to-talk voice search (`VOICE-01`) on Steam Deck / Steam Machine microphone via PipeWire (`parec`) and external offline STT (`whisper.cpp` / `whisper-cli` primary, detectable alternatives fallback), with pure-stdlib EN/NL intent parsing, temporary playback ducking, offline Phase 40 local-library fallback, privacy-safe `0o600` temp buffer cleanup, and graceful fallback when unavailable.
 **Depends on:** Phase 42
 **Requirements:** VOICE-01
-**Plans:** 5 plans
+**Plans:** 5/5 plans complete
 
 Plans:
 **Wave 1**
-- [ ] 43-01-PLAN.md — Voice core: pure-stdlib STT engine detection, model lifecycle & EN/NL intent parser
-- [ ] 43-02-PLAN.md — Unbound `voice_search` controller chord & `voiceSearch.*` i18n across all 9 locales
+- [x] 43-01-PLAN.md — Voice core: pure-stdlib STT engine detection, model lifecycle & EN/NL intent parser
+- [x] 43-02-PLAN.md — Unbound `voice_search` controller chord & `voiceSearch.*` i18n across all 9 locales
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 43-03-PLAN.md — PipeWire `parec` recorder, `VoiceSearchService` ducking, offline fallback & privacy guards
-- [ ] 43-04-PLAN.md — Settings schema, `voice_models` storage bucket & 1:1 RPC contract alignment
+- [x] 43-03-PLAN.md — PipeWire `parec` recorder, `VoiceSearchService` ducking, offline fallback & privacy guards
+- [x] 43-04-PLAN.md — Settings schema, `voice_models` storage bucket & 1:1 RPC contract alignment
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 43-05-PLAN.md — UI entry points, Settings setup card, `StorageDashboardCard` & read-only CDP test
+- [x] 43-05-PLAN.md — UI entry points, Settings setup card, `StorageDashboardCard` & read-only CDP test
 
 ## Backlog & Future Milestones
 

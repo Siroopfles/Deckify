@@ -38,7 +38,7 @@
 
 ### Offline Voice Search (Phase 43)
 
-- [ ] **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) using Steam Deck microphone with local-only processing and graceful fallback when unavailable.
+- [x] **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) using Steam Deck microphone with local-only processing and graceful fallback when unavailable.
 
 ### TV Immersion, Canvas, Pocket Mode & Ecosystem (Phase 44)
 
@@ -84,7 +84,7 @@
 | DSP-03 | Phase 42 | Pending |
 | DSP-04 | Phase 42 | Pending |
 | DSP-05 | Phase 42 | Pending |
-| VOICE-01 | Phase 43 | Pending |
+| VOICE-01 | Phase 43 | Complete |
 | ECO-01 | Phase 44 | Pending |
 | ECO-02 | Phase 44 | Pending |
 | ECO-03 | Phase 44 | Pending |
