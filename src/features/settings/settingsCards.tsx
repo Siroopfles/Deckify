@@ -2532,8 +2532,8 @@ export function useSettingsTabController(props: SettingsTabProps) {
   const loadBtProfiles = useCallback(async () => {
     try {
       const res = await rpcClient.getBtAudioProfiles();
-      if (res && res.ok !== false && Array.isArray((res as { profiles?: unknown }).profiles)) {
-        setBtProfiles((res as { profiles: BluetoothAudioProfile[] }).profiles);
+      if (res && res.ok !== false && Array.isArray(res.profiles)) {
+        setBtProfiles(res.profiles as BluetoothAudioProfile[]);
       }
     } catch (err) {
       console.debug("[SettingsTab] Failed to load BT audio profiles:", err);

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const stateSlots: unknown[] = [];
 let stateCursor = 0;
 let effectCallbacks: Array<() => unknown> = [];
-let effectCleanups: Array<() => void> = [];
+const effectCleanups: Array<() => void> = [];
 
 function resetHooks() {
   stateCursor = 0;
