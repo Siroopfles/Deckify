@@ -153,6 +153,26 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 43-05-PLAN.md — UI entry points, Settings setup card, `StorageDashboardCard` & read-only CDP test
 
+### Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations
+
+**Goal:** Deliver TV Corner Mini-HUD (`ECO-01`), opt-in Spotify Canvas looping video artwork via CDP (`ECO-02`), OLED-friendly Pocket Mode with backlight snapshot restore and hold-to-unlock input lock (`ECO-03`), pure-stdlib Wake-on-LAN / Steam Machine Companion helper (`ECO-04`), opt-in local Webhook/MQTT event emitter for Home Assistant (`ECO-05`), and 1-click UID 1000 `deck` Spotify Flatpak installer with live progress & cancel (`ECO-06`).
+**Depends on:** Phase 43
+**Requirements:** ECO-01, ECO-02, ECO-03, ECO-04, ECO-05, ECO-06
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 44-01-PLAN.md — Spotify Canvas CDP helper & OLED Pocket Mode backlight engine (`ECO-02`, `ECO-03`)
+- [ ] 44-02-PLAN.md — Pure-stdlib Wake-on-LAN UDP sender, Home Assistant Webhook/MQTT 3.1.1 emitter & dual redaction (`ECO-04`, `ECO-05`)
+- [ ] 44-03-PLAN.md — 1-click UID 1000 `deck` Spotify Flatpak installer with live progress & cancel (`ECO-06`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 44-04-PLAN.md — SettingsV2/RPC contracts, `main.py` wiring & startup recovery, `pocket_mode` chord & 9-locale i18n (`ECO-01`..`ECO-06`)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 44-05-PLAN.md — TV Corner Mini-HUD, Spotify Canvas UI surfaces & `PocketModeOverlay` (`ECO-01`, `ECO-02`, `ECO-03`)
+- [ ] 44-06-PLAN.md — Wake-on-LAN UI, Home Assistant Settings, Flatpak installer UI & read-only CDP test (`ECO-04`, `ECO-05`, `ECO-06`)
+
 ## Backlog & Future Milestones
 
 See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
