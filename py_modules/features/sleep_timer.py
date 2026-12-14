@@ -6,6 +6,17 @@ import time
 from typing import Any
 
 from py_modules.core.app_context import AppContext
+from py_modules.core.supervisor import spawn_supervised
+
+
+def monotonic_now() -> float:
+    """Return suspend-aware monotonic clock seconds (CLOCK_BOOTTIME on Linux)."""
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        try:
+            return time.clock_gettime(time.CLOCK_BOOTTIME)
+        except OSError:
+            pass
+    return time.monotonic()
 
 
 class SleepTimerManager:
@@ -82,7 +93,7 @@ class SleepTimerManager:
             if from_plugin
             else bool(self._fading)
         )
-        rem = max(0, int(end_ts - time.time())) if not end_of_track else 0
+        rem = max(0, int(end_ts - monotonic_now())) if not end_of_track else 0
         if end_of_track and self._plugin is not None:
             last_event = getattr(self._plugin, "_last_event", None)
             dur = last_event.get("duration_ms", 0) if last_event else 0
@@ -122,7 +133,7 @@ class SleepTimerManager:
         self._shutdown = bool(shutdown_on_finish)
         self._end_of_track = bool(end_of_track)
         if minutes is not None and minutes > 0:
-            self._end = time.time() + (minutes * 60)
+            self._end = monotonic_now() + (minutes * 60)
         else:
             self._end = 0.0
 
@@ -131,7 +142,7 @@ class SleepTimerManager:
             if self._plugin is not None
             else None
         )
-        self._task = asyncio.create_task(self._worker())
+        self._task = spawn_supervised(self._ctx, "sleep_timer", self._worker)
         self._sync_plugin_attrs()
         return {"ok": True, "sleep_timer": self.get_status()}
 
@@ -157,7 +168,7 @@ class SleepTimerManager:
                         and isinstance(updated_at, (int, float))
                         and updated_at > 0
                     ):
-                        elapsed_ms = max(0.0, (time.time() - updated_at) * 1000.0)
+                        elapsed_ms = max(0.0, (monotonic_now() - updated_at) * 1000.0)
                         remaining_s = (duration_ms - (progress_ms + elapsed_ms)) / 1000.0
                         if remaining_s <= 0.15:
                             break
@@ -170,11 +181,11 @@ class SleepTimerManager:
                 fade_duration = max(5, min(120, int(settings.get("sleep_timer_fade_duration", 30))))
 
                 if fade_enabled and fader is not None:
-                    while time.time() < (self._end - fade_duration):
+                    while monotonic_now() < (self._end - fade_duration):
                         await asyncio.sleep(
-                            min(1.0, max(0.05, (self._end - fade_duration) - time.time()))
+                            min(1.0, max(0.05, (self._end - fade_duration) - monotonic_now()))
                         )
-                    actual_fade = max(0.0, min(float(fade_duration), self._end - time.time()))
+                    actual_fade = max(0.0, min(float(fade_duration), self._end - monotonic_now()))
                     self._fading = True
                     self._sync_plugin_attrs()
                     await fader.start_sleep_fade(actual_fade)
@@ -182,7 +193,7 @@ class SleepTimerManager:
                     self._sync_plugin_attrs()
                     did_fade = True
                 else:
-                    while time.time() < self._end:
+                    while monotonic_now() < self._end:
                         await asyncio.sleep(1)
 
             self._ctx.logger.info("Sleep timer expired, pausing playback")

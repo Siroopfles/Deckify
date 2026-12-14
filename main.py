@@ -58,7 +58,7 @@ from py_modules.core.process import _build_deck_command, _exec  # noqa: E402, F4
 from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: E402
 from py_modules.core.storage import StorageService, set_active_storage  # noqa: E402
 from py_modules.core.subsystems import register_all_subsystems  # noqa: E402
-from py_modules.core.supervisor import TaskSupervisor  # noqa: E402
+from py_modules.core.supervisor import TaskSupervisor, spawn_supervised  # noqa: E402
 from py_modules.domains import library as rpc_library  # noqa: E402
 from py_modules.domains import playback as rpc_playback  # noqa: E402
 from py_modules.domains.audio import lifecycle  # noqa: E402
@@ -390,6 +390,7 @@ class Plugin:
         self._init_app_context()
         self._supervisor = TaskSupervisor()
         await self._supervisor.start()
+        self._ctx.services["supervisor"] = self._supervisor
         try:
             runtime_dir = os.path.dirname(os.path.abspath(LIBRESPOT_PID_FILE))
             await _exec(resilience.cleanup_stale_runtime_files, runtime_dir, [LIBRESPOT_PID_FILE])
@@ -2420,19 +2421,11 @@ class Plugin:
 
     def _start_monitor(self):
         if self._monitor_task is None or self._monitor_task.done():
-            sup = getattr(self, "_supervisor", None)
-            if sup is not None and sup.is_running:
-                self._monitor_task = sup.spawn("process_monitor", self._monitor_process)
-            else:
-                self._monitor_task = asyncio.create_task(self._monitor_process())
+            self._monitor_task = spawn_supervised(self, "process_monitor", self._monitor_process)
 
     def _start_api_poll(self):
         if self._api_poll_task is None or self._api_poll_task.done():
-            sup = getattr(self, "_supervisor", None)
-            if sup is not None and sup.is_running:
-                self._api_poll_task = sup.spawn("api_poll", self._poll_api_loop)
-            else:
-                self._api_poll_task = asyncio.create_task(self._poll_api_loop())
+            self._api_poll_task = spawn_supervised(self, "api_poll", self._poll_api_loop)
 
     async def _stop_api_poll(self):
         if self._api_poll_task and not self._api_poll_task.done():

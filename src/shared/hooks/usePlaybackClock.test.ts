@@ -413,3 +413,39 @@ describe("getScrubStepMs (D-03)", () => {
     clock.destroy();
   });
 });
+
+describe("test_monotonic_clock_ntp_jump_resilience (BUG-05)", () => {
+  it("ignores forward and backward Date.now() wall-clock jumps while advancing monotonically", () => {
+    const perfSpy = vi.spyOn(performance, "now");
+    const dateSpy = vi.spyOn(Date, "now");
+    let monoMs = 50_000;
+    let wallMs = 1_700_000_000_000;
+    perfSpy.mockImplementation(() => monoMs);
+    dateSpy.mockImplementation(() => wallMs);
+
+    try {
+      const clock = new PlaybackClockController({
+        serverPositionMs: 10_000,
+        isPlaying: true,
+        durationMs: 180_000,
+      });
+
+      expect(clock.positionMs).toBe(10_000);
+
+      // Simulate +1 hour NTP forward jump; monotonic clock advances only 1s
+      wallMs += 3_600_000;
+      monoMs += 1_000;
+      expect(clock.positionMs).toBe(11_000);
+
+      // Simulate -2 hour NTP backward jump; monotonic clock advances 2s more
+      wallMs -= 7_200_000;
+      monoMs += 2_000;
+      expect(clock.positionMs).toBe(13_000);
+
+      clock.destroy();
+    } finally {
+      perfSpy.mockRestore();
+      dateSpy.mockRestore();
+    }
+  });
+});

@@ -10,6 +10,7 @@ import urllib.error
 from py_modules.core.config import _save_settings
 from py_modules.core.decky_shim import PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import (
     _parse_pactl_sink_inputs,
     _set_pactl_sink_input,
@@ -523,7 +524,11 @@ class VolumeFader:
         if my_seq != self._fade_seq:
             return
 
-        self._fade_task = asyncio.create_task(self._execute_fade(target_sink_volume, duration_sec))
+        self._fade_task = spawn_supervised(
+            self,
+            "volume_fade",
+            lambda: self._execute_fade(target_sink_volume, duration_sec),
+        )
 
     async def _execute_fade(self, target_vol: float, duration_sec: float) -> None:
         start_vol = self._current_sink_volume
@@ -603,7 +608,7 @@ class VoiceActivityDetector:
 
     def start(self):
         if self._worker_task is None or self._worker_task.done():
-            self._worker_task = asyncio.create_task(self._poll_loop())
+            self._worker_task = spawn_supervised(self.fader, "voice_duck_poll", self._poll_loop)
 
     async def stop(self):
         if self._worker_task and not self._worker_task.done():

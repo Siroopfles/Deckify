@@ -1,6 +1,7 @@
 import { FC, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "../../i18n";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
+import { nowMs } from "../../core/time";
 
 export interface PocketModeOverlayProps {
   active: boolean;
@@ -44,12 +45,12 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
 
   const startHold = useCallback(() => {
     if (holdStartRef.current !== null || unlockedRef.current) return;
-    holdStartRef.current = Date.now();
+    holdStartRef.current = nowMs();
     setProgress(0);
 
     timerRef.current = setInterval(() => {
       if (holdStartRef.current === null) return;
-      const elapsed = Date.now() - holdStartRef.current;
+      const elapsed = nowMs() - holdStartRef.current;
       const next = Math.min(1, elapsed / safeDurationRef.current);
       setProgress(next);
       if (elapsed >= safeDurationRef.current && !unlockedRef.current) {

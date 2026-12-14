@@ -1,6 +1,7 @@
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ModalRoot } from "@decky/ui";
 import { useTranslation } from "../../i18n";
+import { nowMs } from "../../core/time";
 
 export const BEAT_INTERVAL_MS = 750;
 export const MAX_TAP_SAMPLES = 8;
@@ -111,7 +112,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
   const [saving, setSaving] = useState<boolean>(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const lastBeatRef = useRef<number>(Date.now());
+  const lastBeatRef = useRef<number>(nowMs());
   const pulseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -133,7 +134,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
     }
 
     const triggerBeat = () => {
-      lastBeatRef.current = Date.now();
+      lastBeatRef.current = nowMs();
       setPulseActive(true);
       if (pulseTimeoutRef.current !== null) clearTimeout(pulseTimeoutRef.current);
       pulseTimeoutRef.current = setTimeout(() => {
@@ -197,7 +198,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
 
   const handleTap = useCallback(() => {
     unlockClickAudio();
-    const now = Date.now();
+    const now = nowMs();
     const prevBeat = lastBeatRef.current;
     const nextBeat = prevBeat + BEAT_INTERVAL_MS;
     const nearestBeat = Math.abs(now - prevBeat) <= Math.abs(nextBeat - now) ? prevBeat : nextBeat;

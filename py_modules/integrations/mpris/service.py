@@ -23,6 +23,7 @@ from py_modules.core.config import (
     _exec,
     decky,
 )
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.mpris.dbus_wire import (
     DBUS_IFACE,
     DBUS_INTROSPECTABLE_IFACE,
@@ -157,7 +158,7 @@ class MprisDbusSession:
     async def register(self) -> None:
         """Authenticate, start reader loop, call Hello, and RequestName for MPRIS_BUS_NAME."""
         await self.authenticate()
-        self._reader_task = asyncio.create_task(self.run())
+        self._reader_task = spawn_supervised(self, "mpris_dbus_reader", self.run)
         hello_res = await self.call_method(DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello")
         self.unique_name = str(hello_res[0]) if hello_res else ""
         # Flags: ALLOW_REPLACEMENT (1) | REPLACE_EXISTING (2) | DO_NOT_QUEUE (4) = 0x7
@@ -667,7 +668,11 @@ class MprisBridge:
                 except Exception as e:
                     decky.logger.warning("MPRIS worker handshake failed: %s", e)
                     self._bus_registered = False
-                self._worker_reader_task = asyncio.create_task(self._read_worker_loop())
+                self._worker_reader_task = spawn_supervised(
+                    self,
+                    "mpris_worker_reader",
+                    self._read_worker_loop,
+                )
         except Exception as e:
             decky.logger.warning("Failed to spawn MPRIS UID 1000 worker: %s", e)
             self._bus_registered = False

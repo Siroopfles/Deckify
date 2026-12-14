@@ -2,6 +2,7 @@ import { CSSProperties, FC, RefObject, useState, useEffect, useCallback, useRef 
 import { DialogButton, DropdownItem, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
+import { nowMs } from "../../core/time";
 import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd, FaTv } from "react-icons/fa";
 import {
   AccentThemeMode,
@@ -1160,7 +1161,7 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     const rawDb = Number(settings.eq_preamp_db ?? 0);
     const nextDb = Number.isFinite(rawDb) ? Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2)) : 0;
     const sig = `${nextPreset}:${nextCustom.join(",")}:${nextMode}:${nextDb}`;
-    if (Date.now() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
+    if (nowMs() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
     lastSyncedEqRef.current = sig;
     setLocalEqPreset(nextPreset);
     setLocalCustomBands(nextCustom);
@@ -1177,7 +1178,7 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     const clamped = Math.min(12, Math.max(-12, Math.round(rawVal * 2) / 2));
     const nextBands = localBandsRef.current.map((b, i) => (i === idx ? clamped : b));
     localBandsRef.current = nextBands;
-    eqDirtyUntilRef.current = Date.now() + 2500;
+    eqDirtyUntilRef.current = nowMs() + 2500;
     lastSyncedEqRef.current = `custom:${nextBands.join(",")}`;
     setLocalBands(nextBands);
     setLocalCustomBands(nextBands);
@@ -1187,7 +1188,7 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
   }, [showToast]);
 
   const handleSelectPreset = useCallback(async (eq: { id: EqualizerPreset; label: string }) => {
-    eqDirtyUntilRef.current = Date.now() + 2500;
+    eqDirtyUntilRef.current = nowMs() + 2500;
     setLocalEqPreset(eq.id);
     const resolved = eq.id === "custom" ? [...localCustomBands] : [...EQ_PRESET_CURVES[eq.id]];
     localBandsRef.current = resolved;
@@ -1199,7 +1200,7 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
   }, [localCustomBands, refreshStatus, showToast]);
 
   const handlePreampModeChange = useCallback(async (mode: "auto" | "manual") => {
-    eqDirtyUntilRef.current = Date.now() + 2500;
+    eqDirtyUntilRef.current = nowMs() + 2500;
     preampModeRef.current = mode;
     setPreampMode(mode);
     const res = await rpcClient.setEqPreamp(mode, preampDbRef.current);
@@ -1209,7 +1210,7 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
 
   const handlePreampDbChange = useCallback(async (rawDb: number) => {
     const clamped = Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2));
-    eqDirtyUntilRef.current = Date.now() + 2500;
+    eqDirtyUntilRef.current = nowMs() + 2500;
     preampModeRef.current = "manual";
     preampDbRef.current = clamped;
     setPreampMode("manual");

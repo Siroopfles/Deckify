@@ -13,6 +13,7 @@ from py_modules.contracts.features import (
     FeatureStatus,
 )
 from py_modules.core.app_context import AppContext
+from py_modules.core.supervisor import spawn_supervised
 
 
 @dataclass
@@ -114,7 +115,12 @@ class FeatureRegistry:
         if not entry.notified_fault:
             try:
                 loop = asyncio.get_running_loop()
-                loop.create_task(self._emit_fault(feature_id, error_text))
+                spawn_supervised(
+                    self._ctx,
+                    f"feature_fault:{feature_id}",
+                    lambda: self._emit_fault(feature_id, error_text),
+                    loop=loop,
+                )
             except RuntimeError:
                 entry.notified_fault = True
 

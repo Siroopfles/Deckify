@@ -22,6 +22,7 @@ from py_modules.core.config import (
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.storage import get_active_storage
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.device import _ensure_ssl_cert, _get_mdns_host
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.integrations.spotify.auth import (
@@ -72,7 +73,11 @@ async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict
     except OSError as e:
         return {"ok": False, "error": f"Cannot start OAuth server: {e}"}
 
-    self._oauth_timeout_task = asyncio.create_task(self._auto_shutdown_after_timeout())
+    self._oauth_timeout_task = spawn_supervised(
+        self,
+        "oauth_auto_shutdown",
+        self._auto_shutdown_after_timeout,
+    )
     decky.logger.info("OAuth started (mode=%s, purpose=%s), landing URL: %s", mode, purpose, base_url)
     return {"ok": True, "landing_url": base_url, "purpose": purpose}
 

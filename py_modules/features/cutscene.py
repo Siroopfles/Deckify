@@ -19,6 +19,8 @@ import subprocess
 import time
 from typing import Any
 
+from py_modules.core.supervisor import spawn_supervised
+
 logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
@@ -291,7 +293,7 @@ class CutsceneDetector:
             return True
 
         self._running = True
-        self._task = asyncio.create_task(self._monitor_loop())
+        self._task = spawn_supervised(self, "cutscene_monitor", self._monitor_loop)
         return True
 
     async def _monitor_loop(self) -> None:

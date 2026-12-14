@@ -12,6 +12,7 @@ import secrets
 
 from py_modules.core import resilience
 from py_modules.core.config import _exec, _save_settings, decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
 from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.steam import vdf_parser
@@ -376,7 +377,11 @@ class SoundtrackManager:
                 if state is not None:
                     self._pre_game_snapshot = state
                     self._playback_altered = False
-            self._launch_task = asyncio.create_task(self._delayed_launch(app_id))
+            self._launch_task = spawn_supervised(
+                self,
+                "soundtrack_delayed_launch",
+                lambda: self._delayed_launch(app_id),
+            )
         else:
             launch_was_pending = self._pending(self._launch_task) or self._pending_launch_app_id == app_id
             self._cancel(self._launch_task)
@@ -389,7 +394,11 @@ class SoundtrackManager:
                     self._playback_altered = False
                 return
             self._cancel(self._exit_task)
-            self._exit_task = asyncio.create_task(self._delayed_exit(app_id))
+            self._exit_task = spawn_supervised(
+                self,
+                "soundtrack_delayed_exit",
+                lambda: self._delayed_exit(app_id),
+            )
 
     async def _delayed_launch(self, app_id: int) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_launch_debounce", 3.5))

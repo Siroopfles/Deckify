@@ -43,6 +43,14 @@ class AppContext:
         """Convenience accessor for the registered DeprecationRegistry."""
         return self.services.get("deprecations")
 
+    @property
+    def supervisor(self) -> Any:
+        """Convenience accessor for the registered TaskSupervisor."""
+        sup = self.services.get("supervisor")
+        if sup is not None:
+            return sup
+        return getattr(self.plugin, "_supervisor", None) if self.plugin is not None else None
+
     def get_service(self, name: str, default: Any = None) -> Any:
         """Retrieve a registered domain or feature service by name."""
         return self.services.get(name, default)

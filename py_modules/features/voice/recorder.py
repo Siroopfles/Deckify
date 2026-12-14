@@ -103,7 +103,7 @@ class VoiceRecorder:
         try:
             await asyncio.wait_for(proc.wait(), timeout=_TERM_TIMEOUT_SEC)
             return
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             pass
         except (ProcessLookupError, OSError):
             return
@@ -209,6 +209,7 @@ class VoiceRecorder:
                     break
 
                 remaining = max(0.005, max_duration - elapsed)
+                # Short-lived local race tasks awaited and cancelled within this function scope.
                 read_task = asyncio.create_task(stdout.read(CHUNK_BYTES))
                 stop_task = asyncio.create_task(stop_event.wait())
                 try:

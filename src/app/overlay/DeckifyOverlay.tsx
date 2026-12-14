@@ -5,6 +5,7 @@ import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBounda
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
+import { nowMs } from "../../core/time";
 
 export interface OverlayTrack {
   name?: string;
@@ -140,7 +141,7 @@ export function computeEffectiveLyricPosMs(
   const clampedTrack = Math.min(10000, Math.max(-10000, rawTrack));
   const rawSink = Number.isFinite(sinkLatencyOffsetMs) ? sinkLatencyOffsetMs : 0;
   const clampedSinkLatency = Math.min(500, Math.max(-500, rawSink));
-  return anchor.posMs + Math.max(0, Date.now() - anchor.atMs) + clampedGlobal - clampedTrack - clampedSinkLatency;
+  return anchor.posMs + Math.max(0, nowMs() - anchor.atMs) + clampedGlobal - clampedTrack - clampedSinkLatency;
 }
 
 function useOverlayActiveLyric(params: {
@@ -166,10 +167,10 @@ function useOverlayActiveLyric(params: {
   const [activeLineIndex, setActiveLineIndex] = useState<number>(-1);
   const lyricTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevLyricTrackRef = useRef<string | undefined>(track?.track_id || track?.id || track?.name);
-  const posAnchorRef = useRef<{ posMs: number; atMs: number }>({ posMs: positionMs, atMs: Date.now() });
+  const posAnchorRef = useRef<{ posMs: number; atMs: number }>({ posMs: positionMs, atMs: nowMs() });
 
   useEffect(() => {
-    posAnchorRef.current = { posMs: positionMs, atMs: Date.now() };
+    posAnchorRef.current = { posMs: positionMs, atMs: nowMs() };
   }, [positionMs, isPlaying, track?.track_id, track?.id, track?.name]);
 
   useEffect(() => {

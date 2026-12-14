@@ -13,6 +13,7 @@ import contextlib
 
 from py_modules.core.config import SSL_CERT, SSL_KEY
 from py_modules.core.process import spawn_deck_subprocess_env
+from py_modules.core.supervisor import spawn_supervised
 
 
 def resolve_device_hostname() -> str:
@@ -100,7 +101,7 @@ class SuspendResumeMonitor:
         if self._running:
             return
         self._running = True
-        self._task = asyncio.create_task(self._monitor_loop())
+        self._task = spawn_supervised(self, "device_monitor", self._monitor_loop)
 
     async def stop(self):
         self._running = False

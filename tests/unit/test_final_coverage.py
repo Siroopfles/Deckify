@@ -399,13 +399,15 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
         mock_proc.poll.return_value = None
         self.plugin._spotify_client_process = mock_proc
 
+        fake_ticks = iter([100.0, 100.0, 145.0, 145.0, 145.0, 145.0])
+        fake_time = MagicMock()
+        fake_time.monotonic.side_effect = lambda: next(fake_ticks, 145.0)
         with patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock) as m_kill, \
              patch.object(self.plugin, "start_spotify_client", new_callable=AsyncMock) as m_start, \
              patch.object(self.plugin, "_refresh_audio_stream_info", new_callable=AsyncMock), \
-             patch("time.time") as mock_time, \
+             patch("py_modules.domains.audio.lifecycle.time", fake_time), \
              patch("asyncio.sleep", side_effect=asyncio.CancelledError):
             # Advance time by 45s to trigger SUSPEND_THRESHOLD
-            mock_time.side_effect = [100.0, 100.0, 145.0, 145.0, 145.0, 145.0]
             with contextlib.suppress(asyncio.CancelledError):
                 await self.plugin._monitor_process()
             m_kill.assert_awaited()

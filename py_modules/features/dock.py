@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 from py_modules.core.config import _build_deck_command, _exec, decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import _get_pactl_sinks
 from py_modules.domains.playback import volume
 from py_modules.features.equalizer import EQ_SINK_NAME
@@ -161,7 +162,7 @@ class DockAudioSwitcher:
         if self._running and self._monitor_task is not None and not self._monitor_task.done():
             return
         self._running = True
-        self._monitor_task = asyncio.create_task(self._monitor_loop())
+        self._monitor_task = spawn_supervised(self, "dock_monitor", self._monitor_loop)
 
     async def stop(self) -> None:
         """Stop the hotplug monitor and cancel any pending debounce timer."""
@@ -198,7 +199,7 @@ class DockAudioSwitcher:
             except Exception as err:
                 decky.logger.warning("Dock debounced evaluation error: %s", err)
 
-        self._debounce_task = asyncio.create_task(_debounced())
+        self._debounce_task = spawn_supervised(self, "dock_debounce_eval", _debounced)
 
     async def _monitor_loop(self) -> None:
         """Supervise `pactl subscribe` for sink/server hotplug events with bounded backoff."""

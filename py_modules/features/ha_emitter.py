@@ -16,6 +16,7 @@ from typing import Any
 
 from py_modules.core.atomic_io import atomic_write_json
 from py_modules.core.config import decky
+from py_modules.core.supervisor import spawn_supervised
 
 ALLOWED_EVENT_TYPES = frozenset(
     {
@@ -408,7 +409,7 @@ class HomeAssistantEmitter:
                 except asyncio.CancelledError:
                     return {"ok": True, "skipped": True, "reason": "debounced"}
 
-            self._volume_debounce_task = asyncio.create_task(_delayed_emit())
+            self._volume_debounce_task = spawn_supervised(self, "ha_volume_debounce", _delayed_emit)
             return {"ok": True, "debounced": True}
 
         return await self._dispatch_payload(payload, cfg)

@@ -515,8 +515,8 @@ def _clear_pid():
 
 async def _monitor_process(self):
     """Monitor active audio engine health and detect system sleep/wake."""
-    self._stable_start = time.time()
-    last_tick = time.time()
+    self._stable_start = time.monotonic()
+    last_tick = time.monotonic()
     MAX_CRASHES = 5
     CRASH_WINDOW = 600  # 10 minutes
     STABLE_THRESHOLD = 60  # seconds before resetting crash counter
@@ -524,7 +524,7 @@ async def _monitor_process(self):
 
     try:
         while True:
-            now = time.time()
+            now = time.monotonic()
             elapsed = now - last_tick
             last_tick = now
 
@@ -541,8 +541,8 @@ async def _monitor_process(self):
                     self._bookmark_manager = self._create_bookmark_manager()
                 await self._bookmark_manager.handle_wake_recovery(source="watchdog")
                 self._crash_timestamps.clear()
-                self._stable_start = time.time()
-                last_tick = time.time()
+                self._stable_start = time.monotonic()
+                last_tick = time.monotonic()
                 continue
 
             if active_proc and active_proc.poll() is not None:
@@ -554,7 +554,7 @@ async def _monitor_process(self):
                 msg = f"{backend} exited unexpectedly (code {rc})"
                 decky.logger.error(msg)
 
-                now = time.time()
+                now = time.monotonic()
                 if now - self._stable_start >= STABLE_THRESHOLD:
                     self._crash_timestamps.clear()
                 self._crash_timestamps = [t for t in self._crash_timestamps if now - t < CRASH_WINDOW]
@@ -583,7 +583,7 @@ async def _monitor_process(self):
                         else await self.start_librespot()
                     )
                     if result.get("ok"):
-                        self._stable_start = time.time()
+                        self._stable_start = time.monotonic()
                         continue
                     else:
                         await decky.emit(

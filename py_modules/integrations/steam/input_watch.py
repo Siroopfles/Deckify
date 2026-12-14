@@ -19,6 +19,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.steam.mode import detect_steamos_mode
 
 VALVE_VENDOR_ID = 0x28DE
@@ -439,7 +440,12 @@ class ControllerInputWatcher:
             return
 
         for btn_id, pressed in transitions:
-            loop.create_task(self._emit_transition(btn_id, pressed, dev.kind))
+            spawn_supervised(
+                self,
+                f"input_watch_emit:{btn_id}",
+                lambda _b=btn_id, _p=pressed, _k=dev.kind: self._emit_transition(_b, _p, _k),
+                loop=loop,
+            )
 
     async def _emit_transition(self, button: int, pressed: bool, source: str) -> None:
         if not self.is_emission_allowed():
@@ -465,7 +471,12 @@ class ControllerInputWatcher:
         self._running = True
         self.rescan()
         loop = asyncio.get_running_loop()
-        self._rescan_task = loop.create_task(self._rescan_loop())
+        self._rescan_task = spawn_supervised(
+            self,
+            "input_watch_rescan",
+            self._rescan_loop,
+            loop=loop,
+        )
 
     async def _rescan_loop(self) -> None:
         try:

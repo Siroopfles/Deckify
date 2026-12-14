@@ -390,16 +390,27 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             events.append(("shutdown_system",))
             return {"ok": True}
 
+        from py_modules.features.sleep_timer import SleepTimerManager, monotonic_now
+        from py_modules.core.app_context import AppContext
+
         self.plugin._settings["sleep_timer_fade_enabled"] = True
         self.plugin._settings["sleep_timer_fade_duration"] = 30
         self.plugin._sleep_timer_end_of_track = False
         self.plugin._sleep_timer_shutdown = True
-        self.plugin._sleep_timer_end = time.time() + 10.0  # < 30s -> immediate fade
+        self.plugin._sleep_timer_end = monotonic_now() + 10.0  # < 30s -> immediate fade
         self.plugin._volume_fader = main.volume.VolumeFader(self.plugin)
         self.plugin._volume_fader.start_sleep_fade = AsyncMock(side_effect=mock_start_fade)
         self.plugin._volume_fader.release_sleep_lock = AsyncMock(side_effect=mock_release)
         self.plugin.control_playback = AsyncMock(side_effect=mock_control)
         self.plugin._shutdown_system = AsyncMock(side_effect=mock_shutdown)
+
+        mgr = SleepTimerManager(
+            AppContext(plugin=self.plugin, settings=self.plugin._settings, logger=main.decky.logger),
+            plugin=self.plugin,
+        )
+        mgr._end_of_track = False
+        mgr._shutdown = True
+        mgr._end = self.plugin._sleep_timer_end
 
         sleep_calls = []
         real_sleep = asyncio.sleep
@@ -408,8 +419,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             sleep_calls.append(delay)
             await real_sleep(0)
 
-        with patch.object(sys_mod.asyncio, "sleep", side_effect=mock_sleep):
-            await sys_mod.sleep_timer_worker(self.plugin)
+        with patch("py_modules.features.sleep_timer.asyncio.sleep", side_effect=mock_sleep):
+            await mgr._worker()
 
         self.assertEqual(fading_during_start, [True])
         self.assertFalse(self.plugin._sleep_timer_fading)
@@ -422,7 +433,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[2], ("release_sleep_lock", 0.0, True))
 
     async def test_sleep_timer_end_of_track_skips_fade(self):
-        from py_modules.integrations.steam import system as sys_mod
+        from py_modules.core.app_context import AppContext
+        from py_modules.features.sleep_timer import SleepTimerManager
 
         self.plugin._settings["sleep_timer_fade_enabled"] = True
         self.plugin._sleep_timer_end_of_track = True
@@ -433,27 +445,43 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._volume_fader.start_sleep_fade = AsyncMock()
         self.plugin.control_playback = AsyncMock(return_value={"ok": True})
 
+        mgr = SleepTimerManager(
+            AppContext(plugin=self.plugin, settings=self.plugin._settings, logger=main.decky.logger),
+            plugin=self.plugin,
+        )
+        mgr._end_of_track = True
+        mgr._shutdown = False
+
         async def mock_sleep(_delay):
             self.plugin._poll_track_id = "track-2"
 
-        with patch.object(sys_mod.asyncio, "sleep", side_effect=mock_sleep):
-            await sys_mod.sleep_timer_worker(self.plugin)
+        with patch("py_modules.features.sleep_timer.asyncio.sleep", side_effect=mock_sleep):
+            await mgr._worker()
 
         self.plugin._volume_fader.start_sleep_fade.assert_not_awaited()
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
     async def test_sleep_timer_fade_disabled_skips_fade(self):
-        from py_modules.integrations.steam import system as sys_mod
+        from py_modules.core.app_context import AppContext
+        from py_modules.features.sleep_timer import SleepTimerManager, monotonic_now
 
         self.plugin._settings["sleep_timer_fade_enabled"] = False
         self.plugin._sleep_timer_end_of_track = False
         self.plugin._sleep_timer_shutdown = False
-        self.plugin._sleep_timer_end = time.time() - 0.1
+        self.plugin._sleep_timer_end = monotonic_now() - 0.1
         self.plugin._volume_fader = main.volume.VolumeFader(self.plugin)
         self.plugin._volume_fader.start_sleep_fade = AsyncMock()
         self.plugin.control_playback = AsyncMock(return_value={"ok": True})
 
-        await sys_mod.sleep_timer_worker(self.plugin)
+        mgr = SleepTimerManager(
+            AppContext(plugin=self.plugin, settings=self.plugin._settings, logger=main.decky.logger),
+            plugin=self.plugin,
+        )
+        mgr._end_of_track = False
+        mgr._shutdown = False
+        mgr._end = self.plugin._sleep_timer_end
+
+        await mgr._worker()
 
         self.plugin._volume_fader.start_sleep_fade.assert_not_awaited()
         self.plugin.control_playback.assert_awaited_once_with("pause")
@@ -475,9 +503,12 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._volume_fader.start_sleep_fade = AsyncMock(side_effect=hang_fade)
         self.plugin._volume_fader.release_sleep_lock = AsyncMock()
 
+        from py_modules.features.sleep_timer import monotonic_now
+
         await sys_mod.set_sleep_timer(self.plugin, minutes=1, shutdown_on_finish=False, end_of_track=False)
-        # Force immediate fade by moving _sleep_timer_end within fade window
-        self.plugin._sleep_timer_end = time.time() + 5
+        # Force immediate fade by moving _end within fade window
+        self.plugin._sleep_timer_manager._end = monotonic_now() + 5
+        self.plugin._sleep_timer_end = self.plugin._sleep_timer_manager._end
         await asyncio.wait_for(fade_started.wait(), timeout=2.0)
 
         cancel_res = await sys_mod.set_sleep_timer(self.plugin, minutes=0)
@@ -498,10 +529,12 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         async def _wait_forever():
             await asyncio.sleep(10)
 
+        from py_modules.features.sleep_timer import monotonic_now
+
         task = asyncio.create_task(_wait_forever())
         try:
             self.plugin._sleep_timer_task = task
-            self.plugin._sleep_timer_end = time.time() + 10
+            self.plugin._sleep_timer_end = monotonic_now() + 10
             self.plugin._sleep_timer_end_of_track = False
             self.plugin._sleep_timer_shutdown = False
             self.plugin._sleep_timer_fading = True
@@ -577,7 +610,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             os.remove(path)
 
     async def test_end_of_track_pauses_at_duration_boundary_before_next_track(self):
-        from py_modules.integrations.steam import system
+        from py_modules.core.app_context import AppContext
+        from py_modules.features.sleep_timer import SleepTimerManager, monotonic_now
 
         self.plugin._sleep_timer_end_of_track = True
         self.plugin._sleep_timer_end = 0
@@ -585,10 +619,17 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._poll_play_state = "playing"
         self.plugin._poll_duration_ms = 180000
         self.plugin._poll_progress_ms = 179900
-        self.plugin._poll_updated_at = time.time()
+        self.plugin._poll_updated_at = monotonic_now()
         self.plugin.control_playback = AsyncMock(return_value={"ok": True})
 
-        await asyncio.wait_for(system.sleep_timer_worker(self.plugin), timeout=1.0)
+        mgr = SleepTimerManager(
+            AppContext(plugin=self.plugin, settings=self.plugin._settings, logger=main.decky.logger),
+            plugin=self.plugin,
+        )
+        mgr._end_of_track = True
+        mgr._end = 0.0
+
+        await asyncio.wait_for(mgr._worker(), timeout=1.0)
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
     async def test_auto_transfer_and_play_play_false_returns_device_id(self):

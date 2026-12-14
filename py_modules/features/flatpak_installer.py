@@ -17,6 +17,7 @@ from typing import Any
 from py_modules.core.config import SPOTIFY_FLATPAK_ID
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _build_deck_command
+from py_modules.core.supervisor import spawn_supervised
 
 FLATHUB_REMOTE_NAME = "flathub"
 FLATHUB_REMOTE_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
@@ -273,7 +274,7 @@ class FlatpakInstallerService:
         self._error = None
         self._last_emit_ts = float("-inf")
 
-        self._task = asyncio.create_task(self._run_install())
+        self._task = spawn_supervised(self, "flatpak_install", self._run_install)
         return {"ok": True, "state": "installing"}
 
     async def _spawn_and_drain(self, argv: list[str], env: dict[str, str], *, parse_progress: bool) -> tuple[int, str]:

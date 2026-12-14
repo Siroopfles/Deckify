@@ -9,6 +9,7 @@ import struct
 import time
 
 from py_modules.core.config import _build_deck_command, decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import resolve_spotify_sink_input_ids
 
 FFT_SIZE = 1024
@@ -133,8 +134,9 @@ class SpectrumAnalyzer:
         try:
             res = decky.emit("spectrum_bands", payload)
             if asyncio.iscoroutine(res):
-                task = asyncio.create_task(res)
-                task.add_done_callback(self._on_emit_done)
+                task = spawn_supervised(self, "spectrum_emit", lambda _c=res: _c)
+                if task is not None:
+                    task.add_done_callback(self._on_emit_done)
         except Exception:
             if asyncio.iscoroutine(res):
                 res.close()
@@ -189,7 +191,7 @@ class SpectrumAnalyzer:
 
         if self._task is None or self._task.done():
             self._active = True
-            self._task = asyncio.create_task(self._capture_loop())
+            self._task = spawn_supervised(self, "spectrum_capture", self._capture_loop)
 
     async def _terminate_proc(self) -> None:
         """Terminate parec deterministically within <100ms (SIGTERM 50ms + SIGKILL 40ms)."""

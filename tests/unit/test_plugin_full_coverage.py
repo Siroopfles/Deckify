@@ -94,7 +94,9 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
                 return times.pop(0)
             raise asyncio.CancelledError()
 
-        with patch("time.time", side_effect=fake_time), \
+        fake_time_mod = MagicMock()
+        fake_time_mod.monotonic.side_effect = fake_time
+        with patch("py_modules.domains.audio.lifecycle.time", fake_time_mod), \
              patch("asyncio.sleep", new_callable=AsyncMock), \
              patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock) as m_kill, \
              patch.object(self.plugin, "start_librespot", new_callable=AsyncMock) as m_start:

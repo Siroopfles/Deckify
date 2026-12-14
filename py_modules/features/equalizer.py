@@ -15,6 +15,7 @@ from py_modules.core.config import (
     _save_settings,
     decky,
 )
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import _set_pactl_sink_input
 
 EQ_BAND_FREQS: tuple[float, ...] = (
@@ -608,7 +609,7 @@ class EqualizerManager:
     def _schedule_throttle_locked(self, bands: list[float]) -> None:
         self._pending_bands = bands
         if self._throttle_task is None or self._throttle_task.done():
-            self._throttle_task = asyncio.create_task(self._throttled_pw_cli_flush())
+            self._throttle_task = spawn_supervised(self, "eq_throttle_flush", self._throttled_pw_cli_flush)
 
     async def _ensure_started_locked(self, bands: list[float]) -> dict | None:
         if self.is_active:
@@ -776,7 +777,7 @@ class EqualizerManager:
 
         if self._save_task is not None and not self._save_task.done():
             self._save_task.cancel()
-        self._save_task = asyncio.create_task(self._debounced_save_settings())
+        self._save_task = spawn_supervised(self, "eq_debounced_save", self._debounced_save_settings)
 
         if self.has_ephemeral_override:
             return {

@@ -1,6 +1,5 @@
 """Plugin status, settings retrieval, and validated settings mutation handlers."""
 
-import asyncio
 import contextlib
 import os
 import sys
@@ -24,6 +23,7 @@ from py_modules.core.config import (
 from py_modules.core.decky_shim import decky
 from py_modules.core.deprecation import DeprecationRegistry
 from py_modules.core.process import _exec
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.domains.playback.fsm import get_playback_fsm
@@ -581,7 +581,11 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
     elif key == "auto_ducking":
         value = bool(value)
         if not value and hasattr(self, "_volume_fader") and self._volume_fader:
-            asyncio.create_task(self._volume_fader.set_ducking(False, reason="game"))
+            spawn_supervised(
+                self,
+                "auto_ducking_reset",
+                lambda: self._volume_fader.set_ducking(False, reason="game"),
+            )
     elif key in (
         "normalisation",
         "gapless",
@@ -851,7 +855,7 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
         await self._mpris_bridge.on_settings_changed(key, value)
 
     if key.startswith("eco_") and getattr(self, "_power_governor", None):
-        asyncio.create_task(self._power_governor.evaluate_now())
+        spawn_supervised(self, "eco_evaluate_now", self._power_governor.evaluate_now)
 
     if key == "tv_visualizer_enabled" and getattr(self, "_spectrum_analyzer", None):
         await self._spectrum_analyzer.evaluate_state()
@@ -1041,7 +1045,7 @@ async def restore_profile_backup(
         if getattr(self, "_mpris_bridge", None):
             await self._mpris_bridge.on_settings_changed("mpris_enabled", self._settings.get("mpris_enabled"))
         if getattr(self, "_power_governor", None):
-            asyncio.create_task(self._power_governor.evaluate_now())
+            spawn_supervised(self, "eco_evaluate_restore", self._power_governor.evaluate_now)
         if getattr(self, "_spectrum_analyzer", None):
             await self._spectrum_analyzer.evaluate_state()
     except Exception as e:

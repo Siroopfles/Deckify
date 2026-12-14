@@ -1,12 +1,12 @@
 """Playback queue CRUD and optimistic queue snapshot handlers."""
 
-import asyncio
 import time
 import urllib.error
 from functools import partial
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.cdp import client as cdp_client
 from py_modules.integrations.cdp import player as cdp_player
 from py_modules.integrations.images.proxy import _image_url
@@ -48,7 +48,7 @@ def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
             except Exception as exc:
                 decky.logger.debug("Queue prefetch failed: %s", exc)
 
-        asyncio.create_task(_run_prefetch())
+        spawn_supervised(plugin, "queue_prefetch", _run_prefetch)
     except Exception:
         pass
 
