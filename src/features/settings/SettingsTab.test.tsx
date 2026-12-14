@@ -113,6 +113,10 @@ vi.mock("@decky/ui", () => ({
     type: "Focusable",
     props: { children, ...props },
   }),
+  ModalRoot: ({ children, ...props }: any) => ({
+    type: "ModalRoot",
+    props: { children, ...props },
+  }),
   SliderField: (props: any) => ({
     type: "SliderField",
     props,
@@ -184,7 +188,7 @@ vi.mock("react", () => ({
       if (mockAudioSinksState !== null) {
         return [mockAudioSinksState, vi.fn()];
       }
-      if (mockDeprecationWarningsState !== null && mockEmptyArrayCallCount === 3) {
+      if (mockDeprecationWarningsState !== null && mockEmptyArrayCallCount === 4) {
         return [mockDeprecationWarningsState, vi.fn()];
       }
     }
@@ -207,6 +211,12 @@ import { DeckyHealthRow } from "./DeckyHealthRow";
 import { GeneralCategory } from "./GeneralCategory";
 import { PlaybackEngineCategory } from "./PlaybackEngineCategory";
 import { AudioDspCategory } from "./AudioDspCategory";
+import {
+  renderBluetoothProfilesCard,
+  renderEqualizerSettingsCard,
+  renderLatencyCalibrationCard,
+  renderSmartDuckingCard,
+} from "./settingsCards";
 import { AppearanceHudCategory } from "./AppearanceHudCategory";
 import { ControlsChordsCategory } from "./ControlsChordsCategory";
 import { SystemStorageCategory } from "./SystemStorageCategory";
@@ -748,6 +758,7 @@ describe("Equalizer & Audio Presets", () => {
     ]);
     expect(row2Pills.map((p) => findText(p))).toEqual([
       "Deck Speakers",
+      "TV / Soundbar",
       "Late Night",
       "Custom",
     ]);
@@ -2639,5 +2650,116 @@ describe("SettingsTab - Phase 39 Categorized UI, Live Search & Storage Dashboard
     expect(btn).toBeDefined();
     btn.props.onClick();
     expect(onLaunchOnboarding).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Phase 42 Audio DSP 2.0 UI cards", () => {
+  it("renders TV / Soundbar and hides Deck Speakers strictly when hasAcp5x is false", () => {
+    const hiddenTree = renderEqualizerSettingsCard({
+      localEqPreset: "flat",
+      localBands: Array(10).fill(0),
+      liveGameOverride: null,
+      onSelectPreset: vi.fn(),
+      onBandChange: vi.fn(),
+      hasAcp5x: false,
+    });
+    const hiddenText = JSON.stringify(hiddenTree);
+    expect(hiddenText).toContain("TV / Soundbar");
+    expect(hiddenText).not.toContain("Deck Speakers");
+
+    const shownTree = renderEqualizerSettingsCard({
+      localEqPreset: "flat",
+      localBands: Array(10).fill(0),
+      liveGameOverride: null,
+      onSelectPreset: vi.fn(),
+      onBandChange: vi.fn(),
+      hasAcp5x: true,
+    });
+    const shownText = JSON.stringify(shownTree);
+    expect(shownText).toContain("TV / Soundbar");
+    expect(shownText).toContain("Deck Speakers");
+  });
+
+  it("renders Auto/Manual preamp toggle and soft clipping warning when manual preamp + peak > 0", () => {
+    const noClipTree = renderEqualizerSettingsCard({
+      localEqPreset: "custom",
+      localBands: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      liveGameOverride: null,
+      onSelectPreset: vi.fn(),
+      onBandChange: vi.fn(),
+      preampMode: "auto",
+      preampDb: 0,
+    });
+    expect(findNodes(noClipTree, (n) => n.props?.["data-testid"] === "eq-preamp-mode-auto").length).toBe(1);
+    expect(findNodes(noClipTree, (n) => n.props?.["data-testid"] === "eq-preamp-mode-manual").length).toBe(1);
+    expect(findNodes(noClipTree, (n) => n.props?.["data-testid"] === "eq-clip-warning").length).toBe(0);
+
+    const clipTree = renderEqualizerSettingsCard({
+      localEqPreset: "custom",
+      localBands: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      liveGameOverride: null,
+      onSelectPreset: vi.fn(),
+      onBandChange: vi.fn(),
+      preampMode: "manual",
+      preampDb: 2,
+    });
+    expect(findNodes(clipTree, (n) => n.props?.["data-testid"] === "eq-clip-warning").length).toBe(1);
+  });
+
+  it("renders BT profiles card with 1-click save, calibrate, and delete controls", () => {
+    const onSaveCurrent = vi.fn();
+    const onDelete = vi.fn();
+    const onCalibrateProfile = vi.fn();
+    const tree = renderBluetoothProfilesCard({
+      profiles: [
+        {
+          prefix: "bluez_output.AA_BB_CC_DD_EE_FF",
+          display_name: "WH-1000XM5",
+          target_volume: 65,
+          eq_preamp_db: -2,
+          latency_offset_ms: 120,
+        },
+      ],
+      audioSinks: [
+        { name: "bluez_output.AA_BB_CC_DD_EE_FF.1", description: "WH-1000XM5", is_active: true, is_default: true },
+      ],
+      onSaveCurrent,
+      onDelete,
+      onCalibrateProfile,
+      showToast: vi.fn(),
+    });
+    const saveBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "bt-profile-save-current")[0];
+    expect(saveBtn).toBeDefined();
+    saveBtn.props.onClick();
+    expect(onSaveCurrent).toHaveBeenCalledWith("bluez_output.AA_BB_CC_DD_EE_FF.1", "WH-1000XM5");
+
+    const calBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "bt-profile-calibrate-bluez_output.AA_BB_CC_DD_EE_FF")[0];
+    expect(calBtn).toBeDefined();
+    calBtn.props.onClick();
+    expect(onCalibrateProfile).toHaveBeenCalledTimes(1);
+
+    const delBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "bt-profile-delete-bluez_output.AA_BB_CC_DD_EE_FF")[0];
+    expect(delBtn).toBeDefined();
+    delBtn.props.onClick();
+    expect(onDelete).toHaveBeenCalledWith("bluez_output.AA_BB_CC_DD_EE_FF");
+  });
+
+  it("renders Overlay Auto-Mute, Cutscene Auto-Pause, and Latency Calibration launcher", () => {
+    const duckTree = renderSmartDuckingCard({
+      status: { ok: true, settings: { auto_mute_on_overlay: true, cutscene_auto_pause_enabled: true, cutscene_action: "duck" } } as any,
+      localSettings: { auto_mute_on_overlay: true, cutscene_auto_pause_enabled: true, cutscene_action: "duck" },
+      updateSetting: vi.fn().mockResolvedValue(undefined),
+      showToast: vi.fn(),
+    });
+    expect(findNodes(duckTree, (n) => n.props?.["data-testid"] === "overlay-auto-mute-toggle").length).toBe(1);
+    expect(findNodes(duckTree, (n) => n.props?.["data-testid"] === "cutscene-auto-pause-toggle").length).toBe(1);
+    expect(JSON.stringify(duckTree)).not.toContain('"flow-children":"row"');
+
+    const onLaunch = vi.fn();
+    const calTree = renderLatencyCalibrationCard({ effectiveOffsetMs: 45, onLaunch });
+    const launchBtn = findNodes(calTree, (n) => n.props?.["data-testid"] === "latency-calibration-launch-btn")[0];
+    expect(launchBtn).toBeDefined();
+    launchBtn.props.onClick();
+    expect(onLaunch).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@ import {
   ActiveGameOverrideInfo,
   AudioBackend,
   AudioSinkInfo,
+  BluetoothAudioProfile,
   ChordBindingsMap,
   EcoStatusInfo,
   EqualizerPreset,
@@ -56,6 +57,7 @@ export const EQ_PRESET_ROWS: Array<Array<{ id: EqualizerPreset; label: string }>
   ],
   [
     { id: "deck_speakers", label: "Deck Speakers" },
+    { id: "tv_soundbar", label: "TV / Soundbar" },
     { id: "late_night", label: "Late Night" },
     { id: "custom", label: "Custom" },
   ],
@@ -1135,19 +1137,37 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
       ? normalizeEqBands(status?.settings?.eq_custom_bands)
       : [...(EQ_PRESET_CURVES[preset] || EQ_PRESET_CURVES.flat)];
   });
+  const [preampMode, setPreampMode] = useState<"auto" | "manual">(() =>
+    status?.settings?.eq_preamp_mode === "manual" ? "manual" : "auto",
+  );
+  const [preampDb, setPreampDb] = useState<number>(() => {
+    const raw = Number(status?.settings?.eq_preamp_db ?? 0);
+    return Number.isFinite(raw) ? Math.min(6, Math.max(-12, Math.round(raw * 2) / 2)) : 0;
+  });
   const eqDirtyUntilRef = useRef<number>(0);
   const lastSyncedEqRef = useRef<string>("");
   const localBandsRef = useRef<number[]>(localBands);
   localBandsRef.current = localBands;
+  const preampModeRef = useRef<"auto" | "manual">(preampMode);
+  preampModeRef.current = preampMode;
+  const preampDbRef = useRef<number>(preampDb);
+  preampDbRef.current = preampDb;
 
   const syncFromSettings = useCallback((settings: SettingsMap) => {
     const nextPreset = (settings.eq_preset as EqualizerPreset) || "flat";
     const nextCustom = normalizeEqBands(settings.eq_custom_bands);
-    const sig = `${nextPreset}:${nextCustom.join(",")}`;
+    const nextMode: "auto" | "manual" = settings.eq_preamp_mode === "manual" ? "manual" : "auto";
+    const rawDb = Number(settings.eq_preamp_db ?? 0);
+    const nextDb = Number.isFinite(rawDb) ? Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2)) : 0;
+    const sig = `${nextPreset}:${nextCustom.join(",")}:${nextMode}:${nextDb}`;
     if (Date.now() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
     lastSyncedEqRef.current = sig;
     setLocalEqPreset(nextPreset);
     setLocalCustomBands(nextCustom);
+    setPreampMode(nextMode);
+    setPreampDb(nextDb);
+    preampModeRef.current = nextMode;
+    preampDbRef.current = nextDb;
     const resolved = nextPreset === "custom" ? nextCustom : [...(EQ_PRESET_CURVES[nextPreset] || EQ_PRESET_CURVES.flat)];
     localBandsRef.current = resolved;
     setLocalBands(resolved);
@@ -1178,7 +1198,38 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     else { showToast(`Audio preset: ${eq.label}`); refreshStatus(); }
   }, [localCustomBands, refreshStatus, showToast]);
 
-  return { localEqPreset, localBands, syncFromSettings, handleBandChange, handleSelectPreset };
+  const handlePreampModeChange = useCallback(async (mode: "auto" | "manual") => {
+    eqDirtyUntilRef.current = Date.now() + 2500;
+    preampModeRef.current = mode;
+    setPreampMode(mode);
+    const res = await rpcClient.setEqPreamp(mode, preampDbRef.current);
+    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
+    else refreshStatus();
+  }, [refreshStatus, showToast]);
+
+  const handlePreampDbChange = useCallback(async (rawDb: number) => {
+    const clamped = Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2));
+    eqDirtyUntilRef.current = Date.now() + 2500;
+    preampModeRef.current = "manual";
+    preampDbRef.current = clamped;
+    setPreampMode("manual");
+    setPreampDb(clamped);
+    const res = await rpcClient.setEqPreamp("manual", clamped);
+    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
+    else refreshStatus();
+  }, [refreshStatus, showToast]);
+
+  return {
+    localEqPreset,
+    localBands,
+    preampMode,
+    preampDb,
+    syncFromSettings,
+    handleBandChange,
+    handleSelectPreset,
+    handlePreampModeChange,
+    handlePreampDbChange,
+  };
 }
 
 export function renderDevDeprecationBanner({ warnings }: {
@@ -1396,39 +1447,125 @@ export function renderEqualizerOverrideBanner({ liveGameOverride }: { liveGameOv
 );
 }
 
-export function renderEqualizerSettingsCard({ localEqPreset, localBands, liveGameOverride, onSelectPreset, onBandChange }: {
+export function renderEqualizerSettingsCard({
+  localEqPreset,
+  localBands,
+  liveGameOverride,
+  onSelectPreset,
+  onBandChange,
+  hasAcp5x,
+  preampMode = "auto",
+  preampDb = 0,
+  onPreampModeChange,
+  onPreampDbChange,
+  t,
+}: {
   localEqPreset: EqualizerPreset;
   localBands: number[];
   liveGameOverride: ActiveGameOverrideInfo | null;
   onSelectPreset: (eq: { id: EqualizerPreset; label: string }) => void;
   onBandChange: (idx: number, rawVal: number) => void;
+  hasAcp5x?: boolean;
+  preampMode?: "auto" | "manual";
+  preampDb?: number;
+  onPreampModeChange?: (mode: "auto" | "manual") => void;
+  onPreampDbChange?: (db: number) => void;
+  t?: ReturnType<typeof useTranslation>["t"];
 }) {
   const maxBand = Math.max(0, ...localBands);
-  const preamp = maxBand > 0 ? -maxBand : 0;
+  const autoPreamp = maxBand > 0 ? -maxBand : 0;
+  const clampedManualDb = Math.min(6, Math.max(-12, Math.round(preampDb * 2) / 2));
+  const effectivePreampDb = preampMode === "manual" ? clampedManualDb : autoPreamp;
+  const peakHeadroomDb = effectivePreampDb + maxBand;
+  const hasClipRisk = peakHeadroomDb > 0.0;
+  const hideDeckSpeakers = hasAcp5x === false;
+  const visibleRows = EQ_PRESET_ROWS.map((row) =>
+    row.filter((eq) => !(hideDeckSpeakers && eq.id === "deck_speakers")),
+  );
+  const tr = (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string, params?: Record<string, string | number>) =>
+    t ? t(key, params) : fallback;
+
   return (
     <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: liveGameOverride?.eq_preset ? 6 : 10 }}>
         <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <FaSlidersH /> Equalizer &amp; Audio Presets
         </h3>
-        {localEqPreset === "flat" ? (
-          <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.6, flexShrink: 0 }}>Bypass (0.0 dB)</span>
+        {localEqPreset === "flat" && preampMode === "auto" ? (
+          <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.6, flexShrink: 0 }}>
+            {tr("audioDsp.preampBypass", "Bypass (0.0 dB)")}
+          </span>
         ) : (
-          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
-            {`Preamp: ${preamp.toFixed(1)} dB`}
+          <span style={{ fontSize: 12, fontWeight: 700, color: hasClipRisk ? "#FFA726" : "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
+            {`Preamp: ${effectivePreampDb > 0 ? "+" : ""}${effectivePreampDb.toFixed(1)} dB`}
           </span>
         )}
       </div>
       {liveGameOverride?.eq_preset && renderEqualizerOverrideBanner({ liveGameOverride: liveGameOverride })}
-      {EQ_PRESET_ROWS.map((row, rowIdx) => (
-        <Focusable key={rowIdx} flow-children="horizontal" style={{ display: "flex", gap: 8, marginBottom: rowIdx === 0 ? 8 : 16 }}>
+      {visibleRows.map((row, rowIdx) => (
+        <Focusable key={rowIdx} flow-children="horizontal" style={{ display: "flex", gap: 8, marginBottom: rowIdx === 0 ? 8 : 12 }}>
           {row.map((eq) => (
             <InteractiveRow key={eq.id} onClick={() => onSelectPreset(eq)} active={localEqPreset === eq.id} style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}>
-              {eq.label}
+              {eq.id === "tv_soundbar" ? tr("audioDsp.presetTvSoundbar", eq.label) : eq.label}
             </InteractiveRow>
           ))}
         </Focusable>
       ))}
+      <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
+            {tr("audioDsp.preampModeLabel", "Preamp Mode")}
+          </span>
+          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
+            {(["auto", "manual"] as const).map((mode) => (
+              <InteractiveRow
+                key={mode}
+                data-testid={`eq-preamp-mode-${mode}`}
+                active={preampMode === mode}
+                onClick={() => onPreampModeChange?.(mode)}
+                style={{ minHeight: 32, padding: "4px 12px", fontSize: 12, fontWeight: 700, justifyContent: "center" }}
+              >
+                {mode === "auto" ? tr("audioDsp.preampAuto", "Auto") : tr("audioDsp.preampManual", "Manual")}
+              </InteractiveRow>
+            ))}
+          </Focusable>
+        </div>
+        <SliderField
+          label={tr("audioDsp.preampDbLabel", `Preamp Gain (${effectivePreampDb.toFixed(1)} dB)`, { db: effectivePreampDb.toFixed(1) })}
+          min={-12}
+          max={6}
+          step={0.5}
+          showValue
+          value={effectivePreampDb}
+          onChange={(val: number) => {
+            const snapped = Math.min(6, Math.max(-12, Math.round(val * 2) / 2));
+            onPreampDbChange?.(snapped);
+          }}
+        />
+        {hasClipRisk && (
+          <div
+            data-testid="eq-clip-warning"
+            role="status"
+            style={{
+              marginTop: 8,
+              padding: "6px 10px",
+              borderRadius: 6,
+              background: "rgba(255, 167, 38, 0.16)",
+              border: "1px solid rgba(255, 167, 38, 0.4)",
+              color: "#FFB74D",
+              fontSize: 12,
+              fontWeight: 700,
+              lineHeight: 1.3,
+            }}
+          >
+            {tr(
+              "audioDsp.preampClipWarning",
+              `Clipping risk: peak +${peakHeadroomDb.toFixed(1)} dB exceeds 0.0 dB headroom`,
+              { db: peakHeadroomDb.toFixed(1) },
+            )}
+          </div>
+        )}
+      </div>
       {renderEqBandFaders({ bands: localBands, onBandChange })}
     </div>
   );
@@ -1739,6 +1876,307 @@ export function renderMetaSlider(props: {
         await updateSetting(settingKey, clampFromMeta(metaKey, next, !tenths));
       }}
     />
+  );
+}
+
+export function renderBluetoothProfilesCard({
+  profiles,
+  audioSinks,
+  onSaveCurrent,
+  onDelete,
+  onCalibrateProfile,
+  showToast,
+  t,
+}: {
+  profiles: BluetoothAudioProfile[];
+  audioSinks: AudioSinkInfo[];
+  onSaveCurrent: (sinkName: string, displayName: string) => Promise<void> | void;
+  onDelete: (prefix: string) => Promise<void> | void;
+  onCalibrateProfile: (profile: BluetoothAudioProfile) => void;
+  showToast: (msg: string) => void;
+  t?: ReturnType<typeof useTranslation>["t"];
+}) {
+  const tr = (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string, params?: Record<string, string | number>) =>
+    t ? t(key, params) : fallback;
+  const activeBtSink =
+    audioSinks.find((s) => (s.is_active ?? s.is_default) && s.name.toLowerCase().includes("bluez")) ??
+    audioSinks.find((s) => s.name.toLowerCase().includes("bluez")) ??
+    null;
+
+  return (
+    <div data-testid="bt-profiles-card" style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+          <FaBluetooth /> {tr("audioDsp.btProfilesTitle", "Bluetooth Audio Profiles")}
+        </h3>
+        <DialogButton
+          data-testid="bt-profile-save-current"
+          onGamepadFocus={() => undefined}
+          onGamepadBlur={() => undefined}
+          onClick={() => {
+            if (!activeBtSink) {
+              showToast(tr("audioDsp.btProfilesNoBtSink", "No active Bluetooth audio sink detected"));
+              return;
+            }
+            void onSaveCurrent(activeBtSink.name, activeBtSink.description || activeBtSink.name);
+          }}
+          style={{ width: "auto", minWidth: "auto", minHeight: 36, padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
+        >
+          {tr("audioDsp.btProfilesSaveCurrent", "Save current BT device as profile")}
+        </DialogButton>
+      </div>
+      {profiles.length === 0 ? (
+        <div style={{ fontSize: 12, opacity: 0.65, lineHeight: 1.5 }}>
+          {tr(
+            "audioDsp.btProfilesEmpty",
+            "No saved Bluetooth audio profiles yet. Connect headphones or a speaker and save it above.",
+          )}
+        </div>
+      ) : (
+        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {profiles.map((profile) => {
+            const label = profile.display_name || profile.prefix;
+            return (
+              <div
+                key={profile.prefix}
+                data-testid={`bt-profile-row-${profile.prefix}`}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  background: "rgba(255,255,255,0.03)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {label}
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.65, display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                    <span>{profile.prefix}</span>
+                    {profile.target_volume != null && (
+                      <span>
+                        {tr("audioDsp.btProfilesTargetVolume", `Volume ${profile.target_volume}%`, { vol: profile.target_volume })}
+                      </span>
+                    )}
+                    {profile.eq_preamp_db != null && (
+                      <span>
+                        {tr("audioDsp.btProfilesPreampOverride", `Preamp ${profile.eq_preamp_db.toFixed(1)} dB`, { db: profile.eq_preamp_db.toFixed(1) })}
+                      </span>
+                    )}
+                    {profile.latency_offset_ms != null && (
+                      <span>{`${profile.latency_offset_ms >= 0 ? "+" : ""}${profile.latency_offset_ms} ms`}</span>
+                    )}
+                  </div>
+                </div>
+                <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                  <DialogButton
+                    data-testid={`bt-profile-calibrate-${profile.prefix}`}
+                    onGamepadFocus={() => undefined}
+                    onGamepadBlur={() => undefined}
+                    onClick={() => onCalibrateProfile(profile)}
+                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
+                  >
+                    {tr("audioDsp.btProfilesCalibrateLatency", "Calibrate Latency")}
+                  </DialogButton>
+                  <DialogButton
+                    data-testid={`bt-profile-delete-${profile.prefix}`}
+                    onGamepadFocus={() => undefined}
+                    onGamepadBlur={() => undefined}
+                    onClick={() => void onDelete(profile.prefix)}
+                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
+                  >
+                    {tr("audioDsp.btProfilesDelete", "Delete")}
+                  </DialogButton>
+                </Focusable>
+              </div>
+            );
+          })}
+        </Focusable>
+      )}
+    </div>
+  );
+}
+
+export function renderSmartDuckingCard({
+  status,
+  localSettings,
+  updateSetting,
+  showToast,
+  t,
+}: {
+  status: StatusResponse | null;
+  localSettings: SettingsMap;
+  updateSetting: (key: string, value: unknown) => Promise<void>;
+  showToast: (msg: string) => void;
+  t?: ReturnType<typeof useTranslation>["t"];
+}) {
+  const rs = status?.settings as SettingsMap | undefined;
+  const tr = (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string) =>
+    t ? t(key) : fallback;
+  const autoMuteOverlay = readBoolSetting(localSettings, rs, "auto_mute_on_overlay", false);
+  const autoMuteAction = readStrSetting(localSettings, rs, "auto_mute_action", "fade_mute");
+  const cutsceneEnabled = readBoolSetting(localSettings, rs, "cutscene_auto_pause_enabled", false);
+  const cutsceneAction = readStrSetting(localSettings, rs, "cutscene_action", "duck");
+  const cutsceneThresholdDb = readNumSetting(localSettings, rs, "cutscene_threshold_db", -24);
+  const cutsceneHoldMs = readNumSetting(localSettings, rs, "cutscene_hold_ms", 1500);
+  const cutsceneResumeMs = readNumSetting(localSettings, rs, "cutscene_resume_ms", 3000);
+  const cutsceneDuckPct = readNumSetting(localSettings, rs, "cutscene_duck_pct", 80);
+
+  return (
+    <div data-testid="smart-ducking-card" style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+      <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
+        {tr("audioDsp.overlayAutoMuteTitle", "Overlay Auto-Mute")}
+      </h3>
+      <div data-testid="overlay-auto-mute-toggle">
+        {renderToggleRowBadge({
+          active: autoMuteOverlay,
+          label: tr("audioDsp.overlayAutoMuteToggle", "Auto-mute music when Steam Overlay opens"),
+          marginBottom: autoMuteOverlay ? 10 : 14,
+          onClick: async () => {
+            await updateSetting("auto_mute_on_overlay", !autoMuteOverlay);
+            showToast(!autoMuteOverlay ? "Overlay auto-mute enabled" : "Overlay auto-mute disabled");
+          },
+        })}
+      </div>
+      {autoMuteOverlay && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
+            {tr("audioDsp.overlayAutoMuteActionLabel", "Overlay Action")}
+          </div>
+          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+            {[
+              { id: "fade_mute", label: tr("audioDsp.overlayAutoMuteFade", "Fade to Mute") },
+              { id: "pause", label: tr("audioDsp.overlayAutoMutePause", "Pause / Resume") },
+            ].map((opt) => (
+              <InteractiveRow
+                key={opt.id}
+                active={autoMuteAction === opt.id}
+                onClick={() => void updateSetting("auto_mute_action", opt.id)}
+                style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+              >
+                {opt.label}
+              </InteractiveRow>
+            ))}
+          </Focusable>
+        </div>
+      )}
+
+      <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
+        {tr("audioDsp.cutsceneTitle", "Cutscene Auto-Pause")}
+      </h3>
+      <div data-testid="cutscene-auto-pause-toggle">
+        {renderToggleRowBadge({
+          active: cutsceneEnabled,
+          label: tr("audioDsp.cutsceneEnabledToggle", "Auto-pause or duck music during cutscenes"),
+          marginBottom: cutsceneEnabled ? 10 : 0,
+          onClick: async () => {
+            await updateSetting("cutscene_auto_pause_enabled", !cutsceneEnabled);
+            showToast(!cutsceneEnabled ? "Cutscene auto-pause enabled" : "Cutscene auto-pause disabled");
+          },
+        })}
+      </div>
+      {cutsceneEnabled && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
+              {tr("audioDsp.cutsceneActionLabel", "Cutscene Action")}
+            </div>
+            <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+              {[
+                { id: "pause", label: tr("audioDsp.cutsceneActionPause", "Pause") },
+                { id: "duck", label: tr("audioDsp.cutsceneActionDuck", "Strong Duck") },
+              ].map((opt) => (
+                <InteractiveRow
+                  key={opt.id}
+                  active={cutsceneAction === opt.id}
+                  onClick={() => void updateSetting("cutscene_action", opt.id)}
+                  style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+                >
+                  {opt.label}
+                </InteractiveRow>
+              ))}
+            </Focusable>
+          </div>
+          <SliderField
+            label={tr("audioDsp.cutsceneThresholdLabel", "Dialogue Threshold (dB)")}
+            min={-48}
+            max={-6}
+            step={1}
+            showValue
+            value={cutsceneThresholdDb}
+            onChange={(val: number) => void updateSetting("cutscene_threshold_db", Math.min(-6, Math.max(-48, Math.round(val))))}
+          />
+          <SliderField
+            label={tr("audioDsp.cutsceneHoldMsLabel", "Hold Duration (ms)")}
+            min={500}
+            max={5000}
+            step={100}
+            showValue
+            value={cutsceneHoldMs}
+            onChange={(val: number) => void updateSetting("cutscene_hold_ms", Math.min(5000, Math.max(500, Math.round(val))))}
+          />
+          <SliderField
+            label={tr("audioDsp.cutsceneResumeMsLabel", "Auto-Resume Quiet Window (ms)")}
+            min={1000}
+            max={10000}
+            step={250}
+            showValue
+            value={cutsceneResumeMs}
+            onChange={(val: number) => void updateSetting("cutscene_resume_ms", Math.min(10000, Math.max(1000, Math.round(val))))}
+          />
+          {cutsceneAction === "duck" && (
+            <SliderField
+              label={tr("audioDsp.cutsceneDuckPctLabel", "Duck Attenuation (%)")}
+              min={50}
+              max={95}
+              step={5}
+              showValue
+              value={cutsceneDuckPct}
+              onChange={(val: number) => void updateSetting("cutscene_duck_pct", Math.min(95, Math.max(50, Math.round(val))))}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function renderLatencyCalibrationCard({
+  effectiveOffsetMs,
+  onLaunch,
+  t,
+}: {
+  effectiveOffsetMs: number;
+  onLaunch: () => void;
+  t?: ReturnType<typeof useTranslation>["t"];
+}) {
+  const tr = (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string) =>
+    t ? t(key) : fallback;
+  const clamped = Math.min(500, Math.max(-500, Math.round(effectiveOffsetMs || 0)));
+  return (
+    <div data-testid="latency-calibration-card" style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 4px 0" }}>
+          {tr("audioDsp.latencyTitle", "A/V Latency Calibration")}
+        </h3>
+        <div style={{ fontSize: 12, opacity: 0.72 }}>
+          {`${tr("audioDsp.latencyGlobalFallback", "Global Fallback")}: ${clamped >= 0 ? "+" : ""}${clamped} ms`}
+        </div>
+      </div>
+      <DialogButton
+        data-testid="latency-calibration-launch-btn"
+        onGamepadFocus={() => undefined}
+        onGamepadBlur={() => undefined}
+        onClick={onLaunch}
+        style={{ width: "auto", minWidth: "auto", minHeight: 40, padding: "8px 14px", fontSize: 12, fontWeight: 700 }}
+      >
+        {tr("audioDsp.latencyLaunchBtn", "Calibrate A/V Latency")}
+      </DialogButton>
+    </div>
   );
 }
 
@@ -2073,6 +2511,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
   const { status, ecoStatus, refreshStatus, showToast, featureStatuses, onFeatureToggled } = props;
   const { featureStatuses: effectiveFeatureStatuses, setFeatureStatuses: setEffectiveFeatureStatuses } = useFeatureStatuses(featureStatuses);
   const [audioSinks, setAudioSinks] = useState<AudioSinkInfo[]>([]);
+  const [btProfiles, setBtProfiles] = useState<BluetoothAudioProfile[]>([]);
   const [officialClientStatus, setOfficialClientStatus] = useState<{ running: boolean; logged_in: boolean } | null>(null);
   const [localSettings, setLocalSettings] = useState<SettingsMap>(() => (status?.settings as unknown as SettingsMap) || {});
   const [liveResilienceStatus, setLiveResilienceStatus] = useState<ResilienceStatusInfo | null>(() => status?.resilience_status ?? null);
@@ -2090,12 +2529,22 @@ export function useSettingsTabController(props: SettingsTabProps) {
     try { const res = await rpcClient.getAudioSinks(); if (res.ok && res.sinks) setAudioSinks(res.sinks); }
     catch (err) { console.debug("[SettingsTab] Failed to load audio sinks:", err); }
   }, []);
+  const loadBtProfiles = useCallback(async () => {
+    try {
+      const res = await rpcClient.getBtAudioProfiles();
+      if (res && res.ok !== false && Array.isArray((res as { profiles?: unknown }).profiles)) {
+        setBtProfiles((res as { profiles: BluetoothAudioProfile[] }).profiles);
+      }
+    } catch (err) {
+      console.debug("[SettingsTab] Failed to load BT audio profiles:", err);
+    }
+  }, []);
   const checkOfficialClient = useCallback(async () => {
     try { const res = await rpcClient.getSpotifyClientAuthStatus(); if (res.ok) setOfficialClientStatus({ running: Boolean(res.running), logged_in: Boolean(res.logged_in) }); }
     catch (err) { console.debug("[SettingsTab] Failed to check official client:", err); }
   }, []);
 
-  useEffect(() => { void loadAudioSinks(); void checkOfficialClient(); }, [loadAudioSinks, checkOfficialClient]);
+  useEffect(() => { void loadAudioSinks(); void loadBtProfiles(); void checkOfficialClient(); }, [loadAudioSinks, loadBtProfiles, checkOfficialClient]);
   const eq = useSettingsEqState(status, showToast, refreshStatus);
   const { syncFromSettings } = eq;
   useEffect(() => {
@@ -2143,8 +2592,37 @@ export function useSettingsTabController(props: SettingsTabProps) {
   const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
   const deprecationWarnings = useDeprecationWarnings(isDevMode);
 
+  const handleSaveCurrentBtProfile = useCallback(async (sinkName: string, displayName: string) => {
+    try {
+      const res = await rpcClient.saveCurrentBtDeviceProfile(sinkName, displayName);
+      if (res && res.ok !== false) {
+        showToast(`Saved Bluetooth profile: ${displayName}`);
+        await loadBtProfiles();
+      } else {
+        showToast("Failed to save Bluetooth profile");
+      }
+    } catch {
+      showToast("Failed to save Bluetooth profile");
+    }
+  }, [loadBtProfiles, showToast]);
+
+  const handleDeleteBtProfile = useCallback(async (prefix: string) => {
+    try {
+      const res = await rpcClient.deleteBtAudioProfile(prefix);
+      if (res && res.ok !== false) {
+        showToast(`Deleted Bluetooth profile: ${prefix}`);
+        await loadBtProfiles();
+      } else {
+        showToast("Failed to delete Bluetooth profile");
+      }
+    } catch {
+      showToast("Failed to delete Bluetooth profile");
+    }
+  }, [loadBtProfiles, showToast]);
+
   return {
-    effectiveFeatureStatuses, audioSinks, officialClientStatus, localSettings, setLocalSettings,
+    effectiveFeatureStatuses, audioSinks, btProfiles, loadBtProfiles, handleSaveCurrentBtProfile, handleDeleteBtProfile,
+    officialClientStatus, localSettings, setLocalSettings,
     deprecationWarnings, isDevMode, liveResilienceStatus, setLiveResilienceStatus, liveMprisStatus,
     liveEcoStatus, liveGameOverride, showResetStatsModal, setShowResetStatsModal, resettingStats, setResettingStats, steamMenuPos, setSteamMenuPos, loadAudioSinks, checkOfficialClient, eq,
     handleToggleFeature, updateSetting, handlePhase21Setting,
