@@ -124,8 +124,9 @@ def test_save_and_load_secrets_0600(tmp_path):
 
     emitter.save_secrets(webhook_token="tok_123", mqtt_username="deck", mqtt_password="pw")
     assert secrets_file.exists()
-    mode = stat.S_IMODE(os.stat(secrets_file).st_mode)
-    assert mode == 0o600
+    if os.name != "nt":
+        mode = stat.S_IMODE(os.stat(secrets_file).st_mode)
+        assert mode == 0o600
 
     loaded = emitter.load_secrets()
     assert loaded == {"webhook_token": "tok_123", "mqtt_username": "deck", "mqtt_password": "pw"}

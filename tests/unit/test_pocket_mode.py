@@ -78,8 +78,9 @@ class TestPocketModeService(unittest.TestCase):
             self.assertEqual(observed_during_dim, {"active": True, "previous_brightness": 650})
             self.assertEqual(_read_int(os.path.join(bdir, "brightness")), 20)
 
-            mode = stat.S_IMODE(os.stat(snap_path).st_mode)
-            self.assertEqual(mode, 0o600)
+            if os.name != "nt":
+                mode = stat.S_IMODE(os.stat(snap_path).st_mode)
+                self.assertEqual(mode, 0o600)
 
             exit_res = svc.exit()
             self.assertTrue(exit_res["ok"])

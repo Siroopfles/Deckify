@@ -271,6 +271,8 @@ class EqualizerManager:
         self._process: subprocess.Popen | None = None
         self._node_id: int | None = None
         self._target_hardware_sink: str | None = None
+        self._config_target_sink: str | None = None
+        self._active_bands: list[float] | None = None
         self._throttle_task: asyncio.Task | None = None
         self._save_task: asyncio.Task | None = None
         self._pending_bands: list[float] | None = None
@@ -533,6 +535,8 @@ class EqualizerManager:
             preamp_mode=preamp_mode,
             preamp_db=preamp_db,
         )
+        self._config_target_sink = self._target_hardware_sink
+        self._active_bands = clamp_eq_bands(bands)
         with open(self.conf_path, "w", encoding="utf-8") as f:
             f.write(conf_content)
 
@@ -820,6 +824,20 @@ class EqualizerManager:
         target = sink_name.strip()
         self._target_hardware_sink = target
         if self.is_active:
+            if self._config_target_sink is not None and self._config_target_sink != target:
+                async with self._lock:
+                    if self.is_active and self._config_target_sink is not None and self._config_target_sink != target:
+                        bands = list(self._active_bands) if self._active_bands is not None else self._resolve_preset_bands(
+                            self.plugin._settings.get("eq_preset", "flat")
+                        )
+                        await self.stop()
+                        start_res = await self._start_process(bands)
+                        if not start_res.get("ok"):
+                            await self._route_librespot_to_sink(target)
+                            return {"ok": False, "isolated": False, "error": start_res.get("error")}
+                        await self._route_librespot_to_sink(EQ_SINK_NAME)
+                        ok = await self._route_eq_output_to_sink(target)
+                        return {"ok": ok, "isolated": True, "restarted": True}
             await self._route_librespot_to_sink(EQ_SINK_NAME)
             ok = await self._route_eq_output_to_sink(target)
             return {"ok": ok, "isolated": True}
@@ -851,6 +869,7 @@ class EqualizerManager:
         proc = self._process
         self._process = None
         self._node_id = None
+        self._config_target_sink = None
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()

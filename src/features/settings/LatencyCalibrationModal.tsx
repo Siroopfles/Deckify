@@ -53,26 +53,35 @@ function createAudioContextSafe(): AudioContext | null {
 }
 
 function playClickTone(ctx: AudioContext | null): boolean {
-  if (!ctx || ctx.state === "closed") return false;
+  if (!ctx || ctx.state !== "running") return false;
   try {
-    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      void Promise.resolve(ctx.resume()).catch(() => {});
-    }
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
     osc.frequency.setValueAtTime(880, now);
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.05);
+    osc.stop(now + 0.06);
     return true;
   } catch {
     return false;
   }
+}
+
+async function resumeAudioContextSafe(ctx: AudioContext | null): Promise<boolean> {
+  if (!ctx || ctx.state === "closed") return false;
+  if (ctx.state === "running") return true;
+  if (typeof ctx.resume !== "function") return false;
+  try {
+    await Promise.resolve(ctx.resume());
+  } catch {
+    return false;
+  }
+  return (ctx.state as string) === "running";
 }
 
 export interface LatencyCalibrationModalProps {
@@ -128,13 +137,22 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
       pulseTimeoutRef.current = setTimeout(() => {
         setPulseActive(false);
       }, 140);
-      const played = playClickTone(audioCtxRef.current);
-      if (!played) {
+      const activeCtx = audioCtxRef.current;
+      if (activeCtx && activeCtx.state === "running") {
+        const played = playClickTone(activeCtx);
+        setAudioFallback(!played);
+      } else {
         setAudioFallback(true);
-      } else if (audioCtxRef.current?.state === "running") {
-        setAudioFallback(false);
       }
     };
+
+    if (ctx && ctx.state === "suspended") {
+      void resumeAudioContextSafe(ctx).then((running) => {
+        if (audioCtxRef.current === ctx) {
+          setAudioFallback(!running);
+        }
+      });
+    }
 
     triggerBeat();
     const interval = setInterval(triggerBeat, BEAT_INTERVAL_MS);
@@ -157,7 +175,26 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
     };
   }, [isOpen]);
 
+  const unlockClickAudio = useCallback(() => {
+    let ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") {
+      ctx = createAudioContextSafe();
+      audioCtxRef.current = ctx;
+    }
+    if (!ctx) {
+      setAudioFallback(true);
+      return;
+    }
+    void resumeAudioContextSafe(ctx).then((running) => {
+      if (audioCtxRef.current === ctx) {
+        setAudioFallback(!running);
+        if (running) playClickTone(ctx);
+      }
+    });
+  }, []);
+
   const handleTap = useCallback(() => {
+    unlockClickAudio();
     const now = Date.now();
     const prevBeat = lastBeatRef.current;
     const nextBeat = prevBeat + BEAT_INTERVAL_MS;
@@ -168,7 +205,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
       setOffsetMs(computeAverageOffsetMs(next));
       return next;
     });
-  }, []);
+  }, [unlockClickAudio]);
 
   const handleNudge = useCallback((delta: number) => {
     setOffsetMs((prev) => clampLatencyOffsetMs(prev + delta));
@@ -255,9 +292,9 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
           {audioFallback ? (
             <div
               data-testid="latency-visual-fallback-note"
-              style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))" }}
+              style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))", textAlign: "center" }}
             >
-              Visual-only pulse mode (click audio unavailable or suspended)
+              Visual-only pulse mode (click audio suspended — press A / Tap to unlock on Steam default output)
             </div>
           ) : null}
 

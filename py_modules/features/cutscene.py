@@ -40,6 +40,8 @@ _EXCLUDED_TOKENS: tuple[str, ...] = (
     "effect_output.deckify_eq",
     "deckify_eq_sink",
     "parec",
+    "speech-dispatcher-dummy",
+    "sd_dummy",
 )
 
 _SINK_INPUT_HEADER_RE = re.compile(r"^Sink Input #(\d+)\s*$", re.MULTILINE)

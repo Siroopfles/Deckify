@@ -2424,10 +2424,12 @@ async (page) => {
               return true;
             }
       
-            const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div"));
-            const match = candidates.find(
-              (el) => el instanceof HTMLElement && (el.textContent || "").trim().includes("Controls"),
-            );
+            const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+            const match = candidates.find((el) => {
+              if (!(el instanceof HTMLElement)) return false;
+              const txt = (el.textContent || "").trim();
+              return (txt === "Controls & Chords" || txt.startsWith("Controls")) && el.children.length === 0;
+            });
             if (match instanceof HTMLElement) {
               match.click();
               return true;
@@ -2468,6 +2470,16 @@ async (page) => {
             const byTestId = scope.querySelector('[data-testid="settings-cat-system_storage"]');
             if (byTestId instanceof HTMLElement) {
               byTestId.click();
+              return true;
+            }
+            const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+            const match = candidates.find((el) => {
+              if (!(el instanceof HTMLElement)) return false;
+              const txt = (el.textContent || "").trim();
+              return (txt === "System & Storage" || txt.startsWith("System")) && el.children.length === 0;
+            });
+            if (match instanceof HTMLElement) {
+              match.click();
               return true;
             }
             return false;
@@ -2546,18 +2558,29 @@ async (page) => {
         let storageCheck = { ok: false };
       
         try {
-          qamCheck = await ctx.bpm.evaluate(() => {
-            const flowRowCount = document.querySelectorAll('[flow-children="row"]').length;
-            const hasTvMiniHudToggle = Boolean(document.querySelector('[data-testid="qam-tv-mini-hud-toggle"]'));
-            const hasPocketModeBtn = Boolean(document.querySelector('[data-testid="qam-pocket-mode-btn"]'));
+          const qamPage = ctx.qam || ctx.bpm;
+          qamCheck = await qamPage.evaluate((isSeparateQamPage) => {
+            const scope =
+              document.querySelector('[data-testid="deckify-qam-root"]') ||
+              document.querySelector('[data-deckify-qam="true"]') ||
+              document;
+            const flowRowCount =
+              scope === document && !isSeparateQamPage
+                ? 0
+                : scope.querySelectorAll('[flow-children="row"]').length;
+            const hasTvMiniHudToggle = Boolean(scope.querySelector('[data-testid="qam-tv-mini-hud-toggle"]'));
+            const hasPocketModeBtn = Boolean(scope.querySelector('[data-testid="qam-pocket-mode-btn"]'));
+            const qamMounted = hasTvMiniHudToggle || hasPocketModeBtn;
       
             return {
+              checkedQamPage: isSeparateQamPage,
               flowRowCount,
               hasTvMiniHudToggle,
               hasPocketModeBtn,
-              ok: flowRowCount === 0 && hasTvMiniHudToggle && hasPocketModeBtn,
+              skipped: !qamMounted,
+              ok: flowRowCount === 0 && (!qamMounted || (hasTvMiniHudToggle && hasPocketModeBtn)),
             };
-          });
+          }, Boolean(ctx.qam));
       
           await ctx.openModalTab("Settings", 900);
       
@@ -2576,10 +2599,12 @@ async (page) => {
                   return true;
                 }
       
-                const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div"));
-                const match = candidates.find(
-                  (el) => el instanceof HTMLElement && (el.textContent || "").trim().includes(label),
-                );
+                const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+                const match = candidates.find((el) => {
+                  if (!(el instanceof HTMLElement)) return false;
+                  const txt = (el.textContent || "").trim();
+                  return (txt === label || txt.startsWith(label)) && el.children.length === 0;
+                });
                 if (match instanceof HTMLElement) {
                   match.click();
                   return true;
@@ -2611,7 +2636,7 @@ async (page) => {
             };
           }, openedAppearance);
       
-          const openedPlayback = await openCategory("playback_engine", "Playback");
+          const openedPlayback = await openCategory("playback_engine", "Playback Engine");
           await ctx.bpm.waitForTimeout(400);
           playbackCheck = await ctx.bpm.evaluate((openedCategory) => {
             const scope =

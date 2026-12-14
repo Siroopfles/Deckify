@@ -57,10 +57,12 @@ export async function run(ctx) {
         return true;
       }
 
-      const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div"));
-      const match = candidates.find(
-        (el) => el instanceof HTMLElement && (el.textContent || "").trim().includes("Controls"),
-      );
+      const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+      const match = candidates.find((el) => {
+        if (!(el instanceof HTMLElement)) return false;
+        const txt = (el.textContent || "").trim();
+        return (txt === "Controls & Chords" || txt.startsWith("Controls")) && el.children.length === 0;
+      });
       if (match instanceof HTMLElement) {
         match.click();
         return true;
@@ -101,6 +103,16 @@ export async function run(ctx) {
       const byTestId = scope.querySelector('[data-testid="settings-cat-system_storage"]');
       if (byTestId instanceof HTMLElement) {
         byTestId.click();
+        return true;
+      }
+      const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+      const match = candidates.find((el) => {
+        if (!(el instanceof HTMLElement)) return false;
+        const txt = (el.textContent || "").trim();
+        return (txt === "System & Storage" || txt.startsWith("System")) && el.children.length === 0;
+      });
+      if (match instanceof HTMLElement) {
+        match.click();
         return true;
       }
       return false;

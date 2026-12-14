@@ -31,7 +31,7 @@ class TestCommandBuilders:
     def test_build_flatpak_install_cmd_non_root_strips_ld_library_path(self) -> None:
         with (
             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/opt/decky/lib"}, clear=False),
-            patch("py_modules.core.process.os.geteuid", return_value=1000),
+            patch("py_modules.core.process.os.geteuid", return_value=1000, create=True),
         ):
             argv, env = build_flatpak_install_cmd()
 
@@ -50,7 +50,7 @@ class TestCommandBuilders:
     def test_build_flatpak_install_cmd_root_uses_runuser_deck(self) -> None:
         with (
             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/opt/decky/lib"}, clear=False),
-            patch("py_modules.core.process.os.geteuid", return_value=0),
+            patch("py_modules.core.process.os.geteuid", return_value=0, create=True),
             patch("py_modules.core.process.DECK_USER", "deck"),
         ):
             argv, env = build_flatpak_install_cmd()
@@ -70,7 +70,7 @@ class TestCommandBuilders:
 
     def test_build_flathub_remote_add_cmd_uses_official_url(self) -> None:
         with (
-            patch("py_modules.core.process.os.geteuid", return_value=0),
+            patch("py_modules.core.process.os.geteuid", return_value=0, create=True),
             patch("py_modules.core.process.DECK_USER", "deck"),
         ):
             argv, env = build_flathub_remote_add_cmd()
@@ -99,7 +99,7 @@ class TestDetectionAndRemoteCheck:
                 return _proc(0, stdout="com.spotify.Client\n")
             return _proc(1)
 
-        with patch("py_modules.core.process.os.geteuid", return_value=1000):
+        with patch("py_modules.core.process.os.geteuid", return_value=1000, create=True):
             result = detect_spotify_flatpak(run_cmd=fake_run)
 
         assert result == {
@@ -121,7 +121,7 @@ class TestDetectionAndRemoteCheck:
                 return _proc(1, stderr="error: not installed")
             return _proc(0, stdout="com.spotify.Client\n")
 
-        with patch("py_modules.core.process.os.geteuid", return_value=1000):
+        with patch("py_modules.core.process.os.geteuid", return_value=1000, create=True):
             result = detect_spotify_flatpak(run_cmd=fake_run)
 
         assert result == {

@@ -30,14 +30,14 @@ result: [pending]
 
 ### 4. Run read-only Decky CDP canary `22-phase42-audio-dsp.mjs` on live Steam Machine
 expected: Execute the bundled `scripts/steam-cdp-verify.mjs` suite (including `22-phase42-audio-dsp`) against SteamOS CEF and inspect `test-results/cdp/phase42-audio-dsp.png`.
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 4
-passed: 0
+passed: 1
 issues: 0
-pending: 4
+pending: 3
 skipped: 0
 blocked: 0
 

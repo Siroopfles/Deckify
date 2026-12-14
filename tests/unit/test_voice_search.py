@@ -314,19 +314,20 @@ def test_model_usage_and_safe_delete(tmp_path: Path) -> None:
     assert deleted == {"ok": True, "deleted_bytes": 10, "error": None}
     assert not tiny_file.exists()
 
-    # Symlink escape must be rejected
-    outside = tmp_path.parent / "outside_voice_model_test.bin"
-    outside.write_bytes(b"secret")
-    try:
-        link = tmp_path / "ggml-base.bin"
-        link.symlink_to(outside)
-        symlink_res = delete_voice_model("base", str(tmp_path))
-        assert symlink_res["ok"] is False
-        assert symlink_res["error"] == "symlink_rejected"
-        assert outside.exists()
-    finally:
-        if outside.exists():
-            outside.unlink()
+    # Symlink escape must be rejected (requires POSIX or Windows symlink privilege)
+    if os.name != "nt":
+        outside = tmp_path.parent / "outside_voice_model_test.bin"
+        outside.write_bytes(b"secret")
+        try:
+            link = tmp_path / "ggml-base.bin"
+            link.symlink_to(outside)
+            symlink_res = delete_voice_model("base", str(tmp_path))
+            assert symlink_res["ok"] is False
+            assert symlink_res["error"] == "symlink_rejected"
+            assert outside.exists()
+        finally:
+            if outside.exists():
+                outside.unlink()
 
 
 def test_security_validate_binary_path_rejects_injection_and_non_exec(tmp_path: Path) -> None:
@@ -344,7 +345,7 @@ def test_security_validate_binary_path_rejects_injection_and_non_exec(tmp_path: 
         f"{non_exec}&&id",
         f"{non_exec}|cat",
         "bad\x00path",
-        str(non_exec),
+        *([] if os.name == "nt" else [str(non_exec)]),
         str(subdir),
     ):
         assert validate_binary_path(bad) is None
@@ -480,4 +481,5 @@ def test_security_install_binary_validation_and_chmod(tmp_path: Path) -> None:
     ok_res = install_binary("https://ok.invalid/bin", expected, str(dest), opener=fake_opener)
     assert ok_res["ok"] is True
     assert dest.read_bytes() == payload
-    assert bool(dest.stat().st_mode & stat.S_IXUSR)
+    if os.name != "nt":
+        assert bool(dest.stat().st_mode & stat.S_IXUSR)

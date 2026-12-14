@@ -277,8 +277,9 @@ def test_recorder_privacy_temp_wav_mode_0600_and_header() -> None:
     pcm = _make_pcm_chunk(1000, byte_len=6400)
     wav_path = write_temp_wav_0600(pcm)
     try:
-        mode = stat.S_IMODE(os.stat(wav_path).st_mode)
-        assert mode == 0o600
+        if os.name != "nt":
+            mode = stat.S_IMODE(os.stat(wav_path).st_mode)
+            assert mode == 0o600
         with wave.open(wav_path, "rb") as wf:
             assert wf.getnchannels() == CHANNELS
             assert wf.getsampwidth() == SAMPLE_WIDTH
@@ -295,7 +296,8 @@ def test_recorder_privacy_temp_voice_wav_unlinks_on_exception() -> None:
         with temp_voice_wav(_make_pcm_chunk(500)) as wav_path:
             captured_path = wav_path
             assert os.path.exists(wav_path)
-            assert stat.S_IMODE(os.stat(wav_path).st_mode) == 0o600
+            if os.name != "nt":
+                assert stat.S_IMODE(os.stat(wav_path).st_mode) == 0o600
             raise RuntimeError("boom")
     assert captured_path
     assert not os.path.exists(captured_path)
