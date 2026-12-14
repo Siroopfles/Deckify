@@ -37,6 +37,7 @@ class TestEqualizerHelpers(unittest.TestCase):
             "vocal",
             "gaming",
             "deck_speakers",
+            "tv_soundbar",
             "late_night",
             "custom",
         }
@@ -107,6 +108,35 @@ class TestEqualizerHelpers(unittest.TestCase):
         self.assertIn('"eq_band_0:Gain" 5.0', params)
         self.assertIn('"eq_band_1:Gain" 6.0', params)
         self.assertIn('"eq_band_9:Gain" 1.0', params)
+
+    def test_manual_preamp_and_clipping_warning(self):
+        bands = [4.0] + [0.0] * 9
+        # Auto mode default
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands), -4.0)
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands, preamp_mode="auto", preamp_db=5.0), -4.0)
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="auto", preamp_db=5.0))
+
+        # Manual clamp & invalid input guards
+        self.assertEqual(equalizer.clamp_preamp_db(-15.0), -12.0)
+        self.assertEqual(equalizer.clamp_preamp_db(10.0), 6.0)
+        self.assertEqual(equalizer.clamp_preamp_db(float("nan")), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(float("inf")), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(True), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db("bad"), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(2.36), 2.4)
+
+        # Manual mode + soft clipping warning (no hard clamp)
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands, preamp_mode="manual", preamp_db=3.0), 3.0)
+        self.assertTrue(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=3.0))
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=-4.0))
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=-6.0))
+
+        # Config and pw-cli reflect manual preamp multiplier
+        expected_mult = round(10.0 ** (3.0 / 20.0), 6)
+        conf = equalizer.generate_filter_chain_conf(bands, preamp_mode="manual", preamp_db=3.0)
+        self.assertIn(f'"Mult" = {expected_mult}', conf)
+        params = equalizer.build_pw_cli_params(bands, preamp_mode="manual", preamp_db=3.0)
+        self.assertIn(f'"eq_preamp:Mult" {expected_mult}', params)
 
 
 class TestCommonSettingsEQ(unittest.TestCase):

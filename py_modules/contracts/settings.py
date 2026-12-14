@@ -79,13 +79,62 @@ class AudioSettings:
         FieldMeta(min=0.5, max=3.0, step=0.1, description="Hold delay after voice activity ends (seconds)"),
     ] = 1.2
     eq_preset: Annotated[
-        Literal["flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"],
+        Literal["flat", "bass", "vocal", "gaming", "deck_speakers", "tv_soundbar", "late_night", "custom"],
         FieldMeta(
-            options=("flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"),
+            options=("flat", "bass", "vocal", "gaming", "deck_speakers", "tv_soundbar", "late_night", "custom"),
             description="Active 10-band equalizer preset",
         ),
     ] = "flat"
     eq_custom_bands: list[float] = field(default_factory=lambda: [0.0] * 10)
+    eq_preamp_mode: Annotated[
+        Literal["auto", "manual"],
+        FieldMeta(
+            options=("auto", "manual"),
+            description="Equalizer preamp mode (auto negative headroom or manual override)",
+        ),
+    ] = "auto"
+    eq_preamp_db: Annotated[
+        float,
+        FieldMeta(min=-12.0, max=6.0, step=0.5, description="Manual equalizer preamp gain (dB)"),
+    ] = 0.0
+    bluetooth_audio_profiles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    audio_latency_offset_ms: Annotated[
+        int,
+        FieldMeta(min=-500, max=500, step=10, description="Global audio latency offset for lyrics/HUD timing (ms)"),
+    ] = 0
+    sink_latency_offsets: dict[str, int] = field(default_factory=dict)
+    auto_mute_on_overlay: bool = False
+    auto_mute_action: Annotated[
+        Literal["fade_mute", "pause"],
+        FieldMeta(
+            options=("fade_mute", "pause"),
+            description="Action when external overlay or Alt-Tab occurs",
+        ),
+    ] = "fade_mute"
+    cutscene_auto_pause_enabled: bool = False
+    cutscene_action: Annotated[
+        Literal["pause", "duck"],
+        FieldMeta(
+            options=("pause", "duck"),
+            description="Action on sustained cutscene game audio peaks",
+        ),
+    ] = "pause"
+    cutscene_threshold_db: Annotated[
+        float,
+        FieldMeta(min=-48.0, max=-6.0, step=1.0, description="Game audio peak threshold for cutscene detection (dB)"),
+    ] = -22.0
+    cutscene_hold_ms: Annotated[
+        int,
+        FieldMeta(min=500, max=5000, step=100, description="Peak hold duration before triggering cutscene action (ms)"),
+    ] = 1500
+    cutscene_resume_ms: Annotated[
+        int,
+        FieldMeta(min=1000, max=10000, step=250, description="Quiet window before auto-resuming after cutscene (ms)"),
+    ] = 2500
+    cutscene_duck_pct: Annotated[
+        int,
+        FieldMeta(min=50, max=95, step=5, description="Strong duck attenuation percentage for cutscene action"),
+    ] = 85
     dock_auto_switch_enabled: bool = False
     dock_target_sink: str = "auto"
     dock_respect_bluetooth: bool = True

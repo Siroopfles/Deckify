@@ -167,6 +167,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
       "vocal",
       "gaming",
       "deck_speakers",
+      "tv_soundbar",
       "late_night",
       "custom"
     ],
@@ -176,6 +177,110 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "audio",
     "key": "eq_custom_bands",
     "default": null
+  },
+  "audio.eq_preamp_mode": {
+    "section": "audio",
+    "key": "eq_preamp_mode",
+    "default": "auto",
+    "options": [
+      "auto",
+      "manual"
+    ],
+    "description": "Equalizer preamp mode (auto negative headroom or manual override)"
+  },
+  "audio.eq_preamp_db": {
+    "section": "audio",
+    "key": "eq_preamp_db",
+    "default": 0.0,
+    "min": -12.0,
+    "max": 6.0,
+    "step": 0.5,
+    "description": "Manual equalizer preamp gain (dB)"
+  },
+  "audio.bluetooth_audio_profiles": {
+    "section": "audio",
+    "key": "bluetooth_audio_profiles",
+    "default": null
+  },
+  "audio.audio_latency_offset_ms": {
+    "section": "audio",
+    "key": "audio_latency_offset_ms",
+    "default": 0,
+    "min": -500,
+    "max": 500,
+    "step": 10,
+    "description": "Global audio latency offset for lyrics/HUD timing (ms)"
+  },
+  "audio.sink_latency_offsets": {
+    "section": "audio",
+    "key": "sink_latency_offsets",
+    "default": null
+  },
+  "audio.auto_mute_on_overlay": {
+    "section": "audio",
+    "key": "auto_mute_on_overlay",
+    "default": false
+  },
+  "audio.auto_mute_action": {
+    "section": "audio",
+    "key": "auto_mute_action",
+    "default": "fade_mute",
+    "options": [
+      "fade_mute",
+      "pause"
+    ],
+    "description": "Action when external overlay or Alt-Tab occurs"
+  },
+  "audio.cutscene_auto_pause_enabled": {
+    "section": "audio",
+    "key": "cutscene_auto_pause_enabled",
+    "default": false
+  },
+  "audio.cutscene_action": {
+    "section": "audio",
+    "key": "cutscene_action",
+    "default": "pause",
+    "options": [
+      "pause",
+      "duck"
+    ],
+    "description": "Action on sustained cutscene game audio peaks"
+  },
+  "audio.cutscene_threshold_db": {
+    "section": "audio",
+    "key": "cutscene_threshold_db",
+    "default": -22.0,
+    "min": -48.0,
+    "max": -6.0,
+    "step": 1.0,
+    "description": "Game audio peak threshold for cutscene detection (dB)"
+  },
+  "audio.cutscene_hold_ms": {
+    "section": "audio",
+    "key": "cutscene_hold_ms",
+    "default": 1500,
+    "min": 500,
+    "max": 5000,
+    "step": 100,
+    "description": "Peak hold duration before triggering cutscene action (ms)"
+  },
+  "audio.cutscene_resume_ms": {
+    "section": "audio",
+    "key": "cutscene_resume_ms",
+    "default": 2500,
+    "min": 1000,
+    "max": 10000,
+    "step": 250,
+    "description": "Quiet window before auto-resuming after cutscene (ms)"
+  },
+  "audio.cutscene_duck_pct": {
+    "section": "audio",
+    "key": "cutscene_duck_pct",
+    "default": 85,
+    "min": 50,
+    "max": 95,
+    "step": 5,
+    "description": "Strong duck attenuation percentage for cutscene action"
   },
   "audio.dock_auto_switch_enabled": {
     "section": "audio",

@@ -43,9 +43,13 @@ EQ_PRESETS: dict[str, list[float]] = {
     "vocal": [-2.0, -1.5, -1.0, 0.0, 1.5, 3.5, 4.5, 3.5, 1.5, 0.0],
     "gaming": [2.5, 2.0, 0.5, -2.5, -3.5, -3.0, -1.5, 1.0, 2.5, 2.0],
     "deck_speakers": [0.0, 1.5, 4.0, 2.5, -2.0, 0.0, 1.5, 3.0, 3.5, 2.0],
+    "tv_soundbar": [2.5, 3.0, 2.0, 0.5, 0.0, 1.5, 2.5, 2.0, 1.0, 0.5],
     "late_night": [4.0, 3.5, 2.0, 0.0, -0.5, -1.0, -1.5, -1.0, 2.0, 3.0],
     "custom": [0.0] * 10,
 }
+
+PREAMP_MIN_DB = -12.0
+PREAMP_MAX_DB = 6.0
 
 _PW_CLI_THROTTLE_S = 0.075
 _SAVE_DEBOUNCE_S = 0.5
@@ -73,6 +77,19 @@ def clamp_eq_bands(bands: Any) -> list[float]:
     return result
 
 
+def clamp_preamp_db(val: Any) -> float:
+    """Normalize preamp dB to a finite float clamped to [PREAMP_MIN_DB, PREAMP_MAX_DB]."""
+    if isinstance(val, bool):
+        return 0.0
+    try:
+        parsed = float(val)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(parsed):
+        return 0.0
+    return round(max(PREAMP_MIN_DB, min(PREAMP_MAX_DB, parsed)), 1)
+
+
 def compute_preamp_db(bands: list[float]) -> float:
     """Compute automatic negative preamp headroom: -max(0.0, max(bands))."""
     if not bands:
@@ -83,9 +100,35 @@ def compute_preamp_db(bands: list[float]) -> float:
     return -max_gain
 
 
-def _compute_preamp_mult(bands: list[float]) -> float:
-    preamp_db = compute_preamp_db(bands)
-    return round(10.0 ** (preamp_db / 20.0), 6)
+def resolve_effective_preamp_db(
+    bands: list[float],
+    preamp_mode: str = "auto",
+    preamp_db: float | None = None,
+) -> float:
+    """Resolve effective preamp gain in dB for auto headroom or manual override."""
+    if preamp_mode == "manual" and preamp_db is not None:
+        return clamp_preamp_db(preamp_db)
+    return compute_preamp_db(bands)
+
+
+def is_clipping_warning(
+    bands: list[float],
+    preamp_mode: str = "auto",
+    preamp_db: float | None = None,
+) -> bool:
+    """Return True when effective preamp + max band gain exceeds 0.0 dB (soft warning only)."""
+    effective = resolve_effective_preamp_db(bands, preamp_mode=preamp_mode, preamp_db=preamp_db)
+    max_gain = max((float(b) for b in bands), default=0.0)
+    return (effective + max_gain) > 1e-9
+
+
+def _compute_preamp_mult(
+    bands: list[float],
+    preamp_mode: str = "auto",
+    preamp_db: float | None = None,
+) -> float:
+    effective_db = resolve_effective_preamp_db(bands, preamp_mode=preamp_mode, preamp_db=preamp_db)
+    return round(10.0 ** (effective_db / 20.0), 6)
 
 
 def _is_valid_sink_name(sink_name: str | None) -> bool:
@@ -97,10 +140,15 @@ def _is_valid_sink_name(sink_name: str | None) -> bool:
     return not any(ch in stripped for ch in ('"', "'", "\n", "\r", "{", "}"))
 
 
-def generate_filter_chain_conf(bands: list[float], target_sink: str | None = None) -> str:
+def generate_filter_chain_conf(
+    bands: list[float],
+    target_sink: str | None = None,
+    preamp_mode: str = "auto",
+    preamp_db: float | None = None,
+) -> str:
     """Generate PipeWire libpipewire-module-filter-chain config for 10-band ISO EQ."""
     clamped = clamp_eq_bands(bands)
-    mult = _compute_preamp_mult(clamped)
+    mult = _compute_preamp_mult(clamped, preamp_mode=preamp_mode, preamp_db=preamp_db)
 
     node_lines = [
         f'                    {{ type = builtin name = eq_preamp label = linear     control = {{ "Mult" = {mult} "Add" = 0.0 }} }}'  # noqa: E501
@@ -199,10 +247,14 @@ def parse_eq_node_id(pw_dump_stdout: str, target_name: str = EQ_SINK_NAME) -> in
     return None
 
 
-def build_pw_cli_params(bands: list[float]) -> str:
+def build_pw_cli_params(
+    bands: list[float],
+    preamp_mode: str = "auto",
+    preamp_db: float | None = None,
+) -> str:
     """Format pw-cli set-param Props payload with eq_preamp:Mult and eq_band_0..9:Gain."""
     clamped = clamp_eq_bands(bands)
-    mult = _compute_preamp_mult(clamped)
+    mult = _compute_preamp_mult(clamped, preamp_mode=preamp_mode, preamp_db=preamp_db)
     tokens = [f'"eq_preamp:Mult" {mult}']
     for idx, gain in enumerate(clamped):
         tokens.append(f'"eq_band_{idx}:Gain" {round(float(gain), 2)}')

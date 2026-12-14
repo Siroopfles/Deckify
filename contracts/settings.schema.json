@@ -87,6 +87,7 @@
             "vocal",
             "gaming",
             "deck_speakers",
+            "tv_soundbar",
             "late_night",
             "custom"
           ]
@@ -96,6 +97,64 @@
           "items": {
             "type": "number"
           }
+        },
+        "eq_preamp_mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ]
+        },
+        "eq_preamp_db": {
+          "type": "number"
+        },
+        "bluetooth_audio_profiles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "audio_latency_offset_ms": {
+          "type": "integer"
+        },
+        "sink_latency_offsets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "auto_mute_on_overlay": {
+          "type": "boolean"
+        },
+        "auto_mute_action": {
+          "type": "string",
+          "enum": [
+            "fade_mute",
+            "pause"
+          ]
+        },
+        "cutscene_auto_pause_enabled": {
+          "type": "boolean"
+        },
+        "cutscene_action": {
+          "type": "string",
+          "enum": [
+            "pause",
+            "duck"
+          ]
+        },
+        "cutscene_threshold_db": {
+          "type": "number"
+        },
+        "cutscene_hold_ms": {
+          "type": "integer"
+        },
+        "cutscene_resume_ms": {
+          "type": "integer"
+        },
+        "cutscene_duck_pct": {
+          "type": "integer"
         },
         "dock_auto_switch_enabled": {
           "type": "boolean"
