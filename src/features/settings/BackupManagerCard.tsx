@@ -1,6 +1,10 @@
 import { FC, RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
-import { rpcClient } from "../../core/rpcClient";
+import {
+  rpcClient,
+  type RpcBackupScope,
+  type RpcLayoutKeyDiff,
+} from "../../core/rpcClient";
 import { FaHdd, FaTrashAlt, FaUndo } from "react-icons/fa";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import {
@@ -10,17 +14,70 @@ import {
 import { useTranslation } from "../../i18n";
 
 export type BackupSource = "backups" | "downloads";
+export type BackupMode = RpcBackupScope;
+
+const STEAM_MENU_POS_KEY = "DECKIFY_MENU_POSITION";
+
+function parseValidMenuPosition(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 9) {
+    return raw;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (/^[1-9]$/.test(trimmed)) {
+      return Number.parseInt(trimmed, 10);
+    }
+  }
+  return null;
+}
+
+export function readSteamMenuPositionFromStorage(): number | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    return parseValidMenuPosition(window.localStorage.getItem(STEAM_MENU_POS_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeSteamMenuPositionToStorage(raw: unknown): boolean {
+  const valid = parseValidMenuPosition(raw);
+  if (valid === null) return false;
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return false;
+    window.localStorage.setItem(STEAM_MENU_POS_KEY, String(valid));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formatDiffValue(val: unknown): string {
+  if (val === undefined) return "—";
+  if (val === null) return "null";
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  try {
+    return JSON.stringify(val);
+  } catch {
+    return String(val);
+  }
+}
 
 export interface ProfileBackupPreviewResult {
   ok: boolean;
   filename?: string;
   source?: BackupSource;
+  scope?: BackupMode;
   source_device?: string;
   schema_version?: unknown;
   checksum_valid?: boolean;
   version_mismatch?: boolean;
   created_at?: string;
   deckify_version?: string;
+  changed_layout_keys?: RpcLayoutKeyDiff[];
+  protected_local_keys?: string[];
+  ui_state?: Record<string, unknown>;
   summary?: {
     profiles?: number;
     pinned?: number;
@@ -144,6 +201,7 @@ function renderRestoreActionButtons(props: {
   cancelBtnRef: RefObject<HTMLSpanElement | null>;
   isBusy: boolean;
   previewLoading: boolean;
+  isLayoutScope: boolean;
   hasIntegrityWarning: boolean;
   overrideUnlocked: boolean;
   t: ReturnType<typeof useTranslation>["t"];
@@ -151,7 +209,18 @@ function renderRestoreActionButtons(props: {
   onUnlockOverride: () => void;
   onConfirm: (mode: "merge" | "replace", allowUnverified: boolean) => void;
 }) {
-  const { cancelBtnRef, isBusy, previewLoading, hasIntegrityWarning, overrideUnlocked, t, onCancel, onUnlockOverride, onConfirm } = props;
+  const {
+    cancelBtnRef,
+    isBusy,
+    previewLoading,
+    isLayoutScope,
+    hasIntegrityWarning,
+    overrideUnlocked,
+    t,
+    onCancel,
+    onUnlockOverride,
+    onConfirm,
+  } = props;
   const actionDisabled = isBusy || previewLoading;
   return (
     <Focusable
@@ -181,6 +250,16 @@ function renderRestoreActionButtons(props: {
           onClick={onUnlockOverride}
         >
           {t("settings.backupImportAnyway")}
+        </DeckifyPillButton>
+      ) : isLayoutScope ? (
+        <DeckifyPillButton
+          data-testid="confirm-apply-layout-btn"
+          active
+          disabled={actionDisabled}
+          style={{ minHeight: 44 }}
+          onClick={() => onConfirm("merge", hasIntegrityWarning)}
+        >
+          {isBusy ? "Applying..." : t("layoutProfile.confirmApply")}
         </DeckifyPillButton>
       ) : (
         <>
@@ -229,6 +308,84 @@ const RESTORE_MODAL_PANEL_STYLE = {
   gap: 14,
 } as const;
 
+function renderLayoutPreviewDetails(
+  preview: ProfileBackupPreviewResult,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  const changedKeys = Array.isArray(preview.changed_layout_keys) ? preview.changed_layout_keys : [];
+  const protectedKeys = Array.isArray(preview.protected_local_keys) ? preview.protected_local_keys : [];
+  const incomingMenuPos = parseValidMenuPosition(preview.ui_state?.steam_menu_position);
+
+  return (
+    <div data-testid="layout-preview-panel" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div>
+        <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+          {t("layoutProfile.changedKeysLabel")}
+        </div>
+        {changedKeys.length === 0 ? (
+          <div style={{ fontSize: 12, opacity: 0.72 }}>{t("layoutProfile.noChanges")}</div>
+        ) : (
+          <div style={{ maxHeight: 160, overflowY: "auto", borderRadius: 6, border: "1px solid rgba(255,255,255,0.1)" }}>
+            <table
+              data-testid="layout-preview-diff-table"
+              style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}
+            >
+              <thead>
+                <tr style={{ background: "rgba(255,255,255,0.06)", textAlign: "left" }}>
+                  <th style={{ padding: "4px 8px" }}>Key</th>
+                  <th style={{ padding: "4px 8px" }}>Current</th>
+                  <th style={{ padding: "4px 8px" }}>Incoming</th>
+                </tr>
+              </thead>
+              <tbody>
+                {changedKeys.map((row) => (
+                  <tr key={row.key} style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                    <td style={{ padding: "4px 8px", fontFamily: "monospace" }}>{row.key}</td>
+                    <td style={{ padding: "4px 8px", opacity: 0.72 }}>{formatDiffValue(row.current)}</td>
+                    <td style={{ padding: "4px 8px", color: "#6FE092" }}>{formatDiffValue(row.incoming)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {incomingMenuPos !== null && (
+        <div
+          data-testid="layout-preview-ui-state"
+          style={{ fontSize: 12, opacity: 0.85 }}
+        >
+          <strong>{t("layoutProfile.uiStateLabel")}:</strong>{" "}
+          {t("layoutProfile.steamMenuPosLabel")}: {incomingMenuPos}
+        </div>
+      )}
+
+      <div
+        data-testid="layout-preview-protected-keys"
+        style={{
+          padding: "8px 10px",
+          borderRadius: 6,
+          background: "rgba(255, 193, 7, 0.1)",
+          border: "1px solid rgba(255, 193, 7, 0.35)",
+          fontSize: 11,
+          lineHeight: 1.4,
+        }}
+      >
+        <div style={{ fontWeight: 700, color: "#FFD54F", marginBottom: 2 }}>
+          {t("layoutProfile.protectedKeysLabel")}
+        </div>
+        <div style={{ opacity: 0.8 }}>{t("layoutProfile.protectedKeysDesc")}</div>
+        {protectedKeys.length > 0 && (
+          <div style={{ marginTop: 4, fontFamily: "monospace", opacity: 0.78, wordBreak: "break-word" }}>
+            {protectedKeys.join(", ")}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   backup,
   preview = null,
@@ -243,6 +400,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   const hasIntegrityWarning = Boolean(
     preview && (preview.checksum_valid === false || preview.version_mismatch === true)
   );
+  const isLayoutScope = preview?.scope === "layout";
   const [overrideUnlocked, setOverrideUnlocked] = useState(false);
 
   useEffect(() => { setOverrideUnlocked(false); }, [backup.filename, hasIntegrityWarning]);
@@ -263,16 +421,18 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
         style={RESTORE_MODAL_PANEL_STYLE}
       >
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#FFFFFF" }}>
-          Restore Profile Backup?
+          {isLayoutScope ? t("layoutProfile.previewTitle") : "Restore Profile Backup?"}
         </h3>
         {previewLoading ? (
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.75 }}>{t("common.loading")}</p>
+        ) : isLayoutScope && preview?.ok ? (
+          renderLayoutPreviewDetails(preview, t)
         ) : (
           <p data-testid="backup-preview-summary" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>
             {previewSummaryText}
           </p>
         )}
-        {preview?.ok && preview.diff && (
+        {!isLayoutScope && preview?.ok && preview.diff && (
           <div style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.4 }}>{formatRestoreDiffSummary(preview.diff)}</div>
         )}
         {hasIntegrityWarning && (
@@ -288,6 +448,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
           cancelBtnRef,
           isBusy,
           previewLoading,
+          isLayoutScope,
           hasIntegrityWarning,
           overrideUnlocked,
           t,
@@ -391,18 +552,34 @@ const DEFAULT_BACKUP_ERROR =
 
 async function executeCreateBackup(opts: {
   source: BackupSource;
+  mode: BackupMode;
   setCreating: (v: boolean) => void;
   setErrorText: (v: string | null) => void;
   showToast: (msg: string) => void;
+  exportedToast: string;
   reportError: (msg?: string | null) => void;
   loadBackups: () => Promise<void>;
 }) {
   opts.setCreating(true);
   opts.setErrorText(null);
   try {
-    const res = await rpcClient.createProfileBackup(opts.source);
+    const uiState =
+      opts.mode === "layout"
+        ? (() => {
+            const pos = readSteamMenuPositionFromStorage();
+            return pos !== null ? { steam_menu_position: pos } : null;
+          })()
+        : null;
+    const res =
+      opts.mode === "layout"
+        ? await rpcClient.createProfileBackup(opts.source, "layout", uiState)
+        : await rpcClient.createProfileBackup(opts.source);
     if (res?.ok) {
-      opts.showToast(`Backup saved: ${res.filename ?? "snapshot"}`);
+      opts.showToast(
+        opts.mode === "layout"
+          ? opts.exportedToast
+          : `Backup saved: ${res.filename ?? "snapshot"}`,
+      );
       await opts.loadBackups();
     } else {
       opts.reportError(res?.error);
@@ -419,6 +596,8 @@ async function executeRestoreBackup(opts: {
   mode: "merge" | "replace";
   source: BackupSource;
   allowUnverified: boolean;
+  isLayoutScope: boolean;
+  appliedToast: string;
   setBusyAction: (v: "restoring" | "deleting" | null) => void;
   setErrorText: (v: string | null) => void;
   setPendingRestore: (v: ProfileBackupEntry | null) => void;
@@ -433,12 +612,16 @@ async function executeRestoreBackup(opts: {
   try {
     const res = await rpcClient.restoreProfileBackup(opts.filename, opts.mode, opts.source, opts.allowUnverified);
     if (res?.ok) {
+      const appliedUiState = (res as { applied_ui_state?: Record<string, unknown> }).applied_ui_state;
+      if (appliedUiState && typeof appliedUiState === "object") {
+        writeSteamMenuPositionToStorage(appliedUiState.steam_menu_position);
+      }
       opts.setPendingRestore(null);
       opts.setRestorePreview(null);
       await opts.refreshStatus();
       const warnMsg = Array.isArray(res.warnings) && res.warnings.length > 0 ? res.warnings.join(" ") : null;
       opts.setWarningBanner(warnMsg);
-      opts.showToast(warnMsg || `Profile restored (${opts.mode})`);
+      opts.showToast(warnMsg || (opts.isLayoutScope ? opts.appliedToast : `Profile restored (${opts.mode})`));
     } else {
       opts.reportError(res?.error);
     }
@@ -502,7 +685,9 @@ async function fetchBackupsList(
 function useBackupManagerState(
   refreshStatus: () => void | Promise<void>,
   showToast: (msg: string) => void,
+  t: ReturnType<typeof useTranslation>["t"],
 ) {
+  const [backupMode, setBackupMode] = useState<BackupMode>("full");
   const [source, setSource] = useState<BackupSource>("backups");
   const [backups, setBackups] = useState<ProfileBackupEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -543,15 +728,35 @@ function useBackupManagerState(
 
   const handleCreateBackup = () => {
     if (creating || busyAction !== null) return;
-    return executeCreateBackup({ source, setCreating, setErrorText, showToast, reportError, loadBackups });
+    return executeCreateBackup({
+      source,
+      mode: backupMode,
+      setCreating,
+      setErrorText,
+      showToast,
+      exportedToast: t("layoutProfile.exportedToast"),
+      reportError,
+      loadBackups,
+    });
   };
 
   const handleConfirmRestore = (mode: "merge" | "replace", allowUnverified = false) => {
     if (!pendingRestore || busyAction !== null) return;
     return executeRestoreBackup({
-      filename: pendingRestore.filename, mode, source, allowUnverified,
-      setBusyAction, setErrorText, setPendingRestore, setRestorePreview, setWarningBanner,
-      refreshStatus, showToast, reportError,
+      filename: pendingRestore.filename,
+      mode,
+      source,
+      allowUnverified,
+      isLayoutScope: restorePreview?.scope === "layout",
+      appliedToast: t("layoutProfile.appliedToast"),
+      setBusyAction,
+      setErrorText,
+      setPendingRestore,
+      setRestorePreview,
+      setWarningBanner,
+      refreshStatus,
+      showToast,
+      reportError,
     });
   };
 
@@ -564,6 +769,7 @@ function useBackupManagerState(
   };
 
   return {
+    backupMode, setBackupMode,
     source, setSource, backups, loading, creating, busyAction,
     pendingRestore, setPendingRestore, restorePreview, setRestorePreview, previewLoading,
     pendingDelete, setPendingDelete, warningBanner, errorText,
@@ -684,20 +890,33 @@ function renderBackupListSection(props: {
 }
 
 function renderBackupCardHeader(props: {
+  backupMode: BackupMode;
   creating: boolean;
   disabled: boolean;
   source: BackupSource;
   sourceDisabled: boolean;
   t: ReturnType<typeof useTranslation>["t"];
+  onSelectMode: (mode: BackupMode) => void;
   onCreate: () => void;
   onSelectSource: (source: BackupSource) => void;
 }) {
-  const { creating, disabled, source, sourceDisabled, t, onCreate, onSelectSource } = props;
+  const {
+    backupMode,
+    creating,
+    disabled,
+    source,
+    sourceDisabled,
+    t,
+    onSelectMode,
+    onCreate,
+    onSelectSource,
+  } = props;
+  const isLayoutMode = backupMode === "layout";
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8 }}>
-          <FaHdd /> Profile Backup &amp; Restore
+          <FaHdd /> {isLayoutMode ? t("layoutProfile.exportTitle") : "Profile Backup & Restore"}
         </h3>
         <DeckifyPillButton
           data-testid="create-backup-btn"
@@ -705,11 +924,41 @@ function renderBackupCardHeader(props: {
           onClick={onCreate}
           style={{ ...COMPACT_BTN_STYLE, border: "1px solid var(--deckify-accent, #1DB954)", padding: "8px 16px" }}
         >
-          {creating ? "Creating..." : "Create Backup"}
+          {creating
+            ? "Creating..."
+            : isLayoutMode
+              ? t("layoutProfile.exportButton")
+              : "Create Backup"}
         </DeckifyPillButton>
       </div>
+      <Focusable
+        data-testid="backup-mode-toggle"
+        flow-children="horizontal"
+        style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}
+      >
+        <DeckifyPillButton
+          data-testid="backup-mode-full-btn"
+          active={backupMode === "full"}
+          disabled={sourceDisabled}
+          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
+          onClick={() => onSelectMode("full")}
+        >
+          {t("layoutProfile.modeFull")}
+        </DeckifyPillButton>
+        <DeckifyPillButton
+          data-testid="backup-mode-layout-btn"
+          active={backupMode === "layout"}
+          disabled={sourceDisabled}
+          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
+          onClick={() => onSelectMode("layout")}
+        >
+          {t("layoutProfile.modeLayout")}
+        </DeckifyPillButton>
+      </Focusable>
       <p style={{ margin: "0 0 12px 0", fontSize: 14, opacity: 0.72, lineHeight: 1.5 }}>
-        Save a secret-redacted JSON snapshot of your settings, game profiles, lyric offsets, pinned playlists, and Deck Wrapped stats to ~/.config/deckify/backups/ or ~/Downloads.
+        {isLayoutMode
+          ? t("layoutProfile.exportDesc")
+          : "Save a secret-redacted JSON snapshot of your settings, game profiles, lyric offsets, pinned playlists, and Deck Wrapped stats to ~/.config/deckify/backups/ or ~/Downloads."}
       </p>
       <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <span style={{ fontSize: 12, opacity: 0.75 }}>{t("settings.backupSourceLabel")}:</span>
@@ -765,7 +1014,7 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
   showToast,
 }) => {
   const { t } = useTranslation();
-  const s = useBackupManagerState(refreshStatus, showToast);
+  const s = useBackupManagerState(refreshStatus, showToast, t);
 
   return (
     <div
@@ -773,11 +1022,13 @@ export const BackupManagerCard: FC<BackupManagerCardProps> = ({
       style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
     >
       {renderBackupCardHeader({
+        backupMode: s.backupMode,
         creating: s.creating,
         disabled: s.creating || s.busyAction !== null,
         source: s.source,
         sourceDisabled: s.loading || s.busyAction !== null,
         t,
+        onSelectMode: s.setBackupMode,
         onCreate: () => s.handleCreateBackup(),
         onSelectSource: s.setSource,
       })}

@@ -28,6 +28,7 @@ const mockToggleLike = vi.fn().mockResolvedValue({ ok: true, is_liked: true });
 const mockGetTrackLyricsOffset = vi.fn().mockResolvedValue({ ok: true, offset_ms: 0 });
 const mockSetPlaybackSpeed = vi.fn().mockResolvedValue({ ok: true, speed: 1.25 });
 const mockSetTravelMode = vi.fn().mockResolvedValue({ ok: true, travel_mode_enabled: true });
+const mockGetFeatureStatuses = vi.fn().mockResolvedValue({ ok: true, features: [] });
 const mockScrubDelta = vi.fn();
 const mockScrubTo = vi.fn();
 const mockToasterToast = vi.fn();
@@ -55,6 +56,7 @@ vi.mock("@decky/api", () => ({
     if (name === "get_track_lyrics_offset") return (...args: any[]) => mockGetTrackLyricsOffset(...args);
     if (name === "set_playback_speed") return (...args: any[]) => mockSetPlaybackSpeed(...args);
     if (name === "set_travel_mode") return (...args: any[]) => mockSetTravelMode(...args);
+    if (name === "get_feature_statuses") return (...args: any[]) => mockGetFeatureStatuses(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
   addEventListener: vi.fn(() => vi.fn()),
@@ -861,6 +863,63 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
     );
     expect(travelToggle.props.checked).toBe(false);
 
+    plugin.onDismount?.();
+  });
+
+  it("hides QAM quarantine banner when no feature is quarantined (SAFE-01)", async () => {
+    mockGetFeatureStatuses.mockResolvedValue({
+      ok: true,
+      features: [
+        { feature_id: "spectrum", enabled: true, running: true, quarantined: false, error_count: 0, last_error: null },
+      ],
+    });
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: false });
+
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    const nodes = flattenNodes(renderContent());
+    expect(nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-banner")).toBeUndefined();
+    plugin.onDismount?.();
+  });
+
+  it("renders QAM quarantine banner when a feature is quarantined and links to Safe Mode (SAFE-01)", async () => {
+    mockGetFeatureStatuses.mockResolvedValue({
+      ok: true,
+      features: [
+        { feature_id: "spectrum", enabled: true, running: false, quarantined: true, error_count: 3, last_error: "crash" },
+      ],
+    });
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: false });
+
+    await import("../../index");
+    const { showModal } = await import("@decky/ui");
+    (showModal as any).mockClear();
+    const plugin = capturedPluginFactory!();
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    const nodes = flattenNodes(renderContent());
+    const banner = nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-banner");
+    expect(banner).toBeDefined();
+    const actionBtn = nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-action-btn");
+    expect(actionBtn).toBeDefined();
+    actionBtn.props.onClick();
+    expect(showModal).toHaveBeenCalledTimes(1);
     plugin.onDismount?.();
   });
 });

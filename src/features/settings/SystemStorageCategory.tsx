@@ -7,6 +7,7 @@ import { useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { BackupManagerCard } from "./BackupManagerCard";
 import { PrivacyDiagnosticsCard } from "./PrivacyDiagnosticsCard";
+import { SafeModeRecoveryCard } from "./SafeModeRecoveryCard";
 import { StorageDashboardCard } from "./StorageDashboardCard";
 import { DeckyHealthRow } from "./DeckyHealthRow";
 import type { SettingsEntry } from "./settingsRegistry";
@@ -661,6 +662,19 @@ export function buildSystemStorageEntries({
       title: "Privacy & Diagnostics",
       keywords: "privacy diagnostics logs telemetry export bug report clear",
       node: <PrivacyDiagnosticsCard refreshStatus={refreshStatus} showToast={showToast} />,
+    },
+    {
+      id: "system-safe-mode-recovery",
+      categoryId: "system_storage",
+      title: t("safeMode.title"),
+      keywords: "safe mode recovery diagnostics quarantine restore snapshot",
+      node: (
+        <SafeModeRecoveryCard
+          featureStatuses={c.effectiveFeatureStatuses}
+          refreshStatus={refreshStatus}
+          showToast={showToast}
+        />
+      ),
     },
     {
       id: "system-modules-advanced",

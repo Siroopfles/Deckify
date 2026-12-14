@@ -80,6 +80,7 @@ import {
   type AudioStreamInfo,
   type EcoStatusInfo,
   type EngineSettings,
+  type FeatureStatus,
   type FsmState,
   type PinnedPlaylistItem,
   type ResilienceStatusInfo,
@@ -1898,6 +1899,7 @@ interface RenderQamSectionsArgs {
   s: QamState;
   clock: ReturnType<typeof usePlaybackClock>;
   ecoSleepVisible: boolean;
+  featureStatuses: FeatureStatus[];
   refreshStatus: () => Promise<void>;
   transport: ReturnType<typeof useQamTransportActions>;
   engine: ReturnType<typeof useQamEngineActions>;
@@ -2050,12 +2052,13 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
 };
 
 function renderQamSections({
-  s, clock, ecoSleepVisible, refreshStatus, transport, engine, actions, t,
+  s, clock, ecoSleepVisible, featureStatuses, refreshStatus, transport, engine, actions, t,
 }: RenderQamSectionsArgs) {
   const currentTvOverride: TvLayoutOverride =
     s.settings.tv_layout_override === "tv" || s.settings.tv_layout_override === "handheld"
       ? s.settings.tv_layout_override
       : "auto";
+  const hasQuarantinedFeature = featureStatuses.some((f) => Boolean(f.quarantined));
   return (
     <PanelSection title="Deckify">
       <QamProfileSwitcher onSwitched={() => void refreshStatus()} />
@@ -2067,6 +2070,41 @@ function renderQamSections({
         onStartEngine={() => void engine.handleToggleEngine(true)}
         onSwitchToDeck={() => void engine.handleSwitchToDeck()}
       />
+      {hasQuarantinedFeature && (
+        <PanelSectionRow>
+          <div
+            data-testid="qam-quarantine-banner"
+            style={{
+              ...QAM_CARD_STYLE,
+              background: "rgba(255, 193, 7, 0.12)",
+              border: "1px solid rgba(255, 193, 7, 0.35)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 600, color: "#FFD54F", lineHeight: 1.35 }}>
+              {t("safeMode.qamQuarantineBanner")}
+            </div>
+            <DialogButton
+              data-testid="qam-quarantine-action-btn"
+              onClick={() => openExpandedView()}
+              style={{
+                minHeight: 32,
+                padding: "4px 10px",
+                fontSize: 11,
+                fontWeight: 700,
+                borderRadius: 6,
+                border: "1px solid rgba(255, 193, 7, 0.45)",
+                background: "rgba(255, 193, 7, 0.16)",
+                color: "#FFD54F",
+              }}
+            >
+              {t("safeMode.qamQuarantineAction")}
+            </DialogButton>
+          </div>
+        </PanelSectionRow>
+      )}
       <QamAuthAndAlerts
         authenticated={s.authenticated} needsReauth={s.needsReauth} qrUrl={s.qrUrl}
         onStartLogin={actions.handleStartLogin} resilienceStatus={s.resilienceStatus}
@@ -2223,6 +2261,7 @@ export const QuickAccessMenu: FC = () => {
           s,
           clock,
           ecoSleepVisible: Boolean(isFeatureActive(featureStatuses, "eco") && s.ecoStatus?.engine_sleeping),
+          featureStatuses,
           refreshStatus,
           transport,
           engine,

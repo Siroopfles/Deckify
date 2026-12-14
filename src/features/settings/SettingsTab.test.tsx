@@ -47,6 +47,34 @@ const mockGetSpotifyFlatpakStatus = vi.fn().mockResolvedValue({
 });
 const mockStartSpotifyFlatpakInstall = vi.fn().mockResolvedValue({ ok: true });
 const mockCancelSpotifyFlatpakInstall = vi.fn().mockResolvedValue({ ok: true });
+const mockGetSafeModeStatus = vi.fn().mockResolvedValue({
+  ok: true,
+  safe_mode_active: false,
+  has_snapshot: false,
+  snapshot_features: {},
+  quarantined_features: [],
+});
+const mockRunSafeModeDiagnostics = vi.fn().mockResolvedValue({
+  ok: true,
+  healthy: true,
+  checks: [
+    { id: "registry", name: "Feature Registry", ok: true, status: "ok", detail: "All healthy", affected_features: [], evidence: [] },
+  ],
+  failing_features: [],
+  safe_mode_active: false,
+  has_snapshot: false,
+});
+const mockActivateSafeMode = vi.fn().mockResolvedValue({ ok: true, safe_mode_active: true });
+const mockRestoreSafeModeSnapshot = vi.fn().mockResolvedValue({ ok: true, safe_mode_active: false });
+const mockPreviewProfileBackup = vi.fn().mockResolvedValue({
+  ok: true,
+  scope: "layout",
+  filename: "deckify-layout-20261214.json",
+  checksum_valid: true,
+  changed_layout_keys: [{ key: "theme_accent", current: "#1DB954", incoming: "#4A90E2" }],
+  protected_local_keys: ["dock_target_sink", "offline_storage_path", "access_token"],
+  ui_state: { steam_menu_position: 4 },
+});
 const mockAddEventListener = vi.fn(() => "listener-token");
 const mockRemoveEventListener = vi.fn();
 
@@ -133,6 +161,21 @@ vi.mock("@decky/api", () => ({
     if (name === "cancel_spotify_flatpak_install") {
       return (...args: any[]) => mockCancelSpotifyFlatpakInstall(...args);
     }
+    if (name === "get_safe_mode_status") {
+      return (...args: any[]) => mockGetSafeModeStatus(...args);
+    }
+    if (name === "run_safe_mode_diagnostics") {
+      return (...args: any[]) => mockRunSafeModeDiagnostics(...args);
+    }
+    if (name === "activate_safe_mode") {
+      return (...args: any[]) => mockActivateSafeMode(...args);
+    }
+    if (name === "restore_safe_mode_snapshot") {
+      return (...args: any[]) => mockRestoreSafeModeSnapshot(...args);
+    }
+    if (name === "preview_profile_backup") {
+      return (...args: any[]) => mockPreviewProfileBackup(...args);
+    }
     return vi.fn().mockResolvedValue({ ok: true });
   },
   addEventListener: (...args: any[]) => (mockAddEventListener as any)(...args),
@@ -193,6 +236,9 @@ vi.mock("react-icons/fa", () => ({
   FaWifi: () => ({ type: "FaWifi" }),
   FaHdd: () => ({ type: "FaHdd" }),
   FaTv: () => ({ type: "FaTv" }),
+  FaShieldAlt: () => ({ type: "FaShieldAlt" }),
+  FaCheckCircle: () => ({ type: "FaCheckCircle" }),
+  FaExclamationTriangle: () => ({ type: "FaExclamationTriangle" }),
 }));
 
 vi.mock("react/jsx-dev-runtime", () => ({
@@ -218,9 +264,39 @@ vi.mock("react/jsx-runtime", () => ({
 let mockAudioSinksState: any[] | null = null;
 let mockDeprecationWarningsState: any[] | null = null;
 let mockEmptyArrayCallCount = 0;
+let statefulHookMode = false;
+let statefulValues: any[] = [];
+let statefulIdx = 0;
+
+function beginStatefulRender() {
+  statefulHookMode = true;
+  statefulIdx = 0;
+}
+
+function resetStatefulHooks() {
+  statefulHookMode = true;
+  statefulValues = [];
+  statefulIdx = 0;
+}
+
+function endStatefulHooks() {
+  statefulHookMode = false;
+  statefulValues = [];
+  statefulIdx = 0;
+}
 
 vi.mock("react", () => ({
   useState: (init: any) => {
+    if (statefulHookMode) {
+      const i = statefulIdx++;
+      if (!(i in statefulValues)) {
+        statefulValues[i] = typeof init === "function" ? init() : init;
+      }
+      const setter = (next: any) => {
+        statefulValues[i] = typeof next === "function" ? next(statefulValues[i]) : next;
+      };
+      return [statefulValues[i], setter];
+    }
     const val = typeof init === "function" ? init() : init;
     if (Array.isArray(val) && val.length === 0) {
       mockEmptyArrayCallCount += 1;
@@ -233,7 +309,10 @@ vi.mock("react", () => ({
     }
     return [val, vi.fn()];
   },
-  useEffect: (fn: any) => fn(),
+  useEffect: (fn: any) => {
+    if (statefulHookMode) return;
+    fn();
+  },
   useCallback: (fn: any) => fn,
   useRef: (init: any) => ({ current: init }),
   useMemo: (fn: any) => fn(),
@@ -259,6 +338,7 @@ import {
 import { AppearanceHudCategory } from "./AppearanceHudCategory";
 import { ControlsChordsCategory } from "./ControlsChordsCategory";
 import { SystemStorageCategory, WolSettingsCard, HaEmitterSettingsCard } from "./SystemStorageCategory";
+import { SafeModeRecoveryCard } from "./SafeModeRecoveryCard";
 import {
   BackupManagerCard,
   RestoreBackupConfirmModal,
@@ -2895,5 +2975,210 @@ describe("Phase 42 Audio DSP 2.0 UI cards", () => {
     const testBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-test-emit-btn")[0];
     await testBtn.props.onClick();
     expect(mockTestHaEmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("mounts SafeModeRecoveryCard inside SystemStorageCategory with zero flow-children='row'", () => {
+    const tree = SystemStorageCategory({
+      props: { status: null } as any,
+      status: null,
+      c: {
+        isDevMode: false,
+        deprecationWarnings: [],
+        localSettings: {},
+        liveResilienceStatus: null,
+        setLiveResilienceStatus: vi.fn(),
+        effectiveFeatureStatuses: [],
+        handleToggleFeature: vi.fn(),
+        updateSetting: vi.fn(),
+      } as any,
+      t: (k: string) => k,
+      showToast: vi.fn(),
+      refreshStatus: vi.fn(),
+    }) as any;
+
+    expect(findNodes(tree, (n) => n.type === SafeModeRecoveryCard).length).toBe(1);
+    expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+  });
+
+  it("SafeModeRecoveryCard blocks bulk disable when healthy and shows collapsible override", async () => {
+    mockRunSafeModeDiagnostics.mockClear();
+    mockRunSafeModeDiagnostics.mockResolvedValue({
+      ok: true,
+      healthy: true,
+      checks: [
+        { id: "registry", name: "Feature Registry", ok: true, status: "ok", detail: "All healthy", affected_features: [], evidence: [] },
+      ],
+      failing_features: [],
+      safe_mode_active: false,
+      has_snapshot: false,
+    });
+    const showToast = vi.fn();
+    try {
+      resetStatefulHooks();
+      let tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: true, quarantined: false, last_error: null }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+
+      const runBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-run-diagnostics-btn")[0];
+      runBtn.props.onClick();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(mockRunSafeModeDiagnostics).toHaveBeenCalledTimes(1);
+
+      beginStatefulRender();
+      tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: true, quarantined: false, last_error: null }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-healthy-panel").length).toBe(1);
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-failing-panel").length).toBe(0);
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-override-section").length).toBe(0);
+
+      const overrideToggle = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-override-toggle-btn")[0];
+      overrideToggle.props.onClick();
+
+      beginStatefulRender();
+      tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: true, quarantined: false, last_error: null }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-override-section").length).toBe(1);
+      expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+    } finally {
+      endStatefulHooks();
+    }
+  });
+
+  it("SafeModeRecoveryCard requires explicit confirmation before disabling failing modules and supports 1-click restore", async () => {
+    mockActivateSafeMode.mockClear();
+    mockRestoreSafeModeSnapshot.mockClear();
+    mockRunSafeModeDiagnostics.mockResolvedValue({
+      ok: true,
+      healthy: false,
+      checks: [
+        { id: "registry", name: "Feature Registry", ok: false, status: "fail", detail: "spectrum quarantined", affected_features: ["spectrum"], evidence: [] },
+      ],
+      failing_features: ["spectrum"],
+      safe_mode_active: false,
+      has_snapshot: false,
+    });
+    const showToast = vi.fn();
+    try {
+      resetStatefulHooks();
+      let tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: false, quarantined: true, last_error: "boom" }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+
+      const runBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-run-diagnostics-btn")[0];
+      runBtn.props.onClick();
+      await new Promise((r) => setTimeout(r, 0));
+
+      beginStatefulRender();
+      tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: false, quarantined: true, last_error: "boom" }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-failing-panel").length).toBe(1);
+      expect(mockActivateSafeMode).not.toHaveBeenCalled();
+
+      const prepareBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-prepare-disable-btn")[0];
+      prepareBtn.props.onClick();
+      expect(mockActivateSafeMode).not.toHaveBeenCalled();
+
+      beginStatefulRender();
+      tree = SafeModeRecoveryCard({
+        featureStatuses: [{ feature_id: "spectrum", label: "Spectrum", enabled: true, running: false, quarantined: true, last_error: "boom" }],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+      mockGetSafeModeStatus.mockResolvedValueOnce({
+        ok: true,
+        safe_mode_active: true,
+        has_snapshot: true,
+        snapshot_features: { spectrum: true },
+        quarantined_features: [],
+      });
+      const confirmBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-confirm-disable-btn")[0];
+      confirmBtn.props.onClick();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(mockActivateSafeMode).toHaveBeenCalledWith(["spectrum"], false);
+
+      beginStatefulRender();
+      tree = SafeModeRecoveryCard({
+        featureStatuses: [],
+        refreshStatus: vi.fn(),
+        showToast,
+      }) as any;
+      const restoreBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "safe-mode-restore-btn")[0];
+      expect(restoreBtn).toBeDefined();
+      restoreBtn.props.onClick();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(mockRestoreSafeModeSnapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      endStatefulHooks();
+    }
+  });
+
+  it("BackupManagerCard supports Layout & Device Profile mode toggle, export with ui_state, and preview confirmation", async () => {
+    mockCreateProfileBackup.mockClear();
+    const prevWindow = (globalThis as any).window;
+    const storageMap = new Map<string, string>([["DECKIFY_MENU_POSITION", "5"]]);
+    (globalThis as any).window = {
+      localStorage: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => { storageMap.set(k, v); },
+      },
+    };
+    try {
+      const showToast = vi.fn();
+      resetStatefulHooks();
+      let tree = BackupManagerCard({ refreshStatus: vi.fn(), showToast }) as any;
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "backup-mode-toggle").length).toBe(1);
+      expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+
+      const layoutModeBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "backup-mode-layout-btn")[0];
+      layoutModeBtn.props.onClick();
+
+      beginStatefulRender();
+      tree = BackupManagerCard({ refreshStatus: vi.fn(), showToast }) as any;
+      const exportBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "create-backup-btn")[0];
+      await exportBtn.props.onClick();
+      expect(mockCreateProfileBackup).toHaveBeenCalledWith("backups", "layout", { steam_menu_position: 5 });
+
+      // Layout preview modal renders diff table, protected keys notice, and requires explicit confirmation
+      resetStatefulHooks();
+      const onConfirm = vi.fn();
+      const modalTree = RestoreBackupConfirmModal({
+        backup: { filename: "deckify-layout-20261214.json", created_at: "2026-12-14T12:00:00Z" } as any,
+        preview: {
+          ok: true,
+          scope: "layout",
+          filename: "deckify-layout-20261214.json",
+          checksum_valid: true,
+          changed_layout_keys: [{ key: "theme_accent", current: "#1DB954", incoming: "#4A90E2" }],
+          protected_local_keys: ["dock_target_sink", "access_token"],
+          ui_state: { steam_menu_position: 4 },
+        },
+        previewLoading: false,
+        isBusy: false,
+        onCancel: vi.fn(),
+        onConfirm,
+      }) as any;
+      expect(findNodes(modalTree, (n) => n.props?.["data-testid"] === "layout-preview-diff-table").length).toBe(1);
+      expect(findNodes(modalTree, (n) => n.props?.["data-testid"] === "layout-preview-protected-keys").length).toBe(1);
+      expect(findNodes(modalTree, (n) => n.props?.["data-testid"] === "layout-preview-ui-state").length).toBe(1);
+      const confirmApplyBtn = findNodes(modalTree, (n) => n.props?.["data-testid"] === "confirm-apply-layout-btn")[0];
+      confirmApplyBtn.props.onClick();
+      expect(onConfirm).toHaveBeenCalledWith("merge", false);
+    } finally {
+      endStatefulHooks();
+      (globalThis as any).window = prevWindow;
+    }
   });
 });
