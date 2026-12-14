@@ -2612,6 +2612,7 @@ describe("SettingsTab - Phase 39 Categorized UI, Live Search & Storage Dashboard
     expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-lyrics").length).toBe(1);
     expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-spotify").length).toBe(1);
     expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-offline").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "storage-row-voice_models").length).toBe(1);
   });
 
   it("StorageClearConfirmModal displays Cancel button before Confirm for safe default focus", () => {
@@ -2761,5 +2762,38 @@ describe("Phase 42 Audio DSP 2.0 UI cards", () => {
     expect(launchBtn).toBeDefined();
     launchBtn.props.onClick();
     expect(onLaunch).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Voice Search settings card with opt-in default OFF, small model warning, and zero flow-children='row'", () => {
+    const updateSetting = vi.fn().mockResolvedValue(undefined);
+    const expandFn = (node: any): any => {
+      if (!node || typeof node !== "object") return node;
+      if (Array.isArray(node)) return node.map(expandFn);
+      if (typeof node.type === "function") return expandFn(node.type(node.props || {}));
+      if (node.props && node.props.children !== undefined) {
+        return { ...node, props: { ...node.props, children: expandFn(node.props.children) } };
+      }
+      return node;
+    };
+    const tree = expandFn(
+      ControlsChordsCategory({
+        status: { ok: true, settings: { voice_search_enabled: false, voice_search_model: "small" } } as any,
+        c: {
+          localSettings: { voice_search_enabled: false, voice_search_model: "small", voice_search_language: "auto", voice_search_mic_source: "" },
+          effectiveFeatureStatuses: {},
+          updateSetting,
+        } as any,
+        t: (key: string) => key,
+        currentChordBindings: {} as any,
+        handleSaveChordBindings: vi.fn().mockResolvedValue(true),
+        showToast: vi.fn(),
+        refreshStatus: vi.fn(),
+      }),
+    );
+
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-settings-card").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-model-small-warning").length).toBe(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-privacy-note").length).toBe(1);
+    expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
   });
 });

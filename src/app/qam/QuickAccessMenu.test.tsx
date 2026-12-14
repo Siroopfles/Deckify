@@ -129,6 +129,9 @@ vi.mock("react-icons/fa", () => {
     FaPlus: Icon,
     FaCompactDisc: Icon,
     FaChevronDown: Icon,
+    FaMicrophone: Icon,
+    FaMicrophoneSlash: Icon,
+    FaStop: Icon,
     FaChevronRight: Icon,
     FaMoon: Icon,
   };

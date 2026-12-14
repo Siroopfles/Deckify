@@ -228,9 +228,9 @@ def _build_service(
 ) -> tuple[VoiceSearchService, _FakePlugin, list[tuple[str, dict[str, Any]]], _FakeLogger]:
     merged_settings = {
         "voice_search_enabled": True,
-        "voice_model": "base",
-        "voice_language": "auto",
-        "voice_mic_source": "",
+        "voice_search_model": "base",
+        "voice_search_language": "auto",
+        "voice_search_mic_source": "",
     }
     if settings:
         merged_settings.update(settings)
@@ -644,7 +644,7 @@ def test_privacy_diagnostics_zip_excludes_voice_models_and_temp_wavs(tmp_path: A
     (log_dir / "deckify-voice-leak.wav").write_bytes(b"RIFFfakewav")
 
     out_dir = tmp_path / "out"
-    plugin = _FakePlugin({"voice_search_enabled": True, "voice_model": "base"})
+    plugin = _FakePlugin({"voice_search_enabled": True, "voice_search_model": "base"})
 
     with patch.object(common, "CACHE_DIR", str(cache_dir)):
         result = asyncio.run(export_diagnostics_zip(plugin, output_dir=str(out_dir), log_dir=str(log_dir)))

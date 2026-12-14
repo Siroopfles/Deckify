@@ -462,6 +462,25 @@ const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
     case "toggle_lyrics":
       await handleToggleLyricsChord();
       break;
+    case "voice_search": {
+      // Non-focus-stealing chord trigger (T-43-10): SilentBanner only, no modal.
+      try {
+        const res = await rpcClient.startVoiceSearch("chord");
+        if (res && res.ok === false) {
+          notifyMessage(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "Microphone or whisper-cli unavailable",
+            "neutral",
+          );
+        } else if (res?.action === "stopping") {
+          notifyMessage("Processing...", "neutral");
+        }
+      } catch {
+        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
+      }
+      break;
+    }
   }
 };
 
@@ -694,6 +713,30 @@ export const setupChordListener = (): (() => void) | null => {
       subscribeFrontendInput();
     };
     const resumeEventSub = addEventListener<[unknown]>("deck_resumed", handleResume);
+    const voiceStateSub = addEventListener<[{ state?: string; source?: string; action?: string; query?: string; reason?: string }]>("voice_search_state", (payload) => {
+      if (disposed || !payload || typeof payload !== "object" || payload.source !== "chord") return;
+      if (payload.state === "listening") {
+        notifyMessage("Listening...", "accent");
+      } else if (payload.state === "transcribing" || payload.state === "routing") {
+        notifyMessage("Processing...", "neutral");
+      } else if (payload.action === "empty") {
+        notifyMessage("No speech detected", "neutral");
+      } else if (payload.reason === "unavailable") {
+        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
+      } else if (payload.action === "played") {
+        notifyMessage(payload.query ? `Playing ${payload.query}` : "Playing", "accent");
+      } else if (payload.action === "pause") {
+        notifyMessage("Playback paused", "accent");
+      } else if (payload.action === "resume") {
+        notifyMessage("Playback resumed", "accent");
+      } else if (payload.action === "next") {
+        notifyMessage("Skipped to next track", "accent");
+      } else if (payload.action === "previous") {
+        notifyMessage("Returned to previous track", "accent");
+      } else if (payload.action === "like") {
+        notifyMessage("Added to Liked Songs", "accent");
+      }
+    });
     const steamResumeHandle = registerSteamResumeListener(win, handleResume);
 
     return () => {
@@ -701,6 +744,7 @@ export const setupChordListener = (): (() => void) | null => {
       teardownFrontendInput();
       removeEventListener("controller_input", backendInputSub);
       removeEventListener("deck_resumed", resumeEventSub);
+      removeEventListener("voice_search_state", voiceStateSub);
       unregisterHandle(steamResumeHandle);
       matcher.dispose();
       if (activeChordMatcher === matcher) activeChordMatcher = null;

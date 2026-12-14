@@ -189,7 +189,7 @@ class VoiceSearchService:
                 await _maybe_await(setter("voice", bool(active)))
 
     def _resolve_model(self, settings: dict[str, Any]) -> tuple[str, str, bool]:
-        model_id = str(settings.get("voice_model") or "base").strip().lower()
+        model_id = str(settings.get("voice_search_model") or "base").strip().lower()
         try:
             model_path = str(self._model_resolver(model_id))
         except Exception:
@@ -201,9 +201,9 @@ class VoiceSearchService:
         """Return capability and current state snapshot for voice search."""
         settings = self._settings()
         enabled = bool(settings.get("voice_search_enabled", False))
-        custom_bin = str(settings.get("voice_custom_binary_path") or "")
-        language = str(settings.get("voice_language") or "auto")
-        mic_source = str(settings.get("voice_mic_source") or "")
+        custom_bin = str(settings.get("voice_search_binary_path") or "")
+        language = str(settings.get("voice_search_language") or "auto")
+        mic_source = str(settings.get("voice_search_mic_source") or "")
 
         engine_info = self._engine_resolver(custom_bin)
         if not isinstance(engine_info, dict):
@@ -399,7 +399,7 @@ class VoiceSearchService:
             self._log_meta("info", ok=False, action="disabled", source=req_source)
             return {"ok": False, "error": "Voice search is disabled"}
 
-        custom_bin = str(settings.get("voice_custom_binary_path") or "")
+        custom_bin = str(settings.get("voice_search_binary_path") or "")
         engine_info = self._engine_resolver(custom_bin)
         if not isinstance(engine_info, dict) or not engine_info.get("available") or not engine_info.get("binary_path"):
             await self._emit_state("idle", req_source, reason="unavailable", error="No STT engine available")
@@ -418,8 +418,8 @@ class VoiceSearchService:
             self._log_meta("warning", ok=False, reason="missing_mic", source=req_source)
             return {"ok": False, "reason": "unavailable", "error": "No microphone source available"}
 
-        mic_source = str(settings.get("voice_mic_source") or "")
-        language = str(settings.get("voice_language") or "auto")
+        mic_source = str(settings.get("voice_search_mic_source") or "")
+        language = str(settings.get("voice_search_language") or "auto")
 
         self._listening = True
         self._source = req_source

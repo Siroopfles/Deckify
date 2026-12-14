@@ -13,11 +13,37 @@ const {
   mockSearchSpotify,
   mockGetSearchBrowseCategories,
   mockGetBrowseCategoryPlaylists,
-} = vi.hoisted(() => ({
-  mockSearchSpotify: vi.fn(),
-  mockGetSearchBrowseCategories: vi.fn(),
-  mockGetBrowseCategoryPlaylists: vi.fn(),
-}));
+  mockGetVoiceSearchStatus,
+  mockStartVoiceSearch,
+  mockStopVoiceSearch,
+  eventListeners,
+  mockAddEventListener,
+  mockRemoveEventListener,
+} = vi.hoisted(() => {
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  return {
+    mockSearchSpotify: vi.fn(),
+    mockGetSearchBrowseCategories: vi.fn(),
+    mockGetBrowseCategoryPlaylists: vi.fn(),
+    mockGetVoiceSearchStatus: vi.fn(),
+    mockStartVoiceSearch: vi.fn(),
+    mockStopVoiceSearch: vi.fn(),
+    eventListeners: listeners,
+    mockAddEventListener: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      const list = listeners.get(event) ?? [];
+      list.push(fn);
+      listeners.set(event, list);
+      return fn;
+    }),
+    mockRemoveEventListener: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      const list = listeners.get(event) ?? [];
+      listeners.set(
+        event,
+        list.filter((item) => item !== fn),
+      );
+    }),
+  };
+});
 
 function makeNode(type: unknown, props: Record<string, unknown>, key?: unknown): VNode {
   return {
@@ -75,8 +101,13 @@ vi.mock("@decky/api", () => ({
     if (name === "search_spotify") return mockSearchSpotify;
     if (name === "get_search_browse_categories") return mockGetSearchBrowseCategories;
     if (name === "get_browse_category_playlists") return mockGetBrowseCategoryPlaylists;
+    if (name === "get_voice_search_status") return mockGetVoiceSearchStatus;
+    if (name === "start_voice_search") return mockStartVoiceSearch;
+    if (name === "stop_voice_search") return mockStopVoiceSearch;
     return vi.fn();
   },
+  addEventListener: mockAddEventListener,
+  removeEventListener: mockRemoveEventListener,
 }));
 
 vi.mock("@decky/ui", () => ({
@@ -1337,5 +1368,85 @@ describe("SearchTab Browse Categories & Category Drill-Down (G-26-3)", () => {
     expect(text).toContain("Offline Synthwave");
     expect(text).not.toContain("Pending Album");
     expect(text).not.toContain("Browse Gaming & Mood");
+  });
+
+  describe("voice search UI (Phase 43 VOICE-01)", () => {
+    const flush = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const emit = (event: string, payload: unknown) => {
+      for (const fn of eventListeners.get(event) ?? []) {
+        fn(payload);
+      }
+    };
+
+    beforeEach(() => {
+      eventListeners.clear();
+      mockGetVoiceSearchStatus.mockReset();
+      mockStartVoiceSearch.mockReset();
+      mockStopVoiceSearch.mockReset();
+    });
+
+    it("renders dimmed unavailable mic button with toast hint and zero flow-children='row'", async () => {
+      const showToast = vi.fn();
+      mockGetVoiceSearchStatus.mockResolvedValue({ ok: true, enabled: false, available: false, state: "idle" });
+
+      const tree = renderSearchTab({ searchQuery: "", showToast });
+      await flush();
+
+      const micBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-mic-btn")[0];
+      expect(micBtn).toBeDefined();
+      expect((micBtn.props?.style as Record<string, unknown>)?.opacity).toBe(0.45);
+      expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
+
+      (micBtn.props?.onClick as () => void)();
+      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(mockStartVoiceSearch).not.toHaveBeenCalled();
+    });
+
+    it("renders inline status bar with level meter when listening and populates query on search event", async () => {
+      const onSearchQueryChange = vi.fn();
+      const showToast = vi.fn();
+      mockGetVoiceSearchStatus.mockResolvedValue({ ok: true, enabled: true, available: true, state: "idle" });
+      mockStartVoiceSearch.mockResolvedValue({ ok: true });
+
+      const render = () => {
+        stateIdx = 0;
+        return expandTree(
+          SearchTab({
+            onPlayTrack: vi.fn(),
+            onToggleLike: vi.fn(),
+            onOpenActions: vi.fn(),
+            onOpenPlaylist: vi.fn(),
+            onOpenArtist: vi.fn(),
+            onOpenAlbum: vi.fn(),
+            searchQuery: "",
+            onSearchQueryChange,
+            showToast,
+          }),
+        );
+      };
+
+      stateSlots.length = 0;
+      render();
+      await flush();
+
+      emit("voice_search_state", { state: "listening", source: "ui" });
+      emit("voice_search_level", { level: 0.65 });
+      let tree = render();
+
+      const statusBar = findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-status-bar")[0];
+      expect(statusBar).toBeDefined();
+      expect(statusBar.props?.["flow-children"]).toBe("horizontal");
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-level-meter")).toHaveLength(1);
+      expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
+
+      emit("voice_search_state", { state: "idle", action: "search", query: "synthwave", source: "local", fallback: true });
+      tree = render();
+      expect(onSearchQueryChange).toHaveBeenCalledWith("synthwave");
+      expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-local-badge")).toHaveLength(1);
+    });
   });
 });

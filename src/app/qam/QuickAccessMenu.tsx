@@ -26,7 +26,10 @@ import {
   FaCompactDisc,
   FaChevronDown,
   FaChevronRight,
+  FaMicrophone,
+  FaMicrophoneSlash,
   FaMoon,
+  FaStop,
 } from "react-icons/fa";
 import { QRCodeSVG } from "qrcode.react";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
@@ -901,7 +904,66 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
   onCycleRepeat,
   onToggleLike,
 }) => {
+  const { t } = useTranslation();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [voiceAvailable, setVoiceAvailable] = useState<boolean>(false);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
+  const [voiceListening, setVoiceListening] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const statusPromise = rpcClient.getVoiceSearchStatus?.();
+    if (statusPromise && typeof statusPromise.then === "function") {
+      void statusPromise
+        .then((res) => {
+          if (cancelled || !res || typeof res !== "object") return;
+          setVoiceAvailable(Boolean(res.available));
+          setVoiceEnabled(Boolean(res.enabled));
+          setVoiceListening(res.state === "listening");
+        })
+        .catch(() => {});
+    }
+    const unsubVoice = addEventListener<[{ state?: string; source?: string; action?: string; query?: string; reason?: string }]>("voice_search_state", (payload) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      setVoiceListening(payload.state === "listening");
+    });
+    return () => {
+      cancelled = true;
+      removeEventListener("voice_search_state", unsubVoice);
+    };
+  }, []);
+
+  const voiceUnavailable = !voiceAvailable || !voiceEnabled;
+  const handleVoicePress = () => {
+    if (voiceUnavailable) {
+      try {
+        toaster.toast({
+          title: t("voiceSearch.title"),
+          body: `${t("voiceSearch.unavailable")} — ${t("voiceSearch.unavailableHint")}`,
+          duration: 3500,
+        });
+      } catch {
+        // Ignore toast errors in headless/test environments.
+      }
+      return;
+    }
+    if (voiceListening) {
+      void rpcClient.stopVoiceSearch?.()?.catch(() => {});
+      return;
+    }
+    void rpcClient.startVoiceSearch?.("qam")?.catch(() => {
+      try {
+        toaster.toast({
+          title: t("voiceSearch.title"),
+          body: t("voiceSearch.unavailableHint"),
+          duration: 3500,
+        });
+      } catch {
+        // Ignore toast errors.
+      }
+    });
+  };
+
   const blurAnd = (fn: () => void) => (e?: ButtonClickEvent) => {
     (e?.currentTarget as { blur?: () => void } | null)?.blur?.();
     fn();
@@ -1008,6 +1070,29 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
           })}
         >
           {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
+        </DialogButton>
+        <DialogButton
+          data-testid="qam-voice-search-btn"
+          aria-label={voiceUnavailable ? t("voiceSearch.unavailable") : voiceListening ? t("voiceSearch.tapToStop") : t("voiceSearch.title")}
+          onClick={blurAnd(handleVoicePress)}
+          {...gamepadFocusProps("voice", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            opacity: voiceUnavailable ? 0.45 : 1,
+            background: voiceListening ? "rgba(229, 72, 77, 0.22)" : "rgba(255, 255, 255, 0.05)",
+            border: voiceListening ? "1px solid rgba(229, 72, 77, 0.65)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: voiceListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
+          })}
+        >
+          {voiceListening ? (
+            <FaStop size={12} />
+          ) : voiceUnavailable ? (
+            <FaMicrophoneSlash size={13} />
+          ) : (
+            <FaMicrophone size={13} />
+          )}
         </DialogButton>
       </Focusable>
     </PanelSectionRow>

@@ -7,6 +7,12 @@ import { COMPACT_BTN_STYLE, useEscapeAndRestoreFocus } from "./settingsCards";
 
 type StorageUsage = Awaited<ReturnType<typeof rpcClient.getStorageUsage>> & {
   profiles_breakdown?: Array<{ profile_id?: string; label: string; bytes: number }>;
+  voice_models?: {
+    bytes?: number;
+    files?: number;
+    path?: string;
+    models?: Array<{ id?: string; model_id?: string; name?: string; bytes?: number }>;
+  };
 };
 type ConfirmTarget = "all" | "spotify" | null;
 
@@ -34,7 +40,7 @@ export function formatStorageBytes(bytes: number | undefined | null): string {
 }
 
 interface StorageRow {
-  id: "image" | "lyrics" | "spotify" | "offline";
+  id: "image" | "lyrics" | "spotify" | "offline" | "voice_models";
   label: string;
   bytes: number;
   detail: string;
@@ -175,6 +181,13 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
       detail: t("storageDashboard.filesCount", { count: usage?.offline_summary?.count ?? 0 }),
       color: "#B07CFF",
     },
+    {
+      id: "voice_models",
+      label: t("voiceSearch.storageLabel"),
+      bytes: usage?.voice_models?.bytes ?? 0,
+      detail: t("storageDashboard.filesCount", { count: usage?.voice_models?.files ?? 0 }),
+      color: "#2DD4BF",
+    },
   ];
 
   const usedBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
@@ -267,6 +280,33 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
             >
               {t("storageDashboard.clear")}
             </DeckifyPillButton>
+          ) : null}
+          {row.id === "voice_models" ? (
+            <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
+              <DeckifyPillButton
+                data-testid="storage-clear-voice-models-btn"
+                disabled={isBusy || (usage?.voice_models?.files ?? 0) === 0}
+                onClick={() =>
+                  void runClear(async () => {
+                    const models = usage?.voice_models?.models ?? [];
+                    let freed = 0;
+                    let ok = true;
+                    for (const model of models) {
+                      const rawId = model.id || model.model_id || model.name || "";
+                      const normalized = rawId.replace(/^ggml-/, "").replace(/\.bin$/, "");
+                      if (!normalized) continue;
+                      const res = await rpcClient.deleteVoiceModel(normalized as "tiny" | "base" | "small");
+                      if (res && res.ok === false) ok = false;
+                      else if (typeof res?.freed_bytes === "number") freed += res.freed_bytes;
+                    }
+                    return { ok, freed_bytes: freed || (usage?.voice_models?.bytes ?? 0) };
+                  })
+                }
+                style={COMPACT_BTN_STYLE}
+              >
+                {t("voiceSearch.modelDelete")}
+              </DeckifyPillButton>
+            </Focusable>
           ) : null}
         </div>
       ))}
