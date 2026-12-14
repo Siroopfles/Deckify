@@ -4,6 +4,20 @@ const mockSetSetting = vi.fn();
 const mockSetVolume = vi.fn();
 const mockStartOAuth = vi.fn();
 const mockSetUiLanguage = vi.fn();
+const mockGetSpotifyFlatpakStatus = vi.fn();
+const mockStartSpotifyFlatpakInstall = vi.fn();
+const mockCancelSpotifyFlatpakInstall = vi.fn();
+let capturedEventHandlers: Record<string, (payload: unknown) => void> = {};
+const mockAddEventListener = vi.fn((event: string, cb: (payload: unknown) => void) => {
+  capturedEventHandlers[event] = cb;
+  return `listener-${event}`;
+});
+const mockRemoveEventListener = vi.fn();
+
+vi.mock("@decky/api", () => ({
+  addEventListener: (...args: unknown[]) => (mockAddEventListener as (...a: unknown[]) => unknown)(...args),
+  removeEventListener: (...args: unknown[]) => (mockRemoveEventListener as (...a: unknown[]) => unknown)(...args),
+}));
 
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, ...props }: Record<string, unknown>) => ({
@@ -17,6 +31,9 @@ vi.mock("../../core/rpcClient", () => ({
     setSetting: (...args: unknown[]) => mockSetSetting(...args),
     setVolume: (...args: unknown[]) => mockSetVolume(...args),
     startOAuth: (...args: unknown[]) => mockStartOAuth(...args),
+    getSpotifyFlatpakStatus: (...args: unknown[]) => mockGetSpotifyFlatpakStatus(...args),
+    startSpotifyFlatpakInstall: (...args: unknown[]) => mockStartSpotifyFlatpakInstall(...args),
+    cancelSpotifyFlatpakInstall: (...args: unknown[]) => mockCancelSpotifyFlatpakInstall(...args),
   },
 }));
 
@@ -98,6 +115,9 @@ vi.mock("react", () => ({
     };
     return [stateValues[idx], setState];
   },
+  useEffect: (fn: () => void | (() => void)) => {
+    fn();
+  },
 }));
 
 import {
@@ -161,6 +181,19 @@ describe("OnboardingWizardModal", () => {
     mockSetVolume.mockReset().mockResolvedValue({ ok: true });
     mockStartOAuth.mockReset().mockResolvedValue({ ok: true });
     mockSetUiLanguage.mockReset();
+    capturedEventHandlers = {};
+    mockAddEventListener.mockClear();
+    mockRemoveEventListener.mockClear();
+    mockGetSpotifyFlatpakStatus.mockReset().mockResolvedValue({
+      ok: true,
+      installed: true,
+      scope: "user",
+      flatpak_available: true,
+      state: "idle",
+      running: false,
+    });
+    mockStartSpotifyFlatpakInstall.mockReset().mockResolvedValue({ ok: true });
+    mockCancelSpotifyFlatpakInstall.mockReset().mockResolvedValue({ ok: true });
   });
 
   it("renders Step 1 (Language & Theme) with step indicator, Skip for now, and Next", () => {
@@ -256,5 +289,73 @@ describe("OnboardingWizardModal", () => {
     expect(clampVolumePercent(145)).toBe(100);
     expect(clampVolumePercent(52.6)).toBe(53);
     expect(clampVolumePercent(Number.NaN)).toBe(70);
+  });
+
+  it("shows 1-click Spotify Flatpak installer on Step 3 when missing, updates progress, and cancels", async () => {
+    mockGetSpotifyFlatpakStatus.mockResolvedValue({
+      ok: true,
+      installed: false,
+      scope: "none",
+      flatpak_available: true,
+      state: "idle",
+      running: false,
+    });
+    const props = makeProps();
+    let tree = render(props);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Advance to Step 3
+    (findByTestId(tree, "onboarding-next-btn")?.props?.onClick as () => void)();
+    tree = render(props);
+    (findByTestId(tree, "onboarding-next-btn")?.props?.onClick as () => void)();
+    tree = render(props);
+
+    expect(findByTestId(tree, "onboarding-flatpak-installer")).toBeDefined();
+    expect(findByTestId(tree, "onboarding-flatpak-install-btn")).toBeDefined();
+    expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+
+    // Simulate progress event
+    capturedEventHandlers.flatpak_install_progress?.({
+      state: "installing",
+      step: "Downloading",
+      percent: 42,
+      speed: "8.4 MB/s",
+      running: true,
+      installed: false,
+      flatpak_available: true,
+    });
+    tree = render(props);
+
+    expect(collectText(findByTestId(tree, "onboarding-flatpak-progress-step"))).toContain("Downloading");
+    expect(collectText(findByTestId(tree, "onboarding-flatpak-progress-meta"))).toContain("42%");
+    expect(collectText(findByTestId(tree, "onboarding-flatpak-progress-meta"))).toContain("8.4 MB/s");
+
+    const cancelBtn = findByTestId(tree, "onboarding-flatpak-cancel-btn");
+    expect(cancelBtn).toBeDefined();
+    await (cancelBtn?.props?.onClick as () => Promise<void>)();
+    expect(mockCancelSpotifyFlatpakInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides 1-click Spotify Flatpak installer on Step 3 when already installed", async () => {
+    mockGetSpotifyFlatpakStatus.mockResolvedValue({
+      ok: true,
+      installed: true,
+      scope: "user",
+      flatpak_available: true,
+      state: "idle",
+      running: false,
+    });
+    const props = makeProps();
+    let tree = render(props);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    (findByTestId(tree, "onboarding-next-btn")?.props?.onClick as () => void)();
+    tree = render(props);
+    (findByTestId(tree, "onboarding-next-btn")?.props?.onClick as () => void)();
+    tree = render(props);
+
+    expect(findByTestId(tree, "onboarding-flatpak-installer")).toBeUndefined();
   });
 });

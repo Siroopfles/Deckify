@@ -1,9 +1,24 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
+import { addEventListener, removeEventListener } from "@decky/api";
 import { Focusable } from "@decky/ui";
 import { FaCheck, FaHeadphones, FaMusic, FaSpotify, FaVolumeUp } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
 import { SUPPORTED_LOCALES, SupportedLocale, useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+
+export interface OnboardingFlatpakStatus {
+  state?: string;
+  step?: string | null;
+  percent?: number;
+  speed?: string | null;
+  error?: string | null;
+  installed?: boolean;
+  scope?: string;
+  flatpak_available?: boolean;
+  running?: boolean;
+}
+
+const FLATPAK_PROGRESS_EVENT = "flatpak_install_progress";
 
 export type OnboardingStep = 1 | 2 | 3 | 4;
 export type OnboardingEngine = "librespot" | "spotify_client";
@@ -71,6 +86,75 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   const [audioQuality, setAudioQuality] = useState<OnboardingAudioQuality>(initialAudioQuality);
   const [autoDucking, setAutoDucking] = useState<boolean>(initialAutoDucking);
   const [saving, setSaving] = useState(false);
+  const [flatpakStatus, setFlatpakStatus] = useState<OnboardingFlatpakStatus | null>(null);
+  const [flatpakBusy, setFlatpakBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    rpcClient
+      .getSpotifyFlatpakStatus(false)
+      .then((res) => {
+        if (!cancelled && res && typeof res === "object") {
+          setFlatpakStatus(res as OnboardingFlatpakStatus);
+        }
+      })
+      .catch(() => undefined);
+
+    const listener = addEventListener(FLATPAK_PROGRESS_EVENT, (payload: unknown) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      const next = payload as OnboardingFlatpakStatus;
+      setFlatpakStatus((prev) => ({ ...(prev ?? {}), ...next }));
+      if (next.state === "completed") {
+        void rpcClient
+          .getSpotifyFlatpakStatus(true)
+          .then((res) => {
+            if (!cancelled && res && typeof res === "object") {
+              setFlatpakStatus(res as OnboardingFlatpakStatus);
+            }
+          })
+          .catch(() => undefined);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      removeEventListener(FLATPAK_PROGRESS_EVENT, listener);
+    };
+  }, []);
+
+  const handleInstallFlatpak = async () => {
+    setFlatpakBusy(true);
+    try {
+      const res = await rpcClient.startSpotifyFlatpakInstall();
+      if (!res?.ok) {
+        showToast?.(String(res?.error || t("flatpakInstaller.stateError", { error: "failed" })));
+      }
+    } catch (err) {
+      showToast?.(t("flatpakInstaller.stateError", { error: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setFlatpakBusy(false);
+    }
+  };
+
+  const handleCancelFlatpak = async () => {
+    setFlatpakBusy(true);
+    try {
+      await rpcClient.cancelSpotifyFlatpakInstall();
+    } finally {
+      setFlatpakBusy(false);
+    }
+  };
+
+  const showFlatpakInstaller =
+    flatpakStatus !== null &&
+    flatpakStatus.installed === false &&
+    flatpakStatus.flatpak_available !== false;
+  const flatpakInstalling = Boolean(
+    flatpakStatus?.running ||
+      flatpakStatus?.state === "installing" ||
+      flatpakStatus?.state === "checking",
+  );
+  const flatpakPercent = Math.max(0, Math.min(100, Math.round(Number(flatpakStatus?.percent ?? 0))));
 
   const handleSelectLocale = (nextLocale: SupportedLocale) => {
     setUiLanguage(nextLocale);
@@ -342,43 +426,130 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
           )}
 
           {step === 3 && (
-            <Focusable
-              flow-children="horizontal"
-              style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "stretch" }}
-            >
-              <DeckifyPillButton
-                data-testid="onboarding-engine-librespot"
-                active={engine === "librespot"}
-                onClick={() => handleSelectEngine("librespot")}
-                style={{
-                  flex: "1 1 220px",
-                  minHeight: 96,
-                  borderRadius: 12,
-                  padding: "14px 16px",
-                  flexDirection: "column",
-                  textAlign: "center",
-                }}
+            <>
+              <Focusable
+                flow-children="horizontal"
+                style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "stretch" }}
               >
-                <FaHeadphones size={22} />
-                <span>{t("onboarding.engineLibrespot")}</span>
-              </DeckifyPillButton>
-              <DeckifyPillButton
-                data-testid="onboarding-engine-spotify_client"
-                active={engine === "spotify_client"}
-                onClick={() => handleSelectEngine("spotify_client")}
-                style={{
-                  flex: "1 1 220px",
-                  minHeight: 96,
-                  borderRadius: 12,
-                  padding: "14px 16px",
-                  flexDirection: "column",
-                  textAlign: "center",
-                }}
-              >
-                <FaMusic size={22} />
-                <span>{t("onboarding.engineSpotifyClient")}</span>
-              </DeckifyPillButton>
-            </Focusable>
+                <DeckifyPillButton
+                  data-testid="onboarding-engine-librespot"
+                  active={engine === "librespot"}
+                  onClick={() => handleSelectEngine("librespot")}
+                  style={{
+                    flex: "1 1 220px",
+                    minHeight: 96,
+                    borderRadius: 12,
+                    padding: "14px 16px",
+                    flexDirection: "column",
+                    textAlign: "center",
+                  }}
+                >
+                  <FaHeadphones size={22} />
+                  <span>{t("onboarding.engineLibrespot")}</span>
+                </DeckifyPillButton>
+                <DeckifyPillButton
+                  data-testid="onboarding-engine-spotify_client"
+                  active={engine === "spotify_client"}
+                  onClick={() => handleSelectEngine("spotify_client")}
+                  style={{
+                    flex: "1 1 220px",
+                    minHeight: 96,
+                    borderRadius: 12,
+                    padding: "14px 16px",
+                    flexDirection: "column",
+                    textAlign: "center",
+                  }}
+                >
+                  <FaMusic size={22} />
+                  <span>{t("onboarding.engineSpotifyClient")}</span>
+                </DeckifyPillButton>
+              </Focusable>
+
+              {showFlatpakInstaller && (
+                <div
+                  data-testid="onboarding-flatpak-installer"
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: "rgba(255, 255, 255, 0.05)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>
+                    {t("flatpakInstaller.title")} · {t("flatpakInstaller.statusMissing")}
+                  </div>
+                  {flatpakInstalling && (
+                    <div
+                      data-testid="onboarding-flatpak-progress"
+                      style={{ display: "flex", flexDirection: "column", gap: 4 }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.85 }}>
+                        <span data-testid="onboarding-flatpak-progress-step">
+                          {flatpakStatus?.step || t("flatpakInstaller.stateInstalling")}
+                        </span>
+                        <span data-testid="onboarding-flatpak-progress-meta">
+                          {`${flatpakPercent}%${flatpakStatus?.speed ? ` · ${flatpakStatus.speed}` : ""}`}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          width: "100%",
+                          height: 6,
+                          borderRadius: 999,
+                          background: "rgba(255,255,255,0.14)",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${flatpakPercent}%`,
+                            height: "100%",
+                            background: "var(--deckify-accent, #1DB954)",
+                            transition: "width 180ms ease",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <Focusable
+                    flow-children="horizontal"
+                    style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+                  >
+                    {!flatpakInstalling ? (
+                      <DeckifyPillButton
+                        data-testid="onboarding-flatpak-install-btn"
+                        active
+                        disabled={flatpakBusy}
+                        onClick={() => void handleInstallFlatpak()}
+                        style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 14px", fontSize: 12 }}
+                      >
+                        {t("flatpakInstaller.installButton")}
+                      </DeckifyPillButton>
+                    ) : (
+                      <DeckifyPillButton
+                        data-testid="onboarding-flatpak-cancel-btn"
+                        disabled={flatpakBusy}
+                        onClick={() => void handleCancelFlatpak()}
+                        style={{
+                          width: "auto",
+                          minWidth: "auto",
+                          minHeight: 34,
+                          padding: "0 14px",
+                          fontSize: 12,
+                          background: "rgba(255,85,85,0.16)",
+                          color: "#FF7777",
+                        }}
+                      >
+                        {t("flatpakInstaller.cancelButton")}
+                      </DeckifyPillButton>
+                    )}
+                  </Focusable>
+                </div>
+              )}
+            </>
           )}
 
           {step === 4 && (
