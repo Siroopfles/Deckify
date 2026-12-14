@@ -34,6 +34,7 @@ _PROFILE_DEFAULTS = {
     "exit_policy": "restore_snapshot",
     "volume_override": None,
     "ducking_override": None,
+    "auto_mute_overlay_override": None,
     "eq_preset": None,
     "eq_custom_bands": None,
     "ducking_level_override": None,
@@ -166,6 +167,9 @@ class SoundtrackManager:
         if "ducking_override" in data:
             do = data["ducking_override"]
             out["ducking_override"] = None if do is None else bool(do)
+        if "auto_mute_overlay_override" in data:
+            amo = data["auto_mute_overlay_override"]
+            out["auto_mute_overlay_override"] = amo if isinstance(amo, bool) else None
         if "eq_preset" in data:
             ep = data["eq_preset"]
             if ep is None:
@@ -505,6 +509,13 @@ class SoundtrackManager:
         persisted = profile is not None
         await self.apply_active_audio_profile(app_id, profile)
 
+        cutscene_detector = getattr(self.plugin, "_cutscene_detector", None)
+        if cutscene_detector is not None and hasattr(cutscene_detector, "start"):
+            try:
+                await _maybe_await(cutscene_detector.start(game_running=True))
+            except Exception as err:
+                decky.logger.warning("Soundtrack: failed to start CutsceneDetector: %s", err)
+
         if profile is None:
             default_uri = self._settings.get("soundtrack_default_playlist") or ""
             if default_uri and _clean_uri(default_uri):
@@ -580,6 +591,13 @@ class SoundtrackManager:
             self._persist()
 
         # Step 1 (D-13, D-16): Always restore global EQ first
+        cutscene_detector = getattr(self.plugin, "_cutscene_detector", None)
+        if cutscene_detector is not None and hasattr(cutscene_detector, "stop"):
+            try:
+                await _maybe_await(cutscene_detector.stop())
+            except Exception as err:
+                decky.logger.warning("Soundtrack: failed to stop CutsceneDetector: %s", err)
+
         eq_mgr = getattr(self.plugin, "_equalizer_manager", None)
         if eq_mgr is not None and hasattr(eq_mgr, "clear_ephemeral_override"):
             await _maybe_await(eq_mgr.clear_ephemeral_override())
@@ -601,7 +619,15 @@ class SoundtrackManager:
             duck_reasons = getattr(fader, "_duck_reasons", None)
             if isinstance(duck_reasons, set):
                 duck_reasons.discard("game")
+                duck_reasons.discard("overlay")
         else:
+            if fader is not None:
+                duck_reasons = getattr(fader, "_duck_reasons", None)
+                if isinstance(duck_reasons, set) and "overlay" in duck_reasons:
+                    if hasattr(fader, "set_duck_reason"):
+                        await _maybe_await(fader.set_duck_reason("overlay", False))
+                    else:
+                        duck_reasons.discard("overlay")
             if fader is not None and hasattr(fader, "clear_game_override"):
                 await _maybe_await(fader.clear_game_override())
 
@@ -646,6 +672,17 @@ class SoundtrackManager:
     def ducking_override(self, app_id: int) -> bool | None:
         profile = self.get_profile(app_id)
         return None if not profile else profile.get("ducking_override")
+
+    def get_effective_overlay_automute(self, app_id: int | None = None) -> bool:
+        """Resolve effective overlay auto-mute flag: per-game override else global setting."""
+        target_id = app_id if app_id is not None else self._active_game_app_id
+        if target_id is not None:
+            profile = self.get_profile(target_id)
+            if isinstance(profile, dict):
+                override = profile.get("auto_mute_overlay_override")
+                if isinstance(override, bool):
+                    return override
+        return bool(self._settings.get("auto_mute_on_overlay", False))
 
     def record_manual_pause(self) -> None:
         if self._active_game_app_id is not None and not self._internal_action:

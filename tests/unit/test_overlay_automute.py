@@ -11,6 +11,7 @@ from py_modules.domains.playback.volume import (
     get_audio_sinks,
     set_overlay_muted_rpc,
 )
+from py_modules.features.soundtrack import _PROFILE_DEFAULTS, SoundtrackManager
 
 
 def _make_plugin(settings: dict | None = None) -> SimpleNamespace:
@@ -153,6 +154,48 @@ class TestOverlayAutoMute(unittest.IsolatedAsyncioTestCase):
             res2 = await get_audio_sinks(plugin)
             self.assertTrue(res2["ok"])
             self.assertFalse(res2["has_acp5x"])
+
+    def test_soundtrack_sanitize_and_effective_overlay_override(self) -> None:
+        self.assertIn("auto_mute_overlay_override", _PROFILE_DEFAULTS)
+        self.assertIsNone(_PROFILE_DEFAULTS["auto_mute_overlay_override"])
+
+        plugin = _make_plugin(settings={"auto_mute_on_overlay": False, "game_audio_profiles": {}})
+        mgr = SoundtrackManager(plugin)
+
+        self.assertEqual(mgr._sanitize_profile(440, {"auto_mute_overlay_override": True})["auto_mute_overlay_override"], True)
+        self.assertEqual(mgr._sanitize_profile(440, {"auto_mute_overlay_override": False})["auto_mute_overlay_override"], False)
+        self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": None})["auto_mute_overlay_override"])
+        self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": "yes"})["auto_mute_overlay_override"])
+        self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": 1})["auto_mute_overlay_override"])
+
+        # Effective value falls back to global setting when override is None
+        mgr.save_profile(440, {"auto_mute_overlay_override": None}, resolve_vdf=False)
+        self.assertFalse(mgr.get_effective_overlay_automute(440))
+        plugin._settings["auto_mute_on_overlay"] = True
+        self.assertTrue(mgr.get_effective_overlay_automute(440))
+
+        # Explicit per-game False overrides global True
+        mgr.save_profile(440, {"auto_mute_overlay_override": False}, resolve_vdf=False)
+        self.assertFalse(mgr.get_effective_overlay_automute(440))
+
+    async def test_soundtrack_launch_and_exit_gate_cutscene_detector_and_clear_overlay(self) -> None:
+        plugin = _make_plugin(settings={"game_audio_profiles": {}})
+        detector = AsyncMock()
+        plugin._cutscene_detector = detector
+        fader = VolumeFader(plugin)
+        fader.fade_to = AsyncMock()
+        fader._duck_reasons.add("overlay")
+        plugin._volume_fader = fader
+
+        mgr = SoundtrackManager(plugin)
+        mgr.apply_active_audio_profile = AsyncMock()
+
+        await mgr._run_launch(440)
+        detector.start.assert_awaited_once_with(game_running=True)
+
+        await mgr._run_exit(440)
+        detector.stop.assert_awaited_once()
+        self.assertNotIn("overlay", fader._duck_reasons)
 
 
 if __name__ == "__main__":
