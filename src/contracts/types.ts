@@ -312,7 +312,8 @@ export type ChordActionId =
   | "toggle_like"
   | "cycle_pinned"
   | "toggle_lyrics"
-  | "voice_search";
+  | "voice_search"
+  | "pocket_mode";
 
 export type ChordBindingsMap = Partial<Record<ChordActionId, number[]>>;
 

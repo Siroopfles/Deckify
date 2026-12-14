@@ -39,6 +39,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
                 "toggle_like": [],
                 "cycle_pinned": [],
                 "toggle_lyrics": [],
+                "pocket_mode": [],
             },
         )
 
@@ -233,6 +234,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
                     "toggle_like": [],
                     "cycle_pinned": [],
                     "toggle_lyrics": [24],
+                    "pocket_mode": [],
                 },
             )
 

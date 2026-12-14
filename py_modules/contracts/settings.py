@@ -252,6 +252,16 @@ class OverlaySettings:
             description="TV Split-View layout override",
         ),
     ] = "auto"
+    tv_mini_hud_mode: Annotated[
+        Literal["auto", "on", "off"],
+        FieldMeta(
+            options=("auto", "on", "off"),
+            description="TV Corner Mini-HUD mode",
+        ),
+    ] = "auto"
+    tv_mini_hud_always_visible: bool = False
+    canvas_enabled: bool = False
+    canvas_overlay_enabled: bool = False
 
 
 @contract(passthrough=False)
@@ -327,6 +337,17 @@ class FeaturesSettings:
     ] = 500
     stats_tracking_enabled: bool = True
     onboarding_completed: bool = False
+    wol_hosts: list[dict[str, Any]] = field(default_factory=list)
+    ha_enabled: bool = False
+    ha_webhook_url: str = ""
+    ha_mqtt_host: str = ""
+    ha_mqtt_port: Annotated[
+        int,
+        FieldMeta(min=1, max=65535, step=1, description="Home Assistant MQTT broker port"),
+    ] = 1883
+    ha_mqtt_topic: str = "deckify/events"
+    ha_allow_non_local: bool = False
+    ha_privacy_redact: bool = False
 
 
 @contract(passthrough=False)

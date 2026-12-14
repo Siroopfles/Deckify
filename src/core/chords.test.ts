@@ -114,4 +114,10 @@ describe("chords collision registry", () => {
     expect(action).toBeDefined();
     expect(DEFAULT_CHORD_BINDINGS.voice_search).toEqual([]);
   });
+
+  it("registers pocket_mode chord action unbound by default", () => {
+    const action = CHORD_ACTIONS.find((a) => a.id === "pocket_mode");
+    expect(action).toBeDefined();
+    expect(DEFAULT_CHORD_BINDINGS.pocket_mode).toEqual([]);
+  });
 });

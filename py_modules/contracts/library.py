@@ -138,6 +138,7 @@ class ChordBindingsMap:
     toggle_like: list[int] | None = None
     cycle_pinned: list[int] | None = None
     toggle_lyrics: list[int] | None = None
+    pocket_mode: list[int] | None = None
 
 
 @contract(passthrough=False)

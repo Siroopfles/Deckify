@@ -989,4 +989,70 @@ export const rpcClient = {
     sha256: string,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
     invokeOk("install_voice_binary", url, sha256),
+
+  // Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
+  getTrackCanvas: (
+    trackUri: string,
+  ): Promise<GenericOkResult & { canvas_url?: string; fallback?: boolean; reason?: string }> =>
+    invokeOk("get_track_canvas", trackUri),
+
+  enterPocketMode: (
+    autoTriggered = false,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("enter_pocket_mode", autoTriggered),
+
+  exitPocketMode: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("exit_pocket_mode"),
+
+  getPocketModeStatus: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_pocket_mode_status"),
+
+  sendWolPacket: (
+    mac: string,
+    broadcastIp = "255.255.255.255",
+    port = 9,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("send_wol_packet", mac, broadcastIp, port),
+
+  checkWolHostStatus: (
+    host: string,
+    checkPort = 22,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("check_wol_host_status", host, checkPort),
+
+  saveHaSecrets: (
+    webhookToken: string | null = null,
+    mqttUsername: string | null = null,
+    mqttPassword: string | null = null,
+  ): Promise<GenericOkResult & { has_webhook_token?: boolean; has_mqtt_credentials?: boolean }> =>
+    invokeOk("save_ha_secrets", webhookToken, mqttUsername, mqttPassword),
+
+  clearHaSecrets: (): Promise<GenericOkResult & { has_webhook_token?: boolean; has_mqtt_credentials?: boolean }> =>
+    invokeOk("clear_ha_secrets"),
+
+  getHaStatus: (): Promise<
+    GenericOkResult & {
+      enabled?: boolean;
+      has_webhook_token?: boolean;
+      has_mqtt_credentials?: boolean;
+      webhook_configured?: boolean;
+      mqtt_configured?: boolean;
+      allow_non_local?: boolean;
+      privacy_redact?: boolean;
+    }
+  > => invokeOk("get_ha_status"),
+
+  testHaEmit: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("test_ha_emit"),
+
+  getSpotifyFlatpakStatus: (
+    refresh = false,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_spotify_flatpak_status", refresh),
+
+  startSpotifyFlatpakInstall: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("start_spotify_flatpak_install"),
+
+  cancelSpotifyFlatpakInstall: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("cancel_spotify_flatpak_install"),
 };

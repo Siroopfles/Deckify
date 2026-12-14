@@ -336,6 +336,23 @@
             "tv",
             "handheld"
           ]
+        },
+        "tv_mini_hud_mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ]
+        },
+        "tv_mini_hud_always_visible": {
+          "type": "boolean"
+        },
+        "canvas_enabled": {
+          "type": "boolean"
+        },
+        "canvas_overlay_enabled": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -460,6 +477,34 @@
           "type": "boolean"
         },
         "onboarding_completed": {
+          "type": "boolean"
+        },
+        "wol_hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "ha_enabled": {
+          "type": "boolean"
+        },
+        "ha_webhook_url": {
+          "type": "string"
+        },
+        "ha_mqtt_host": {
+          "type": "string"
+        },
+        "ha_mqtt_port": {
+          "type": "integer"
+        },
+        "ha_mqtt_topic": {
+          "type": "string"
+        },
+        "ha_allow_non_local": {
+          "type": "boolean"
+        },
+        "ha_privacy_redact": {
           "type": "boolean"
         }
       },

@@ -111,8 +111,11 @@ from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa:
 from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: E402, F401
 from py_modules.features.bluetooth_profiles import BluetoothProfileManager  # noqa: E402
 from py_modules.features.cutscene import CutsceneDetector  # noqa: E402
+from py_modules.features.flatpak_installer import FlatpakInstallerService  # noqa: E402
+from py_modules.features.ha_emitter import HomeAssistantEmitter  # noqa: E402
 from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: E402
 from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: E402
+from py_modules.features.pocket_mode import PocketModeService  # noqa: E402
 from py_modules.features.sleep_timer import SleepTimerManager  # noqa: E402
 from py_modules.integrations import cdp as cdp_bridge  # noqa: E402
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state  # noqa: E402, F401
@@ -217,6 +220,9 @@ class Plugin:
     _profiles_manager: ProfileManager | None = None
     _local_scanner: LocalMusicScanner | None = None
     _local_player: LocalPlayerManager | None = None
+    _pocket_mode: PocketModeService | None = None
+    _ha_emitter: HomeAssistantEmitter | None = None
+    _flatpak_installer: FlatpakInstallerService | None = None
 
     @property
     def _is_playing(self) -> bool:
@@ -318,6 +324,9 @@ class Plugin:
         self._profiles_manager = None
         self._local_scanner = None
         self._local_player = None
+        self._pocket_mode = PocketModeService()
+        self._ha_emitter = HomeAssistantEmitter()
+        self._flatpak_installer = FlatpakInstallerService(emit_fn=lambda ev, data: decky.emit(ev, data))
         self._cache_evict_task = None
         self._supervisor = None
         self._watchdog_task = None
@@ -385,6 +394,10 @@ class Plugin:
             await _exec(resilience.cleanup_stale_runtime_files, runtime_dir, [LIBRESPOT_PID_FILE])
         except Exception as exc:
             decky.logger.debug("Startup stale runtime cleanup failed: %s", exc)
+        try:
+            self._get_pocket_mode().restore_if_stale()
+        except Exception as exc:
+            decky.logger.debug("Pocket Mode stale restore failed: %s", exc)
         settings_dir = os.path.dirname(os.path.abspath(SETTINGS_FILE))
         try:
             storage = StorageService(
@@ -1243,6 +1256,202 @@ class Plugin:
 
             dest_path = os.path.join(str(CACHE_DIR), "voice_bin", "whisper-cli")
             return await _exec(install_binary, url, sha256, dest_path)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # ── Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations ──
+
+    def _get_pocket_mode(self) -> PocketModeService:
+        svc = getattr(self, "_pocket_mode", None)
+        if svc is None:
+            svc = PocketModeService()
+            self._pocket_mode = svc
+        return svc
+
+    def _get_ha_emitter(self) -> HomeAssistantEmitter:
+        svc = getattr(self, "_ha_emitter", None)
+        if svc is None:
+            svc = HomeAssistantEmitter()
+            self._ha_emitter = svc
+        return svc
+
+    def _get_flatpak_installer(self) -> FlatpakInstallerService:
+        svc = getattr(self, "_flatpak_installer", None)
+        if svc is None:
+            svc = FlatpakInstallerService(emit_fn=lambda ev, data: decky.emit(ev, data))
+            self._flatpak_installer = svc
+        return svc
+
+    @rpc_safe
+    async def get_track_canvas(self, track_uri: str) -> dict:
+        """Resolve a validated Spotify Canvas looping video URL via CDP, or fall back."""
+        try:
+            from py_modules.integrations.cdp.canvas import get_track_canvas_url
+
+            settings = getattr(self, "_settings", {}) or {}
+            enabled = bool(settings.get("canvas_enabled", False))
+            pg = getattr(self, "_power_governor", None)
+            eco_status = None
+            if pg is not None and hasattr(pg, "get_status"):
+                with contextlib.suppress(Exception):
+                    eco_status = pg.get_status()
+            return await _exec(
+                get_track_canvas_url,
+                str(track_uri or ""),
+                enabled=enabled,
+                eco_status=eco_status,
+            )
+        except Exception as e:
+            return {"ok": True, "canvas_url": "", "fallback": True, "reason": str(e)}
+
+    @rpc_safe
+    async def enter_pocket_mode(self, auto_triggered: bool = False) -> dict:
+        """Activate OLED Pocket Mode and dim system backlight with crash-safe snapshot."""
+        try:
+            sm = getattr(self, "_soundtrack_manager", None)
+            is_game_running = bool(getattr(sm, "_active_app_id", None))
+            ds = getattr(self, "_dock_switcher", None)
+            is_docked = bool(getattr(self, "_tv_mode_active", False) or getattr(ds, "is_docked", False))
+            res = await _exec(
+                self._get_pocket_mode().enter,
+                is_game_running=is_game_running,
+                is_docked=is_docked,
+                auto_triggered=bool(auto_triggered),
+            )
+            if res.get("ok"):
+                with contextlib.suppress(Exception):
+                    await decky.emit("pocket_mode_changed", res)
+            return res
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def exit_pocket_mode(self) -> dict:
+        """Deactivate Pocket Mode and restore previous backlight brightness."""
+        try:
+            res = await _exec(self._get_pocket_mode().exit)
+            if res.get("ok"):
+                with contextlib.suppress(Exception):
+                    await decky.emit("pocket_mode_changed", res)
+            return res
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def get_pocket_mode_status(self) -> dict:
+        """Return current Pocket Mode backlight state."""
+        try:
+            return await _exec(self._get_pocket_mode().get_status)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def send_wol_packet(
+        self,
+        mac: str,
+        broadcast_ip: str = "255.255.255.255",
+        port: int = 9,
+    ) -> dict:
+        """Send a pure-stdlib 102-byte Wake-on-LAN UDP magic packet."""
+        try:
+            from py_modules.features.wol import send_magic_packet
+
+            return await _exec(send_magic_packet, mac, broadcast_ip, int(port))
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def check_wol_host_status(self, host: str, check_port: int = 22) -> dict:
+        """Check whether a Wake-on-LAN host is reachable via TCP or ping."""
+        try:
+            from py_modules.features.wol import check_host_reachable
+
+            return await _exec(check_host_reachable, host, int(check_port))
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def save_ha_secrets(
+        self,
+        webhook_token: str | None = None,
+        mqtt_username: str | None = None,
+        mqtt_password: str | None = None,
+    ) -> dict:
+        """Persist Home Assistant credentials into 0o600 ha_secrets.json (never logged)."""
+        try:
+            saved = await _exec(
+                self._get_ha_emitter().save_secrets,
+                webhook_token=webhook_token,
+                mqtt_username=mqtt_username,
+                mqtt_password=mqtt_password,
+            )
+            return {
+                "ok": True,
+                "has_webhook_token": bool(saved.get("webhook_token")),
+                "has_mqtt_credentials": bool(saved.get("mqtt_username") or saved.get("mqtt_password")),
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def clear_ha_secrets(self) -> dict:
+        """Remove persisted Home Assistant credentials file."""
+        try:
+            await _exec(self._get_ha_emitter().clear_secrets)
+            return {"ok": True, "has_webhook_token": False, "has_mqtt_credentials": False}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def get_ha_status(self) -> dict:
+        """Return Home Assistant emitter configuration flags without exposing secret values."""
+        try:
+            secrets = await _exec(self._get_ha_emitter().load_secrets)
+            settings = getattr(self, "_settings", {}) or {}
+            return {
+                "ok": True,
+                "enabled": bool(settings.get("ha_enabled", False)),
+                "has_webhook_token": bool(secrets.get("webhook_token")),
+                "has_mqtt_credentials": bool(secrets.get("mqtt_username") or secrets.get("mqtt_password")),
+                "webhook_configured": bool(str(settings.get("ha_webhook_url") or "").strip()),
+                "mqtt_configured": bool(str(settings.get("ha_mqtt_host") or "").strip()),
+                "allow_non_local": bool(settings.get("ha_allow_non_local", False)),
+                "privacy_redact": bool(settings.get("ha_privacy_redact", False)),
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def test_ha_emit(self) -> dict:
+        """Send an immediate test event through configured HA Webhook/MQTT channels."""
+        try:
+            settings = getattr(self, "_settings", {}) or {}
+            return await self._get_ha_emitter().emit_test(settings)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def get_spotify_flatpak_status(self, refresh: bool = False) -> dict:
+        """Return Spotify Flatpak detection and installer state."""
+        try:
+            status = await _exec(self._get_flatpak_installer().get_status, refresh=bool(refresh))
+            return {"ok": True, **status}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def start_spotify_flatpak_install(self) -> dict:
+        """Start a UID 1000 user-scope Spotify Flatpak installation."""
+        try:
+            return await self._get_flatpak_installer().start_install()
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def cancel_spotify_flatpak_install(self) -> dict:
+        """Cancel an in-progress Spotify Flatpak installation."""
+        try:
+            return await self._get_flatpak_installer().cancel_install()
         except Exception as e:
             return {"ok": False, "error": str(e)}
 

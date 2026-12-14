@@ -213,6 +213,7 @@ export const ChordBindingsMapSchema = v.looseObject({
   toggle_like: v.optional(v.nullable(v.array(v.number()))),
   cycle_pinned: v.optional(v.nullable(v.array(v.number()))),
   toggle_lyrics: v.optional(v.nullable(v.array(v.number()))),
+  pocket_mode: v.optional(v.nullable(v.array(v.number()))),
 });
 
 export const DuckingStateSchema = v.strictObject({
@@ -299,6 +300,10 @@ export const OverlaySettingsSchema = v.strictObject({
   tv_visualizer_style: v.optional(v.picklist(["left_bars", "bottom_strip", "mirrored_bars"])),
   tv_burnin_guard_enabled: v.optional(v.boolean()),
   tv_layout_override: v.optional(v.picklist(["auto", "tv", "handheld"])),
+  tv_mini_hud_mode: v.optional(v.picklist(["auto", "on", "off"])),
+  tv_mini_hud_always_visible: v.optional(v.boolean()),
+  canvas_enabled: v.optional(v.boolean()),
+  canvas_overlay_enabled: v.optional(v.boolean()),
 });
 
 export const PlaybackSettingsSchema = v.strictObject({
@@ -337,6 +342,14 @@ export const FeaturesSettingsSchema = v.strictObject({
   cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
   onboarding_completed: v.optional(v.boolean()),
+  wol_hosts: v.optional(v.array(v.record(v.string(), v.unknown()))),
+  ha_enabled: v.optional(v.boolean()),
+  ha_webhook_url: v.optional(v.string()),
+  ha_mqtt_host: v.optional(v.string()),
+  ha_mqtt_port: v.optional(v.number()),
+  ha_mqtt_topic: v.optional(v.string()),
+  ha_allow_non_local: v.optional(v.boolean()),
+  ha_privacy_redact: v.optional(v.boolean()),
 });
 
 export const ChordsSettingsSchema = v.strictObject({

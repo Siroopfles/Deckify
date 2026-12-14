@@ -560,6 +560,32 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     ],
     "description": "TV Split-View layout override"
   },
+  "overlay.tv_mini_hud_mode": {
+    "section": "overlay",
+    "key": "tv_mini_hud_mode",
+    "default": "auto",
+    "options": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "description": "TV Corner Mini-HUD mode"
+  },
+  "overlay.tv_mini_hud_always_visible": {
+    "section": "overlay",
+    "key": "tv_mini_hud_always_visible",
+    "default": false
+  },
+  "overlay.canvas_enabled": {
+    "section": "overlay",
+    "key": "canvas_enabled",
+    "default": false
+  },
+  "overlay.canvas_overlay_enabled": {
+    "section": "overlay",
+    "key": "canvas_overlay_enabled",
+    "default": false
+  },
   "playback.spotify_client_id": {
     "section": "playback",
     "key": "spotify_client_id",
@@ -755,6 +781,50 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "features.onboarding_completed": {
     "section": "features",
     "key": "onboarding_completed",
+    "default": false
+  },
+  "features.wol_hosts": {
+    "section": "features",
+    "key": "wol_hosts",
+    "default": null
+  },
+  "features.ha_enabled": {
+    "section": "features",
+    "key": "ha_enabled",
+    "default": false
+  },
+  "features.ha_webhook_url": {
+    "section": "features",
+    "key": "ha_webhook_url",
+    "default": ""
+  },
+  "features.ha_mqtt_host": {
+    "section": "features",
+    "key": "ha_mqtt_host",
+    "default": ""
+  },
+  "features.ha_mqtt_port": {
+    "section": "features",
+    "key": "ha_mqtt_port",
+    "default": 1883,
+    "min": 1,
+    "max": 65535,
+    "step": 1,
+    "description": "Home Assistant MQTT broker port"
+  },
+  "features.ha_mqtt_topic": {
+    "section": "features",
+    "key": "ha_mqtt_topic",
+    "default": "deckify/events"
+  },
+  "features.ha_allow_non_local": {
+    "section": "features",
+    "key": "ha_allow_non_local",
+    "default": false
+  },
+  "features.ha_privacy_redact": {
+    "section": "features",
+    "key": "ha_privacy_redact",
     "default": false
   },
   "chords.gamepad_chords_enabled": {

@@ -681,6 +681,19 @@
               "type": "null"
             }
           ]
+        },
+        "pocket_mode": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": []

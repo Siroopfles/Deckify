@@ -96,6 +96,7 @@ CHORD_ACTION_IDS = (
     "toggle_like",
     "cycle_pinned",
     "toggle_lyrics",
+    "pocket_mode",
 )
 GUIDE_BUTTON_IDS = frozenset({13, 14, 27, 28})
 RESERVED_VALVE_TARGET_BUTTONS = frozenset({3, 5, 6})
@@ -112,6 +113,7 @@ DEFAULT_CHORD_BINDINGS: dict[str, list[int]] = {
     "toggle_like": [],
     "cycle_pinned": [],
     "toggle_lyrics": [],
+    "pocket_mode": [],
 }
 
 DEFAULT_SETTINGS = {
@@ -208,6 +210,18 @@ DEFAULT_SETTINGS = {
     "voice_search_model": "base",
     "voice_search_language": "auto",
     "voice_search_mic_source": "",
+    "tv_mini_hud_mode": "auto",
+    "tv_mini_hud_always_visible": False,
+    "canvas_enabled": False,
+    "canvas_overlay_enabled": False,
+    "wol_hosts": [],
+    "ha_enabled": False,
+    "ha_webhook_url": "",
+    "ha_mqtt_host": "",
+    "ha_mqtt_port": 1883,
+    "ha_mqtt_topic": "deckify/events",
+    "ha_allow_non_local": False,
+    "ha_privacy_redact": False,
     "feature_kill_switches": {fid: True for fid in OPTIONAL_FEATURE_IDS},
 }
 

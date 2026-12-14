@@ -212,6 +212,7 @@ export interface ChordBindingsMap {
   toggle_like?: number[] | null;
   cycle_pinned?: number[] | null;
   toggle_lyrics?: number[] | null;
+  pocket_mode?: number[] | null;
 }
 
 export interface DuckingState {
@@ -298,6 +299,10 @@ export interface OverlaySettings {
   tv_visualizer_style?: "left_bars" | "bottom_strip" | "mirrored_bars";
   tv_burnin_guard_enabled?: boolean;
   tv_layout_override?: "auto" | "tv" | "handheld";
+  tv_mini_hud_mode?: "auto" | "on" | "off";
+  tv_mini_hud_always_visible?: boolean;
+  canvas_enabled?: boolean;
+  canvas_overlay_enabled?: boolean;
 }
 
 export interface PlaybackSettings {
@@ -336,6 +341,14 @@ export interface FeaturesSettings {
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
   onboarding_completed?: boolean;
+  wol_hosts?: Record<string, unknown>[];
+  ha_enabled?: boolean;
+  ha_webhook_url?: string;
+  ha_mqtt_host?: string;
+  ha_mqtt_port?: number;
+  ha_mqtt_topic?: string;
+  ha_allow_non_local?: boolean;
+  ha_privacy_redact?: boolean;
 }
 
 export interface ChordsSettings {

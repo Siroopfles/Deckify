@@ -481,6 +481,12 @@ const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
       }
       break;
     }
+    case "pocket_mode": {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+      }
+      break;
+    }
   }
 };
 

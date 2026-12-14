@@ -462,4 +462,18 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "download_voice_model": RpcMethodSpec("download_voice_model", ("str",), "GenericOkResult"),
     "delete_voice_model": RpcMethodSpec("delete_voice_model", ("str",), "GenericOkResult"),
     "install_voice_binary": RpcMethodSpec("install_voice_binary", ("str", "str"), "GenericOkResult"),
+    # Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
+    "get_track_canvas": RpcMethodSpec("get_track_canvas", ("str",), "GenericOkResult"),
+    "enter_pocket_mode": RpcMethodSpec("enter_pocket_mode", ("bool",), "GenericOkResult"),
+    "exit_pocket_mode": RpcMethodSpec("exit_pocket_mode", (), "GenericOkResult"),
+    "get_pocket_mode_status": RpcMethodSpec("get_pocket_mode_status", (), "GenericOkResult"),
+    "send_wol_packet": RpcMethodSpec("send_wol_packet", ("str", "str", "int"), "GenericOkResult"),
+    "check_wol_host_status": RpcMethodSpec("check_wol_host_status", ("str", "int"), "GenericOkResult"),
+    "save_ha_secrets": RpcMethodSpec("save_ha_secrets", ("str | None", "str | None", "str | None"), "GenericOkResult"),
+    "clear_ha_secrets": RpcMethodSpec("clear_ha_secrets", (), "GenericOkResult"),
+    "get_ha_status": RpcMethodSpec("get_ha_status", (), "GenericOkResult"),
+    "test_ha_emit": RpcMethodSpec("test_ha_emit", (), "GenericOkResult"),
+    "get_spotify_flatpak_status": RpcMethodSpec("get_spotify_flatpak_status", ("bool",), "GenericOkResult"),
+    "start_spotify_flatpak_install": RpcMethodSpec("start_spotify_flatpak_install", (), "GenericOkResult"),
+    "cancel_spotify_flatpak_install": RpcMethodSpec("cancel_spotify_flatpak_install", (), "GenericOkResult"),
 }
