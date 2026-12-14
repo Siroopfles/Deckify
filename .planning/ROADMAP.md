@@ -139,7 +139,19 @@
 **Goal:** Deliver offline push-to-talk voice search (`VOICE-01`) on Steam Deck / Steam Machine microphone via PipeWire (`parec`) and external offline STT (`whisper.cpp` / `whisper-cli` primary, detectable alternatives fallback), with pure-stdlib EN/NL intent parsing, temporary playback ducking, offline Phase 40 local-library fallback, privacy-safe `0o600` temp buffer cleanup, and graceful fallback when unavailable.
 **Depends on:** Phase 42
 **Requirements:** VOICE-01
-**Plans:** TBD
+**Plans:** 5 plans
+
+Plans:
+**Wave 1**
+- [ ] 43-01-PLAN.md — Voice core: pure-stdlib STT engine detection, model lifecycle & EN/NL intent parser
+- [ ] 43-02-PLAN.md — Unbound `voice_search` controller chord & `voiceSearch.*` i18n across all 9 locales
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 43-03-PLAN.md — PipeWire `parec` recorder, `VoiceSearchService` ducking, offline fallback & privacy guards
+- [ ] 43-04-PLAN.md — Settings schema, `voice_models` storage bucket & 1:1 RPC contract alignment
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 43-05-PLAN.md — UI entry points, Settings setup card, `StorageDashboardCard` & read-only CDP test
 
 ## Backlog & Future Milestones
 

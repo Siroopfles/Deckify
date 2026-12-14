@@ -38,15 +38,21 @@ created: "2026-12-14"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 43-01-01 | 01 | 1 | VOICE-01 | T-43-01 | Allow-list validation for `model_id`/`language`/`mic_source`, `LD_LIBRARY_PATH` stripped, `exec` list form | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "engine or source or whisper" -x` | ❌ W0 | ⬜ pending |
-| 43-01-02 | 01 | 1 | VOICE-01 | T-43-02 | HTTPS + SHA256 digest verification before `os.replace` for model/binary downloads | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "model" -x` | ❌ W0 | ⬜ pending |
-| 43-01-03 | 01 | 1 | VOICE-01 | — | Pure-stdlib EN/NL intent parser (`play`/`speel`, `search`/`zoek`, `pause`/`pauze`, `resume`/`hervat`, `next`/`skip`/`volgende`, `previous`/`vorige`, `like`/`favoriet`) | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "intent" -x` | ❌ W0 | ⬜ pending |
-| 43-02-01 | 02 | 1 | VOICE-01 | T-43-03 | `0o600` temp WAV creation & unconditional `os.unlink()` in `finally`, `<100ms` `parec` shutdown | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "recorder or privacy" -x` | ❌ W0 | ⬜ pending |
-| 43-02-02 | 02 | 2 | VOICE-01 | T-43-04 | `"voice"` ducking set/restore, smart routing, offline Phase 40 fallback, no raw transcript logging or Diagnostics Zip leakage | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "service or fallback or diagnostics" -x` | ❌ W0 | ⬜ pending |
-| 43-03-01 | 03 | 2 | VOICE-01 | — | 1:1 RPC contract alignment (`RPC_SPECS` ↔ `main.Plugin` ↔ `rpcClient.ts`) | contract | `pnpm run codegen:check && python3 -m pytest tests/contract/test_plugin_api.py -x` | ✅ (extend) | ⬜ pending |
-| 43-03-02 | 03 | 2 | VOICE-01 | — | `voice_search` chord (unbound default), `SearchTab` mic states, QAM button, Settings setup card, `StorageDashboardCard` row | unit | `pnpm exec vitest run src/core/chords.test.ts src/features/library/SearchTab.test.tsx src/features/settings/SettingsTab.test.tsx` | ✅ (extend) | ⬜ pending |
-| 43-04-01 | 04 | 3 | VOICE-01 | — | All 9 locales contain every `voiceSearch.*` key, zero `flow-children="row"` | unit | `pnpm exec vitest run src/i18n/i18n.test.ts` | ✅ (auto-checks) | ⬜ pending |
-| 43-04-02 | 04 | 3 | VOICE-01 | — | Read-only CDP module `23-phase43-voice-search.mjs` + full verification gate | CDP | `pnpm run cdp:bundle && python3 -m pytest tests/unit tests/contract -q && pnpm exec vitest run && pnpm run codegen:check && pnpm run typecheck && pnpm run lint && pnpm run build && pnpm run check:bundle` | ❌ W0 | ⬜ pending |
+| 43-01-01 | 01 | 1 | VOICE-01 | T-43-01 | Allow-list validation for `language`/`mic_source`, `LD_LIBRARY_PATH` stripped, `exec` list form, EN/NL intent parser | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "engine or source or whisper or intent" -x` | ❌ W0 | ⬜ pending |
+| 43-01-02 | 01 | 1 | VOICE-01 | T-43-02 | HTTPS + SHA256 digest verification before `os.replace` for `tiny`/`base`/`small` models & optional binary install | unit | `python3 -m pytest tests/unit/test_voice_search.py -k "model" -x` | ❌ W0 | ⬜ pending |
+| 43-01-03 | 01 | 1 | VOICE-01 | T-43-03 | Security boundary & negative tests (path injection, `.monitor`, unknown language, SHA256 mismatch, `LD_LIBRARY_PATH`) | unit | `python3 -m pytest tests/unit/test_voice_search.py -x` | ❌ W0 | ⬜ pending |
+| 43-02-01 | 02 | 1 | VOICE-01 | T-43-04 | Unbound-by-default `voice_search` controller chord (`[]`) + canonical English `voiceSearch.*` keys | unit | `pnpm exec vitest run src/core/chords.test.ts` | ✅ (extend) | ⬜ pending |
+| 43-02-02 | 02 | 1 | VOICE-01 | — | Translations in `de`, `es`, `fr`, `nl` contain all `voiceSearch.*` keys | unit | `node -e "const fs=require('fs'); for(const l of ['de','es','fr','nl']){const s=fs.readFileSync('src/i18n/locales/'+l+'.ts','utf8'); if(!s.includes('voiceSearch.unavailable')||!s.includes('voiceSearch.modelSmallWarning')) process.exit(1);} console.log('ok')"` | ✅ (extend) | ⬜ pending |
+| 43-02-03 | 02 | 1 | VOICE-01 | — | All 9 locales (`de`, `en`, `es`, `fr`, `ja`, `ko`, `nl`, `pt-BR`, `zh-CN`) pass `TranslationKey` parity | unit | `pnpm exec vitest run src/i18n/i18n.test.ts` | ✅ (auto-checks) | ⬜ pending |
+| 43-03-01 | 03 | 2 | VOICE-01 | T-43-05 | `0o600` temp WAV creation & unconditional `os.unlink()` in `finally`, `<100ms` `parec` shutdown, silence & 8s timeout | unit | `python3 -m pytest tests/unit/test_voice_search_service.py -k "recorder or privacy" -x` | ❌ W0 | ⬜ pending |
+| 43-03-02 | 03 | 2 | VOICE-01 | T-43-07 | Opt-in gate, `"voice"` ducking set/restore, smart routing, offline Phase 40 `local_music` fallback | unit | `python3 -m pytest tests/unit/test_voice_search_service.py -k "service or fallback" -x` | ❌ W0 | ⬜ pending |
+| 43-03-03 | 03 | 2 | VOICE-01 | T-43-06 | Zero raw transcript logging & `async export_diagnostics_zip` exclusion of `voice_models`/`.wav` | unit | `python3 -m pytest tests/unit/test_voice_search_service.py -x` | ❌ W0 | ⬜ pending |
+| 43-04-01 | 04 | 2 | VOICE-01 | T-43-08 | `SettingsV2` & `DEFAULT_SETTINGS` default `voice_search_enabled: False` + `voice_models` storage bucket | unit | `python3 -c "from py_modules.core.config import DEFAULT_SETTINGS; assert DEFAULT_SETTINGS['voice_search_enabled'] is False; assert DEFAULT_SETTINGS['voice_search_model'] == 'base'; assert DEFAULT_SETTINGS['voice_search_language'] == 'auto'; print('ok')"` | ✅ (in-place) | ⬜ pending |
+| 43-04-02 | 04 | 2 | VOICE-01 | T-43-09 | 7 Phase 43 RPCs aligned 1:1 across `RPC_SPECS`, `main.Plugin`, and `src/core/rpcClient.ts` (`codegen:check`) | contract | `pnpm run codegen:check` | ✅ (in-place) | ⬜ pending |
+| 43-04-03 | 04 | 2 | VOICE-01 | — | Full RPC contract alignment verified in `tests/contract/test_plugin_api.py` | contract | `pnpm run codegen:check && python3 -m pytest tests/contract/test_plugin_api.py -x` | ✅ (extend) | ⬜ pending |
+| 43-05-01 | 05 | 3 | VOICE-01 | T-43-10 | `SearchTab` mic button/status bar/dimmed fallback + `QuickAccessMenu` button & `SilentBanner` chord handler (`pointerEvents: "none"`) | unit | `pnpm exec vitest run src/features/library/SearchTab.test.tsx` | ✅ (extend) | ⬜ pending |
+| 43-05-02 | 05 | 3 | VOICE-01 | — | `ControlsChordsCategory` setup card + `StorageDashboardCard` `voice_models` row, zero `flow-children="row"` | unit | `pnpm exec vitest run src/features/settings/SettingsTab.test.tsx` | ✅ (extend) | ⬜ pending |
+| 43-05-03 | 05 | 3 | VOICE-01 | — | Read-only CDP module `23-phase43-voice-search.mjs` + full verification gate | CDP | `pnpm run cdp:bundle && python3 -m pytest tests/unit tests/contract -q && pnpm exec vitest run && pnpm run codegen:check && pnpm run typecheck && pnpm run lint && pnpm run build && pnpm run check:bundle` | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -54,7 +60,8 @@ created: "2026-12-14"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/unit/test_voice_search.py` — pure-stdlib backend tests for `engine`, `models`, `recorder`, `intent`, and `service` (mocking `parec`, `pactl`, `whisper-cli`, `VolumeFader`, `StorageService`).
+- [ ] `tests/unit/test_voice_search.py` — pure-stdlib backend tests for `engine`, `models`, `intent`, and security validation (mocking `pactl`, `whisper-cli`, and download opener).
+- [ ] `tests/unit/test_voice_search_service.py` — unit tests for `recorder` (`0o600` temp WAV, silence auto-stop, 8s timeout, `<100ms` kill), `service` (`"voice"` ducking, smart routing, Phase 40 `local_music` fallback), zero transcript logging, and `export_diagnostics_zip` exclusion.
 - [ ] `scripts/cdp-tests/23-phase43-voice-search.mjs` — read-only CDP verification module checking idle/unavailable mic state, Voice Search Settings card, `StorageDashboardCard`, and zero `flow-children="row"`.
 
 ---
