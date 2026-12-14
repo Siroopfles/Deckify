@@ -146,6 +146,14 @@ class AudioSettings:
             description="Auto-pause playback when active Bluetooth/HDMI/USB audio output disconnects",
         ),
     ] = True
+    voice_search_enabled: bool = False
+    voice_search_binary_path: str = ""
+    voice_search_model: Annotated[
+        Literal["tiny", "base", "small"],
+        FieldMeta(options=("tiny", "base", "small"), description="Whisper GGML model size"),
+    ] = "base"
+    voice_search_language: str = "auto"
+    voice_search_mic_source: str = ""
 
 
 @contract(passthrough=False)

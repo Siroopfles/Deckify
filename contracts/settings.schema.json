@@ -173,6 +173,26 @@
         },
         "auto_pause_on_sink_loss": {
           "type": "boolean"
+        },
+        "voice_search_enabled": {
+          "type": "boolean"
+        },
+        "voice_search_binary_path": {
+          "type": "string"
+        },
+        "voice_search_model": {
+          "type": "string",
+          "enum": [
+            "tiny",
+            "base",
+            "small"
+          ]
+        },
+        "voice_search_language": {
+          "type": "string"
+        },
+        "voice_search_mic_source": {
+          "type": "string"
         }
       },
       "required": []

@@ -454,4 +454,12 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "set_overlay_muted": RpcMethodSpec("set_overlay_muted", ("bool",), "GenericOkResult"),
     "set_sink_latency_offset": RpcMethodSpec("set_sink_latency_offset", ("str", "int"), "GenericOkResult"),
     "get_effective_latency_offset": RpcMethodSpec("get_effective_latency_offset", ("str | None",), "GenericOkResult"),
+    # Phase 43: Offline Voice Search (VOICE-01)
+    "get_voice_search_status": RpcMethodSpec("get_voice_search_status", (), "GenericOkResult"),
+    "list_voice_sources": RpcMethodSpec("list_voice_sources", (), "GenericOkResult"),
+    "start_voice_search": RpcMethodSpec("start_voice_search", ("str",), "GenericOkResult"),
+    "stop_voice_search": RpcMethodSpec("stop_voice_search", (), "GenericOkResult"),
+    "download_voice_model": RpcMethodSpec("download_voice_model", ("str",), "GenericOkResult"),
+    "delete_voice_model": RpcMethodSpec("delete_voice_model", ("str",), "GenericOkResult"),
+    "install_voice_binary": RpcMethodSpec("install_voice_binary", ("str", "str"), "GenericOkResult"),
 }

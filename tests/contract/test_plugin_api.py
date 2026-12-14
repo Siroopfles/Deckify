@@ -908,3 +908,78 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(settings.get("audio_features_external_fallback", False), False)
         self.assertEqual(settings.get("lyrics_karaoke_enabled", True), True)
         self.assertEqual(settings.get("lyrics_translation_enabled", False), False)
+
+    async def test_phase43_rpcs_registered_and_delegate(self):
+        import inspect
+
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = {
+            "get_voice_search_status": 0,
+            "list_voice_sources": 0,
+            "start_voice_search": 1,
+            "stop_voice_search": 0,
+            "download_voice_model": 1,
+            "delete_voice_model": 1,
+            "install_voice_binary": 2,
+        }
+        for name, expected_arity in expected_rpcs.items():
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            fn = getattr(main.Plugin, name, None)
+            self.assertTrue(callable(fn), f"Missing on Plugin: {name}")
+            sig = inspect.signature(fn)
+            params = [p for p in sig.parameters.values() if p.name != "self"]
+            self.assertEqual(
+                len(params),
+                expected_arity,
+                f"Arity mismatch for {name}: expected {expected_arity}, got {len(params)}",
+            )
+
+        # Invalid model_id is rejected before any file operation
+        bad_dl = await self.plugin.download_voice_model("../../etc/passwd")
+        self.assertFalse(bad_dl["ok"])
+        bad_del = await self.plugin.delete_voice_model("large")
+        self.assertFalse(bad_del["ok"])
+
+        # Mocked VoiceSearchService delegation returns structured ok dict
+        fake_svc = MagicMock()
+        fake_svc.get_status = AsyncMock(return_value={"enabled": False, "available": False, "reason": "missing_engine"})
+        fake_svc.start = AsyncMock(return_value={"ok": False, "error": "Voice search is disabled"})
+        fake_svc.stop = MagicMock(return_value={"ok": True, "action": "idle", "state": "idle"})
+        self.plugin._voice_search_service = fake_svc
+
+        st = await self.plugin.get_voice_search_status()
+        self.assertTrue(st["ok"])
+        self.assertFalse(st["enabled"])
+
+        started = await self.plugin.start_voice_search("chord")
+        self.assertFalse(started["ok"])
+        fake_svc.start.assert_awaited_once_with(source="chord")
+
+        stopped = await self.plugin.stop_voice_search()
+        self.assertTrue(stopped["ok"])
+        fake_svc.stop.assert_called_once()
+
+    async def test_phase43_settings_defaults_and_storage_bucket(self):
+        from py_modules.contracts.settings import AudioSettings
+
+        audio = AudioSettings()
+        self.assertIs(audio.voice_search_enabled, False)
+        self.assertEqual(audio.voice_search_binary_path, "")
+        self.assertEqual(audio.voice_search_model, "base")
+        self.assertEqual(audio.voice_search_language, "auto")
+        self.assertEqual(audio.voice_search_mic_source, "")
+
+        self.assertIs(main.DEFAULT_SETTINGS["voice_search_enabled"], False)
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_binary_path"], "")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_model"], "base")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_language"], "auto")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_mic_source"], "")
+
+        self.execute.side_effect = lambda fn, *args, **kwargs: fn(*args, **kwargs)
+        storage = await self.plugin.get_storage_usage()
+        self.assertTrue(storage["ok"])
+        self.assertIn("voice_models", storage)
+        vm = storage["voice_models"]
+        for key in ("bytes", "files", "path", "models"):
+            self.assertIn(key, vm)

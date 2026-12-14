@@ -958,4 +958,35 @@ export const rpcClient = {
     sinkName: string | null = null,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
     invokeOk("get_effective_latency_offset", sinkName),
+
+  // Phase 43: Offline Voice Search (VOICE-01)
+  getVoiceSearchStatus: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("get_voice_search_status"),
+
+  listVoiceSources: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("list_voice_sources"),
+
+  startVoiceSearch: (
+    triggerSource = "ui",
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("start_voice_search", triggerSource),
+
+  stopVoiceSearch: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("stop_voice_search"),
+
+  downloadVoiceModel: (
+    modelId: string,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("download_voice_model", modelId),
+
+  deleteVoiceModel: (
+    modelId: string,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("delete_voice_model", modelId),
+
+  installVoiceBinary: (
+    url: string,
+    sha256: string,
+  ): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("install_voice_binary", url, sha256),
 };

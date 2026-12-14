@@ -387,11 +387,20 @@ async def get_storage_usage(self: Any) -> dict[str, Any]:
             total_bytes = int(shutil.disk_usage(probe).total)
         except (OSError, ValueError):
             total_bytes = 0
+        voice_dir = os.path.join(str(common.CACHE_DIR), "voice_models")
+        try:
+            from py_modules.features.voice.models import get_voice_models_usage
+
+            voice_models = get_voice_models_usage(voice_dir)
+        except Exception as exc:
+            decky.logger.debug("voice_models storage usage skipped: %s", exc)
+            voice_models = {"bytes": 0, "files": 0, "path": voice_dir, "models": []}
         payload: dict[str, Any] = {
             "ok": True,
             "image_cache": {**_scan_cache_dir(image_dir), "path": image_dir},
             "lyrics_cache": {**_scan_cache_dir(lyrics_dir), "path": lyrics_dir},
             "spotify_cache": {**spotify_total, "path": spotify_dirs[0]},
+            "voice_models": voice_models,
             "offline_summary": {"count": offline["files"], "bytes": offline["bytes"]},
             "disk": {
                 "free_bytes": int(common.get_disk_free_bytes(disk_path)),

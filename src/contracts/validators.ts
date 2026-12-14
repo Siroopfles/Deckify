@@ -263,6 +263,11 @@ export const AudioSettingsSchema = v.strictObject({
   dock_pause_on_undock: v.optional(v.boolean()),
   dock_toast_enabled: v.optional(v.boolean()),
   auto_pause_on_sink_loss: v.optional(v.boolean()),
+  voice_search_enabled: v.optional(v.boolean()),
+  voice_search_binary_path: v.optional(v.string()),
+  voice_search_model: v.optional(v.picklist(["tiny", "base", "small"])),
+  voice_search_language: v.optional(v.string()),
+  voice_search_mic_source: v.optional(v.string()),
 });
 
 export const OverlaySettingsSchema = v.strictObject({

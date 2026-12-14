@@ -1166,6 +1166,86 @@ class Plugin:
             "offset_ms": offset_ms,
         }
 
+    # ── Offline Voice Search RPCs (Phase 43) ───────────────────
+
+    def _get_voice_search_service(self):
+        svc = getattr(self, "_voice_search_service", None)
+        if svc is None:
+            from py_modules.features.voice.service import VoiceSearchService
+
+            svc = VoiceSearchService(self)
+            self._voice_search_service = svc
+        return svc
+
+    @rpc_safe
+    async def get_voice_search_status(self) -> dict:
+        """Return offline voice search capability and current state snapshot."""
+        try:
+            status = await self._get_voice_search_service().get_status()
+            return {"ok": True, **status}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def list_voice_sources(self) -> dict:
+        """Enumerate available PipeWire microphone sources (excluding .monitor sinks)."""
+        try:
+            from py_modules.features.voice.engine import list_mic_sources
+
+            sources = await list_mic_sources()
+            return {"ok": True, "sources": sources}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def start_voice_search(self, trigger_source: str = "ui") -> dict:
+        """Start offline voice capture or toggle-stop if already listening."""
+        try:
+            return await self._get_voice_search_service().start(source=str(trigger_source or "ui"))
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def stop_voice_search(self) -> dict:
+        """Request immediate stop of any active offline voice capture."""
+        try:
+            return self._get_voice_search_service().stop()
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def download_voice_model(self, model_id: str) -> dict:
+        """Validate model_id and download a SHA256-verified Whisper GGML model."""
+        try:
+            from py_modules.features.voice.models import download_model, validate_model_id
+
+            valid_id = validate_model_id(model_id)
+            return await _exec(download_model, valid_id)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def delete_voice_model(self, model_id: str) -> dict:
+        """Validate model_id and safely remove an installed Whisper GGML model."""
+        try:
+            from py_modules.features.voice.models import delete_voice_model, validate_model_id
+
+            valid_id = validate_model_id(model_id)
+            return await _exec(delete_voice_model, valid_id)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @rpc_safe
+    async def install_voice_binary(self, url: str, sha256: str) -> dict:
+        """Download and SHA256-verify an external STT binary into CACHE_DIR/voice_bin."""
+        try:
+            from py_modules.features.voice.models import install_binary
+
+            dest_path = os.path.join(str(CACHE_DIR), "voice_bin", "whisper-cli")
+            return await _exec(install_binary, url, sha256, dest_path)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     # ── Client Window, Audio Sinks, Resilience, MPRIS ──────────
 
     @rpc_safe

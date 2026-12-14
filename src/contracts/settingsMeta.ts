@@ -313,6 +313,37 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "default": true,
     "description": "Auto-pause playback when active Bluetooth/HDMI/USB audio output disconnects"
   },
+  "audio.voice_search_enabled": {
+    "section": "audio",
+    "key": "voice_search_enabled",
+    "default": false
+  },
+  "audio.voice_search_binary_path": {
+    "section": "audio",
+    "key": "voice_search_binary_path",
+    "default": ""
+  },
+  "audio.voice_search_model": {
+    "section": "audio",
+    "key": "voice_search_model",
+    "default": "base",
+    "options": [
+      "tiny",
+      "base",
+      "small"
+    ],
+    "description": "Whisper GGML model size"
+  },
+  "audio.voice_search_language": {
+    "section": "audio",
+    "key": "voice_search_language",
+    "default": "auto"
+  },
+  "audio.voice_search_mic_source": {
+    "section": "audio",
+    "key": "voice_search_mic_source",
+    "default": ""
+  },
   "overlay.overlay_enabled": {
     "section": "overlay",
     "key": "overlay_enabled",

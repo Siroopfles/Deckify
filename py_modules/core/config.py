@@ -203,6 +203,11 @@ DEFAULT_SETTINGS = {
     "cache_quota_mb": 500,
     "desktop_chords_opt_in": False,
     "local_music_dirs": [],
+    "voice_search_enabled": False,
+    "voice_search_binary_path": "",
+    "voice_search_model": "base",
+    "voice_search_language": "auto",
+    "voice_search_mic_source": "",
     "feature_kill_switches": {fid: True for fid in OPTIONAL_FEATURE_IDS},
 }
 

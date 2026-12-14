@@ -262,6 +262,11 @@ export interface AudioSettings {
   dock_pause_on_undock?: boolean;
   dock_toast_enabled?: boolean;
   auto_pause_on_sink_loss?: boolean;
+  voice_search_enabled?: boolean;
+  voice_search_binary_path?: string;
+  voice_search_model?: "tiny" | "base" | "small";
+  voice_search_language?: string;
+  voice_search_mic_source?: string;
 }
 
 export interface OverlaySettings {
