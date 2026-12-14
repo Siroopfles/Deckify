@@ -31,21 +31,33 @@ import type {
 } from "../contracts/types";
 
 export type RpcBackupSource = "backups" | "downloads";
+export type RpcBackupScope = "full" | "layout";
+
+export interface RpcLayoutKeyDiff {
+  key: string;
+  current: unknown;
+  incoming: unknown;
+}
 
 export interface RpcProfileBackupPreviewResult extends GenericOkResult {
   filename?: string;
   source?: RpcBackupSource;
+  scope?: RpcBackupScope;
   source_device?: string;
   schema_version?: unknown;
   checksum_valid?: boolean;
   version_mismatch?: boolean;
   created_at?: string;
   deckify_version?: string;
+  changed_layout_keys?: RpcLayoutKeyDiff[];
+  protected_local_keys?: string[];
+  ui_state?: Record<string, unknown>;
   summary?: {
     profiles?: number;
     pinned?: number;
     offsets?: number;
     stats_hours?: number;
+    [key: string]: unknown;
   };
   diff?: {
     added_profiles?: number;
@@ -54,6 +66,32 @@ export interface RpcProfileBackupPreviewResult extends GenericOkResult {
     added_offsets?: number;
     [key: string]: unknown;
   };
+}
+
+export interface RpcSafeModeCheck {
+  id: string;
+  name: string;
+  ok: boolean;
+  status: "ok" | "warn" | "fail";
+  detail: string;
+  affected_features: string[];
+  evidence: string[];
+}
+
+export interface RpcSafeModeDiagnosticsResult extends GenericOkResult {
+  healthy?: boolean;
+  checks?: RpcSafeModeCheck[];
+  failing_features?: string[];
+  safe_mode_active?: boolean;
+  has_snapshot?: boolean;
+  snapshot_features?: Record<string, boolean>;
+}
+
+export interface RpcSafeModeStatusResult extends GenericOkResult {
+  safe_mode_active?: boolean;
+  has_snapshot?: boolean;
+  snapshot_features?: Record<string, boolean>;
+  quarantined_features?: string[];
 }
 import type {
   AuthStatusResult,
@@ -641,17 +679,24 @@ export const rpcClient = {
 
   createProfileBackup: (
     source?: RpcBackupSource,
+    scope?: RpcBackupScope,
+    uiState?: Record<string, unknown> | null,
   ): Promise<
     GenericOkResult & {
       filename?: string;
+      scope?: RpcBackupScope;
       created_at?: string;
       size_bytes?: number;
       summary?: ProfileBackupSummary;
     }
   > =>
-    source !== undefined
-      ? invokeOk("create_profile_backup", source)
-      : invokeOk("create_profile_backup"),
+    uiState !== undefined
+      ? invokeOk("create_profile_backup", source ?? "backups", scope ?? "full", uiState)
+      : scope !== undefined
+        ? invokeOk("create_profile_backup", source ?? "backups", scope)
+        : source !== undefined
+          ? invokeOk("create_profile_backup", source)
+          : invokeOk("create_profile_backup"),
 
   listProfileBackups: (
     source?: RpcBackupSource,
@@ -1055,4 +1100,34 @@ export const rpcClient = {
 
   cancelSpotifyFlatpakInstall: (): Promise<GenericOkResult & Record<string, unknown>> =>
     invokeOk("cancel_spotify_flatpak_install"),
+
+  // Phase 45: Diagnostic-Gated Safe Mode Recovery (SAFE-01)
+  runSafeModeDiagnostics: (): Promise<RpcSafeModeDiagnosticsResult> =>
+    invokeOk("run_safe_mode_diagnostics"),
+
+  activateSafeMode: (
+    featureIds: string[],
+    allowOverride = false,
+  ): Promise<
+    GenericOkResult & {
+      blocked?: boolean;
+      reason?: string;
+      failing_features?: string[];
+      safe_mode_active?: boolean;
+      disabled_features?: string[];
+      has_snapshot?: boolean;
+      snapshot_features?: Record<string, boolean>;
+    }
+  > => invokeOk("activate_safe_mode", featureIds, allowOverride),
+
+  restoreSafeModeSnapshot: (): Promise<
+    GenericOkResult & {
+      restored?: boolean;
+      restored_features?: string[];
+      safe_mode_active?: boolean;
+    }
+  > => invokeOk("restore_safe_mode_snapshot"),
+
+  getSafeModeStatus: (): Promise<RpcSafeModeStatusResult> =>
+    invokeOk("get_safe_mode_status"),
 };

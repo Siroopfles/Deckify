@@ -376,7 +376,9 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "pull_playback_to_deck": RpcMethodSpec("pull_playback_to_deck", (), "GenericOkResult"),
     "set_device_volume": RpcMethodSpec("set_device_volume", ("str", "int"), "GenericOkResult"),
     "start_spotify_client": RpcMethodSpec("start_spotify_client", (), "GenericOkResult"),
-    "create_profile_backup": RpcMethodSpec("create_profile_backup", ("str | None",), "GenericOkResult"),
+    "create_profile_backup": RpcMethodSpec(
+        "create_profile_backup", ("str | None", "str | None", "dict[str, Any] | None"), "GenericOkResult"
+    ),
     "list_profile_backups": RpcMethodSpec("list_profile_backups", ("str | None",), "GenericOkResult"),
     "preview_profile_backup": RpcMethodSpec("preview_profile_backup", ("str", "str | None"), "GenericOkResult"),
     "restore_profile_backup": RpcMethodSpec(
@@ -476,4 +478,9 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_spotify_flatpak_status": RpcMethodSpec("get_spotify_flatpak_status", ("bool",), "GenericOkResult"),
     "start_spotify_flatpak_install": RpcMethodSpec("start_spotify_flatpak_install", (), "GenericOkResult"),
     "cancel_spotify_flatpak_install": RpcMethodSpec("cancel_spotify_flatpak_install", (), "GenericOkResult"),
+    # Phase 45: Diagnostic-Gated Safe Mode Recovery (SAFE-01)
+    "run_safe_mode_diagnostics": RpcMethodSpec("run_safe_mode_diagnostics", (), "GenericOkResult"),
+    "activate_safe_mode": RpcMethodSpec("activate_safe_mode", ("list[str]", "bool"), "GenericOkResult"),
+    "restore_safe_mode_snapshot": RpcMethodSpec("restore_safe_mode_snapshot", (), "GenericOkResult"),
+    "get_safe_mode_status": RpcMethodSpec("get_safe_mode_status", (), "GenericOkResult"),
 }

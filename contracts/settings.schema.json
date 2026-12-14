@@ -431,6 +431,22 @@
             "type": "boolean"
           }
         },
+        "safe_mode_active": {
+          "type": "boolean"
+        },
+        "safe_mode_snapshot": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mpris_enabled": {
           "type": "boolean"
         },

@@ -27,7 +27,7 @@ from py_modules.core.process import _exec
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.features import backup, dock, equalizer
+from py_modules.features import backup, dock, equalizer, safe_mode
 from py_modules.integrations.mpris import service as mpris
 from py_modules.integrations.steam import vdf_parser
 
@@ -166,6 +166,8 @@ async def get_status(self: Any) -> dict[str, Any]:
         "cache_quota_mb",
         "desktop_chords_opt_in",
         "onboarding_completed",
+        "safe_mode_active",
+        "safe_mode_snapshot",
     )
     bm = getattr(self, "_bookmark_manager", None)
     travel_state = (
@@ -914,7 +916,12 @@ async def reset_listening_stats(self: Any) -> dict[str, Any]:
         return {"ok": False, "error": str(e)}
 
 
-async def create_profile_backup(self: Any, source: str = "backups") -> dict[str, Any]:
+async def create_profile_backup(
+    self: Any,
+    source: str = "backups",
+    scope: str = "full",
+    ui_state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     mgr = getattr(self, "_backup_manager", None)
     if mgr is None:
         return {"ok": False, "error": "Backup manager not initialized"}
@@ -927,6 +934,8 @@ async def create_profile_backup(self: Any, source: str = "backups") -> dict[str,
             lyrics_offsets=offsets,
             deckify_version=ver,
             source=source,
+            scope=scope,
+            ui_state=ui_state,
         )
 
     try:
@@ -1071,3 +1080,48 @@ async def factory_reset(self: Any, preserve_backups: bool = True) -> dict[str, A
 async def export_diagnostics_zip(self: Any) -> dict[str, Any]:
     """Export anonymized diagnostics zip bundle with 0o600 permissions."""
     return await privacy.export_diagnostics_zip(self)
+
+
+async def run_safe_mode_diagnostics(self: Any) -> dict[str, Any]:
+    """Run read-only Safe Mode diagnostic checks across subsystems."""
+    try:
+        res: dict[str, Any] = await _m("_exec", _exec)(lambda: safe_mode.run_diagnostics(self))
+        return res
+    except Exception as e:
+        decky.logger.error("run_safe_mode_diagnostics failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def activate_safe_mode(
+    self: Any,
+    feature_ids: list[str],
+    allow_override: bool = False,
+) -> dict[str, Any]:
+    """Disable confirmed optional subsystems while preserving pre-Safe-Mode snapshot."""
+    try:
+        return await safe_mode.activate_safe_mode(
+            self,
+            feature_ids,
+            allow_override=bool(allow_override),
+        )
+    except Exception as e:
+        decky.logger.error("activate_safe_mode failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def restore_safe_mode_snapshot(self: Any) -> dict[str, Any]:
+    """Restore feature_kill_switches from saved pre-Safe-Mode snapshot and exit Safe Mode."""
+    try:
+        return await safe_mode.restore_safe_mode_snapshot(self)
+    except Exception as e:
+        decky.logger.error("restore_safe_mode_snapshot failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
+async def get_safe_mode_status(self: Any) -> dict[str, Any]:
+    """Return lightweight read-only Safe Mode status."""
+    try:
+        return safe_mode.get_safe_mode_status(self)
+    except Exception as e:
+        decky.logger.error("get_safe_mode_status failed: %s", e)
+        return {"ok": False, "error": str(e)}

@@ -696,6 +696,16 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "feature_kill_switches",
     "default": null
   },
+  "features.safe_mode_active": {
+    "section": "features",
+    "key": "safe_mode_active",
+    "default": false
+  },
+  "features.safe_mode_snapshot": {
+    "section": "features",
+    "key": "safe_mode_snapshot",
+    "default": null
+  },
   "features.mpris_enabled": {
     "section": "features",
     "key": "mpris_enabled",

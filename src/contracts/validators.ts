@@ -327,6 +327,8 @@ export const PlaybackSettingsSchema = v.strictObject({
 
 export const FeaturesSettingsSchema = v.strictObject({
   feature_kill_switches: v.optional(v.record(v.string(), v.boolean())),
+  safe_mode_active: v.optional(v.boolean()),
+  safe_mode_snapshot: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
   mpris_enabled: v.optional(v.boolean()),
   mpris_auto_proxy: v.optional(v.boolean()),
   eco_mode_enabled: v.optional(v.boolean()),

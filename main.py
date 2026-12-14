@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse  # noqa: F401
 from collections import OrderedDict
+from typing import Any
 
 try:
     import decky
@@ -1615,8 +1616,37 @@ class Plugin:
         return await settings_rpc.reset_listening_stats(self)
 
     @rpc_safe
-    async def create_profile_backup(self, source: str = "backups") -> dict:
-        return await settings_rpc.create_profile_backup(self, source=source)
+    async def create_profile_backup(
+        self,
+        source: str = "backups",
+        scope: str = "full",
+        ui_state: dict[str, Any] | None = None,
+    ) -> dict:
+        return await settings_rpc.create_profile_backup(
+            self, source=source, scope=scope, ui_state=ui_state
+        )
+
+    @rpc_safe
+    async def run_safe_mode_diagnostics(self) -> dict:
+        return await settings_rpc.run_safe_mode_diagnostics(self)
+
+    @rpc_safe
+    async def activate_safe_mode(
+        self,
+        feature_ids: list[str],
+        allow_override: bool = False,
+    ) -> dict:
+        return await settings_rpc.activate_safe_mode(
+            self, feature_ids, allow_override=allow_override
+        )
+
+    @rpc_safe
+    async def restore_safe_mode_snapshot(self) -> dict:
+        return await settings_rpc.restore_safe_mode_snapshot(self)
+
+    @rpc_safe
+    async def get_safe_mode_status(self) -> dict:
+        return await settings_rpc.get_safe_mode_status(self)
 
     @rpc_safe
     async def list_profile_backups(self, source: str = "backups") -> dict:

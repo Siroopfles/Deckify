@@ -313,6 +313,8 @@ class FeaturesSettings:
     feature_kill_switches: dict[str, bool] = field(
         default_factory=lambda: {fid: True for fid in OPTIONAL_FEATURE_IDS}
     )
+    safe_mode_active: bool = False
+    safe_mode_snapshot: dict[str, bool] | None = None
     mpris_enabled: bool = True
     mpris_auto_proxy: bool = True
     eco_mode_enabled: bool = True

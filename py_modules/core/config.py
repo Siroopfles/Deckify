@@ -223,6 +223,8 @@ DEFAULT_SETTINGS = {
     "ha_allow_non_local": False,
     "ha_privacy_redact": False,
     "feature_kill_switches": {fid: True for fid in OPTIONAL_FEATURE_IDS},
+    "safe_mode_active": False,
+    "safe_mode_snapshot": None,
 }
 
 ALLOWED_PLAYBACK_SPEEDS = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
@@ -638,6 +640,17 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     merged["gamepad_chord_bindings"] = _sanitize_chord_bindings(merged.get("gamepad_chord_bindings"))
     merged["pinned_playlists"] = _sanitize_pinned_playlists(merged.get("pinned_playlists"))
     merged["feature_kill_switches"] = sanitize_feature_kill_switches(merged.get("feature_kill_switches"))
+    if not isinstance(merged.get("safe_mode_active"), bool):
+        merged["safe_mode_active"] = bool(merged.get("safe_mode_active", False))
+    raw_safe_snap = merged.get("safe_mode_snapshot")
+    if isinstance(raw_safe_snap, dict):
+        merged["safe_mode_snapshot"] = {
+            fid: raw_safe_snap[fid]
+            for fid in OPTIONAL_FEATURE_IDS
+            if fid in raw_safe_snap and isinstance(raw_safe_snap[fid], bool)
+        }
+    else:
+        merged["safe_mode_snapshot"] = None
     return merged
 
 

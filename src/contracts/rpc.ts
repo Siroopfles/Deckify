@@ -326,6 +326,8 @@ export interface PlaybackSettings {
 
 export interface FeaturesSettings {
   feature_kill_switches?: Record<string, boolean>;
+  safe_mode_active?: boolean;
+  safe_mode_snapshot?: Record<string, boolean> | null;
   mpris_enabled?: boolean;
   mpris_auto_proxy?: boolean;
   eco_mode_enabled?: boolean;
