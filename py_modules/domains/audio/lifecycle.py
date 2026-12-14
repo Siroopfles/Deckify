@@ -415,6 +415,15 @@ async def stop_librespot(self) -> dict:
     return {"ok": True}
 
 
+async def _wait_proc_nonblocking(proc, timeout: float) -> None:
+    """Wait for a subprocess off the asyncio event loop."""
+    loop = asyncio.get_running_loop()
+    await asyncio.wait_for(
+        loop.run_in_executor(None, lambda p=proc, t=timeout: p.wait(timeout=t)),
+        timeout=timeout + 1.0,
+    )
+
+
 async def _kill_spotify_client(self):
     """Cleanly terminate the Official Spotify Client Flatpak and its virtual KWin display."""
     sp_proc = self._spotify_client_process
@@ -423,7 +432,7 @@ async def _kill_spotify_client(self):
         decky.logger.info("Stopping Official Spotify Client pid=%d", sp_proc.pid)
         try:
             sp_proc.terminate()
-            await _m("_exec", _exec)(lambda p=sp_proc: p.wait(timeout=3), timeout=4)
+            await _wait_proc_nonblocking(sp_proc, 3)
         except Exception:
             with contextlib.suppress(Exception):  # pragma: no cover
                 sp_proc.kill()
@@ -439,7 +448,7 @@ async def _kill_spotify_client(self):
     if kw_proc and kw_proc.poll() is None:
         try:
             kw_proc.terminate()
-            await _m("_exec", _exec)(lambda p=kw_proc: p.wait(timeout=3), timeout=4)
+            await _wait_proc_nonblocking(kw_proc, 3)
         except Exception:
             with contextlib.suppress(Exception):
                 kw_proc.kill()
@@ -463,13 +472,13 @@ async def _kill_librespot(self):
         return
 
     try:
-        await _m("_exec", _exec)(lambda p=proc: p.wait(timeout=5), timeout=6)
+        await _wait_proc_nonblocking(proc, 5)
     except (subprocess.TimeoutExpired, TimeoutError):
         decky.logger.warning("librespot did not exit, sending SIGKILL")
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
         with contextlib.suppress(subprocess.TimeoutExpired, TimeoutError, ProcessLookupError, OSError):
-            await _m("_exec", _exec)(lambda p=proc: p.wait(timeout=3), timeout=4)
+            await _wait_proc_nonblocking(proc, 3)
     self._clear_pid()
 
 

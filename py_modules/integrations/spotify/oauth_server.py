@@ -8,6 +8,7 @@ import secrets
 import sys
 import time
 import urllib.parse
+from collections import OrderedDict
 from html import escape
 from typing import Any
 
@@ -30,6 +31,8 @@ from py_modules.integrations.spotify.auth import (
 from py_modules.integrations.spotify.client import _spotify_api_request
 
 OAUTH_TIMEOUT_SECONDS = 240
+OAUTH_MAX_HEADER_BYTES = 16384
+OAUTH_READ_TIMEOUT_SECONDS = 10.0
 
 
 def _m(name: str, default):
@@ -102,7 +105,20 @@ async def logout_spotify(self) -> dict:
 
 async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
     try:
-        data = await asyncio.wait_for(reader.read(4096), timeout=10)
+        deadline = time.monotonic() + OAUTH_READ_TIMEOUT_SECONDS
+        buf = bytearray()
+        while b"\r\n\r\n" not in buf:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("OAuth HTTP header read deadline exceeded")
+            chunk = await asyncio.wait_for(reader.read(4096), timeout=remaining)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if len(buf) > OAUTH_MAX_HEADER_BYTES:
+                await self._send_http_response(writer, 431, "Request Header Fields Too Large")
+                return
+        data = bytes(buf)
         if not data:
             writer.close()
             return
@@ -418,6 +434,25 @@ async def _ensure_token(self) -> str | None:
             self._settings["refresh_token"] = self._refresh_token
             self._settings["token_expires_at"] = self._token_expires_at
             _m("_save_settings", _save_settings)(self._settings)
+            pm = getattr(self, "_profiles_manager", None)
+            if pm is not None:
+                active_id = pm.get_active_profile_id()
+                if active_id:
+                    try:
+                        existing = pm.get_tokens(active_id)
+                        updated = dict(existing) if isinstance(existing, dict) else {}
+                        updated.update({
+                            "access_token": self._access_token,
+                            "refresh_token": self._refresh_token,
+                            "token_expires_at": self._token_expires_at,
+                        })
+                        pm.save_tokens(active_id, updated)
+                    except Exception as pm_err:
+                        decky.logger.warning(
+                            "Failed to persist refreshed tokens to profile %s: %s",
+                            active_id,
+                            pm_err,
+                        )
             decky.logger.info("Token refreshed successfully")
             return self._access_token
         except urllib.error.HTTPError as e:
@@ -433,6 +468,25 @@ async def _ensure_token(self) -> str | None:
                 for key in ("access_token", "refresh_token", "token_expires_at"):
                     self._settings.pop(key, None)
                 _m("_save_settings", _save_settings)(self._settings)
+                pm = getattr(self, "_profiles_manager", None)
+                if pm is not None:
+                    active_id = pm.get_active_profile_id()
+                    if active_id:
+                        try:
+                            existing = pm.get_tokens(active_id)
+                            cleared = dict(existing) if isinstance(existing, dict) else {}
+                            cleared.update({
+                                "access_token": "",
+                                "refresh_token": "",
+                                "token_expires_at": 0,
+                            })
+                            pm.save_tokens(active_id, cleared)
+                        except Exception as pm_err:
+                            decky.logger.warning(
+                                "Failed to clear expired tokens on profile %s: %s",
+                                active_id,
+                                pm_err,
+                            )
                 decky.logger.warning("Spotify authorization expired (%s); reconnect required", error)
                 await decky.emit("auth_expired")
             else:
@@ -487,7 +541,7 @@ async def switch_active_profile(plugin: Any, profile_id: str) -> dict[str, Any]:
                 storage.flush_all_coalesced(reason="profile_switch")
 
         # 3. Clear per-profile in-memory caches
-        plugin._liked_cache = {}
+        plugin._liked_cache = OrderedDict()
         plugin._is_liked = False
         plugin._poll_play_state = None
         plugin._poll_track_id = None

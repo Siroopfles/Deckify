@@ -338,6 +338,114 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(again["switched"])
                 self.assertEqual(again["reason"], "already_active")
 
+    async def test_multi_account_token_refresh_persists_to_profile(self):
+        import io
+        import json
+        import urllib.error
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            plugin._token_expires_at = 0.0
+            plugin._token_refresh_lock = asyncio.Lock()
+
+            async def fake_exec_ok(fn, *args, **kwargs):
+                return {
+                    "access_token": "rotated-access",
+                    "refresh_token": "rotated-refresh",
+                    "expires_in": 3600,
+                }
+
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec_ok),
+                patch("py_modules.integrations.spotify.oauth_server._save_settings") as mock_save,
+            ):
+                tok = await oauth_server._ensure_token(plugin)
+
+            self.assertEqual(tok, "rotated-access")
+            self.assertEqual(plugin._refresh_token, "rotated-refresh")
+            mock_save.assert_called_once()
+            stored = pm.get_tokens("default")
+            self.assertEqual(stored["access_token"], "rotated-access")
+            self.assertEqual(stored["refresh_token"], "rotated-refresh")
+            self.assertGreater(stored["token_expires_at"], 0)
+
+            # Force another refresh that fails with invalid_grant
+            plugin._token_expires_at = 0.0
+            plugin._token_retry_at = 0.0
+            err_body = io.BytesIO(json.dumps({"error": "invalid_grant"}).encode("utf-8"))
+            http_err = urllib.error.HTTPError(
+                url="https://accounts.spotify.com/api/token",
+                code=400,
+                msg="Bad Request",
+                hdrs={},
+                fp=err_body,
+            )
+
+            async def fake_exec_err(fn, *args, **kwargs):
+                raise http_err
+
+            with (
+                patch("py_modules.integrations.spotify.oauth_server._m", side_effect=lambda _n, d: d),
+                patch("py_modules.integrations.spotify.oauth_server._exec", side_effect=fake_exec_err),
+                patch("py_modules.integrations.spotify.oauth_server._save_settings"),
+                patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()) as mock_emit,
+            ):
+                tok2 = await oauth_server._ensure_token(plugin)
+
+            self.assertIsNone(tok2)
+            self.assertIsNone(plugin._access_token)
+            self.assertIsNone(plugin._refresh_token)
+            self.assertNotIn("access_token", plugin._settings)
+            self.assertNotIn("refresh_token", plugin._settings)
+            cleared = pm.get_tokens("default")
+            self.assertEqual(cleared["access_token"], "")
+            self.assertEqual(cleared["refresh_token"], "")
+            self.assertEqual(cleared["token_expires_at"], 0)
+            mock_emit.assert_awaited_once_with("auth_expired")
+
+    async def test_oauth_fragmented_http_request(self):
+        class _ChunkedReader:
+            def __init__(self, chunks: list[bytes]):
+                self._chunks = list(chunks)
+
+            async def read(self, _n: int = 4096) -> bytes:
+                if not self._chunks:
+                    return b""
+                return self._chunks.pop(0)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = self._make_pm(tmpdir)
+            plugin = _FakePlugin(pm)
+            plugin._handle_oauth_callback = AsyncMock()
+
+            # 1. Valid request split into 8-byte chunks ending in \r\n\r\n
+            raw_req = b"GET /callback?code=abc123&state=valid-state HTTP/1.1\r\nHost: 127.0.0.1:8888\r\n\r\n"
+            chunks = [raw_req[i : i + 8] for i in range(0, len(raw_req), 8)]
+            writer = _FakeWriter()
+            await oauth_server._handle_oauth_connection(plugin, _ChunkedReader(chunks), writer)
+            plugin._handle_oauth_callback.assert_awaited_once_with("code=abc123&state=valid-state", writer)
+
+            # 2. Oversized header (> 16 KB) rejected with HTTP 431
+            plugin._handle_oauth_callback.reset_mock()
+            oversized = [b"GET /callback?x=" + b"a" * 4080] + [b"a" * 4096 for _ in range(4)]
+            writer_431 = _FakeWriter()
+            await oauth_server._handle_oauth_connection(plugin, _ChunkedReader(oversized), writer_431)
+            plugin._handle_oauth_callback.assert_not_awaited()
+            self.assertIn("431", writer_431.text())
+
+            # 3. Monotonic deadline timeout closes connection safely
+            class _StallingReader:
+                async def read(self, _n: int = 4096) -> bytes:
+                    await asyncio.sleep(0.5)
+                    return b"GET /"
+
+            writer_to = _FakeWriter()
+            with patch.object(oauth_server, "OAUTH_READ_TIMEOUT_SECONDS", 0.05):
+                await oauth_server._handle_oauth_connection(plugin, _StallingReader(), writer_to)
+            self.assertTrue(writer_to.closed)
+
 
 if __name__ == "__main__":
     unittest.main()

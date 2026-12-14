@@ -37,7 +37,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
 
         # 2. Bad request line (< 2 parts)
         reader_bad = MagicMock()
-        reader_bad.read = AsyncMock(return_value=b"GARBAGE\r\n")
+        reader_bad.read = AsyncMock(side_effect=[b"GARBAGE\r\n", b""])
         writer_bad = MagicMock()
         writer_bad.write = MagicMock()
         writer_bad.drain = AsyncMock()
