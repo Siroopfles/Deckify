@@ -487,4 +487,47 @@ describe("TvSplitView", () => {
       expect((blurredPill.props.style as Record<string, unknown>).boxShadow).toBe("none");
     }
   });
+
+  it("renders opt-in Canvas <video> only when enabled and not in Eco-Mode, falling back on onError", () => {
+    // Default (opt-in OFF) -> static DeckifyImage only
+    const defaultTree = renderView(makeProps({ canvasUrl: "https://canvaz.scdn.co/upload/test.mp4" }));
+    expect(findNodes(defaultTree, (n) => n.props["data-testid"] === "tv-canvas-video")).toHaveLength(0);
+    expect(findNodes(defaultTree, (n) => n.type === "DeckifyImage")).toHaveLength(1);
+
+    // Enabled + https:// + not Eco-Mode -> muted looping <video>
+    const canvasTree = renderView(
+      makeProps({
+        canvasEnabled: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/test.mp4",
+      }),
+    );
+    const videos = findNodes(canvasTree, (n) => n.props["data-testid"] === "tv-canvas-video");
+    expect(videos).toHaveLength(1);
+    expect(videos[0].props.src).toBe("https://canvaz.scdn.co/upload/test.mp4");
+    expect(videos[0].props.muted).toBe(true);
+    expect(videos[0].props.loop).toBe(true);
+    expect(videos[0].props.playsInline).toBe(true);
+
+    // onError immediately falls back to static DeckifyImage
+    (videos[0].props.onError as () => void)();
+    const fallbackTree = renderView(
+      makeProps({
+        canvasEnabled: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/test.mp4",
+      }),
+    );
+    expect(findNodes(fallbackTree, (n) => n.props["data-testid"] === "tv-canvas-video")).toHaveLength(0);
+    expect(findNodes(fallbackTree, (n) => n.type === "DeckifyImage")).toHaveLength(1);
+
+    // Eco-Mode suppresses Canvas video even when opted in
+    mockThemeState.animationsSuspended = true;
+    const ecoTree = renderView(
+      makeProps({
+        canvasEnabled: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/eco.mp4",
+      }),
+    );
+    expect(findNodes(ecoTree, (n) => n.props["data-testid"] === "tv-canvas-video")).toHaveLength(0);
+    expect(findNodes(ecoTree, (n) => n.type === "DeckifyImage")).toHaveLength(1);
+  });
 });

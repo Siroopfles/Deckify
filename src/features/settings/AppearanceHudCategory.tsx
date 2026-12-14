@@ -1,6 +1,6 @@
 import { FC } from "react";
 import { Focusable, ToggleField } from "@decky/ui";
-import { translate } from "../../i18n";
+import { translate, useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { CARD_STYLE } from "./StorageDashboardCard";
 import type {
@@ -109,6 +109,34 @@ export function buildAppearanceHudEntries({
       }),
     },
     {
+      id: "appearance-tv-mini-hud",
+      categoryId: "appearance_hud",
+      title: "TV Corner Mini-HUD",
+      keywords: "tv mini hud corner 10-foot always visible docked auto",
+      node: (
+        <TvMiniHudCard
+          mode={
+            (readStrSetting(ls, rs, "tv_mini_hud_mode", "auto") as "auto" | "on" | "off")
+          }
+          alwaysVisible={readBoolSetting(ls, rs, "tv_mini_hud_always_visible", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
+    {
+      id: "appearance-spotify-canvas",
+      categoryId: "appearance_hud",
+      title: "Spotify Canvas",
+      keywords: "canvas video looping artwork overlay eco fallback opt-in",
+      node: (
+        <SpotifyCanvasCard
+          canvasEnabled={readBoolSetting(ls, rs, "canvas_enabled", false)}
+          canvasOverlayEnabled={readBoolSetting(ls, rs, "canvas_overlay_enabled", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
+    {
       id: "appearance-audio-features-lyrics",
       categoryId: "appearance_hud",
       title: "Audio Features & Lyrics",
@@ -131,6 +159,91 @@ export function buildAppearanceHudEntries({
 
   return entries;
 }
+
+const TvMiniHudCard: FC<{
+  mode: "auto" | "on" | "off";
+  alwaysVisible: boolean;
+  onUpdateSetting: (key: string, val: unknown) => void;
+}> = ({ mode, alwaysVisible, onUpdateSetting }) => {
+  const { t } = useTranslation();
+  const modes: Array<{ id: "auto" | "on" | "off"; label: string }> = [
+    { id: "auto", label: t("tvMiniHud.modeAuto") },
+    { id: "on", label: t("tvMiniHud.modeOn") },
+    { id: "off", label: t("tvMiniHud.modeOff") },
+  ];
+  return (
+    <div data-testid="settings-tv-mini-hud-card" style={CARD_STYLE}>
+      <h3 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px 0", color: "var(--deckify-accent, #1DB954)" }}>
+        {t("tvMiniHud.title")}
+      </h3>
+      <div style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 6 }}>
+        {t("tvMiniHud.modeLabel")}
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        {modes.map((opt) => {
+          const active = mode === opt.id;
+          return (
+            <DeckifyPillButton
+              key={opt.id}
+              data-testid={`settings-tv-mini-hud-mode-${opt.id}`}
+              onClick={() => onUpdateSetting("tv_mini_hud_mode", opt.id)}
+              style={{
+                minHeight: 36,
+                width: "auto",
+                padding: "6px 14px",
+                fontSize: 12,
+                fontWeight: 600,
+                border: active ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
+                background: active
+                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
+                  : "var(--deckify-surface, rgba(255,255,255,0.06))",
+                color: active ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+              }}
+            >
+              {opt.label}
+            </DeckifyPillButton>
+          );
+        })}
+      </Focusable>
+      <ToggleField
+        label={t("tvMiniHud.alwaysVisible")}
+        checked={alwaysVisible}
+        onChange={(val) => onUpdateSetting("tv_mini_hud_always_visible", val)}
+      />
+    </div>
+  );
+};
+
+const SpotifyCanvasCard: FC<{
+  canvasEnabled: boolean;
+  canvasOverlayEnabled: boolean;
+  onUpdateSetting: (key: string, val: unknown) => void;
+}> = ({ canvasEnabled, canvasOverlayEnabled, onUpdateSetting }) => {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="settings-canvas-card" style={CARD_STYLE}>
+      <h3 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px 0", color: "var(--deckify-accent, #1DB954)" }}>
+        {t("canvas.title")}
+      </h3>
+      <ToggleField
+        label={t("canvas.enableLabel")}
+        description={t("canvas.enableDesc")}
+        checked={canvasEnabled}
+        onChange={(val) => onUpdateSetting("canvas_enabled", val)}
+      />
+      <ToggleField
+        label={t("canvas.overlayLabel")}
+        description={t("canvas.overlayDesc")}
+        disabled={!canvasEnabled}
+        checked={canvasEnabled && canvasOverlayEnabled}
+        onChange={(val) => onUpdateSetting("canvas_overlay_enabled", val)}
+      />
+      <div style={{ fontSize: 11, color: "var(--deckify-text-muted, #B8BCBF)", marginTop: 6 }}>
+        {t("canvas.ecoFallbackHint")}
+      </div>
+    </div>
+  );
+};
 
 const AudioFeaturesLyricsCard: FC<{
   badgesEnabled: boolean;

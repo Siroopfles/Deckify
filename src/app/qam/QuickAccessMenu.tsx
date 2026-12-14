@@ -1876,9 +1876,21 @@ function useQamOutboxAndSettingsActions(
     s.setSettings((prev) => ({ ...prev, tv_layout_override: optId }));
     await backendSetSetting("tv_layout_override", optId);
   };
+  const handleToggleTvMiniHud = async () => {
+    const current = s.settings.tv_mini_hud_mode ?? "auto";
+    const next: "auto" | "on" | "off" = current === "on" ? "off" : "on";
+    s.setSettings((prev) => ({ ...prev, tv_mini_hud_mode: next }));
+    await backendSetSetting("tv_mini_hud_mode", next);
+  };
+  const handleEnterPocketMode = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+    }
+  };
   return {
     handleRestoreBookmark, handleQuickBind, handleQuickPlayPinned, handleCycleSpeed,
     handleStartLogin, handleSyncOutboxNow, handleClearOutbox, handleTravelModeChange, handleSelectTvOverride,
+    handleToggleTvMiniHud, handleEnterPocketMode,
   };
 }
 
@@ -2092,6 +2104,59 @@ function renderQamSections({
         activeContextUri={s.optimisticContextUri ?? s.contextUri}
         onQuickPlayPinned={actions.handleQuickPlayPinned}
       />
+      <PanelSectionRow>
+        <Focusable
+          data-testid="qam-eco44-quick-actions"
+          flow-children="horizontal"
+          style={{ display: "flex", gap: 6, width: "100%" }}
+        >
+          <DialogButton
+            data-testid="qam-tv-mini-hud-toggle"
+            onClick={() => void actions.handleToggleTvMiniHud()}
+            style={{
+              flex: 1,
+              minWidth: "auto",
+              minHeight: 34,
+              padding: "4px 8px",
+              fontSize: 11,
+              fontWeight: 600,
+              borderRadius: 8,
+              border:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "1px solid var(--deckify-accent, #1DB954)"
+                  : "1px solid rgba(255,255,255,0.12)",
+              background:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)"
+                  : "rgba(255,255,255,0.06)",
+              color:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "var(--deckify-accent, #1DB954)"
+                  : "#fff",
+            }}
+          >
+            {t("tvMiniHud.toggleLabel")}
+          </DialogButton>
+          <DialogButton
+            data-testid="qam-pocket-mode-btn"
+            onClick={actions.handleEnterPocketMode}
+            style={{
+              flex: 1,
+              minWidth: "auto",
+              minHeight: 34,
+              padding: "4px 8px",
+              fontSize: 11,
+              fontWeight: 600,
+              borderRadius: 8,
+              border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(255,255,255,0.06)",
+              color: "#fff",
+            }}
+          >
+            {t("pocketMode.title")}
+          </DialogButton>
+        </Focusable>
+      </PanelSectionRow>
       <DeckifyErrorBoundary mode="card" label={t("qam.quickActions")} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
         <>
           <QamSecondaryControls

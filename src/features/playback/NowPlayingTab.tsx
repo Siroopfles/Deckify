@@ -19,9 +19,11 @@ import {
   FaListUl,
   FaChevronDown,
   FaChevronUp,
+  FaMoon,
 } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
-import { translate } from "../../i18n";
+import { translate, useTranslation } from "../../i18n";
+import { useAccentTheme } from "../../core/themeBus";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
@@ -331,12 +333,33 @@ export interface NowPlayingTabProps {
   switchingToDeck?: boolean;
 }
 
-const TrackArtwork: FC<{ artwork?: string | null; isLossless?: boolean }> = ({
-  artwork,
-  isLossless,
-}) => (
+const TrackArtwork: FC<{
+  artwork?: string | null;
+  canvasUrl?: string | null;
+  onCanvasError?: () => void;
+  isLossless?: boolean;
+}> = ({ artwork, canvasUrl, onCanvasError, isLossless }) => (
   <div style={{ position: "relative", marginBottom: 24 }}>
-    {artwork ? (
+    {canvasUrl && canvasUrl.startsWith("https://") ? (
+      <video
+        data-testid="now-playing-canvas-video"
+        src={canvasUrl}
+        width={240}
+        height={240}
+        muted
+        loop
+        autoPlay
+        playsInline
+        onError={onCanvasError}
+        style={{
+          width: 240,
+          height: 240,
+          borderRadius: 14,
+          objectFit: "cover",
+          boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
+        }}
+      />
+    ) : artwork ? (
       <DeckifyImage
         src={artwork}
         width={240}
@@ -1123,10 +1146,39 @@ function readTrackDescription(track?: TrackMeta | TrackItem | null): string {
 
 export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
   const { status, currentPositionMs, clockController, playbackSpeed, switchingToDeck = false } = props;
+  const { t } = useTranslation();
+  const { animationsSuspended } = useAccentTheme();
   const vm = useNowPlayingViewModel(status, playbackSpeed);
   const { badgesEnabled, keyFormat, allowExternalFallback } = readAudioFeatureSettings(status);
   const trackId = extractSpotifyTrackId(vm.track);
   const audioFeature = useTrackAudioFeatures(trackId, badgesEnabled, vm.isSpoken, allowExternalFallback);
+
+  const canvasOptIn = Boolean(status?.settings?.canvas_enabled);
+  const trackUri = vm.track?.uri || (trackId ? `spotify:track:${trackId}` : "");
+  const [canvasUrl, setCanvasUrl] = useState<string | null>(null);
+  const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCanvasFailed(false);
+    setCanvasUrl(null);
+    if (!canvasOptIn || animationsSuspended || !trackUri) return;
+    let cancelled = false;
+    rpcClient
+      .getTrackCanvas(trackUri)
+      .then((res) => {
+        if (cancelled) return;
+        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
+        setCanvasUrl(url && url.startsWith("https://") ? url : null);
+      })
+      .catch(() => {
+        if (!cancelled) setCanvasUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canvasOptIn, animationsSuspended, trackUri]);
+
+  const activeCanvasUrl = canvasOptIn && !animationsSuspended && !canvasFailed ? canvasUrl : null;
 
   const trackDescription = readTrackDescription(vm.track);
   const trackDurationMs = vm.track?.duration_ms ?? 0;
@@ -1152,7 +1204,12 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
         textAlign: "center",
       }}
     >
-      <TrackArtwork artwork={vm.artwork} isLossless={vm.isLossless} />
+      <TrackArtwork
+        artwork={vm.artwork}
+        canvasUrl={activeCanvasUrl}
+        onCanvasError={() => setCanvasFailed(true)}
+        isLossless={vm.isLossless}
+      />
       {renderAiDjIndicator(vm.aiDjActive, vm.aiDjSpeaking)}
       {vm.showConnectBanner && (
         <ConnectBanner
@@ -1205,6 +1262,24 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
         onEndJam: props.onEndJam,
         onEnterTvMode: props.onEnterTvMode,
       })}
+      <Focusable
+        flow-children="horizontal"
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 }}
+      >
+        <DeckifyPillButton
+          data-testid="now-playing-pocket-mode-btn"
+          onClick={() => {
+            void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+            }
+          }}
+          style={{ minHeight: 34, padding: "6px 14px", fontSize: 12, fontWeight: 600 }}
+        >
+          <FaMoon size={12} />
+          <span>{t("pocketMode.enterLabel")}</span>
+        </DeckifyPillButton>
+      </Focusable>
       {vm.isSpoken && renderSpokenSpeedDropdown({
         playbackSpeed: vm.resolvedSpeed,
         disabled: !vm.isSpotifyClient,

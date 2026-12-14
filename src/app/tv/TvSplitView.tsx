@@ -31,6 +31,7 @@ import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/compon
 import { ProgressScrubBar } from "../../features/playback/NowPlayingTab";
 import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { useTranslation } from "../../i18n";
+import { rpcClient } from "../../core/rpcClient";
 
 const BAND_COUNT = 16;
 const IDLE_SCALE = 0.04;
@@ -94,6 +95,8 @@ export interface TvSplitViewProps {
   onExitTvMode: () => void;
   activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
+  canvasEnabled?: boolean;
+  canvasUrl?: string | null;
 }
 
 function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
@@ -288,6 +291,8 @@ interface TvTopBarProps {
   onExitTvMode: () => void;
   activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
+  canvasEnabled?: boolean;
+  canvasUrl?: string | null;
 }
 
 const TvTopBar: FC<TvTopBarProps> = ({
@@ -409,6 +414,8 @@ interface TvLeftPaneProps {
   visualizerStyle: TvVisualizerStyle;
   spectrumReason?: SpectrumBandsEvent["reason"];
   animationsSuspended: boolean;
+  canvasUrl?: string | null;
+  onCanvasError?: () => void;
   onControl: (action: "play_pause" | "next" | "previous") => void;
   onToggleLike: (trackId?: string) => void;
   onSeek: (timeMs: number) => void;
@@ -441,6 +448,8 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
   visualizerStyle,
   spectrumReason,
   animationsSuspended,
+  canvasUrl,
+  onCanvasError,
   onControl,
   onToggleLike,
   onSeek,
@@ -457,6 +466,10 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
     onSeekDelta,
   });
 
+  const showCanvasVideo = Boolean(
+    canvasUrl && canvasUrl.startsWith("https://") && !animationsSuspended,
+  );
+
   return (
     <div
       data-testid="tv-left-pane"
@@ -471,16 +484,38 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
         padding: "8px 16px",
       }}
     >
-      <DeckifyImage
-        src={track.artwork_url || track.image_url}
-        width={260}
-        height={260}
-        style={{
-          borderRadius: 16,
-          boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
-          flexShrink: 0,
-        }}
-      />
+      {showCanvasVideo && canvasUrl ? (
+        <video
+          data-testid="tv-canvas-video"
+          src={canvasUrl}
+          width={260}
+          height={260}
+          muted
+          loop
+          autoPlay
+          playsInline
+          onError={onCanvasError}
+          style={{
+            width: 260,
+            height: 260,
+            borderRadius: 16,
+            objectFit: "cover",
+            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
+            flexShrink: 0,
+          }}
+        />
+      ) : (
+        <DeckifyImage
+          src={track.artwork_url || track.image_url}
+          width={260}
+          height={260}
+          style={{
+            borderRadius: 16,
+            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
+            flexShrink: 0,
+          }}
+        />
+      )}
       {visualizerStyle !== "bottom_strip" && (
         <div style={{ width: "100%", maxWidth: 360 }}>
           <SpectrumVisualizer
@@ -744,6 +779,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
     onSeek, onSeekDelta, onPlayQueueItem, onToggleRomanize, onToggleVisualizer,
     onCycleVisualizerStyle, onOpenJamModal, onExitTvMode, activeTab, featureStatuses,
+    canvasEnabled, canvasUrl: canvasUrlProp,
   } = props;
   const spectrumActive = isFeatureActive(featureStatuses, "spectrum");
   const romanizeActive = isFeatureActive(featureStatuses, "romanize");
@@ -754,6 +790,42 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
   const { t } = useTranslation();
   const isPlaying = Boolean(status?.is_playing);
+  const effectiveCanvasOptIn = Boolean(canvasEnabled ?? status?.settings?.canvas_enabled);
+  const activeTrack = status?.track_meta ?? status?.track ?? null;
+  const trackUri =
+    activeTrack?.uri || (activeTrack?.track_id ? `spotify:track:${activeTrack.track_id}` : "");
+  const [fetchedCanvasUrl, setFetchedCanvasUrl] = useState<string | null>(null);
+  const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCanvasFailed(false);
+  }, [canvasUrlProp, fetchedCanvasUrl, trackUri]);
+
+  useEffect(() => {
+    if (!effectiveCanvasOptIn || animationsSuspended || canvasUrlProp !== undefined || !trackUri) {
+      setFetchedCanvasUrl(null);
+      return;
+    }
+    let cancelled = false;
+    rpcClient
+      .getTrackCanvas(trackUri)
+      .then((res) => {
+        if (cancelled) return;
+        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
+        setFetchedCanvasUrl(url && url.startsWith("https://") ? url : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedCanvasUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveCanvasOptIn, animationsSuspended, canvasUrlProp, trackUri]);
+
+  const resolvedCanvasUrl =
+    effectiveCanvasOptIn && !animationsSuspended && !canvasFailed
+      ? (canvasUrlProp !== undefined ? canvasUrlProp : fetchedCanvasUrl)
+      : null;
 
   return (
     <div
@@ -791,6 +863,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
           status={status} currentPositionMs={currentPositionMs} clockController={clockController} bands={bands}
           visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
           spectrumReason={spectrumReason} animationsSuspended={animationsSuspended}
+          canvasUrl={resolvedCanvasUrl} onCanvasError={() => setCanvasFailed(true)}
           onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
         />
         <TvRightPane
