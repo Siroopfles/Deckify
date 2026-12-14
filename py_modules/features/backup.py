@@ -29,6 +29,7 @@ from py_modules.features.stats import StatsTracker
 BACKUPS_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "backups")
 DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 BACKUP_SCHEMA_VERSION = 2
+VALID_BACKUP_SCOPES = ("full", "layout")
 BACKUP_FILENAME_RE = re.compile(
     r"^deckify-backup-\d{8}-\d{6}(?:-[A-Za-z0-9_-]+)?\.json$"
 )
@@ -46,6 +47,58 @@ REDACTED_SETTING_KEYS = frozenset({
     "ha_mqtt_username",
     "ha_mqtt_password",
 })
+LAYOUT_PROFILE_SETTING_KEYS: tuple[str, ...] = (
+    # Overlay / TV Mini-HUD
+    "overlay_enabled",
+    "overlay_position",
+    "overlay_autohide",
+    "overlay_show_progress",
+    "overlay_lyrics_enabled",
+    "overlay_lyrics_offset_ms",
+    "overlay_autohide_duration_s",
+    "romanize_lyrics_enabled",
+    "romanize_display_style",
+    "romanize_overlay_enabled",
+    "tv_mini_hud_mode",
+    "tv_mini_hud_always_visible",
+    "canvas_enabled",
+    "canvas_overlay_enabled",
+    # TV Split-View
+    "tv_auto_activate_mode",
+    "tv_layout_override",
+    "tv_visualizer_enabled",
+    "tv_visualizer_style",
+    "tv_burnin_guard_enabled",
+    # Theme / Language / Hints / Notifications
+    "accent_theme",
+    "ui_language",
+    "show_controller_hints",
+    "toast_enabled",
+    "toast_sound_enabled",
+    "toast_position",
+    "silent_banner_enabled",
+    "silent_banner_position",
+    # Chords & Nav
+    "gamepad_chords_enabled",
+    "desktop_chords_opt_in",
+    "gamepad_chord_bindings",
+    "trigger_nav_enabled",
+    "trigger_seek_seconds",
+    "trigger_page_size",
+    # Pinned Playlists
+    "pinned_playlists",
+)
+LAYOUT_PROTECTED_LOCAL_KEYS: frozenset[str] = frozenset({
+    "dock_target_sink",
+    "dock_auto_switch_enabled",
+    "dock_respect_bluetooth",
+    "dock_pause_on_undock",
+    "offline_storage_path",
+    "audio_backend",
+    "device_name",
+    "device_name_customized",
+    "scopes_version",
+}) | REDACTED_SETTING_KEYS
 PRESERVED_LOCAL_SETTING_KEYS = (
     "access_token",
     "refresh_token",
@@ -64,6 +117,17 @@ PRESERVED_LOCAL_SETTING_KEYS = (
     "tv_layout_override",
     "audio_backend",
 )
+
+
+def _sanitize_ui_state(raw_ui_state: object) -> dict[str, object]:
+    """Sanitize optional frontend UI state stored in layout profile backups."""
+    if not isinstance(raw_ui_state, dict):
+        return {}
+    cleaned: dict[str, object] = {}
+    pos = raw_ui_state.get("steam_menu_position")
+    if not isinstance(pos, bool) and isinstance(pos, int) and 1 <= pos <= 9:
+        cleaned["steam_menu_position"] = pos
+    return cleaned
 
 
 def _compute_backup_sha256(envelope_without_checksum: dict) -> str:
@@ -269,9 +333,69 @@ class ProfileBackupManager:
         source: str = "backups",
         tag: str = "",
         source_device: str | None = None,
+        scope: str = "full",
+        ui_state: dict | None = None,
     ) -> dict:
+        if scope not in VALID_BACKUP_SCOPES:
+            return {"ok": False, "error": "scope must be 'full' or 'layout'"}
         target_dir = self._get_source_dir(source)
         os.makedirs(target_dir, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        effective_tag = tag if tag else ("layout" if scope == "layout" else "")
+        clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "-", str(effective_tag or "")).strip("-")
+        base_stem = f"deckify-backup-{stamp}-{clean_tag}" if clean_tag else f"deckify-backup-{stamp}"
+        filename = f"{base_stem}.json"
+        target = self._resolve_safe_backup_path(filename, source=source)
+        suffix = 1
+        while os.path.exists(target):
+            filename = f"{base_stem}-{suffix}.json"
+            target = self._resolve_safe_backup_path(filename, source=source)
+            suffix += 1
+
+        created_at = datetime.now(UTC).isoformat(timespec="seconds")
+        resolved_device = str(source_device or _detect_source_device() or "Local Device")
+
+        if scope == "layout":
+            clean_settings = {
+                k: copy.deepcopy(v)
+                for k, v in (settings or {}).items()
+                if k in LAYOUT_PROFILE_SETTING_KEYS
+                and k not in REDACTED_SETTING_KEYS
+                and k not in LAYOUT_PROTECTED_LOCAL_KEYS
+            }
+            clean_ui_state = _sanitize_ui_state(ui_state)
+            summary: dict[str, int | float] = {
+                "layout_keys": len(clean_settings),
+                "pinned_playlists": len(clean_settings.get("pinned_playlists") or []),
+                "ui_state_keys": len(clean_ui_state),
+            }
+            payload: dict = {
+                "schema_version": BACKUP_SCHEMA_VERSION,
+                "scope": "layout",
+                "source_device": resolved_device,
+                "created_at": created_at,
+                "deckify_version": str(deckify_version or ""),
+                "summary": summary,
+                "settings": clean_settings,
+            }
+            if clean_ui_state:
+                payload["ui_state"] = clean_ui_state
+            payload["sha256"] = _compute_backup_sha256(payload)
+            _write_json_0600(target, payload)
+            return {
+                "ok": True,
+                "filename": filename,
+                "source": source,
+                "scope": "layout",
+                "schema_version": BACKUP_SCHEMA_VERSION,
+                "source_device": resolved_device,
+                "sha256": payload["sha256"],
+                "created_at": created_at,
+                "size_bytes": os.path.getsize(target),
+                "summary": summary,
+                "ui_state": clean_ui_state,
+            }
+
         clean_settings = {
             k: copy.deepcopy(v)
             for k, v in (settings or {}).items()
@@ -289,21 +413,9 @@ class ProfileBackupManager:
             "lyric_offsets": len(clean_offsets),
             "listening_hours": _compute_listening_hours(stats_data),
         }
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "-", str(tag or "")).strip("-")
-        base_stem = f"deckify-backup-{stamp}-{clean_tag}" if clean_tag else f"deckify-backup-{stamp}"
-        filename = f"{base_stem}.json"
-        target = self._resolve_safe_backup_path(filename, source=source)
-        suffix = 1
-        while os.path.exists(target):
-            filename = f"{base_stem}-{suffix}.json"
-            target = self._resolve_safe_backup_path(filename, source=source)
-            suffix += 1
-
-        created_at = datetime.now(UTC).isoformat(timespec="seconds")
-        resolved_device = str(source_device or _detect_source_device() or "Local Device")
         payload = {
             "schema_version": BACKUP_SCHEMA_VERSION,
+            "scope": "full",
             "source_device": resolved_device,
             "created_at": created_at,
             "deckify_version": str(deckify_version or ""),
@@ -318,6 +430,7 @@ class ProfileBackupManager:
             "ok": True,
             "filename": filename,
             "source": source,
+            "scope": "full",
             "schema_version": BACKUP_SCHEMA_VERSION,
             "source_device": resolved_device,
             "sha256": payload["sha256"],
@@ -348,9 +461,12 @@ class ProfileBackupManager:
                     if err or data is None:
                         continue
                     checksum_valid, version_mismatch, raw_version = self._verify_envelope(data)
+                    raw_scope = data.get("scope")
+                    scope = raw_scope if raw_scope in VALID_BACKUP_SCOPES else "full"
                     items.append({
                         "filename": name,
                         "source": source,
+                        "scope": scope,
                         "created_at": str(data.get("created_at") or ""),
                         "size_bytes": size_bytes,
                         "deckify_version": str(data.get("deckify_version") or ""),
@@ -458,14 +574,91 @@ class ProfileBackupManager:
         if not isinstance(raw_settings, dict):
             return {"ok": False, "error": "Backup missing settings object"}
 
+        raw_scope = payload.get("scope")
+        if raw_scope is None:
+            scope = "full"
+        elif raw_scope in VALID_BACKUP_SCOPES:
+            scope = raw_scope
+        else:
+            return {"ok": False, "error": "Invalid backup scope"}
+
         checksum_valid, version_mismatch, raw_version = self._verify_envelope(payload)
+        cur = current_settings if isinstance(current_settings, dict) else {}
+
+        if scope == "layout":
+            sanitized_ui_state = _sanitize_ui_state(payload.get("ui_state"))
+            layout_incoming = {
+                k: copy.deepcopy(v)
+                for k, v in raw_settings.items()
+                if k in LAYOUT_PROFILE_SETTING_KEYS
+                and k not in LAYOUT_PROTECTED_LOCAL_KEYS
+            }
+            sanitized_layout = self._sanitize_imported_settings(layout_incoming)
+            changed_layout_keys: list[dict[str, object]] = []
+            for key in LAYOUT_PROFILE_SETTING_KEYS:
+                if key not in layout_incoming:
+                    continue
+                incoming_val = sanitized_layout.get(key)
+                current_val = cur.get(key)
+                if current_val != incoming_val:
+                    changed_layout_keys.append({
+                        "key": key,
+                        "current": copy.deepcopy(current_val),
+                        "incoming": copy.deepcopy(incoming_val),
+                    })
+            protected_local_keys = sorted(
+                k for k in LAYOUT_PROTECTED_LOCAL_KEYS if k in cur or k in raw_settings
+            )
+            imported_pinned = _sanitize_pinned_playlists(layout_incoming.get("pinned_playlists"))
+            cur_pinned_uris = {
+                p.get("uri")
+                for p in _sanitize_pinned_playlists(cur.get("pinned_playlists"))
+                if isinstance(p, dict) and p.get("uri")
+            }
+            summary = {
+                "profiles": 0,
+                "pinned": len(imported_pinned),
+                "offsets": 0,
+                "stats_hours": 0.0,
+                "layout_keys": len(layout_incoming),
+                "ui_state_keys": len(sanitized_ui_state),
+            }
+            diff = {
+                "added_profiles": 0,
+                "updated_profiles": 0,
+                "added_pinned": sum(
+                    1
+                    for p in imported_pinned
+                    if isinstance(p, dict) and p.get("uri") not in cur_pinned_uris
+                ),
+                "added_offsets": 0,
+                "updated_offsets": 0,
+                "preserved_local_keys": protected_local_keys,
+            }
+            return {
+                "ok": True,
+                "filename": filename,
+                "source": source,
+                "scope": "layout",
+                "source_device": str(payload.get("source_device") or "Unknown Device"),
+                "schema_version": raw_version,
+                "checksum_valid": checksum_valid,
+                "version_mismatch": version_mismatch,
+                "created_at": str(payload.get("created_at") or ""),
+                "deckify_version": str(payload.get("deckify_version") or ""),
+                "summary": summary,
+                "diff": diff,
+                "changed_layout_keys": changed_layout_keys,
+                "protected_local_keys": protected_local_keys,
+                "ui_state": sanitized_ui_state,
+            }
+
         imported_profiles = _sanitize_game_profiles(raw_settings.get("game_audio_profiles"))
         imported_pinned = _sanitize_pinned_playlists(raw_settings.get("pinned_playlists"))
         imported_offsets = _sanitize_lyrics_offsets(payload.get("lyrics_offsets"))
         imported_stats = payload.get("listening_stats")
         stats_hours = _compute_listening_hours(imported_stats if isinstance(imported_stats, dict) else {})
 
-        cur = current_settings if isinstance(current_settings, dict) else {}
         cur_profiles = _sanitize_game_profiles(cur.get("game_audio_profiles"))
         cur_pinned_uris = {
             p.get("uri")
@@ -494,6 +687,7 @@ class ProfileBackupManager:
             "ok": True,
             "filename": filename,
             "source": source,
+            "scope": "full",
             "source_device": str(payload.get("source_device") or "Unknown Device"),
             "schema_version": raw_version,
             "checksum_valid": checksum_valid,
@@ -502,6 +696,9 @@ class ProfileBackupManager:
             "deckify_version": str(payload.get("deckify_version") or ""),
             "summary": summary,
             "diff": diff,
+            "changed_layout_keys": [],
+            "protected_local_keys": [],
+            "ui_state": {},
         }
 
     def restore_backup(
@@ -528,6 +725,14 @@ class ProfileBackupManager:
         if not isinstance(raw_settings, dict):
             return {"ok": False, "error": "Backup missing settings object"}
 
+        raw_scope = payload.get("scope")
+        if raw_scope is None:
+            scope = "full"
+        elif raw_scope in VALID_BACKUP_SCOPES:
+            scope = raw_scope
+        else:
+            return {"ok": False, "error": "Invalid backup scope"}
+
         checksum_valid, version_mismatch, raw_version = self._verify_envelope(payload)
         if not allow_unverified:
             if version_mismatch:
@@ -553,7 +758,60 @@ class ProfileBackupManager:
                 }
 
         cur = copy.deepcopy(current_settings) if isinstance(current_settings, dict) else copy.deepcopy(DEFAULT_SETTINGS)
-        safety_backup_filename: str | None = None
+        warnings: list[str] = []
+        if allow_unverified and (not checksum_valid or version_mismatch):
+            warnings.append(
+                "Imported unverified backup (checksum/version check overridden by user)."
+            )
+
+        if scope == "layout":
+            safety_backup_filename: str | None = None
+            safety_res = self.create_backup(
+                cur,
+                lyrics_offsets=current_offsets,
+                source="backups",
+                tag="pre-import",
+            )
+            if safety_res.get("ok"):
+                safety_backup_filename = safety_res.get("filename")
+
+            allowed_raw = {
+                k: copy.deepcopy(v)
+                for k, v in raw_settings.items()
+                if k in LAYOUT_PROFILE_SETTING_KEYS
+                and k not in LAYOUT_PROTECTED_LOCAL_KEYS
+            }
+            ignored_keys = sorted(
+                k
+                for k in raw_settings
+                if k not in LAYOUT_PROFILE_SETTING_KEYS
+                or k in LAYOUT_PROTECTED_LOCAL_KEYS
+            )
+            sanitized_layout = self._sanitize_imported_settings(allowed_raw)
+            next_settings = copy.deepcopy(cur)
+            for key in allowed_raw:
+                if key in sanitized_layout:
+                    next_settings[key] = copy.deepcopy(sanitized_layout[key])
+            for key in LAYOUT_PROTECTED_LOCAL_KEYS:
+                if key in cur:
+                    next_settings[key] = copy.deepcopy(cur[key])
+            applied_ui_state = _sanitize_ui_state(payload.get("ui_state"))
+            return {
+                "ok": True,
+                "scope": "layout",
+                "mode": mode,
+                "source": source,
+                "settings": next_settings,
+                "lyrics_offsets": _sanitize_lyrics_offsets(current_offsets),
+                "warnings": warnings,
+                "checksum_valid": checksum_valid,
+                "version_mismatch": version_mismatch,
+                "safety_backup_filename": safety_backup_filename,
+                "applied_ui_state": applied_ui_state,
+                "ignored_keys": ignored_keys,
+            }
+
+        safety_backup_filename = None
         if mode == "replace" or allow_unverified:
             safety_res = self.create_backup(
                 cur,
@@ -569,12 +827,6 @@ class ProfileBackupManager:
         imported_stats = payload.get("listening_stats")
         if not isinstance(imported_stats, dict):
             imported_stats = {"version": 1, "days": {}}
-
-        warnings: list[str] = []
-        if allow_unverified and (not checksum_valid or version_mismatch):
-            warnings.append(
-                "Imported unverified backup (checksum/version check overridden by user)."
-            )
 
         if mode == "replace":
             raw_offline_path = raw_settings.get("offline_storage_path")
@@ -633,6 +885,7 @@ class ProfileBackupManager:
 
         return {
             "ok": True,
+            "scope": "full",
             "mode": mode,
             "source": source,
             "settings": next_settings,
@@ -641,6 +894,7 @@ class ProfileBackupManager:
             "checksum_valid": checksum_valid,
             "version_mismatch": version_mismatch,
             "safety_backup_filename": safety_backup_filename,
+            "applied_ui_state": {},
         }
 
     def restore_profile_backup(
