@@ -50,10 +50,11 @@ done
 
 REMOTE="${DECK_USER}@${DECK_IP}"
 REMOTE_PLUGIN_DIR="${DECK_DIR}/homebrew/plugins/${PLUGIN_NAME}"
-SSH_OPTS="-p ${DECK_PORT} -o StrictHostKeyChecking=no -o ConnectTimeout=5"
+SSH_OPTS=(-p "${DECK_PORT}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5)
 if [[ -t 0 ]]; then
-    SSH_OPTS="-t ${SSH_OPTS}"
+    SSH_OPTS=(-t "${SSH_OPTS[@]}")
 fi
+SCP_OPTS=(-P "${DECK_PORT}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5)
 
 echo "=== Deckify Deploy ==="
 echo "Target: ${REMOTE}:${REMOTE_PLUGIN_DIR}"
@@ -74,11 +75,11 @@ fi
 
 # ── SSH / SCP helpers ─────────────────────────────────────────
 run_ssh() {
-    ssh $SSH_OPTS "$REMOTE" "$@"
+    ssh "${SSH_OPTS[@]}" "$REMOTE" "$@"
 }
 
 run_scp() {
-    scp -P "${DECK_PORT}" -o StrictHostKeyChecking=no -o ConnectTimeout=5 "$@"
+    scp "${SCP_OPTS[@]}" "$@"
 }
 
 # ── Ensure remote plugin dir exists & is writable ────────────

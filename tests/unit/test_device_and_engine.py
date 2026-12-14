@@ -366,3 +366,71 @@ Sink Input #15
 
         for good in ("@DEFAULT_SINK@", "alsa_output.pci-0000_04_00.6.acp5x", "bluez_output.AA_BB_CC.1"):
             self.assertTrue(engine._is_valid_sink_name(good), f"Expected valid: {good!r}")
+
+
+class LifecycleNonBlockingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_lifecycle_nonblocking_kill(self):
+        import asyncio
+        import subprocess
+        import time
+
+        from py_modules.domains.audio import lifecycle
+
+        def _make_slow_proc(pid: int, sleep_s: float = 0.2, timeout_first: bool = False):
+            calls = {"wait": 0}
+            proc = MagicMock()
+            proc.pid = pid
+            proc.poll.return_value = None
+
+            def slow_wait(timeout=None):
+                calls["wait"] += 1
+                time.sleep(sleep_s)
+                if timeout_first and calls["wait"] == 1:
+                    raise subprocess.TimeoutExpired(cmd="fake", timeout=timeout or 0)
+                return 0
+
+            proc.wait.side_effect = slow_wait
+            return proc
+
+        fake_self = SimpleNamespace(
+            _spotify_client_process=_make_slow_proc(101, 0.2),
+            _kwin_process=_make_slow_proc(102, 0.2),
+            _virtual_display=":99",
+            _process=_make_slow_proc(103, 0.15, timeout_first=True),
+            _clear_pid=Mock(),
+        )
+        sp_proc = fake_self._spotify_client_process
+        kw_proc = fake_self._kwin_process
+        ls_proc = fake_self._process
+
+        ticks = 0
+        done = asyncio.Event()
+
+        async def ticker():
+            nonlocal ticks
+            while not done.is_set():
+                ticks += 1
+                await asyncio.sleep(0.02)
+
+        with (
+            patch.object(lifecycle, "_build_deck_command", return_value=(["true"], {})),
+            patch("subprocess.run", return_value=SimpleNamespace(returncode=0)),
+        ):
+            ticker_task = asyncio.create_task(ticker())
+            try:
+                await lifecycle._kill_spotify_client(fake_self)
+                await lifecycle._kill_librespot(fake_self)
+            finally:
+                done.set()
+                await ticker_task
+
+        self.assertGreater(ticks, 0, "Event loop was blocked during process teardown")
+        self.assertIsNone(fake_self._spotify_client_process)
+        self.assertIsNone(fake_self._kwin_process)
+        self.assertIsNone(fake_self._virtual_display)
+        self.assertIsNone(fake_self._process)
+        sp_proc.terminate.assert_called_once()
+        kw_proc.terminate.assert_called_once()
+        ls_proc.terminate.assert_called_once()
+        ls_proc.kill.assert_called_once()
+        fake_self._clear_pid.assert_called_once()

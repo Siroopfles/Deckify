@@ -9,6 +9,16 @@ export interface StepAccumulator {
   cancel: () => void;
 }
 
+function invokeSafely<T>(fn: (arg: T) => void | Promise<void>, arg: T): void {
+  try {
+    Promise.resolve(fn(arg)).catch(() => {
+      /* ignore rejected async coalescer callback */
+    });
+  } catch {
+    /* ignore synchronous throw in coalescer callback */
+  }
+}
+
 /**
  * Coalesces rapid bursts of calls into a single trailing invocation `delayMs`
  * after the last trigger, passing the latest value.
@@ -32,7 +42,7 @@ export function createTrailingCoalescer<T>(
     const value = latestValue as T;
     hasPending = false;
     latestValue = undefined;
-    void fn(value);
+    invokeSafely(fn, value);
   };
 
   const trigger = (value: T): void => {
@@ -77,7 +87,7 @@ export function createStepAccumulator(
       const net = accumulated;
       accumulated = 0;
       if (net !== 0) {
-        void fn(net);
+        invokeSafely(fn, net);
       }
     }, delayMs);
   };

@@ -423,7 +423,7 @@ async def _kill_spotify_client(self):
         decky.logger.info("Stopping Official Spotify Client pid=%d", sp_proc.pid)
         try:
             sp_proc.terminate()
-            sp_proc.wait(timeout=3)
+            await _m("_exec", _exec)(lambda p=sp_proc: p.wait(timeout=3), timeout=4)
         except Exception:
             with contextlib.suppress(Exception):  # pragma: no cover
                 sp_proc.kill()
@@ -439,7 +439,7 @@ async def _kill_spotify_client(self):
     if kw_proc and kw_proc.poll() is None:
         try:
             kw_proc.terminate()
-            kw_proc.wait(timeout=3)
+            await _m("_exec", _exec)(lambda p=kw_proc: p.wait(timeout=3), timeout=4)
         except Exception:
             with contextlib.suppress(Exception):
                 kw_proc.kill()
@@ -463,12 +463,13 @@ async def _kill_librespot(self):
         return
 
     try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
+        await _m("_exec", _exec)(lambda p=proc: p.wait(timeout=5), timeout=6)
+    except (subprocess.TimeoutExpired, TimeoutError):
         decky.logger.warning("librespot did not exit, sending SIGKILL")
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
-        proc.wait(timeout=3)
+        with contextlib.suppress(subprocess.TimeoutExpired, TimeoutError, ProcessLookupError, OSError):
+            await _m("_exec", _exec)(lambda p=proc: p.wait(timeout=3), timeout=4)
     self._clear_pid()
 
 

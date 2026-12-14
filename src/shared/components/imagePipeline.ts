@@ -93,6 +93,10 @@ export function clearImageCache(): void {
 }
 
 export function fetchWithQueueAndCache(src: string): Promise<string | null> {
+  const cached = imgMemoryCache.get(src);
+  if (cached !== undefined) {
+    return Promise.resolve(cached);
+  }
   let promise = imgPending.get(src);
   if (!promise) {
     promise = imgRequestQueue
