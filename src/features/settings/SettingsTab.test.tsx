@@ -32,6 +32,21 @@ const mockGetDeckyHealth = vi.fn().mockResolvedValue({
   cef_cdp_reachable: true,
   cef_port: 9229,
 });
+const mockSaveHaSecrets = vi.fn().mockResolvedValue({ ok: true, has_webhook_token: true, has_mqtt_credentials: true });
+const mockClearHaSecrets = vi.fn().mockResolvedValue({ ok: true, has_webhook_token: false, has_mqtt_credentials: false });
+const mockGetHaStatus = vi.fn().mockResolvedValue({ ok: true, has_webhook_token: false, has_mqtt_credentials: false });
+const mockTestHaEmit = vi.fn().mockResolvedValue({ ok: true });
+const mockSendWolPacket = vi.fn().mockResolvedValue({ ok: true });
+const mockGetSpotifyFlatpakStatus = vi.fn().mockResolvedValue({
+  ok: true,
+  state: "idle",
+  installed: false,
+  scope: "none",
+  flatpak_available: true,
+  running: false,
+});
+const mockStartSpotifyFlatpakInstall = vi.fn().mockResolvedValue({ ok: true });
+const mockCancelSpotifyFlatpakInstall = vi.fn().mockResolvedValue({ ok: true });
 const mockAddEventListener = vi.fn(() => "listener-token");
 const mockRemoveEventListener = vi.fn();
 
@@ -93,6 +108,30 @@ vi.mock("@decky/api", () => ({
     }
     if (name === "get_decky_health") {
       return (...args: any[]) => mockGetDeckyHealth(...args);
+    }
+    if (name === "save_ha_secrets") {
+      return (...args: any[]) => mockSaveHaSecrets(...args);
+    }
+    if (name === "clear_ha_secrets") {
+      return (...args: any[]) => mockClearHaSecrets(...args);
+    }
+    if (name === "get_ha_status") {
+      return (...args: any[]) => mockGetHaStatus(...args);
+    }
+    if (name === "test_ha_emit") {
+      return (...args: any[]) => mockTestHaEmit(...args);
+    }
+    if (name === "send_wol_packet") {
+      return (...args: any[]) => mockSendWolPacket(...args);
+    }
+    if (name === "get_spotify_flatpak_status") {
+      return (...args: any[]) => mockGetSpotifyFlatpakStatus(...args);
+    }
+    if (name === "start_spotify_flatpak_install") {
+      return (...args: any[]) => mockStartSpotifyFlatpakInstall(...args);
+    }
+    if (name === "cancel_spotify_flatpak_install") {
+      return (...args: any[]) => mockCancelSpotifyFlatpakInstall(...args);
     }
     return vi.fn().mockResolvedValue({ ok: true });
   },
@@ -219,7 +258,7 @@ import {
 } from "./settingsCards";
 import { AppearanceHudCategory } from "./AppearanceHudCategory";
 import { ControlsChordsCategory } from "./ControlsChordsCategory";
-import { SystemStorageCategory } from "./SystemStorageCategory";
+import { SystemStorageCategory, WolSettingsCard, HaEmitterSettingsCard } from "./SystemStorageCategory";
 import {
   BackupManagerCard,
   RestoreBackupConfirmModal,
@@ -2795,5 +2834,66 @@ describe("Phase 42 Audio DSP 2.0 UI cards", () => {
     expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-model-small-warning").length).toBe(1);
     expect(findNodes(tree, (n) => n.props?.["data-testid"] === "voice-search-privacy-note").length).toBe(1);
     expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+  });
+
+  it("renders WoL host manager card and dispatches sendWolPacket and wol_hosts updates", async () => {
+    mockSendWolPacket.mockClear();
+    const updateSetting = vi.fn().mockResolvedValue(undefined);
+    const showToast = vi.fn();
+    const hosts = [
+      { id: "h1", name: "Living Room PC", mac: "AA:BB:CC:DD:EE:FF", broadcast_ip: "192.168.1.255", port: 9 },
+    ];
+    const tree = WolSettingsCard({ hosts, updateSetting, showToast, t: (k: string) => k }) as any;
+    expect(tree.props["data-testid"]).toBe("settings-wol-card");
+    expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+
+    const wakeBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-wol-wake-h1")[0];
+    await wakeBtn.props.onClick();
+    expect(mockSendWolPacket).toHaveBeenCalledWith("AA:BB:CC:DD:EE:FF", "192.168.1.255", 9);
+
+    const removeBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-wol-remove-h1")[0];
+    await removeBtn.props.onClick();
+    expect(updateSetting).toHaveBeenCalledWith("wol_hosts", []);
+  });
+
+  it("renders HA emitter card default OFF with masked inputs and separate secret RPC actions", async () => {
+    mockSaveHaSecrets.mockClear();
+    mockClearHaSecrets.mockClear();
+    mockTestHaEmit.mockClear();
+    const updateSetting = vi.fn().mockResolvedValue(undefined);
+    const showToast = vi.fn();
+    const tree = HaEmitterSettingsCard({
+      enabled: false,
+      webhookUrl: "",
+      mqttHost: "",
+      mqttPort: 1883,
+      mqttTopic: "deckify/state",
+      allowNonLocal: false,
+      privacyRedact: false,
+      updateSetting,
+      showToast,
+      t: (k: string) => k,
+    }) as any;
+
+    expect(tree.props["data-testid"]).toBe("settings-ha-card");
+    expect(JSON.stringify(tree)).not.toContain('"flow-children":"row"');
+
+    const tokenInput = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-webhook-token-input")[0];
+    const pwdInput = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-mqtt-password-input")[0];
+    expect(tokenInput.props.type).toBe("password");
+    expect(pwdInput.props.type).toBe("password");
+
+    const saveBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-save-secrets-btn")[0];
+    await saveBtn.props.onClick();
+    expect(mockSaveHaSecrets).toHaveBeenCalledTimes(1);
+    expect(updateSetting).not.toHaveBeenCalled();
+
+    const clearBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-clear-secrets-btn")[0];
+    await clearBtn.props.onClick();
+    expect(mockClearHaSecrets).toHaveBeenCalledTimes(1);
+
+    const testBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "settings-ha-test-emit-btn")[0];
+    await testBtn.props.onClick();
+    expect(mockTestHaEmit).toHaveBeenCalledTimes(1);
   });
 });

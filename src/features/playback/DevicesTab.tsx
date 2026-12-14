@@ -19,11 +19,22 @@ import { DeckifyPillButton, InteractiveRow } from "../../shared/components/Inter
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
 
+export interface WolHostEntry {
+  id?: string;
+  name: string;
+  mac: string;
+  broadcast_ip?: string;
+  port?: number;
+  host?: string;
+  check_port?: number;
+}
+
 export interface DevicesTabProps {
   showToast: (msg: string) => void;
   jamSession?: JamSessionStatus | null;
   onOpenJamModal?: () => void;
   onEndJam?: () => void;
+  wolHosts?: WolHostEntry[];
 }
 
 export function getDeviceTypeIcon(type: string, isLocal: boolean) {
@@ -555,8 +566,207 @@ function DevicesListSection({
   );
 }
 
-export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJamModal, onEndJam }) => {
+function parseWolHosts(raw: unknown): WolHostEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WolHostEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const mac = typeof rec.mac === "string" ? rec.mac.trim() : "";
+    const name = typeof rec.name === "string" ? rec.name.trim() : mac;
+    if (!mac) continue;
+    out.push({
+      id: typeof rec.id === "string" ? rec.id : undefined,
+      name: name || mac,
+      mac,
+      broadcast_ip: typeof rec.broadcast_ip === "string" && rec.broadcast_ip.trim() ? rec.broadcast_ip.trim() : "255.255.255.255",
+      port: typeof rec.port === "number" && Number.isFinite(rec.port) ? rec.port : 9,
+      host: typeof rec.host === "string" && rec.host.trim() ? rec.host.trim() : undefined,
+      check_port: typeof rec.check_port === "number" && Number.isFinite(rec.check_port) ? rec.check_port : 22,
+    });
+  }
+  return out;
+}
+
+function useWolHosts(hostsProp: WolHostEntry[] | undefined, showToast: (msg: string) => void) {
+  const { t } = useTranslation();
+  const [loadedHosts, setLoadedHosts] = useState<WolHostEntry[]>([]);
+  const [wakingKey, setWakingKey] = useState<string | null>(null);
+  const [checkingKey, setCheckingKey] = useState<string | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (hostsProp !== undefined) return;
+    let cancelled = false;
+    rpcClient
+      .getStatus()
+      .then((res) => {
+        if (cancelled) return;
+        const settings = (res as unknown as { settings?: Record<string, unknown> })?.settings;
+        setLoadedHosts(parseWolHosts(settings?.wol_hosts));
+      })
+      .catch(() => {
+        if (!cancelled) setLoadedHosts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hostsProp]);
+
+  const hosts = hostsProp !== undefined ? hostsProp : loadedHosts;
+
+  const handleWake = async (host: WolHostEntry, key: string) => {
+    setWakingKey(key);
+    try {
+      const res = await rpcClient.sendWolPacket(
+        host.mac,
+        host.broadcast_ip || "255.255.255.255",
+        host.port || 9,
+      );
+      if (res?.ok) {
+        showToast(t("wol.wakeSent", { name: host.name }));
+      } else {
+        showToast(String(res?.error || `Failed to wake ${host.name}`));
+      }
+    } catch {
+      showToast(`Failed to wake ${host.name}`);
+    } finally {
+      setWakingKey(null);
+    }
+  };
+
+  const handleCheck = async (host: WolHostEntry, key: string) => {
+    const targetHost =
+      host.host ||
+      (host.broadcast_ip && host.broadcast_ip !== "255.255.255.255" ? host.broadcast_ip : host.name);
+    setCheckingKey(key);
+    try {
+      const res = await rpcClient.checkWolHostStatus(targetHost, host.check_port || 22);
+      if (res?.ok) {
+        const reachable = Boolean(res.reachable);
+        setStatuses((cur) => ({ ...cur, [key]: reachable }));
+      } else {
+        showToast(String(res?.error || `Failed to check ${host.name}`));
+      }
+    } catch {
+      showToast(`Failed to check ${host.name}`);
+    } finally {
+      setCheckingKey(null);
+    }
+  };
+
+  return { hosts, wakingKey, checkingKey, statuses, handleWake, handleCheck };
+}
+
+const WolDevicesSection: FC<{
+  hosts: WolHostEntry[];
+  wakingKey: string | null;
+  checkingKey: string | null;
+  statuses: Record<string, boolean>;
+  onWake: (host: WolHostEntry, key: string) => void;
+  onCheck: (host: WolHostEntry, key: string) => void;
+}> = ({ hosts, wakingKey, checkingKey, statuses, onWake, onCheck }) => {
+  const { t } = useTranslation();
+
+  return (
+    <div
+      data-testid="wol-devices-section"
+      style={{
+        marginTop: 16,
+        padding: "12px 16px",
+        borderRadius: 10,
+        background: "rgba(255,255,255,0.04)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        minWidth: 0,
+        maxWidth: "100%",
+        boxSizing: "border-box",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <FaDesktop size={14} color="var(--deckify-accent, #1DB954)" />
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{t("wol.title")}</span>
+      </div>
+      {hosts.length === 0 ? (
+        <div data-testid="wol-empty-state" style={{ fontSize: 12, opacity: 0.65 }}>
+          {t("wol.emptyHosts")}
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {hosts.map((host, idx) => {
+            const key = host.id || `${host.mac}-${idx}`;
+            const hasStatus = Object.prototype.hasOwnProperty.call(statuses, key);
+            const isOnline = statuses[key];
+            return (
+              <div
+                key={key}
+                data-testid={`wol-host-row-${key}`}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "8px 12px",
+                  borderRadius: 8,
+                  background: "rgba(255,255,255,0.04)",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>{host.name}</span>
+                    {hasStatus && (
+                      <span
+                        data-testid={`wol-host-status-${key}`}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          background: isOnline ? "rgba(29, 185, 84, 0.18)" : "rgba(255, 85, 85, 0.18)",
+                          color: isOnline ? "var(--deckify-accent, #1DB954)" : "#FF7777",
+                        }}
+                      >
+                        {isOnline ? t("wol.statusOnline") : t("wol.statusOffline")}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.65 }}>{host.mac}</div>
+                </div>
+                <Focusable
+                  flow-children="horizontal"
+                  style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
+                >
+                  <DeckifyPillButton
+                    data-testid={`wol-wake-btn-${key}`}
+                    disabled={wakingKey === key}
+                    onClick={() => onWake(host, key)}
+                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                  >
+                    {wakingKey === key ? t("wol.waking") : t("wol.wakeNow")}
+                  </DeckifyPillButton>
+                  <DeckifyPillButton
+                    data-testid={`wol-check-btn-${key}`}
+                    disabled={checkingKey === key}
+                    onClick={() => onCheck(host, key)}
+                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                  >
+                    {t("wol.checkStatus")}
+                  </DeckifyPillButton>
+                </Focusable>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJamModal, onEndJam, wolHosts }) => {
   const hub = useDevicesHub(showToast);
+  const wol = useWolHosts(wolHosts, showToast);
   const { t } = useTranslation();
 
   const engineLabel = getEngineBadgeLabel(hub.audioBackend);
@@ -615,6 +825,15 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
           onVolumeChange={(val) => hub.handleVolumeChange(selectedDevice, val)}
         />
       )}
+
+      <WolDevicesSection
+        hosts={wol.hosts}
+        wakingKey={wol.wakingKey}
+        checkingKey={wol.checkingKey}
+        statuses={wol.statuses}
+        onWake={(host, key) => void wol.handleWake(host, key)}
+        onCheck={(host, key) => void wol.handleCheck(host, key)}
+      />
     </div>
   );
 };
