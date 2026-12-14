@@ -2467,3 +2467,35 @@ class Plugin:
 
     async def _poll_api_loop(self):
         await playback_polling._poll_api_loop(self)
+
+    # ── i18n On-Demand Locale Loader (D-10, DEBT-08) ───────────
+
+    _ALLOWED_LOCALES: frozenset[str] = frozenset(
+        {"en", "de", "es", "fr", "ja", "ko", "nl", "pt-BR", "zh-CN"}
+    )
+
+    @rpc_safe
+    async def get_locale(self, code: str) -> dict[str, Any]:
+        """Return a bundled locale dictionary by strict allowlist code."""
+        import json as _json
+
+        if not isinstance(code, str) or code not in self._ALLOWED_LOCALES:
+            return {"ok": False, "success": False, "error": "unsupported_locale"}
+
+        base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "py_modules", "assets", "locales")
+        target_path = os.path.realpath(os.path.join(base_dir, f"{code}.json"))
+        base_real = os.path.realpath(base_dir)
+        if os.path.commonpath([base_real, target_path]) != base_real:
+            return {"ok": False, "success": False, "error": "unsupported_locale"}
+
+        if not os.path.isfile(target_path):
+            return {"ok": False, "success": False, "error": "locale_not_found"}
+
+        try:
+            with open(target_path, encoding="utf-8") as fh:
+                dictionary = _json.load(fh)
+        except Exception as exc:
+            decky.logger.error(f"Failed to read locale '{code}': {exc}")
+            return {"ok": False, "success": False, "error": "locale_read_failed"}
+
+        return {"ok": True, "code": code, "dictionary": dictionary}
