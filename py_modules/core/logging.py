@@ -18,7 +18,7 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # OAuth query parameters (e.g. ?code=...&code_verifier=...)
     (
         re.compile(
-            r"([?&](?:code|code_verifier|access_token|refresh_token|client_secret|spotify_client_id)=)([^&\s\"']+)",
+            r"([?&](?:code|code_verifier|access_token|refresh_token|client_secret|spotify_client_id|ha_webhook_token|ha_mqtt_password)=)([^&\s\"']+)",
             re.IGNORECASE,
         ),
         rf"\1{_REDACTED}",
@@ -31,7 +31,7 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # JSON / key-value secret fields
     (
         re.compile(
-            r"([\"']?(?:access_token|refresh_token|code_verifier|client_secret|spotify_client_id)[\"']?\s*[:=]\s*[\"']?)([^\"'\s&,}\]]+)",
+            r"([\"']?(?:access_token|refresh_token|code_verifier|client_secret|spotify_client_id|ha_webhook_token|ha_mqtt_username|ha_mqtt_password|password)[\"']?\s*[:=]\s*[\"']?)([^\"'\s&,}\]]+)",
             re.IGNORECASE,
         ),
         rf"\1{_REDACTED}",

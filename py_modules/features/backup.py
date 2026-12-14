@@ -42,6 +42,9 @@ REDACTED_SETTING_KEYS = frozenset({
     "spotify_folder_tree",
     "profiles",
     "active_profile_id",
+    "ha_webhook_token",
+    "ha_mqtt_username",
+    "ha_mqtt_password",
 })
 PRESERVED_LOCAL_SETTING_KEYS = (
     "access_token",
