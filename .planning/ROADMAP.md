@@ -127,7 +127,12 @@
 **Goal:** Deliver Phase 999.2 Equalizer (`DSP-01`: manual custom preamp override + `TV / Soundbar` preset + auto-hide `Deck Speakers` on non-`acp5x`), configurable per-device Bluetooth Auto-Switching Audio Profiles (`DSP-02`), Per-Game Auto-Mute on Alt-Tab / Steam Overlay (`DSP-03`), Cutscene Auto-Pause via active game sink audio-peak detection (`DSP-04`), and Live Audio Latency Calibration Helper (`DSP-05`).
 **Depends on:** Phase 41
 **Requirements:** DSP-01, DSP-02, DSP-03, DSP-04, DSP-05
-**Plans:** TBD
+**Plans:** 5/5 plans executed
+- [x] 42-01-PLAN.md
+- [x] 42-02-PLAN.md
+- [x] 42-03-PLAN.md
+- [x] 42-04-PLAN.md
+- [x] 42-05-PLAN.md
 
 ## Backlog & Future Milestones
 
