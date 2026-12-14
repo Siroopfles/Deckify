@@ -114,6 +114,7 @@
 - [x] **Phase 43: Offline Voice Search** — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`). (completed 2026-12-14)
 - [ ] **Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations** — TV Corner Mini-HUD, Spotify Canvas via CDP (with toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), and 1-click Spotify Flatpak installer (`ECO-01`..`ECO-06`).
 - [x] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and full live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`). (completed 2026-12-14)
+- [ ] **Phase 45.1: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup**
 
 ### Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts
 
@@ -203,6 +204,16 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 - **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
 - **Playlist Duplicate & Dead-Track Cleaner**: Always with confirm modal; test on dedicated test playlist only.
 - **Bluetooth Auto-Switching Audio Profiles**, **Diagnostic-Gated Safe Mode**, **TV Corner Mini-HUD**, **Spotify Canvas**, **Pocket Mode**, **Wake-on-LAN**, **Webhook/MQTT**, **Flatpak Installer**, **First-Run Onboarding Wizard**.
+
+### Phase 45.1: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup (INSERTED)
+
+**Goal:** [Urgent work - to be planned]
+**Requirements**: TBD
+**Depends on:** Phase 45
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 45.1 to break down)
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

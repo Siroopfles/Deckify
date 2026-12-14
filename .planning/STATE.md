@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.1
 milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
-current_phase: 45
-current_phase_name: Safe Mode Recovery, Layout Portability & Live Verification
-status: verified
+current_phase: "45.1"
+current_phase_name: "Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup"
+status: Not planned yet
 stopped_at: Phase 45 live verification passed
-last_updated: "2026-12-14T18:28:00.000Z"
+last_updated: "2026-12-14T18:43:33.118Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 45 verified live on Steam Machine
-state_head: 855e9cf6ee5dbf2c803d7d4aa4583f248ba97990
+state_head: 0021cff804832070b36f7185548eff4cb8f87c70
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 3
-  total_plans: 34
-  completed_plans: 34
-  percent: 43
+  total_plans: 39
+  completed_plans: 39
+  percent: 38
 ---
 
 # Project State
@@ -29,9 +29,9 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 45 (Safe Mode Recovery, Layout Portability & Live Verification) — COMPLETE (Verified Live)
+Phase: 45.1 (Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup) — INSERTED
 Plan: 5 of 5
-Status: Phase 45 passed (15/15 must-haves verified; live CDP suite 25 passed on Steam Machine)
+Status: Not planned yet
 Last activity: 2026-12-14 — Phase 45 verified live on Steam Machine
 
 
@@ -193,6 +193,7 @@ None yet.
 - Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
 - Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
 - Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
+- Phase 45.1 inserted after Phase 45: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup (URGENT)
 
 ### Quick Tasks Completed
 
