@@ -420,6 +420,10 @@ export interface EngineSettings {
   tv_visualizer_enabled?: boolean;
   tv_visualizer_style?: TvVisualizerStyle;
   tv_burnin_guard_enabled?: boolean;
+  tv_mini_hud_mode?: "auto" | "on" | "off";
+  tv_mini_hud_always_visible?: boolean;
+  canvas_enabled?: boolean;
+  canvas_overlay_enabled?: boolean;
   stats_tracking_enabled?: boolean;
 }
 

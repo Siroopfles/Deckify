@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, FC } from "react";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { DeckifyOverlay } from "./DeckifyOverlay";
+import { PocketModeOverlay } from "./PocketModeOverlay";
 import { SilentBanner } from "./SilentBanner";
 import { parseLrc } from "../../utils";
 import { rpcClient } from "../../core/rpcClient";
@@ -149,6 +150,8 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
   }, [anyHudVisible]);
 };
 
+const tvConnectedBox = { value: false };
+
 function useOverlayStatusSync() {
   const [track, setTrack] = useState<TrackMeta | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -166,6 +169,9 @@ function useOverlayStatusSync() {
       const t = s.track || s.track_meta || null;
       if (t) setTrack(t);
       if (typeof s.is_playing === "boolean") setIsPlaying(s.is_playing);
+      if (s.tv_context && typeof s.tv_context.is_tv_connected === "boolean") {
+        tvConnectedBox.value = s.tv_context.is_tv_connected;
+      }
       if (s.settings) {
         syncNotificationSettings(s.settings);
         setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
@@ -221,6 +227,78 @@ function useOverlayStatusSync() {
   }, []);
 
   return { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs };
+}
+
+interface EcoStatusPayload {
+  status?: string;
+  animations_suspended?: boolean;
+}
+
+function useEcoActive(): boolean {
+  const [ecoActive, setEcoActive] = useState<boolean>(false);
+  useEffect(() => {
+    const unsub = addEventListener<[EcoStatusPayload | null | undefined]>(
+      "eco_status_changed",
+      (ev) => {
+        if (!ev) return;
+        setEcoActive(Boolean(ev.animations_suspended || ev.status === "on_battery_active"));
+      },
+    );
+    return () => {
+      removeEventListener("eco_status_changed", unsub);
+    };
+  }, []);
+  return ecoActive;
+}
+
+function useOverlayCanvasUrl(
+  enabled: boolean,
+  track: TrackMeta | null,
+): string | null {
+  const [canvasUrl, setCanvasUrl] = useState<string | null>(null);
+  const trackUri =
+    track?.uri || (track?.track_id ? `spotify:track:${track.track_id}` : track?.id ? `spotify:track:${track.id}` : "");
+  const activeUriRef = useRef<string>(trackUri);
+  activeUriRef.current = trackUri;
+
+  useEffect(() => {
+    setCanvasUrl(null);
+    if (!enabled || !trackUri) return;
+    let cancelled = false;
+    const targetUri = trackUri;
+    rpcClient
+      .getTrackCanvas(targetUri)
+      .then((res) => {
+        if (cancelled || activeUriRef.current !== targetUri) return;
+        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
+        if (url && url.startsWith("https://")) {
+          setCanvasUrl(url);
+        } else {
+          setCanvasUrl(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && activeUriRef.current === targetUri) {
+          setCanvasUrl(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, trackUri]);
+
+  return canvasUrl;
+}
+
+function resolveDisplayMode(
+  settings: EngineSettings | null,
+  tvConnected: boolean,
+): "compact" | "tv-corner" {
+  const mode = settings?.tv_mini_hud_mode ?? "auto";
+  if (mode === "on") return "tv-corner";
+  if (mode === "off") return "compact";
+  if (tvConnected || settings?.tv_layout_override === "tv") return "tv-corner";
+  return "compact";
 }
 
 function useOverlayLyricsSync(
@@ -361,6 +439,47 @@ export const DeckifyOverlayWrapper: FC = () => {
 
   useGamescopeNotificationComposition(anyHudVisible);
 
+  // Phase 44 hooks placed after existing hooks to preserve slot stability
+  const [pocketModeActive, setPocketModeActive] = useState<boolean>(false);
+  const ecoActive = useEcoActive();
+  const displayMode = resolveDisplayMode(settings, tvConnectedBox.value);
+  const alwaysVisible = Boolean(settings?.tv_mini_hud_always_visible);
+  const canvasOverlayEnabled = Boolean(
+    settings?.canvas_enabled && settings?.canvas_overlay_enabled && !ecoActive,
+  );
+  const canvasUrl = useOverlayCanvasUrl(canvasOverlayEnabled, track);
+
+  useEffect(() => {
+    const onPocketToggle = () => {
+      setPocketModeActive((prev) => {
+        const next = !prev;
+        if (next) {
+          void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
+        } else {
+          void Promise.resolve(rpcClient.exitPocketMode()).catch(() => {});
+        }
+        return next;
+      });
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("deckify:pocket_mode_toggle", onPocketToggle);
+    }
+    const unsubPocket = addEventListener<[{ active?: boolean } | null | undefined]>(
+      "pocket_mode_changed",
+      (ev) => {
+        if (ev && typeof ev.active === "boolean") {
+          setPocketModeActive(ev.active);
+        }
+      },
+    );
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("deckify:pocket_mode_toggle", onPocketToggle);
+      }
+      removeEventListener("pocket_mode_changed", unsubPocket);
+    };
+  }, []);
+
   return (
     <>
       {cfg.overlayEnabled ? (
@@ -384,6 +503,10 @@ export const DeckifyOverlayWrapper: FC = () => {
           lyricsLoaded={lyricsLoaded}
           onVisibilityChange={setOverlayVisible}
           featureStatuses={featureStatuses}
+          displayMode={displayMode}
+          alwaysVisible={alwaysVisible}
+          canvasUrl={canvasUrl}
+          ecoActive={ecoActive}
         />
       ) : null}
       <SilentBanner
@@ -392,6 +515,13 @@ export const DeckifyOverlayWrapper: FC = () => {
         hudVisible={hudVisible}
         hudPosition={cfg.overlayPosition}
         onVisibilityChange={setBannerVisible}
+      />
+      <PocketModeOverlay
+        active={pocketModeActive}
+        onUnlock={() => {
+          setPocketModeActive(false);
+          void Promise.resolve(rpcClient.exitPocketMode()).catch(() => {});
+        }}
       />
     </>
   );

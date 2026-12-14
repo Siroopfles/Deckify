@@ -915,4 +915,141 @@ describe("DeckifyOverlay Component", () => {
       expect(barsStart[0].props.children.props.style.width).toBe("8%");
     });
   });
+
+  describe("TV Corner Mini-HUD & Opt-In Canvas Fallback (ECO-01, ECO-02)", () => {
+    it("renders data-display-mode='tv-corner' with 10-foot sizing and preserves pointerEvents: 'none'", () => {
+      const { getTree } = render({
+        track: {
+          name: "Living Room Track",
+          artist: "TV Artist",
+          artwork_url: "https://i.scdn.co/image/tvart",
+        },
+        isPlaying: true,
+        visible: true,
+        displayMode: "tv-corner",
+      });
+
+      const tree = getTree();
+      expect(tree.props["data-display-mode"]).toBe("tv-corner");
+      expect(tree.props.style.pointerEvents).toBe("none");
+      expect(tree.props.style.maxWidth).toBe(420);
+      expect(tree.props.style.margin).toBe(24);
+      expect(tree.props.style.top).toBe(24);
+      expect(tree.props.style.right).toBe(24);
+
+      const images = findNodes(
+        tree,
+        (node) => node.type === DeckifyImage || node.type === "DeckifyImage"
+      );
+      expect(images.length).toBe(1);
+      expect(images[0].props.width).toBe(56);
+      expect(images[0].props.height).toBe(56);
+    });
+
+    it("keeps compact data-display-mode by default", () => {
+      const { getTree } = render({
+        track: { name: "Compact Track" },
+        isPlaying: true,
+        visible: true,
+      });
+      expect(getTree().props["data-display-mode"]).toBe("compact");
+      expect(getTree().props.style.maxWidth).toBe(320);
+      expect(getTree().props.style.margin).toBe(16);
+    });
+
+    it("bypasses autoHideDurationMs and pause grace period when alwaysVisible is true", () => {
+      const { getTree, rerender } = render({
+        track: { name: "Always Visible TV Track" },
+        isPlaying: true,
+        visible: true,
+        autoHide: true,
+        autoHideDurationMs: 4000,
+        alwaysVisible: true,
+      });
+
+      expect(getTree().props.style.opacity).toBe(1);
+      vi.advanceTimersByTime(10000);
+      expect(getTree().props.style.opacity).toBe(1);
+
+      rerender({ isPlaying: false });
+      vi.advanceTimersByTime(10000);
+      expect(getTree().props.style.opacity).toBe(1);
+    });
+
+    it("renders muted looping <video> for https:// canvasUrl when ecoActive is false", () => {
+      const { getTree } = render({
+        track: {
+          name: "Canvas Track",
+          artwork_url: "https://i.scdn.co/image/static",
+        },
+        isPlaying: true,
+        visible: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/artist/video.mp4",
+        ecoActive: false,
+      });
+
+      const videos = findNodes(getTree(), (n) => n.type === "video");
+      expect(videos.length).toBe(1);
+      expect(videos[0].props.src).toBe("https://canvaz.scdn.co/upload/artist/video.mp4");
+      expect(videos[0].props.muted).toBe(true);
+      expect(videos[0].props.loop).toBe(true);
+      expect(videos[0].props.autoPlay).toBe(true);
+      expect(videos[0].props.playsInline).toBe(true);
+    });
+
+    it("suppresses Canvas <video> when canvasUrl is non-https:// or ecoActive is true", () => {
+      const nonHttps = render({
+        track: { name: "Http Track", artwork_url: "https://i.scdn.co/image/static" },
+        isPlaying: true,
+        visible: true,
+        canvasUrl: "http://insecure.example/canvas.mp4",
+        ecoActive: false,
+      });
+      expect(findNodes(nonHttps.getTree(), (n) => n.type === "video").length).toBe(0);
+      expect(
+        findNodes(nonHttps.getTree(), (n) => n.type === DeckifyImage || n.type === "DeckifyImage").length
+      ).toBe(1);
+
+      const eco = render({
+        track: { name: "Eco Track", artwork_url: "https://i.scdn.co/image/static" },
+        isPlaying: true,
+        visible: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/artist/video.mp4",
+        ecoActive: true,
+      });
+      expect(findNodes(eco.getTree(), (n) => n.type === "video").length).toBe(0);
+      expect(
+        findNodes(eco.getTree(), (n) => n.type === DeckifyImage || n.type === "DeckifyImage").length
+      ).toBe(1);
+    });
+
+    it("falls back immediately to static DeckifyImage on Canvas video onError and resets on new canvasUrl", () => {
+      const { getTree, rerender } = render({
+        track: { name: "Fallback Track", artwork_url: "https://i.scdn.co/image/fallback" },
+        isPlaying: true,
+        visible: true,
+        canvasUrl: "https://canvaz.scdn.co/upload/bad.mp4",
+        ecoActive: false,
+      });
+
+      const videos = findNodes(getTree(), (n) => n.type === "video");
+      expect(videos.length).toBe(1);
+
+      videos[0].props.onError();
+
+      expect(findNodes(getTree(), (n) => n.type === "video").length).toBe(0);
+      const fallbackImages = findNodes(
+        getTree(),
+        (n) => n.type === DeckifyImage || n.type === "DeckifyImage"
+      );
+      expect(fallbackImages.length).toBe(1);
+      expect(fallbackImages[0].props.src).toBe("https://i.scdn.co/image/fallback");
+
+      // Updating canvasUrl resets error state and attempts the new URL
+      rerender({ canvasUrl: "https://canvaz.scdn.co/upload/good.mp4" });
+      const newVideos = findNodes(getTree(), (n) => n.type === "video");
+      expect(newVideos.length).toBe(1);
+      expect(newVideos[0].props.src).toBe("https://canvaz.scdn.co/upload/good.mp4");
+    });
+  });
 });
