@@ -311,7 +311,8 @@ export type ChordActionId =
   | "volume_down"
   | "toggle_like"
   | "cycle_pinned"
-  | "toggle_lyrics";
+  | "toggle_lyrics"
+  | "voice_search";
 
 export type ChordBindingsMap = Partial<Record<ChordActionId, number[]>>;
 

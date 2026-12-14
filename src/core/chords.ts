@@ -72,6 +72,7 @@ export const CHORD_ACTIONS: ReadonlyArray<ChordActionMeta> = [
   { id: "toggle_like", label: "Like / Unlike" },
   { id: "cycle_pinned", label: "Cycle Pinned Playlists" },
   { id: "toggle_lyrics", label: "Toggle Lyrics HUD" },
+  { id: "voice_search", label: "Voice Search (Push-to-Talk)" },
 ];
 
 export const DEFAULT_CHORD_BINDINGS: Record<ChordActionId, number[]> = {
@@ -83,6 +84,7 @@ export const DEFAULT_CHORD_BINDINGS: Record<ChordActionId, number[]> = {
   toggle_like: [],
   cycle_pinned: [],
   toggle_lyrics: [],
+  voice_search: [],
 };
 
 const CONTROLLER_INPUT_TO_GAMEPAD_BUTTON: Record<number, number> = {
