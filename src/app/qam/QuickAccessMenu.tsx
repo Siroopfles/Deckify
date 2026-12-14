@@ -2058,6 +2058,12 @@ export const QuickAccessMenu: FC = () => {
   const { accent, animationsSuspended } = useAccentTheme();
   const qamRootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => registerThemeDocument(qamRootRef.current?.ownerDocument), []);
+  useEffect(() => {
+    runtimeState.qamOpen = true;
+    return () => {
+      runtimeState.qamOpen = false;
+    };
+  }, []);
   const { t } = useTranslation();
 
   return (

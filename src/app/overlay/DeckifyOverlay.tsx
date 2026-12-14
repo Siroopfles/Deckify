@@ -31,6 +31,7 @@ export interface DeckifyOverlayProps {
   lyricsEnabled?: boolean;
   lyricsOffsetMs?: number;
   trackLyricsOffsetMs?: number;
+  sinkLatencyOffsetMs?: number;
   romanizeOverlayEnabled?: boolean;
   romanizeDisplayStyle?: "dual" | "romanized_only";
   syncedLyrics?: SyncedLine[];
@@ -116,16 +117,19 @@ function findActiveLyricIndex(syncedLyrics: SyncedLine[], effectivePosMs: number
   return idx;
 }
 
-function computeEffectiveLyricPosMs(
+export function computeEffectiveLyricPosMs(
   anchor: { posMs: number; atMs: number },
   lyricsOffsetMs: number,
   trackLyricsOffsetMs: number,
+  sinkLatencyOffsetMs = 0,
 ): number {
   const rawGlobal = Number.isFinite(lyricsOffsetMs) ? lyricsOffsetMs : 0;
   const clampedGlobal = Math.min(2000, Math.max(-2000, rawGlobal));
   const rawTrack = Number.isFinite(trackLyricsOffsetMs) ? trackLyricsOffsetMs : 0;
   const clampedTrack = Math.min(10000, Math.max(-10000, rawTrack));
-  return anchor.posMs + Math.max(0, Date.now() - anchor.atMs) + clampedGlobal - clampedTrack;
+  const rawSink = Number.isFinite(sinkLatencyOffsetMs) ? sinkLatencyOffsetMs : 0;
+  const clampedSinkLatency = Math.min(500, Math.max(-500, rawSink));
+  return anchor.posMs + Math.max(0, Date.now() - anchor.atMs) + clampedGlobal - clampedTrack - clampedSinkLatency;
 }
 
 function useOverlayActiveLyric(params: {
@@ -135,9 +139,19 @@ function useOverlayActiveLyric(params: {
   lyricsEnabled: boolean;
   lyricsOffsetMs: number;
   trackLyricsOffsetMs: number;
+  sinkLatencyOffsetMs: number;
   syncedLyrics: SyncedLine[];
 }): number {
-  const { track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, syncedLyrics } = params;
+  const {
+    track,
+    isPlaying,
+    positionMs,
+    lyricsEnabled,
+    lyricsOffsetMs,
+    trackLyricsOffsetMs,
+    sinkLatencyOffsetMs,
+    syncedLyrics,
+  } = params;
   const [activeLineIndex, setActiveLineIndex] = useState<number>(-1);
   const lyricTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevLyricTrackRef = useRef<string | undefined>(track?.track_id || track?.id || track?.name);
@@ -165,7 +179,12 @@ function useOverlayActiveLyric(params: {
     }
 
     const scheduleNext = () => {
-      const effectivePosMs = computeEffectiveLyricPosMs(posAnchorRef.current, lyricsOffsetMs, trackLyricsOffsetMs);
+      const effectivePosMs = computeEffectiveLyricPosMs(
+        posAnchorRef.current,
+        lyricsOffsetMs,
+        trackLyricsOffsetMs,
+        sinkLatencyOffsetMs,
+      );
       const idx = findActiveLyricIndex(syncedLyrics, effectivePosMs);
       setActiveLineIndex(idx);
       const nextIdx = idx + 1;
@@ -183,7 +202,7 @@ function useOverlayActiveLyric(params: {
     };
   }, [
     lyricsEnabled, syncedLyrics, isPlaying, positionMs, lyricsOffsetMs,
-    trackLyricsOffsetMs, track?.track_id, track?.id, track?.name,
+    trackLyricsOffsetMs, sinkLatencyOffsetMs, track?.track_id, track?.id, track?.name,
   ]);
 
   return activeLineIndex;
@@ -520,6 +539,7 @@ const DEFAULT_OVERLAY_PROPS = {
   lyricsEnabled: false,
   lyricsOffsetMs: 0,
   trackLyricsOffsetMs: 0,
+  sinkLatencyOffsetMs: 0,
   romanizeOverlayEnabled: false,
   romanizeDisplayStyle: "dual" as const,
   syncedLyrics: [] as SyncedLine[],
@@ -531,7 +551,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
   const {
     track, isPlaying, position, visible, autoHide, autoHideDurationMs,
     showProgress, positionMs, durationMs, lyricsEnabled, lyricsOffsetMs,
-    trackLyricsOffsetMs, romanizeOverlayEnabled, romanizeDisplayStyle,
+    trackLyricsOffsetMs, sinkLatencyOffsetMs, romanizeOverlayEnabled, romanizeDisplayStyle,
     syncedLyrics, lyricsLoaded, onVisibilityChange, featureStatuses,
   } = props;
   const effectiveRomanizeOverlayEnabled =
@@ -541,7 +561,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
     track, isPlaying, visible, autoHide, autoHideDurationMs, onVisibilityChange,
   });
   const activeLineIndex = useOverlayActiveLyric({
-    track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, syncedLyrics,
+    track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs, syncedLyrics,
   });
 
   if (!track?.name) return null;

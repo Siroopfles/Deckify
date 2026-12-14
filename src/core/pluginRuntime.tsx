@@ -33,6 +33,7 @@ import type {
 export const runtimeState = {
   currentRunningAppId: null as number | null,
   bigOpen: false,
+  qamOpen: false,
   cachedIsLiked: false,
   cachedVolume: 50,
   cachedContextUri: null as string | null,

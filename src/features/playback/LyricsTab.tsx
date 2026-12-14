@@ -181,6 +181,7 @@ export interface LyricsTabProps {
   activeLineRef?: RefObject<HTMLDivElement | null>;
   onSeekPlayback: (timeMs: number) => void;
   trackOffsetMs?: number;
+  sinkLatencyOffsetMs?: number;
   onNudgeOffset?: (deltaMs: number) => void;
   onResetOffset?: () => void;
   romanizeEnabled?: boolean;
@@ -484,6 +485,7 @@ interface SyncedLyricsListProps {
   activeLineRef?: RefObject<HTMLDivElement | null>;
   onSeekPlayback: (timeMs: number) => void;
   trackOffsetMs: number;
+  sinkLatencyOffsetMs?: number;
   romanizeEnabled: boolean;
   romanizeDisplayStyle: "dual" | "romanized_only";
   karaokeEnabled?: boolean;
@@ -497,6 +499,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   activeLineRef,
   onSeekPlayback,
   trackOffsetMs,
+  sinkLatencyOffsetMs = 0,
   romanizeEnabled,
   romanizeDisplayStyle,
   karaokeEnabled = true,
@@ -506,7 +509,8 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     0,
   );
-  const effectivePosMs = livePositionMs - trackOffsetMs;
+  const clampedSinkLatency = Math.min(500, Math.max(-500, Number.isFinite(sinkLatencyOffsetMs) ? sinkLatencyOffsetMs : 0));
+  const effectivePosMs = livePositionMs - trackOffsetMs - clampedSinkLatency;
   let effectiveLineIndex = currentLineIndex;
   if (clockController && syncedLyrics.length > 0) {
     let idx = -1;
@@ -627,6 +631,7 @@ export const LyricsTab: FC<LyricsTabProps> = ({
   activeLineRef,
   onSeekPlayback,
   trackOffsetMs = 0,
+  sinkLatencyOffsetMs = 0,
   onNudgeOffset,
   onResetOffset,
   romanizeEnabled = false,
@@ -708,6 +713,7 @@ export const LyricsTab: FC<LyricsTabProps> = ({
           activeLineRef={activeLineRef}
           onSeekPlayback={onSeekPlayback}
           trackOffsetMs={trackOffsetMs}
+          sinkLatencyOffsetMs={sinkLatencyOffsetMs}
           romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle}
           karaokeEnabled={effectiveKaraoke}

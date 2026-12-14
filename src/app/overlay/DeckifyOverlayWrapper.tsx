@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef, FC } from "react";
-import { addEventListener, removeEventListener } from "@decky/api";
+import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { DeckifyOverlay } from "./DeckifyOverlay";
 import { SilentBanner } from "./SilentBanner";
 import { parseLrc } from "../../utils";
+import { rpcClient } from "../../core/rpcClient";
 import {
   backendGetLyrics,
   backendGetStatus,
@@ -48,21 +49,48 @@ const setGamescopeComposition = (mode: number): void => {
   }
 };
 
+const OVERLAY_MUTE_DEBOUNCE_MS = 200;
+
+interface BtAudioProfileSwitchedEvent {
+  action?: "applied" | "restored" | string;
+  display_name?: string;
+  prefix?: string;
+}
+
 const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
   const steamOverlayActiveRef = useRef<boolean>(false);
+  const muteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anyHudVisibleRef = useRef<boolean>(anyHudVisible);
   anyHudVisibleRef.current = anyHudVisible;
 
   useEffect(() => {
     let handle: unknown = null;
+    const clearMuteTimer = () => {
+      if (muteTimerRef.current !== null) {
+        clearTimeout(muteTimerRef.current);
+        muteTimerRef.current = null;
+      }
+    };
     try {
       const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
       const reg = win?.SteamClient?.Overlay?.RegisterForOverlayActivated;
       if (typeof reg === "function") {
         handle = reg((_pid: number, _appId: number, active: boolean) => {
-          steamOverlayActiveRef.current = Boolean(active);
-          if (!active && anyHudVisibleRef.current) {
-            setGamescopeComposition(1);
+          const isActive = Boolean(active);
+          steamOverlayActiveRef.current = isActive;
+          clearMuteTimer();
+          if (isActive) {
+            muteTimerRef.current = setTimeout(() => {
+              muteTimerRef.current = null;
+              if (!(runtimeState.bigOpen || runtimeState.qamOpen)) {
+                void Promise.resolve(rpcClient.setOverlayMuted(true)).catch(() => {});
+              }
+            }, OVERLAY_MUTE_DEBOUNCE_MS);
+          } else {
+            void Promise.resolve(rpcClient.setOverlayMuted(false)).catch(() => {});
+            if (anyHudVisibleRef.current) {
+              setGamescopeComposition(1);
+            }
           }
         });
       }
@@ -70,7 +98,30 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
       console.debug("Deckify: RegisterForOverlayActivated unavailable:", err);
     }
     return () => {
+      clearMuteTimer();
       unregisterHandle(handle);
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubBt = addEventListener<[BtAudioProfileSwitchedEvent | null | undefined]>(
+      "bt_audio_profile_switched",
+      (ev) => {
+        if (!ev) return;
+        const label = ev.display_name || ev.prefix || "Bluetooth";
+        const body =
+          ev.action === "restored"
+            ? `Audio profile restored (${label} disconnected)`
+            : `Audio profile applied: ${label}`;
+        try {
+          toaster.toast({ title: "Deckify", body, duration: 3000 });
+        } catch (err) {
+          console.debug("Deckify: BT profile toast unavailable:", err);
+        }
+      },
+    );
+    return () => {
+      removeEventListener("bt_audio_profile_switched", unsubBt);
     };
   }, []);
 
@@ -104,6 +155,7 @@ function useOverlayStatusSync() {
   const [settings, setSettings] = useState<EngineSettings | null>(null);
   const [positionMs, setPositionMs] = useState<number>(0);
   const [durationMs, setDurationMs] = useState<number>(0);
+  const [effectiveLatencyOffsetMs, setEffectiveLatencyOffsetMs] = useState<number>(0);
 
   useEffect(() => {
     let mounted = true;
@@ -117,6 +169,11 @@ function useOverlayStatusSync() {
       if (s.settings) {
         syncNotificationSettings(s.settings);
         setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
+      }
+      if (typeof s.effective_latency_offset_ms === "number") {
+        setEffectiveLatencyOffsetMs(s.effective_latency_offset_ms);
+      } else if (typeof s.settings?.audio_latency_offset_ms === "number") {
+        setEffectiveLatencyOffsetMs(s.settings.audio_latency_offset_ms);
       }
       if (typeof s.position_ms === "number") setPositionMs(s.position_ms);
       if (typeof s.duration_ms === "number") {
@@ -163,7 +220,7 @@ function useOverlayStatusSync() {
     };
   }, []);
 
-  return { track, isPlaying, settings, positionMs, durationMs };
+  return { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs };
 }
 
 function useOverlayLyricsSync(
@@ -278,7 +335,7 @@ function resolveOverlayConfig(settings: EngineSettings | null, modalOpen: boolea
 }
 
 export const DeckifyOverlayWrapper: FC = () => {
-  const { track, isPlaying, settings, positionMs, durationMs } = useOverlayStatusSync();
+  const { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs } = useOverlayStatusSync();
   const [modalOpen, setModalOpen] = useState<boolean>(runtimeState.bigOpen);
   const [bannerVisible, setBannerVisible] = useState<boolean>(false);
   const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
@@ -320,6 +377,7 @@ export const DeckifyOverlayWrapper: FC = () => {
           lyricsEnabled={cfg.lyricsEnabled}
           lyricsOffsetMs={cfg.lyricsOffsetMs}
           trackLyricsOffsetMs={trackLyricsOffsetMs}
+          sinkLatencyOffsetMs={effectiveLatencyOffsetMs}
           romanizeOverlayEnabled={cfg.romanizeOverlayEnabled}
           romanizeDisplayStyle={cfg.romanizeDisplayStyle}
           syncedLyrics={syncedLyrics}
