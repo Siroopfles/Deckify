@@ -122,6 +122,13 @@
 **Requirements:** LIB-01, LIB-02, LIB-03, LIB-04, LIB-05
 **Plans:** 6 plans
 
+### Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking
+
+**Goal:** Deliver Phase 999.2 Equalizer (`DSP-01`: manual custom preamp override + `TV / Soundbar` preset + auto-hide `Deck Speakers` on non-`acp5x`), configurable per-device Bluetooth Auto-Switching Audio Profiles (`DSP-02`), Per-Game Auto-Mute on Alt-Tab / Steam Overlay (`DSP-03`), Cutscene Auto-Pause via active game sink audio-peak detection (`DSP-04`), and Live Audio Latency Calibration Helper (`DSP-05`).
+**Depends on:** Phase 41
+**Requirements:** DSP-01, DSP-02, DSP-03, DSP-04, DSP-05
+**Plans:** TBD
+
 ## Backlog & Future Milestones
 
 See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
