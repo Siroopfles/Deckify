@@ -445,4 +445,13 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     ),
     "get_new_drops": RpcMethodSpec("get_new_drops", ("bool", "int", "int"), "GenericOkResult"),
     "refresh_new_drops": RpcMethodSpec("refresh_new_drops", ("int",), "GenericOkResult"),
+    # Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking (DSP-01..DSP-05)
+    "get_bt_audio_profiles": RpcMethodSpec("get_bt_audio_profiles", (), "GenericOkResult"),
+    "save_bt_audio_profile": RpcMethodSpec("save_bt_audio_profile", ("str", "dict[str, Any]"), "GenericOkResult"),
+    "delete_bt_audio_profile": RpcMethodSpec("delete_bt_audio_profile", ("str",), "GenericOkResult"),
+    "save_current_bt_device_profile": RpcMethodSpec("save_current_bt_device_profile", ("str", "str"), "GenericOkResult"),
+    "set_eq_preamp": RpcMethodSpec("set_eq_preamp", ("str", "float"), "GenericOkResult"),
+    "set_overlay_muted": RpcMethodSpec("set_overlay_muted", ("bool",), "GenericOkResult"),
+    "set_sink_latency_offset": RpcMethodSpec("set_sink_latency_offset", ("str", "int"), "GenericOkResult"),
+    "get_effective_latency_offset": RpcMethodSpec("get_effective_latency_offset", ("str | None",), "GenericOkResult"),
 }

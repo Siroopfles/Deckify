@@ -109,6 +109,8 @@ from py_modules.domains.playback import (  # noqa: E402
 )
 from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa: E402
 from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: E402, F401
+from py_modules.features.bluetooth_profiles import BluetoothProfileManager  # noqa: E402
+from py_modules.features.cutscene import CutsceneDetector  # noqa: E402
 from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: E402
 from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: E402
 from py_modules.features.sleep_timer import SleepTimerManager  # noqa: E402
@@ -203,6 +205,8 @@ class Plugin:
     _volume_fader: volume.VolumeFader | None = None
     _voice_detector: volume.VoiceActivityDetector | None = None
     _soundtrack_manager: soundtrack.SoundtrackManager | None = None
+    _bt_profile_manager: BluetoothProfileManager | None = None
+    _cutscene_detector: CutsceneDetector | None = None
     _event_server: resilience.LibrespotEventServer | None = None
     _bookmark_manager: resilience.SessionBookmarkManager | None = None
     _mpris_bridge: mpris.MprisBridge | None = None
@@ -293,6 +297,8 @@ class Plugin:
         self._volume_fader = volume.VolumeFader(self)
         self._voice_detector = volume.VoiceActivityDetector(self, self._volume_fader)
         self._soundtrack_manager = soundtrack.SoundtrackManager(self)
+        self._bt_profile_manager = BluetoothProfileManager(self)
+        self._cutscene_detector = CutsceneDetector(self)
         self._equalizer_manager = None
         self._dock_switcher = None
         self._power_governor = None
@@ -579,6 +585,9 @@ class Plugin:
             await self._feature_registry.stop_all()
         if getattr(self, "_equalizer_manager", None) is not None:
             await self._stop_equalizer_subsystem()
+        if getattr(self, "_cutscene_detector", None) is not None:
+            await self._cutscene_detector.stop()
+            self._cutscene_detector = None
         if getattr(self, "_dock_switcher", None) is not None:
             await self._stop_dock_subsystem()
         if getattr(self, "_event_server", None):
@@ -662,6 +671,9 @@ class Plugin:
             await self._feature_registry.stop_all()
         if getattr(self, "_equalizer_manager", None) is not None:
             await self._stop_equalizer_subsystem()
+        if getattr(self, "_cutscene_detector", None) is not None:
+            await self._cutscene_detector.stop()
+            self._cutscene_detector = None
         if getattr(self, "_dock_switcher", None) is not None:
             await self._stop_dock_subsystem()
         if getattr(self, "_event_server", None):
@@ -824,6 +836,8 @@ class Plugin:
     def _get_soundtrack_manager(self) -> soundtrack.SoundtrackManager:
         if not getattr(self, "_soundtrack_manager", None):
             self._soundtrack_manager = soundtrack.SoundtrackManager(self)
+        self._bt_profile_manager = BluetoothProfileManager(self)
+        self._cutscene_detector = CutsceneDetector(self)
         return self._soundtrack_manager
 
     @rpc_safe
@@ -1039,6 +1053,118 @@ class Plugin:
     @rpc_safe
     async def clear_eq_preview(self) -> dict:
         return await volume.clear_eq_preview_rpc(self)
+
+    @rpc_safe
+    async def set_eq_preamp(self, mode: str, preamp_db: float) -> dict:
+        """Configure global EQ preamp mode ('auto' | 'manual') and manual dB override (DSP-01)."""
+        norm_mode = "manual" if str(mode).lower() == "manual" else "auto"
+        clamped_db = equalizer.clamp_preamp_db(preamp_db)
+        settings = getattr(self, "_settings", None)
+        if not isinstance(settings, dict):
+            self._settings = {}
+            settings = self._settings
+        settings["eq_preamp_mode"] = norm_mode
+        settings["eq_preamp_db"] = clamped_db
+        _save_settings(settings)
+        eq_mgr = getattr(self, "_equalizer_manager", None)
+        if eq_mgr is not None and eq_mgr.is_active:
+            preset = str(settings.get("eq_preset", "flat") or "flat")
+            custom_bands = settings.get("eq_custom_bands")
+            bands = eq_mgr._resolve_preset_bands(preset, custom_bands)
+            await eq_mgr._apply_pw_cli_params(bands)
+        return {
+            "ok": True,
+            "eq_preamp_mode": norm_mode,
+            "eq_preamp_db": clamped_db,
+        }
+
+    # ── Phase 42: Bluetooth Profiles, Overlay Auto-Mute & Latency Calibration ──
+
+    def _get_bt_profile_manager(self) -> BluetoothProfileManager:
+        mgr = getattr(self, "_bt_profile_manager", None)
+        if mgr is None:
+            mgr = BluetoothProfileManager(self)
+            self._bt_profile_manager = mgr
+        return mgr
+
+    @rpc_safe
+    async def get_bt_audio_profiles(self) -> dict:
+        mgr = self._get_bt_profile_manager()
+        profiles = mgr.get_profiles()
+        return {
+            "ok": True,
+            "profiles": profiles,
+            "active_bt_prefix": getattr(mgr, "_active_bt_prefix", None),
+        }
+
+    @rpc_safe
+    async def save_bt_audio_profile(self, sink_or_prefix: str, profile: dict) -> dict:
+        mgr = self._get_bt_profile_manager()
+        try:
+            saved = mgr.save_profile(sink_or_prefix, profile if isinstance(profile, dict) else {})
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "profile": saved, "profiles": mgr.get_profiles()}
+
+    @rpc_safe
+    async def delete_bt_audio_profile(self, prefix: str) -> dict:
+        mgr = self._get_bt_profile_manager()
+        return mgr.delete_profile(prefix)
+
+    @rpc_safe
+    async def save_current_bt_device_profile(self, sink_name: str, display_name: str = "") -> dict:
+        mgr = self._get_bt_profile_manager()
+        try:
+            saved = mgr.save_current_device_as_profile(sink_name, display_name=display_name)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "profile": saved, "profiles": mgr.get_profiles()}
+
+    @rpc_safe
+    async def set_overlay_muted(self, active: bool) -> dict:
+        return await volume.set_overlay_muted_rpc(self, bool(active))
+
+    @rpc_safe
+    async def set_sink_latency_offset(self, sink_key: str, offset_ms: int) -> dict:
+        """Persist clamped AV latency offset (-500..+500 ms) for a sink key or global fallback (DSP-05)."""
+        key = str(sink_key or "").strip()
+        try:
+            raw_int = int(round(float(offset_ms)))
+        except (TypeError, ValueError):
+            raw_int = 0
+        clamped = max(-500, min(500, raw_int))
+        settings = getattr(self, "_settings", None)
+        if not isinstance(settings, dict):
+            self._settings = {}
+            settings = self._settings
+        if not key or key.lower() == "global":
+            settings["audio_latency_offset_ms"] = clamped
+        else:
+            sink_map = settings.get("sink_latency_offsets")
+            if not isinstance(sink_map, dict):
+                sink_map = {}
+            sink_map[key] = clamped
+            settings["sink_latency_offsets"] = sink_map
+        _save_settings(settings)
+        mgr = self._get_bt_profile_manager()
+        return {
+            "ok": True,
+            "sink_key": key or "global",
+            "offset_ms": clamped,
+            "effective_latency_offset_ms": mgr.resolve_effective_latency_offset_ms(
+                None if (not key or key.lower() == "global") else key
+            ),
+        }
+
+    @rpc_safe
+    async def get_effective_latency_offset(self, sink_name: str | None = None) -> dict:
+        mgr = self._get_bt_profile_manager()
+        offset_ms = mgr.resolve_effective_latency_offset_ms(sink_name)
+        return {
+            "ok": True,
+            "sink_name": sink_name,
+            "offset_ms": offset_ms,
+        }
 
     # ── Client Window, Audio Sinks, Resilience, MPRIS ──────────
 
