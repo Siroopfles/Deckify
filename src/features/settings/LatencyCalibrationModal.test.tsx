@@ -75,6 +75,7 @@ vi.mock("@decky/ui", () => ({
   Focusable: "Focusable",
 }));
 
+import { setUiLanguage } from "../../i18n";
 import {
   LatencyCalibrationModal,
   LatencyCalibrationModalProps,
@@ -153,6 +154,7 @@ describe("LatencyCalibrationModal component", () => {
   const originalWindow = (globalThis as unknown as { window?: unknown }).window;
 
   beforeEach(() => {
+    setUiLanguage("en");
     vi.useFakeTimers();
     stateSlots.length = 0;
     cleanupEffects();
@@ -161,6 +163,7 @@ describe("LatencyCalibrationModal component", () => {
   afterEach(() => {
     cleanupEffects();
     vi.useRealTimers();
+    setUiLanguage("auto");
     (globalThis as unknown as { window?: unknown }).window = originalWindow;
   });
 

@@ -1,5 +1,6 @@
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, ModalRoot } from "@decky/ui";
+import { useTranslation } from "../../i18n";
 
 export const BEAT_INTERVAL_MS = 750;
 export const MAX_TAP_SAMPLES = 8;
@@ -102,6 +103,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
   onSave,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [offsetMs, setOffsetMs] = useState<number>(() => clampLatencyOffsetMs(initialOffsetMs));
   const [samples, setSamples] = useState<number[]>([]);
   const [pulseActive, setPulseActive] = useState<boolean>(false);
@@ -228,8 +230,10 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
 
   if (!isOpen) return null;
 
-  const resolvedSinkLabel = sinkKey ?? "Global Fallback";
-  const resolvedTitle = targetLabel ? `Latency Calibration — ${targetLabel}` : "Latency Calibration";
+  const resolvedSinkLabel = sinkKey ?? t("latencyCalibration.globalFallback");
+  const resolvedTitle = targetLabel
+    ? t("latencyCalibration.titleWithTarget", { target: targetLabel })
+    : t("latencyCalibration.title");
 
   return (
     <ModalRootCompat onCancel={onClose} closeModal={onClose}>
@@ -252,7 +256,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             data-testid="latency-target-sink"
             style={{ fontSize: 12, color: "var(--deckify-text-muted, rgba(255,255,255,0.68))", marginTop: 2 }}
           >
-            Target: {resolvedSinkLabel}
+            {t("latencyCalibration.target", { sink: resolvedSinkLabel })}
           </div>
         </div>
 
@@ -294,7 +298,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
               data-testid="latency-visual-fallback-note"
               style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))", textAlign: "center" }}
             >
-              Visual-only pulse mode (click audio suspended — press A / Tap to unlock on Steam default output)
+              {t("latencyCalibration.visualFallbackNote")}
             </div>
           ) : null}
 
@@ -303,21 +307,25 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             onClick={handleTap}
             style={{ minWidth: 180, fontWeight: 700 }}
           >
-            Tap on Beat (A)
+            {t("latencyCalibration.tapOnBeat")}
           </DialogButton>
           <div
             data-testid="latency-sample-count"
             style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))" }}
           >
             {samples.length > 0
-              ? `Samples: ${samples.length}/${MAX_TAP_SAMPLES} • Avg: ${computeAverageOffsetMs(samples)} ms`
-              : "Tap A in sync with the pulse to estimate delay"}
+              ? t("latencyCalibration.sampleCount", {
+                  count: samples.length,
+                  max: MAX_TAP_SAMPLES,
+                  avg: computeAverageOffsetMs(samples),
+                })
+              : t("latencyCalibration.tapHint")}
           </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-            <span>Fine Offset</span>
+            <span>{t("latencyCalibration.fineOffset")}</span>
             <span data-testid="latency-offset-value" style={{ fontWeight: 700 }}>
               {offsetMs > 0 ? `+${offsetMs} ms` : `${offsetMs} ms`}
             </span>
@@ -352,9 +360,9 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             </DialogButton>
           </Focusable>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, opacity: 0.65 }}>
-            <span>-500 ms (earlier)</span>
-            <span>0 ms</span>
-            <span>+500 ms (delayed)</span>
+            <span>{t("latencyCalibration.minOffsetLabel")}</span>
+            <span>{t("latencyCalibration.zeroOffsetLabel")}</span>
+            <span>{t("latencyCalibration.maxOffsetLabel")}</span>
           </div>
         </div>
 
@@ -363,10 +371,10 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
           style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}
         >
           <DialogButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>
-            Reset
+            {t("latencyCalibration.reset")}
           </DialogButton>
           <DialogButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>
-            Cancel
+            {t("latencyCalibration.cancel")}
           </DialogButton>
           <DialogButton
             data-testid="latency-save-btn"
@@ -374,7 +382,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             onClick={() => void handleSave()}
             style={{ minWidth: 88, fontWeight: 700 }}
           >
-            {saving ? "Saving..." : "Save"}
+            {saving ? t("latencyCalibration.saving") : t("latencyCalibration.save")}
           </DialogButton>
         </Focusable>
       </div>

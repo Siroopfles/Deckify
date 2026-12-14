@@ -1709,8 +1709,8 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(res8.get("ok"))
 
     def test_ducking_settings_tab_card_ui(self):
-        """src/components/tabs/SettingsTab.tsx must contain Smooth Audio Ducking Engine card and voice controls."""
-        content = read_project_file("src/features/settings/SettingsTab.tsx")
+        """src/features/settings/settingsCards.tsx must contain Smooth Audio Ducking Engine card and voice controls."""
+        content = read_project_file("src/features/settings/settingsCards.tsx")
         self.assertIn("Smooth Audio Ducking Engine", content)
         self.assertIn("Fade Down Speed", content)
         self.assertIn("Fade Up Speed", content)
