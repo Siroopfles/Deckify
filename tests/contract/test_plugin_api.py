@@ -677,8 +677,11 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
 
         from py_modules.contracts.rpc import RPC_SPECS
 
-        rpc_client_path = Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"
-        source = rpc_client_path.read_text(encoding="utf-8")
+        rpc_dir = Path(__file__).resolve().parents[2] / "src" / "core" / "rpc"
+        rpc_files = sorted(rpc_dir.glob("*.ts")) if rpc_dir.is_dir() else []
+        if not rpc_files:
+            rpc_files = [Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"]
+        source = "\n".join(p.read_text(encoding="utf-8") for p in rpc_files)
 
         wire_names: set[str] = set()
         for match in re.finditer(r"\binvoke(?:Validated(?:WithSignal)?|Ok)\b", source):
@@ -743,14 +746,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "set_native_mix",  # Phase 37.3 backward-compat alias for set_native_playlist_mix
         })
         ALLOWED_NON_CLIENT_PLUGIN_METHODS = frozenset({
-            "get_settings",               # Contracted (RPC_SPECS) sanitized settings getter
             "get_sleep_timer_status",     # Sync status helper embedded in get_status()
-            "get_mpris_status",           # Diagnostic read-only MPRIS status helper
-            "get_resilience_status",      # Diagnostic read-only resilience status helper
-            "get_track_recommendations",  # Discovery helper retained for RPC/unit contract
-            "get_tv_context",             # Diagnostic TV/dock hardware context helper
-            "logout_spotify",             # Lifecycle helper retained for Settings/auth parity
-            "stop_spotify_client",        # Lifecycle pair with start_spotify_client
         })
         public_plugin_methods = {
             name
@@ -983,3 +979,17 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         vm = storage["voice_models"]
         for key in ("bytes", "files", "path", "models"):
             self.assertIn(key, vm)
+
+    async def test_get_locale_allowlist_and_path_traversal_rejection(self):
+        # Valid locale returns dictionary
+        res_nl = await self.plugin.get_locale("nl")
+        self.assertTrue(res_nl["ok"])
+        self.assertEqual(res_nl["code"], "nl")
+        self.assertIsInstance(res_nl["dictionary"], dict)
+        self.assertIn("common", res_nl["dictionary"])
+
+        # Unknown and traversal attempts are strictly rejected
+        for bad in ("../en", "../../etc/passwd", "nl.json", "foo", "", "en/../../main"):
+            res = await self.plugin.get_locale(bad)
+            self.assertFalse(res["ok"], f"Expected rejection for {bad!r}")
+            self.assertEqual(res["error"], "unsupported_locale")

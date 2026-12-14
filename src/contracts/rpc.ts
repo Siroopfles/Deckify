@@ -548,3 +548,105 @@ export interface SteamUsersResult {
   users?: Record<string, unknown>[] | null;
   error?: string | null;
 }
+
+export interface LatencyOffsetResult {
+  ok: boolean;
+  offset_ms?: number | null;
+  error?: string | null;
+}
+
+export interface VoiceSearchStatusResult {
+  ok: boolean;
+  enabled?: boolean | null;
+  available?: boolean | null;
+  reason?: string | null;
+  state?: string | null;
+  error?: string | null;
+}
+
+export interface TrackCanvasResult {
+  ok: boolean;
+  canvas_url?: string | null;
+  fallback?: boolean | null;
+  reason?: string | null;
+  error?: string | null;
+}
+
+export interface PocketModeStatusResult {
+  ok: boolean;
+  active?: boolean | null;
+  error?: string | null;
+}
+
+export interface HaSecretsResult {
+  ok: boolean;
+  has_webhook_token?: boolean | null;
+  has_mqtt_credentials?: boolean | null;
+  error?: string | null;
+}
+
+export interface HaStatusResult {
+  ok: boolean;
+  enabled?: boolean | null;
+  has_webhook_token?: boolean | null;
+  has_mqtt_credentials?: boolean | null;
+  webhook_configured?: boolean | null;
+  mqtt_configured?: boolean | null;
+  allow_non_local?: boolean | null;
+  privacy_redact?: boolean | null;
+  error?: string | null;
+}
+
+export interface SafeModeCheck {
+  id: string;
+  name: string;
+  ok: boolean;
+  status: string;
+  detail: string;
+  affected_features?: string[] | null;
+  evidence?: string[] | null;
+}
+
+export interface SafeModeDiagnosticsResult {
+  ok: boolean;
+  healthy?: boolean | null;
+  checks?: SafeModeCheck[] | null;
+  failing_features?: string[] | null;
+  safe_mode_active?: boolean | null;
+  has_snapshot?: boolean | null;
+  snapshot_features?: Record<string, boolean> | null;
+  error?: string | null;
+}
+
+export interface SafeModeStatusResult {
+  ok: boolean;
+  safe_mode_active?: boolean | null;
+  has_snapshot?: boolean | null;
+  snapshot_features?: Record<string, boolean> | null;
+  quarantined_features?: string[] | null;
+  error?: string | null;
+}
+
+export interface MprisStatusResult {
+  ok?: boolean | null;
+  enabled?: boolean | null;
+  running?: boolean | null;
+  error?: string | null;
+}
+
+export interface ResilienceStatusResult {
+  ok?: boolean | null;
+  error?: string | null;
+}
+
+export interface TvContextResult {
+  ok?: boolean | null;
+  error?: string | null;
+}
+
+export interface LocaleResult {
+  ok: boolean;
+  code?: string | null;
+  dictionary?: Record<string, unknown> | null;
+  error?: string | null;
+}

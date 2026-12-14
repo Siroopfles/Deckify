@@ -285,6 +285,160 @@ class SteamUsersResult:
     error: str | None = None
 
 
+@contract(passthrough=True)
+@dataclass
+class LatencyOffsetResult:
+    """Result from get_effective_latency_offset."""
+
+    ok: bool
+    offset_ms: int | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class VoiceSearchStatusResult:
+    """Result from get_voice_search_status."""
+
+    ok: bool
+    enabled: bool | None = None
+    available: bool | None = None
+    reason: str | None = None
+    state: str | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class TrackCanvasResult:
+    """Result from get_track_canvas."""
+
+    ok: bool
+    canvas_url: str | None = None
+    fallback: bool | None = None
+    reason: str | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class PocketModeStatusResult:
+    """Result from get_pocket_mode_status."""
+
+    ok: bool
+    active: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class HaSecretsResult:
+    """Result from save_ha_secrets and clear_ha_secrets."""
+
+    ok: bool
+    has_webhook_token: bool | None = None
+    has_mqtt_credentials: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class HaStatusResult:
+    """Result from get_ha_status."""
+
+    ok: bool
+    enabled: bool | None = None
+    has_webhook_token: bool | None = None
+    has_mqtt_credentials: bool | None = None
+    webhook_configured: bool | None = None
+    mqtt_configured: bool | None = None
+    allow_non_local: bool | None = None
+    privacy_redact: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SafeModeCheck:
+    """Single check entry inside SafeModeDiagnosticsResult."""
+
+    id: str
+    name: str
+    ok: bool
+    status: str
+    detail: str
+    affected_features: list[str] | None = None
+    evidence: list[str] | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SafeModeDiagnosticsResult:
+    """Result from run_safe_mode_diagnostics."""
+
+    ok: bool
+    healthy: bool | None = None
+    checks: list[SafeModeCheck] | None = None
+    failing_features: list[str] | None = None
+    safe_mode_active: bool | None = None
+    has_snapshot: bool | None = None
+    snapshot_features: dict[str, bool] | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class SafeModeStatusResult:
+    """Result from get_safe_mode_status."""
+
+    ok: bool
+    safe_mode_active: bool | None = None
+    has_snapshot: bool | None = None
+    snapshot_features: dict[str, bool] | None = None
+    quarantined_features: list[str] | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class MprisStatusResult:
+    """Result from get_mpris_status."""
+
+    ok: bool | None = None
+    enabled: bool | None = None
+    running: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class ResilienceStatusResult:
+    """Result from get_resilience_status."""
+
+    ok: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class TvContextResult:
+    """Result from get_tv_context."""
+
+    ok: bool | None = None
+    error: str | None = None
+
+
+@contract(passthrough=True)
+@dataclass
+class LocaleResult:
+    """Result from get_locale."""
+
+    ok: bool
+    code: str | None = None
+    dictionary: dict[str, Any] | None = None
+    error: str | None = None
+
+
 RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_status": RpcMethodSpec("get_status", (), "StatusResponse"),
     "control_playback": RpcMethodSpec("control_playback", ("str", "str"), "RpcResult"),
@@ -455,9 +609,9 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "set_eq_preamp": RpcMethodSpec("set_eq_preamp", ("str", "float"), "GenericOkResult"),
     "set_overlay_muted": RpcMethodSpec("set_overlay_muted", ("bool",), "GenericOkResult"),
     "set_sink_latency_offset": RpcMethodSpec("set_sink_latency_offset", ("str", "int"), "GenericOkResult"),
-    "get_effective_latency_offset": RpcMethodSpec("get_effective_latency_offset", ("str | None",), "GenericOkResult"),
+    "get_effective_latency_offset": RpcMethodSpec("get_effective_latency_offset", ("str | None",), "LatencyOffsetResult"),
     # Phase 43: Offline Voice Search (VOICE-01)
-    "get_voice_search_status": RpcMethodSpec("get_voice_search_status", (), "GenericOkResult"),
+    "get_voice_search_status": RpcMethodSpec("get_voice_search_status", (), "VoiceSearchStatusResult"),
     "list_voice_sources": RpcMethodSpec("list_voice_sources", (), "GenericOkResult"),
     "start_voice_search": RpcMethodSpec("start_voice_search", ("str",), "GenericOkResult"),
     "stop_voice_search": RpcMethodSpec("stop_voice_search", (), "GenericOkResult"),
@@ -465,22 +619,30 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "delete_voice_model": RpcMethodSpec("delete_voice_model", ("str",), "GenericOkResult"),
     "install_voice_binary": RpcMethodSpec("install_voice_binary", ("str", "str"), "GenericOkResult"),
     # Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
-    "get_track_canvas": RpcMethodSpec("get_track_canvas", ("str",), "GenericOkResult"),
+    "get_track_canvas": RpcMethodSpec("get_track_canvas", ("str",), "TrackCanvasResult"),
     "enter_pocket_mode": RpcMethodSpec("enter_pocket_mode", ("bool",), "GenericOkResult"),
     "exit_pocket_mode": RpcMethodSpec("exit_pocket_mode", (), "GenericOkResult"),
-    "get_pocket_mode_status": RpcMethodSpec("get_pocket_mode_status", (), "GenericOkResult"),
+    "get_pocket_mode_status": RpcMethodSpec("get_pocket_mode_status", (), "PocketModeStatusResult"),
     "send_wol_packet": RpcMethodSpec("send_wol_packet", ("str", "str", "int"), "GenericOkResult"),
     "check_wol_host_status": RpcMethodSpec("check_wol_host_status", ("str", "int"), "GenericOkResult"),
-    "save_ha_secrets": RpcMethodSpec("save_ha_secrets", ("str | None", "str | None", "str | None"), "GenericOkResult"),
-    "clear_ha_secrets": RpcMethodSpec("clear_ha_secrets", (), "GenericOkResult"),
-    "get_ha_status": RpcMethodSpec("get_ha_status", (), "GenericOkResult"),
+    "save_ha_secrets": RpcMethodSpec("save_ha_secrets", ("str | None", "str | None", "str | None"), "HaSecretsResult"),
+    "clear_ha_secrets": RpcMethodSpec("clear_ha_secrets", (), "HaSecretsResult"),
+    "get_ha_status": RpcMethodSpec("get_ha_status", (), "HaStatusResult"),
     "test_ha_emit": RpcMethodSpec("test_ha_emit", (), "GenericOkResult"),
     "get_spotify_flatpak_status": RpcMethodSpec("get_spotify_flatpak_status", ("bool",), "GenericOkResult"),
     "start_spotify_flatpak_install": RpcMethodSpec("start_spotify_flatpak_install", (), "GenericOkResult"),
     "cancel_spotify_flatpak_install": RpcMethodSpec("cancel_spotify_flatpak_install", (), "GenericOkResult"),
     # Phase 45: Diagnostic-Gated Safe Mode Recovery (SAFE-01)
-    "run_safe_mode_diagnostics": RpcMethodSpec("run_safe_mode_diagnostics", (), "GenericOkResult"),
+    "run_safe_mode_diagnostics": RpcMethodSpec("run_safe_mode_diagnostics", (), "SafeModeDiagnosticsResult"),
     "activate_safe_mode": RpcMethodSpec("activate_safe_mode", ("list[str]", "bool"), "GenericOkResult"),
     "restore_safe_mode_snapshot": RpcMethodSpec("restore_safe_mode_snapshot", (), "GenericOkResult"),
-    "get_safe_mode_status": RpcMethodSpec("get_safe_mode_status", (), "GenericOkResult"),
+    "get_safe_mode_status": RpcMethodSpec("get_safe_mode_status", (), "SafeModeStatusResult"),
+    # AUDIT-04 reconciled active backend RPCs
+    "get_mpris_status": RpcMethodSpec("get_mpris_status", (), "MprisStatusResult"),
+    "get_resilience_status": RpcMethodSpec("get_resilience_status", (), "ResilienceStatusResult"),
+    "get_track_recommendations": RpcMethodSpec("get_track_recommendations", ("str", "int"), "GenericOkResult"),
+    "get_tv_context": RpcMethodSpec("get_tv_context", (), "TvContextResult"),
+    "logout_spotify": RpcMethodSpec("logout_spotify", (), "GenericOkResult"),
+    "stop_spotify_client": RpcMethodSpec("stop_spotify_client", (), "GenericOkResult"),
+    "get_locale": RpcMethodSpec("get_locale", ("str",), "LocaleResult"),
 }

@@ -549,3 +549,105 @@ export const SteamUsersResultSchema = v.looseObject({
   users: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
   error: v.optional(v.nullable(v.string())),
 });
+
+export const LatencyOffsetResultSchema = v.looseObject({
+  ok: v.boolean(),
+  offset_ms: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const VoiceSearchStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  enabled: v.optional(v.nullable(v.boolean())),
+  available: v.optional(v.nullable(v.boolean())),
+  reason: v.optional(v.nullable(v.string())),
+  state: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const TrackCanvasResultSchema = v.looseObject({
+  ok: v.boolean(),
+  canvas_url: v.optional(v.nullable(v.string())),
+  fallback: v.optional(v.nullable(v.boolean())),
+  reason: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const PocketModeStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const HaSecretsResultSchema = v.looseObject({
+  ok: v.boolean(),
+  has_webhook_token: v.optional(v.nullable(v.boolean())),
+  has_mqtt_credentials: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const HaStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  enabled: v.optional(v.nullable(v.boolean())),
+  has_webhook_token: v.optional(v.nullable(v.boolean())),
+  has_mqtt_credentials: v.optional(v.nullable(v.boolean())),
+  webhook_configured: v.optional(v.nullable(v.boolean())),
+  mqtt_configured: v.optional(v.nullable(v.boolean())),
+  allow_non_local: v.optional(v.nullable(v.boolean())),
+  privacy_redact: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SafeModeCheckSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  ok: v.boolean(),
+  status: v.string(),
+  detail: v.string(),
+  affected_features: v.optional(v.nullable(v.array(v.string()))),
+  evidence: v.optional(v.nullable(v.array(v.string()))),
+});
+
+export const SafeModeDiagnosticsResultSchema = v.looseObject({
+  ok: v.boolean(),
+  healthy: v.optional(v.nullable(v.boolean())),
+  checks: v.optional(v.nullable(v.array(SafeModeCheckSchema))),
+  failing_features: v.optional(v.nullable(v.array(v.string()))),
+  safe_mode_active: v.optional(v.nullable(v.boolean())),
+  has_snapshot: v.optional(v.nullable(v.boolean())),
+  snapshot_features: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SafeModeStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  safe_mode_active: v.optional(v.nullable(v.boolean())),
+  has_snapshot: v.optional(v.nullable(v.boolean())),
+  snapshot_features: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
+  quarantined_features: v.optional(v.nullable(v.array(v.string()))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const MprisStatusResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  enabled: v.optional(v.nullable(v.boolean())),
+  running: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ResilienceStatusResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const TvContextResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const LocaleResultSchema = v.looseObject({
+  ok: v.boolean(),
+  code: v.optional(v.nullable(v.string())),
+  dictionary: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+  error: v.optional(v.nullable(v.string())),
+});
