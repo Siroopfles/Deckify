@@ -2829,7 +2829,14 @@ async (page) => {
             const hasSafeModeCard = Boolean(safeModeCard);
             const hasBackupModeToggle = Boolean(backupModeToggle);
             const toggleFlowDirection = backupModeToggle ? backupModeToggle.getAttribute("flow-children") : null;
-            const toggleIsHorizontal = toggleFlowDirection === "horizontal";
+            const toggleStyle = backupModeToggle ? window.getComputedStyle(backupModeToggle) : null;
+            // Note: @decky/ui <Focusable flow-children="horizontal"> consumes the prop in Steam CEF
+            // and may omit the literal DOM attribute while rendering a horizontal flex row.
+            const toggleIsHorizontal =
+              Boolean(backupModeToggle) &&
+              toggleFlowDirection !== "row" &&
+              (toggleFlowDirection === "horizontal" ||
+                (toggleStyle?.display === "flex" && toggleStyle?.flexDirection === "row"));
             const hasBothBackupModes = Boolean(backupModeFullBtn) && Boolean(backupModeLayoutBtn);
       
             return {

@@ -113,7 +113,7 @@
 - [ ] **Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking** — Phase 999.2 EQ (manual preamp + `TV / Soundbar` preset), per-device Bluetooth Auto-Switching Audio Profiles, Per-Game Auto-Mute on Alt-Tab/Overlay, Cutscene Auto-Pause, and Live Audio Latency Calibration Helper (`DSP-01`..`DSP-05`).
 - [x] **Phase 43: Offline Voice Search** — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`). (completed 2026-12-14)
 - [ ] **Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations** — TV Corner Mini-HUD, Spotify Canvas via CDP (with toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), and 1-click Spotify Flatpak installer (`ECO-01`..`ECO-06`).
-- [ ] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and full live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`).
+- [x] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and full live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`). (completed 2026-12-14)
 
 ### Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts
 
