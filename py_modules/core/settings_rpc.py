@@ -50,9 +50,10 @@ def _get_deprecation_registry(self: Any) -> DeprecationRegistry:
     return _DEFAULT_DEPRECATIONS
 
 
-def _m(name: str, default: Any) -> Any:
-    mod = sys.modules.get("main")
-    return getattr(mod, name, default) if mod is not None else default
+def _m(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
+    from py_modules.core.app_context import resolve_dep
+
+    return resolve_dep(name, default, plugin_or_ctx)
 
 
 async def get_status(self: Any) -> dict[str, Any]:

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import inspect
 import os
 import re
 from typing import Any
 
+from py_modules.core.async_utils import _maybe_await
 from py_modules.core.decky_shim import decky
 from py_modules.features.voice.engine import (
     list_mic_sources,
@@ -100,12 +100,6 @@ def _rank_candidates(query: str, items: list[dict[str, Any]]) -> list[tuple[floa
         scored.append((score_match(query, title, artist), item))
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return scored
-
-
-async def _maybe_await(result: Any) -> Any:
-    if inspect.isawaitable(result):
-        return await result
-    return result
 
 
 class VoiceSearchService:

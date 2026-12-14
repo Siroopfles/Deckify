@@ -28,9 +28,10 @@ from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs
 from py_modules.integrations.cdp import client as _cdp_client
 
 
-def _m(name: str, default):
-    mod = sys.modules.get("main")
-    return getattr(mod, name, default) if mod is not None else default
+def _m(name: str, default, plugin_or_ctx=None):
+    from py_modules.core.app_context import resolve_dep
+
+    return resolve_dep(name, default, plugin_or_ctx)
 
 
 def _write_spotify_client_prefs(self) -> None:

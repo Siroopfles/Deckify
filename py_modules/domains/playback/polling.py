@@ -26,9 +26,10 @@ from py_modules.integrations.spotify.client import (
 )
 
 
-def _m(name: str, default):
-    mod = sys.modules.get("main")
-    return getattr(mod, name, default) if mod is not None else default
+def _m(name: str, default, plugin_or_ctx=None):
+    from py_modules.core.app_context import resolve_dep
+
+    return resolve_dep(name, default, plugin_or_ctx)
 
 
 async def _maybe_trigger_local_crossfade(

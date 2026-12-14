@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+import sys
 from typing import Any
 
 from py_modules.core.decky_shim import decky
@@ -66,6 +67,29 @@ def resolve_plugin_ctx(plugin_or_ctx: Any) -> tuple[Any, AppContext | None]:
     if isinstance(plugin_or_ctx, AppContext):
         return plugin_or_ctx.plugin, plugin_or_ctx
     return plugin_or_ctx, getattr(plugin_or_ctx, "_ctx", None)
+
+
+def resolve_dep(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
+    """Resolve a runtime dependency via AppContext DI first, then legacy main module fallback.
+
+    Checks (in order):
+    1. ``ctx.services[name]`` or attribute ``name`` on ``ctx`` (when available)
+    2. Legacy ``sys.modules.get("main")`` attribute ``name`` (supports existing unit test mocks)
+    3. ``default``
+    """
+    if plugin_or_ctx is not None:
+        _, ctx = resolve_plugin_ctx(plugin_or_ctx)
+        if ctx is not None:
+            if name in ctx.services:
+                return ctx.services[name]
+            if hasattr(ctx, name):
+                val = getattr(ctx, name)
+                if val is not None:
+                    return val
+    mod = sys.modules.get("main")
+    if mod is not None and hasattr(mod, name):
+        return getattr(mod, name)
+    return default
 
 
 def is_feature_enabled(ctx: AppContext | None, feature_id: str) -> bool:

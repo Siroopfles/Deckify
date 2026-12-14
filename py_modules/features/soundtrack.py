@@ -7,10 +7,10 @@ and restores the previous listening state when the game exits.
 
 import asyncio
 import contextlib
-import inspect
 import secrets
 
 from py_modules.core import resilience
+from py_modules.core.async_utils import _maybe_await
 from py_modules.core.config import _exec, _save_settings, decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
@@ -55,12 +55,6 @@ def _clean_uri(value) -> str | None:
     if isinstance(value, str) and value.startswith("spotify:") and len(value) <= MAX_STR:
         return value
     return None
-
-
-async def _maybe_await(val):
-    if inspect.isawaitable(val):
-        return await val
-    return val
 
 
 def validate_app_id(app_id) -> int:

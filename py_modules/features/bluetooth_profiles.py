@@ -1,11 +1,11 @@
 """Bluetooth per-device audio profiles with automatic connect/disconnect switching (DSP-02)."""
 
 import contextlib
-import inspect
 import math
 import re
 from typing import Any
 
+from py_modules.core.async_utils import _maybe_await
 from py_modules.core.config import _save_settings, decky
 from py_modules.features.equalizer import (
     EQ_PRESETS,
@@ -19,12 +19,6 @@ _BT_PREFIX_RE = re.compile(r"^(bluez_output\.[0-9A-Fa-f]{2}(?:_[0-9A-Fa-f]{2}){5
 MAX_PROFILE_NAME_LEN = 80
 LATENCY_MIN_MS = -500
 LATENCY_MAX_MS = 500
-
-
-async def _maybe_await(val: Any) -> Any:
-    if inspect.isawaitable(val):
-        return await val
-    return val
 
 
 def _sanitize_opt_int(val: Any, low: int, high: int) -> int | None:

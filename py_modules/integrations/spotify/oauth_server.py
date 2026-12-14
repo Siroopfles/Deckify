@@ -36,9 +36,10 @@ OAUTH_MAX_HEADER_BYTES = 16384
 OAUTH_READ_TIMEOUT_SECONDS = 10.0
 
 
-def _m(name: str, default):
-    mod = sys.modules.get("main")
-    return getattr(mod, name, default) if mod is not None else default
+def _m(name: str, default, plugin_or_ctx=None):
+    from py_modules.core.app_context import resolve_dep
+
+    return resolve_dep(name, default, plugin_or_ctx)
 
 
 async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict:
