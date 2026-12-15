@@ -434,13 +434,14 @@ export const DeckifyOverlayWrapper: FC = () => {
     track,
     durationMs,
   );
+  const [pocketModeActive, setPocketModeActive] = useState<boolean>(false);
   const hudVisible = cfg.visible && Boolean(track?.name);
-  const anyHudVisible = (bannerVisible || (cfg.overlayEnabled && overlayVisible)) && !modalOpen;
+  const anyHudVisible =
+    ((bannerVisible || (cfg.overlayEnabled && overlayVisible)) && !modalOpen) || pocketModeActive;
 
   useGamescopeNotificationComposition(anyHudVisible);
 
   // Phase 44 hooks placed after existing hooks to preserve slot stability
-  const [pocketModeActive, setPocketModeActive] = useState<boolean>(false);
   const ecoActive = useEcoActive();
   const displayMode = resolveDisplayMode(settings, tvConnectedBox.value);
   const alwaysVisible = Boolean(settings?.tv_mini_hud_always_visible);

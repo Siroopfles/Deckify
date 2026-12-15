@@ -792,5 +792,55 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
     expect(removeEventListener).toHaveBeenCalledWith("lyrics_offset_changed", expect.anything());
     plugin.onDismount?.();
   });
+
+  it("keeps Gamescope SetComposition(1) enabled when pocketModeActive is true even with no HUD banner visible (APP-08)", async () => {
+    const mockSetComposition = vi.fn();
+    (globalThis as any).window.SteamClient = {
+      ...(globalThis as any).window.SteamClient,
+      Window: { SetComposition: mockSetComposition },
+    };
+
+    await import("../../index");
+    const { routerHook, addEventListener } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
+    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
+
+    const renderWrapper = () => {
+      hookIdx = 0;
+      const el = wrapperFactory();
+      return el.type(el.props || {});
+    };
+
+    mockGetStatus.mockResolvedValue({
+      track: null,
+      is_playing: false,
+      settings: { overlay_enabled: false, silent_banner_enabled: false },
+    });
+
+    renderWrapper();
+    await flushMicrotasks();
+    mockSetComposition.mockClear();
+
+    const pocketChangedCalls = (addEventListener as any).mock.calls.filter(
+      (c: any[]) => c[0] === "pocket_mode_changed",
+    );
+    expect(pocketChangedCalls.length).toBeGreaterThanOrEqual(1);
+    const pocketChangedHandler = pocketChangedCalls[pocketChangedCalls.length - 1][1];
+
+    pocketChangedHandler({ active: true });
+    renderWrapper();
+
+    expect(mockSetComposition).toHaveBeenCalledWith(1, [], 0);
+
+    pocketChangedHandler({ active: false });
+    renderWrapper();
+    expect(mockSetComposition).toHaveBeenCalledWith(0, [], 0);
+
+    while (effectCleanups.length > 0) {
+      effectCleanups.pop()?.();
+    }
+    plugin.onDismount?.();
+  });
 });
 

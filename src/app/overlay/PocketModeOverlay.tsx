@@ -2,6 +2,7 @@ import { FC, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "../../i18n";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { nowMs } from "../../core/time";
+import { GAMEPAD_BUTTON, mapControllerInputButton } from "../../core/chords";
 
 export interface PocketModeOverlayProps {
   active: boolean;
@@ -11,8 +12,48 @@ export interface PocketModeOverlayProps {
 
 const DEFAULT_HOLD_DURATION_MS = 2000;
 const PROGRESS_TICK_MS = 50;
+const SUSPEND_DELTA_THRESHOLD_MS = 500;
 const RING_RADIUS = 18;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+interface PocketGamepadWindow {
+  SteamClient?: {
+    Input?: {
+      RegisterForControllerInputMessages?: (cb: (messages: unknown) => void) => unknown;
+      RegisterForControllerStateChanges?: (cb: (states: unknown) => void) => unknown;
+    };
+  };
+  FocusNavController?: {
+    m_rgGamepadInputSources?: Array<{
+      RegisterForGamepadButtonDown?: (cb: (btn: number) => void) => unknown;
+      RegisterForGamepadButtonUp?: (cb: (btn: number) => void) => unknown;
+    }>;
+  };
+}
+
+const unregisterGamepadHandle = (handle: unknown): void => {
+  if (!handle) return;
+  try {
+    if (typeof handle === "function") {
+      (handle as () => void)();
+    } else if (typeof (handle as { unregister?: () => void }).unregister === "function") {
+      (handle as { unregister: () => void }).unregister();
+    }
+  } catch {
+    // Ignore cleanup errors on synthetic/stale SteamClient handles
+  }
+};
+
+const parseUlButtons = (raw: unknown): bigint | null => {
+  try {
+    if (typeof raw === "bigint") return raw;
+    if (typeof raw === "number" && Number.isFinite(raw)) return BigInt(Math.trunc(raw));
+    if (typeof raw === "string" && raw.trim().length > 0) return BigInt(raw.trim());
+  } catch {
+    return null;
+  }
+  return null;
+};
 
 export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
   active,
@@ -26,9 +67,12 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
   onUnlockRef.current = onUnlock;
 
   const holdStartRef = useRef<number | null>(null);
+  const lastTickRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const unlockedRef = useRef<boolean>(false);
   const pressedKeysRef = useRef<Set<string>>(new Set());
+  const pressedButtonsRef = useRef<Set<number>>(new Set());
+  const activePointerIdRef = useRef<number | null>(null);
 
   const safeDuration = Math.max(100, holdDurationMs);
   const safeDurationRef = useRef<number>(safeDuration);
@@ -40,17 +84,27 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
       timerRef.current = null;
     }
     holdStartRef.current = null;
+    lastTickRef.current = null;
     setProgress(0);
   }, []);
 
   const startHold = useCallback(() => {
     if (holdStartRef.current !== null || unlockedRef.current) return;
-    holdStartRef.current = nowMs();
+    const start = nowMs();
+    holdStartRef.current = start;
+    lastTickRef.current = start;
     setProgress(0);
 
     timerRef.current = setInterval(() => {
       if (holdStartRef.current === null) return;
-      const elapsed = nowMs() - holdStartRef.current;
+      const current = nowMs();
+      const delta = lastTickRef.current !== null ? current - lastTickRef.current : 0;
+      lastTickRef.current = current;
+      if (delta > SUSPEND_DELTA_THRESHOLD_MS) {
+        stopHold();
+        return;
+      }
+      const elapsed = current - holdStartRef.current;
       const next = Math.min(1, elapsed / safeDurationRef.current);
       setProgress(next);
       if (elapsed >= safeDurationRef.current && !unlockedRef.current) {
@@ -60,10 +114,11 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
           timerRef.current = null;
         }
         holdStartRef.current = null;
+        lastTickRef.current = null;
         onUnlockRef.current();
       }
     }, PROGRESS_TICK_MS);
-  }, []);
+  }, [stopHold]);
 
   const startHoldRef = useRef(startHold);
   startHoldRef.current = startHold;
@@ -73,15 +128,39 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
   useEffect(() => {
     if (!active) {
       unlockedRef.current = false;
+      activePointerIdRef.current = null;
       pressedKeysRef.current.clear();
+      pressedButtonsRef.current.clear();
       stopHoldRef.current();
       return;
     }
 
     unlockedRef.current = false;
+    const pressedKeys = pressedKeysRef.current;
+    const pressedButtons = pressedButtonsRef.current;
 
-    const isUnlockChordHeld = (keys: Set<string>): boolean =>
+    const isKeyUnlockChordHeld = (keys: Set<string>): boolean =>
       keys.has("y") || (keys.has("b") && keys.has("a"));
+
+    const isGamepadUnlockChordHeld = (buttons: Set<number>): boolean =>
+      buttons.has(GAMEPAD_BUTTON.BUMPER_LEFT) && buttons.has(GAMEPAD_BUTTON.BUMPER_RIGHT);
+
+    const handleGamepadButton = (btn: number, pressed: boolean) => {
+      if (btn !== GAMEPAD_BUTTON.BUMPER_LEFT && btn !== GAMEPAD_BUTTON.BUMPER_RIGHT) {
+        return;
+      }
+      if (pressed) {
+        pressedButtons.add(btn);
+        if (isGamepadUnlockChordHeld(pressedButtons)) {
+          startHoldRef.current();
+        }
+      } else {
+        pressedButtons.delete(btn);
+        if (!isGamepadUnlockChordHeld(pressedButtons) && !isKeyUnlockChordHeld(pressedKeys) && activePointerIdRef.current === null) {
+          stopHoldRef.current();
+        }
+      }
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = (e.key || "").toLowerCase();
@@ -90,13 +169,11 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         return;
       }
       if (e.repeat) return;
-      pressedKeysRef.current.add(key);
-      if (isUnlockChordHeld(pressedKeysRef.current)) {
+      pressedKeys.add(key);
+      if (isKeyUnlockChordHeld(pressedKeys)) {
         startHoldRef.current();
       }
     };
-
-    const pressedKeys = pressedKeysRef.current;
 
     const handleKeyUp = (e: KeyboardEvent) => {
       const key = (e.key || "").toLowerCase();
@@ -104,18 +181,119 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         return;
       }
       pressedKeys.delete(key);
-      if (!isUnlockChordHeld(pressedKeys)) {
+      if (!isKeyUnlockChordHeld(pressedKeys) && !isGamepadUnlockChordHeld(pressedButtons) && activePointerIdRef.current === null) {
         stopHoldRef.current();
       }
     };
 
+    const resetAllHolds = () => {
+      pressedKeys.clear();
+      pressedButtons.clear();
+      activePointerIdRef.current = null;
+      stopHoldRef.current();
+    };
+
+    const handleBlur = () => {
+      resetAllHolds();
+    };
+
+    const handleVisibilityChange = () => {
+      resetAllHolds();
+    };
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleBlur);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    const gamepadHandles: unknown[] = [];
+    const win = window as unknown as PocketGamepadWindow;
+    const regInputMessages = win?.SteamClient?.Input?.RegisterForControllerInputMessages;
+    const regStateChanges = win?.SteamClient?.Input?.RegisterForControllerStateChanges;
+
+    if (typeof regInputMessages === "function") {
+      try {
+        const handle = regInputMessages((messages: unknown) => {
+          const list = Array.isArray(messages) ? messages : messages ? [messages] : [];
+          for (const raw of list) {
+            if (!raw || typeof raw !== "object") continue;
+            const msg = raw as { nA?: unknown; bA?: unknown };
+            const mapped = typeof msg.nA === "number" ? mapControllerInputButton(msg.nA) : null;
+            if (mapped !== null && typeof msg.bA === "boolean") {
+              handleGamepadButton(mapped, msg.bA);
+            }
+          }
+        });
+        if (handle != null) gamepadHandles.push(handle);
+      } catch {
+        // Fallback to other input channels
+      }
+    }
+
+    if (gamepadHandles.length === 0 && typeof regStateChanges === "function") {
+      try {
+        const prevButtonsByController = new Map<number, bigint>();
+        const handle = regStateChanges((states: unknown) => {
+          const list = Array.isArray(states) ? states : states ? [states] : [];
+          for (const rawState of list) {
+            if (!rawState || typeof rawState !== "object") continue;
+            const st = rawState as { unControllerIndex?: unknown; nControllerIndex?: unknown; ulButtons?: unknown };
+            const idx = typeof st.unControllerIndex === "number"
+              ? st.unControllerIndex
+              : typeof st.nControllerIndex === "number" ? st.nControllerIndex : 0;
+            const curr = parseUlButtons(st.ulButtons ?? 0);
+            if (curr === null) continue;
+            const prev = prevButtonsByController.get(idx) ?? 0n;
+            const changed = curr ^ prev;
+            if (changed === 0n) continue;
+            prevButtonsByController.set(idx, curr);
+            for (const btn of [GAMEPAD_BUTTON.BUMPER_LEFT, GAMEPAD_BUTTON.BUMPER_RIGHT]) {
+              const mask = 1n << BigInt(btn);
+              if ((changed & mask) !== 0n) {
+                handleGamepadButton(btn, (curr & mask) !== 0n);
+              }
+            }
+          }
+        });
+        if (handle != null) gamepadHandles.push(handle);
+      } catch {
+        // Fallback to FocusNavController input sources
+      }
+    }
+
+    if (gamepadHandles.length === 0) {
+      const src = win?.FocusNavController?.m_rgGamepadInputSources?.[0];
+      if (src?.RegisterForGamepadButtonDown) {
+        try {
+          const downHandle = src.RegisterForGamepadButtonDown((btn: number) => {
+            handleGamepadButton(btn, true);
+          });
+          const upHandle = src.RegisterForGamepadButtonUp?.((btn: number) => {
+            handleGamepadButton(btn, false);
+          });
+          if (downHandle != null) gamepadHandles.push(downHandle);
+          if (upHandle != null) gamepadHandles.push(upHandle);
+        } catch {
+          // Ignore unavailable FocusNavController input
+        }
+      }
+    }
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+      for (const h of gamepadHandles) {
+        unregisterGamepadHandle(h);
+      }
       pressedKeys.clear();
+      pressedButtons.clear();
+      activePointerIdRef.current = null;
       stopHoldRef.current();
     };
   }, [active]);
@@ -130,6 +308,18 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
     e.preventDefault?.();
   };
 
+  const releaseCaptureSafely = (
+    target: { releasePointerCapture?: (pointerId: number) => void } | null | undefined,
+    pointerId: number | undefined,
+  ) => {
+    if (typeof pointerId !== "number" || typeof target?.releasePointerCapture !== "function") return;
+    try {
+      target.releasePointerCapture(pointerId);
+    } catch {
+      // Ignore synthetic events lacking active pointer capture
+    }
+  };
+
   return (
     <DeckifyErrorBoundary mode="silent" label="PocketModeOverlay">
       <div
@@ -140,17 +330,52 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         onContextMenu={absorbEvent}
         onPointerDown={(e) => {
           absorbEvent(e);
+          if (activePointerIdRef.current !== null) return;
+          if (typeof e.pointerId === "number") {
+            activePointerIdRef.current = e.pointerId;
+            try {
+              e.currentTarget?.setPointerCapture?.(e.pointerId);
+            } catch {
+              // Ignore synthetic events lacking pointer capture
+            }
+          }
           startHold();
         }}
         onPointerUp={(e) => {
           absorbEvent(e);
+          if (
+            activePointerIdRef.current !== null &&
+            typeof e.pointerId === "number" &&
+            e.pointerId !== activePointerIdRef.current
+          ) {
+            return;
+          }
+          releaseCaptureSafely(e.currentTarget, e.pointerId);
+          activePointerIdRef.current = null;
           stopHold();
         }}
         onPointerCancel={(e) => {
           absorbEvent(e);
+          if (
+            activePointerIdRef.current !== null &&
+            typeof e.pointerId === "number" &&
+            e.pointerId !== activePointerIdRef.current
+          ) {
+            return;
+          }
+          releaseCaptureSafely(e.currentTarget, e.pointerId);
+          activePointerIdRef.current = null;
           stopHold();
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(e) => {
+          if (
+            activePointerIdRef.current !== null &&
+            typeof e.pointerId === "number" &&
+            e.pointerId !== activePointerIdRef.current
+          ) {
+            return;
+          }
+          activePointerIdRef.current = null;
           stopHold();
         }}
         style={{
@@ -219,6 +444,17 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
             {progress > 0
               ? t("pocketMode.unlockingProgress", { pct })
               : t("pocketMode.unlockHint")}
+          </span>
+          <span
+            data-testid="pocket-mode-gamepad-hint"
+            style={{
+              fontSize: 11,
+              letterSpacing: 0.25,
+              opacity: 0.75,
+              textAlign: "center",
+            }}
+          >
+            Touch hold (2s) · Gamepad L1+R1 (2s)
           </span>
         </div>
       </div>
