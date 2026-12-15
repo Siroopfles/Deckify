@@ -55,6 +55,10 @@ human_verification:
   - test: "Hoorbare click-test & live AV-latencygevoel in SteamOS GamepadUI CEF (DSP-05)"
     expected: "Open Latency Calibration Modal vanuit Audio & DSP (of vanuit een BT-profiel), tik A op de visuele puls/klik, sla de offset op en bevestig dat gesynchroniseerde lyrics / `klyric` perceptueel uitlijnen met speaker-/BT-audio."
     why_human: "Vereist akoestische perceptie en SteamOS CEF Web Audio API-gedrag op doelhardware."
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  status: human_needed
 ---
 
 # Fase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking — Verificatierapport

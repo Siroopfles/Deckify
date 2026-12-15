@@ -73,6 +73,10 @@ human_verification:
   - test: "Echte 1-click Spotify Flatpak-installatie (ECO-06)"
     expected: "Klikken op Install in Playback & Engine of Onboarding Wizard installeert com.spotify.Client in UID 1000 deck user space met live voortgang, werkende Cancel en automatische herdetectie na voltooiing."
     why_human: "Voert een echte Flatpak-download/-installatie uit tegen Flathub op SteamOS."
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  status: human_needed
 ---
 
 # Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations — Verificatierapport

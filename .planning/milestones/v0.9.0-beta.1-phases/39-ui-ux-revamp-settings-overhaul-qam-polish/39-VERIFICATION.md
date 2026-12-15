@@ -12,6 +12,10 @@ human_verification:
   - test: "Run modular CDP suite 19-phase39-ui-revamp on the live Steam Machine"
     expected: "Qam accent token check, Settings 6-category horizontal pill bar without search autoFocus, and lazy System & Storage dashboard + Decky/CEF health row all pass live under Steam CEF CDP (port 9229)."
     why_human: "scripts/cdp-tests/19-phase39-ui-revamp.mjs is compiled into scripts/steam-cdp-verify.mjs but was not executed against the live Steam Machine during verification."
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  status: human_needed
 ---
 
 # Phase 39: UI/UX Revamp, Settings Overhaul & QAM Polish Verification Report

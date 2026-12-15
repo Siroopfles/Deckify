@@ -4,6 +4,10 @@ phase: 44-tv-immersion-canvas-pocket-mode-ecosystem-integrations
 source: [44-VERIFICATION.md]
 started: 2026-12-14T13:18:07Z
 updated: 2026-12-15T08:15:00Z
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  gap_snapshot: "testing::scenarios=2"
 ---
 
 ## Current Test

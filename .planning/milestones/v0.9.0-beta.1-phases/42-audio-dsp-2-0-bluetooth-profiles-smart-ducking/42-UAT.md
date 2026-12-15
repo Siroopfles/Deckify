@@ -4,6 +4,10 @@ phase: 42-audio-dsp-2-0-bluetooth-profiles-smart-ducking
 source: [42-VERIFICATION.md]
 started: 2026-12-14T06:46:47Z
 updated: 2026-12-15T08:17:00Z
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  gap_snapshot: "testing::scenarios=2"
 ---
 
 ## Current Test

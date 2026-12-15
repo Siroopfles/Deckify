@@ -1,5 +1,29 @@
 # Milestones
 
+## v0.9.0-beta.1 UI/UX Revamp, Settings Overhaul & Next-Gen Features (Shipped: 2026-12-15)
+
+**Phases completed:** 8 phases, 47 plans, 44 tasks
+
+**Key accomplishments:**
+- Decomposed the monolithic `SettingsTab.tsx` into 6 category components driven by a shared search registry, with a lazy Cache & Storage Dashboard and read-only Decky/CEF health row.
+- Wired the Steam Menu `Y`-button 1–9 live position picker persisted in `DECKIFY_MENU_POSITION` and added the playlist-only `"Move to Folder"` action and guarded `FolderPickerModal`.
+- Implemented the 4-step `OnboardingWizardModal` (`UI-03`) and wired both `OnboardingWizardModal` and `FolderPickerModal` (`UI-05`) into `DeckifyExpandedModal` with `blocked` D-pad focus guards and intact L1/R1 tab cycling.
+- Refreshed `QuickAccessMenu.tsx` with unified semantic CSS token styling, resolved the `2026-11-21` Decky Loader todo via read-only Steam Machine SSH diagnostics (`v4.0.0-pre2` active, port `9229` listening), and added the modular `19-phase39-ui-revamp.mjs` CDP test compiled into `scripts/steam-cdp-verify.mjs`.
+- Pure-stdlib Spotify Canvas CDP resolver (`ECO-02`) with strict `https://` allowlist and Eco-Mode gating, plus crash-resilient OLED Pocket Mode backlight controller (`ECO-03`) with atomic `0o600` snapshots and symlink guards
+- Pure-stdlib Wake-on-LAN UDP magic packet sender/reachability probe (ECO-04) and local Home Assistant HTTP Webhook + MQTT 3.1.1 QoS 0 emitter with RFC1918 SSRF guard, 0o600 secret storage, and dual redaction (ECO-05)
+- Pure-stdlib UID 1000 `deck` Spotify Flatpak (`com.spotify.Client`) installer service with `LD_LIBRARY_PATH` stripping, live regex progress parsing, ~4 Hz throttled events, terminate-then-kill cancellation, and automatic post-install re-detection.
+- Wired all Phase 44 Wave 1 backend modules into SettingsV2, typed RPC contracts, `main.py` handlers with startup Pocket Mode recovery, `rpcClient.ts`, the unbound `pocket_mode` chord, and all 9 i18n locales.
+- Extended DeckifyOverlay with tv-corner 10-foot mini-HUD and opt-in Canvas fallback, built pure-black OLED PocketModeOverlay with 2000ms hold-to-unlock, and wired all ECO-01..ECO-03 controls into TvSplitView, NowPlayingTab, QuickAccessMenu, and AppearanceHudCategory.
+- Wake-on-LAN controls in DevicesTab/Settings, Home Assistant Webhook/MQTT configuration with isolated secret RPCs, 1-click Spotify Flatpak installer in Settings and Onboarding Wizard, and bundled read-only CDP verification suite (`24-phase44-eco`)
+- Pure-stdlib 5-check read-only Safe Mode diagnostic runner and idempotent `feature_kill_switches` snapshot/restore state machine with 12 offline unit tests
+- Wired Safe Mode (`SAFE-01`) and Layout Portability (`SAFE-02`) end-to-end across `DEFAULT_SETTINGS`, `SettingsV2`, `RPC_SPECS`, codegen, `settings_rpc.py`, `main.py` (`@rpc_safe`), `src/core/rpcClient.ts`, and all 9 locales with zero contract drift and 100% i18n parity
+- Implemented diagnostic-gated `SafeModeRecoveryCard` inside `SystemStorageCategory`, the subtle quarantine-only warning banner in `QuickAccessMenu`, and the `Layout & Device Profile` mode toggle/preview/confirmation workflow in `BackupManagerCard` with zero `flow-children="row"` attributes and 664/664 Vitest tests passing
+- Added the strictly read-only `scripts/cdp-tests/25-phase45-safe-mode-layout.mjs` module, rebuilt `scripts/steam-cdp-verify.mjs` (18/18 suites, `node --check` passed), executed the full CI quality gate matrix with zero relaxed thresholds, and ran read-only Steam Machine preflight + SSH reachability checks.
+- Fixed coalescer unhandled rejections (`BUG-04`), added `imagePipeline` memory cache fast-path (`BUG-07`), hardened `install.sh`/`deploy.sh` (`BUG-10`), added `.gitattributes` (`D-11`), localized `LatencyCalibrationModal.tsx` across all 9 locales (`AUDIT-02`), and fixed pytest `decky` shim leakage + `test_ducking_settings_tab_card_ui` (`AUDIT-03`).
+- Removed the last 4 legacy `sys.modules.get("main")` fallback lookups from `py_modules/core/` (`app_context.py`, `resilience.py`, `config.py`, `process.py`) and migrated all 6 affected test modules to patch owning core/domain modules directly.
+
+---
+
 ## v0.8.0-beta.7 CI Strict Quality Gates & PR #29 Closure (Shipped: 2026-12-13)
 
 **Phases completed:** 1 phase, 7 plans, 18 tasks

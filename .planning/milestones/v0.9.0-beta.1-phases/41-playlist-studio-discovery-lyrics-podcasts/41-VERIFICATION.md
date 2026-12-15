@@ -77,6 +77,10 @@ human_verification:
   - test: "Deploy en draai de live Steam Machine CDP-suite inclusief 21-phase41-studio.mjs"
     expected: "Geen flow-children='row'-attributen, geen directe i.scdn.co <img>-URL's, geen ongewenste OSK autofocus op zoek-/BPM-velden, en alle Phase 41 data-testid-elementen correct gerenderd (alleen read-only op echte playlists; LIB-01 mutaties uitsluitend op een eigen testplaylist)."
     why_human: "Vereist fysieke toegang tot de Steam Machine / Gamescope CEF CDP-poort 9229 en visuele/controller-controle."
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  status: human_needed
 ---
 
 # Fase 41: Playlist Studio, Discovery, Lyrics & Podcasts — Verificatierapport

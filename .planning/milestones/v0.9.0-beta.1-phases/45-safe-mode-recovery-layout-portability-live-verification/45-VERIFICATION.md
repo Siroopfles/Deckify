@@ -73,6 +73,10 @@ human_verification:
   - test: "Voer hardware-, service- en destructieve checks uit die bewust op SKIP staan in `25-phase45-safe-mode-layout.mjs` (D-08)"
     expected: "Fysieke microfoon (Voice Search), gekoppelde Bluetooth-headsetprofielen, Flatpak `com.spotify.Client` installer en destructieve playlist-opschoning werken correct op echte hardware."
     why_human: "Bewust overgeslagen in read-only geautomatiseerde CDP-verificatie (D-08)."
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  status: human_needed
 ---
 
 # Fase 45: Safe Mode Recovery, Layout Portability & Live Verification — Verificatierapport

@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.1
 milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
-current_phase: "45.1"
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 45.1 complete — all phases complete
-last_updated: "2026-12-15T11:24:01.655Z"
+last_updated: "2026-12-15T17:34:51.886Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 45.1 complete
-state_head: 92e9d51a9ec88a4cf9a9c0b1225193845b9429cc
+last_activity_desc: Milestone v0.9.0-beta.1 completed and archived
+state_head: b7a655bb17a49afa1be0e5e16637647ed1e5fd52
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 47
   completed_plans: 47
   percent: 38
+current_phase: "45.1"
 ---
 
 # Project State
@@ -28,11 +28,10 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 45.1
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-15 — Phase 45.1 complete
-
+Phase: Milestone v0.9.0-beta.1 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-15 — Milestone v0.9.0-beta.1 completed and archived
 
 ## Performance Metrics
 
@@ -217,6 +216,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | Phase 42: `42-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| uat_gaps | Phase 44: `44-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| uat_gaps | Phase 45: `45-UAT.md` (1 pending scenario — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 39: `39-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 41: `41-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 42: `42-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 44: `44-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 45: `45-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
 | debug_sessions | `deckify-css-tokens-and-legend-b-hint` | diagnosed (resolved in Phase 35-07) | 2026-12-13 | v0.8.0-beta.6 |
 | debug_sessions | `phase-37-cdp-and-rpc-gaps` | diagnosed (resolved in Phase 37-08/37-09) | 2026-12-13 | v0.8.0-beta.6 |
 | debug_sessions | `ui-language-switch-not-updating-ui` | diagnosed (resolved in Phase 35-08) | 2026-12-13 | v0.8.0-beta.6 |

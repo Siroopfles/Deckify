@@ -4,6 +4,10 @@ phase: 45-safe-mode-recovery-layout-portability-live-verification
 source: [45-VERIFICATION.md]
 started: 2026-12-15T06:55:00Z
 updated: 2026-12-15T07:58:00Z
+audit_acknowledged:
+  milestone: v0.9.0-beta.1
+  at: 2026-12-15
+  gap_snapshot: "testing::scenarios=1"
 ---
 
 ## Current Test
