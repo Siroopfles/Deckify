@@ -1,6 +1,7 @@
 """Plugin status, settings retrieval, and validated settings mutation handlers."""
 
 import contextlib
+from dataclasses import dataclass
 import os
 import sys
 from typing import Any
@@ -553,66 +554,18 @@ def _public_settings_payload(self: Any) -> dict[str, Any]:
     return {k: v for k, v in self._settings.items() if k not in _INTERNAL_SETTING_KEYS}
 
 
-async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
-    resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
-    if resolved is not None:
-        _, canonical_key = resolved
-    else:
-        canonical_key = key
-    key = canonical_key
-    if key == "active_game_override_snapshot":
-        return {"ok": False, "error": "active_game_override_snapshot is managed internally"}
-    if key not in DEFAULT_SETTINGS:
-        return {"ok": False, "error": f"unknown setting: {key}"}
-    backend_changed = False
-    quality_changed = False
-    if key == "device_name":
-        if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
-            return {"ok": False, "error": "Device name must be text without control characters"}
-        value = value.strip()
-        self._settings["device_name_customized"] = True
-    elif key == "audio_backend":
-        value = str(value).strip().lower()
-        if value not in VALID_AUDIO_BACKENDS:
-            return {"ok": False, "error": f"Invalid audio_backend: {value}"}
-        prev_backend = self._settings.get("audio_backend", "librespot")
-        backend_changed = value != prev_backend
-        if value == "librespot" and self._settings.get("audio_quality") == "lossless":
-            self._settings["audio_quality"] = "320"
-            self._settings["bitrate"] = 320
-    elif key == "audio_quality":
-        value = str(value).strip().lower()
-        current_backend = self._settings.get("audio_backend", "librespot")
-        if current_backend == "librespot":
-            if value == "lossless":
-                return {"ok": False, "error": "Lossless audio requires the Official Spotify Client backend"}
-            if value not in VALID_LIBRESPOT_QUALITIES:
-                return {"ok": False, "error": f"Invalid audio_quality for librespot: {value}"}
-            self._settings["bitrate"] = int(value)
-        else:
-            if value not in VALID_SPOTIFY_CLIENT_QUALITIES:
-                return {"ok": False, "error": f"Invalid audio_quality: {value}"}
-            self._settings["bitrate"] = 320 if value == "lossless" else int(value)
-        quality_changed = True
-    elif key == "bitrate":
-        try:
-            bval = int(value)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "bitrate must be 96, 160, or 320"}
-        if bval not in (96, 160, 320):
-            return {"ok": False, "error": "bitrate must be 96, 160, or 320"}
-        value = bval
-        self._settings["audio_quality"] = str(bval)
-        quality_changed = True
-    elif key == "auto_ducking":
-        value = bool(value)
-        if not value and hasattr(self, "_volume_fader") and self._volume_fader:
-            spawn_supervised(
-                self,
-                "auto_ducking_reset",
-                lambda: self._volume_fader.set_ducking(False, reason="game"),
-            )
-    elif key in (
+@dataclass
+class _SettingFlags:
+    """Change markers collected while normalizing a setting; consumed by the side-effect stage."""
+
+    backend_changed: bool = False
+    quality_changed: bool = False
+
+
+_Normalized = tuple[Any, dict[str, Any] | None]
+
+_BOOL_SETTING_KEYS = frozenset(
+    {
         "normalisation",
         "gapless",
         "autoplay",
@@ -645,236 +598,315 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
         "tv_visualizer_enabled",
         "tv_burnin_guard_enabled",
         "stats_tracking_enabled",
-    ):
+    }
+)
+
+# key -> (min, max, reject_bool, error message)
+_INT_CLAMP_SETTINGS: dict[str, tuple[int, int, bool, str]] = {
+    "crossfade_seconds": (0, 12, True, "crossfade_seconds must be an integer between 0 and 12"),
+    "resilience_bookmark_expiry_hours": (
+        1,
+        24,
+        True,
+        "resilience_bookmark_expiry_hours must be an integer between 1 and 24",
+    ),
+    "sleep_timer_fade_duration": (5, 120, False, "sleep_timer_fade_duration must be an integer between 5 and 120"),
+    "overlay_lyrics_offset_ms": (
+        -2000,
+        2000,
+        False,
+        "overlay_lyrics_offset_ms must be an integer between -2000 and 2000",
+    ),
+    "overlay_autohide_duration_s": (3, 15, False, "overlay_autohide_duration_s must be an integer between 3 and 15"),
+    "ducking_proportional_pct": (10, 90, False, "ducking_proportional_pct must be an integer between 10 and 90"),
+    "voice_ducking_volume": (10, 50, False, "voice_ducking_volume must be an integer between 10 and 50"),
+    "auto_ducking_volume": (0, 100, False, "auto_ducking_volume must be an integer (0-100)"),
+}
+
+_FLOAT_DURATION_KEYS = ("duck_fade_down_duration", "duck_fade_up_duration", "voice_ducking_hold_delay")
+
+# key -> (allowed values, require str input, error template with {value})
+_STRICT_ENUM_SETTINGS: dict[str, tuple[tuple[str, ...], bool, str]] = {
+    "romanize_display_style": (
+        ("dual", "romanized_only"),
+        True,
+        "romanize_display_style must be 'dual' or 'romanized_only'",
+    ),
+    "accent_theme": (("spotify_green", "dynamic_album", "steamos_blue"), True, "Invalid accent_theme: {value}"),
+    "tv_auto_activate_mode": (("off", "on_open", "live_hotplug"), True, "Invalid tv_auto_activate_mode: {value}"),
+    "tv_layout_override": (("auto", "tv", "handheld"), True, "Invalid tv_layout_override: {value}"),
+    "tv_visualizer_style": (
+        ("left_bars", "bottom_strip", "mirrored_bars"),
+        True,
+        "Invalid tv_visualizer_style: {value}",
+    ),
+    "ducking_mode": (("proportional", "fixed"), False, "ducking_mode must be 'proportional' or 'fixed'"),
+}
+
+_CORNER_POSITIONS = frozenset({"top-left", "top-right", "bottom-left", "bottom-right"})
+
+
+def _has_control_chars(text: str) -> bool:
+    return any(ord(char) < 32 or ord(char) == 127 for char in text)
+
+
+def _err(message: str) -> _Normalized:
+    return None, {"ok": False, "error": message}
+
+
+def _validate_setting_key(key: str) -> dict[str, Any] | None:
+    if key == "active_game_override_snapshot":
+        return {"ok": False, "error": "active_game_override_snapshot is managed internally"}
+    if key not in DEFAULT_SETTINGS:
+        return {"ok": False, "error": f"unknown setting: {key}"}
+    return None
+
+
+def _normalize_audio_quality(self: Any, value: Any, flags: _SettingFlags) -> _Normalized:
+    value = str(value).strip().lower()
+    if self._settings.get("audio_backend", "librespot") == "librespot":
+        if value == "lossless":
+            return _err("Lossless audio requires the Official Spotify Client backend")
+        if value not in VALID_LIBRESPOT_QUALITIES:
+            return _err(f"Invalid audio_quality for librespot: {value}")
+        self._settings["bitrate"] = int(value)
+    else:
+        if value not in VALID_SPOTIFY_CLIENT_QUALITIES:
+            return _err(f"Invalid audio_quality: {value}")
+        self._settings["bitrate"] = 320 if value == "lossless" else int(value)
+    flags.quality_changed = True
+    return value, None
+
+
+async def _normalize_audio_and_engine_setting(
+    self: Any, key: str, value: Any, flags: _SettingFlags
+) -> _Normalized | None:
+    """Device name, backend, quality, bitrate, ducking toggle, EQ preset, pregain and sink settings."""
+    if key == "device_name":
+        if not isinstance(value, str) or _has_control_chars(value):
+            return _err("Device name must be text without control characters")
+        self._settings["device_name_customized"] = True
+        return value.strip(), None
+    if key == "audio_backend":
+        value = str(value).strip().lower()
+        if value not in VALID_AUDIO_BACKENDS:
+            return _err(f"Invalid audio_backend: {value}")
+        flags.backend_changed = value != self._settings.get("audio_backend", "librespot")
+        if value == "librespot" and self._settings.get("audio_quality") == "lossless":
+            self._settings["audio_quality"] = "320"
+            self._settings["bitrate"] = 320
+        return value, None
+    if key == "audio_quality":
+        return _normalize_audio_quality(self, value, flags)
+    if key == "bitrate":
+        try:
+            bval = int(value)
+        except (TypeError, ValueError):
+            return _err("bitrate must be 96, 160, or 320")
+        if bval not in (96, 160, 320):
+            return _err("bitrate must be 96, 160, or 320")
+        self._settings["audio_quality"] = str(bval)
+        flags.quality_changed = True
+        return bval, None
+    if key == "auto_ducking":
         value = bool(value)
-        if key == "gamepad_chords_enabled" and getattr(self, "_input_watcher", None):
-            self._input_watcher.set_enabled(value)
-        elif (
-            key == "desktop_chords_opt_in"
-            and getattr(self, "_input_watcher", None)
-            and hasattr(self._input_watcher, "set_desktop_opt_in")
-        ):
-            self._input_watcher.set_desktop_opt_in(value)
-    elif key == "romanize_display_style":
-        if not isinstance(value, str):
-            return {"ok": False, "error": "romanize_display_style must be a string"}
-        val = value.strip().lower()
-        if val not in ("dual", "romanized_only"):
-            return {"ok": False, "error": "romanize_display_style must be 'dual' or 'romanized_only'"}
-        value = val
-    elif key == "accent_theme":
-        if not isinstance(value, str):
-            return {"ok": False, "error": "accent_theme must be a string"}
-        val = value.strip().lower()
-        if val not in ("spotify_green", "dynamic_album", "steamos_blue"):
-            return {"ok": False, "error": f"Invalid accent_theme: {value}"}
-        value = val
-    elif key == "tv_auto_activate_mode":
-        if not isinstance(value, str):
-            return {"ok": False, "error": "tv_auto_activate_mode must be a string"}
-        val = value.strip().lower()
-        if val not in ("off", "on_open", "live_hotplug"):
-            return {"ok": False, "error": f"Invalid tv_auto_activate_mode: {value}"}
-        value = val
-    elif key == "tv_layout_override":
-        if not isinstance(value, str):
-            return {"ok": False, "error": "tv_layout_override must be a string"}
-        val = value.strip().lower()
-        if val not in ("auto", "tv", "handheld"):
-            return {"ok": False, "error": f"Invalid tv_layout_override: {value}"}
-        value = val
-    elif key == "cache_quota_mb":
-        if isinstance(value, bool):
-            return {"ok": False, "error": "cache_quota_mb must be an integer between 250 and 1024"}
-        try:
-            raw_int = int(value)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "cache_quota_mb must be an integer between 250 and 1024"}
-        value = max(250, min(1024, raw_int))
-        storage = getattr(self, "_storage", None)
-        if storage is not None:
-            try:
-                storage.set_cache_quota_mb(value)
-                storage.evict_cache(cache_quota_mb=value)
-            except Exception as exc:
-                decky.logger.debug("cache_quota_mb update error: %s", exc)
-    elif key == "tv_visualizer_style":
-        if not isinstance(value, str):
-            return {"ok": False, "error": "tv_visualizer_style must be a string"}
-        val = value.strip().lower()
-        if val not in ("left_bars", "bottom_strip", "mirrored_bars"):
-            return {"ok": False, "error": f"Invalid tv_visualizer_style: {value}"}
-        value = val
-    elif key == "eco_timeout_minutes":
-        if isinstance(value, bool):
-            return {"ok": False, "error": "eco_timeout_minutes must be an integer between 5 and 30"}
-        try:
-            raw_int = int(value)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "eco_timeout_minutes must be an integer between 5 and 30"}
-        clamped = max(5, min(30, raw_int))
-        value = int(round(clamped / 5.0) * 5)
-    elif key == "crossfade_seconds":
-        if isinstance(value, bool):
-            return {"ok": False, "error": "crossfade_seconds must be an integer between 0 and 12"}
-        try:
-            raw_int = int(value)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "crossfade_seconds must be an integer between 0 and 12"}
-        value = max(0, min(12, raw_int))
-    elif key == "search_history":
-        if not isinstance(value, list):
-            return {"ok": False, "error": "search_history must be a list"}
-        cleaned_history: list[str] = []
-        seen_queries: set[str] = set()
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            if any(ord(char) < 32 or ord(char) == 127 for char in item):
-                continue
-            trimmed = item.strip()[:200]
-            if not trimmed or trimmed in seen_queries:
-                continue
-            seen_queries.add(trimmed)
-            cleaned_history.append(trimmed)
-            if len(cleaned_history) >= 10:
-                break
-        value = cleaned_history
-    elif key == "gamepad_chord_bindings":
-        validated, err = _validate_chord_bindings(value, self._settings.get("gamepad_chord_bindings"))
-        if err:
-            return {"ok": False, "error": err}
-        value = validated
-    elif key == "resilience_bookmark_expiry_hours":
-        if isinstance(value, bool):
-            return {"ok": False, "error": "resilience_bookmark_expiry_hours must be an integer between 1 and 24"}
-        try:
-            value = max(1, min(24, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "resilience_bookmark_expiry_hours must be an integer between 1 and 24"}
-    elif key == "dock_target_sink":
-        if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
-            return {"ok": False, "error": "Invalid dock_target_sink"}
-        cleaned = value.strip()
-        if cleaned.startswith("-"):
-            return {"ok": False, "error": "Invalid dock_target_sink"}
-        value = cleaned or "auto"
-    elif key == "sleep_timer_fade_duration":
-        try:
-            value = max(5, min(120, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "sleep_timer_fade_duration must be an integer between 5 and 120"}
-    elif key == "overlay_lyrics_offset_ms":
-        try:
-            value = max(-2000, min(2000, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "overlay_lyrics_offset_ms must be an integer between -2000 and 2000"}
-    elif key == "overlay_autohide_duration_s":
-        try:
-            value = max(3, min(15, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "overlay_autohide_duration_s must be an integer between 3 and 15"}
-    elif key in ("duck_fade_down_duration", "duck_fade_up_duration", "voice_ducking_hold_delay"):
-        try:
-            value = max(0.5, min(3.0, float(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": f"{key} must be a number between 0.5 and 3.0"}
-    elif key == "ducking_mode":
-        val = str(value).strip().lower()
-        if val not in ("proportional", "fixed"):
-            return {"ok": False, "error": "ducking_mode must be 'proportional' or 'fixed'"}
-        value = val
-    elif key == "ducking_proportional_pct":
-        try:
-            value = max(10, min(90, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "ducking_proportional_pct must be an integer between 10 and 90"}
-    elif key == "voice_ducking_volume":
-        try:
-            value = max(10, min(50, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "voice_ducking_volume must be an integer between 10 and 50"}
-    elif key == "overlay_position":
-        valid_positions = {"top-left", "top-right", "bottom-left", "bottom-right"}
-        pos = str(value).strip().lower().replace("_", "-")
-        if pos not in valid_positions:
-            return {"ok": False, "error": f"Invalid overlay_position: {value}"}
-        value = pos
-    elif key == "silent_banner_position":
-        valid_positions = {"top-left", "top-right", "bottom-left", "bottom-right"}
-        pos = str(value).strip().lower().replace("_", "-")
-        if pos not in valid_positions:
-            return {"ok": False, "error": f"Invalid silent_banner_position: {value}"}
-        value = pos
-    elif key == "toast_position":
-        pos = str(value).strip().lower().replace("-", "_")
-        value = pos
-    elif key == "auto_ducking_volume":
-        try:
-            value = max(0, min(100, int(value)))
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "auto_ducking_volume must be an integer (0-100)"}
-    elif key == "eq_preset":
+        if not value and hasattr(self, "_volume_fader") and self._volume_fader:
+            spawn_supervised(
+                self,
+                "auto_ducking_reset",
+                lambda: self._volume_fader.set_ducking(False, reason="game"),
+            )
+        return value, None
+    if key == "eq_preset":
         val = str(value).strip().lower()
         if val not in equalizer.EQ_PRESETS:
-            return {"ok": False, "error": f"Invalid eq_preset: {value}"}
-        value = val
+            return _err(f"Invalid eq_preset: {value}")
         res = await self._apply_equalizer_preset(val)
         if isinstance(res, dict) and res.get("ok") is False:
-            return res
-    elif key == "normalisation_pregain":
+            return None, res
+        return val, None
+    if key == "normalisation_pregain":
         try:
-            value = max(-10.0, min(10.0, float(value)))
+            return max(-10.0, min(10.0, float(value))), None
         except (TypeError, ValueError):
-            return {"ok": False, "error": "normalisation_pregain must be a number"}
-    elif key == "playlist_folders":
+            return _err("normalisation_pregain must be a number")
+    if key == "dock_target_sink":
+        if not isinstance(value, str) or _has_control_chars(value):
+            return _err("Invalid dock_target_sink")
+        cleaned = value.strip()
+        if cleaned.startswith("-"):
+            return _err("Invalid dock_target_sink")
+        return cleaned or "auto", None
+    return None
+
+
+def _normalize_cache_quota(self: Any, value: Any) -> _Normalized:
+    message = "cache_quota_mb must be an integer between 250 and 1024"
+    if isinstance(value, bool):
+        return _err(message)
+    try:
+        raw_int = int(value)
+    except (TypeError, ValueError):
+        return _err(message)
+    value = max(250, min(1024, raw_int))
+    storage = getattr(self, "_storage", None)
+    if storage is not None:
+        try:
+            storage.set_cache_quota_mb(value)
+            storage.evict_cache(cache_quota_mb=value)
+        except Exception as exc:
+            decky.logger.debug("cache_quota_mb update error: %s", exc)
+    return value, None
+
+
+def _normalize_eco_timeout(value: Any) -> _Normalized:
+    message = "eco_timeout_minutes must be an integer between 5 and 30"
+    if isinstance(value, bool):
+        return _err(message)
+    try:
+        raw_int = int(value)
+    except (TypeError, ValueError):
+        return _err(message)
+    clamped = max(5, min(30, raw_int))
+    return int(round(clamped / 5.0) * 5), None
+
+
+def _normalize_numeric_and_duration_setting(self: Any, key: str, value: Any) -> _Normalized | None:
+    """Clamped integer/float settings (cache quota, timeouts, durations, ducking levels, offsets)."""
+    if key == "cache_quota_mb":
+        return _normalize_cache_quota(self, value)
+    if key == "eco_timeout_minutes":
+        return _normalize_eco_timeout(value)
+    spec = _INT_CLAMP_SETTINGS.get(key)
+    if spec is not None:
+        lo, hi, reject_bool, message = spec
+        if reject_bool and isinstance(value, bool):
+            return _err(message)
+        try:
+            return max(lo, min(hi, int(value))), None
+        except (TypeError, ValueError):
+            return _err(message)
+    if key in _FLOAT_DURATION_KEYS:
+        try:
+            return max(0.5, min(3.0, float(value))), None
+        except (TypeError, ValueError):
+            return _err(f"{key} must be a number between 0.5 and 3.0")
+    if key == "offline_min_free_gb":
+        return common.clamp_offline_min_free_gb(value), None
+    return None
+
+
+def _clean_text_list(value: list[Any], *, max_len: int | None, limit: int | None) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str) or _has_control_chars(item):
+            continue
+        trimmed = item.strip()[:max_len] if max_len else item.strip()
+        if not trimmed or trimmed in seen:
+            continue
+        seen.add(trimmed)
+        cleaned.append(trimmed)
+        if limit is not None and len(cleaned) >= limit:
+            break
+    return cleaned
+
+
+def _normalize_collection_setting(self: Any, key: str, value: Any) -> _Normalized | None:
+    if key == "search_history":
         if not isinstance(value, list):
-            return {"ok": False, "error": "playlist_folders must be a list"}
-    elif key == "local_music_dirs":
+            return _err("search_history must be a list")
+        return _clean_text_list(value, max_len=200, limit=10), None
+    if key == "gamepad_chord_bindings":
+        validated, err = _validate_chord_bindings(value, self._settings.get("gamepad_chord_bindings"))
+        if err:
+            return _err(err)
+        return validated, None
+    if key == "playlist_folders":
+        return (value, None) if isinstance(value, list) else _err("playlist_folders must be a list")
+    if key == "local_music_dirs":
         if not isinstance(value, list):
-            return {"ok": False, "error": "local_music_dirs must be a list"}
-        cleaned_dirs: list[str] = []
-        seen_dirs: set[str] = set()
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            if any(ord(char) < 32 or ord(char) == 127 for char in item):
-                continue
-            trimmed = item.strip()
-            if not trimmed or trimmed in seen_dirs:
-                continue
-            seen_dirs.add(trimmed)
-            cleaned_dirs.append(trimmed)
-        value = cleaned_dirs
-    elif key == "game_audio_profiles":
-        if not isinstance(value, dict):
-            return {"ok": False, "error": "game_audio_profiles must be a dict"}
-    elif key == "pinned_playlists":
+            return _err("local_music_dirs must be a list")
+        return _clean_text_list(value, max_len=None, limit=None), None
+    if key == "game_audio_profiles":
+        return (value, None) if isinstance(value, dict) else _err("game_audio_profiles must be a dict")
+    if key == "pinned_playlists":
         if not isinstance(value, list):
-            return {"ok": False, "error": "pinned_playlists must be a list"}
+            return _err("pinned_playlists must be a list")
         if len(value) > MAX_PINNED_PLAYLISTS:
-            return {"ok": False, "error": "Max 4 pinned items — unpin one first"}
-        value = _sanitize_pinned_playlists(value)
-    elif key == "offline_min_free_gb":
-        value = common.clamp_offline_min_free_gb(value)
-    elif key == "travel_mode_auto_enabled":
+            return _err("Max 4 pinned items — unpin one first")
+        return _sanitize_pinned_playlists(value), None
+    return None
+
+
+def _normalize_enum_and_collection_setting(self: Any, key: str, value: Any) -> _Normalized | None:
+    """Enumerated choices, screen positions and list/dict collection settings."""
+    enum_spec = _STRICT_ENUM_SETTINGS.get(key)
+    if enum_spec is not None:
+        allowed, require_str, template = enum_spec
+        if require_str and not isinstance(value, str):
+            return _err(f"{key} must be a string")
+        val = str(value).strip().lower()
+        if val not in allowed:
+            return _err(template.format(value=value))
+        return val, None
+    if key in ("overlay_position", "silent_banner_position"):
+        pos = str(value).strip().lower().replace("_", "-")
+        if pos not in _CORNER_POSITIONS:
+            return _err(f"Invalid {key}: {value}")
+        return pos, None
+    if key == "toast_position":
+        return str(value).strip().lower().replace("-", "_"), None
+    return _normalize_collection_setting(self, key, value)
+
+
+def _normalize_toggle_setting(self: Any, key: str, value: Any) -> _Normalized | None:
+    """Boolean toggles, including immediate input-watcher / bookmark-manager sync."""
+    if key in _BOOL_SETTING_KEYS:
+        value = bool(value)
+        watcher = getattr(self, "_input_watcher", None)
+        if key == "gamepad_chords_enabled" and watcher:
+            watcher.set_enabled(value)
+        elif key == "desktop_chords_opt_in" and watcher and hasattr(watcher, "set_desktop_opt_in"):
+            watcher.set_desktop_opt_in(value)
+        return value, None
+    if key == "travel_mode_auto_enabled":
         value = bool(value)
         if getattr(self, "_bookmark_manager", None):
             self._bookmark_manager.set_auto_travel_mode_enabled(value)
-    elif key == "travel_mode_show_when_online":
-        value = bool(value)
-    self._settings[key] = value
-    _m("_save_settings", _save_settings)(self._settings)
-    decky.logger.info("Setting updated: %s = %s", key, value)
+        return value, None
+    if key == "travel_mode_show_when_online":
+        return bool(value), None
+    return None
 
-    if key in (
-        "dock_auto_switch_enabled",
-        "dock_target_sink",
-        "dock_respect_bluetooth",
-        "dock_pause_on_undock",
-        "dock_toast_enabled",
-        "bit_perfect_clock",
-    ) and getattr(self, "_dock_switcher", None):
+
+async def _normalize_setting(self: Any, key: str, value: Any, flags: _SettingFlags) -> _Normalized:
+    """Validate/clamp ``value`` for ``key``; returns ``(value, error_payload_or_None)``."""
+    result = await _normalize_audio_and_engine_setting(self, key, value, flags)
+    if result is None:
+        result = _normalize_numeric_and_duration_setting(self, key, value)
+    if result is None:
+        result = _normalize_enum_and_collection_setting(self, key, value)
+    if result is None:
+        result = _normalize_toggle_setting(self, key, value)
+    if result is not None:
+        return result
+    return value, None
+
+
+_DOCK_SETTING_KEYS = (
+    "dock_auto_switch_enabled",
+    "dock_target_sink",
+    "dock_respect_bluetooth",
+    "dock_pause_on_undock",
+    "dock_toast_enabled",
+    "bit_perfect_clock",
+)
+
+
+async def _apply_setting_side_effects(self: Any, key: str, value: Any, flags: _SettingFlags) -> None:
+    """Propagate a persisted setting change to the affected runtime subsystems."""
+    if key in _DOCK_SETTING_KEYS and getattr(self, "_dock_switcher", None):
         await self._dock_switcher.on_settings_changed(key, value)
 
     if key in ("mpris_enabled", "mpris_auto_proxy") and getattr(self, "_mpris_bridge", None):
@@ -886,7 +918,7 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
     if key == "tv_visualizer_enabled" and getattr(self, "_spectrum_analyzer", None):
         await self._spectrum_analyzer.evaluate_state()
 
-    if backend_changed:
+    if flags.backend_changed:
         if getattr(self, "_spectrum_analyzer", None):
             await self._spectrum_analyzer.stop(reason="closed")
         if getattr(self, "_poll_wake_event", None):
@@ -896,7 +928,7 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
             await self.start_spotify_client()
         else:
             await self.start_librespot()
-    elif quality_changed and self._settings.get("audio_backend") == "spotify_client":
+    elif flags.quality_changed and self._settings.get("audio_backend") == "spotify_client":
         self._write_spotify_client_prefs()
         await self._sync_spotify_client_quality_cdp(str(self._settings.get("audio_quality", "320")))
         await self._configure_pipewire_clock(
@@ -905,6 +937,23 @@ async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
     elif key == "crossfade_seconds" and self._settings.get("audio_backend") == "spotify_client":
         self._write_spotify_client_prefs()
         await self._sync_spotify_client_crossfade_cdp(int(value))
+
+
+async def set_setting(self: Any, key: str, value: Any) -> dict[str, Any]:
+    resolved = resolve_setting_key(key, deprecations=_get_deprecation_registry(self))
+    key = resolved[1] if resolved is not None else key
+    guard = _validate_setting_key(key)
+    if guard is not None:
+        return guard
+    flags = _SettingFlags()
+    value, error = await _normalize_setting(self, key, value, flags)
+    if error is not None:
+        return error
+    self._settings[key] = value
+    _m("_save_settings", _save_settings)(self._settings)
+    decky.logger.info("Setting updated: %s = %s", key, value)
+
+    await _apply_setting_side_effects(self, key, value, flags)
 
     public_settings = self._public_settings_payload()
     with contextlib.suppress(Exception):
