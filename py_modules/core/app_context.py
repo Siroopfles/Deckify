@@ -2,7 +2,6 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-import sys
 from typing import Any
 
 from py_modules.core.decky_shim import decky
@@ -70,12 +69,11 @@ def resolve_plugin_ctx(plugin_or_ctx: Any) -> tuple[Any, AppContext | None]:
 
 
 def resolve_dep(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
-    """Resolve a runtime dependency via AppContext DI first, then legacy main module fallback.
+    """Resolve a runtime dependency via AppContext DI, falling back to default.
 
     Checks (in order):
     1. ``ctx.services[name]`` or attribute ``name`` on ``ctx`` (when available)
-    2. Legacy ``sys.modules.get("main")`` attribute ``name`` (supports existing unit test mocks)
-    3. ``default``
+    2. ``default``
     """
     if plugin_or_ctx is not None:
         _, ctx = resolve_plugin_ctx(plugin_or_ctx)
@@ -86,9 +84,6 @@ def resolve_dep(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
                 val = getattr(ctx, name)
                 if val is not None:
                     return val
-    mod = sys.modules.get("main")
-    if mod is not None and hasattr(mod, name):
-        return getattr(mod, name)
     return default
 
 

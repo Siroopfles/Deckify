@@ -6,7 +6,6 @@ import json
 import os
 import random
 import socket
-import sys
 import time
 from typing import Any
 
@@ -655,12 +654,6 @@ class SessionBookmarkManager:
         if self.bookmark_file == (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
             ctx_save = getattr(self._ctx, "save_settings", None)
             if ctx_save is not None and hasattr(ctx_save, "assert_called"):
-                self._last_snapshot_write_ts = time.monotonic()
-                return
-            main_mod = sys.modules.get("main")
-            target_save = getattr(main_mod, "_save_settings", None) if main_mod else None
-            default_save = getattr(main_mod, "_default_save_settings", None) if main_mod else None
-            if target_save and target_save is not default_save and hasattr(target_save, "assert_called"):
                 self._last_snapshot_write_ts = time.monotonic()
                 return
         try:

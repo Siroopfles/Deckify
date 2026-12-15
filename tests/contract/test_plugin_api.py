@@ -19,8 +19,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._sse = MagicMock()
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── Playback & Queue Controls ──────────────────────────────
@@ -620,8 +620,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "title": "Welcome",
             "subtitle": "Up next: Synthwave Mix",
         }
-        with patch.object(main, "_spotify_api_request", return_value=player_data_none), \
-             patch.object(main, "_cdp_get_player_state", return_value=cdp_state_welcome) as m_cdp:
+        with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_none), \
+             patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state_welcome) as m_cdp:
             ok = await self.plugin._poll_playback()
         self.assertTrue(ok)
         m_cdp.assert_called_once()
@@ -653,8 +653,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "title": "Up next",
             "subtitle": "Late Night Indie",
         }
-        with patch.object(main, "_spotify_api_request", return_value=player_data_unknown_item), \
-             patch.object(main, "_cdp_get_player_state", return_value=cdp_state_up_next) as m_cdp2:
+        with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_unknown_item), \
+             patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state_up_next) as m_cdp2:
             ok2 = await self.plugin._poll_playback()
         self.assertTrue(ok2)
         m_cdp2.assert_called_once()
