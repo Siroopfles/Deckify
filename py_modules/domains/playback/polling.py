@@ -12,6 +12,7 @@ from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.storage import get_active_storage
+from py_modules.features.sleep_timer import monotonic_now
 from py_modules.domains.audio.engine import _cdp_set_playback_speed
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.fsm import get_playback_fsm
@@ -231,7 +232,7 @@ async def _handle_dj_interlude(self, cdp, ctx_uri, is_playing) -> None:
         await self._spectrum_analyzer.evaluate_state()
     self._poll_progress_ms = cdp["position_ms"]
     self._poll_duration_ms = cdp["duration_ms"]
-    self._poll_updated_at = time.time()
+    self._poll_updated_at = monotonic_now()
     self._context_uri = ctx_uri or cdp["ctx_uri"] or getattr(self, "_context_uri", "")
     if not prev_active or not prev_speaking:
         await decky.emit(
@@ -283,7 +284,7 @@ async def _sync_progress_and_modes(self, data, item, ctx_uri, cdp_ctx_uri, is_pl
     duration_ms = item.get("duration_ms", 0)
     self._poll_progress_ms = int(progress_ms or 0)
     self._poll_duration_ms = int(duration_ms or 0)
-    self._poll_updated_at = time.time()
+    self._poll_updated_at = monotonic_now()
     effective_ctx_uri = ctx_uri or cdp_ctx_uri
     self._context_uri = effective_ctx_uri
     prev_ai_dj_active = bool(getattr(self, "_ai_dj_active", False))

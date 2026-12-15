@@ -19,6 +19,7 @@ from typing import Any
 from py_modules.core.config import _build_deck_command
 from py_modules.core.decky_shim import decky
 from py_modules.core.storage import get_active_storage
+from py_modules.features.sleep_timer import monotonic_now
 from py_modules.domains.playback.fsm import get_playback_fsm
 
 DECODER_PRIORITY: tuple[str, ...] = ("mpv", "ffplay", "gst-launch-1.0", "pw-play", "paplay")
@@ -301,7 +302,7 @@ class LocalPlayerManager:
         plugin._poll_play_state = state if state in ("playing", "paused") else None
         plugin._poll_progress_ms = self.position_ms
         plugin._poll_duration_ms = self.duration_ms
-        plugin._poll_updated_at = time.time()
+        plugin._poll_updated_at = monotonic_now()
         if meta is not None:
             plugin._poll_track_id = meta.get("track_id")
             plugin._track_meta = dict(meta)

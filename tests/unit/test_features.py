@@ -632,6 +632,25 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(mgr._worker(), timeout=1.0)
         self.plugin.control_playback.assert_awaited_once_with("pause")
 
+    async def test_poll_updated_at_writers_share_monotonic_clock_domain(self):
+        import inspect
+        import re
+
+        from py_modules.domains.playback import local_player, polling
+        from py_modules.features.sleep_timer import monotonic_now
+
+        for mod in (local_player, polling):
+            src = inspect.getsource(mod)
+            self.assertIsNone(re.search(r"_poll_updated_at\s*=\s*time\.time\(\)", src), mod.__name__)
+            self.assertIn("_poll_updated_at = monotonic_now()", src, mod.__name__)
+            self.assertIs(mod.monotonic_now, monotonic_now)
+
+        # An epoch timestamp would clamp elapsed to 0.0 against the monotonic clock; monotonic advances.
+        updated_at = monotonic_now()
+        await asyncio.sleep(0.02)
+        self.assertGreater(monotonic_now() - updated_at, 0.0)
+        self.assertEqual(max(0.0, monotonic_now() - time.time()), 0.0)
+
     async def test_auto_transfer_and_play_play_false_returns_device_id(self):
         from py_modules.domains import playback as rpc_playback
         from py_modules.domains.playback import controls as playback_controls
