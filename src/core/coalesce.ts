@@ -127,18 +127,28 @@ export function withAbortSignal<T>(
     return Promise.reject(createAbortError());
   }
   return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
+    let settled = false;
+    const cleanup = (): void => {
       signal.removeEventListener("abort", onAbort);
+    };
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       reject(createAbortError());
     };
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
-        signal.removeEventListener("abort", onAbort);
+        if (settled) return;
+        settled = true;
+        cleanup();
         resolve(value);
       },
       (err) => {
-        signal.removeEventListener("abort", onAbort);
+        if (settled) return;
+        settled = true;
+        cleanup();
         reject(err);
       },
     );

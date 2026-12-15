@@ -117,24 +117,58 @@ export const isStrictValidationEnv = (): boolean => {
   return false;
 };
 
-export async function invokeValidated<TArgs extends unknown[], TReturn>(
+export const DEFAULT_RPC_TIMEOUT_MS = 15000;
+
+export class RpcTimeoutError extends Error {
+  public readonly method: string;
+  constructor(method: string, timeoutMs: number) {
+    super(`RPC "${method}" timed out after ${timeoutMs}ms`);
+    this.name = "RpcTimeoutError";
+    this.method = method;
+  }
+}
+
+/** Safe issue metadata only: Valibot `.input` carries the raw RPC payload and must never be logged. */
+export const redactIssues = (issues: ReadonlyArray<v.BaseIssue<unknown>>): Array<Record<string, unknown>> =>
+  issues.slice(0, 10).map((issue) => ({
+    path: issue.path?.map((p) => String(p.key)).join(".") || "<root>",
+    kind: issue.kind,
+    expected: issue.expected,
+    message: String(issue.message).replace(/\s*but received[\s\S]*$/, ""), // strip embedded received value
+  }));
+
+export function invokeValidated<TArgs extends unknown[], TReturn>(
   method: string,
   schema: v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,
   ...args: TArgs
 ): Promise<TReturn> {
   const fn = callable<TArgs, unknown>(method);
-  const raw = await fn(...args);
-  const parsed = v.safeParse(schema, raw);
-  if (parsed.success) {
-    return parsed.output;
-  }
-  if (isStrictValidationEnv()) {
-    throw new RpcValidationError(method, parsed.issues);
-  }
-  console.warn(`[Deckify RPC] Validation warning for ${method}:`, parsed.issues);
-  return raw as TReturn;
+  // The timeout wraps the whole call but resolves from inside the same async tick as the
+  // validated result, so it adds no extra microtask hop for callers.
+  return new Promise<TReturn>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new RpcTimeoutError(method, DEFAULT_RPC_TIMEOUT_MS)), DEFAULT_RPC_TIMEOUT_MS);
+    void (async () => {
+      try {
+        const raw = await fn(...args);
+        const parsed = v.safeParse(schema, raw);
+        if (parsed.success) {
+          clearTimeout(timer);
+          resolve(parsed.output);
+          return;
+        }
+        if (isStrictValidationEnv()) {
+          throw new RpcValidationError(method, parsed.issues);
+        }
+        console.warn(`[Deckify RPC] Validation warning for ${method}:`, redactIssues(parsed.issues));
+        clearTimeout(timer);
+        resolve(raw as TReturn);
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err);
+      }
+    })();
+  });
 }
-
 export async function invokeValidatedWithSignal<TArgs extends unknown[], TReturn>(
   method: string,
   schema: v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,

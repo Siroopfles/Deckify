@@ -108,10 +108,8 @@ export const libraryRpc = {
       playlistId: string,
       rangeStart: number,
       insertBefore: number,
-      rangeLength: number,
-      snapshotId: string,
-      trackUri: string,
-      direction: string,
+      snapshotId?: string,
+      trackUri?: string,
     ]
   ): Promise<GenericOkResult> =>
     invokeOk("reorder_playlist_tracks", ...args),

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockSetSetting = vi.fn().mockResolvedValue({ ok: true });
+const mockSetSleepTimer = vi.fn().mockResolvedValue({ ok: true });
 const mockSetEqBands = vi.fn().mockResolvedValue({ ok: true });
 const mockRestoreBookmark = vi.fn().mockResolvedValue({ ok: true });
 const mockDismissBookmark = vi.fn().mockResolvedValue({ ok: true });
@@ -82,6 +83,9 @@ vi.mock("@decky/api", () => ({
   callable: (name: string) => {
     if (name === "set_setting") {
       return (...args: any[]) => mockSetSetting(...args);
+    }
+    if (name === "set_sleep_timer") {
+      return (...args: any[]) => mockSetSleepTimer(...args);
     }
     if (name === "set_eq_bands") {
       return (...args: any[]) => mockSetEqBands(...args);
@@ -348,6 +352,7 @@ import { ChordBindingsCard } from "./ChordBindingsCard";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { __resetPendingSleepShutdownPref } from "./settingsCards";
 import { StatusResponse } from "../../contracts/types";
 import { setUiLanguage } from "../../i18n";
 
@@ -837,6 +842,45 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
     const text = findText(tree);
     expect(text).toContain("Fading out...");
     expect(text).not.toContain("Remaining:");
+  });
+
+  describe("Power-Off toggle (FE-FEAT-08)", () => {
+    const findPowerRow = (tree: any) =>
+      findNodes(tree, (n) => n.type === InteractiveRow).find((n) => findText(n).includes("Power off Steam Deck"));
+
+    beforeEach(() => {
+      mockSetSleepTimer.mockClear();
+      __resetPendingSleepShutdownPref();
+    });
+
+    it("never starts a hidden timer when no sleep timer is active", async () => {
+      const tree = renderAllCategories({ status: mockStatus, refreshStatus, showToast });
+      const row = findPowerRow(tree);
+      expect(row).toBeDefined();
+      await row.props.onClick();
+      expect(mockSetSleepTimer).not.toHaveBeenCalled();
+    });
+
+    it("preserves end_of_track=true while updating shutdown_on_finish on an active timer", async () => {
+      const status = {
+        ...mockStatus,
+        sleep_timer: { active: true, remaining_seconds: 0, shutdown_on_finish: false, end_of_track: true },
+      } as StatusResponse;
+      const tree = renderAllCategories({ status, refreshStatus, showToast });
+      await findPowerRow(tree).props.onClick();
+      expect(mockSetSleepTimer).toHaveBeenCalledTimes(1);
+      expect(mockSetSleepTimer).toHaveBeenCalledWith(null, true, true);
+    });
+
+    it("keeps remaining minutes for an active countdown timer", async () => {
+      const status = {
+        ...mockStatus,
+        sleep_timer: { active: true, remaining_seconds: 600, shutdown_on_finish: true, end_of_track: false },
+      } as StatusResponse;
+      const tree = renderAllCategories({ status, refreshStatus, showToast });
+      await findPowerRow(tree).props.onClick();
+      expect(mockSetSleepTimer).toHaveBeenCalledWith(10, false, false);
+    });
   });
 });
 

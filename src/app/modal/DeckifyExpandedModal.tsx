@@ -1104,7 +1104,7 @@ function useModalPlaylistHandlers(opts: {
       setPlaylistTracks(nextTracks);
       try {
         const res = await rpcClient.reorderPlaylistTracks(
-          playlistId, fromIndex, toIndex, 1, "", prevTracks[fromIndex]?.uid || "", prevTracks[toIndex]?.uid || "",
+          playlistId, fromIndex, toIndex, "", prevTracks[fromIndex]?.uri || "",
         );
         if (!res?.ok) { setPlaylistTracks(prevTracks); showToast(res?.error || "Failed to reorder playlist"); return false; }
         return true;
@@ -1234,7 +1234,7 @@ function useModalQueueHandlers(opts: {
         emitBanner({ tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
       };
       try {
-        const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, preGrabTracks ?? nextTracks);
+        const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, (preGrabTracks ?? queueTracks)[fromIndex]?.uid || "", preGrabTracks ?? nextTracks);
         if (!res?.ok) { rollback(res?.error || "Failed to reorder queue"); return false; }
         return true;
       } catch { rollback("Failed to reorder queue"); return false; }

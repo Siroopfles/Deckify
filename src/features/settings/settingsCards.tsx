@@ -1759,6 +1759,10 @@ export function formatSleepRemaining(activeTimer: StatusResponse["sleep_timer"])
   return `Remaining: ${Math.ceil((activeTimer?.remaining_seconds || 0) / 60)} min`;
 }
 
+// Power-off preference applied to the next timer the user explicitly starts (no timer active).
+let pendingSleepShutdownPref = false;
+export const __resetPendingSleepShutdownPref = (): void => { pendingSleepShutdownPref = false; };
+
 export function renderSleepTimerSettingsCard({ status, localSettings, updateSetting, showToast, refreshStatus }: {
   status: StatusResponse | null;
   localSettings: SettingsMap;
@@ -1768,7 +1772,7 @@ export function renderSleepTimerSettingsCard({ status, localSettings, updateSett
 }) {
   const rs = status?.settings as SettingsMap | undefined;
   const fadeEnabled = readBoolSetting(localSettings, rs, "sleep_timer_fade_enabled", true);
-  const shutdownOnFinish = Boolean(status?.sleep_timer?.shutdown_on_finish);
+  const shutdownOnFinish = status?.sleep_timer?.active ? Boolean(status.sleep_timer.shutdown_on_finish) : pendingSleepShutdownPref;
   const activeTimer = status?.sleep_timer;
   return (
     <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
@@ -1790,8 +1794,16 @@ export function renderSleepTimerSettingsCard({ status, localSettings, updateSett
       </Focusable>
       <InteractiveRow
         onClick={async () => {
-          const remaining = activeTimer?.active ? Math.ceil((activeTimer.remaining_seconds || 0) / 60) : 30;
-          await rpcClient.setSleepTimer(remaining, !shutdownOnFinish, false);
+          const nextShutdown = !shutdownOnFinish;
+          if (activeTimer?.active) {
+            // Preserve end_of_track; never wipe it or invent a new duration.
+            const eot = Boolean(activeTimer.end_of_track);
+            const remaining = eot ? null : Math.max(1, Math.ceil((activeTimer.remaining_seconds || 0) / 60));
+            await rpcClient.setSleepTimer(remaining, nextShutdown, eot);
+          } else {
+            // No active timer: remember the preference only; never start a hidden timer.
+            pendingSleepShutdownPref = nextShutdown;
+          }
           showToast(!shutdownOnFinish ? "Power off Deck enabled" : "Power off Deck disabled");
           refreshStatus();
         }}

@@ -97,9 +97,10 @@ export const playbackRpc = {
   reorderQueueTrack: (
     fromIndex: number,
     toIndex: number,
-    tracks: TrackItem[],
+    trackUid: string = "",
+    upcomingTracks?: TrackItem[],
   ): Promise<GenericOkResult> =>
-    invokeOk("reorder_queue_track", fromIndex, toIndex, tracks),
+    invokeOk("reorder_queue_track", fromIndex, toIndex, trackUid, upcomingTracks),
 
   removeQueueTrack: (
     index: number,
@@ -121,7 +122,7 @@ export const playbackRpc = {
     invokeOk("play_tracks", contextUri, trackUri, uris, offset),
 
   startRadio: (
-    ...args: [seedType: string, seedId: string, seedName: string, seedArtist: string, seedUri: string]
+    ...args: [seedType: string, seedId: string, seedUri?: string, seedName?: string, artistName?: string]
   ): Promise<GenericOkResult & { count?: number }> =>
     invokeOk("start_radio", ...args),
 
@@ -173,8 +174,8 @@ export const playbackRpc = {
 
   setSleepTimer: (
     minutes: number | null,
-    endOfTrack: boolean,
-    fadeOut: boolean,
+    shutdownOnFinish: boolean = false,
+    endOfTrack: boolean = false,
   ): Promise<GenericOkResult & { sleep_timer?: SleepTimerStatus }> =>
-    invokeOk("set_sleep_timer", minutes, endOfTrack, fadeOut),
+    invokeOk("set_sleep_timer", minutes, shutdownOnFinish, endOfTrack),
 };

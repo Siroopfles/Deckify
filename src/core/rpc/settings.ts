@@ -171,9 +171,9 @@ export const settingsRpc = {
     filename: string,
     mode: "replace" | "merge",
     source?: RpcBackupSource,
-    dryRun?: boolean,
+    allowUnverified: boolean = false,
   ): Promise<ProfileBackupRestoreResult> =>
-    invokeOk("restore_profile_backup", filename, mode, source, dryRun),
+    invokeOk("restore_profile_backup", filename, mode, source, allowUnverified),
 
   deleteProfileBackup: (filename: string, source?: RpcBackupSource): Promise<GenericOkResult> =>
     source !== undefined

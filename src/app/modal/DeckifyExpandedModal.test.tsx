@@ -1741,7 +1741,7 @@ describe("Phase 27: CRUD vgp_oncancel guard, capture vgp_onok global drop, and p
     const ok = await playlistsNode.props.onReorderPlaylistTrack("pl-1", 0, 1, nextTracks, preGrabTracks);
 
     expect(ok).toBe(false);
-    expect(mockReorderPlaylistTracks).toHaveBeenCalledWith("pl-1", 0, 1, 1, "", "u1", "u2");
+    expect(mockReorderPlaylistTracks).toHaveBeenCalledWith("pl-1", 0, 1, "", "spotify:track:t1");
     expect(stateValues).toContain("Reorder failed");
 
     stateIdx = 0;
