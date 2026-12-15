@@ -163,10 +163,24 @@ vi.mock("react/jsx-runtime", () => ({
 let hookValues: any[] = [];
 let hookIdx = 0;
 let effectCleanups: Array<() => void> = [];
+let memoValues: Array<{ value: any; deps?: readonly unknown[] }> = [];
+let memoIdx = 0;
+let cbValues: Array<{ fn: any; deps?: readonly unknown[] }> = [];
+let cbIdx = 0;
+let trackCallbacksInTest = false;
 function resetHooks() {
   hookValues = [];
   hookIdx = 0;
   effectCleanups = [];
+  memoValues = [];
+  memoIdx = 0;
+  cbValues = [];
+  cbIdx = 0;
+  trackCallbacksInTest = false;
+}
+function depsEqual(prev?: readonly unknown[], next?: readonly unknown[]): boolean {
+  if (!prev || !next || prev.length !== next.length) return false;
+  return prev.every((item, i) => Object.is(item, next[i]));
 }
 
 vi.mock("react", () => ({
@@ -203,7 +217,27 @@ vi.mock("react", () => ({
       effectCleanups.push(cleanup);
     }
   },
-  useCallback: (fn: any) => fn,
+  useCallback: (fn: any, deps?: readonly unknown[]) => {
+    if (!trackCallbacksInTest) return fn;
+    const i = cbIdx++;
+    const prev = cbValues[i];
+    if (prev && depsEqual(prev.deps, deps)) {
+      return prev.fn;
+    }
+    cbValues[i] = { fn, deps };
+    return fn;
+  },
+  useMemo: (fn: any, deps?: readonly unknown[]) => {
+    if (!trackCallbacksInTest) return fn();
+    const i = memoIdx++;
+    const prev = memoValues[i];
+    if (prev && depsEqual(prev.deps, deps)) {
+      return prev.value;
+    }
+    const value = fn();
+    memoValues[i] = { value, deps };
+    return value;
+  },
 }));
 
 import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
@@ -920,6 +954,49 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
     expect(actionBtn).toBeDefined();
     actionBtn.props.onClick();
     expect(showModal).toHaveBeenCalledTimes(1);
+    plugin.onDismount?.();
+  });
+
+  it("passes a referentially stable onSwitched callback to QamProfileSwitcher across re-renders (APP-04)", async () => {
+    resetHooks();
+    trackCallbacksInTest = true;
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: true });
+
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+
+    const findProfileSwitcher = (node: any): any => {
+      if (!node || typeof node !== "object") return undefined;
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findProfileSwitcher(child);
+          if (found) return found;
+        }
+        return undefined;
+      }
+      if (typeof node.type === "function" && node.props && typeof node.props.onSwitched === "function") {
+        return node;
+      }
+      return findProfileSwitcher(node.props?.children);
+    };
+
+    const renderRoot = () => {
+      hookIdx = 0;
+      cbIdx = 0;
+      memoIdx = 0;
+      return plugin.content.type({});
+    };
+
+    const tree1 = renderRoot();
+    const switcher1 = findProfileSwitcher(tree1);
+    expect(switcher1).toBeDefined();
+    const firstOnSwitched = switcher1.props.onSwitched;
+
+    const tree2 = renderRoot();
+    const switcher2 = findProfileSwitcher(tree2);
+    expect(switcher2).toBeDefined();
+    expect(switcher2.props.onSwitched).toBe(firstOnSwitched);
+
     plugin.onDismount?.();
   });
 });

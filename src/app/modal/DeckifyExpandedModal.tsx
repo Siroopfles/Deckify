@@ -784,7 +784,7 @@ function useModalUiState(status: StatusResponse | null | undefined) {
 }
 
 interface ModalLibraryLoadersCtx {
-  likedTracksLength: number;
+  likedTracksLengthRef: React.MutableRefObject<number>;
   isGrabbingRef: React.MutableRefObject<boolean>;
   setFolders: React.Dispatch<React.SetStateAction<FolderItem[]>>;
   setAllUserPlaylists: React.Dispatch<React.SetStateAction<PlaylistItem[]>>;
@@ -801,7 +801,7 @@ interface ModalLibraryLoadersCtx {
 
 function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
   const {
-    likedTracksLength, isGrabbingRef, setFolders, setAllUserPlaylists,
+    likedTracksLengthRef, isGrabbingRef, setFolders, setAllUserPlaylists,
     setLikedTracks, setLikedTotal, setSavedAlbums, setFollowedArtists,
     setRecentlyPlayed, setSavedEpisodes, setSavedShows, setQueueTracks, setLoadingContent,
   } = ctx;
@@ -818,14 +818,14 @@ function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
   const loadLikedTracks = useCallback(async (more = false) => {
     setLoadingContent(true);
     try {
-      const res = await rpcClient.getLikedTracks(more ? likedTracksLength : 0, false);
+      const res = await rpcClient.getLikedTracks(more ? likedTracksLengthRef.current : 0, false);
       if (res.ok && res.tracks) {
         setLikedTracks((prev) => (more ? [...prev, ...res.tracks!] : res.tracks!));
         if (res.total) setLikedTotal(res.total);
       }
     } catch (err: unknown) { console.debug("[Deckify Modal] loadLikedTracks failed", err); }
     setLoadingContent(false);
-  }, [likedTracksLength, setLikedTracks, setLikedTotal, setLoadingContent]);
+  }, [likedTracksLengthRef, setLikedTracks, setLikedTotal, setLoadingContent]);
 
   const loadAlbums = useCallback(async () => {
     setLoadingContent(true);
@@ -2288,10 +2288,7 @@ function renderModalToolTabs(
   return null;
 }
 
-function useModalCoreState(closeModal?: () => void) {
-  const closeModalRef = useRef(closeModal);
-  closeModalRef.current = closeModal;
-  useEffect(() => () => { closeModalRef.current?.(); }, []);
+function useModalCoreState() {
   const [mode, setMode] = useState<ViewMode>("now_playing");
   const playback = usePlaybackStatus();
   const availableModesRef = useRef<{ list: ViewMode[] }>({ list: [...ALL_MODES] });
@@ -2587,8 +2584,10 @@ function useModalDataRuntime(core: ReturnType<typeof useModalCoreState>) {
     setPillMsg: ui.setPillMsg,
   });
   const pushNavHistory = useModalPushNavHistory(refs);
+  const likedTracksLengthRef = useRef(lib.likedTracks.length);
+  likedTracksLengthRef.current = lib.likedTracks.length;
   const loaders = useModalLibraryLoaders({
-    likedTracksLength: lib.likedTracks.length,
+    likedTracksLengthRef,
     isGrabbingRef: ui.isGrabbingRef,
     setFolders: lib.setFolders,
     setAllUserPlaylists: lib.setAllUserPlaylists,
@@ -3462,7 +3461,7 @@ function useModalLyricsState() {
 }
 
 export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => {
-  const core = useModalCoreState(closeModal);
+  const core = useModalCoreState();
   const data = useModalDataRuntime(core);
   const lyrTv = useModalLyricsTvRuntime(core, data);
   const act = useModalActionsRuntime(core, data);

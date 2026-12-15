@@ -1802,6 +1802,7 @@ interface RenderQamSectionsArgs {
   ecoSleepVisible: boolean;
   featureStatuses: FeatureStatus[];
   refreshStatus: () => Promise<void>;
+  handleProfileSwitched: () => void;
   transport: ReturnType<typeof useQamTransportActions>;
   engine: ReturnType<typeof useQamEngineActions>;
   actions: ReturnType<typeof useQamOutboxAndSettingsActions>;
@@ -1953,7 +1954,7 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
 };
 
 function renderQamSections({
-  s, clock, ecoSleepVisible, featureStatuses, refreshStatus, transport, engine, actions, t,
+  s, clock, ecoSleepVisible, featureStatuses, refreshStatus, handleProfileSwitched, transport, engine, actions, t,
 }: RenderQamSectionsArgs) {
   const currentTvOverride: TvLayoutOverride =
     s.settings.tv_layout_override === "tv" || s.settings.tv_layout_override === "handheld"
@@ -1962,7 +1963,7 @@ function renderQamSections({
   const hasQuarantinedFeature = featureStatuses.some((f) => Boolean(f.quarantined));
   return (
     <PanelSection title="Deckify">
-      <QamProfileSwitcher onSwitched={() => void refreshStatus()} />
+      <QamProfileSwitcher onSwitched={handleProfileSwitched} />
       <QamStatusBanner
         fsmState={s.fsmState} fsmReason={s.fsmReason} deviceScope={s.deviceScope}
         remoteDeviceName={s.remoteDeviceName} activeBackend={s.settings.audio_backend || "librespot"}
@@ -2125,6 +2126,9 @@ export const QuickAccessMenu: FC = () => {
   const resilienceToastEnabledRef = useRef<boolean | undefined>(s.settings.resilience_toast_enabled);
   resilienceToastEnabledRef.current = s.settings.resilience_toast_enabled;
   const { refreshStatus, refreshDevices, refreshOutboxState } = useQamRefreshers(s);
+  const handleProfileSwitched = useCallback(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
   useQamEventSubscriptions({ ...s, dockToastEnabledRef, resilienceToastEnabledRef });
 
   const clock = usePlaybackClock({
@@ -2164,6 +2168,7 @@ export const QuickAccessMenu: FC = () => {
           ecoSleepVisible: Boolean(isFeatureActive(featureStatuses, "eco") && s.ecoStatus?.engine_sleeping),
           featureStatuses,
           refreshStatus,
+          handleProfileSwitched,
           transport,
           engine,
           actions,

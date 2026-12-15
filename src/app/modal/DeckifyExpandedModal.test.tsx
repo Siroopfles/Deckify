@@ -122,9 +122,13 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 let stateValues: any[] = [];
+let stateSetters: Array<(val: any) => void> = [];
 let stateIdx = 0;
 let refValues: any[] = [];
 let refIdx = 0;
+let cbValues: Array<{ fn: any; deps?: readonly unknown[] }> = [];
+let cbIdx = 0;
+let trackCallbacksInTest = false;
 let runEffectsInTest = false;
 let effectCleanups: Array<() => void> = [];
 
@@ -134,10 +138,12 @@ vi.mock("react", () => ({
     if (!(idx in stateValues)) {
       stateValues[idx] = typeof init === "function" ? init() : init;
     }
-    const setter = (val: any) => {
-      stateValues[idx] = typeof val === "function" ? val(stateValues[idx]) : val;
-    };
-    return [stateValues[idx], setter];
+    if (!(idx in stateSetters)) {
+      stateSetters[idx] = (val: any) => {
+        stateValues[idx] = typeof val === "function" ? val(stateValues[idx]) : val;
+      };
+    }
+    return [stateValues[idx], stateSetters[idx]];
   },
   useEffect: (fn: () => void | (() => void)) => {
     if (runEffectsInTest) {
@@ -145,7 +151,22 @@ vi.mock("react", () => ({
       if (typeof cleanup === "function") effectCleanups.push(cleanup);
     }
   },
-  useCallback: (fn: any) => fn,
+  useCallback: (fn: any, deps?: readonly unknown[]) => {
+    if (!trackCallbacksInTest) return fn;
+    const idx = cbIdx++;
+    const prev = cbValues[idx];
+    if (
+      prev &&
+      prev.deps &&
+      deps &&
+      prev.deps.length === deps.length &&
+      prev.deps.every((d, i) => Object.is(d, deps[i]))
+    ) {
+      return prev.fn;
+    }
+    cbValues[idx] = { fn, deps };
+    return fn;
+  },
   useMemo: (fn: any) => fn(),
   useRef: (init: any) => {
     const idx = refIdx++;
@@ -217,6 +238,7 @@ describe("DeckifyExpandedModal vgp_oncancel bubble handling (Gap 3)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     stateValues = [];
+    stateSetters = [];
     stateIdx = 0;
     refValues = [];
     refIdx = 0;
@@ -1364,6 +1386,7 @@ describe("DeckifyExpandedModal Sidebar actions, NowPlaying Add to Playlist & Rec
   beforeEach(() => {
     vi.clearAllMocks();
     stateValues = [];
+    stateSetters = [];
     stateIdx = 0;
     refValues = [];
     refIdx = 0;
@@ -1498,6 +1521,7 @@ describe("Phase 25: navigationHistoryRef backstack & start_radio (25-02)", () =>
   beforeEach(() => {
     vi.clearAllMocks();
     stateValues = [];
+    stateSetters = [];
     stateIdx = 0;
     refValues = [];
     refIdx = 0;
@@ -1638,6 +1662,7 @@ describe("Phase 27: CRUD vgp_oncancel guard, capture vgp_onok global drop, and p
   beforeEach(() => {
     vi.clearAllMocks();
     stateValues = [];
+    stateSetters = [];
     stateIdx = 0;
     refValues = [];
     refIdx = 0;
@@ -1757,6 +1782,7 @@ describe("Phase 28: EngineSwitchDownloadModal, travel-mode-header-pill, and JamQ
   beforeEach(() => {
     vi.clearAllMocks();
     stateValues = [];
+    stateSetters = [];
     stateIdx = 0;
     refValues = [];
     refIdx = 0;
@@ -1927,5 +1953,88 @@ describe("Phase 28: EngineSwitchDownloadModal, travel-mode-header-pill, and JamQ
     expect(byId.has("deckify-semantic-tokens")).toBe(true);
     expect(styleMap.get("--deckify-accent")).toBe("#1DB954");
     expect(styleMap.get("--deckify-focus-ring")).toBe("2px solid #1DB954");
+  });
+});
+
+describe("DeckifyExpandedModal Phase 46 lifecycle stability (APP-01, APP-02)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stateValues = [];
+    stateSetters = [];
+    stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    cbValues = [];
+    cbIdx = 0;
+    trackCallbacksInTest = false;
+    runEffectsInTest = false;
+    effectCleanups = [];
+  });
+
+  afterEach(() => {
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+    runEffectsInTest = false;
+    trackCallbacksInTest = false;
+  });
+
+  it("does not call closeModal unconditionally on unmount (APP-01)", () => {
+    runEffectsInTest = true;
+    const closeModal = vi.fn();
+
+    DeckifyExpandedModal({ closeModal });
+    expect(closeModal).not.toHaveBeenCalled();
+
+    for (const cleanup of effectCleanups) cleanup();
+    effectCleanups = [];
+
+    expect(closeModal).not.toHaveBeenCalled();
+  });
+
+  it("keeps loadLikedTracks callback identity stable as likedTracks grows (APP-02)", () => {
+    trackCallbacksInTest = true;
+    const closeModal = vi.fn();
+
+    // First render: navigate to liked tab and capture onLoadMore
+    stateIdx = 0;
+    refIdx = 0;
+    cbIdx = 0;
+    const tree1 = DeckifyExpandedModal({ closeModal });
+    const sidebar = findNodes(tree1, (n) => n.type === Sidebar)[0];
+    sidebar.props.onSelectMode("liked");
+
+    stateIdx = 0;
+    refIdx = 0;
+    cbIdx = 0;
+    const treeLiked1 = DeckifyExpandedModal({ closeModal });
+    const likedTab1 = findNodes(treeLiked1, (n) => n.type === LikedSongsTab)[0];
+    expect(likedTab1).toBeDefined();
+    const prevLikedIdx = stateValues.findIndex((v) => v === likedTab1.props.likedTracks);
+    expect(prevLikedIdx).toBeGreaterThanOrEqual(0);
+    const snapshotCallbacksBefore = cbValues.map((entry) => entry.fn);
+    const snapshotDepsBefore = cbValues.map((entry) => entry.deps);
+
+    // Simulate appending a page of liked tracks (0 -> 2)
+    stateValues[prevLikedIdx] = [
+      { id: "t1", name: "Song 1", artists: ["A"], duration_ms: 1000 },
+      { id: "t2", name: "Song 2", artists: ["B"], duration_ms: 2000 },
+    ];
+
+    stateIdx = 0;
+    refIdx = 0;
+    cbIdx = 0;
+    const treeLiked2 = DeckifyExpandedModal({ closeModal });
+    const likedTab2 = findNodes(treeLiked2, (n) => n.type === LikedSongsTab)[0];
+    expect(likedTab2.props.likedTracks).toHaveLength(2);
+
+    // Locate loadLikedTracks specifically and assert its callback identity is unchanged
+    // and its deps do not contain likedTracks.length (0 -> 2).
+    const loadLikedIdx = cbValues.findIndex((entry) =>
+      entry.fn.toString().includes("getLikedTracks"),
+    );
+    expect(loadLikedIdx).toBeGreaterThanOrEqual(0);
+    expect(cbValues[loadLikedIdx].fn).toBe(snapshotCallbacksBefore[loadLikedIdx]);
+    expect(snapshotDepsBefore[loadLikedIdx]).not.toContain(0);
+    expect(cbValues[loadLikedIdx].deps).not.toContain(2);
   });
 });
