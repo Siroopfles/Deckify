@@ -204,7 +204,8 @@ class PlaybackRpcMixin:
                 eco_status=eco_status,
             )
         except Exception as e:
-            return {"ok": True, "canvas_url": "", "fallback": True, "reason": str(e)}
+            decky.logger.debug("get_track_canvas failed: %s", e)
+            return {"ok": True, "canvas_url": "", "fallback": True, "reason": "canvas_unavailable"}
 
     @rpc_safe
     async def get_track_recommendations(self, seed_track_id: str, limit: int = 25) -> dict:
@@ -319,7 +320,7 @@ class PlaybackRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("get_audio_features failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to fetch audio features"}
 
     @rpc_safe
     async def smart_shuffle_playlist(
@@ -339,7 +340,7 @@ class PlaybackRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("smart_shuffle_playlist failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to smart shuffle playlist"}
 
     def _start_monitor(self):
         if self._monitor_task is None or self._monitor_task.done():

@@ -224,6 +224,86 @@ class TestSettingsRpcV2AndDeprecation(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(summary["entries"][0]["key"], "auto_ducking")
             self.assertEqual(summary["entries"][0]["replacement"], "audio.auto_ducking")
 
+    async def test_tv_soundbar_preserved_and_non_finite_or_bool_rejected(self) -> None:
+        sanitized = config._sanitize_flat_settings(
+            {
+                "eq_preset": "tv_soundbar",
+                "eq_custom_bands": [True, float("nan"), float("inf"), float("-inf"), 2.5, 0, 0, 0, 0, 0],
+                "soundtrack_launch_debounce": True,
+                "soundtrack_exit_debounce": float("inf"),
+                "overlay_lyrics_offset_ms": float("nan"),
+                "sleep_timer_fade_duration": True,
+            }
+        )
+        self.assertEqual(sanitized["eq_preset"], "tv_soundbar")
+        self.assertEqual(sanitized["eq_custom_bands"][:5], [0.0, 0.0, 0.0, 0.0, 2.5])
+        self.assertEqual(sanitized["soundtrack_launch_debounce"], 3.5)
+        self.assertEqual(sanitized["soundtrack_exit_debounce"], 3.0)
+        self.assertEqual(sanitized["overlay_lyrics_offset_ms"], 0)
+        self.assertEqual(sanitized["sleep_timer_fade_duration"], 30)
+
+        plugin = MagicMock()
+        plugin._settings = dict(DEFAULT_SETTINGS)
+        plugin._deprecation_registry = DeprecationRegistry(logger=MagicMock())
+        plugin._public_settings_payload = lambda: dict(plugin._settings)
+        with patch.object(settings_rpc, "_m", return_value=MagicMock()):
+            for key, bad_val in (
+                ("crossfade_seconds", True),
+                ("sleep_timer_fade_duration", True),
+                ("ha_mqtt_port", True),
+                ("ha_mqtt_port", 70000),
+                ("trigger_page_size", float("nan")),
+                ("trigger_seek_seconds", float("inf")),
+                ("soundtrack_launch_debounce", float("nan")),
+                ("soundtrack_exit_debounce", True),
+                ("preferred_podcast_speed", float("inf")),
+                ("preferred_podcast_speed", 3.5),
+                ("normalisation_pregain", float("nan")),
+                ("eq_custom_bands", [True] + [0.0] * 9),
+                ("eq_custom_bands", [float("inf")] + [0.0] * 9),
+                ("feature_kill_switches", {"unknown_feature": True}),
+                ("ha_webhook_url", "file:///etc/passwd"),
+                ("ha_mqtt_host", "http://bad/host"),
+                ("ha_mqtt_topic", "deckify/#"),
+                ("wol_hosts", [{"mac": "not-a-mac"}]),
+                ("offline_storage_path", "/etc"),
+                ("voice_search_enabled", "true"),
+                ("tv_mini_hud_mode", "invalid"),
+                ("voice_search_model", "huge"),
+                ("unknown_future_key", "anything"),
+            ):
+                res = await settings_rpc.set_setting(plugin, key, bad_val)
+                self.assertFalse(res["ok"], f"Expected rejection for {key}={bad_val!r}, got {res}")
+
+    async def test_settings_rpc_redacts_internal_exception_messages(self) -> None:
+        secret = "INTERNAL_SECRET_PATH_/root/token_12345"
+        plugin = MagicMock()
+        plugin._settings = dict(DEFAULT_SETTINGS)
+        plugin._stats_tracker = MagicMock()
+        plugin._stats_tracker.get_stats.side_effect = RuntimeError(secret)
+        plugin._stats_tracker.reset.side_effect = RuntimeError(secret)
+        plugin._backup_manager = MagicMock()
+
+        async def _boom(*_args, **_kwargs):
+            raise RuntimeError(secret)
+
+        with patch.object(settings_rpc, "_m", return_value=_boom):
+            for res in (
+                await settings_rpc.get_storage_usage(plugin),
+                await settings_rpc.clear_image_cache(plugin),
+                await settings_rpc.clear_spotify_cache(plugin),
+                await settings_rpc.get_listening_stats(plugin),
+                await settings_rpc.reset_listening_stats(plugin),
+                await settings_rpc.create_profile_backup(plugin),
+                await settings_rpc.list_profile_backups(plugin),
+                await settings_rpc.preview_profile_backup(plugin, "b.json"),
+                await settings_rpc.restore_profile_backup(plugin, "b.json"),
+                await settings_rpc.delete_profile_backup(plugin, "b.json"),
+                await settings_rpc.run_safe_mode_diagnostics(plugin),
+            ):
+                self.assertFalse(res["ok"])
+                self.assertNotIn(secret, str(res.get("error", "")))
+
 
 if __name__ == "__main__":
     unittest.main()

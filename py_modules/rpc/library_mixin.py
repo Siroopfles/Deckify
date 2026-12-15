@@ -20,6 +20,7 @@ from py_modules.core.config import (  # noqa: F401
     SETTINGS_FILE,
 )
 from py_modules.core.decky_shim import DECK_HOME, decky  # noqa: F401
+from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.process import _exec  # noqa: F401
 from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: F401
 from py_modules.core.storage import StorageService  # noqa: F401
@@ -468,7 +469,11 @@ class LibraryRpcMixin:
             return {"ok": False, "error": "Folder path is required"}
         if any(ord(ch) < 32 or ord(ch) == 127 for ch in path):
             return {"ok": False, "error": "Folder path contains invalid control characters"}
-        normalized = os.path.normpath(os.path.expanduser(path.strip()))
+        try:
+            normalized = str(resolve_allowed_user_dir(os.path.expanduser(path.strip())))
+        except ValueError as exc:
+            decky.logger.warning("add_local_music_folder rejected disallowed path: %s", exc)
+            return {"ok": False, "error": "Folder path must be an existing directory inside allowed user folders"}
         current = list(self._settings.get("local_music_dirs") or [])
         existing_keys = {os.path.normcase(os.path.normpath(p)) for p in current if isinstance(p, str)}
         if os.path.normcase(normalized) not in existing_keys:
@@ -512,7 +517,7 @@ class LibraryRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("scan_playlist_issues failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to scan playlist issues"}
 
     @rpc_safe
     async def clean_playlist_tracks(
@@ -530,7 +535,7 @@ class LibraryRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("clean_playlist_tracks failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to clean playlist tracks"}
 
     @rpc_safe
     async def undo_playlist_clean(self, undo_id: str) -> dict:
@@ -538,7 +543,7 @@ class LibraryRpcMixin:
             return await library_playlists.undo_playlist_clean(self, undo_id)
         except Exception as exc:
             decky.logger.error("undo_playlist_clean failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to undo playlist clean"}
 
     @rpc_safe
     async def get_new_drops(
@@ -556,7 +561,7 @@ class LibraryRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("get_new_drops failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to load new drops"}
 
     @rpc_safe
     async def refresh_new_drops(self, window_days: int = 30) -> dict:
@@ -567,6 +572,6 @@ class LibraryRpcMixin:
             )
         except Exception as exc:
             decky.logger.error("refresh_new_drops failed: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Failed to refresh new drops"}
 
     set_native_mix = set_native_playlist_mix

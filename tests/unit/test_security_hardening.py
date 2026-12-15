@@ -149,6 +149,34 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(passed_env)
             self.assertNotIn("LD_LIBRARY_PATH", passed_env)
 
+    async def test_add_local_music_folder_rejects_system_paths(self):
+        plugin = main.Plugin()
+        plugin._settings = {}
+        for bad in ("/etc", "/root", "/etc/ssh"):
+            res = await plugin.add_local_music_folder(bad)
+            self.assertFalse(res["ok"], f"Expected rejection for {bad}")
+            self.assertNotIn(bad, str(res.get("error", "")))
+
+    async def test_rpc_mixins_redact_raw_exception_strings(self):
+        secret = "LEAK_ME_SECRET_98765"
+        plugin = main.Plugin()
+        plugin._settings = {}
+
+        with patch.object(main.EcosystemRpcMixin, "_get_ha_emitter", side_effect=RuntimeError(secret)):
+            res_ha = await plugin.save_ha_secrets(webhook_token="tok")
+            self.assertFalse(res_ha["ok"])
+            self.assertNotIn(secret, str(res_ha.get("error", "")))
+
+        with patch("py_modules.rpc.library_mixin.library_playlists.scan_playlist_issues", side_effect=RuntimeError(secret)):
+            res_scan = await plugin.scan_playlist_issues("pl1")
+            self.assertFalse(res_scan["ok"])
+            self.assertNotIn(secret, str(res_scan.get("error", "")))
+
+        with patch.object(plugin, "_ensure_token", side_effect=RuntimeError(secret)):
+            res_af = await plugin.get_audio_features(["t1"])
+            self.assertFalse(res_af["ok"])
+            self.assertNotIn(secret, str(res_af.get("error", "")))
+
 
 if __name__ == "__main__":
     unittest.main()

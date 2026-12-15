@@ -112,7 +112,8 @@ class EcosystemRpcMixin:
             status = await self._get_voice_search_service().get_status()
             return {"ok": True, **status}
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("get_voice_search_status failed: %s", e)
+            return {"ok": False, "error": "Failed to read voice search status"}
 
     @rpc_safe
     async def list_voice_sources(self) -> dict:
@@ -123,7 +124,8 @@ class EcosystemRpcMixin:
             sources = await list_mic_sources()
             return {"ok": True, "sources": sources}
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("list_voice_sources failed: %s", e)
+            return {"ok": False, "error": "Failed to list microphone sources"}
 
     @rpc_safe
     async def start_voice_search(self, trigger_source: str = "ui") -> dict:
@@ -131,7 +133,8 @@ class EcosystemRpcMixin:
         try:
             return await self._get_voice_search_service().start(source=str(trigger_source or "ui"))
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("start_voice_search failed: %s", e)
+            return {"ok": False, "error": "Failed to start voice search"}
 
     @rpc_safe
     async def stop_voice_search(self) -> dict:
@@ -139,7 +142,8 @@ class EcosystemRpcMixin:
         try:
             return self._get_voice_search_service().stop()
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("stop_voice_search failed: %s", e)
+            return {"ok": False, "error": "Failed to stop voice search"}
 
     @rpc_safe
     async def download_voice_model(self, model_id: str) -> dict:
@@ -150,7 +154,8 @@ class EcosystemRpcMixin:
             valid_id = validate_model_id(model_id)
             return await _exec(download_model, valid_id)
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("download_voice_model failed: %s", e)
+            return {"ok": False, "error": "Failed to download voice model"}
 
     @rpc_safe
     async def delete_voice_model(self, model_id: str) -> dict:
@@ -161,7 +166,8 @@ class EcosystemRpcMixin:
             valid_id = validate_model_id(model_id)
             return await _exec(delete_voice_model, valid_id)
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("delete_voice_model failed: %s", e)
+            return {"ok": False, "error": "Failed to delete voice model"}
 
     @rpc_safe
     async def install_voice_binary(self, url: str, sha256: str) -> dict:
@@ -172,7 +178,8 @@ class EcosystemRpcMixin:
             dest_path = os.path.join(str(CACHE_DIR), "voice_bin", "whisper-cli")
             return await _exec(install_binary, url, sha256, dest_path)
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("install_voice_binary failed: %s", e)
+            return {"ok": False, "error": "Failed to install voice binary"}
 
     def _get_pocket_mode(self) -> PocketModeService:
         svc = getattr(self, "_pocket_mode", None)
@@ -214,7 +221,8 @@ class EcosystemRpcMixin:
                     await decky.emit("pocket_mode_changed", res)
             return res
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("pocket_mode transition failed: %s", e)
+            return {"ok": False, "error": "Failed to update Pocket Mode"}
 
     @rpc_safe
     async def exit_pocket_mode(self) -> dict:
@@ -226,7 +234,8 @@ class EcosystemRpcMixin:
                     await decky.emit("pocket_mode_changed", res)
             return res
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("pocket_mode transition failed: %s", e)
+            return {"ok": False, "error": "Failed to update Pocket Mode"}
 
     @rpc_safe
     async def get_pocket_mode_status(self) -> dict:
@@ -234,7 +243,8 @@ class EcosystemRpcMixin:
         try:
             return await _exec(self._get_pocket_mode().get_status)
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("get_pocket_mode_status failed: %s", e)
+            return {"ok": False, "error": "Failed to read Pocket Mode status"}
 
     @rpc_safe
     async def send_wol_packet(
@@ -249,7 +259,8 @@ class EcosystemRpcMixin:
 
             return await _exec(send_magic_packet, mac, broadcast_ip, int(port))
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("send_wol_packet failed: %s", e)
+            return {"ok": False, "error": "Failed to send Wake-on-LAN packet"}
 
     @rpc_safe
     async def check_wol_host_status(self, host: str, check_port: int = 22) -> dict:
@@ -259,7 +270,8 @@ class EcosystemRpcMixin:
 
             return await _exec(check_host_reachable, host, int(check_port))
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("check_wol_host_status failed: %s", e)
+            return {"ok": False, "error": "Failed to check Wake-on-LAN host status"}
 
     @rpc_safe
     async def save_ha_secrets(
@@ -282,7 +294,8 @@ class EcosystemRpcMixin:
                 "has_mqtt_credentials": bool(saved.get("mqtt_username") or saved.get("mqtt_password")),
             }
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("save_ha_secrets failed: %s", e)
+            return {"ok": False, "error": "Failed to save Home Assistant credentials"}
 
     @rpc_safe
     async def clear_ha_secrets(self) -> dict:
@@ -291,7 +304,8 @@ class EcosystemRpcMixin:
             await _exec(self._get_ha_emitter().clear_secrets)
             return {"ok": True, "has_webhook_token": False, "has_mqtt_credentials": False}
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("clear_ha_secrets failed: %s", e)
+            return {"ok": False, "error": "Failed to clear Home Assistant credentials"}
 
     @rpc_safe
     async def get_ha_status(self) -> dict:
@@ -310,7 +324,8 @@ class EcosystemRpcMixin:
                 "privacy_redact": bool(settings.get("ha_privacy_redact", False)),
             }
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("get_ha_status failed: %s", e)
+            return {"ok": False, "error": "Failed to read Home Assistant status"}
 
     @rpc_safe
     async def test_ha_emit(self) -> dict:
@@ -319,7 +334,8 @@ class EcosystemRpcMixin:
             settings = getattr(self, "_settings", {}) or {}
             return await self._get_ha_emitter().emit_test(settings)
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("test_ha_emit failed: %s", e)
+            return {"ok": False, "error": "Failed to send Home Assistant test event"}
 
     @rpc_safe
     async def get_spotify_flatpak_status(self, refresh: bool = False) -> dict:
@@ -328,7 +344,8 @@ class EcosystemRpcMixin:
             status = await _exec(self._get_flatpak_installer().get_status, refresh=bool(refresh))
             return {"ok": True, **status}
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("get_spotify_flatpak_status failed: %s", e)
+            return {"ok": False, "error": "Failed to read Spotify Flatpak status"}
 
     @rpc_safe
     async def start_spotify_flatpak_install(self) -> dict:
@@ -336,7 +353,8 @@ class EcosystemRpcMixin:
         try:
             return await self._get_flatpak_installer().start_install()
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("start_spotify_flatpak_install failed: %s", e)
+            return {"ok": False, "error": "Failed to start Spotify Flatpak installation"}
 
     @rpc_safe
     async def cancel_spotify_flatpak_install(self) -> dict:
@@ -344,4 +362,5 @@ class EcosystemRpcMixin:
         try:
             return await self._get_flatpak_installer().cancel_install()
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            decky.logger.error("cancel_spotify_flatpak_install failed: %s", e)
+            return {"ok": False, "error": "Failed to cancel Spotify Flatpak installation"}

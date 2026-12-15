@@ -468,20 +468,37 @@ def _clamp_with_field_meta(domain: str, field_name: str, value: Any, default: An
     return value
 
 
+def _coerce_finite_int(raw: Any, default: int, lo: int, hi: int) -> int:
+    if isinstance(raw, bool):
+        return default
+    try:
+        num_f = float(raw)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num_f):
+        return default
+    return max(lo, min(hi, int(num_f)))
+
+
+def _coerce_finite_float(raw: Any, default: float, lo: float, hi: float) -> float:
+    if isinstance(raw, bool):
+        return default
+    try:
+        num_f = float(raw)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num_f):
+        return default
+    return max(lo, min(hi, num_f))
+
+
 def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     """Sanitize a flat settings dict against all legacy + FieldMeta constraints."""
     default_settings = DEFAULT_SETTINGS
     for obsolete in ("mix_mode", "mixed_playlists"):
         saved.pop(obsolete, None)
     merged = {**copy.deepcopy(default_settings), **saved}
-    raw_cf = merged.get("crossfade_seconds", 0)
-    if isinstance(raw_cf, bool):
-        merged["crossfade_seconds"] = 0
-    else:
-        try:
-            merged["crossfade_seconds"] = max(0, min(12, int(raw_cf)))
-        except (TypeError, ValueError):
-            merged["crossfade_seconds"] = 0
+    merged["crossfade_seconds"] = _coerce_finite_int(merged.get("crossfade_seconds", 0), 0, 0, 12)
     if merged["device_name"] == "Steam Deck" and not saved.get("device_name_customized"):
         merged["device_name"] = ""
     if merged.get("audio_backend") not in VALID_AUDIO_BACKENDS:
@@ -516,10 +533,7 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
             ):
                 merged["active_game_override_snapshot"] = None
     for _k, _default in (("soundtrack_launch_debounce", 3.5), ("soundtrack_exit_debounce", 3.0)):
-        try:
-            merged[_k] = max(0.5, min(10.0, float(merged.get(_k, _default))))
-        except (TypeError, ValueError):
-            merged[_k] = _default
+        merged[_k] = _coerce_finite_float(merged.get(_k, _default), _default, 0.5, 10.0)
     if merged.get("soundtrack_unbound_policy") not in ("keep_playing", "pause"):
         merged["soundtrack_unbound_policy"] = "keep_playing"
     if not isinstance(merged.get("soundtrack_default_playlist"), str):
@@ -536,71 +550,67 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
         merged["overlay_show_progress"] = bool(merged.get("overlay_show_progress", False))
     if not isinstance(merged.get("overlay_lyrics_enabled"), bool):
         merged["overlay_lyrics_enabled"] = bool(merged.get("overlay_lyrics_enabled", False))
-    try:
-        merged["overlay_lyrics_offset_ms"] = max(-2000, min(2000, int(merged.get("overlay_lyrics_offset_ms", 0))))
-    except (TypeError, ValueError):
-        merged["overlay_lyrics_offset_ms"] = 0
-    try:
-        merged["overlay_autohide_duration_s"] = max(3, min(15, int(merged.get("overlay_autohide_duration_s", 6))))
-    except (TypeError, ValueError):
-        merged["overlay_autohide_duration_s"] = 6
+    merged["overlay_lyrics_offset_ms"] = _coerce_finite_int(
+        merged.get("overlay_lyrics_offset_ms", 0), 0, -2000, 2000
+    )
+    merged["overlay_autohide_duration_s"] = _coerce_finite_int(
+        merged.get("overlay_autohide_duration_s", 6), 6, 3, 15
+    )
     if not isinstance(merged.get("romanize_lyrics_enabled"), bool):
         merged["romanize_lyrics_enabled"] = bool(merged.get("romanize_lyrics_enabled", False))
     if merged.get("romanize_display_style") not in ("dual", "romanized_only"):
         merged["romanize_display_style"] = "dual"
     if not isinstance(merged.get("romanize_overlay_enabled"), bool):
         merged["romanize_overlay_enabled"] = bool(merged.get("romanize_overlay_enabled", False))
-    if merged.get("eq_preset") not in ("flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"):
+    if merged.get("eq_preset") not in (
+        "flat",
+        "bass",
+        "vocal",
+        "gaming",
+        "deck_speakers",
+        "late_night",
+        "tv_soundbar",
+        "custom",
+    ):
         merged["eq_preset"] = "flat"
     raw_bands = merged.get("eq_custom_bands")
     if isinstance(raw_bands, list):
         clamped_bands: list[float] = []
         for idx in range(10):
             if idx < len(raw_bands):
-                try:
-                    b_val = float(raw_bands[idx])
-                    if b_val != b_val:
-                        b_val = 0.0
-                except (TypeError, ValueError):
-                    b_val = 0.0
+                b_val = _coerce_finite_float(raw_bands[idx], 0.0, -12.0, 12.0)
             else:
                 b_val = 0.0
-            clamped_bands.append(round(max(-12.0, min(12.0, b_val)), 2))
+            clamped_bands.append(round(b_val, 2))
         merged["eq_custom_bands"] = clamped_bands
     else:
         merged["eq_custom_bands"] = [0.0] * 10
     if not isinstance(merged.get("auto_ducking"), bool):
         merged["auto_ducking"] = bool(merged.get("auto_ducking", True))
-    try:
-        merged["duck_fade_down_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_down_duration", 1.0))))
-    except (TypeError, ValueError):
-        merged["duck_fade_down_duration"] = 1.0
-    try:
-        merged["duck_fade_up_duration"] = max(0.5, min(3.0, float(merged.get("duck_fade_up_duration", 1.5))))
-    except (TypeError, ValueError):
-        merged["duck_fade_up_duration"] = 1.5
+    merged["duck_fade_down_duration"] = _coerce_finite_float(
+        merged.get("duck_fade_down_duration", 1.0), 1.0, 0.5, 3.0
+    )
+    merged["duck_fade_up_duration"] = _coerce_finite_float(
+        merged.get("duck_fade_up_duration", 1.5), 1.5, 0.5, 3.0
+    )
     if merged.get("ducking_mode") not in ("proportional", "fixed"):
         merged["ducking_mode"] = "proportional"
-    try:
-        merged["ducking_proportional_pct"] = max(10, min(90, int(merged.get("ducking_proportional_pct", 50))))
-    except (TypeError, ValueError):
-        merged["ducking_proportional_pct"] = 50
+    merged["ducking_proportional_pct"] = _coerce_finite_int(
+        merged.get("ducking_proportional_pct", 50), 50, 10, 90
+    )
     if not isinstance(merged.get("voice_ducking_enabled"), bool):
         merged["voice_ducking_enabled"] = bool(merged.get("voice_ducking_enabled", True))
-    try:
-        merged["voice_ducking_volume"] = max(10, min(50, int(merged.get("voice_ducking_volume", 25))))
-    except (TypeError, ValueError):
-        merged["voice_ducking_volume"] = 25
-    try:
-        merged["voice_ducking_hold_delay"] = max(0.5, min(3.0, float(merged.get("voice_ducking_hold_delay", 1.2))))
-    except (TypeError, ValueError):
-        merged["voice_ducking_hold_delay"] = 1.2
+    merged["voice_ducking_volume"] = _coerce_finite_int(
+        merged.get("voice_ducking_volume", 25), 25, 10, 50
+    )
+    merged["voice_ducking_hold_delay"] = _coerce_finite_float(
+        merged.get("voice_ducking_hold_delay", 1.2), 1.2, 0.5, 3.0
+    )
     if not isinstance(merged.get("sleep_timer_fade_enabled"), bool):
         merged["sleep_timer_fade_enabled"] = bool(merged.get("sleep_timer_fade_enabled", True))
-    try:
-        merged["sleep_timer_fade_duration"] = max(5, min(120, int(merged.get("sleep_timer_fade_duration", 30))))
-    except (TypeError, ValueError):
-        merged["sleep_timer_fade_duration"] = 30
+    merged["sleep_timer_fade_duration"] = _coerce_finite_int(
+        merged.get("sleep_timer_fade_duration", 30), 30, 5, 120
+    )
     for _rbool, _rdef in (
         ("resilience_auto_resume", True),
         ("resilience_bookmark_never_expires", False),
