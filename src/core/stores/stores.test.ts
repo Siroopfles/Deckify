@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react", () => ({
+  useRef: <T,>(initial: T) => ({ current: initial }),
+  useCallback: <T extends (...args: never[]) => unknown>(fn: T) => fn,
   useSyncExternalStore: <T,>(
     subscribe: (cb: () => void) => () => void,
     getSnapshot: () => T,

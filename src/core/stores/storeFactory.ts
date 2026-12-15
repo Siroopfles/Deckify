@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 
 export type StoreListener = () => void;
 
@@ -72,18 +72,77 @@ export function createExternalStore<TState extends object>(
   };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function areSelectedEqual(prev: unknown, next: unknown): boolean {
+  if (Object.is(prev, next)) return true;
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    if (prev.length !== next.length) return false;
+    for (let i = 0; i < prev.length; i++) {
+      if (!Object.is(prev[i], next[i])) return false;
+    }
+    return true;
+  }
+  if (isPlainObject(prev) && isPlainObject(next)) {
+    return shallowEqual(prev, next);
+  }
+  return false;
+}
+
+interface SelectorCache<TState, TSelected> {
+  initialized: boolean;
+  snapshot: TState | undefined;
+  selector: ((state: TState) => TSelected) | undefined;
+  selected: TSelected | undefined;
+}
+
 /**
  * React hook factory wrapping `useSyncExternalStore` for any `ExternalStore`.
+ * Caches the last `(snapshot, selector, selected)` tuple so derived object/array
+ * selectors stay referentially stable across unchanged snapshots.
  */
 export function createStoreHook<TState extends object>(store: ExternalStore<TState>) {
   function useStore(): TState;
   function useStore<TSelected>(selector: (state: TState) => TSelected): TSelected;
   function useStore<TSelected>(selector?: (state: TState) => TSelected): TState | TSelected {
-    return useSyncExternalStore(
-      store.subscribe,
-      () => (selector ? selector(store.getSnapshot()) : store.getSnapshot()),
-      () => (selector ? selector(store.getSnapshot()) : store.getSnapshot()),
-    );
+    const cacheRef = useRef<SelectorCache<TState, TSelected>>({
+      initialized: false,
+      snapshot: undefined,
+      selector: undefined,
+      selected: undefined,
+    });
+
+    const getSnapshot = useCallback((): TState | TSelected => {
+      const snapshot = store.getSnapshot();
+      if (!selector) {
+        return snapshot;
+      }
+      const cache = cacheRef.current;
+      if (
+        cache.initialized &&
+        Object.is(snapshot, cache.snapshot) &&
+        Object.is(selector, cache.selector)
+      ) {
+        return cache.selected as TSelected;
+      }
+      const next = selector(snapshot);
+      if (cache.initialized && areSelectedEqual(cache.selected, next)) {
+        cache.snapshot = snapshot;
+        cache.selector = selector;
+        return cache.selected as TSelected;
+      }
+      cache.initialized = true;
+      cache.snapshot = snapshot;
+      cache.selector = selector;
+      cache.selected = next;
+      return next;
+    }, [selector]);
+
+    return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
   }
   return useStore;
 }

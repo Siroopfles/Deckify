@@ -312,6 +312,61 @@ export function translate(
   return interpolate(template, params);
 }
 
+interface LocaleCallbacks {
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  formatPlural: (
+    prefix: PluralPrefix,
+    count: number,
+    params?: Record<string, string | number>,
+  ) => string;
+}
+
+interface TranslationHandle extends LocaleCallbacks {
+  locale: SupportedLocale;
+  uiLanguage: UiLanguageSetting;
+  setUiLanguage: (lang: UiLanguageSetting | string) => void;
+}
+
+const localeCallbacksCache = new Map<SupportedLocale, LocaleCallbacks>();
+const translationHandleCache = new Map<string, TranslationHandle>();
+
+function getLocaleCallbacks(locale: SupportedLocale): LocaleCallbacks {
+  let cached = localeCallbacksCache.get(locale);
+  if (!cached) {
+    cached = {
+      t: (key: TranslationKey, params?: Record<string, string | number>) =>
+        translate(key, params, locale),
+      formatPlural: (
+        prefix: PluralPrefix,
+        count: number,
+        params?: Record<string, string | number>,
+      ) => formatPlural(prefix, count, params, locale),
+    };
+    localeCallbacksCache.set(locale, cached);
+  }
+  return cached;
+}
+
+function getTranslationHandle(
+  locale: SupportedLocale,
+  uiLanguage: UiLanguageSetting,
+): TranslationHandle {
+  const cacheKey = `${locale}:${uiLanguage}`;
+  let cached = translationHandleCache.get(cacheKey);
+  if (!cached) {
+    const { t, formatPlural: plural } = getLocaleCallbacks(locale);
+    cached = {
+      t,
+      formatPlural: plural,
+      locale,
+      uiLanguage,
+      setUiLanguage,
+    };
+    translationHandleCache.set(cacheKey, cached);
+  }
+  return cached;
+}
+
 export function useTranslation() {
   const [uiLanguage, setLocalLang] = useState<UiLanguageSetting>(currentUiLanguage);
   const [, setLocaleRevision] = useState<number>(0);
@@ -336,20 +391,5 @@ export function useTranslation() {
     }
   }, [locale]);
 
-  const t = (key: TranslationKey, params?: Record<string, string | number>) =>
-    translate(key, params, locale);
-
-  const plural = (
-    prefix: PluralPrefix,
-    count: number,
-    params?: Record<string, string | number>,
-  ) => formatPlural(prefix, count, params, locale);
-
-  return {
-    t,
-    formatPlural: plural,
-    locale,
-    uiLanguage,
-    setUiLanguage,
-  };
+  return getTranslationHandle(locale, uiLanguage);
 }
