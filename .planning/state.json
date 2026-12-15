@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.9.0-beta.2",
+  "milestone": "v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening",
   "phases": [
     {
       "number": "1",
@@ -275,9 +275,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 47)",
+    "reason": "Phase 2 of 6 — needs a plan"
   },
-  "updated_at": "2026-12-15T17:37:34.696Z"
+  "updated_at": "2026-12-15T18:23:16.833Z"
 }
