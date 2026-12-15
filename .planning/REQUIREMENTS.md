@@ -304,6 +304,14 @@
 - [ ] **DEF-07** `MEDIUM` (Phase 44) — Resolve `44-VERIFICATION.md` (`human_needed` — TV Immersion, Canvas, Pocket Mode & Ecosystem)
 - [ ] **DEF-08** `MEDIUM` (Phase 45) — Resolve `45-VERIFICATION.md` (`human_needed` — Safe Mode Recovery & Layout Portability)
 
+## Phase 46 Follow-Ups (Tracked for Phases 48–51)
+
+- [ ] **P46-FU-01** `MEDIUM` (from `DOM-05` / Phase 46-01) — Add snapshot-update API to `storage` so a mid-batch DELETE failure in `clean_playlist_tracks` trims un-deleted items from the saved undo snapshot (target: Phase 49)
+- [ ] **P46-FU-02** `HIGH` (from `FE-CORE-10` / Phase 46-02 `D-06`) — Migrate the remaining 131 `invokeOk` bypasses to validated RPC schemas (target: Phase 48/49)
+- [ ] **P46-FU-03** `MEDIUM` (from Phase 46 closeout) — Complete live Steam Machine deploy/CDP check for Phase 46 fixes, promote `46-VALIDATION.md` from `draft` (`/gsd-validate-phase 46`), and run `/gsd-secure-phase 46` (target: Phase 50/51)
+
+*(Note: `tests/unit/test_features.py` needing `PYTHONPATH=tests/unit` due to bare `from test_token_refresh import main` is already tracked under **TEST-12** in Phase 50; repo `SECURITY.md` sync is already tracked under **OPS-09** in Phase 50.)*
+
 ---
 
 ## Traceability Matrix (Per Phase)
