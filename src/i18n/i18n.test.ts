@@ -220,6 +220,7 @@ describe("Deckify i18n engine (on-demand RPC loading)", () => {
     expect(getResolvedLocale()).toBe("nl");
     await Promise.resolve();
     await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(translate("common.playTrack")).toBe("Nummer afspelen");
 
     setUiLanguage("invalid-locale" as unknown as "auto");

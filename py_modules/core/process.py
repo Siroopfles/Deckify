@@ -1,6 +1,7 @@
 """Async executor and SteamOS user-session subprocess command helpers."""
 
 import asyncio
+import functools
 import os
 import re
 import sys
@@ -21,11 +22,13 @@ _ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 async def _exec_impl(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-    timeout = kwargs.get("timeout", 10)
+    timeout = kwargs.pop("timeout", 10) if "timeout" in kwargs else 10
+    fn_kwargs = dict(kwargs)
+    call_target = functools.partial(fn, *args, **fn_kwargs) if fn_kwargs else functools.partial(fn, *args)
     try:
         loop = asyncio.get_running_loop()
         return await asyncio.wait_for(
-            loop.run_in_executor(None, fn, *args),
+            loop.run_in_executor(None, call_target),
             timeout=timeout,
         )
     except TimeoutError as exc:

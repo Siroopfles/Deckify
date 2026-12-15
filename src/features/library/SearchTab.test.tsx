@@ -1352,6 +1352,8 @@ describe("SearchTab Browse Categories & Category Drill-Down (G-26-3)", () => {
       },
     };
 
+    stateSlots.length = 0;
+    stateIdx = 0;
     const tree = renderSearchTab({
       searchQuery: "",
       travelModeEnabled: true,
@@ -1383,6 +1385,8 @@ describe("SearchTab Browse Categories & Category Drill-Down (G-26-3)", () => {
     };
 
     beforeEach(() => {
+      stateSlots.length = 0;
+      stateIdx = 0;
       eventListeners.clear();
       mockGetVoiceSearchStatus.mockReset();
       mockStartVoiceSearch.mockReset();

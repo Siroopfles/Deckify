@@ -3,7 +3,7 @@ status: testing
 phase: 42-audio-dsp-2-0-bluetooth-profiles-smart-ducking
 source: [42-VERIFICATION.md]
 started: 2026-12-14T06:46:47Z
-updated: 2026-12-14T06:46:47Z
+updated: 2026-12-15T08:17:00Z
 ---
 
 ## Current Test
@@ -26,7 +26,9 @@ result: [pending]
 
 ### 3. Audible click-test & live AV latency feel in SteamOS GamepadUI CEF (DSP-05)
 expected: Open Latency Calibration Modal from Audio & DSP (or from a BT profile), tap A on the visual pulse/click, save the offset, and confirm synced lyrics / klyric align perceptually with speaker/BT audio.
-result: [pending]
+result: issue
+reported: "Hoor geen click en kan niet makkelijk in het menu met de controller geen auto focus ofzo"
+severity: major
 
 ### 4. Run read-only Decky CDP canary `22-phase42-audio-dsp.mjs` on live Steam Machine
 expected: Execute the bundled `scripts/steam-cdp-verify.mjs` suite (including `22-phase42-audio-dsp`) against SteamOS CEF and inspect `test-results/cdp/phase42-audio-dsp.png`.
@@ -36,9 +38,18 @@ result: pass
 
 total: 4
 passed: 1
-issues: 0
-pending: 3
+issues: 1
+pending: 2
 skipped: 0
 blocked: 0
 
 ## Gaps
+
+- truth: "Latency Calibration Modal plays an audible click and immediately focuses a controller-navigable control on open"
+  status: failed
+  reason: "User reported: Hoor geen click en kan niet makkelijk in het menu met de controller geen auto focus ofzo"
+  severity: major
+  test: 3
+  artifacts:
+    - path: "src/features/settings/LatencyCalibrationModal.tsx"
+      issue: "Web Audio API click may be suspended/inaudible in SteamOS CEF and modal lacks controller auto-focus / Focusable trap"

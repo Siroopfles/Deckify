@@ -44,6 +44,7 @@ sys.modules.setdefault(
 
 from py_modules.core import (  # noqa: E402
     config,
+    db as db_mod,
     privacy,
     resilience,
     settings_rpc,
@@ -623,7 +624,7 @@ class TestStorageCoverage(unittest.TestCase):
             svc = storage.StorageService(db_path=db_path, auto_initialize=False)
             self.assertEqual(svc.db_path, os.path.abspath(db_path))
             calls = 0
-            orig_apply = svc._apply_migrations
+            orig_apply = db_mod.apply_migrations
 
             def _fail_once(conn: sqlite3.Connection) -> None:
                 nonlocal calls
@@ -633,8 +634,8 @@ class TestStorageCoverage(unittest.TestCase):
                 orig_apply(conn)
 
             with (
-                patch.object(svc, "_apply_migrations", side_effect=_fail_once),
-                patch.object(svc, "_quarantine_db_files") as mock_q,
+                patch.object(db_mod, "apply_migrations", side_effect=_fail_once),
+                patch.object(svc._db, "quarantine_db_files") as mock_q,
             ):
                 svc.initialize()
             self.assertEqual(calls, 2)

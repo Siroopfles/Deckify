@@ -1764,7 +1764,11 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
         runtime_tsx = (
-            read_project_file("src/core/pluginRuntime.tsx") + "\n" + read_project_file("src/core/rpcClient.ts")
+            read_project_file("src/core/pluginRuntime.tsx")
+            + "\n"
+            + read_project_file("src/core/rpcClient.ts")
+            + "\n"
+            + read_project_file("src/core/rpc/settings.ts")
         )
         qam_tsx = read_project_file("src/app/qam/QuickAccessMenu.tsx")
         self.assertIn("handle_app_lifetime_event", runtime_tsx)

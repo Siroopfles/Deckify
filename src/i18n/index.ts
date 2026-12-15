@@ -1,4 +1,3 @@
-import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 import type { LocaleResult } from "../contracts/rpc";
 import { en } from "./locales/en";
@@ -170,6 +169,7 @@ export async function loadLocale(locale: SupportedLocale): Promise<TranslationDi
 
   const task = (async (): Promise<TranslationDictionary> => {
     try {
+      const { callable } = await import("@decky/api");
       const fetchLocale = callable<[string], LocaleResult>("get_locale");
       const res = await fetchLocale(locale);
       if (

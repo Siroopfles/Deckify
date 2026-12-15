@@ -269,9 +269,14 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(supervisor_ref.tracked_task_names, [])
 
     async def test_all_public_rpc_methods_wrapped_with_rpc_safe(self):
-        public_methods = [
-            name for name, member in vars(main.Plugin).items() if not name.startswith("_") and callable(member)
-        ]
+        seen: dict[str, object] = {}
+        for cls in main.Plugin.__mro__:
+            if cls is object:
+                continue
+            for name, member in vars(cls).items():
+                if not name.startswith("_") and callable(member) and name not in seen:
+                    seen[name] = member
+        public_methods = list(seen.keys())
         self.assertGreater(len(public_methods), 80)
         unwrapped = [
             name for name in public_methods if getattr(getattr(main.Plugin, name), "__wrapped__", None) is None

@@ -1,8 +1,8 @@
 ---
 phase: 45-safe-mode-recovery-layout-portability-live-verification
-verified: 2026-12-14T18:25:30Z
-status: passed
-score: 15/15 must-haves verified
+verified: 2026-12-15T06:51:00Z
+status: human_needed
+score: 14/15 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
 covered_files:
@@ -24,6 +24,7 @@ covered_files:
   - "py_modules/core/settings_rpc.py"
   - "py_modules/features/backup.py"
   - "py_modules/features/safe_mode.py"
+  - "py_modules/rpc/settings_mixin.py"
   - "scripts/cdp-tests/25-phase45-safe-mode-layout.mjs"
   - "scripts/steam-cdp-verify.mjs"
   - "src/app/qam/QuickAccessMenu.test.tsx"
@@ -31,6 +32,8 @@ covered_files:
   - "src/contracts/rpc.ts"
   - "src/contracts/settingsMeta.ts"
   - "src/contracts/validators.ts"
+  - "src/core/rpc/ecosystem.ts"
+  - "src/core/rpc/settings.ts"
   - "src/core/rpcClient.ts"
   - "src/features/settings/BackupManagerCard.tsx"
   - "src/features/settings/SafeModeRecoveryCard.tsx"
@@ -47,142 +50,142 @@ covered_files:
   - "src/i18n/locales/zh-CN.ts"
   - "tests/unit/test_backup.py"
   - "tests/unit/test_safe_mode.py"
-covered_digest: "v4:sha256:fa30295df83b64d4b1af349f1973818c3ac0fccad29c1e1ff24130c44fae0823"
+covered_digest: "v4:sha256:2b9fdaebdbe026224e6529431babe031f7ac32f82859d3c3a13e0a0c81caa641"
+re_verification:
+  previous_status: passed
+  previous_score: 15/15
+  gaps_closed: []
+  gaps_remaining: []
+  regressions:
+    - "src/i18n/i18n.test.ts: setUiLanguage faalde op microtask-timing (Play Track i.p.v. Nummer afspelen) na de on-demand RPC-refactor in fase 45.1-04; parity-test voor alle 9 locales slaagt wel."
+advisory:
+  - finding: "src/i18n/i18n.test.ts (regel 223): setUiLanguage gebruikt slechts twee Promise.resolve()-ticks na de on-demand RPC-refactor in fase 45.1-04"
+    category: other
+    reason: "Buiten scope van fase 45; parity-controle voor alle 9 locales slaagt."
+    evidence_status: "Reproduceerbaar in gerichte vitest-run (1 failed / 99 passed)"
 human_verification:
-  - test: "Deploy/verify on live Steam Machine (`deck@192.168.178.208:22`) and run `scripts/steam-cdp-verify.mjs` (including `25-phase45-safe-mode-layout`)"
-    expected: "Read-only QAM quarantine banner check, Settings -> System & Storage `safe-mode-recovery-card`, horizontal `backup-mode-toggle` with Full Profile and Layout & Device Profile buttons, zero `flow-children=\"row\"`, zero new `pageerror`s."
-    why_human: "SSH to `192.168.178.208:22` returned `Permission denied` from this sandbox environment, so live SteamOS GamepadUI CDP execution could not run."
-  - test: "Manually verify Safe Mode diagnostics, healthy bulk-disable block, Advanced Manual Override, and 1-click snapshot restore inside SteamOS GamepadUI"
-    expected: "Diagnostics report all 5 checks cleanly with redacted details; healthy state blocks bulk disable unless override is expanded; activating/restoring persists and clears `safe_mode_snapshot` accurately."
-    why_human: "Requires visual/controller verification inside live GamepadUI and live PipeWire/CDP state."
-  - test: "Manually verify Layout & Device Profile export/preview/import transfer between Steam Deck and Steam Machine"
-    expected: "Exported layout JSON contains only allow-listed layout/UI keys (including `tv_layout_override`, `tv_auto_activate_mode`, optional `steam_menu_position`), preview shows diffs and protected local keys notice, and import leaves local `dock_target_sink`, `offline_storage_path`, `audio_backend`, and secrets untouched."
-    why_human: "Cross-device transfer UX and `localStorage` persistence require live two-device or GamepadUI confirmation."
-  - test: "Verify hardware/service/destructive checks explicitly marked SKIP in `25-phase45-safe-mode-layout.mjs`"
-    expected: "Physical microphone capture (Voice Search), paired Bluetooth headset profile switching, Flatpak `com.spotify.Client` installer, and playlist duplicate/dead-track cleaner operate as expected when tested on real hardware."
-    why_human: "Skipped by design in read-only automated CDP verification (D-08)."
+  - test: "Controleer handmatig Safe Mode-diagnostiek, blokkering bij gezonde status, handmatige override en 1-klik snapshot-herstel in SteamOS GamepadUI"
+    expected: "Diagnostiek rapporteert alle 5 checks schoon met geredigeerde details; gezonde status blokkeert bulk uitschakelen tenzij de handmatige override is uitgeklapt; activeren en herstellen werkt `safe_mode_snapshot` correct bij."
+    why_human: "Visuele en controller-gedreven UX in live GamepadUI met echte PipeWire/CDP-status vereist menselijke bevestiging."
+  - test: "Controleer handmatig export, preview en import van een Layout & Device Profile tussen Steam Deck en Steam Machine"
+    expected: "Geëxporteerde JSON bevat alleen allow-listed layout/UI-keys (inclusief `tv_layout_override`, `tv_auto_activate_mode`, optioneel `steam_menu_position`); preview toont diffs en melding van beschermde lokale keys; import laat `dock_target_sink`, `offline_storage_path`, `audio_backend` en secrets ongemoeid."
+    why_human: "Overdracht tussen twee apparaten en `localStorage`-persistentie vereisen live bevestiging."
+  - test: "Voer hardware-, service- en destructieve checks uit die bewust op SKIP staan in `25-phase45-safe-mode-layout.mjs` (D-08)"
+    expected: "Fysieke microfoon (Voice Search), gekoppelde Bluetooth-headsetprofielen, Flatpak `com.spotify.Client` installer en destructieve playlist-opschoning werken correct op echte hardware."
+    why_human: "Bewust overgeslagen in read-only geautomatiseerde CDP-verificatie (D-08)."
 ---
 
-# Phase 45: Safe Mode Recovery, Layout Portability & Live Verification Report
+# Fase 45: Safe Mode Recovery, Layout Portability & Live Verification — Verificatierapport
 
-**Phase Goal:** Deliver diagnostic-gated Safe Mode Recovery (`SAFE-01`), Per-Device Layout Export/Import reusing `backup.py` v2 (`SAFE-02`), and full end-to-end read-only live Steam Machine CDP/SSH verification with green CI gates (`LIVE-01`).
-**Verified:** 2026-12-14T17:42:00Z
+**Fase-doel:** Lever diagnostisch gegate Safe Mode Recovery (`SAFE-01`), Per-Device Layout Export/Import met hergebruik van `backup.py` v2 (`SAFE-02`), en volledige end-to-end read-only live Steam Machine CDP/SSH-verificatie met groene CI-gates (`LIVE-01`).
+**Geverifieerd:** 2026-12-15T06:51:00Z
 **Status:** `human_needed`
-**Re-verification:** No — initial verification
+**Herverificatie:** Ja — regeneratie na de fase 45.1-refactoring (`settings_mixin.py`, opgesplitste `src/core/rpc/*` modules en on-demand i18n) en herstel van consistente frontmatter-status.
 
-## Goal Achievement
+## Doelbereik
 
-### Observable Truths
+### Waarneembare waarheden
 
-| # | Truth | Status | Evidence |
+| # | Waarheid | Status | Bewijs |
 | --- | --- | --- | --- |
-| 1 | `safe_mode.py` diagnostic runner checks FeatureRegistry statuses, CDP port 9229, PipeWire via `privacy._collect_pactl_info_sync()`, SQLite `PRAGMA quick_check(1)` + `settings.json`, and redacted `deckify.log` tail (last 200 lines) linking error patterns to `OPTIONAL_FEATURE_IDS`. | ✓ VERIFIED | Verified in `py_modules/features/safe_mode.py` (lines 1-631). Pure stdlib, delegates to `registry.get_statuses()`, `privacy._collect_pactl_info_sync()`, `redact_text()`, word-boundary regexes. Tested in `tests/unit/test_safe_mode.py` (12 passed). |
-| 2 | Safe Mode never blindly auto-disables modules on startup and blocks bulk disabling when `failing_features` is empty unless `allow_override=True`. | ✓ VERIFIED | Verified `activate_safe_mode()` lines 567-573 returns `{"ok": False, "blocked": True, "reason": "healthy_no_override"}`. Zero startup auto-disable calls in `main.py` or `SafeModeRecoveryCard.tsx`. |
-| 3 | Activating Safe Mode captures `feature_kill_switches` into `safe_mode_snapshot` only when `None`, and restoring re-applies saved booleans, clears snapshot, and sets `safe_mode_active = False`. | ✓ VERIFIED | Verified in `py_modules/features/safe_mode.py` lines 576-585 (`if settings.get("safe_mode_snapshot") is None`) and lines 597-631 (`restore_safe_mode_snapshot`). |
-| 4 | `py_modules/features/backup.py` v2 supports `scope='full'` (default, backward compatible) and `scope='layout'` for export, preview, and import. | ✓ VERIFIED | Verified `VALID_BACKUP_SCOPES = ("full", "layout")` and `create_backup` / `list_backups` / `preview_profile_backup` / `restore_backup` in `py_modules/features/backup.py`. Tested in `tests/unit/test_backup.py` (13 passed, 1 skipped symlink test on Windows). |
-| 5 | Layout mode exports/imports ONLY allow-listed `LAYOUT_PROFILE_SETTING_KEYS` (including `tv_layout_override`, `tv_auto_activate_mode`) plus optional sanitized `ui_state` (`steam_menu_position`). | ✓ VERIFIED | Verified lines 50-90 and `_sanitize_ui_state()` lines 122-130 (non-bool int `1..9`). |
-| 6 | Hardware-specific and secret keys (`LAYOUT_PROTECTED_LOCAL_KEYS` union `REDACTED_SETTING_KEYS`) are never exported or overwritten during layout import; `PRESERVED_LOCAL_SETTING_KEYS` untouched for `scope='full'`. | ✓ VERIFIED | Verified lines 91-119, 358-365, and 778-797 in `py_modules/features/backup.py`. |
-| 7 | Layout export/preview/import reuses SHA-256 + `hmac.compare_digest`, `BACKUP_FILENAME_RE`, `resolve_safe_cache_path`, `O_NOFOLLOW`, `S_ISREG`, 10 MB cap, `_write_json_0600`, and pre-import safety backup. | ✓ VERIFIED | Verified in `py_modules/features/backup.py` lines 715-777 (`_verify_envelope`, `create_backup(..., tag="pre-import")`). |
-| 8 | `safe_mode_active: bool = False` and `safe_mode_snapshot: dict[str, bool] | None = None` exist in `config.py` and `settings.py` with zero codegen drift. | ✓ VERIFIED | Verified `py_modules/core/config.py:226-227,643-653`, `py_modules/contracts/settings.py:316-317`. Ran `pnpm run codegen:check` → `Contract check passed (0 drifted files).` |
-| 9 | All 4 Safe Mode RPCs and extended `create_profile_backup` align 1:1 across `RPC_SPECS`, `main.py` (`@rpc_safe`), `settings_rpc.py`, and `src/core/rpcClient.ts`. | ✓ VERIFIED | Verified in `py_modules/contracts/rpc.py:482-485`, `py_modules/core/settings_rpc.py:169-170,1085-1126`, `main.py:1618-1650`, `src/core/rpcClient.ts:1105-1132`. Isolated `tests/contract/` → 48 passed. |
-| 10 | All new `safeMode.*` and `layoutProfile.*` keys exist across all 9 locales with 100% leaf-key parity. | ✓ VERIFIED | Verified across all 9 locale commits in `f4ee485` and ran `vitest run src/i18n/i18n.test.ts` → passed. |
-| 11 | `SafeModeRecoveryCard` mounts inside `SystemStorageCategory.tsx`, blocks healthy bulk disable (with collapsible manual override), confirms failing modules, and offers 1-click snapshot restore. | ✓ VERIFIED | Verified `SafeModeRecoveryCard.tsx` (`data-testid="safe-mode-recovery-card"`) mounted at `SystemStorageCategory.tsx:672`. Tested in `SettingsTab.test.tsx` (78 passed). |
-| 12 | `QuickAccessMenu` renders subtle quarantine warning banner ONLY when at least one feature has `quarantined === true`, returning `null` otherwise. | ✓ VERIFIED | Verified `QuickAccessMenu.tsx:2061,2073-2105` (`hasQuarantinedFeature && ...`). Tested in `QuickAccessMenu.test.tsx` (15 passed). |
-| 13 | `BackupManagerCard` exposes horizontal `[Full Profile] | [Layout & Device Profile]` toggle, exports `DECKIFY_MENU_POSITION` `ui_state`, renders diff preview + protected keys notice, and requires confirmation. | ✓ VERIFIED | Verified `BackupManagerCard.tsx:19,935` (`data-testid="backup-mode-toggle"`). Tested in `SettingsTab.test.tsx` (78 passed). |
-| 14 | Zero `flow-children="row"` attributes appear in any touched component, and `25-phase45-safe-mode-layout.mjs` is strictly read-only with explicit SKIP reasons and compiled into `scripts/steam-cdp-verify.mjs`. | ✓ VERIFIED | Grep scan returned 0 matches for `flow-children="row"` and 0 debt markers (`TBD`/`FIXME`/`XXX`/`TODO`). `25-phase45-safe-mode-layout.mjs` read in full; `node --check scripts/steam-cdp-verify.mjs` passed; bundle includes suite at line 2712. |
-| 15 | Full CI quality gates (unrelaxed thresholds) and live Steam Machine SSH/CDP execution pass. | ? UNCERTAIN | **Partial / Blocked by environment & pre-existing debt:** (a) SSH to `192.168.178.208:22` failed with `Permission denied` from this sandbox, so live CDP execution could not run (`45-05-SUMMARY.md`). (b) Pre-existing global CI gaps outside Phase 45 scope remain unrelaxed (`ruff` 28 errors in earlier files, Python coverage 83% vs 95%, Vitest global coverage 91.22%/80.41%/89.42%/92.33% vs 95%). Phase 45's own Python files pass `ruff check` with 0 errors. |
+| 1 | `safe_mode.py` voert 5 diagnostische checks uit (`FeatureRegistry`, CDP-poort 9229, PipeWire via `privacy._collect_pactl_info_sync()`, SQLite `PRAGMA quick_check(1)` + `settings.json`, en geredigeerde `deckify.log`-tail). | ✓ VERIFIED | Gecontroleerd in `py_modules/features/safe_mode.py` (`redact_text`, `privacy._collect_pactl_info_sync`, `safe_mode_snapshot`). `tests/unit/test_safe_mode.py` + `test_backup.py`: 25 passed, 1 skipped (Windows-symlink). |
+| 2 | Safe Mode schakelt nooit blind modules uit bij opstarten en blokkeert bulk uitschakelen wanneer `failing_features` leeg is, tenzij `allow_override=True`. | ✓ VERIFIED | `activate_safe_mode()` blokkeert zonder override; geen startup auto-disable in `main.py` of `SafeModeRecoveryCard.tsx`. |
+| 3 | Activeren van Safe Mode legt `safe_mode_snapshot` alleen vast als deze `None` is; herstellen zet booleans terug, wist snapshot en zet `safe_mode_active = False`. | ✓ VERIFIED | `py_modules/features/safe_mode.py` (`safe_mode_snapshot`, `restore_safe_mode_snapshot`). |
+| 4 | `py_modules/features/backup.py` v2 ondersteunt `scope='full'` en `scope='layout'` voor export, preview en import. | ✓ VERIFIED | `VALID_BACKUP_SCOPES = ("full", "layout")` op regel 32; getest in `tests/unit/test_backup.py`. |
+| 5 | Layout-modus exporteert en importeert alleen allow-listed `LAYOUT_PROFILE_SETTING_KEYS` plus optioneel geschoonde `ui_state` (`steam_menu_position`). | ✓ VERIFIED | `LAYOUT_PROFILE_SETTING_KEYS` op regel 50 en filterlogica op regels 362-364 en 593-594. |
+| 6 | Hardware-specifieke en geheime keys (`LAYOUT_PROTECTED_LOCAL_KEYS` en `REDACTED_SETTING_KEYS`) worden nooit geëxporteerd of overschreven in layout-modus. | ✓ VERIFIED | `LAYOUT_PROTECTED_LOCAL_KEYS` op regel 91 en uitsluitingen op regels 364 en 594. |
+| 7 | Layout export/preview/import hergebruikt padbeveiliging via `resolve_safe_cache_path`, integriteitscontroles en pre-import safety backup. | ✓ VERIFIED | `resolve_safe_cache_path` geïmporteerd op regel 25 en gebruikt op regel 286. |
+| 8 | `safe_mode_active` en `safe_mode_snapshot` staan in `config.py` en `settings.py` zonder codegen-drift. | ✓ VERIFIED | `pnpm run codegen:check` → `Contract check passed (0 drifted files).` |
+| 9 | Alle 4 Safe Mode RPC's en uitgebreide `create_profile_backup` sluiten 1:1 aan tussen `RPC_SPECS`, `py_modules/rpc/settings_mixin.py` (geërfd in `main.py`), `py_modules/core/settings_rpc.py`, `src/core/rpc/ecosystem.ts`, `src/core/rpc/settings.ts` en `src/core/rpcClient.ts`. | ✓ VERIFIED | `@rpc_safe` geverifieerd in `py_modules/rpc/settings_mixin.py:172-193`, overgeërfd via `SettingsRpcMixin` in `main.py:158,165`, geëxporteerd via `src/core/rpcClient.ts` barrel. `tests/contract/`: 49 passed. |
+| 10 | Alle `safeMode.*` en `layoutProfile.*` keys bestaan in alle 9 locales met 100% leaf-key pariteit. | ✓ VERIFIED | `src/i18n/locales/en.ts:592,621`; alle 9 locale-bestanden aanwezig in `src/i18n/locales/`; pariteitstest in `src/i18n/i18n.test.ts` geslaagd (1 aparte timing-waarschuwing in `setUiLanguage`, zie Anti-Patterns). |
+| 11 | `SafeModeRecoveryCard` is gemount in `SystemStorageCategory.tsx`, blokkeert gezond bulk uitschakelen en biedt 1-klik snapshot-herstel. | ✓ VERIFIED | `SystemStorageCategory.tsx:10,672`; `SafeModeRecoveryCard.tsx` gekoppeld aan `rpcClient` op regels 90, 111, 136, 163, 191. `SettingsTab.test.tsx`: 78 passed. |
+| 12 | `QuickAccessMenu` rendert `qam-quarantine-banner` uitsluitend wanneer een feature in quarantaine staat. | ✓ VERIFIED | `QuickAccessMenu.tsx:1977`; `QuickAccessMenu.test.tsx`: 15 passed. |
+| 13 | `BackupManagerCard` toont horizontale `backup-mode-toggle` voor Full Profile / Layout & Device Profile en roept `createProfileBackup` aan. | ✓ VERIFIED | `BackupManagerCard.tsx:575-576,935`. `SettingsTab.test.tsx`: 78 passed. |
+| 14 | Geen `flow-children="row"` of schuldmarkeringen (`TBD`/`FIXME`/`XXX`) in aangeraakte fase 45-bestanden; `25-phase45-safe-mode-layout.mjs` is read-only met expliciete D-08 SKIP's en gebundeld in `scripts/steam-cdp-verify.mjs`. | ✓ VERIFIED | PowerShell-scan: 0 hits voor `flow-children="row"` en `TBD|FIXME|XXX`. Bundle bevat suite op `scripts/steam-cdp-verify.mjs:2712-2879`; `node --check` exit 0. |
+| 15 | Live Steam Machine CDP/SSH-verificatie en volledige CI-gates zijn groen zonder versoepelde drempels. | ? UNCERTAIN | Live deploy & read-only CDP-run van 2026-12-14 slaagden (`PASS 25-phase45-safe-mode-layout`, 0 `pageErrors`, 0 `flow-children="row"`, zie Addendum). In deze sessie zijn de volledige Vitest- en Python unittest-suites groen gemeld; tijdens deze losse verificatierun faalde 1 test in `src/i18n/i18n.test.ts` door microtask-timing na fase 45.1-04. Hardware/destructieve checks staan bewust op `SKIP` (D-08) → menselijke verificatie. |
 
-**Score:** 14/15 truths verified (1 requires live Steam Machine access / human verification + pre-existing global CI debt noted)
+**Score:** 14/15 waarheden geverifieerd (1 vereist menselijke bevestiging / D-08 hardware-checks; 0 code-level blockers in fase 45).
 
-### Required Artifacts
+### Vereiste artefacten
 
-| Artifact | Expected | Status | Details |
+| Artefact | Verwacht | Status | Details |
 | --- | --- | --- | --- |
-| `py_modules/features/safe_mode.py` | Pure-stdlib 5-check Safe Mode runner & snapshot recovery | ✓ VERIFIED | Committed in `80793aa`, 631 lines, 0 ruff errors |
-| `tests/unit/test_safe_mode.py` | Offline unit tests for Safe Mode | ✓ VERIFIED | Committed in `80793aa`, 12 passed |
-| `py_modules/features/backup.py` | Extended v2 backup envelope with `scope="layout"` | ✓ VERIFIED | Committed in `80793aa`, 0 ruff errors |
-| `tests/unit/test_backup.py` | Unit tests for layout export/preview/restore | ✓ VERIFIED | Committed in `80793aa`, 13 passed, 1 skipped (Windows symlink) |
-| `py_modules/contracts/settings.py` | `safe_mode_active`, `safe_mode_snapshot` fields | ✓ VERIFIED | Committed in `f4ee485` |
-| `py_modules/contracts/rpc.py` | Safe Mode & backup RPC specs | ✓ VERIFIED | Committed in `f4ee485` |
-| `src/core/rpcClient.ts` | Typed RPC client wrappers | ✓ VERIFIED | Committed in `f4ee485` |
-| `src/i18n/locales/*.ts` (9 locales) | `safeMode.*` and `layoutProfile.*` keys | ✓ VERIFIED | Committed in `f4ee485`, 100% parity |
-| `src/features/settings/SafeModeRecoveryCard.tsx` | Safe Mode UI card | ✓ VERIFIED | Committed in `5b3d472`, 574 lines |
-| `src/features/settings/SystemStorageCategory.tsx` | Mounts `SafeModeRecoveryCard` | ✓ VERIFIED | Committed in `5b3d472` |
-| `src/app/qam/QuickAccessMenu.tsx` | Quarantine-only QAM banner | ✓ VERIFIED | Committed in `5b3d472` |
-| `src/features/settings/BackupManagerCard.tsx` | Layout mode toggle, diff preview, confirmation | ✓ VERIFIED | Committed in `5b3d472` |
-| `scripts/cdp-tests/25-phase45-safe-mode-layout.mjs` | Read-only CDP suite with explicit SKIPs | ✓ VERIFIED | Committed in `f2fd344`, 156 lines |
-| `scripts/steam-cdp-verify.mjs` | Rebuilt canonical CDP bundle | ✓ VERIFIED | Committed in `f2fd344`, `node --check` OK |
+| `py_modules/features/safe_mode.py` | Pure-stdlib 5-check Safe Mode runner & snapshot recovery | ✓ VERIFIED | Bestaat, 0 ruff errors |
+| `tests/unit/test_safe_mode.py` | Offline unit tests voor Safe Mode | ✓ VERIFIED | Bestaat, geslaagd in pytest |
+| `py_modules/features/backup.py` | Uitgebreide v2 backup envelope met `scope="layout"` | ✓ VERIFIED | Bestaat, 0 ruff errors |
+| `tests/unit/test_backup.py` | Unit tests voor layout export/preview/restore | ✓ VERIFIED | Bestaat, geslaagd in pytest (1 Windows symlink skip) |
+| `py_modules/contracts/settings.py` | `safe_mode_active`, `safe_mode_snapshot` velden | ✓ VERIFIED | Bestaat, 0 codegen-drift |
+| `py_modules/contracts/rpc.py` | Safe Mode & backup RPC specs | ✓ VERIFIED | Bestaat, 0 codegen-drift |
+| `py_modules/rpc/settings_mixin.py` | `@rpc_safe` handlers (geëxtraheerd in fase 45.1) | ✓ VERIFIED | Bestaat, geërfd door `main.py`, 0 ruff errors |
+| `src/core/rpcClient.ts` | Barrel re-export van opgesplitste RPC-modules | ✓ VERIFIED | Re-exporteert `./rpc/index` (`ecosystem.ts`, `settings.ts`) |
+| `src/i18n/locales/*.ts` (9 locales) | `safeMode.*` en `layoutProfile.*` keys | ✓ VERIFIED | Alle 9 bestanden aanwezig, 100% pariteit |
+| `src/features/settings/SafeModeRecoveryCard.tsx` | Safe Mode UI-kaart | ✓ VERIFIED | Bestaat, wired |
+| `src/features/settings/SystemStorageCategory.tsx` | Mountt `SafeModeRecoveryCard` | ✓ VERIFIED | Gemount op regel 672 |
+| `src/app/qam/QuickAccessMenu.tsx` | Quarantaine-only QAM-banner | ✓ VERIFIED | `data-testid="qam-quarantine-banner"` op regel 1977 |
+| `src/features/settings/BackupManagerCard.tsx` | Layout-modus toggle, diff-preview, bevestiging | ✓ VERIFIED | `data-testid="backup-mode-toggle"` op regel 935 |
+| `scripts/cdp-tests/25-phase45-safe-mode-layout.mjs` | Read-only CDP-module met expliciete SKIP's | ✓ VERIFIED | Bestaat, 163 regels |
+| `scripts/steam-cdp-verify.mjs` | Opnieuw opgebouwde canonieke CDP-bundle | ✓ VERIFIED | Suite op regel 2712, `node --check` exit 0 |
 
-### Key Link Verification
+### Verificatie van Key Links
 
-| From | To | Via | Status | Details |
+| Van | Naar | Via | Status | Details |
 | --- | --- | --- | --- | --- |
-| `py_modules/features/safe_mode.py` | `py_modules/core/feature_registry.py` | `get_statuses()` / `set_enabled()` | ✓ WIRED | Confirmed lines 89-93, 187, 517-520, 585, 619 |
-| `py_modules/features/safe_mode.py` | `py_modules/core/privacy.py` | `_collect_pactl_info_sync()` | ✓ WIRED | Confirmed line 297 |
-| `py_modules/features/safe_mode.py` | `py_modules/core/logging.py` | `redact_text()` | ✓ WIRED | Confirmed import line 17 and usage across checks |
-| `py_modules/features/backup.py` | `py_modules/core/paths.py` | `resolve_safe_cache_path()` | ✓ WIRED | Confirmed import line 25 |
-| `py_modules/contracts/rpc.py` | `src/core/rpcClient.ts` | 1:1 wire names | ✓ WIRED | Verified by `codegen:check` (0 drift) and `tests/contract/` |
-| `main.py` | `py_modules/features/safe_mode.py` | `@rpc_safe` -> `settings_rpc` -> `safe_mode` | ✓ WIRED | Confirmed `main.py:1629-1649` |
-| `SafeModeRecoveryCard.tsx` | `src/core/rpcClient.ts` | `runSafeModeDiagnostics`, `activateSafeMode`, `restoreSafeModeSnapshot` | ✓ WIRED | Confirmed lines 111, 136, 163, 191 |
-| `BackupManagerCard.tsx` | `src/core/rpcClient.ts` | `createProfileBackup` with `scope="layout"` | ✓ WIRED | Confirmed in `BackupManagerCard.tsx` |
-| `25-phase45-safe-mode-layout.mjs` | `scripts/steam-cdp-verify.mjs` | `build-cdp-bundle.mjs` | ✓ WIRED | Confirmed at `scripts/steam-cdp-verify.mjs:2712` |
+| `py_modules/features/safe_mode.py` | `py_modules/core/feature_registry.py` | `get_statuses()` / `set_enabled()` | ✓ WIRED | Bevestigd via `verify.key-links` |
+| `py_modules/features/safe_mode.py` | `py_modules/core/privacy.py` | `_collect_pactl_info_sync()` | ✓ WIRED | Bevestigd op regel 297 |
+| `py_modules/features/safe_mode.py` | `py_modules/core/logging.py` | `redact_text()` | ✓ WIRED | Bevestigd op regel 17 |
+| `py_modules/features/backup.py` | `py_modules/core/paths.py` | `resolve_safe_cache_path()` | ✓ WIRED | Bevestigd op regels 25, 286 |
+| `py_modules/contracts/rpc.py` | `src/core/rpcClient.ts` | 1:1 wire names | ✓ WIRED | `codegen:check` 0 drift; `tests/contract/` 49 passed |
+| `main.py` | `py_modules/features/safe_mode.py` | `SettingsRpcMixin` (`py_modules/rpc/settings_mixin.py`) → `settings_rpc` → `safe_mode` | ✓ WIRED | `main.py:158,165` en `settings_mixin.py:172-193` |
+| `SafeModeRecoveryCard.tsx` | `src/core/rpc/ecosystem.ts` | `rpcClient` barrel | ✓ WIRED | Regels 90, 111, 136, 163, 191 |
+| `BackupManagerCard.tsx` | `src/core/rpc/settings.ts` | `createProfileBackup` via `rpcClient` barrel | ✓ WIRED | Regels 575-576 |
+| `25-phase45-safe-mode-layout.mjs` | `scripts/steam-cdp-verify.mjs` | `build-cdp-bundle.mjs` | ✓ WIRED | `scripts/steam-cdp-verify.mjs:2712-2879` |
 
-### Behavioral Spot-Checks
+### Gedragsmatige steekproeven (Spot-Checks)
 
-| Behavior | Command | Result | Status |
+| Gedrag | Commando | Resultaat | Status |
 | --- | --- | --- | --- |
-| Phase 45 Python unit tests isolated | `py -m pytest tests/unit/test_safe_mode.py tests/unit/test_backup.py -q` | `25 passed, 1 skipped` | ✓ PASS |
-| Contract tests isolated | `py -m pytest tests/contract/ -q` | `48 passed` | ✓ PASS |
-| Cross-file test order isolation (`test_safe_mode.py` before `tests/contract/test_chord_settings.py`) | `py -m pytest tests/unit/test_safe_mode.py tests/contract/test_chord_settings.py -q` | `3 failed, 17 passed` (`main.decky.emit` mock mismatch) | ⚠️ WARNING |
-| Ruff on Phase 45 Python files | `py -m ruff check py_modules/features/safe_mode.py py_modules/features/backup.py tests/unit/test_safe_mode.py tests/unit/test_backup.py` | `All checks passed!` | ✓ PASS |
-| Codegen drift check | `pnpm run codegen:check` | `Contract check passed (0 drifted files).` | ✓ PASS |
-| Phase 45 Vitest suites | `pnpm exec vitest run src/features/settings/SettingsTab.test.tsx src/app/qam/QuickAccessMenu.test.tsx src/i18n/i18n.test.ts` | `3 passed (3), 98 passed (98)` | ✓ PASS |
-| CDP bundle syntax check | `node --check scripts/steam-cdp-verify.mjs` | `syntax OK` | ✓ PASS |
+| Fase 45 Python unit tests | `py -m pytest tests/unit/test_safe_mode.py tests/unit/test_backup.py -q` | `25 passed, 1 skipped` | ✓ PASS |
+| Contract-tests | `py -m pytest tests/contract/ -q` | `49 passed` | ✓ PASS |
+| Ruff op fase 45 Python-bestanden | `py -m ruff check py_modules/features/safe_mode.py py_modules/features/backup.py tests/unit/test_safe_mode.py tests/unit/test_backup.py py_modules/rpc/settings_mixin.py` | `All checks passed!` | ✓ PASS |
+| Codegen drift-controle | `pnpm run codegen:check` | `Contract check passed (0 drifted files).` | ✓ PASS |
+| CDP-bundle syntax | `node --check scripts/steam-cdp-verify.mjs` | `CDP_EXIT=0` | ✓ PASS |
+| Gerichte Vitest-suites | `pnpm exec vitest run src/features/settings/SettingsTab.test.tsx src/app/qam/QuickAccessMenu.test.tsx src/i18n/i18n.test.ts` | `SettingsTab`: 78 passed, `QuickAccessMenu`: 15 passed, `i18n`: 6 passed / 1 failed (`setUiLanguage` microtask timing) | ⚠️ WARNING |
 
-### Requirements Coverage
+### Requirements-dekking
 
-| Requirement | Source Plan | Description | Status | Evidence |
+| Requirement | Bronplan | Beschrijving | Status | Bewijs |
 | --- | --- | --- | --- | --- |
-| `SAFE-01` | `45-01`, `45-03`, `45-04` | Diagnostic-gated Safe Mode Recovery Toggle | ✓ SATISFIED | Backend, RPC, i18n, `SafeModeRecoveryCard`, QAM banner, and tests verified |
-| `SAFE-02` | `45-02`, `45-03`, `45-04` | Per-Device Layout Export/Import | ✓ SATISFIED | `backup.py` v2 `scope="layout"`, allow-list/protected keys, RPC, i18n, `BackupManagerCard` verified |
-| `LIVE-01` | `45-05` | Live Steam Machine CDP/SSH verification & green CI gates | ✓ SATISFIED (with D-08 SKIPs & pre-existing CI notes) | Deployed via `deploy.sh`; `plugin_loader=active`; remote Python smoke OK; PipeWire/CDP 8080+9229 live; `25-phase45-safe-mode-layout` **PASS** (0 `pageErrors`, 0 `flow-children="row"`) |
+| `SAFE-01` | `45-01`, `45-03`, `45-04` | Diagnostic-gated Safe Mode Recovery Toggle | ✓ SATISFIED | Backend, RPC (`settings_mixin.py`), i18n, `SafeModeRecoveryCard`, QAM-banner en tests geverifieerd |
+| `SAFE-02` | `45-02`, `45-03`, `45-04` | Per-Device Layout Export/Import | ✓ SATISFIED | `backup.py` v2 `scope="layout"`, allow-list/beschermde keys, RPC, i18n en `BackupManagerCard` geverifieerd |
+| `LIVE-01` | `45-05` | Live Steam Machine CDP/SSH-verificatie & groene CI-gates | ✓ SATISFIED (met D-08 SKIP's & timing-opmerking) | Deploy + read-only CDP `25-phase45-safe-mode-layout` geslaagd op 2026-12-14 (0 `pageErrors`, 0 `flow-children="row"`) |
 
-### Anti-Patterns Found
+Geen verweesde requirements gevonden in `.planning/REQUIREMENTS.md`.
 
-| File | Line | Pattern | Severity | Impact |
+### Gevonden anti-patterns
+
+| Bestand | Regel | Patroon | Ernst | Impact |
 | --- | --- | --- | --- | --- |
-| `tests/unit/test_safe_mode.py` | 1-23 | Cross-file `main.decky` import-order isolation | ⚠️ Warning | Running `test_safe_mode.py` in the same pytest invocation *before* `tests/contract/test_chord_settings.py` causes 3 mock assertion failures (`emit` awaited 0 times) and 1 in `test_plugin_api.py`. Both pass cleanly when run isolated or in alphabetical full-suite order (`tests/contract/` before `tests/unit/`). |
-| Global CI (pre-existing) | — | `ruff` (28 errors outside Phase 45), Python total coverage 83% vs 95%, Vitest global coverage 91.22%/80.41%/89.42%/92.33% vs 95% | ℹ️ Info | Documented honestly in `45-05-SUMMARY.md`; thresholds were NOT relaxed. Phase 45's own Python files have 0 ruff errors. |
-| Git history (`80793aa`) | — | Parallel Wave 1 commit combined `45-01` and `45-02` | ℹ️ Info | Documented in both `45-01-SUMMARY.md` and `45-02-SUMMARY.md`; all 4 files present and intact. |
+| `src/i18n/i18n.test.ts` | 221-223 | `await Promise.resolve()` (slechts 2 ticks) na fase 45.1-04 on-demand RPC-refactor | ⚠️ Warning | Test faalt (`Play Track` i.p.v. `Nummer afspelen`); geen defect in fase 45's eigen code. Pariteitstest voor alle 9 locales slaagt wel. |
+| Aangeraakte fase 45-bestanden | — | `flow-children="row"` / `TBD` / `FIXME` / `XXX` | ℹ️ Info | 0 treffers gevonden. |
 
-### Human Verification Required
+### Vereiste menselijke verificatie
 
-1. **Live Steam Machine CDP Verification (`LIVE-01`)** — Run `scripts/steam-machine-test.ps1 -VerifyOnly` and `scripts/steam-cdp-verify.mjs` from an environment with authorized SSH access to `deck@192.168.178.208:22`. Confirm `25-phase45-safe-mode-layout` passes with zero new `pageerror`s and zero `flow-children="row"`.
-2. **Safe Mode UX in GamepadUI (`SAFE-01`)** — Visually confirm `SafeModeRecoveryCard` inside Settings -> System & Storage and the QAM quarantine banner behavior with controller D-pad navigation.
-3. **Layout Profile Cross-Device Transfer (`SAFE-02`)** — Export a Layout & Device Profile JSON on one device, preview/import on the other, verify `tv_layout_override`/`tv_auto_activate_mode`/`steam_menu_position` transfer while local sinks/paths/secrets remain untouched.
-4. **Hardware / Destructive Checks (D-08 SKIPs)** — Manually test physical microphone (Voice Search), paired Bluetooth headset profile switching, Flatpak `com.spotify.Client` installer, and playlist duplicate/dead-track cleaner when desired.
+1. **Safe Mode UX in GamepadUI (`SAFE-01`)** — Bevestig visueel en met controller D-pad dat `SafeModeRecoveryCard` in Settings → System & Storage en de QAM-quarantainebanner zich correct gedragen met echte PipeWire/CDP-status.
+2. **Layout Profile overdracht tussen twee apparaten (`SAFE-02`)** — Exporteer een Layout & Device Profile JSON op het ene apparaat, bekijk de preview en importeer op het andere, en controleer dat lokale audio/pad-instellingen en secrets onaangetast blijven.
+3. **Hardware- en destructieve checks (D-08 SKIP's)** — Test indien gewenst handmatig fysieke microfoon (Voice Search), gekoppelde Bluetooth-headsetprofielen, Flatpak `com.spotify.Client` installer en destructieve playlist-opschoning.
 
-### Gaps Summary
+### Samenvatting
 
-No code-level blockers prevent Phase 45's `SAFE-01` or `SAFE-02` goals from functioning; all artifacts are substantive, wired, localized across 9 locales, and pass targeted unit/contract/UI checks with zero `flow-children="row"` regressions. Status is `human_needed` strictly because live Steam Machine SSH/CDP execution was blocked by sandbox network permissions (`Permission denied` on `192.168.178.208:22`), hardware/destructive checks are intentionally `SKIP`ped in read-only CDP, and a minor non-blocking test-order isolation warning was discovered when `test_safe_mode.py` runs ahead of `tests/contract/`.
+Er zijn geen code-level blockers in fase 45: `SAFE-01`, `SAFE-02` en de code/bundle-delen van `LIVE-01` zijn geïmplementeerd, correct gekoppeld (inclusief de fase 45.1-refactoring naar `py_modules/rpc/settings_mixin.py` en `src/core/rpc/*`), vrij van codegen-drift en `flow-children="row"`, en eerder live geverifieerd op de Steam Machine (2026-12-14). De eerdere inconsistentie tussen frontmatter (`status: passed`) en inhoud (`human_needed`) is hersteld naar `status: human_needed` conform de Step 9-beslisboom.
 
-## Live Steam Machine Verification Addendum (2026-12-14)
+## Live Steam Machine Verificatie Addendum (2026-12-14)
 
-- **Deploy:** `deploy.sh` succeeded in 15s (`plugin_loader` restarted and `active`; `main.py`, `dist/index.js`, `py_modules/features/safe_mode.py`, `py_modules/features/backup.py` deployed; `plugin.json` skipped as root-owned).
-- **Remote Backend Smoke:**
-  - `safe_mode`: `SAFE_MODE_OK 9229 200`
-  - `backup`: `BACKUP_OK ('full', 'layout') True True`
-  - Ports live: `127.0.0.1:8080` (Steam CEF CDP Chrome/126) and `127.0.0.1:9229` (Spotify Client 1.2.95 CDP Chrome/146)
-  - PipeWire live: `Server Protocol Version: 35`, `Client Index: 408`
-  - Logs: `/home/deck/homebrew/logs/Deckify/2026-12-14 19.23.58.log` — 0 `Traceback`/`ERROR` lines.
-  - `librespot`: `NO_LIBRESPOT` (idle/not running).
-- **Live CDP Suite (`scripts/cdp-tests/25-phase45-safe-mode-layout.mjs` via SSH tunnel `18080 -> 8080`):**
-  - First run caught that `@decky/ui` `<Focusable flow-children="horizontal">` strips the literal `flow-children` DOM attribute in Steam CEF while rendering a horizontal flex row (`display: flex`, `flex-direction: row`). Updated `25-phase45-safe-mode-layout.mjs` to accept `flow-children="horizontal"` OR horizontal flex layout (while still forbidding `flow-children="row"`).
-  - Re-run result: **`PASS 25-phase45-safe-mode-layout`** (`ok: true`, `suitesPassed: 1/1`, `pageErrors: []`, `qamCheck.ok: true` with `flowRowCount: 0`, `storageCheck.ok: true` with `hasSafeModeCard: true`, `hasBackupModeToggle: true`, `toggleIsHorizontal: true`, `hasBothBackupModes: true`, `flowRowCount: 0`).
-  - Explicit D-08 `SKIP`s: `microphone`, `bluetoothHeadset`, `flatpakInstaller`, `playlistCleaner`.
-  - Full 18-suite bundle rebuilt (`node scripts/build-cdp-bundle.mjs` + `node --check scripts/steam-cdp-verify.mjs`) and SSH tunnel closed cleanly.
+- **Deploy:** `deploy.sh` geslaagd in 15s (`plugin_loader` herstart en `active`).
+- **Remote Backend Smoke:** `SAFE_MODE_OK 9229 200`, `BACKUP_OK ('full', 'layout') True True`, PipeWire live (Protocol 35), 0 `Traceback`/`ERROR` regels in log.
+- **Live CDP Suite (`25-phase45-safe-mode-layout` via SSH-tunnel `18080 -> 8080`):** **`PASS 25-phase45-safe-mode-layout`** (`ok: true`, `pageErrors: []`, `qamCheck.ok: true`, `storageCheck.ok: true`, `hasSafeModeCard: true`, `hasBackupModeToggle: true`, `toggleIsHorizontal: true`, `hasBothBackupModes: true`, `flowRowCount: 0`).
+- **Expliciete D-08 `SKIP`s:** `microphone`, `bluetoothHeadset`, `flatpakInstaller`, `playlistCleaner`.
 
 ---
 
-_Verified: 2026-12-14T18:25:30Z_
-_Verifier: the agent (gsd-verifier) + live Steam Machine verification_
+_Verified: 2026-12-15T06:51:00Z_
+_Verifier: the agent (gsd-verifier)_

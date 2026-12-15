@@ -2630,7 +2630,9 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
   });
 
   it("renders translated page title and section headers when setUiLanguage('nl') is active", async () => {
-    const { setUiLanguage } = await import("../../i18n");
+    const { setUiLanguage, LOCALE_DICTIONARIES, clearLoadedLocales } = await import("../../i18n");
+    const { nl } = await import("../../i18n/locales/nl");
+    LOCALE_DICTIONARIES.nl = nl;
     setUiLanguage("nl");
     try {
       const tree = renderAllCategories({
@@ -2644,6 +2646,7 @@ describe("SettingsTab - 32-UI-SPEC Compliance (261203-u7s)", () => {
       expect(findNodes(tree, (n) => n === "Audiokwaliteit").length).toBeGreaterThan(0);
     } finally {
       setUiLanguage("auto");
+      clearLoadedLocales();
     }
   });
 });
