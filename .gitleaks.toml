@@ -4,10 +4,8 @@ title = "Deckify Gitleaks Configuration"
 useDefault = true
 
 [allowlist]
-description = "Allowlist non-secret test fixtures, lockfiles, generated license notices, and planning artifacts"
+description = "Allowlist lockfiles and generated license notices"
 paths = [
-  '''^tests/''',
   '''^pnpm-lock\.yaml$''',
-  '''^\.planning/''',
   '''^THIRD_PARTY_LICENSES$''',
 ]

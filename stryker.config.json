@@ -3,7 +3,7 @@
   "checkers": ["typescript"],
   "tsconfigFile": "tsconfig.json",
   "mutate": [
-    "src/utils/playback.ts",
+    "src/shared/utils/playback.ts",
     "src/core/rpcClient.ts",
     "src/core/coalesce.ts"
   ],

@@ -20,6 +20,10 @@ htmlcov/
 
 # API keys and secrets
 .env
+.env.*
+*.pem
+*.key
+settings.json
 
 # Dependency directory
 node_modules

@@ -166,26 +166,6 @@ jobs:
           OUTPUT: notes.md
           GITHUB_REPO: Siroopfles/Deckify
 
-      - name: Commit CHANGELOG.md back to main
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          if [ -n "$(git status --porcelain -- CHANGELOG.md)" ]; then
-            cp CHANGELOG.md /tmp/CHANGELOG.md.new
-            git checkout -B main origin/main
-            cp /tmp/CHANGELOG.md.new CHANGELOG.md
-            rm -f /tmp/CHANGELOG.md.new
-            git add CHANGELOG.md
-            if ! git diff --cached --quiet; then
-              git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
-              if ! git push origin main; then
-                echo "::warning::Could not push CHANGELOG.md directly to main (branch protection active); continuing with release."
-              fi
-            fi
-          fi
-
       - name: Assemble release archives and checksums
         id: package
         run: |
@@ -232,3 +212,23 @@ jobs:
             ${{ steps.package.outputs.zip_name }}
             SHA256SUMS.txt
           body_path: notes.md
+
+      - name: Commit CHANGELOG.md back to main
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if [ -n "$(git status --porcelain -- CHANGELOG.md)" ]; then
+            cp CHANGELOG.md /tmp/CHANGELOG.md.new
+            git checkout -B main origin/main
+            cp /tmp/CHANGELOG.md.new CHANGELOG.md
+            rm -f /tmp/CHANGELOG.md.new
+            git add CHANGELOG.md
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): update CHANGELOG.md for ${TAG} [skip ci]"
+              if ! git push origin main; then
+                echo "::warning::Could not push CHANGELOG.md directly to main (branch protection active); continuing with release."
+              fi
+            fi
+          fi
