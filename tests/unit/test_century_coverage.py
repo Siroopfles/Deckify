@@ -27,8 +27,8 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._sse = MagicMock()
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── py_modules/images.py ───────────────────────────────────
@@ -427,10 +427,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._access_token = "valid"
 
         # 22. start_oauth ssl failure & OSError
-        with patch.object(main, "_ensure_ssl_cert", return_value=(None, "No SSL")):
+        with patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(None, "No SSL")):
             self.assertFalse((await self.plugin.start_oauth())["ok"])
         with (
-            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(MagicMock(), None)),
             patch("asyncio.start_server", side_effect=OSError("Port bound")),
         ):
             self.assertFalse((await self.plugin.start_oauth())["ok"])

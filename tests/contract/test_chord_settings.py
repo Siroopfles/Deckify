@@ -93,7 +93,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
         plugin = main.Plugin()
         plugin._settings = copy.deepcopy(common.DEFAULT_SETTINGS)
 
-        with patch.object(main, "_save_settings") as mock_save, patch.object(
+        with patch("py_modules.core.config._save_settings_impl") as mock_save, patch.object(
             main.decky, "emit", new_callable=AsyncMock
         ) as mock_emit:
             res = await plugin.set_setting("silent_banner_enabled", False)
@@ -115,7 +115,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
         plugin._settings["gamepad_chord_bindings"]["previous"] = [11, 23]
         plugin._settings["gamepad_chord_bindings"]["volume_down"] = [10, 23]
 
-        with patch.object(main, "_save_settings") as mock_save, patch.object(
+        with patch("py_modules.core.config._save_settings_impl") as mock_save, patch.object(
             main.decky, "emit", new_callable=AsyncMock
         ) as mock_emit:
             # Partial update with bare button, 4-button chord, dedupe/sort, and unbind []
@@ -175,7 +175,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
             {"toggle_like": [23], "cycle_pinned": [23]},  # cross-action duplicate in payload
         ]
 
-        with patch.object(main, "_save_settings") as mock_save, patch.object(
+        with patch("py_modules.core.config._save_settings_impl") as mock_save, patch.object(
             main.decky, "emit", new_callable=AsyncMock
         ) as mock_emit:
             for payload in invalid_payloads:
@@ -255,7 +255,7 @@ class TestChordSettings(unittest.IsolatedAsyncioTestCase):
         plugin = main.Plugin()
         plugin._settings = copy.deepcopy(common.DEFAULT_SETTINGS)
 
-        with patch.object(main, "_save_settings") as mock_save, patch.object(
+        with patch("py_modules.core.config._save_settings_impl") as mock_save, patch.object(
             main.decky, "emit", new_callable=AsyncMock
         ) as mock_emit:
             res = await plugin.set_setting("silent_banner_position", "bottom_right")

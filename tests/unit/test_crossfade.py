@@ -51,7 +51,7 @@ class TestCrossfade(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("mix_mode", loaded_saved)
 
     async def test_set_setting_crossfade_validation_clamping_and_spotify_client_sync(self):
-        with patch.object(main, "_save_settings") as mock_save, \
+        with patch("py_modules.core.config._save_settings_impl") as mock_save, \
              patch.object(self.plugin, "_write_spotify_client_prefs") as mock_prefs, \
              patch.object(self.plugin, "_sync_spotify_client_crossfade_cdp", new=AsyncMock()) as mock_cdp:
             # Reject booleans

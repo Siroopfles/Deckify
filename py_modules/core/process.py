@@ -4,7 +4,6 @@ import asyncio
 import functools
 import os
 import re
-import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -37,15 +36,6 @@ async def _exec_impl(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 
 async def _exec(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     """Run blocking I/O in executor with asyncio-level timeout (covers DNS)."""
-    main_mod = sys.modules.get("main")
-    if main_mod is not None:
-        target_exec = getattr(main_mod, "_exec", None)
-        default_exec = getattr(main_mod, "_default_exec", None)
-        if target_exec is not None and target_exec is not default_exec and target_exec is not _exec:
-            res = target_exec(fn, *args, **kwargs) if kwargs else target_exec(fn, *args)
-            if asyncio.iscoroutine(res):
-                return await res
-            return res
     return await _exec_impl(fn, *args, **kwargs)
 
 

@@ -7,7 +7,6 @@ import math
 import os
 import shutil
 import ssl
-import sys
 from typing import Any
 
 from py_modules.contracts.features import OPTIONAL_FEATURE_IDS
@@ -842,13 +841,6 @@ def _save_settings_impl(settings: dict[str, Any], settings_file: str | None = No
 
 
 def _save_settings(settings: dict[str, Any], settings_file: str | None = None) -> None:
-    main_mod = sys.modules.get("main")
-    if main_mod is not None:
-        target_save = getattr(main_mod, "_save_settings", None)
-        default_save = getattr(main_mod, "_default_save_settings", None)
-        if target_save is not None and target_save is not default_save and target_save is not _save_settings:
-            target_save(settings, settings_file)
-            return
     _save_settings_impl(settings, settings_file)
 
 
