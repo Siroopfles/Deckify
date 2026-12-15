@@ -1,3 +1,4 @@
+from py_modules.core.decky_shim import decky
 import base64
 import contextlib
 import json
@@ -437,8 +438,8 @@ def _cdp_call(
                             msg = json.loads(full_data.decode("utf-8", errors="replace"))
                             if msg.get("id") == 1:
                                 return msg.get("result")
-                        except Exception:
-                            pass
+                        except Exception as _exc:
+                            decky.logger.debug(f'[engine:440] suppressed error: {_exc}')
             chunk = sock.recv(65536)
             if not chunk:
                 break
@@ -504,8 +505,8 @@ def get_spotify_client_auth_status(port: int = SPOTIFY_CDP_PORT) -> dict:
                 "logged_in": val.get("logged_in", False),
                 "auth_url": val.get("auth_url"),
             }
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[engine:507] suppressed error: {_exc}')
     return {"ok": False, "running": False, "logged_in": False, "auth_url": None}
 
 

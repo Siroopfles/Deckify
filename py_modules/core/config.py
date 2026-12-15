@@ -736,8 +736,8 @@ def load_settings_v2(
                     bak_data = json.load(bf)
                 if isinstance(bak_data, dict):
                     return migrate_v1_to_v2(bak_data, target_file, target_tokens)
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[config:739] suppressed error: {_exc}')
         return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
     except OSError:
         return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))

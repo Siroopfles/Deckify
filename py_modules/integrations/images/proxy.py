@@ -1,3 +1,4 @@
+from py_modules.core.decky_shim import decky
 import base64
 import contextlib
 import hashlib
@@ -75,8 +76,8 @@ def _clean_image_cache_lru(storage: StorageService | None = None) -> None:
                 ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
             )
             return
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[proxy:78] suppressed error: {_exc}')
     if not os.path.isdir(IMAGE_CACHE_DIR):
         return
     try:
@@ -99,8 +100,8 @@ def _clean_image_cache_lru(storage: StorageService | None = None) -> None:
                     break
             except OSError:
                 pass
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[proxy:102] suppressed error: {_exc}')
 
 
 def store_local_cover(
@@ -218,8 +219,8 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
                         ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
                     )
             return content_type, body
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[proxy:221] suppressed error: {_exc}')
 
     opener = urllib.request.build_opener(
         _ImageRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX),
@@ -250,8 +251,8 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
                         ttl_seconds=DEFAULT_CACHE_TTL_SECONDS,
                     )
             _clean_image_cache_lru(storage=active_storage)
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[proxy:253] suppressed error: {_exc}')
 
         return content_type, body
 

@@ -723,8 +723,8 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
                     pl_img = _image_url(pl_meta.get("images") or [])
                     pl_total = (pl_meta.get("tracks") or {}).get("total", 0)
                     pl_owner = (pl_meta.get("owner") or {}).get("id", "")
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[discovery:726] suppressed error: {_exc}')
             if pl_name:
                 seen_uris.add(ctx_uri)
                 fallback_items.append(
@@ -850,8 +850,8 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
         for a in ((fol_data or {}).get("artists") or {}).get("items") or []:
             if a and a.get("id") and a["id"] not in artist_ids:
                 artist_ids.append(a["id"])
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[discovery:853] suppressed error: {_exc}')
     if len(artist_ids) < 6:
         try:
             top_a_data = await _exec(
@@ -860,8 +860,8 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
             for a in (top_a_data or {}).get("items") or []:
                 if a and a.get("id") and a["id"] not in artist_ids:
                     artist_ids.append(a["id"])
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[discovery:863] suppressed error: {_exc}')
     for aid in artist_ids[:6]:
         try:
             alb_data = await _exec(

@@ -1,5 +1,6 @@
 """Real-time PipeWire filter-chain 10-band biquad equalizer for Deckify."""
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import json
@@ -486,8 +487,8 @@ class EqualizerManager:
                 )
                 if res.returncode == 0 and EQ_SINK_NAME in (res.stdout or ""):
                     return True
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[equalizer:489] suppressed error: {_exc}')
             await asyncio.sleep(0.05)
         return False
 
@@ -580,8 +581,8 @@ class EqualizerManager:
             sink = (res.stdout or "").strip() if res.returncode == 0 else ""
             if sink and sink != EQ_SINK_NAME and _is_valid_sink_name(sink):
                 return sink
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[equalizer:583] suppressed error: {_exc}')
         return "@DEFAULT_SINK@"
 
     async def _fallback_to_hardware_sink(self) -> None:

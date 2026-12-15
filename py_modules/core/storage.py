@@ -9,16 +9,17 @@ import secrets
 import sqlite3
 import threading
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.config import CACHE_DIR
+from py_modules.core.db import SqliteDatabase
 from py_modules.core.decky_shim import decky
+from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
+from py_modules.core.migrations import apply_migrations
 from py_modules.core.paths import resolve_safe_cache_path
 
-SCHEMA_VERSION = 4
 DEFAULT_PROFILE_ID = "default"
 DEFAULT_CACHE_QUOTA_MB = 500
 MIN_CACHE_QUOTA_MB = 250
@@ -80,6 +81,7 @@ class StorageService:
             self._clamp_quota_mb(cache_quota_mb) if cache_quota_mb is not None else DEFAULT_CACHE_QUOTA_MB
         )
         self._lock = threading.RLock()
+        self._db = SqliteDatabase(self._db_path, lock=self._lock)
         self._conn: sqlite3.Connection | None = None
         self._initialized = False
         self._active_profile_id: str = DEFAULT_PROFILE_ID
@@ -132,370 +134,20 @@ class StorageService:
         self.close()
 
     def _connect_and_verify(self) -> sqlite3.Connection:
-        parent = os.path.dirname(self._db_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        if os.path.isfile(self._db_path) and os.path.getsize(self._db_path) > 0:
-            with open(self._db_path, "rb") as f:
-                header = f.read(16)
-            if header != b"SQLite format 3\x00":
-                raise sqlite3.DatabaseError("Invalid SQLite file header")
-        conn = sqlite3.connect(self._db_path, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA foreign_keys=ON")
-            row = conn.execute("PRAGMA quick_check").fetchone()
-            if row is None or str(row[0]).lower() != "ok":
-                raise sqlite3.DatabaseError(f"PRAGMA quick_check failed: {row[0] if row else 'empty'}")
-        except Exception:
-            with contextlib.suppress(Exception):
-                conn.close()
-            raise
-        return conn
+        return self._db.connect_and_verify()
 
     def _quarantine_db_files(self) -> None:
-        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        for suffix in ("", "-wal", "-shm"):
-            target = f"{self._db_path}{suffix}"
-            if os.path.exists(target):
-                quarantine_corrupt_file(target, suffix_ts=ts)
+        self._db.quarantine_db_files()
 
     def _apply_migrations(self, conn: sqlite3.Connection) -> None:
-        with conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS schema_migrations (
-                    version INTEGER PRIMARY KEY,
-                    applied_at REAL NOT NULL
-                )
-                """
-            )
-            row = conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-            current_version = int(row["v"]) if row is not None and row["v"] is not None else 0
-
-            if current_version < 1:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS listening_stats_daily (
-                        date_key TEXT PRIMARY KEY,
-                        music_ms INTEGER NOT NULL DEFAULT 0,
-                        podcast_ms INTEGER NOT NULL DEFAULT 0,
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS lyrics_offsets (
-                        track_id TEXT PRIMARY KEY,
-                        offset_ms INTEGER NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS queue_metadata (
-                        key TEXT PRIMARY KEY,
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS session_bookmarks (
-                        id INTEGER PRIMARY KEY CHECK (id = 1),
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS cache_index (
-                        cache_key TEXT PRIMARY KEY,
-                        category TEXT NOT NULL,
-                        file_path TEXT,
-                        size_bytes INTEGER NOT NULL,
-                        last_accessed_at REAL NOT NULL,
-                        expires_at REAL
-                    )
-                    """
-                )
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_cat_lru ON cache_index (category, last_accessed_at)")
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_index (expires_at)")
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (1, time.time()),
-                )
-
-            if current_version < 2:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS offline_mutation_outbox (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        mutation_type TEXT NOT NULL,
-                        resource_key TEXT NOT NULL,
-                        payload_json TEXT NOT NULL,
-                        created_at REAL NOT NULL,
-                        status TEXT NOT NULL DEFAULT 'pending',
-                        attempts INTEGER NOT NULL DEFAULT 0,
-                        last_error TEXT,
-                        http_status INTEGER
-                    )
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON offline_mutation_outbox (status, created_at)"  # noqa: E501
-                )
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (2, time.time()),
-                )
-
-            if current_version < 3:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS local_tracks (
-                        path TEXT PRIMARY KEY,
-                        root_dir TEXT NOT NULL,
-                        title TEXT NOT NULL,
-                        artist TEXT NOT NULL,
-                        album TEXT NOT NULL,
-                        album_artist TEXT NOT NULL DEFAULT '',
-                        track_number INTEGER NOT NULL DEFAULT 0,
-                        year INTEGER NOT NULL DEFAULT 0,
-                        duration_ms INTEGER NOT NULL DEFAULT 0,
-                        format TEXT NOT NULL,
-                        size_bytes INTEGER NOT NULL,
-                        mtime REAL NOT NULL,
-                        cover_key TEXT,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_local_tracks_album ON local_tracks (album, artist)")
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_local_tracks_artist ON local_tracks (artist)")
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_local_tracks_root ON local_tracks (root_dir)")
-
-                if not self._table_has_column(conn, "offline_mutation_outbox", "profile_id"):
-                    conn.execute(
-                        "ALTER TABLE offline_mutation_outbox ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'default'"
-                    )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_outbox_profile_status ON offline_mutation_outbox (profile_id, status, created_at)"  # noqa: E501
-                )
-
-                if not self._table_exists(conn, "listening_stats_daily"):
-                    conn.execute(
-                        """
-                        CREATE TABLE listening_stats_daily (
-                            profile_id TEXT NOT NULL DEFAULT 'default',
-                            date_key TEXT NOT NULL,
-                            music_ms INTEGER NOT NULL DEFAULT 0,
-                            podcast_ms INTEGER NOT NULL DEFAULT 0,
-                            payload_json TEXT NOT NULL,
-                            updated_at REAL NOT NULL,
-                            PRIMARY KEY (profile_id, date_key)
-                        )
-                        """
-                    )
-                elif not self._table_has_column(conn, "listening_stats_daily", "profile_id"):
-                    conn.execute(
-                        """
-                        CREATE TABLE listening_stats_daily_v3 (
-                            profile_id TEXT NOT NULL DEFAULT 'default',
-                            date_key TEXT NOT NULL,
-                            music_ms INTEGER NOT NULL DEFAULT 0,
-                            podcast_ms INTEGER NOT NULL DEFAULT 0,
-                            payload_json TEXT NOT NULL,
-                            updated_at REAL NOT NULL,
-                            PRIMARY KEY (profile_id, date_key)
-                        )
-                        """
-                    )
-                    conn.execute(
-                        """
-                        INSERT INTO listening_stats_daily_v3
-                            (profile_id, date_key, music_ms, podcast_ms, payload_json, updated_at)
-                        SELECT 'default', date_key, music_ms, podcast_ms, payload_json, updated_at
-                        FROM listening_stats_daily
-                        """
-                    )
-                    conn.execute("DROP TABLE listening_stats_daily")
-                    conn.execute("ALTER TABLE listening_stats_daily_v3 RENAME TO listening_stats_daily")
-
-                if not self._table_exists(conn, "lyrics_offsets"):
-                    conn.execute(
-                        """
-                        CREATE TABLE lyrics_offsets (
-                            profile_id TEXT NOT NULL DEFAULT 'default',
-                            track_id TEXT NOT NULL,
-                            offset_ms INTEGER NOT NULL,
-                            updated_at REAL NOT NULL,
-                            PRIMARY KEY (profile_id, track_id)
-                        )
-                        """
-                    )
-                elif not self._table_has_column(conn, "lyrics_offsets", "profile_id"):
-                    conn.execute(
-                        """
-                        CREATE TABLE lyrics_offsets_v3 (
-                            profile_id TEXT NOT NULL DEFAULT 'default',
-                            track_id TEXT NOT NULL,
-                            offset_ms INTEGER NOT NULL,
-                            updated_at REAL NOT NULL,
-                            PRIMARY KEY (profile_id, track_id)
-                        )
-                        """
-                    )
-                    conn.execute(
-                        """
-                        INSERT INTO lyrics_offsets_v3 (profile_id, track_id, offset_ms, updated_at)
-                        SELECT 'default', track_id, offset_ms, updated_at
-                        FROM lyrics_offsets
-                        """
-                    )
-                    conn.execute("DROP TABLE lyrics_offsets")
-                    conn.execute("ALTER TABLE lyrics_offsets_v3 RENAME TO lyrics_offsets")
-
-                if not self._table_exists(conn, "session_bookmarks"):
-                    conn.execute(
-                        """
-                        CREATE TABLE session_bookmarks (
-                            profile_id TEXT PRIMARY KEY,
-                            payload_json TEXT NOT NULL,
-                            updated_at REAL NOT NULL
-                        )
-                        """
-                    )
-                elif not self._table_has_column(conn, "session_bookmarks", "profile_id"):
-                    conn.execute(
-                        """
-                        CREATE TABLE session_bookmarks_v3 (
-                            profile_id TEXT PRIMARY KEY,
-                            payload_json TEXT NOT NULL,
-                            updated_at REAL NOT NULL
-                        )
-                        """
-                    )
-                    conn.execute(
-                        """
-                        INSERT INTO session_bookmarks_v3 (profile_id, payload_json, updated_at)
-                        SELECT 'default', payload_json, updated_at
-                        FROM session_bookmarks
-                        LIMIT 1
-                        """
-                    )
-                    conn.execute("DROP TABLE session_bookmarks")
-                    conn.execute("ALTER TABLE session_bookmarks_v3 RENAME TO session_bookmarks")
-
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (3, time.time()),
-                )
-
-            if current_version < 4:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS playlist_cleaner_snapshots (
-                        undo_id TEXT PRIMARY KEY,
-                        profile_id TEXT NOT NULL DEFAULT 'default',
-                        playlist_id TEXT NOT NULL,
-                        snapshot_id TEXT NOT NULL DEFAULT '',
-                        removed_items_json TEXT NOT NULL,
-                        restored INTEGER NOT NULL DEFAULT 0,
-                        created_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_cleaner_snapshots_profile_playlist "
-                    "ON playlist_cleaner_snapshots (profile_id, playlist_id, created_at)"
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS audio_features_cache (
-                        track_id TEXT PRIMARY KEY,
-                        source TEXT NOT NULL DEFAULT '',
-                        bpm REAL,
-                        energy REAL,
-                        pitch_class INTEGER,
-                        mode INTEGER,
-                        found INTEGER NOT NULL DEFAULT 1,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS play_history (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        profile_id TEXT NOT NULL DEFAULT 'default',
-                        track_id TEXT NOT NULL DEFAULT '',
-                        track_uri TEXT NOT NULL,
-                        played_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_play_history_profile_time "
-                    "ON play_history (profile_id, played_at)"
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_play_history_profile_uri "
-                    "ON play_history (profile_id, track_uri, played_at)"
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS artist_releases_cache (
-                        profile_id TEXT NOT NULL DEFAULT 'default',
-                        artist_id TEXT NOT NULL,
-                        artist_name TEXT NOT NULL DEFAULT '',
-                        releases_json TEXT NOT NULL,
-                        checked_at REAL NOT NULL,
-                        PRIMARY KEY (profile_id, artist_id)
-                    )
-                    """
-                )
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (4, time.time()),
-                )
+        apply_migrations(conn)
 
     def initialize(self) -> None:
         """Open SQLite WAL connection, verify integrity (quarantining corrupt DBs), and apply migrations."""
         with self._lock:
             if self._conn is not None and self._initialized:
                 return
-            try:
-                conn = self._connect_and_verify()
-            except (sqlite3.DatabaseError, OSError) as exc:
-                with contextlib.suppress(Exception):
-                    decky.logger.warning(
-                        f"[StorageService] Corrupt or unreadable database at {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
-                    )
-                self._quarantine_db_files()
-                conn = self._connect_and_verify()
-
-            try:
-                self._apply_migrations(conn)
-            except sqlite3.DatabaseError as exc:
-                with contextlib.suppress(Exception):
-                    conn.close()
-                with contextlib.suppress(Exception):
-                    decky.logger.warning(
-                        f"[StorageService] Schema migration failed on {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
-                    )
-                self._quarantine_db_files()
-                conn = self._connect_and_verify()
-                self._apply_migrations(conn)
-
+            conn = self._db.initialize()
             self._conn = conn
             self._initialized = True
 
@@ -512,32 +164,17 @@ class StorageService:
             if self._conn is not None:
                 with contextlib.suppress(Exception):
                     self.flush_all_coalesced(reason="unload")
-                with contextlib.suppress(sqlite3.Error):
-                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                with contextlib.suppress(sqlite3.Error):
-                    self._conn.close()
+                self._db.close()
                 self._conn = None
                 self._initialized = False
 
     def execute_pragma(self, pragma_name: str) -> Any:
         """Read a SQLite PRAGMA value (allowed fixed set for diagnostics/testing)."""
-        allowed = {"journal_mode", "synchronous", "busy_timeout", "foreign_keys", "quick_check"}
-        if pragma_name not in allowed:
-            raise ValueError(f"Unsupported pragma: {pragma_name}")
-        with self._lock:
-            conn = self._require_conn()
-            row = conn.execute(f"PRAGMA {pragma_name}").fetchone()
-            return row[0] if row is not None else None
+        return self._db.execute_pragma(pragma_name)
 
     def list_tables(self) -> list[str]:
         """Return all user table names in the database."""
-        with self._lock:
-            conn = self._require_conn()
-            rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = ? ORDER BY name",
-                ("table",),
-            ).fetchall()
-            return [str(r["name"]) for r in rows]
+        return self._db.list_tables()
 
     # ------------------------------------------------------------------
     # Lyrics Offsets (namespaced by profile_id in v3)

@@ -164,8 +164,8 @@ async def get_show_episodes(plugin, show_id: str, offset: int = 0) -> dict:
             if isinstance(show_data, dict):
                 show_name = show_data.get("name", "") or ""
                 show_images = show_data.get("images") or []
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[podcasts:167] suppressed error: {_exc}')
 
         data = await _exec(
             _spotify_api_request,

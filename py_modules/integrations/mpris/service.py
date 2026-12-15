@@ -1,5 +1,6 @@
 """MPRIS D-Bus service lifecycle, Properties/Player handlers, and UID 1000 bridge."""
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import json
@@ -760,8 +761,8 @@ class MprisBridge:
                 self._proxy_running = True
                 self._proxy_managed = False
                 return
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[service:763] suppressed error: {_exc}')
 
         auto_proxy = bool(getattr(self._plugin, "_settings", {}).get("mpris_auto_proxy", True))
         if (
@@ -914,8 +915,8 @@ class MprisBridge:
                 payload = json.dumps({"type": "seeked", "position_us": pos_us}) + "\n"
                 self._worker_proc.stdin.write(payload.encode("utf-8"))
                 await self._worker_proc.stdin.drain()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[service:917] suppressed error: {_exc}')
 
     async def sync_from_plugin(self) -> None:
         if not resilience.is_local_device_active(self._plugin):
@@ -997,5 +998,5 @@ class MprisBridge:
                 )
                 self._worker_proc.stdin.write(payload.encode("utf-8"))
                 await self._worker_proc.stdin.drain()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[service:1000] suppressed error: {_exc}')

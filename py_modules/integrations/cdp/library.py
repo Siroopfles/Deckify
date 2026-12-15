@@ -1,5 +1,6 @@
 """CDP library, playlist, folder tree, liked tracks, and podcast episode helpers."""
 
+from py_modules.core.decky_shim import decky
 import json
 
 from py_modules.core.config import SPOTIFY_CDP_PORT
@@ -88,8 +89,8 @@ def cdp_fetch_folder_tree(
             return res
         if isinstance(res, dict) and res.get("ok") and isinstance(res.get("tree"), list):
             return res["tree"]
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[library:91] suppressed error: {_exc}')
     return None
 
 

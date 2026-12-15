@@ -109,8 +109,8 @@ class SuspendResumeMonitor:
             try:
                 self._proc.terminate()
                 await self._proc.wait()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[device:112] suppressed error: {_exc}')
             self._proc = None
         if self._task:
             self._task.cancel()

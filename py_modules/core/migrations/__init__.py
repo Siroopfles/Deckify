@@ -7,6 +7,7 @@ import time
 
 from py_modules.core.migrations import v1, v2, v3, v4
 
+SCHEMA_VERSION = 4
 MIGRATIONS = (
     (1, v1.apply),
     (2, v2.apply),
@@ -38,4 +39,4 @@ def apply_migrations(conn: sqlite3.Connection) -> None:
                 )
 
 
-__all__ = ["MIGRATIONS", "apply_migrations"]
+__all__ = ["MIGRATIONS", "SCHEMA_VERSION", "apply_migrations"]

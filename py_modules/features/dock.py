@@ -1,5 +1,6 @@
 """Automatic docked USB-DAC / HDMI audio switching and PipeWire sink classification."""
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import shutil
@@ -176,8 +177,8 @@ class DockAudioSwitcher:
             try:
                 self._proc.terminate()
                 await self._proc.wait()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[dock:179] suppressed error: {_exc}')
             self._proc = None
         if self._monitor_task:
             self._monitor_task.cancel()

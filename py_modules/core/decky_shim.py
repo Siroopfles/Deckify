@@ -99,8 +99,10 @@ if pwd:
         _pw = pwd.getpwnam(DECK_USER)
         DECK_UID = max(0, int(_pw.pw_uid))
         DECK_HOME = _pw.pw_dir
-    except Exception:
-        pass
+    except Exception as _exc:
+        import sys
+
+        sys.stderr.write(f"[decky_shim] ignored error at line 102: {_exc}\n")
 
 PULSE_SERVER = f"unix:/run/user/{DECK_UID}/pulse/native"
 DBUS_SESSION_BUS_ADDRESS = f"unix:path=/run/user/{DECK_UID}/bus"

@@ -7,6 +7,7 @@ and restores the previous listening state when the game exits.
 
 import asyncio
 import contextlib
+import inspect
 import secrets
 
 from py_modules.core import resilience

@@ -197,8 +197,8 @@ async def refresh_audio_stream_info(plugin) -> None:
             timeout=4,
         )
         plugin._audio_stream_info = _parse_pactl_sink_inputs(res.stdout)
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[volume:200] suppressed error: {_exc}')
 
 
 async def get_audio_sinks(plugin=None) -> dict:

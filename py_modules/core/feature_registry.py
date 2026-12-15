@@ -1,5 +1,6 @@
 """Runtime kill-switch registry and fail-open session quarantine for optional subsystems."""
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import inspect
@@ -88,8 +89,8 @@ class FeatureRegistry:
             )
             if inspect.isawaitable(res):
                 await res
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[feature_registry:91] suppressed error: {_exc}')
 
     def _mark_quarantined(self, feature_id: str, exc: BaseException) -> str:
         entry = self._entries[feature_id]

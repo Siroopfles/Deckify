@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import math
 import shutil
@@ -149,8 +150,8 @@ class SpectrumAnalyzer:
             exc = task.exception()
             if exc is not None:
                 decky.logger.debug(f"spectrum_bands emit failed: {exc}")
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[spectrum:152] suppressed error: {_exc}')
 
     def _collect_spotify_pids(self) -> set[str]:
         pids: set[str] = set()
@@ -206,10 +207,10 @@ class SpectrumAnalyzer:
             try:
                 proc.kill()
                 await asyncio.wait_for(proc.wait(), timeout=0.04)
-            except Exception:
-                pass
-        except Exception:
-            pass
+            except Exception as _exc:
+                decky.logger.debug(f'[spectrum:209] suppressed error: {_exc}')
+        except Exception as _exc:
+            decky.logger.debug(f'[spectrum:211] suppressed error: {_exc}')
 
     async def stop(self, reason: str = "closed") -> None:
         """Cancel capture loop, terminate parec in <100ms, and emit idle baseline."""
@@ -226,8 +227,8 @@ class SpectrumAnalyzer:
                 await task
             except asyncio.CancelledError:
                 pass
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[spectrum:229] suppressed error: {_exc}')
 
         await self._terminate_proc()
         self._last_bands = [0.0] * NUM_BANDS

@@ -8,6 +8,7 @@ Implements DSP-04:
 
 from __future__ import annotations
 
+from py_modules.core.decky_shim import decky
 import asyncio
 import logging
 import math
@@ -228,8 +229,8 @@ class CutsceneDetector:
             try:
                 if proc.poll() is not None:
                     return
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[cutscene:231] suppressed error: {_exc}')
         try:
             proc.terminate()
             proc.wait(timeout=0.05)
@@ -237,12 +238,12 @@ class CutsceneDetector:
             try:
                 proc.kill()
                 proc.wait(timeout=0.04)
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[cutscene:240] suppressed error: {_exc}')
         except ProcessLookupError:
             pass
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[cutscene:244] suppressed error: {_exc}')
 
     def _collect_excluded_pids(self) -> set[int]:
         pids: set[int] = {os.getpid()}
@@ -420,8 +421,8 @@ class CutsceneDetector:
                 await task
             except asyncio.CancelledError:
                 pass
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[cutscene:423] suppressed error: {_exc}')
 
         proc = self._process
         self._process = None

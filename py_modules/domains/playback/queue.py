@@ -49,8 +49,8 @@ def _schedule_prefetch(plugin, queue_items: list[dict]) -> None:
                 decky.logger.debug("Queue prefetch failed: %s", exc)
 
         spawn_supervised(plugin, "queue_prefetch", _run_prefetch)
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[queue:52] suppressed error: {_exc}')
 
 
 def _invalidate_optimistic_queue(plugin) -> None:

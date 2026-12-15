@@ -66,8 +66,8 @@ def _write_spotify_client_prefs(self) -> None:
                     rfd = os.open(pfile, os.O_RDONLY | nofollow)
                     with os.fdopen(rfd, "r", encoding="utf-8", errors="ignore") as f:
                         existing = f.read()
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    decky.logger.debug(f'[lifecycle:69] suppressed error: {_exc}')
             updated = _update_spotify_prefs_content(
                 existing, quality, gapless, normalisation, crossfade_seconds=crossfade_seconds
             )
@@ -440,8 +440,8 @@ async def _kill_spotify_client(self):
     try:
         cmd, env = _m("_build_deck_command", _build_deck_command)(["flatpak", "kill", SPOTIFY_FLATPAK_ID])
         await _m("_exec", _exec)(lambda: subprocess.run(cmd, env=env, capture_output=True), timeout=4)
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[lifecycle:443] suppressed error: {_exc}')
 
     kw_proc = self._kwin_process
     self._kwin_process = None

@@ -1,3 +1,4 @@
+from py_modules.core.decky_shim import decky
 import contextlib
 import hashlib
 import heapq
@@ -500,22 +501,22 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         romalrc = decoded
-                except Exception:  # nosec B110 - optional romalrc base64 decode fallback
-                    pass
+                except Exception as _exc:
+                    decky.logger.debug(f'[client:503] suppressed error: {_exc}')
             elif tag_key == "deckify-klyric" and tag_val:
                 try:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         klyric = decoded
-                except Exception:  # nosec B110 - optional klyric json decode fallback
-                    pass
+                except Exception as _exc:
+                    decky.logger.debug(f'[client:510] suppressed error: {_exc}')
             elif tag_key == "deckify-tlyric" and tag_val:
                 try:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         tlyric = decoded
-                except Exception:  # nosec B110 - optional tlyric json decode fallback
-                    pass
+                except Exception as _exc:
+                    decky.logger.debug(f'[client:517] suppressed error: {_exc}')
             continue
         body_lines.append(line)
 
@@ -562,8 +563,8 @@ def _clear_lyrics_cache() -> None:
                         if f.is_file() and (f.name.endswith(".lrc") or f.name.endswith(".json")):
                             with contextlib.suppress(OSError):
                                 os.remove(f.path)
-            except Exception:  # nosec B110 - best-effort lyrics cache directory cleanup
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[client:565] suppressed error: {_exc}')
 
 
 def _get_cached_lyrics(key: str) -> dict | None:
@@ -593,8 +594,8 @@ def _get_cached_lyrics(key: str) -> dict | None:
                     while len(_LYRICS_CACHE) > _CACHE_MAX_ENTRIES:
                         _LYRICS_CACHE.popitem(last=False)
                     return dict(parsed)
-            except Exception:  # nosec B110 - corrupt LRC cache file falls back to fetch
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[client:596] suppressed error: {_exc}')
     return None
 
 
@@ -654,8 +655,8 @@ def _put_cached_lyrics(
             with open(tmp_path, "w", encoding="utf-8") as f:
                 f.write(lrc_text)
             os.replace(tmp_path, target)
-        except Exception:  # nosec B110 - best-effort disk LRC cache write
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[client:657] suppressed error: {_exc}')
 
 
 def _sanitize_track_title(title: str) -> str:
@@ -794,8 +795,8 @@ def _fetch_spotify_cdp_lyrics() -> dict | None:
         val = _cdp_evaluate(expr, port=SPOTIFY_CDP_PORT, timeout=2.5)
         if isinstance(val, dict) and (val.get("syncedLyrics") or val.get("plainLyrics")):
             return val
-    except Exception:  # nosec B110 - optional LRCLIB lookup fallback
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[client:797] suppressed error: {_exc}')
     return None
 
 
@@ -871,8 +872,8 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
                 lines.append(f"[{m:02d}:{s:02d}.{ms:02d}]{item.get('text', '')}")
             if lines:
                 return {"syncedLyrics": "\n".join(lines), "plainLyrics": None}
-    except Exception:  # nosec B110 - optional synced lyrics fallback
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[client:874] suppressed error: {_exc}')
     return None
 
 
@@ -888,8 +889,8 @@ def _fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | None:
         lyrics = data.get("lyrics")
         if lyrics and lyrics.strip():
             return {"syncedLyrics": None, "plainLyrics": lyrics.strip()}
-    except Exception:  # nosec B110 - optional plain-text lyrics fallback
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[client:891] suppressed error: {_exc}')
     return None
 
 

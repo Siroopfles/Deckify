@@ -175,8 +175,8 @@ class PowerGovernor:
             res = decky.emit("eco_status_changed", status_dict)
             if asyncio.iscoroutine(res):
                 spawn_supervised(self, "eco_status_emit", lambda _c=res: _c)
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[eco:178] suppressed error: {_exc}')
 
     async def evaluate_now(self) -> dict:
         """Evaluate sysfs battery, dock state, active game, and idle sleep timeout."""
