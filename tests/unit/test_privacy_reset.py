@@ -80,10 +80,12 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             poll_task.done.return_value = False
             plugin = SimpleNamespace(
                 _storage=storage,
-                _stop_librespot=AsyncMock(),
+                stop_librespot=AsyncMock(),
                 _poll_task=poll_task,
                 _settings={"device_name": "Custom"},
-                _tokens={"access_token": "abc"},
+                _access_token="abc",
+                _refresh_token="def",
+                _token_expires=12345,
             )
 
             result = await factory_reset(plugin, preserve_backups=True, paths=paths)
@@ -91,7 +93,10 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result["preserved_backups"])
             self.assertIsNone(get_active_storage())
             self.assertIsNone(plugin._storage)
-            plugin._stop_librespot.assert_awaited_once()
+            plugin.stop_librespot.assert_awaited_once()
+            self.assertIsNone(plugin._access_token)
+            self.assertIsNone(plugin._refresh_token)
+            self.assertEqual(plugin._token_expires, 0)
             poll_task.cancel.assert_called_once()
 
             self.assertFalse(os.path.exists(paths["tokens_path"]))
@@ -104,7 +109,6 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(os.path.isdir(paths["backups_dir"]))
             self.assertEqual(len(os.listdir(paths["backups_dir"])), 1)
             self.assertEqual(plugin._settings, DEFAULT_SETTINGS)
-            self.assertEqual(plugin._tokens, {})
 
     async def test_factory_reset_wipes_backups_when_preserve_false(self):
         with tempfile.TemporaryDirectory() as tmpdir:

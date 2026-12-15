@@ -178,14 +178,14 @@ async def factory_reset(
     """Stop runtime tasks, release StorageService, and wipe local user data."""
     had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
-        stop_librespot = getattr(plugin, "_stop_librespot", None)
+        stop_librespot = getattr(plugin, "stop_librespot", None)
         if callable(stop_librespot):
             try:
                 res = stop_librespot()
                 if inspect.isawaitable(res):
                     await res
             except Exception as exc:
-                decky.logger.warning("factory_reset: _stop_librespot failed: %s", exc)
+                decky.logger.warning("factory_reset: stop_librespot failed: %s", exc)
 
         for task_attr in ("_poll_task", "_api_poll_task"):
             task = getattr(plugin, task_attr, None)
@@ -267,7 +267,10 @@ async def factory_reset(
 
     if plugin is not None:
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
-        plugin._tokens = {}
+        plugin._access_token = None
+        plugin._refresh_token = None
+        if hasattr(plugin, "_token_expires"):
+            plugin._token_expires = 0
         profiles_mgr = getattr(plugin, "_profiles_manager", None)
         if profiles_mgr is not None:
             if hasattr(profiles_mgr, "_profiles"):

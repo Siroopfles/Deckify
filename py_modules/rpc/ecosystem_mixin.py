@@ -60,8 +60,10 @@ class EcosystemRpcMixin:
     def _get_soundtrack_manager(self) -> soundtrack.SoundtrackManager:
         if not getattr(self, "_soundtrack_manager", None):
             self._soundtrack_manager = soundtrack.SoundtrackManager(self)
-        self._bt_profile_manager = BluetoothProfileManager(self)
-        self._cutscene_detector = CutsceneDetector(self)
+        if getattr(self, "_bt_profile_manager", None) is None:
+            self._bt_profile_manager = BluetoothProfileManager(self)
+        if getattr(self, "_cutscene_detector", None) is None:
+            self._cutscene_detector = CutsceneDetector(self)
         return self._soundtrack_manager
 
     @rpc_safe
