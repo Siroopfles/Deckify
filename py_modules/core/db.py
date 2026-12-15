@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sqlite3
 import threading
 from datetime import UTC, datetime
@@ -14,6 +15,17 @@ from py_modules.core.decky_shim import decky
 from py_modules.core.migrations import apply_migrations
 
 ALLOWED_PRAGMAS = frozenset({"journal_mode", "synchronous", "busy_timeout", "foreign_keys", "quick_check"})
+_SQLITE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _safe_table_info(conn: sqlite3.Connection, table_name: str) -> list[sqlite3.Row]:
+    """Run ``PRAGMA table_info(table_name)`` after validating ``table_name`` as a strict SQLite identifier."""
+    if not isinstance(table_name, str) or not _SQLITE_IDENT_RE.fullmatch(table_name):
+        raise ValueError(f"Invalid SQLite table identifier: {table_name!r}")
+    return conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+
+
+_safe_pragma_table_info = _safe_table_info
 
 
 class SqliteDatabase:
@@ -47,7 +59,7 @@ class SqliteDatabase:
 
     @staticmethod
     def table_has_column(conn: sqlite3.Connection, table_name: str, column_name: str) -> bool:
-        rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        rows = _safe_table_info(conn, table_name)
         return any(str(r["name"]) == column_name for r in rows)
 
     def connect_and_verify(self) -> sqlite3.Connection:
@@ -150,4 +162,4 @@ class SqliteDatabase:
             return [str(r["name"]) for r in rows]
 
 
-__all__ = ["ALLOWED_PRAGMAS", "SqliteDatabase"]
+__all__ = ["ALLOWED_PRAGMAS", "SqliteDatabase", "_SQLITE_IDENT_RE", "_safe_pragma_table_info", "_safe_table_info"]

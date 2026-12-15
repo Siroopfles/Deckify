@@ -26,6 +26,9 @@ _UNSAFE_LOG_SETTING_KEYS = (
     "token_expires_at",
     "spotify_client_id",
     "spotify_folder_tree",
+    "ha_webhook_token",
+    "ha_mqtt_username",
+    "ha_mqtt_password",
 )
 
 

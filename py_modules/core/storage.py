@@ -14,7 +14,12 @@ from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.config import CACHE_DIR
-from py_modules.core.db import SqliteDatabase
+from py_modules.core.db import (
+    SqliteDatabase,
+    _SQLITE_IDENT_RE as _SQLITE_IDENT_RE,
+    _safe_pragma_table_info as _safe_pragma_table_info,
+    _safe_table_info as _safe_table_info,
+)
 from py_modules.core.decky_shim import decky
 from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
 from py_modules.core.migrations import apply_migrations
@@ -122,7 +127,7 @@ class StorageService:
 
     @staticmethod
     def _table_has_column(conn: sqlite3.Connection, table_name: str, column_name: str) -> bool:
-        rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        rows = _safe_table_info(conn, table_name)
         return any(str(r["name"]) == column_name for r in rows)
 
     def __enter__(self) -> StorageService:
@@ -616,8 +621,6 @@ class StorageService:
             roots.append(Path(CACHE_DIR).resolve())
         if self._cache_root:
             roots.append(Path(self._cache_root).resolve())
-        else:
-            roots.append(Path(self._db_path).resolve().parent)
         return tuple(roots)
 
     def _is_safe_cache_file(self, file_path: str | None) -> Path | None:

@@ -8,11 +8,13 @@ import tempfile
 import unittest
 from unittest import mock
 
+from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.storage import (
     DEFAULT_CACHE_QUOTA_MB,
     MAX_CACHE_QUOTA_MB,
     MIN_CACHE_QUOTA_MB,
     StorageService,
+    _safe_table_info,
 )
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.features.stats import StatsTracker
@@ -160,7 +162,7 @@ class TestStorageService(unittest.TestCase):
                 with open(p, "wb") as f:
                     f.write(b"x" * 100)
 
-            storage = StorageService(db_path)
+            storage = StorageService(db_path, cache_root=cache_dir)
             try:
                 now = 1_700_000_000.0
                 # Expired entry (ttl expired)
@@ -302,6 +304,81 @@ class TestStorageService(unittest.TestCase):
                 self.assertEqual(s_default.get_cache_usage()["quota_mb"], DEFAULT_CACHE_QUOTA_MB)
             finally:
                 s_default.close()
+
+    def test_allowed_cache_roots_excludes_settings_dir_fallback(self) -> None:
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings_dir = os.path.join(tmp, "settings")
+            os.makedirs(settings_dir, exist_ok=True)
+            db_path = os.path.join(settings_dir, "deckify.db")
+            sentinel = os.path.join(settings_dir, "settings.json")
+            with open(sentinel, "w", encoding="utf-8") as fh:
+                fh.write('{"keep": true}')
+
+            storage = StorageService(db_path)
+            try:
+                roots = storage._allowed_cache_roots()
+                self.assertNotIn(Path(settings_dir).resolve(), roots)
+                self.assertIsNone(storage._is_safe_cache_file(sentinel))
+                storage.touch_cache_entry("k_settings", "misc", sentinel, 14, ttl_seconds=1.0, now=1.0)
+                storage.evict_cache(now=100.0)
+                self.assertTrue(os.path.exists(sentinel))
+            finally:
+                storage.close()
+
+    def test_safe_pragma_table_info_rejects_injection(self) -> None:
+        import sqlite3
+
+        from py_modules.core.db import SqliteDatabase
+        from py_modules.core.migrations.v3 import _table_has_column as v3_table_has_column
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT)")
+            rows = _safe_table_info(conn, "tracks")
+            self.assertEqual([str(r["name"]) for r in rows], ["id", "title"])
+            self.assertTrue(SqliteDatabase.table_has_column(conn, "tracks", "title"))
+            self.assertTrue(v3_table_has_column(conn, "tracks", "title"))
+            for bad in ("tracks; DROP TABLE settings; --", "tracks)", "1abc", "", "a-b"):
+                with self.assertRaises(ValueError):
+                    _safe_table_info(conn, bad)
+                with self.assertRaises(ValueError):
+                    SqliteDatabase.table_has_column(conn, bad, "id")
+                with self.assertRaises(ValueError):
+                    v3_table_has_column(conn, bad, "id")
+        finally:
+            conn.close()
+
+    def test_resolve_allowed_user_dir_containment(self) -> None:
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home_deck = Path(tmp) / "home" / "deck"
+            music = home_deck / "Music"
+            sd_music = Path(tmp) / "run" / "media" / "deck" / "SD" / "Music"
+            outside = Path(tmp) / "outside"
+            music.mkdir(parents=True)
+            sd_music.mkdir(parents=True)
+            outside.mkdir(parents=True)
+            allowed = (home_deck, Path(tmp) / "run" / "media" / "deck")
+
+            self.assertEqual(resolve_allowed_user_dir(str(music), allowed_roots=allowed), Path(os.path.realpath(str(music))))
+            self.assertEqual(
+                resolve_allowed_user_dir(str(sd_music), allowed_roots=allowed),
+                Path(os.path.realpath(str(sd_music))),
+            )
+            with self.assertRaises(ValueError):
+                resolve_allowed_user_dir("/etc")
+            with self.assertRaises(ValueError):
+                resolve_allowed_user_dir("/root")
+            with self.assertRaises(ValueError):
+                resolve_allowed_user_dir(str(outside), allowed_roots=allowed)
+            with self.assertRaises(ValueError):
+                resolve_allowed_user_dir(str(music) + "\x00bad", allowed_roots=allowed)
+            with self.assertRaises(ValueError):
+                resolve_allowed_user_dir(str(home_deck / "missing"), allowed_roots=allowed, must_exist=True)
 
 
 if __name__ == "__main__":

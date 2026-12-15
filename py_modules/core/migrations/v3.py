@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
+
+_SQLITE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _safe_table_info(conn: sqlite3.Connection, table_name: str) -> list[sqlite3.Row]:
+    if not isinstance(table_name, str) or not _SQLITE_IDENT_RE.fullmatch(table_name):
+        raise ValueError(f"Invalid SQLite table identifier: {table_name!r}")
+    return conn.execute(f"PRAGMA table_info({table_name})").fetchall()
 
 
 def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
@@ -14,7 +23,7 @@ def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
 
 
 def _table_has_column(conn: sqlite3.Connection, table_name: str, column_name: str) -> bool:
-    rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    rows = _safe_table_info(conn, table_name)
     return any(str(r["name"]) == column_name for r in rows)
 
 

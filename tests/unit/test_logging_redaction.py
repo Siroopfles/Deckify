@@ -144,6 +144,90 @@ class TestLoggingRedaction(unittest.TestCase):
             self.assertNotIn(dummy, content)
             self.assertIn("[REDACTED]", content)
 
+    def test_setup_logging_attaches_redacting_filter_to_decky_logger(self):
+        import io
+        import sys
+        import types
+        from unittest import mock
+
+        from py_modules.core.logging import RedactingFilter
+
+        decky_logger = logging.getLogger("test.fake_decky_logger")
+        decky_logger.handlers.clear()
+        decky_logger.filters.clear()
+        decky_logger.setLevel(logging.INFO)
+        decky_logger.propagate = False
+        stream = io.StringIO()
+        stream_handler = logging.StreamHandler(stream)
+        decky_logger.addHandler(stream_handler)
+
+        fake_decky = types.SimpleNamespace(logger=decky_logger)
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.dict(sys.modules, {"decky": fake_decky}):
+            h1 = setup_logging(tmpdir, logger_name=None)
+            h2 = setup_logging(tmpdir, logger_name=None)
+            h1.close()
+            h2.close()
+
+            # Idempotent deduplication check
+            redacting_count = sum(isinstance(f, RedactingFilter) for f in decky_logger.filters)
+            self.assertEqual(redacting_count, 1)
+
+            secret_token = "BQA_decky_logger_secret_999"
+            decky_logger.info("Sending Authorization: Bearer %s", secret_token)
+            output = stream.getvalue()
+            self.assertNotIn(secret_token, output)
+            self.assertIn("Bearer [REDACTED]", output)
+
+    def test_spawn_deck_subprocess_env_strips_loader_vars_and_pins_path(self):
+        from unittest import mock
+
+        from py_modules.core.process import _SAFE_PATH, _STRIPPED_ENV_VARS, spawn_deck_subprocess_env
+
+        polluted = {
+            "LD_LIBRARY_PATH": "/evil/lib",
+            "LD_PRELOAD": "/evil/preload.so",
+            "LD_AUDIT": "/evil/audit.so",
+            "GCONV_PATH": "/evil/gconv",
+            "LOCPATH": "/evil/loc",
+            "PATH": "/tmp/hijack:/usr/bin",
+        }
+        with mock.patch.dict(os.environ, polluted, clear=False):
+            env = spawn_deck_subprocess_env(
+                extra_env={
+                    "LD_PRELOAD": "/override/attempt.so",
+                    "LD_LIBRARY_PATH": "/override/lib",
+                    "CUSTOM_SAFE": "ok",
+                }
+            )
+        for var in _STRIPPED_ENV_VARS:
+            self.assertNotIn(var, env)
+        self.assertEqual(env["PATH"], _SAFE_PATH)
+        self.assertEqual(env["CUSTOM_SAFE"], "ok")
+
+    def test_build_deck_command_requires_absolute_runuser_when_root(self):
+        from unittest import mock
+
+        from py_modules.core import process as proc_mod
+
+        with (
+            mock.patch.object(proc_mod.os, "geteuid", return_value=0, create=True),
+            mock.patch.object(proc_mod.os.path, "isfile", side_effect=lambda p: p == "/usr/sbin/runuser"),
+            mock.patch.object(proc_mod.os, "access", return_value=True),
+        ):
+            argv, _ = proc_mod._build_deck_command(["/usr/bin/true"], extra_env={"LD_PRELOAD": "/bad.so", "FOO": "bar"})
+            self.assertEqual(argv[0], "/usr/sbin/runuser")
+            self.assertIn("/usr/bin/env", argv)
+            self.assertIn(f"PATH={proc_mod._SAFE_PATH}", argv)
+            self.assertIn("FOO=bar", argv)
+            self.assertFalse(any(a.startswith("LD_PRELOAD=") for a in argv))
+
+        with (
+            mock.patch.object(proc_mod.os, "geteuid", return_value=0, create=True),
+            mock.patch.object(proc_mod.os.path, "isfile", return_value=False),
+        ):
+            with self.assertRaises(RuntimeError):
+                proc_mod._build_deck_command(["/usr/bin/true"])
+
 
 if __name__ == "__main__":
     unittest.main()
