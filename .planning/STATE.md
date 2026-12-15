@@ -6,10 +6,10 @@ current_phase: "45.1"
 current_phase_name: "Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup"
 status: Complete
 stopped_at: Completed 45.1-07-PLAN.md
-last_updated: "2026-12-15T08:52:49.170Z"
+last_updated: "2026-12-15T08:53:33.471Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 45.1 plan 06 completed (6/6 plans summarized)
-state_head: f4b044e029c5378e7999ba03fb1d80f82b4e4399
+state_head: 071a299d86edff12e5a3639ee419dd812cb35ea3
 progress:
   total_phases: 8
   completed_phases: 3
@@ -178,6 +178,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.2]: Exposed Plugin.get_deprecation_warnings under @rpc_safe, fixed synchronous dock_sw.start() watchdog call, and closed factory_reset/clearOfflineOutbox/pyproject.toml audit warnings
 - [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
 - [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
+- [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
 
 ### Pending Todos
 
@@ -223,7 +224,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T08:52:06.755Z
+Last session: 2026-12-15T08:53:12.056Z
 Stopped at: Completed 45.1-07-PLAN.md
 Resume file: None
 
