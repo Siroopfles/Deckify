@@ -33,11 +33,11 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
             "token_expires_at": 0,
             "spotify_client_id": "saved-client",
         }
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
         self.clock = Mock(return_value=100)
-        self.enterContext(patch.object(main, "time", SimpleNamespace(time=time.time, monotonic=self.clock)))
+        self.enterContext(patch("py_modules.integrations.spotify.oauth_server.time", SimpleNamespace(time=time.time, monotonic=self.clock)))
 
     def fail_http(self, status, body):
         self.execute.side_effect = HTTPError(
@@ -55,7 +55,7 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results, [None] * 5)
         self.execute.assert_awaited_once()
         self.emit.assert_awaited_once_with("auth_expired")
-        self.save.assert_called_once_with({"spotify_client_id": "saved-client"})
+        self.save.assert_called_once_with({"spotify_client_id": "saved-client"}, None)
         self.assertFalse((await self.plugin.get_auth_status())["authenticated"])
         self.assertIsNone(await self.plugin._ensure_token())
 

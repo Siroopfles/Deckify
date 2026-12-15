@@ -19,8 +19,8 @@ class PluginErrorMatrixTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._sse = MagicMock()
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     async def test_all_api_methods_unauthenticated_error(self):

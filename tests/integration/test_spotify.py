@@ -175,8 +175,8 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         plugin._ensure_token = AsyncMock(return_value="tok-123")
 
         with (
-            patch.object(main, "_cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp,
-            patch.object(main, "_spotify_api_request") as mock_api,
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request") as mock_api,
         ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)
@@ -186,8 +186,8 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         # Now open breaker and verify Web API is skipped even when playing
         plugin._poll_play_state = "playing"
         with (
-            patch.object(main, "is_rate_limit_breaker_open", return_value=True),
-            patch.object(main, "_spotify_api_request") as mock_api,
+            patch("py_modules.domains.playback.polling.is_rate_limit_breaker_open", return_value=True),
+            patch("py_modules.domains.playback.polling._spotify_api_request") as mock_api,
         ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)

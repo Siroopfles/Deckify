@@ -1170,7 +1170,7 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "context": {"uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq"},
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok = await plugin._poll_playback()
@@ -1203,8 +1203,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "is_dj_interlude": True,
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=unknown_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_state),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=unknown_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok2 = await plugin._poll_playback()
@@ -1249,8 +1249,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_state) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state) as mock_cdp,
             patch.object(main_mod.decky, "emit", new=emit_mock),
         ):
             ok = await plugin._poll_playback()
@@ -1316,8 +1316,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "position_ms": 12000,
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=normal_track_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_normal),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=normal_track_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_normal),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok1 = await plugin._poll_playback()
@@ -1343,8 +1343,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=normal_track_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_later_interlude),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=normal_track_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_later_interlude),
             patch.object(main_mod.decky, "emit", new=emit_mock),
         ):
             ok2 = await plugin._poll_playback()
@@ -1409,8 +1409,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "subtitle": "Up next: Electric Feel",
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_interlude),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_interlude),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok1 = await plugin._poll_playback()
@@ -1438,10 +1438,9 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=music_payload),
-            patch.object(
-                main_mod,
-                "_cdp_get_player_state",
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=music_payload),
+            patch(
+                "py_modules.domains.playback.polling._cdp_get_player_state",
                 side_effect=AssertionError("should not query CDP for valid track with ctx"),
             ),
             patch.object(main_mod.decky, "emit", new=emit_mock),

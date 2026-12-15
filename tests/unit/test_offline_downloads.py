@@ -307,7 +307,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
             }
         }
         with (
-            patch.object(main, "_spotify_api_request", return_value=None),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=None),
             patch.object(cdp_cache, "load_offline_downloads_cache", return_value=cache_data),
             patch.object(
                 cdp_offline,
@@ -331,7 +331,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
     async def test_set_travel_mode_persists_and_updates_status(self):
         plugin = self._make_plugin()
         with (
-            patch.object(main, "_save_settings") as mock_save,
+            patch("py_modules.core.config._save_settings_impl") as mock_save,
             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             res = await plugin.set_travel_mode(enabled=True, manual=True)

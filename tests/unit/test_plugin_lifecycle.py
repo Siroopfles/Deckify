@@ -16,8 +16,8 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "valid-refresh"
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── Startup & Teardown ─────────────────────────────────────
@@ -180,7 +180,7 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._dashboard_server = MagicMock()
         # 1. start_oauth
         with (
-            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(MagicMock(), None)),
             patch("asyncio.start_server", new_callable=AsyncMock) as mock_srv,
         ):
             res = await self.plugin.start_oauth()

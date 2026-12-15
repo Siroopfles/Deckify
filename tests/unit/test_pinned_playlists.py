@@ -94,7 +94,7 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             for i in range(4)
         ]
         with (
-            patch.object(main, "_save_settings") as mock_save,
+            patch("py_modules.core.config._save_settings_impl") as mock_save,
             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             res = await plugin.set_setting("pinned_playlists", four_items)

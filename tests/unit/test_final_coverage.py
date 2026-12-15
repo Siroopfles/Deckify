@@ -25,8 +25,8 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "valid-refresh"
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── PyModules Common Coverage ─────────────────────────────
@@ -127,7 +127,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
             with open(os.path.join(users_dir, "user1", "prefs"), "w") as f:
                 f.write('audio.sync_bitrate_4=320\n')
 
-            with patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir), \
+            with patch("py_modules.domains.audio.lifecycle.SPOTIFY_CLIENT_CONFIG_DIR", tmp_dir), \
                  patch("os.geteuid", return_value=0, create=True), \
                  patch("os.chown", create=True) as mock_chown:
                 self.plugin._write_spotify_client_prefs()
@@ -381,7 +381,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
             f.write("12345\n")
             pid_file = f.name
         try:
-            with patch.object(main, "LIBRESPOT_PID_FILE", pid_file), \
+            with patch("py_modules.domains.audio.lifecycle.LIBRESPOT_PID_FILE", pid_file), \
                  patch("os.kill") as mock_kill, \
                  patch.object(self.plugin, "_clear_pid") as mock_clear:
                 # First call is os.kill(pid, 0) -> alive. Second call is os.kill(pid, 15).

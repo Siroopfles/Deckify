@@ -473,7 +473,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(status["settings"]["resilience_auto_resume"])
         self.assertEqual(status["settings"]["resilience_bookmark_expiry_hours"], 12)
 
-        with patch.object(main, "_save_settings"):
+        with patch("py_modules.core.config._save_settings_impl"):
             res_set = await plugin.set_setting("resilience_bookmark_expiry_hours", 8)
             self.assertTrue(res_set["ok"])
             self.assertEqual(plugin._settings["resilience_bookmark_expiry_hours"], 8)
@@ -567,7 +567,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
             },
         }
         with patch.object(main.decky, "emit", new_callable=AsyncMock), \
-             patch.object(main, "_exec", AsyncMock(return_value=player_payload)):
+             patch("py_modules.core.process._exec_impl", AsyncMock(return_value=player_payload)):
             ok = await p._poll_playback()
         self.assertTrue(ok)
         self.assertEqual(p._active_device["id"], "phone1")

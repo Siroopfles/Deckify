@@ -186,8 +186,7 @@ class TestSettingsV2Migration(unittest.TestCase):
         self.assertNotIn("O_TRUNC", config_src)
 
         mock_save = MagicMock()
-        fake_main = SimpleNamespace(_save_settings=mock_save, _default_save_settings=object())
-        with patch.dict("sys.modules", {"main": fake_main}):
+        with patch("py_modules.core.config._save_settings_impl", mock_save):
             _save_settings({"auto_ducking": True}, None)
         mock_save.assert_called_once_with({"auto_ducking": True}, None)
 

@@ -21,8 +21,8 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "valid-refresh"
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── OAuth Connection Routing ───────────────────────────────
@@ -123,7 +123,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
         # 2. Write Spotify client prefs
         with tempfile.TemporaryDirectory() as tmpdir:
             config_dir = os.path.join(tmpdir, "spotify_config")
-            with patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", config_dir):
+            with patch("py_modules.domains.audio.lifecycle.SPOTIFY_CLIENT_CONFIG_DIR", config_dir):
                 self.plugin._settings["audio_quality"] = "lossless"
                 self.plugin._settings["gapless"] = True
                 self.plugin._settings["normalisation"] = True
@@ -160,7 +160,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
     def test_pid_file_lifecycle(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             pid_file = os.path.join(tmpdir, "test.pid")
-            with patch.object(main, "LIBRESPOT_PID_FILE", pid_file):
+            with patch("py_modules.domains.audio.lifecycle.LIBRESPOT_PID_FILE", pid_file):
                 main.Plugin._write_pid(4321)
                 self.assertTrue(os.path.isfile(pid_file))
                 with open(pid_file) as f:
