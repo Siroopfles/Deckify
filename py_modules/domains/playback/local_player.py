@@ -19,8 +19,8 @@ from typing import Any
 from py_modules.core.config import _build_deck_command
 from py_modules.core.decky_shim import decky
 from py_modules.core.storage import get_active_storage
-from py_modules.features.sleep_timer import monotonic_now
 from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.features.sleep_timer import monotonic_now
 
 DECODER_PRIORITY: tuple[str, ...] = ("mpv", "ffplay", "gst-launch-1.0", "pw-play", "paplay")
 LOCAL_APP_NAME = "deckify_local_player"

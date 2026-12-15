@@ -2,8 +2,6 @@
 
 import asyncio
 import contextlib
-import sys
-import time
 import urllib.error
 
 from py_modules.core import resilience
@@ -12,11 +10,11 @@ from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.storage import get_active_storage
-from py_modules.features.sleep_timer import monotonic_now
 from py_modules.domains.audio.engine import _cdp_set_playback_speed
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.playback.queue import _schedule_prefetch
+from py_modules.features.sleep_timer import monotonic_now
 from py_modules.integrations.cdp import cache as _cdp_cache
 from py_modules.integrations.cdp import cdp_get_player_state as _cdp_get_player_state
 from py_modules.integrations.images.proxy import _image_url
