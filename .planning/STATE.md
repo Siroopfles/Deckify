@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.9.0-beta.1
-milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
-status: Awaiting next milestone
-stopped_at: Phase 45.1 complete — all phases complete
-last_updated: "2026-12-15T17:34:51.886Z"
+milestone: v0.9.0-beta.2
+milestone_name: Audit Remediation & 1.0 Hardening
+status: planning
+last_updated: "2026-12-15T17:37:34.679Z"
 last_activity: 2026-12-15
-last_activity_desc: Milestone v0.9.0-beta.1 completed and archived
-state_head: b7a655bb17a49afa1be0e5e16637647ed1e5fd52
 progress:
-  total_phases: 8
-  completed_phases: 3
-  total_plans: 47
-  completed_plans: 47
-  percent: 38
-current_phase: "45.1"
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -28,10 +24,11 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: Milestone v0.9.0-beta.1 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-15 — Milestone v0.9.0-beta.1 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-15 — Milestone v0.9.0-beta.2 started
+
 
 ## Performance Metrics
 

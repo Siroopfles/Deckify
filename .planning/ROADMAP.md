@@ -9,6 +9,7 @@
 - ✅ **v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness** — Phases 31-37.4.1 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
 - ✅ **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.7-ROADMAP.md)
 - ✅ **v0.9.0-beta.1: UI/UX Revamp, Settings Overhaul & Next-Gen Features** — Phases 39-45.1 (shipped 2026-12-15) — [Full Archive](.planning/milestones/v0.9.0-beta.1-ROADMAP.md)
+- 🚧 **v0.9.0-beta.2: Audit Remediation & 1.0 Hardening** — Phases 46-51 (in progress)
 
 ## Phases
 
@@ -122,10 +123,19 @@
 
 </details>
 
-## Backlog & Future Milestones
+## Active Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
 
-### Next Milestone Candidate — Complete Principal-Level Audit Remediation
-Source: [Deckify Complete Audit Report.md](Deckify%20Complete%20Audit%20Report.md) (272 findings across 12 maps, 5-phase remediation roadmap) + 8 deferred UAT/verification items from `v0.9.0-beta.1` (Phases 39, 41, 42, 44, 45).
+Source: [Deckify Complete Audit Report.md](../Deckify%20Complete%20Audit%20Report.md) (272 findings across 12 maps, baseline **4.9 / 10**) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`).
+Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.md) (**280** checkboxes, 0 missing).
+
+- [ ] **Phase 46: Stop de Bloeding — Data-Loss, Shutdown, Loops & Release-Integriteit** (27 items) — Fix destructive RPC contract swaps (`setSleepTimer`, `restoreProfileBackup`, `reorderPlaylistTracks`, `reorderQueueTrack`, `startRadio`), `release.yml`/`stryker.config.json`/`settings.json`/`test_codegen_contracts.py`, infinite loops (`useTranslation`, `onSwitched`, `closeModal`, `loadLikedTracks`, `createStoreHook`), `factory_reset`, `PlaylistCleanerModal`, `sleep_timer`, and Pocket Mode / Onboarding lockout traps.
+- [ ] **Phase 47: Security & `_root`-Hardening** (57 items) — Harden backend `_root` execution, SSRF/DNS-rebinding, command/path/SQL/CSS injection, symlink protection, OAuth CSRF/XSS, `local_player`, `equalizer`, `voice`, `ha_emitter`, `wol`, `backup`, default-deny `settings_rpc` validation, frontend URL/MIME allowlists, and shell/PowerShell/GitHub Actions supply-chain security.
+- [ ] **Phase 48: Contract-, Codegen- & i18n-Unificatie** (30 items) — Single Source of Truth codegen (`DEFAULT_SETTINGS` with all 23 missing `SettingsV2` keys, `default_factory()` in `settingsMeta.ts`, transitive `$ref`s in `rpc.schema.json`, `FieldMeta`/`int`/`finite` Valibot constraints, 6 `v.strictObject` responses, `RPC_SPECS` arities, TS types), `schemas.test.ts`, `useSyncExternalStore` i18n, and ESLint AST fixes.
+- [ ] **Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits** (142 items) — Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races & edge cases (`INT`, `DOM`, `FEAT`, `CORE`, `RPC`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components.
+- [ ] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`.
+- [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
+
+## Backlog & Future Milestones
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 
