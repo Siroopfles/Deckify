@@ -41,6 +41,8 @@ plan_head_after: "614a19e84df39af97555f0f1b302fff7f755eb47"
 actuals:
   tasks: 3
   commits: 2
+requirements_completed:
+  - LIB-01
 ---
 
 # Phase 41 Plan 01: SQLite v4 Storage & LIB-01 Playlist Cleaner Summary

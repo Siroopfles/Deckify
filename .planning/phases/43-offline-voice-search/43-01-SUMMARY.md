@@ -39,6 +39,8 @@ actuals:
   tokens: 11538
   tasks: 3
   commits: 2
+requirements_completed:
+  - VOICE-01
 ---
 
 # Phase 43 Plan 01: Voice Core Package Summary

@@ -43,6 +43,9 @@ status: complete
 actuals:
   tasks: 1
   commits: 1
+requirements_completed:
+  - LOCAL-01
+  - MULTI-01
 ---
 
 # Phase 40 Plan 04: RPC Contracts, Codegen & `main.Plugin` Wiring Summary

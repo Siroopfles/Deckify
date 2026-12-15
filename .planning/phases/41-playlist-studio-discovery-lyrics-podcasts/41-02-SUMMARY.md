@@ -52,6 +52,10 @@ plan_head_after: "6e39c882cce273c8a5d0b1c81755815520baeb1d"
 actuals:
   tasks: 3
   commits: 3
+requirements_completed:
+  - LIB-03
+  - LIB-04
+  - LIB-05
 ---
 
 # Phase 41 Plan 02: Audio Features, New Drops, Podcast Chapters & NetEase Lyrics Summary

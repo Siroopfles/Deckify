@@ -75,6 +75,12 @@ plan_head_after: "088047c6d0f74c4ae7e2fb7a5af002efcb95e051"
 actuals:
   tasks: 3
   commits: 2
+requirements_completed:
+  - LIB-01
+  - LIB-02
+  - LIB-03
+  - LIB-04
+  - LIB-05
 ---
 
 # Phase 41 Plan 03: Contracts, Codegen, RPC Wiring & 9-Locale i18n Summary

@@ -37,6 +37,8 @@ actuals:
   tokens: 13471
   tasks: 3
   commits: 1
+requirements_completed:
+  - VOICE-01
 ---
 
 # Phase 43 Plan 03: Voice Recorder and Service Summary

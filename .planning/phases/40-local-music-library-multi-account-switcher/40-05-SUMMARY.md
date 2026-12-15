@@ -47,6 +47,9 @@ status: complete
 actuals:
   tasks: 3
   commits: 1
+requirements_completed:
+  - LOCAL-01
+  - MULTI-01
 ---
 
 # Phase 40 Plan 05: Frontend UI — Local Music Tab, Accounts Card, QAM Switcher & 9-Locale i18n Summary

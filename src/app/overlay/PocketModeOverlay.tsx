@@ -96,13 +96,15 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
       }
     };
 
+    const pressedKeys = pressedKeysRef.current;
+
     const handleKeyUp = (e: KeyboardEvent) => {
       const key = (e.key || "").toLowerCase();
       if (key !== "y" && key !== "a" && key !== "b") {
         return;
       }
-      pressedKeysRef.current.delete(key);
-      if (!isUnlockChordHeld(pressedKeysRef.current)) {
+      pressedKeys.delete(key);
+      if (!isUnlockChordHeld(pressedKeys)) {
         stopHoldRef.current();
       }
     };
@@ -113,7 +115,7 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
-      pressedKeysRef.current.clear();
+      pressedKeys.clear();
       stopHoldRef.current();
     };
   }, [active]);

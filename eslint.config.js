@@ -21,7 +21,7 @@ export default tseslint.config(
 
       // React Hooks
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/exhaustive-deps": "error",
 
       // Complexity
       complexity: ["warn", 15],

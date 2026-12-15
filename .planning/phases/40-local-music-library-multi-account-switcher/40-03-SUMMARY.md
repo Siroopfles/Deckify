@@ -50,6 +50,9 @@ status: complete
 actuals:
   tasks: 2
   commits: 2
+requirements_completed:
+  - LOCAL-01
+  - MULTI-01
 ---
 
 # Phase 40 Plan 03: LocalPlayerManager & Multi-Account OAuth Summary

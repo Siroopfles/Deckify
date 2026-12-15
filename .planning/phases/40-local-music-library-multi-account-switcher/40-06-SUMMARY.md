@@ -26,6 +26,9 @@ plan_head_before: f4dbcb065b866143b5d38fdb2c81ca9499202020
 actuals:
   tasks: 1
   commits: 1
+requirements_completed:
+  - LOCAL-01
+  - MULTI-01
 ---
 
 # Phase 40 Plan 06: CDP Verification Module & Full Quality Gate Summary

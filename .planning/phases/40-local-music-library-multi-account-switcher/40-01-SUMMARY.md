@@ -36,6 +36,8 @@ metrics:
   tasks: 2
   commits: 2
   completed: "2026-12-13"
+requirements_completed:
+  - LOCAL-01
 ---
 
 # Phase 40 Plan 01: Local Music Parser, Scanner & Cover Proxy Summary

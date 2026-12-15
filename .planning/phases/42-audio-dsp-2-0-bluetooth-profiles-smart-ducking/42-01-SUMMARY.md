@@ -45,6 +45,8 @@ commits: 2
 plan_head_before: aba05a6d7675b1ff8c24fec8a0fc292eed935382
 plan_head_after: d010b581a744b9fb790f775a4876d0906434b348
 status: complete
+requirements_completed:
+  - DSP-01
 ---
 
 # Phase 42 Plan 01: AudioSettings, TV/Soundbar Preset, Preamp Override & BT Baseline Slot Summary

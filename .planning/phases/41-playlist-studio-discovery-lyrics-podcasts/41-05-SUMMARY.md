@@ -54,6 +54,10 @@ plan_head_after: "75f8c0724f3bbd902fe2752d58baeaae4157742c"
 actuals:
   tasks: 3
   commits: 3
+requirements_completed:
+  - LIB-03
+  - LIB-04
+  - LIB-05
 ---
 
 # Phase 41 Plan 05: NowPlaying Badges/Chapters, Lyrics Karaoke/Translation, New Drops & Settings Summary
