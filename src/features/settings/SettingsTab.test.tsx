@@ -881,6 +881,18 @@ describe("SettingsTab - Smooth Audio Ducking Engine UI (Phase 06)", () => {
       await findPowerRow(tree).props.onClick();
       expect(mockSetSleepTimer).toHaveBeenCalledWith(10, false, false);
     });
+
+    it("applies pending shutdown preference when starting End of Track timer", async () => {
+      const tree1 = renderAllCategories({ status: mockStatus, refreshStatus, showToast });
+      await findPowerRow(tree1).props.onClick();
+      expect(mockSetSleepTimer).not.toHaveBeenCalled();
+
+      const tree2 = renderAllCategories({ status: mockStatus, refreshStatus, showToast });
+      const eotBtn = findNodes(tree2, (n) => n.type === InteractiveRow).find((n) => findText(n).includes("End of Track"));
+      expect(eotBtn).toBeDefined();
+      await eotBtn.props.onClick();
+      expect(mockSetSleepTimer).toHaveBeenCalledWith(null, true, true);
+    });
   });
 });
 

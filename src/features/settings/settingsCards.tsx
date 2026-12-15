@@ -1789,7 +1789,7 @@ export function renderSleepTimerSettingsCard({ status, localSettings, updateSett
             {mins}m
           </InteractiveRow>
         ))}
-        <InteractiveRow onClick={async () => { await rpcClient.setSleepTimer(null, false, true); showToast("Sleep timer: End of track"); refreshStatus(); }} style={{ padding: "8px 12px", fontSize: 11, fontWeight: 700 }}>End of Track</InteractiveRow>
+        <InteractiveRow onClick={async () => { await rpcClient.setSleepTimer(null, shutdownOnFinish, true); showToast("Sleep timer: End of track"); refreshStatus(); }} style={{ padding: "8px 12px", fontSize: 11, fontWeight: 700 }}>End of Track</InteractiveRow>
         <InteractiveRow onClick={async () => { await rpcClient.setSleepTimer(null, false, false); showToast("Sleep timer cancelled"); refreshStatus(); }} style={{ padding: "8px 12px", fontSize: 12 }}>Off</InteractiveRow>
       </Focusable>
       <InteractiveRow

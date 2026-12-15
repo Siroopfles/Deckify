@@ -352,12 +352,20 @@ describe("rpcClient contract validation", () => {
   it("rejects with RpcTimeoutError when the callable hangs (FE-CORE-10)", async () => {
     vi.useFakeTimers();
     try {
-      mockCallableHandlers.set("get_status", () => new Promise(() => {}));
+      setStrictValidationOverride(false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let resolveLate!: (v: unknown) => void;
+      mockCallableHandlers.set("get_status", () => new Promise((r) => { resolveLate = r; }));
       const p = rpcClient.getStatus();
       const assertion = expect(p).rejects.toThrow(/timed out/);
       await vi.advanceTimersByTimeAsync(DEFAULT_RPC_TIMEOUT_MS + 10);
       await assertion;
       expect(vi.getTimerCount()).toBe(0);
+      // Late invalid settlement after timeout must not emit console.warn
+      resolveLate({ bogus: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(warnSpy).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

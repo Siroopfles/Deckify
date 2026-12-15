@@ -146,12 +146,19 @@ export function invokeValidated<TArgs extends unknown[], TReturn>(
   // The timeout wraps the whole call but resolves from inside the same async tick as the
   // validated result, so it adds no extra microtask hop for callers.
   return new Promise<TReturn>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new RpcTimeoutError(method, DEFAULT_RPC_TIMEOUT_MS)), DEFAULT_RPC_TIMEOUT_MS);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new RpcTimeoutError(method, DEFAULT_RPC_TIMEOUT_MS));
+    }, DEFAULT_RPC_TIMEOUT_MS);
     void (async () => {
       try {
         const raw = await fn(...args);
+        if (settled) return;
         const parsed = v.safeParse(schema, raw);
         if (parsed.success) {
+          settled = true;
           clearTimeout(timer);
           resolve(parsed.output);
           return;
@@ -160,9 +167,12 @@ export function invokeValidated<TArgs extends unknown[], TReturn>(
           throw new RpcValidationError(method, parsed.issues);
         }
         console.warn(`[Deckify RPC] Validation warning for ${method}:`, redactIssues(parsed.issues));
+        settled = true;
         clearTimeout(timer);
         resolve(raw as TReturn);
       } catch (err) {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         reject(err);
       }
