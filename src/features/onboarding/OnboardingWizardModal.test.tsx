@@ -102,6 +102,9 @@ vi.mock("react/jsx-runtime", () => ({
 
 let stateValues: unknown[] = [];
 let stateIdx = 0;
+let refValues: Array<{ current: unknown }> = [];
+let refIdx = 0;
+let effectCleanups: Array<() => void> = [];
 
 vi.mock("react", () => ({
   useState: (init: unknown) => {
@@ -115,8 +118,18 @@ vi.mock("react", () => ({
     };
     return [stateValues[idx], setState];
   },
+  useRef: (init: unknown) => {
+    const idx = refIdx++;
+    if (!(idx in refValues)) {
+      refValues[idx] = { current: init };
+    }
+    return refValues[idx];
+  },
   useEffect: (fn: () => void | (() => void)) => {
-    fn();
+    const cleanup = fn();
+    if (typeof cleanup === "function") {
+      effectCleanups.push(cleanup);
+    }
   },
 }));
 
@@ -133,6 +146,7 @@ type VNode = {
 
 function render(props: OnboardingWizardModalProps): VNode {
   stateIdx = 0;
+  refIdx = 0;
   return OnboardingWizardModal(props) as unknown as VNode;
 }
 
@@ -177,6 +191,9 @@ describe("OnboardingWizardModal", () => {
   beforeEach(() => {
     stateValues = [];
     stateIdx = 0;
+    refValues = [];
+    refIdx = 0;
+    effectCleanups = [];
     mockSetSetting.mockReset().mockResolvedValue({ ok: true });
     mockSetVolume.mockReset().mockResolvedValue({ ok: true });
     mockStartOAuth.mockReset().mockResolvedValue({ ok: true });
@@ -357,5 +374,59 @@ describe("OnboardingWizardModal", () => {
     tree = render(props);
 
     expect(findByTestId(tree, "onboarding-flatpak-installer")).toBeUndefined();
+  });
+
+  it("moves initial focus inside wizard, handles Escape and onCancelButton, and restores focus on unmount (FE-FEAT-06)", () => {
+    const previousFocusEl = { focus: vi.fn() };
+    const initialFocusEl = { focus: vi.fn() };
+    const containerEl = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      querySelector: vi.fn(() => initialFocusEl),
+    };
+    const keyListeners: Array<(e: unknown) => void> = [];
+    const mockWin = {
+      addEventListener: vi.fn((type: string, cb: (e: unknown) => void) => {
+        if (type === "keydown") keyListeners.push(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: (e: unknown) => void) => {
+        if (type === "keydown") {
+          const idx = keyListeners.indexOf(cb);
+          if (idx >= 0) keyListeners.splice(idx, 1);
+        }
+      }),
+    };
+    const mockDoc = { activeElement: previousFocusEl };
+
+    vi.stubGlobal("window", mockWin);
+    vi.stubGlobal("document", mockDoc);
+    vi.stubGlobal("requestAnimationFrame", undefined);
+
+    try {
+      // Pre-populate containerRef slot (first useRef in OnboardingWizardModal)
+      refValues[0] = { current: containerEl };
+      const props = makeProps();
+      const tree = render(props);
+
+      expect(initialFocusEl.focus).toHaveBeenCalledTimes(1);
+
+      const card = findByTestId(tree, "onboarding-wizard-card");
+      expect(typeof card?.props?.onCancelButton).toBe("function");
+      (card?.props?.onCancelButton as () => void)();
+      expect(props.onClose).toHaveBeenCalledTimes(1);
+
+      const ev = { key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      for (const cb of [...keyListeners]) cb(ev);
+      expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+      expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+      expect(props.onClose).toHaveBeenCalledTimes(2);
+
+      // Run effect cleanups (simulate unmount)
+      for (const cleanup of effectCleanups) cleanup();
+      expect(mockWin.removeEventListener).toHaveBeenCalledWith("keydown", expect.any(Function));
+      expect(previousFocusEl.focus).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

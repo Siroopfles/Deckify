@@ -51,40 +51,86 @@ function itemKey(item: { uri: string; position: number }): string {
   return `${item.position}:${item.uri || "missing"}`;
 }
 
-function normalizeDuplicates(raw: unknown): CleanerDuplicateItem[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
-    .map((entry) => ({
-      id: (entry.id as string | null) ?? null,
-      uri: String(entry.uri || ""),
-      name: String(entry.name || "Unknown Track"),
-      artist: String(entry.artist || ""),
-      duration_ms: Number(entry.duration_ms || 0),
-      position: Number(entry.position ?? 0),
-      keep_position: entry.keep_position != null ? Number(entry.keep_position) : undefined,
-      match_type: entry.match_type === "fuzzy" ? "fuzzy" : "exact",
-      selected: entry.selected !== false,
-    }));
+export function parseValidPosition(raw: unknown): number | null {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : null;
 }
 
-function normalizeDeadTracks(raw: unknown): CleanerDeadItem[] {
+export function normalizeDuplicates(raw: unknown): CleanerDuplicateItem[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
-    .map((entry) => ({
-      id: (entry.id as string | null) ?? null,
-      uri: String(entry.uri || ""),
-      name: String(entry.name || "Unavailable track"),
-      artist: String(entry.artist || ""),
-      duration_ms: Number(entry.duration_ms || 0),
-      position: Number(entry.position ?? 0),
-      reason: String(entry.reason || "unplayable"),
-      is_local: Boolean(entry.is_local),
-      is_playable: Boolean(entry.is_playable),
+  const out: CleanerDuplicateItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    const position = parseValidPosition(rec.position);
+    if (position === null) continue;
+    out.push({
+      id: (rec.id as string | null) ?? null,
+      uri: String(rec.uri || ""),
+      name: String(rec.name || "Unknown Track"),
+      artist: String(rec.artist || ""),
+      duration_ms: Number(rec.duration_ms || 0),
+      position,
+      keep_position:
+        rec.keep_position != null ? parseValidPosition(rec.keep_position) ?? undefined : undefined,
+      match_type: rec.match_type === "fuzzy" ? "fuzzy" : "exact",
+      selected: rec.selected !== false,
+    });
+  }
+  return out;
+}
+
+export function normalizeDeadTracks(raw: unknown): CleanerDeadItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CleanerDeadItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    const position = parseValidPosition(rec.position);
+    if (position === null) continue;
+    out.push({
+      id: (rec.id as string | null) ?? null,
+      uri: String(rec.uri || ""),
+      name: String(rec.name || "Unavailable track"),
+      artist: String(rec.artist || ""),
+      duration_ms: Number(rec.duration_ms || 0),
+      position,
+      reason: String(rec.reason || "unplayable"),
+      is_local: Boolean(rec.is_local),
+      is_playable: Boolean(rec.is_playable),
       // D-03: Dead/unplayable tracks ALWAYS start unchecked by default.
       selected: false,
-    }));
+    });
+  }
+  return out;
+}
+
+export function collectSelectedCleanerItems(
+  duplicates: CleanerDuplicateItem[],
+  deadTracks: CleanerDeadItem[],
+  selectedDupKeys: Set<string>,
+  selectedDeadKeys: Set<string>,
+): Array<{ uri: string; position: number }> {
+  const seen = new Set<string>();
+  const out: Array<{ uri: string; position: number }> = [];
+  const pushUnique = (uri: string, position: number) => {
+    const validPos = parseValidPosition(position);
+    if (!uri || validPos === null) return;
+    const key = `${validPos}:${uri}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ uri, position: validPos });
+  };
+  for (const dup of duplicates) {
+    if (selectedDupKeys.has(itemKey(dup))) {
+      pushUnique(dup.uri, dup.position);
+    }
+  }
+  for (const dead of deadTracks) {
+    if (selectedDeadKeys.has(itemKey(dead)) && !dead.is_local) {
+      pushUnique(dead.uri, dead.position);
+    }
+  }
+  return out;
 }
 
 function getDeadReasonLabel(reason: string, t: ReturnType<typeof useTranslation>["t"]): string {
@@ -195,20 +241,10 @@ export const PlaylistCleanerModal: FC<PlaylistCleanerModalProps> = ({
     void runScan(fuzzy, keepPolicy);
   }, [fuzzy, keepPolicy, runScan]);
 
-  const selectedItems = useMemo(() => {
-    const out: Array<Record<string, unknown>> = [];
-    for (const dup of duplicates) {
-      if (selectedDupKeys.has(itemKey(dup)) && dup.uri) {
-        out.push({ uri: dup.uri, position: dup.position });
-      }
-    }
-    for (const dead of deadTracks) {
-      if (selectedDeadKeys.has(itemKey(dead)) && dead.uri && !dead.is_local) {
-        out.push({ uri: dead.uri, position: dead.position });
-      }
-    }
-    return out;
-  }, [duplicates, deadTracks, selectedDupKeys, selectedDeadKeys]);
+  const selectedItems = useMemo(
+    () => collectSelectedCleanerItems(duplicates, deadTracks, selectedDupKeys, selectedDeadKeys),
+    [duplicates, deadTracks, selectedDupKeys, selectedDeadKeys],
+  );
 
   const selectedCount = selectedItems.length;
   const totalIssues = duplicates.length + deadTracks.length;

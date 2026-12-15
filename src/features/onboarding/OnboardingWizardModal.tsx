@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { addEventListener, removeEventListener } from "@decky/api";
 import { Focusable } from "@decky/ui";
 import { FaCheck, FaHeadphones, FaMusic, FaSpotify, FaVolumeUp } from "react-icons/fa";
@@ -66,6 +66,63 @@ export function clampVolumePercent(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
+function useOnboardingFocusRestore(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+): void {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const latestOnCloseRef = useRef(onClose);
+  latestOnCloseRef.current = onClose;
+
+  useEffect(() => {
+    previousFocusRef.current =
+      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const el = containerRef.current;
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
+      latestOnCloseRef.current();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        latestOnCloseRef.current();
+      }
+    };
+    el?.addEventListener?.("vgp_oncancel", handleCancel);
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("keydown", handleKeyDown);
+    }
+    const focusInitial = () => {
+      const target = containerRef.current?.querySelector?.(
+        'button, [tabindex="0"], [data-testid="onboarding-locale-en"], [data-testid="onboarding-next-btn"]',
+      ) as HTMLElement | null;
+      target?.focus?.();
+    };
+    const rafId =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(focusInitial)
+        : 0;
+    if (!rafId) {
+      focusInitial();
+    }
+    return () => {
+      el?.removeEventListener?.("vgp_oncancel", handleCancel);
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("keydown", handleKeyDown);
+      }
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      target?.focus?.();
+    };
+  }, [containerRef]);
+}
+
 export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   isAuthenticated,
   initialEngine = "librespot",
@@ -79,6 +136,8 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   showToast,
 }) => {
   const { t, locale, setUiLanguage } = useTranslation();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useOnboardingFocusRestore(containerRef, onClose);
   const [step, setStep] = useState<OnboardingStep>(1);
   const [dynamicGlow, setDynamicGlow] = useState<boolean>(initialDynamicGlow);
   const [engine, setEngine] = useState<OnboardingEngine>(initialEngine);
@@ -247,6 +306,7 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
 
   return (
     <div
+      ref={containerRef}
       data-testid="onboarding-wizard-backdrop"
       style={{
         position: "fixed",
@@ -261,6 +321,7 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
     >
       <Focusable
         data-testid="onboarding-wizard-card"
+        onCancelButton={onClose}
         style={{
           width: "100%",
           maxWidth: 640,
