@@ -210,7 +210,7 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 **Goal:** [Urgent work - to be planned]
 **Requirements**: TBD
 **Depends on:** Phase 45
-**Plans:** 7/8 plans executed
+**Plans:** 8/8 plans executed
 
 Plans:
 - [x] 45.1-01-PLAN.md
@@ -220,7 +220,7 @@ Plans:
 - [x] 45.1-05-PLAN.md
 - [x] 45.1-06-PLAN.md
 - [x] 45.1-07-PLAN.md
-- [ ] 45.1-08-PLAN.md
+- [x] 45.1-08-PLAN.md
 - [ ] TBD (run /gsd-plan-phase 45.1 to break down)
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)

@@ -5,16 +5,16 @@ milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
 current_phase: "45.1"
 current_phase_name: "Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup"
 status: Complete
-stopped_at: Completed 45.1-07-PLAN.md
-last_updated: "2026-12-15T08:53:33.471Z"
+stopped_at: Completed 45.1-08-PLAN.md
+last_updated: "2026-12-15T11:10:07.087Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 45.1 plan 06 completed (6/6 plans summarized)
-state_head: 071a299d86edff12e5a3639ee419dd812cb35ea3
+state_head: 52d6d1b595520d7355f168e7ef861c26c8b5f08e
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 47
-  completed_plans: 46
+  completed_plans: 47
   percent: 38
 ---
 
@@ -121,6 +121,7 @@ Last activity: 2026-12-14 — Phase 45 verified live on Steam Machine
 | Phase 37.4 P01 | 62min | 3 tasks | 74 files |
 | Phase 45.1 P07 | 12min | 3 tasks | 6 files |
 | Phase 45.1 P07 | 12min | 3 tasks | 6 files |
+| Phase 45.1 P08 | 6m | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -179,6 +180,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
 - [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
 - [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
+- [Phase 45.1]: 45.1-08: Removed all 4 sys.modules.get('main') fallbacks from py_modules/core and migrated tests to patch owning modules (_save_settings_impl, _exec_impl, polling.*, oauth_server._ensure_ssl_cert)
 
 ### Pending Todos
 
@@ -224,8 +226,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T08:53:12.056Z
-Stopped at: Completed 45.1-07-PLAN.md
+Last session: 2026-12-15T11:09:49.783Z
+Stopped at: Completed 45.1-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
