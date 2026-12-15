@@ -210,7 +210,7 @@ See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Featu
 **Goal:** [Urgent work - to be planned]
 **Requirements**: TBD
 **Depends on:** Phase 45
-**Plans:** 8/8 plans executed
+**Plans:** 8/8 plans complete
 
 Plans:
 - [x] 45.1-01-PLAN.md
