@@ -1034,6 +1034,18 @@ async def scan_playlist_issues(
         cur_offset = 0
         req_limit = _CLEANER_BATCH_LIMIT
         snapshot_id = ""
+        try:
+            meta = await _exec(
+                _spotify_api_request,
+                f"playlists/{pid}",
+                token,
+                "GET",
+                {"fields": "snapshot_id"},
+            )
+            if isinstance(meta, dict) and meta.get("snapshot_id"):
+                snapshot_id = str(meta["snapshot_id"])
+        except Exception as meta_exc:
+            decky.logger.warning("scan_playlist_issues(%s): snapshot_id fetch failed: %s", pid, meta_exc)
         total_scanned = 0
         dead_tracks: list[dict] = []
         playable_entries: list[dict] = []
@@ -1047,7 +1059,7 @@ async def scan_playlist_issues(
                     endpoint,
                     token,
                     "GET",
-                    {"limit": req_limit, "offset": cur_offset},
+                    {"limit": req_limit, "offset": cur_offset, "market": "from_token"},
                 )
             except urllib.error.HTTPError as e:
                 if not use_legacy_tracks and e.code in (400, 403, 404):
@@ -1057,7 +1069,7 @@ async def scan_playlist_issues(
                         f"playlists/{pid}/tracks",
                         token,
                         "GET",
-                        {"limit": req_limit, "offset": cur_offset},
+                        {"limit": req_limit, "offset": cur_offset, "market": "from_token"},
                     )
                 else:
                     raise
@@ -1245,6 +1257,7 @@ async def clean_playlist_tracks(
         return {"ok": False, "error": "Not authenticated"}
 
     removable: list[dict] = []
+    seen_keys: set[tuple[str, int]] = set()
     for raw in items_to_remove or []:
         if not isinstance(raw, dict):
             continue
@@ -1252,11 +1265,14 @@ async def clean_playlist_tracks(
         if not uri or raw.get("is_local") or uri.startswith("spotify:local:"):
             continue
         pos_val = raw.get("position")
-        entry: dict = {"uri": uri}
-        if pos_val is not None:
-            with contextlib.suppress(TypeError, ValueError):
-                entry["position"] = int(pos_val)
-        removable.append(entry)
+        # Spotify deletes every occurrence of a URI when positions is omitted: require a valid position.
+        if isinstance(pos_val, bool) or not isinstance(pos_val, int) or pos_val < 0:
+            continue
+        key = (uri, pos_val)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        removable.append({"uri": uri, "position": pos_val})
 
     current_snapshot_id = str(snapshot_id or "")
     if not removable:
@@ -1268,8 +1284,23 @@ async def clean_playlist_tracks(
         }
 
     # Sort descending by position so earlier deletions do not shift later indices.
-    removable.sort(key=lambda item: item.get("position", -1), reverse=True)
+    removable.sort(key=lambda item: item["position"], reverse=True)
 
+    # Persist the undo snapshot BEFORE any destructive DELETE so it survives mid-batch failures.
+    undo_id = ""
+    storage = _resolve_storage(plugin)
+    if storage is not None and hasattr(storage, "save_cleaner_snapshot"):
+        try:
+            undo_id = storage.save_cleaner_snapshot(
+                pid,
+                removable,
+                snapshot_id=current_snapshot_id,
+            )
+        except Exception as snap_exc:
+            decky.logger.error("clean_playlist_tracks(%s): snapshot save failed: %s", pid, snap_exc)
+            return {"ok": False, "error": "Could not save undo snapshot; nothing was removed"}
+
+    removed_so_far = 0
     try:
         use_legacy_tracks = False
         for idx in range(0, len(removable), _CLEANER_BATCH_LIMIT):
@@ -1313,15 +1344,7 @@ async def clean_playlist_tracks(
 
             if isinstance(res, dict) and res.get("snapshot_id"):
                 current_snapshot_id = str(res["snapshot_id"])
-
-        undo_id = ""
-        storage = _resolve_storage(plugin)
-        if storage is not None and hasattr(storage, "save_cleaner_snapshot"):
-            undo_id = storage.save_cleaner_snapshot(
-                pid,
-                removable,
-                snapshot_id=current_snapshot_id,
-            )
+            removed_so_far += len(batch)
 
         return {
             "ok": True,
@@ -1330,10 +1353,22 @@ async def clean_playlist_tracks(
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
-        return {"ok": False, "error": _parse_spotify_error(e)}
+        return {
+            "ok": False,
+            "error": _parse_spotify_error(e),
+            "undo_id": undo_id,
+            "partial": removed_so_far > 0,
+            "removed_count": removed_so_far,
+        }
     except Exception as e:
         decky.logger.error("clean_playlist_tracks(%s) failed: %s", pid, e)
-        return {"ok": False, "error": str(e)}
+        return {
+            "ok": False,
+            "error": str(e),
+            "undo_id": undo_id,
+            "partial": removed_so_far > 0,
+            "removed_count": removed_so_far,
+        }
 
 
 async def undo_playlist_clean(plugin, undo_id: str) -> dict:
@@ -1356,16 +1391,21 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
     if not token:
         return {"ok": False, "error": "Not authenticated"}
 
-    if not storage.mark_cleaner_snapshot_restored(clean_undo_id):
-        return {"ok": False, "error": "Undo snapshot already restored"}
-
     pid = _normalize_playlist_id(snapshot.get("playlist_id", ""))
-    uris = [
-        str(item.get("uri") or "").strip()
+    # Snapshot was saved in descending position order; restore in ascending order.
+    restorable = [
+        item
         for item in (snapshot.get("removed_items") or [])
         if isinstance(item, dict) and str(item.get("uri") or "").strip()
     ]
+    restorable.sort(
+        key=lambda item: item.get("position")
+        if isinstance(item.get("position"), int) and not isinstance(item.get("position"), bool)
+        else 1 << 60
+    )
+    uris = [str(item.get("uri") or "").strip() for item in restorable]
     if not pid or not uris:
+        storage.mark_cleaner_snapshot_restored(clean_undo_id)
         return {"ok": True, "restored_count": 0, "playlist_id": pid, "snapshot_id": ""}
 
     try:
@@ -1398,6 +1438,10 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
                     raise
             if isinstance(res, dict) and res.get("snapshot_id"):
                 current_snapshot_id = str(res["snapshot_id"])
+
+        # Only mark restored after every POST succeeded so failures stay retryable.
+        if not storage.mark_cleaner_snapshot_restored(clean_undo_id):
+            return {"ok": False, "error": "Undo snapshot already restored"}
 
         return {
             "ok": True,

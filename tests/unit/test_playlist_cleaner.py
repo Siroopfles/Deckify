@@ -236,6 +236,114 @@ class TestCleanAndUndoPlaylistTracks:
         assert res["ok"] is False
 
 
+class TestCleanerSafety:
+    def test_invalid_positions_rejected_and_deduped(self, tmp_path: Path) -> None:
+        with StorageService(str(tmp_path / "deckify.db")) as store:
+            plugin = _make_plugin(storage=store)
+            bodies: list[dict] = []
+
+            def fake_api(endpoint, token, method="GET", params=None, body=None):
+                bodies.append(body)
+                return {"snapshot_id": "s1"}
+
+            items = [
+                {"uri": "spotify:track:a"},
+                {"uri": "spotify:track:b", "position": -1},
+                {"uri": "spotify:track:c", "position": True},
+                {"uri": "spotify:track:d", "position": "3"},
+                {"uri": "spotify:track:e", "position": 4},
+                {"uri": "spotify:track:e", "position": 4},
+            ]
+            with patch.object(playlists_mod, "_spotify_api_request", side_effect=fake_api):
+                res = asyncio.run(playlists_mod.clean_playlist_tracks(plugin, "pl_x", items))
+            assert res["ok"] is True
+            assert res["removed_count"] == 1
+            assert len(bodies) == 1
+            assert bodies[0]["items"] == [{"uri": "spotify:track:e", "positions": [4]}]
+
+    def test_all_invalid_makes_no_delete(self) -> None:
+        plugin = _make_plugin()
+        with patch.object(playlists_mod, "_spotify_api_request") as api:
+            res = asyncio.run(playlists_mod.clean_playlist_tracks(plugin, "pl_x", [{"uri": "spotify:track:a"}]))
+        assert res["ok"] is True and res["removed_count"] == 0
+        api.assert_not_called()
+
+    def test_snapshot_saved_before_delete_and_partial_failure_returns_undo_id(self, tmp_path: Path) -> None:
+        with StorageService(str(tmp_path / "deckify.db")) as store:
+            plugin = _make_plugin(storage=store)
+            order: list[str] = []
+            real_save = store.save_cleaner_snapshot
+
+            def spy_save(*a, **kw):
+                order.append("save")
+                return real_save(*a, **kw)
+
+            calls = {"n": 0}
+
+            def fake_api(endpoint, token, method="GET", params=None, body=None):
+                order.append(method)
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    raise _http_error(500)
+                return {"snapshot_id": "s"}
+
+            items = [{"uri": f"spotify:track:{i}", "position": i} for i in range(120)]
+            with (
+                patch.object(store, "save_cleaner_snapshot", side_effect=spy_save),
+                patch.object(playlists_mod, "_spotify_api_request", side_effect=fake_api),
+            ):
+                res = asyncio.run(playlists_mod.clean_playlist_tracks(plugin, "pl_x", items))
+            assert order[0] == "save"
+            assert res["ok"] is False
+            assert res["undo_id"]
+            assert res["partial"] is True
+
+    def test_undo_ascending_and_failure_keeps_snapshot_retryable(self, tmp_path: Path) -> None:
+        with StorageService(str(tmp_path / "deckify.db")) as store:
+            plugin = _make_plugin(storage=store)
+            undo_id = store.save_cleaner_snapshot(
+                "pl_x",
+                [
+                    {"uri": "spotify:track:c", "position": 9},
+                    {"uri": "spotify:track:b", "position": 5},
+                    {"uri": "spotify:track:a", "position": 1},
+                ],
+                snapshot_id="s0",
+            )
+            with patch.object(playlists_mod, "_spotify_api_request", side_effect=_http_error(500)):
+                bad = asyncio.run(playlists_mod.undo_playlist_clean(plugin, undo_id))
+            assert bad["ok"] is False
+            assert not store.get_cleaner_snapshot(undo_id)["restored"]
+
+            posted: list[list[str]] = []
+
+            def fake_api(endpoint, token, method="GET", params=None, body=None):
+                posted.append(body["uris"])
+                return {"snapshot_id": "s2"}
+
+            with patch.object(playlists_mod, "_spotify_api_request", side_effect=fake_api):
+                ok = asyncio.run(playlists_mod.undo_playlist_clean(plugin, undo_id))
+            assert ok["ok"] is True
+            assert posted == [["spotify:track:a", "spotify:track:b", "spotify:track:c"]]
+            assert store.get_cleaner_snapshot(undo_id)["restored"]
+
+    def test_scan_sends_market_and_fetches_snapshot_id(self) -> None:
+        plugin = _make_plugin()
+        seen: list[tuple[str, dict | None]] = []
+
+        def fake_api(endpoint, token, method="GET", params=None, body=None):
+            seen.append((endpoint, params))
+            if endpoint == "playlists/pl_m":
+                return {"snapshot_id": "top-snap"}
+            return {"total": 1, "items": [_track_item("t1", "One")]}
+
+        with patch.object(playlists_mod, "_spotify_api_request", side_effect=fake_api):
+            res = asyncio.run(playlists_mod.scan_playlist_issues(plugin, "pl_m"))
+        assert res["snapshot_id"] == "top-snap"
+        page_calls = [p for e, p in seen if e != "playlists/pl_m"]
+        assert page_calls and all(p.get("market") == "from_token" for p in page_calls)
+
+
 class TestSmartShufflePlaylist:
     def test_excludes_recent_24h_per_profile_and_dispatches_play(self, tmp_path: Path) -> None:
         now = time.time()
