@@ -5,16 +5,16 @@ milestone_name: UI/UX Revamp, Settings Overhaul & Next-Gen Features
 current_phase: "45.1"
 current_phase_name: "Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup"
 status: Complete
-stopped_at: Phase 45.1 completed (6/6 plans)
-last_updated: "2026-12-15T08:36:52.278Z"
+stopped_at: Completed 45.1-07-PLAN.md
+last_updated: "2026-12-15T08:52:49.170Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 45.1 plan 06 completed (6/6 plans summarized)
-state_head: 93ebb9b499c213041770bb59fbc080b6d8ac3be6
+state_head: f4b044e029c5378e7999ba03fb1d80f82b4e4399
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 47
-  completed_plans: 45
+  completed_plans: 46
   percent: 38
 ---
 
@@ -119,6 +119,8 @@ Last activity: 2026-12-14 — Phase 45 verified live on Steam Machine
 | Phase 37.2 P01 | 9 min | 3 tasks | 9 files |
 | Phase 37.3 P01 | 12min | 3 tasks | 6 files |
 | Phase 37.4 P01 | 62min | 3 tasks | 74 files |
+| Phase 45.1 P07 | 12min | 3 tasks | 6 files |
+| Phase 45.1 P07 | 12min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -175,6 +177,7 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.1]: Promoted 31, 32, 36, 37, and 37.1 VALIDATION.md to status: validated / nyquist_compliant: true after all 8 automated verification gates passed.
 - [Phase 37.2]: Exposed Plugin.get_deprecation_warnings under @rpc_safe, fixed synchronous dock_sw.start() watchdog call, and closed factory_reset/clearOfflineOutbox/pyproject.toml audit warnings
 - [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
+- [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
 
 ### Pending Todos
 
@@ -220,9 +223,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-14T17:04:01.471Z
-Stopped at: Phase 45 context gathered
-Resume file: .planning/phases/45-safe-mode-recovery-layout-portability-live-verification/45-CONTEXT.md
+Last session: 2026-12-15T08:52:06.755Z
+Stopped at: Completed 45.1-07-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
