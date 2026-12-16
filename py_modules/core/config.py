@@ -447,7 +447,7 @@ def _clamp_with_field_meta(domain: str, field_name: str, value: Any, default: An
         if isinstance(default, int) and not isinstance(default, bool):
             try:
                 num_i = int(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return default
             if meta.min is not None:
                 num_i = max(int(meta.min), num_i)
@@ -629,7 +629,7 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     else:
         try:
             merged["resilience_bookmark_expiry_hours"] = max(1, min(24, int(raw_expiry)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             merged["resilience_bookmark_expiry_hours"] = 12
     raw_silent_banner = merged.get("silent_banner_enabled", True)
     if isinstance(raw_silent_banner, bool):

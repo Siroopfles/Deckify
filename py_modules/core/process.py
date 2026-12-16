@@ -74,6 +74,7 @@ def spawn_deck_subprocess_env(extra_env: dict[str, str] | None = None) -> dict[s
             if (
                 isinstance(k, str)
                 and k not in _STRIPPED_ENV_VARS_SET
+                and k != "PATH"
                 and _ENV_KEY_RE.fullmatch(k)
                 and isinstance(v, str)
                 and "\x00" not in v
@@ -104,6 +105,7 @@ def _build_deck_command(cmd: list[str], extra_env: dict[str, str] | None = None)
                 if (
                     isinstance(k, str)
                     and k not in _STRIPPED_ENV_VARS_SET
+                    and k != "PATH"
                     and _ENV_KEY_RE.fullmatch(k)
                     and isinstance(v, str)
                     and "\x00" not in v

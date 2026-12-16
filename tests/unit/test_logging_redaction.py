@@ -196,6 +196,7 @@ class TestLoggingRedaction(unittest.TestCase):
                 extra_env={
                     "LD_PRELOAD": "/override/attempt.so",
                     "LD_LIBRARY_PATH": "/override/lib",
+                    "PATH": "/tmp/hijack",
                     "CUSTOM_SAFE": "ok",
                 }
             )

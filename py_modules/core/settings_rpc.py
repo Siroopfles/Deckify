@@ -813,7 +813,7 @@ def _normalize_cache_quota(self: Any, value: Any) -> _Normalized:
         return _err(message)
     try:
         raw_int = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return _err(message)
     value = max(250, min(1024, raw_int))
     storage = getattr(self, "_storage", None)
@@ -832,7 +832,7 @@ def _normalize_eco_timeout(value: Any) -> _Normalized:
         return _err(message)
     try:
         raw_int = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return _err(message)
     clamped = max(5, min(30, raw_int))
     return int(round(clamped / 5.0) * 5), None
@@ -945,7 +945,19 @@ def _normalize_collection_setting(self: Any, key: str, value: Any) -> _Normalize
     if key == "local_music_dirs":
         if not isinstance(value, list):
             return _err("local_music_dirs must be a list")
-        return _clean_text_list(value, max_len=None, limit=None), None
+        cleaned_dirs: list[str] = []
+        for entry in value:
+            if not isinstance(entry, str) or _has_control_chars(entry):
+                return _err("local_music_dirs entries must be directory paths inside allowed user folders")
+            try:
+                # D-07 containment, same as add_local_music_folder; must_exist=False
+                # so an unmounted SD card does not wipe the configured folder.
+                cleaned_dirs.append(
+                    str(resolve_allowed_user_dir(os.path.expanduser(entry.strip()), must_exist=False))
+                )
+            except ValueError:
+                return _err("local_music_dirs entries must be directory paths inside allowed user folders")
+        return cleaned_dirs, None
     if key == "game_audio_profiles":
         return (value, None) if isinstance(value, dict) else _err("game_audio_profiles must be a dict")
     if key == "pinned_playlists":
