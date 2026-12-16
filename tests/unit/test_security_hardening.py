@@ -48,7 +48,8 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
             res = await oauth_server.start_oauth(plugin)
 
         self.assertTrue(res["ok"])
-        self.assertEqual(res["landing_url"], f"https://127.0.0.1:{OAUTH_SERVER_PORT}")
+        self.assertTrue(res["landing_url"].startswith(f"https://127.0.0.1:{OAUTH_SERVER_PORT}/?nonce="))
+        self.assertGreater(len(res["landing_url"].split("nonce=")[1]), 20)
         mock_srv.assert_awaited_once()
         self.assertEqual(mock_srv.call_args.args[1], "127.0.0.1")
         self.assertEqual(mock_srv.call_args.args[2], OAUTH_SERVER_PORT)
@@ -68,11 +69,12 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
             res = await oauth_server.start_oauth(plugin, mode="qr")
 
         self.assertTrue(res["ok"])
-        self.assertEqual(res["landing_url"], f"https://steamdeck.local:{OAUTH_SERVER_PORT}")
+        self.assertTrue(res["landing_url"].startswith(f"https://steamdeck.local:{OAUTH_SERVER_PORT}/?nonce="))
         self.assertEqual(mock_srv.call_args.args[1], "0.0.0.0")
         self.assertEqual(mock_srv.call_args.args[2], OAUTH_SERVER_PORT)
         self.assertIsNotNone(plugin._oauth_timeout_task)
-        self.assertEqual(oauth_server.OAUTH_TIMEOUT_SECONDS, 240)
+        self.assertEqual(oauth_server.OAUTH_TIMEOUT_SECONDS, 300)
+        self.assertEqual(oauth_server.OAUTH_IDLE_TIMEOUT_SECONDS, 300)
         await oauth_server._stop_oauth_server(plugin)
 
     async def test_start_oauth_invalid_mode_rejected(self):

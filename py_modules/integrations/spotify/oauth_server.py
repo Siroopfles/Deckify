@@ -2,14 +2,16 @@
 
 import asyncio
 import contextlib
+import html
+import http
 import json
 import re
 import secrets
 import sys
 import time
+import urllib.error
 import urllib.parse
 from collections import OrderedDict
-from html import escape
 from typing import Any
 
 from py_modules.core.config import (
@@ -27,11 +29,13 @@ from py_modules.domains.audio.device import _ensure_ssl_cert, _get_mdns_host
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.integrations.spotify.auth import (
     _generate_pkce_pair,
+    _get_token_lifecycle_lock,
     _spotify_token_request,
 )
 from py_modules.integrations.spotify.client import _spotify_api_request
 
-OAUTH_TIMEOUT_SECONDS = 240
+OAUTH_IDLE_TIMEOUT_SECONDS = 300
+OAUTH_TIMEOUT_SECONDS = OAUTH_IDLE_TIMEOUT_SECONDS
 OAUTH_MAX_HEADER_BYTES = 16384
 OAUTH_READ_TIMEOUT_SECONDS = 10.0
 
@@ -51,6 +55,9 @@ async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict
     await self._stop_oauth_server()
     self._oauth_purpose = purpose
     self._oauth_client_id = None
+    # Single-use session nonce carried by the QR/landing URL (INT-11, D-04).
+    self._oauth_session_nonce = secrets.token_urlsafe(24)
+    self._oauth_last_activity = time.monotonic()
 
     ssl_ctx, ssl_err = _m("_ensure_ssl_cert", _ensure_ssl_cert)()
     if not ssl_ctx:
@@ -79,8 +86,9 @@ async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict
         "oauth_auto_shutdown",
         self._auto_shutdown_after_timeout,
     )
+    landing_url = f"{base_url}/?nonce={urllib.parse.quote(self._oauth_session_nonce)}"
     decky.logger.info("OAuth started (mode=%s, purpose=%s), landing URL: %s", mode, purpose, base_url)
-    return {"ok": True, "landing_url": base_url, "purpose": purpose}
+    return {"ok": True, "landing_url": landing_url, "purpose": purpose}
 
 async def get_auth_status(self) -> dict:
     if self._access_token and self._refresh_token:
@@ -91,6 +99,11 @@ async def get_auth_status(self) -> dict:
 
 async def logout_spotify(self) -> dict:
     await self._stop_api_poll()
+    async with _get_token_lifecycle_lock(self):
+        return await _logout_spotify_locked(self)
+
+
+async def _logout_spotify_locked(self) -> dict:
     self._access_token = None
     self._refresh_token = None
     self._token_expires_at = 0
@@ -143,12 +156,19 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
             await self._send_http_response(writer, 404, "Not found")
             return
 
+        self._oauth_last_activity = time.monotonic()
         if parsed.path == "/callback":
             await self._handle_oauth_callback(parsed.query, writer)
         elif parsed.path == "/auth":
             await self._handle_auth_redirect(parsed.query, writer)
+        elif parsed.path in ("/", ""):
+            nonce = urllib.parse.parse_qs(parsed.query).get("nonce", [""])[0]
+            if not _valid_session_nonce(self, nonce):
+                await self._send_http_response(writer, 403, "Invalid or expired login link. Start a new login from Deckify.")
+                return
+            await self._send_landing_page(writer, nonce)
         else:
-            await self._send_landing_page(writer)
+            await self._send_http_response(writer, 404, "Not found")
     except TimeoutError:
         decky.logger.debug("OAuth connection timed out (no data received)")
         with contextlib.suppress(Exception):
@@ -156,21 +176,62 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
     except Exception as e:
         decky.logger.error("OAuth connection error [%s]: %s", type(e).__name__, e)
         with contextlib.suppress(Exception):
-            await self._send_http_response(writer, 500, f"Error: {e}")
+            await self._send_http_response(writer, 500, "Internal server error.")
+
+def _valid_session_nonce(self, nonce: str) -> bool:
+    expected = getattr(self, "_oauth_session_nonce", None)
+    return bool(
+        isinstance(expected, str)
+        and expected
+        and isinstance(nonce, str)
+        and nonce
+        and secrets.compare_digest(nonce, expected)
+    )
+
+
+def _schedule_oauth_stop(self) -> None:
+    """Stop the server from a fresh task, never inside the request handler.
+
+    Awaiting ``wait_closed()`` inside an active connection handler can
+    deadlock (INT-10); scheduling also keeps invalid requests from ever
+    tearing the session down.
+    """
+    try:
+        self._oauth_stop_task = asyncio.create_task(self._stop_oauth_server())
+    except RuntimeError:
+        decky.logger.warning("OAuth stop could not be scheduled (no running loop)")
+
 
 async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter):
+    # Fail-closed validation (INT-01, D-04): a missing/None expected state or
+    # PKCE verifier is a rejection, never a bypass. Invalid callbacks must
+    # not stop the server (LAN DoS, INT-10).
+    qs = urllib.parse.parse_qs(query)
+    code = qs.get("code", [None])[0]
+    if not code:
+        await self._send_http_response(writer, 400, "Missing code parameter.")
+        return
+    expected_state = getattr(self, "_oauth_state", None)
+    req_state = qs.get("state", [""])[0]
+    if not isinstance(expected_state, str) or not expected_state:
+        await self._send_http_response(writer, 403, "No OAuth flow in progress.")
+        return
+    if not req_state or not secrets.compare_digest(req_state, expected_state):
+        await self._send_http_response(writer, 400, "Invalid OAuth state parameter.")
+        return
+    verifier = getattr(self, "_pkce_verifier", None)
+    if not isinstance(verifier, str) or not verifier:
+        await self._send_http_response(writer, 403, "No OAuth flow in progress.")
+        return
+    # Consume state + verifier so the callback cannot be replayed.
+    self._oauth_state = None
+    self._pkce_verifier = None
+    async with _get_token_lifecycle_lock(self):
+        await _complete_oauth_callback(self, code, verifier, writer)
+
+
+async def _complete_oauth_callback(self, code: str, verifier: str, writer: asyncio.StreamWriter):
     try:
-        qs = urllib.parse.parse_qs(query)
-        code = qs.get("code", [None])[0]
-        if not code:
-            await self._send_http_response(writer, 400, "Missing code parameter.")
-            return
-        if self._oauth_state is not None:
-            req_state = qs.get("state", [""])[0]
-            if not req_state or not secrets.compare_digest(req_state, self._oauth_state):
-                await self._send_http_response(writer, 400, "Invalid OAuth state parameter.")
-                return
-            self._oauth_state = None
 
         purpose = getattr(self, "_oauth_purpose", "login")
         client_id = (
@@ -182,7 +243,7 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
             "code": code,
             "redirect_uri": self._oauth_redirect_uri,
             "client_id": client_id,
-            "code_verifier": self._pkce_verifier,
+            "code_verifier": verifier,
         })
 
         if purpose == "add_account":
@@ -245,7 +306,7 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
                 await self._send_http_response(writer, 400, msg)
                 return
 
-            html = (
+            page_html = (
                 '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>Deckify</title></head>'
                 '<body style="background:#121212;color:#fff;display:flex;justify-content:center;'
@@ -255,7 +316,7 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
                 '<p style="color:#b3b3b3">You can close this page and return to your Steam Deck.</p>'
                 '</div></body></html>'
             )
-            await self._send_html(writer, 200, html)
+            await self._send_html(writer, 200, page_html)
             await decky.emit(
                 "profiles_changed",
                 {
@@ -270,6 +331,7 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
                 upsert_res.get("profile_id"),
                 bool(upsert_res.get("created")),
             )
+            _schedule_oauth_stop(self)
             return
 
         self._access_token = token_data["access_token"]
@@ -282,7 +344,7 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
         self._settings["scopes_version"] = CURRENT_SCOPES_VERSION
         _m("_save_settings", _save_settings)(self._settings)
 
-        html = (
+        page_html = (
             '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Deckify</title></head>'
             '<body style="background:#121212;color:#fff;display:flex;justify-content:center;'
@@ -292,20 +354,36 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
             '<p style="color:#b3b3b3">You can close this page and return to your Steam Deck.</p>'
             '</div></body></html>'
         )
-        await self._send_html(writer, 200, html)
+        await self._send_html(writer, 200, page_html)
         self._start_api_poll()
         await decky.emit("oauth_complete", {"authenticated": True})
         decky.logger.info("OAuth complete, tokens saved")
+        _schedule_oauth_stop(self)
     except Exception as e:
+        # Never leak internal exception text to the LAN client (INT-02);
+        # keep the server alive so a transient failure is not a LAN DoS.
         decky.logger.error("OAuth callback error: %s", e)
-        await self._send_http_response(writer, 500, f"Error: {e}")
-    finally:
-        await self._stop_oauth_server()
+        await self._send_http_response(writer, 500, "Authorization failed. Please try again.")
 
-async def _send_landing_page(self, writer: asyncio.StreamWriter):
-    client_id = self._settings.get("spotify_client_id", "").strip()
+async def _send_landing_page(self, writer: asyncio.StreamWriter, nonce: str = ""):
+    # Read-only landing page (INT-11, D-04): the client_id is configured via
+    # Decky RPC on the Steam Deck, never typed into / mutated over LAN HTTP.
+    client_id = str(self._settings.get("spotify_client_id", "") or "").strip()
     redirect_uri = self._oauth_redirect_uri or ""
-    html = (
+    if client_id:
+        action = (
+            '<form action="/auth" method="get" style="text-align:left">'
+            f'<input name="nonce" type="hidden" value="{html.escape(nonce, quote=True)}">'
+            '<button type="submit" style="width:100%;padding:14px;border:none;border-radius:24px;'
+            'background:#1DB954;color:#fff;font-size:16px;font-weight:600;cursor:pointer">Continue</button>'
+            '</form>'
+        )
+    else:
+        action = (
+            '<p style="color:#e8b93e;font-size:14px">Set your Spotify Client ID in the Deckify '
+            'settings on your Steam Deck first, then start the login again.</p>'
+        )
+    page_html = (
         '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>Deckify - Spotify Login</title></head>'
         '<body style="background:#121212;color:#fff;display:flex;justify-content:center;'
@@ -313,39 +391,37 @@ async def _send_landing_page(self, writer: asyncio.StreamWriter):
         '<div style="text-align:center;padding:24px;max-width:400px">'
         '<h1 style="font-size:28px;margin-bottom:8px">Deckify</h1>'
         '<p style="color:#b3b3b3;margin-bottom:24px">Connect your Spotify account to your Steam Deck</p>'
-        '<form action="/auth" method="get" style="text-align:left">'
-        '<label style="display:block;color:#b3b3b3;font-size:14px;margin-bottom:6px">Spotify Client ID</label>'
-        f'<input name="client_id" type="text" required value="{escape(client_id, quote=True)}"'
-        ' placeholder="e.g. a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"'
-        ' style="width:100%;padding:12px;border:1px solid #333;border-radius:8px;'
-        'background:#1a1a1a;color:#fff;font-size:14px;box-sizing:border-box;margin-bottom:16px">'
-        '<p style="color:#666;font-size:12px;margin:0 0 16px">'
+        + action
+        + '<p style="color:#666;font-size:12px;margin:16px 0 0">'
         'Redirect URI for your Spotify App settings:<br>'
-        f'<code style="color:#999;word-break:break-all">{escape(redirect_uri)}</code></p>'
-        '<button type="submit" style="width:100%;padding:14px;border:none;border-radius:24px;'
-        'background:#1DB954;color:#fff;font-size:16px;font-weight:600;cursor:pointer">Continue</button>'
-        '</form>'
+        f'<code style="color:#999;word-break:break-all">{html.escape(redirect_uri)}</code></p>'
         '<p style="color:#666;font-size:11px;margin-top:24px">'
         'Create an app at <span style="color:#999">developer.spotify.com</span></p>'
         '</div></body></html>'
     )
-    await self._send_html(writer, 200, html)
+    await self._send_html(writer, 200, page_html)
 
 async def _handle_auth_redirect(self, query: str, writer: asyncio.StreamWriter):
+    # Strictly read-only (INT-11, D-04): a client_id query parameter is
+    # ignored and never persisted; only the stored Decky-RPC-configured
+    # client_id is used, and only with the single-use session nonce.
     qs = urllib.parse.parse_qs(query)
-    client_id = (qs.get("client_id", [""])[0]).strip()
-    if not client_id or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", client_id):
-        await self._send_http_response(writer, 400, "Missing client_id")
+    nonce = qs.get("nonce", [""])[0]
+    if not _valid_session_nonce(self, nonce):
+        await self._send_http_response(writer, 403, "Invalid or expired login link. Start a new login from Deckify.")
         return
     if self._oauth_state is not None:
         await self._send_http_response(writer, 409, "OAuth flow already in progress")
         return
-    if getattr(self, "_oauth_purpose", "login") == "add_account":
-        self._oauth_client_id = client_id
-    else:
-        self._settings["spotify_client_id"] = client_id
-        _m("_save_settings", _save_settings)(self._settings)
-        decky.logger.info("Client ID saved from web form")
+    client_id = str(self._settings.get("spotify_client_id", "") or "").strip()
+    if not client_id or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", client_id):
+        await self._send_http_response(
+            writer, 400, "Spotify Client ID is not configured. Set it in the Deckify settings on your Steam Deck."
+        )
+        return
+    # Consume the nonce only once the redirect actually happens (single-use).
+    self._oauth_session_nonce = None
+    self._oauth_client_id = client_id
     await self._redirect_to_spotify(client_id, writer)
 
 async def _redirect_to_spotify(self, client_id: str, writer: asyncio.StreamWriter):
@@ -363,32 +439,62 @@ async def _redirect_to_spotify(self, client_id: str, writer: asyncio.StreamWrite
         "state": state,
     })
     auth_url = f"{SPOTIFY_AUTH_URL}?{params}"
-    header = f"HTTP/1.1 302 Found\r\nLocation: {auth_url}\r\nConnection: close\r\n\r\n"
+    header = (
+        "HTTP/1.1 302 Found\r\n"
+        f"Location: {auth_url}\r\n"
+        "Cache-Control: no-store\r\n"
+        "X-Frame-Options: DENY\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "Connection: close\r\n\r\n"
+    )
     writer.write(header.encode("utf-8"))
     await writer.drain()
     writer.close()
+    wait_closed = getattr(writer, "wait_closed", None)
+    if callable(wait_closed):
+        with contextlib.suppress(Exception):
+            await wait_closed()
 
-async def _send_html(self, writer: asyncio.StreamWriter, status: int, html: str):
-    reason = {200: "OK", 400: "Bad Request", 500: "Internal Server Error"}.get(status, "OK")
-    encoded = html.encode("utf-8")
+async def _send_html(self, writer: asyncio.StreamWriter, status: int, page_html: str):
+    try:
+        reason = http.HTTPStatus(status).phrase
+    except ValueError:
+        reason = "Unknown"
+    encoded = page_html.encode("utf-8")
     header = (
         f"HTTP/1.1 {status} {reason}\r\n"
-        f"Content-Type: text/html; charset=utf-8\r\n"
+        "Content-Type: text/html; charset=utf-8\r\n"
         f"Content-Length: {len(encoded)}\r\n"
-        f"Connection: close\r\n\r\n"
+        "Cache-Control: no-store\r\n"
+        "X-Frame-Options: DENY\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n"
+        "Connection: close\r\n\r\n"
     )
     writer.write(header.encode("utf-8") + encoded)
     await writer.drain()
     writer.close()
+    wait_closed = getattr(writer, "wait_closed", None)
+    if callable(wait_closed):
+        with contextlib.suppress(Exception):
+            await wait_closed()
 
 async def _send_http_response(self, writer: asyncio.StreamWriter, status: int, body: str):
-    html = f"<html><body><h2>{body}</h2></body></html>"
-    await self._send_html(writer, status, html)
+    page_html = f"<html><body><h2>{html.escape(str(body), quote=True)}</h2></body></html>"
+    await self._send_html(writer, status, page_html)
 
 async def _auto_shutdown_after_timeout(self):
+    # 5-minute idle auto-shutdown (INT-10, D-04): activity on the landing /
+    # auth / callback routes pushes the deadline out.
     try:
-        await asyncio.sleep(OAUTH_TIMEOUT_SECONDS)
-        decky.logger.info("OAuth session timed out after %ds; stopping server", OAUTH_TIMEOUT_SECONDS)
+        while True:
+            await asyncio.sleep(OAUTH_IDLE_TIMEOUT_SECONDS)
+            last = getattr(self, "_oauth_last_activity", 0) or 0
+            if time.monotonic() - last >= OAUTH_IDLE_TIMEOUT_SECONDS:
+                break
+        decky.logger.info(
+            "OAuth session idle for %ds; stopping server", OAUTH_IDLE_TIMEOUT_SECONDS
+        )
         await self._stop_oauth_server()
     except asyncio.CancelledError:
         pass
@@ -409,6 +515,7 @@ async def _stop_oauth_server(self):
         decky.logger.info("OAuth callback server stopped")
     self._oauth_state = None
     self._pkce_verifier = None
+    self._oauth_session_nonce = None
     self._oauth_purpose = "login"
     self._oauth_client_id = None
 
@@ -419,7 +526,7 @@ async def _ensure_token(self) -> str | None:
         return self._access_token
     if not self._refresh_token:
         return None
-    async with self._token_refresh_lock:
+    async with _get_token_lifecycle_lock(self):
         # Double-check after acquiring lock — another coroutine may have refreshed
         if _m("time", time).time() < self._token_expires_at:
             return self._access_token
@@ -504,12 +611,9 @@ async def _ensure_token(self) -> str | None:
             return None
 
 
-def _get_profile_switch_lock(plugin: Any) -> asyncio.Lock:
-    lock = getattr(plugin, "_profile_switch_lock", None)
-    if not isinstance(lock, asyncio.Lock):
-        lock = asyncio.Lock()
-        plugin._profile_switch_lock = lock
-    return lock
+def _get_profile_switch_lock(plugin: Any):
+    # INT-03: profile switch serializes on the unified token lifecycle lock.
+    return _get_token_lifecycle_lock(plugin)
 
 
 async def switch_active_profile(plugin: Any, profile_id: str) -> dict[str, Any]:

@@ -26,6 +26,9 @@ class _FakeWriter:
     def close(self):
         self.closed = True
 
+    async def wait_closed(self):
+        self.waited = True
+
     def text(self) -> str:
         return self.buf.decode("utf-8", errors="replace")
 
@@ -46,6 +49,8 @@ class _FakePlugin:
         self._oauth_redirect_uri = "https://127.0.0.1:8888/callback"
         self._oauth_purpose = "add_account"
         self._oauth_client_id = "new-client-id"
+        self._oauth_session_nonce = "session-nonce"
+        self._oauth_last_activity = 0.0
         self._poll_play_state = "playing"
         self._poll_track_id = "track-1"
         self._poll_progress_ms = 5000
@@ -73,6 +78,15 @@ class _FakePlugin:
 
     def _start_api_poll(self):
         return None
+
+    async def _stop_api_poll(self):
+        return None
+
+    async def _redirect_to_spotify(self, client_id, writer):
+        return await oauth_server._redirect_to_spotify(self, client_id, writer)
+
+    async def _send_landing_page(self, writer, nonce=""):
+        return await oauth_server._send_landing_page(self, writer, nonce)
 
 
 class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
@@ -445,6 +459,134 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
             with patch.object(oauth_server, "OAUTH_READ_TIMEOUT_SECONDS", 0.05):
                 await oauth_server._handle_oauth_connection(plugin, _StallingReader(), writer_to)
             self.assertTrue(writer_to.closed)
+
+
+class TestOAuthLanHardening47_02(unittest.IsolatedAsyncioTestCase):
+    """INT-01/02/03/10/11/29: fail-closed OAuth LAN server (47-02 task 1)."""
+
+    def _plugin(self, tmpdir):
+        pm = ProfileManager(tmpdir)
+        return _FakePlugin(pm)
+
+    async def test_callback_state_none_fails_closed_and_server_stays_alive(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            plugin._oauth_state = None
+            plugin._oauth_server = MagicMock()
+            writer = _FakeWriter()
+            with patch("py_modules.integrations.spotify.oauth_server._spotify_token_request") as mock_tok:
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=xyz", writer)
+                mock_tok.assert_not_called()
+            self.assertIn("403 Forbidden", writer.text())
+            plugin._oauth_server.close.assert_not_called()
+
+    async def test_callback_missing_pkce_verifier_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            plugin._pkce_verifier = None
+            writer = _FakeWriter()
+            with patch("py_modules.integrations.spotify.oauth_server._spotify_token_request") as mock_tok:
+                await oauth_server._handle_oauth_callback(plugin, "code=abc&state=valid-state", writer)
+                mock_tok.assert_not_called()
+            self.assertIn("403 Forbidden", writer.text())
+
+    async def test_invalid_callback_keeps_server_and_state_alive(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            plugin._oauth_server = MagicMock()
+            writer = _FakeWriter()
+            await oauth_server._handle_oauth_callback(plugin, "code=abc&state=wrong", writer)
+            self.assertIn("400 Bad Request", writer.text())
+            self.assertEqual(plugin._oauth_state, "valid-state")
+            plugin._oauth_server.close.assert_not_called()
+
+    async def test_error_html_escaped_with_security_headers(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            writer = _FakeWriter()
+            await oauth_server._send_http_response(plugin, writer, 400, "<script>alert(1)</script>")
+            text = writer.text()
+            self.assertIn("400 Bad Request", text)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", text)
+            self.assertNotIn("<script>alert(1)</script>", text)
+            self.assertIn("Cache-Control: no-store", text)
+            self.assertIn("X-Frame-Options: DENY", text)
+            self.assertIn("X-Content-Type-Options: nosniff", text)
+            self.assertIn("Content-Security-Policy: default-src 'none'", text)
+            self.assertTrue(writer.waited)
+
+    async def test_404_reason_phrase(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            writer = _FakeWriter()
+            await oauth_server._send_http_response(plugin, writer, 404, "Not found")
+            self.assertIn("404 Not Found", writer.text())
+
+    async def test_auth_read_only_nonce_single_use(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            plugin._oauth_state = None
+            plugin._settings = {"spotify_client_id": "orig-client-id"}
+            writer = _FakeWriter()
+            await oauth_server._handle_auth_redirect(
+                plugin, "client_id=evil-client&nonce=session-nonce", writer
+            )
+            text = writer.text()
+            self.assertIn("302 Found", text)
+            self.assertIn("client_id=orig-client-id", text)
+            self.assertNotIn("evil-client", text)
+            self.assertEqual(plugin._settings["spotify_client_id"], "orig-client-id")
+            self.assertIsNone(plugin._oauth_session_nonce)
+            # Reused nonce is rejected.
+            writer2 = _FakeWriter()
+            await oauth_server._handle_auth_redirect(plugin, "nonce=session-nonce", writer2)
+            self.assertIn("403 Forbidden", writer2.text())
+
+    async def test_auth_missing_nonce_rejected_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            plugin._oauth_state = None
+            writer = _FakeWriter()
+            await oauth_server._handle_auth_redirect(plugin, "client_id=evil-client", writer)
+            self.assertIn("403 Forbidden", writer.text())
+            self.assertEqual(plugin._settings["spotify_client_id"], "orig-client-id")
+
+    async def test_landing_page_has_nonce_and_no_client_id_input(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            writer = _FakeWriter()
+            await oauth_server._send_landing_page(plugin, writer, "session-nonce")
+            text = writer.text()
+            self.assertIn('name="nonce"', text)
+            self.assertIn("session-nonce", text)
+            self.assertNotIn('name="client_id"', text)
+
+    async def test_unified_token_lifecycle_lock(self):
+        from py_modules.integrations.spotify.auth import _get_token_lifecycle_lock
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            lock = _get_token_lifecycle_lock(plugin)
+            self.assertIs(lock, _get_token_lifecycle_lock(plugin))
+            self.assertIs(lock, oauth_server._get_profile_switch_lock(plugin))
+            self.assertIs(lock, plugin._token_refresh_lock)
+            # Logout serializes behind a held lifecycle lock.
+            await lock.acquire()
+            try:
+                with patch(
+                    "py_modules.integrations.spotify.oauth_server._save_settings"
+                ):
+                    task = asyncio.create_task(oauth_server.logout_spotify(plugin))
+                    await asyncio.sleep(0.05)
+                    self.assertFalse(task.done())
+            finally:
+                lock.release()
+            with patch("py_modules.integrations.spotify.oauth_server._save_settings"):
+                res = await asyncio.wait_for(task, timeout=2)
+            self.assertTrue(res["ok"])
+
+    async def test_idle_timeout_is_five_minutes(self):
+        self.assertEqual(oauth_server.OAUTH_IDLE_TIMEOUT_SECONDS, 300)
 
 
 if __name__ == "__main__":
