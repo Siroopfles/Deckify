@@ -5,17 +5,17 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: executing
-stopped_at: Phase 47 plan 01 verified on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
-last_updated: "2026-12-16T21:17:12Z"
+stopped_at: Phase 47 plans 01-02 complete on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
+last_updated: "2026-12-16T21:30:40Z"
 last_activity: 2026-12-16
-last_activity_desc: Phase 47 planned (6 plans); 47-01 implemented (30275110, 0d05a261) and verified green (38 target tests) on Muse trial branch
+last_activity_desc: Phase 47 planned (6 plans); 47-01 verified green and 47-02 executed+verified green (20 + 42 target tests, 47-01 regression 38) on Muse trial branch
 state_head: 2d941b3a03c1e6bb42f56e730d5f692cddfa8d3c
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 6
-  percent: 55
+  completed_plans: 7
+  percent: 64
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 — security & `_root` hardening (plan 01 of 6 verified; 47-02/47-05/47-06 wave 1 next)
+**Current focus:** Phase 47 — security & `_root` hardening (plans 01-02 of 6 complete on Muse trial branch; 47-05/47-06 wave 1 next, then 47-03/47-04 wave 2)
 
 ## Current Position
 
 Phase: 47 — security & `_root` hardening
-Plan: 01 of 06 complete and verified (47-01-SUMMARY.md); 47-02..47-06 not started
+Plan: 02 of 06 complete (47-01-SUMMARY.md, 47-02-SUMMARY.md); 47-03..47-06 not started
 Status: Executing — wave 1 in progress
-Last activity: 2026-12-16 — 47-01 verified on muse/phase-47-verify-47-01, awaiting review/merge into gsd/phase-47-security-root-hardening
+Last activity: 2026-12-16 — 47-02 executed and verified on muse/phase-47-verify-47-01 (7c634bb9, c7f72d6a, 21a8dfc8), awaiting review/merge into gsd/phase-47-security-root-hardening
 
 
 ## Performance Metrics
