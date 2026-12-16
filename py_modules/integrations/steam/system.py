@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 from py_modules.core.app_context import AppContext
@@ -48,14 +49,35 @@ async def set_sleep_timer(
     )
 
 
+SYSTEMCTL_PATH = "/usr/bin/systemctl"
+
+
 async def shutdown_system() -> dict:
     """Power off the Steam Deck / Steam Machine cleanly."""
     try:
 
-        def _poweroff():
-            subprocess.Popen(["systemctl", "poweroff"], shell=False)  # nosec B603 B607 - intentional root systemctl poweroff with fixed argv
+        def _poweroff() -> subprocess.CompletedProcess:
+            # Absolute path only (INT-21): as _root, an unqualified name
+            # would be resolved through PATH and could be hijacked.
+            if not (os.path.isfile(SYSTEMCTL_PATH) and os.access(SYSTEMCTL_PATH, os.X_OK)):
+                raise FileNotFoundError(f"{SYSTEMCTL_PATH} is not available")
+            env = {k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"}
+            return subprocess.run(  # nosec B603 - absolute path, fixed argv, shell=False
+                [SYSTEMCTL_PATH, "poweroff"],
+                shell=False,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=2.5,
+                check=False,
+            )
 
-        await _exec(_poweroff, timeout=3)
+        result = await _exec(_poweroff, timeout=3)
+        if result is None or getattr(result, "returncode", 1) != 0:
+            detail = ""
+            if result is not None:
+                detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()
+            return {"ok": False, "error": detail or "systemctl poweroff failed"}
         return {"ok": True}
     except Exception as e:
         return {"ok": False, "error": str(e)}

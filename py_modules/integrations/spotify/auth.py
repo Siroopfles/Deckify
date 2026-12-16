@@ -89,6 +89,11 @@ def _generate_pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+class _TokenNoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _spotify_token_request(params: dict) -> dict:
     data = urllib.parse.urlencode(params).encode("utf-8")
     req = urllib.request.Request(
@@ -96,5 +101,13 @@ def _spotify_token_request(params: dict) -> dict:
         data=data,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
-    with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:  # nosec B310 - constant HTTPS SPOTIFY_TOKEN_URL
-        return json.loads(resp.read())
+    # No redirects: the form body carries the auth code / PKCE verifier and
+    # must never be forwarded to a redirect target (INT-14). Bounded read.
+    opener = urllib.request.build_opener(
+        _TokenNoRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX)
+    )
+    with opener.open(req, timeout=10) as resp:  # nosec B310 - constant HTTPS SPOTIFY_TOKEN_URL
+        data = resp.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            raise ValueError("Spotify token response exceeds size limit")
+        return json.loads(data)

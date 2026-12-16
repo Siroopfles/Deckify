@@ -34,7 +34,9 @@ def validate_canvas_url(url: str | None) -> str:
     if not isinstance(url, str):
         return ""
     raw = url.strip()
-    if not raw or _CONTROL_CHAR_RE.search(raw):
+    # Backslashes are a URL-parser confusion / SSRF bypass vector
+    # (e.g. https://evil.com\@canvaz.scdn.co/x.mp4) (INT-24).
+    if not raw or "\\" in raw or _CONTROL_CHAR_RE.search(raw):
         return ""
     if any(ch.isspace() for ch in raw):
         return ""
@@ -47,6 +49,11 @@ def validate_canvas_url(url: str | None) -> str:
     if parsed.scheme.lower() != "https":
         return ""
     if parsed.username is not None or parsed.password is not None:
+        return ""
+    try:
+        if parsed.port not in (None, 443):
+            return ""
+    except ValueError:
         return ""
 
     hostname = (parsed.hostname or "").lower()

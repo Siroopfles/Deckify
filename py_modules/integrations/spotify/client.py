@@ -21,6 +21,34 @@ from py_modules.features.romanize import enrich_lyrics_lines
 
 LYRICS_CACHE_DIR = os.path.join(DECK_HOME, ".cache", "deckify", "lyrics")
 
+# INT-14/INT-15: bounded HTTP reads and no redirect following, so an
+# Authorization header (or token request body) can never be forwarded to a
+# redirect target and a hostile/oversized body cannot exhaust memory.
+MAX_SPOTIFY_API_BYTES = 10 * 1024 * 1024
+MAX_LYRICS_BYTES = 2 * 1024 * 1024
+MAX_ERROR_BYTES = 64 * 1024
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse all redirects instead of forwarding headers/body cross-host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _urlopen_no_redirect(req, timeout: float):
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX)
+    )
+    return opener.open(req, timeout=timeout)
+
+
+def _read_bounded(resp, max_bytes: int) -> bytes:
+    data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"HTTP response exceeds {max_bytes} byte limit")
+    return data
+
 PRIORITY_USER = 0
 PRIORITY_POLL = 1
 PRIORITY_BACKGROUND = 2
@@ -274,13 +302,13 @@ def _spotify_api_request(
         _pace_outgoing_request(priority=effective_priority)
         if not req.full_url.startswith("https://"):
             raise ValueError(f"Refusing non-HTTPS Spotify API URL: {req.full_url}")
-        with urllib.request.urlopen(req, timeout=10, context=_API_SSL_CTX) as resp:  # nosec B310 - validated https:// scheme
+        with _urlopen_no_redirect(req, timeout=10) as resp:  # nosec B310 - validated https:// scheme, no redirects
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES = 0
             breaker.record_success()
             result: dict | None = None
             if resp.status != 204:
-                raw = resp.read()
+                raw = _read_bounded(resp, MAX_SPOTIFY_API_BYTES)
                 if raw and raw.strip():
                     try:
                         result = json.loads(raw)
@@ -338,7 +366,7 @@ def _spotify_api_request(
 def _parse_spotify_error(e: urllib.error.HTTPError) -> str:
     """Extract human-readable message from Spotify API error response."""
     try:
-        body = json.loads(e.read())
+        body = json.loads(_read_bounded(e, MAX_ERROR_BYTES))
         return body.get("error", {}).get("message", f"Spotify API error: {e.code}")
     except Exception:
         return f"Spotify API error: {e.code}"
@@ -747,8 +775,8 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
     url = f"https://lrclib.net{endpoint}?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://lrclib.net URL
-            raw = resp.read().decode("utf-8")
+        with _urlopen_no_redirect(req, timeout=timeout) as resp:  # nosec B310 - constant https://lrclib.net URL
+            raw = _read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8")
             data = json.loads(raw)
             breaker.record_success()
             return data
@@ -810,8 +838,8 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=3.5) as resp:  # nosec B310 - constant https://music.163.com URL
-            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        with _urlopen_no_redirect(req, timeout=3.5) as resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
+            data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
         if not songs:
@@ -822,8 +850,8 @@ def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
 
         lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
         l_req = urllib.request.Request(lyric_url, headers=headers)
-        with urllib.request.urlopen(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL
-            l_data = json.loads(l_resp.read().decode("utf-8", errors="ignore"))
+        with _urlopen_no_redirect(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
+            l_data = json.loads(_read_bounded(l_resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         lrc_text = (l_data.get("lrc") or {}).get("lyric", "")
         if not lrc_text:
@@ -859,8 +887,8 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
         q = urllib.parse.urlencode({"track_name": clean_title, "artist_name": artist})
         url = f"https://api.textyl.co/api/lyrics?{q}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://api.textyl.co URL
-            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        with _urlopen_no_redirect(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.textyl.co URL
+            data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
         if isinstance(data, list) and data:
             # Array of {time: seconds, text: string}
             lines = []
@@ -884,8 +912,8 @@ def _fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | None:
         t_enc = urllib.parse.quote(clean_title)
         url = f"https://api.lyrics.ovh/v1/{a_enc}/{t_enc}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with urllib.request.urlopen(req, timeout=3.5, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL
-            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        with _urlopen_no_redirect(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL
+            data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
         lyrics = data.get("lyrics")
         if lyrics and lyrics.strip():
             return {"syncedLyrics": None, "plainLyrics": lyrics.strip()}

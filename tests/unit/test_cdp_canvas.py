@@ -53,6 +53,9 @@ class TestValidateCanvasUrl(unittest.TestCase):
             "https://.scdn.co/video.mp4",
             "https://canvaz.scdn.co/video.mp4\nX-Injected: 1",
             "https://canvaz.scdn.co/video.mp4\x00",
+            "https://evil.com\\@canvaz.scdn.co/v.mp4",
+            "https://canvaz.scdn.co\\@evil.com/v.mp4",
+            "https://canvaz.scdn.co:1337/video.mp4",
         ]
         for url in bad_urls:
             with self.subTest(url=url):

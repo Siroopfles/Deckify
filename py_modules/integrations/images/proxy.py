@@ -2,8 +2,10 @@ from py_modules.core.decky_shim import decky
 import base64
 import contextlib
 import hashlib
+import ipaddress
 import os
 import re
+import socket
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -24,25 +26,75 @@ LOCAL_COVER_PREFIX = "local-cover://"
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _ALLOWED_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
 
-ALLOWED_SPOTIFY_DOMAINS = (
-    "scdn.co",
-    "spotifycdn.com",
-    "spotifycdn.net",
-    "spotify.com",
-    "steamstatic.com",
+# Exact image CDN hostnames only (INT-16): no suffix matching, so a
+# lookalike subdomain can never ride along. Steam hosts stay allowlisted
+# exactly because game covers are served through this same proxy
+# (zero feature loss).
+ALLOWED_IMAGE_HOSTS = frozenset({
+    # Spotify CDN (47-02 plan list + observed cover hosts)
+    "i.scdn.co",
+    "mosaic.scdn.co",
+    "image-cdn-ak.spotifycdn.com",
+    "image-cdn-fa.spotifycdn.com",
+    "image-cdn-ak.spotifycdn.net",
+    "image-cdn-fa.spotifycdn.net",
+    "wrapped-images.spotifycdn.com",
+    "seed-mix-image.spotifycdn.com",
+    "seeded-session-images.scdn.co",
+    "pickasso.spotifycdn.com",
+    "charts-images.scdn.co",
+    "lineup-images.scdn.co",
+    "newjams-images.scdn.co",
+    "thisis-images.spotifycdn.com",
+    "lexicon-assets.spotifycdn.com",
+    "daily-mix.scdn.co",
+    "t.scdn.co",
+    "canvaz.scdn.co",
+    # Steam cover CDN (exact hosts only)
+    "cdn.cloudflare.steamstatic.com",
+    "shared.fastly.steamstatic.com",
+    "shared.akamai.steamstatic.com",
     "steamcdn-a.akamaihd.net",
-    "steampowered.com",
-)
+    "store.steampowered.com",
+    "cdn.steampowered.com",
+})
+# Backwards-compatible name; semantics are now exact hosts, not domains.
+ALLOWED_SPOTIFY_DOMAINS = tuple(sorted(ALLOWED_IMAGE_HOSTS))
 
 
 def _is_allowed_spotify_host(host: str) -> bool:
-    if not host:
-        return False
-    host = host.lower()
-    return any(host == domain or host.endswith("." + domain) for domain in ALLOWED_SPOTIFY_DOMAINS)
+    return bool(host) and host.lower() in ALLOWED_IMAGE_HOSTS
+
+
+def _assert_public_host(host: str) -> None:
+    """Reject DNS answers that are not globally routable (INT-17/INT-18).
+
+    Blocks loopback/private/link-local (incl. cloud metadata)/multicast/
+    reserved targets even when an allowlisted hostname is rebound to them.
+    A resolution failure is left to the subsequent connection attempt,
+    which will fail on its own; every address that does resolve must be
+    global. (Residual TOCTOU between this check and connect is inherent
+    to urllib; pinning the connection would be an architectural change.)
+    """
+    try:
+        infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            raise ValueError("Image host resolved to an invalid address") from None
+        if not ip.is_global:
+            raise ValueError("Image host resolved to a non-public address")
 
 
 def _validate_image_url(url: str) -> None:
+    if not isinstance(url, str) or "\\" in url or any(ord(c) < 0x20 or ord(c) == 0x7F for c in url):
+        raise ValueError("Only Spotify HTTPS image URLs are supported")
     parsed = urllib.parse.urlsplit(url)
     host = parsed.hostname or ""
     if (
@@ -58,6 +110,7 @@ def _validate_image_url(url: str) -> None:
 class _ImageRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _validate_image_url(newurl)
+        _assert_public_host(urllib.parse.urlsplit(newurl).hostname or "")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -148,10 +201,16 @@ def _read_local_cover(url: str, storage: Any = None) -> tuple[str, bytes]:
 
     cache_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.bin")
     meta_path = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{digest}.meta")
-    if not cache_path.is_file() or not meta_path.is_file():
+    if (
+        not cache_path.is_file()
+        or not meta_path.is_file()
+        or cache_path.is_symlink()
+        or meta_path.is_symlink()
+    ):
         raise FileNotFoundError("Local cover not found in cache")
 
-    content_type = meta_path.read_text(encoding="utf-8").strip()
+    with open(meta_path, encoding="utf-8") as f:
+        content_type = f.read(128).strip()
     if content_type not in _ALLOWED_IMAGE_TYPES:
         raise ValueError("Unsupported cached local cover format")
 
@@ -159,7 +218,10 @@ def _read_local_cover(url: str, storage: Any = None) -> tuple[str, bytes]:
     if size <= 0 or size > MAX_LOCAL_COVER_BYTES:
         raise ValueError("Cached local cover exceeds size limit")
 
-    body = cache_path.read_bytes()
+    with open(cache_path, "rb") as f:
+        body = f.read(MAX_LOCAL_COVER_BYTES + 1)
+    if not body or len(body) > MAX_LOCAL_COVER_BYTES:
+        raise ValueError("Cached local cover exceeds size limit")
     with contextlib.suppress(OSError):
         os.utime(cache_path, None)
 
@@ -201,12 +263,24 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
     cache_path = str(resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.bin"))
     meta_path = str(resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.meta"))
-    if os.path.isfile(cache_path) and os.path.isfile(meta_path):
+    if (
+        os.path.isfile(cache_path)
+        and os.path.isfile(meta_path)
+        and not os.path.islink(cache_path)
+        and not os.path.islink(meta_path)
+    ):
         try:
             with open(meta_path, encoding="utf-8") as f:
-                content_type = f.read().strip()
+                content_type = f.read(128).strip()
+            if content_type not in _ALLOWED_IMAGE_TYPES:
+                raise ValueError("Cached image has unsupported content type")
+            max_bytes = _get_max_image_bytes()
+            if not 0 < os.path.getsize(cache_path) <= max_bytes:
+                raise ValueError("Cached image exceeds size limit")
             with open(cache_path, "rb") as f:
-                body = f.read()
+                body = f.read(max_bytes + 1)
+            if not body or len(body) > max_bytes:
+                raise ValueError("Cached image exceeds size limit")
             # Update atime
             os.utime(cache_path, None)
             if active_storage is not None:
@@ -222,6 +296,7 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
         except Exception as _exc:
             decky.logger.debug(f'[proxy:221] suppressed error: {_exc}')
 
+    _assert_public_host(urllib.parse.urlsplit(url).hostname or "")
     opener = urllib.request.build_opener(
         _ImageRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX),
     )
@@ -237,10 +312,8 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
 
         try:
             os.makedirs(IMAGE_CACHE_DIR, exist_ok=True)
-            with open(meta_path, "w", encoding="utf-8") as f:
-                f.write(content_type)
-            with open(cache_path, "wb") as f:
-                f.write(body)
+            atomic_write_bytes(meta_path, content_type.encode("utf-8"), mode=0o600)
+            atomic_write_bytes(cache_path, body, mode=0o600)
             if active_storage is not None:
                 with contextlib.suppress(Exception):
                     active_storage.touch_cache_entry(
@@ -258,16 +331,20 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
 
 
 def get_cached_image_file_uri(url: str | None) -> str:
-    """Resolve a Spotify image URL to a local file:// URI if cached on disk, else HTTPS fallback."""
+    """Resolve a validated image URL to a cached file:// URI, else the validated HTTPS URL."""
     if not url or not isinstance(url, str):
         return ""
-    cleaned = _proxy_spotify_image_url(url) or url.strip()
+    cleaned = _proxy_spotify_image_url(url) or ""
     if not cleaned:
         return ""
     url_hash = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
     try:
         cache_path_obj = resolve_safe_cache_path(IMAGE_CACHE_DIR, f"{url_hash}.bin")
-        if cache_path_obj.is_file() and cache_path_obj.stat().st_size > 0:
+        if (
+            cache_path_obj.is_file()
+            and not cache_path_obj.is_symlink()
+            and 0 < cache_path_obj.stat().st_size <= _get_max_image_bytes()
+        ):
             return cache_path_obj.as_uri()
     except (OSError, ValueError):
         pass
@@ -280,18 +357,17 @@ def _proxy_spotify_image_url(raw_url: str | None) -> str | None:
     raw = raw_url.strip()
     if not raw:
         return None
-    if raw.startswith("spotify:image:mosaic:"):
-        parts = [p for p in raw.split("spotify:image:mosaic:")[1].split(":") if p]
-        if parts:
-            raw = f"https://mosaic.scdn.co/300/{''.join(parts[:4])}"
-    elif raw.startswith("spotify:mosaic:"):
-        parts = [p for p in raw.split("spotify:mosaic:")[1].split(":") if p]
-        if parts:
-            raw = f"https://mosaic.scdn.co/300/{''.join(parts[:4])}"
+    if raw.startswith("spotify:image:mosaic:") or raw.startswith("spotify:mosaic:"):
+        rest = raw.split("mosaic:", 1)[1]
+        parts = [p for p in rest.split(":") if p]
+        if not parts or not all(re.fullmatch(r"[A-Za-z0-9]+", p) for p in parts[:4]):
+            return None
+        raw = f"https://mosaic.scdn.co/300/{''.join(parts[:4])}"
     elif raw.startswith("spotify:image:"):
         img_id = raw.split("spotify:image:", 1)[1].strip()
-        if img_id:
-            raw = f"https://i.scdn.co/image/{img_id}"
+        if not re.fullmatch(r"[A-Za-z0-9]+", img_id):
+            return None
+        raw = f"https://i.scdn.co/image/{img_id}"
     try:
         _validate_image_url(raw)
         return raw
@@ -308,7 +384,7 @@ def _image_url(images: list) -> str | None:
     medium = next((img for img in candidates if img.get("height") in (300, 240, 320)), None)
     selected = medium or candidates[0]
     raw = selected.get("url")
-    return _proxy_spotify_image_url(raw) or raw
+    return _proxy_spotify_image_url(raw)
 
 
 def _proxy_folder_tree_images(folders: list[dict]) -> list[dict]:
