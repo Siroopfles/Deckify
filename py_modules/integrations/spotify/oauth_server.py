@@ -7,7 +7,6 @@ import http
 import json
 import re
 import secrets
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -164,7 +163,9 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
         elif parsed.path in ("/", ""):
             nonce = urllib.parse.parse_qs(parsed.query).get("nonce", [""])[0]
             if not _valid_session_nonce(self, nonce):
-                await self._send_http_response(writer, 403, "Invalid or expired login link. Start a new login from Deckify.")
+                await self._send_http_response(
+                    writer, 403, "Invalid or expired login link. Start a new login from Deckify."
+                )
                 return
             await self._send_landing_page(writer, nonce)
         else:
