@@ -5,8 +5,8 @@ in explicitly by the thin delegators on ``Plugin`` so behaviour is identical to 
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
 import os
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from py_modules.core import config as common

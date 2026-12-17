@@ -581,10 +581,7 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     if isinstance(raw_bands, list):
         clamped_bands: list[float] = []
         for idx in range(10):
-            if idx < len(raw_bands):
-                b_val = _coerce_finite_float(raw_bands[idx], 0.0, -12.0, 12.0)
-            else:
-                b_val = 0.0
+            b_val = _coerce_finite_float(raw_bands[idx], 0.0, -12.0, 12.0) if idx < len(raw_bands) else 0.0
             clamped_bands.append(round(b_val, 2))
         merged["eq_custom_bands"] = clamped_bands
     else:

@@ -59,7 +59,9 @@ class TestSleepTimerMonotonic(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(cancel["sleep_timer"]["active"])
 
     async def test_monotonic_clock_ntp_jump_resilience(self) -> None:
-        """BUG-05: forward/backward wall-clock NTP jumps must not corrupt sleep timer remaining time or trigger early pause."""
+        """BUG-05: wall-clock NTP jumps must not corrupt sleep timer
+        remaining time or trigger early pause.
+        """
         plugin = _make_plugin()
         ctx = AppContext(plugin=plugin, settings=plugin._settings, logger=logging.getLogger("test"))
         mgr = SleepTimerManager(ctx, plugin=plugin)

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import math
 import shutil
 import struct
 import time
 
-from py_modules.core.config import _build_deck_command, decky
+from py_modules.core.config import _build_deck_command
+from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import resolve_spotify_sink_input_ids
 

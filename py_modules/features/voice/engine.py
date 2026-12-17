@@ -229,7 +229,7 @@ async def _terminate_async_proc(proc: Any) -> None:
     try:
         await asyncio.wait_for(proc.wait(), timeout=_TERM_TIMEOUT_SEC)
         return
-    except (TimeoutError, asyncio.TimeoutError):
+    except TimeoutError:
         pass
     except (ProcessLookupError, OSError):
         return
@@ -255,7 +255,7 @@ async def _default_exec_capture(cmd: list[str], timeout_sec: float) -> tuple[int
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
         return int(proc.returncode or 0), stdout or b"", stderr or b""
-    except (TimeoutError, asyncio.TimeoutError, asyncio.CancelledError):
+    except (TimeoutError, asyncio.CancelledError):
         await _terminate_async_proc(proc)
         raise
 
@@ -265,7 +265,7 @@ async def list_mic_sources(runner: SubprocessRunner | None = None) -> list[dict[
     exec_fn = runner or _default_exec_capture
     try:
         rc, stdout, _ = await exec_fn([PACTL_BIN, "list", "sources", "short"], _PACTL_TIMEOUT_SEC)
-    except (FileNotFoundError, OSError, TimeoutError, asyncio.TimeoutError):
+    except (FileNotFoundError, OSError, TimeoutError):
         return []
     except Exception:
         return []
@@ -383,7 +383,7 @@ async def transcribe_wav(
             env=env,
         )
         stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
-    except (TimeoutError, asyncio.TimeoutError):
+    except TimeoutError:
         await _terminate_async_proc(proc)
         decky.logger.warning("voice_search transcribe_wav timed out after %.1fs", timeout_sec)
         return {"ok": False, "text": "", "error": "transcription_timeout"}

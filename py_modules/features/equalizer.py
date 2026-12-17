@@ -16,17 +16,16 @@ from py_modules.core.config import (
     _build_deck_command,
     _exec,
     _save_settings,
-    decky,
 )
 from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
+from py_modules.domains.audio.engine import _set_pactl_sink_input
 
 PACTL_BIN = "/usr/bin/pactl"
 PW_DUMP_BIN = "/usr/bin/pw-dump"
 PW_CLI_BIN = "/usr/bin/pw-cli"
 PIPEWIRE_BIN = "/usr/bin/pipewire"
 _SINK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-from py_modules.domains.audio.engine import _set_pactl_sink_input
 
 EQ_BAND_FREQS: tuple[float, ...] = (
     31.0,
@@ -438,8 +437,7 @@ class EqualizerManager:
 
         conf = os.path.abspath(self.conf_path)
         is_deckify_eq = any(
-            os.path.basename(argv[i]) == "pipewire"
-            and argv[i + 1 : i + 3] == ["-c", conf]
+            os.path.basename(argv[i]) == "pipewire" and argv[i + 1 : i + 3] == ["-c", conf]
             for i in range(max(0, len(argv) - 2))
         )
         if not is_deckify_eq:
@@ -513,7 +511,7 @@ class EqualizerManager:
                 if res.returncode == 0 and EQ_SINK_NAME in (res.stdout or ""):
                     return True
             except Exception as _exc:
-                decky.logger.debug(f'[equalizer:489] suppressed error: {_exc}')
+                decky.logger.debug(f"[equalizer:489] suppressed error: {_exc}")
             await asyncio.sleep(0.05)
         return False
 
@@ -612,7 +610,7 @@ class EqualizerManager:
             if sink and sink != EQ_SINK_NAME and _is_valid_sink_name(sink):
                 return sink
         except Exception as _exc:
-            decky.logger.debug(f'[equalizer:583] suppressed error: {_exc}')
+            decky.logger.debug(f"[equalizer:583] suppressed error: {_exc}")
         return "@DEFAULT_SINK@"
 
     async def _fallback_to_hardware_sink(self) -> None:
@@ -859,8 +857,10 @@ class EqualizerManager:
             if self._config_target_sink is not None and self._config_target_sink != target:
                 async with self._lock:
                     if self.is_active and self._config_target_sink is not None and self._config_target_sink != target:
-                        bands = list(self._active_bands) if self._active_bands is not None else self._resolve_preset_bands(
-                            self.plugin._settings.get("eq_preset", "flat")
+                        bands = (
+                            list(self._active_bands)
+                            if self._active_bands is not None
+                            else self._resolve_preset_bands(self.plugin._settings.get("eq_preset", "flat"))
                         )
                         await self.stop()
                         start_res = await self._start_process(bands)

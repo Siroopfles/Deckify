@@ -111,7 +111,9 @@ class TestOverlayAutoMute(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plugin.control_playback.await_args_list[-1].args, ("play",))
 
     async def test_cutscene_duck_reason_and_sleep_lock(self) -> None:
-        plugin = _make_plugin(settings={"cutscene_duck_pct": 85, "ducking_mode": "proportional", "ducking_proportional_pct": 50})
+        plugin = _make_plugin(
+            settings={"cutscene_duck_pct": 85, "ducking_mode": "proportional", "ducking_proportional_pct": 50}
+        )
         fader = VolumeFader(plugin)
         fader.fade_to = AsyncMock()
 
@@ -139,7 +141,12 @@ class TestOverlayAutoMute(unittest.IsolatedAsyncioTestCase):
         with patch(
             "py_modules.features.dock.get_detailed_sinks",
             return_value=(
-                [{"name": "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__hw_acp5x_0__sink", "description": "Deck"}],
+                [
+                    {
+                        "name": "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__hw_acp5x_0__sink",
+                        "description": "Deck",
+                    }
+                ],
                 "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__hw_acp5x_0__sink",
             ),
         ):
@@ -149,7 +156,10 @@ class TestOverlayAutoMute(unittest.IsolatedAsyncioTestCase):
 
         with patch(
             "py_modules.features.dock.get_detailed_sinks",
-            return_value=([{"name": "alsa_output.pci-0000_01_00.1.hdmi-stereo", "description": "HDMI"}], "alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+            return_value=(
+                [{"name": "alsa_output.pci-0000_01_00.1.hdmi-stereo", "description": "HDMI"}],
+                "alsa_output.pci-0000_01_00.1.hdmi-stereo",
+            ),
         ):
             res2 = await get_audio_sinks(plugin)
             self.assertTrue(res2["ok"])
@@ -162,10 +172,18 @@ class TestOverlayAutoMute(unittest.IsolatedAsyncioTestCase):
         plugin = _make_plugin(settings={"auto_mute_on_overlay": False, "game_audio_profiles": {}})
         mgr = SoundtrackManager(plugin)
 
-        self.assertEqual(mgr._sanitize_profile(440, {"auto_mute_overlay_override": True})["auto_mute_overlay_override"], True)
-        self.assertEqual(mgr._sanitize_profile(440, {"auto_mute_overlay_override": False})["auto_mute_overlay_override"], False)
-        self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": None})["auto_mute_overlay_override"])
-        self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": "yes"})["auto_mute_overlay_override"])
+        self.assertEqual(
+            mgr._sanitize_profile(440, {"auto_mute_overlay_override": True})["auto_mute_overlay_override"], True
+        )
+        self.assertEqual(
+            mgr._sanitize_profile(440, {"auto_mute_overlay_override": False})["auto_mute_overlay_override"], False
+        )
+        self.assertIsNone(
+            mgr._sanitize_profile(440, {"auto_mute_overlay_override": None})["auto_mute_overlay_override"]
+        )
+        self.assertIsNone(
+            mgr._sanitize_profile(440, {"auto_mute_overlay_override": "yes"})["auto_mute_overlay_override"]
+        )
         self.assertIsNone(mgr._sanitize_profile(440, {"auto_mute_overlay_override": 1})["auto_mute_overlay_override"])
 
         # Effective value falls back to global setting when override is None

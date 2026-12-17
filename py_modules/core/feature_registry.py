@@ -1,6 +1,5 @@
 """Runtime kill-switch registry and fail-open session quarantine for optional subsystems."""
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import inspect
@@ -14,6 +13,7 @@ from py_modules.contracts.features import (
     FeatureStatus,
 )
 from py_modules.core.app_context import AppContext
+from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 
 

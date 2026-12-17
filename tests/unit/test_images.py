@@ -229,28 +229,27 @@ class TestImageSsrfHardening47_02(unittest.TestCase):
         resp.__exit__ = Mock(return_value=None)
         opener = Mock()
         opener.open.return_value = resp
-        with tempfile.TemporaryDirectory() as tmp:
-            with (
-                patch.object(proxy, "IMAGE_CACHE_DIR", tmp),
-                patch("urllib.request.build_opener", return_value=opener),
-                patch.object(proxy.socket, "getaddrinfo", return_value=_PUBLIC_DNS),
-            ):
-                content_type, body = _fetch_spotify_image(IMAGE + "/atomic")
-                self.assertEqual((content_type, body), ("image/png", b"\x89PNGdata"))
-                digest = hashlib.sha256((IMAGE + "/atomic").encode()).hexdigest()
-                cache_file = os.path.join(tmp, f"{digest}.bin")
-                self.assertTrue(os.path.isfile(cache_file))
-                self.assertEqual(oct(os.stat(cache_file).st_mode & 0o777), "0o600")
-                # Second fetch is served from validated cache, no new request.
-                opener.open.reset_mock()
-                self.assertEqual(_fetch_spotify_image(IMAGE + "/atomic"), ("image/png", b"\x89PNGdata"))
-                opener.open.assert_not_called()
-                # Corrupt meta content type must not be served from cache.
-                with open(os.path.join(tmp, f"{digest}.meta"), "w") as f:
-                    f.write("text/html")
-                opener.open.return_value = resp
-                resp.read.return_value = b"\x89PNGdata2"
-                self.assertEqual(_fetch_spotify_image(IMAGE + "/atomic")[1], b"\x89PNGdata2")
+        with (
+            tempfile.TemporaryDirectory() as tmp, patch.object(proxy, "IMAGE_CACHE_DIR", tmp),
+            patch("urllib.request.build_opener", return_value=opener),
+            patch.object(proxy.socket, "getaddrinfo", return_value=_PUBLIC_DNS),
+        ):
+            content_type, body = _fetch_spotify_image(IMAGE + "/atomic")
+            self.assertEqual((content_type, body), ("image/png", b"\x89PNGdata"))
+            digest = hashlib.sha256((IMAGE + "/atomic").encode()).hexdigest()
+            cache_file = os.path.join(tmp, f"{digest}.bin")
+            self.assertTrue(os.path.isfile(cache_file))
+            self.assertEqual(oct(os.stat(cache_file).st_mode & 0o777), "0o600")
+            # Second fetch is served from validated cache, no new request.
+            opener.open.reset_mock()
+            self.assertEqual(_fetch_spotify_image(IMAGE + "/atomic"), ("image/png", b"\x89PNGdata"))
+            opener.open.assert_not_called()
+            # Corrupt meta content type must not be served from cache.
+            with open(os.path.join(tmp, f"{digest}.meta"), "w") as f:
+                f.write("text/html")
+            opener.open.return_value = resp
+            resp.read.return_value = b"\x89PNGdata2"
+            self.assertEqual(_fetch_spotify_image(IMAGE + "/atomic")[1], b"\x89PNGdata2")
 
     def test_http_client_no_redirect_bounded_and_netease_ssl_ctx(self):
         import inspect

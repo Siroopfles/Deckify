@@ -1,10 +1,10 @@
 """Radio waterfall synthesis and LRU radio cache."""
 
-from collections import OrderedDict
-from dataclasses import dataclass, field
 import threading
 import time
 import urllib.parse
+from collections import OrderedDict
+from dataclasses import dataclass, field
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec

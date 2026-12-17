@@ -54,7 +54,7 @@ def _isolate_decky_shim():
                 if hasattr(main_mod, "decky"):
                     delattr(main_mod, "decky")
             else:
-                setattr(main_mod, "decky", prev_main_decky)
+                main_mod.decky = prev_main_decky
 
         current_shim = sys.modules.get("py_modules.core.decky_shim")
         if shim_mod is not None and current_shim is shim_mod:
@@ -62,4 +62,4 @@ def _isolate_decky_shim():
                 if hasattr(shim_mod, "decky"):
                     delattr(shim_mod, "decky")
             else:
-                setattr(shim_mod, "decky", prev_shim_decky)
+                shim_mod.decky = prev_shim_decky

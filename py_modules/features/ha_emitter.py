@@ -1,4 +1,5 @@
 """Pure-stdlib Home Assistant HTTP Webhook & MQTT 3.1.1 QoS 0 event emitter (ECO-05)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -39,10 +40,7 @@ _REDACTED_DATA_KEYS = frozenset({"title", "artist", "album", "game_name"})
 _MAX_MQTT_REMAINING_LENGTH = 268_435_455
 
 
-_RFC1918_NETWORKS = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-)
+_RFC1918_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 def _ip_is_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -103,15 +101,11 @@ def _validate_host_scope(host: str, allow_non_local: bool) -> None:
             raise ValueError("Loopback/link-local/metadata targets are blocked")
         if _ip_is_rfc1918(ip) or allow_non_local:
             return
-        raise ValueError(
-            "Target host is not RFC1918 LAN (enable Allow Non-Local to override)"
-        )
+        raise ValueError("Target host is not RFC1918 LAN (enable Allow Non-Local to override)")
     if h.endswith(".local") and len(h) > len(".local"):
         return
     if not allow_non_local:
-        raise ValueError(
-            "Target host is not RFC1918/.local (enable Allow Non-Local to override)"
-        )
+        raise ValueError("Target host is not RFC1918/.local (enable Allow Non-Local to override)")
 
 
 def _check_resolved_host(host: str, port: int, allow_non_local: bool) -> None:
@@ -285,9 +279,7 @@ class HomeAssistantEmitter:
         secrets_path: str | None = None,
         debounce_sec: float = DEFAULT_VOLUME_DEBOUNCE_SEC,
     ) -> None:
-        self._secrets_path = secrets_path or os.path.join(
-            decky.DECKY_PLUGIN_SETTINGS_DIR, HA_SECRETS_FILENAME
-        )
+        self._secrets_path = secrets_path or os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, HA_SECRETS_FILENAME)
         self._debounce_sec = max(0.0, float(debounce_sec))
         self._volume_debounce_task: asyncio.Task[Any] | None = None
         self._pending_volume_payload: tuple[dict[str, Any], dict[str, Any]] | None = None
@@ -410,9 +402,7 @@ class HomeAssistantEmitter:
     ) -> dict[str, Any]:
         """Publish a single QoS 0 JSON message over MQTT 3.1.1 TCP. Never logs credentials or raw packets."""
         try:
-            validated_host, validated_port = validate_mqtt_target(
-                host, port, allow_non_local=allow_non_local
-            )
+            validated_host, validated_port = validate_mqtt_target(host, port, allow_non_local=allow_non_local)
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             connect_pkt = build_mqtt_connect_packet(
                 client_id=f"deckify-{os.getpid()}-{id(payload) & 0xFFFF:04x}",
@@ -444,16 +434,18 @@ class HomeAssistantEmitter:
         except (OSError, TimeoutError, ConnectionError) as exc:
             return {"ok": False, "error": str(exc)}
 
-    async def _dispatch_payload(
-        self, payload: dict[str, Any], settings: dict[str, Any]
-    ) -> dict[str, Any]:
+    async def _dispatch_payload(self, payload: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
         """Dispatch a prepared event payload to configured Webhook and/or MQTT channels."""
         secrets = self.load_secrets()
         allow_non_local = bool(settings.get("ha_allow_non_local", False))
         webhook_url = str(settings.get("ha_webhook_url") or "").strip()
         mqtt_host = str(settings.get("ha_mqtt_host") or "").strip()
         raw_mqtt_port = settings.get("ha_mqtt_port", DEFAULT_MQTT_PORT)
-        mqtt_port = raw_mqtt_port if isinstance(raw_mqtt_port, int) and not isinstance(raw_mqtt_port, bool) else DEFAULT_MQTT_PORT
+        mqtt_port = (
+            raw_mqtt_port
+            if isinstance(raw_mqtt_port, int) and not isinstance(raw_mqtt_port, bool)
+            else DEFAULT_MQTT_PORT
+        )
         mqtt_topic = str(settings.get("ha_mqtt_topic") or DEFAULT_MQTT_TOPIC).strip() or DEFAULT_MQTT_TOPIC
 
         results: dict[str, Any] = {"webhook": None, "mqtt": None}

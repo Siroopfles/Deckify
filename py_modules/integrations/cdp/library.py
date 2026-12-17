@@ -1,9 +1,9 @@
 """CDP library, playlist, folder tree, liked tracks, and podcast episode helpers."""
 
-from py_modules.core.decky_shim import decky
 import json
 
 from py_modules.core.config import SPOTIFY_CDP_PORT
+from py_modules.core.decky_shim import decky
 from py_modules.integrations.cdp.client import (
     _REGISTRY_PREAMBLE_JS,
     DEFAULT_CDP_TIMEOUT,

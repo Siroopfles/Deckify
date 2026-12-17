@@ -29,8 +29,11 @@ for _dir in [
 
 
 from py_modules.core import config as common  # noqa: E402
-from py_modules.core import resilience, settings_rpc  # noqa: E402
-from py_modules.core import lifecycle_orchestrator  # noqa: E402
+from py_modules.core import (  # noqa: E402
+    lifecycle_orchestrator,  # noqa: E402
+    resilience,
+    settings_rpc,
+)
 from py_modules.core.app_context import AppContext  # noqa: E402
 from py_modules.core.config import (  # noqa: E402
     ALLOWED_PLAYBACK_SPEEDS,  # noqa: F401
@@ -52,8 +55,8 @@ from py_modules.core.decky_shim import DECK_HOME  # noqa: E402, F401
 from py_modules.core.deprecation import DeprecationRegistry  # noqa: E402
 from py_modules.core.feature_registry import FeatureRegistry  # noqa: E402
 from py_modules.core.logging import setup_logging  # noqa: E402, F401
-from py_modules.core.process import _build_deck_command, _exec  # noqa: E402, F401
 from py_modules.core.plugin_state import PluginState, apply_default_state  # noqa: E402
+from py_modules.core.process import _build_deck_command, _exec  # noqa: E402, F401
 from py_modules.core.storage import StorageService, set_active_storage  # noqa: E402, F401
 from py_modules.core.subsystems import register_all_subsystems  # noqa: E402
 from py_modules.core.supervisor import TaskSupervisor  # noqa: E402, F401

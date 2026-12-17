@@ -604,9 +604,7 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "remove_profile": RpcMethodSpec("remove_profile", ("str",), "GenericOkResult"),
     "rename_profile": RpcMethodSpec("rename_profile", ("str", "str"), "GenericOkResult"),
     "get_steam_users": RpcMethodSpec("get_steam_users", (), "SteamUsersResult"),
-    "link_profile_to_steam_user": RpcMethodSpec(
-        "link_profile_to_steam_user", ("str", "str | None"), "GenericOkResult"
-    ),
+    "link_profile_to_steam_user": RpcMethodSpec("link_profile_to_steam_user", ("str", "str | None"), "GenericOkResult"),
     "notify_active_steam_user": RpcMethodSpec("notify_active_steam_user", ("str",), "GenericOkResult"),
     # Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts (LIB-01..LIB-05)
     "scan_playlist_issues": RpcMethodSpec("scan_playlist_issues", ("str", "bool", "str"), "GenericOkResult"),
@@ -624,11 +622,15 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_bt_audio_profiles": RpcMethodSpec("get_bt_audio_profiles", (), "GenericOkResult"),
     "save_bt_audio_profile": RpcMethodSpec("save_bt_audio_profile", ("str", "dict[str, Any]"), "GenericOkResult"),
     "delete_bt_audio_profile": RpcMethodSpec("delete_bt_audio_profile", ("str",), "GenericOkResult"),
-    "save_current_bt_device_profile": RpcMethodSpec("save_current_bt_device_profile", ("str", "str"), "GenericOkResult"),
+    "save_current_bt_device_profile": RpcMethodSpec(
+        "save_current_bt_device_profile", ("str", "str"), "GenericOkResult"
+    ),
     "set_eq_preamp": RpcMethodSpec("set_eq_preamp", ("str", "float"), "GenericOkResult"),
     "set_overlay_muted": RpcMethodSpec("set_overlay_muted", ("bool",), "GenericOkResult"),
     "set_sink_latency_offset": RpcMethodSpec("set_sink_latency_offset", ("str", "int"), "GenericOkResult"),
-    "get_effective_latency_offset": RpcMethodSpec("get_effective_latency_offset", ("str | None",), "LatencyOffsetResult"),
+    "get_effective_latency_offset": RpcMethodSpec(
+        "get_effective_latency_offset", ("str | None",), "LatencyOffsetResult"
+    ),
     # Phase 43: Offline Voice Search (VOICE-01)
     "get_voice_search_status": RpcMethodSpec("get_voice_search_status", (), "VoiceSearchStatusResult"),
     "list_voice_sources": RpcMethodSpec("list_voice_sources", (), "GenericOkResult"),

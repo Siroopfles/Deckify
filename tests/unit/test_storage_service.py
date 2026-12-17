@@ -1,4 +1,5 @@
 """Unit and integration tests for StorageService (Phase 32-05)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -166,21 +167,13 @@ class TestStorageService(unittest.TestCase):
             try:
                 now = 1_700_000_000.0
                 # Expired entry (ttl expired)
-                storage.touch_cache_entry(
-                    "k_expired", "images", f_expired, 100, ttl_seconds=10.0, now=now - 100.0
-                )
+                storage.touch_cache_entry("k_expired", "images", f_expired, 100, ttl_seconds=10.0, now=now - 100.0)
                 # Oldest active entry
-                storage.touch_cache_entry(
-                    "k_old", "images", f_old, 100, ttl_seconds=3600.0, now=now - 20.0
-                )
+                storage.touch_cache_entry("k_old", "images", f_old, 100, ttl_seconds=3600.0, now=now - 20.0)
                 # Newest active entry
-                storage.touch_cache_entry(
-                    "k_new", "images", f_new, 100, ttl_seconds=3600.0, now=now - 1.0
-                )
+                storage.touch_cache_entry("k_new", "images", f_new, 100, ttl_seconds=3600.0, now=now - 1.0)
 
-                summary = storage.evict_cache(
-                    max_bytes=150, category="images", ttl_seconds=3600.0, now=now
-                )
+                summary = storage.evict_cache(max_bytes=150, category="images", ttl_seconds=3600.0, now=now)
                 self.assertEqual(summary["evicted_expired"], 1)
                 self.assertEqual(summary["evicted_lru"], 1)
                 self.assertFalse(os.path.exists(f_expired))
@@ -364,7 +357,9 @@ class TestStorageService(unittest.TestCase):
             outside.mkdir(parents=True)
             allowed = (home_deck, Path(tmp) / "run" / "media" / "deck")
 
-            self.assertEqual(resolve_allowed_user_dir(str(music), allowed_roots=allowed), Path(os.path.realpath(str(music))))
+            self.assertEqual(
+                resolve_allowed_user_dir(str(music), allowed_roots=allowed), Path(os.path.realpath(str(music)))
+            )
             self.assertEqual(
                 resolve_allowed_user_dir(str(sd_music), allowed_roots=allowed),
                 Path(os.path.realpath(str(sd_music))),

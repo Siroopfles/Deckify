@@ -169,7 +169,9 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(res_ha["ok"])
             self.assertNotIn(secret, str(res_ha.get("error", "")))
 
-        with patch("py_modules.rpc.library_mixin.library_playlists.scan_playlist_issues", side_effect=RuntimeError(secret)):
+        with patch(
+            "py_modules.rpc.library_mixin.library_playlists.scan_playlist_issues", side_effect=RuntimeError(secret)
+        ):
             res_scan = await plugin.scan_playlist_issues("pl1")
             self.assertFalse(res_scan["ok"])
             self.assertNotIn(secret, str(res_scan.get("error", "")))

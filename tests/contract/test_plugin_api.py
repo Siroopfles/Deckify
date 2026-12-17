@@ -631,7 +631,9 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "subtitle": "Up next: Synthwave Mix",
         }
         with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_none), \
-             patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state_welcome) as m_cdp:
+             patch(
+                 "py_modules.domains.playback.polling._cdp_get_player_state",
+                 return_value=cdp_state_welcome) as m_cdp:
             ok = await self.plugin._poll_playback()
         self.assertTrue(ok)
         m_cdp.assert_called_once()
@@ -664,7 +666,9 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "subtitle": "Late Night Indie",
         }
         with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_unknown_item), \
-             patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state_up_next) as m_cdp2:
+             patch(
+                 "py_modules.domains.playback.polling._cdp_get_player_state",
+                 return_value=cdp_state_up_next) as m_cdp2:
             ok2 = await self.plugin._poll_playback()
         self.assertTrue(ok2)
         m_cdp2.assert_called_once()

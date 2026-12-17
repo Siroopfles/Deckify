@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 from py_modules.core.config import SPOTIFY_FLATPAK_ID
 from py_modules.features.flatpak_installer import (
-    FLATPAK_PROGRESS_EVENT,
     FLATHUB_REMOTE_NAME,
     FLATHUB_REMOTE_URL,
+    FLATPAK_PROGRESS_EVENT,
     MAX_ERROR_LEN,
     FlatpakInstallerService,
     build_flathub_remote_add_cmd,
@@ -36,7 +36,7 @@ class TestCommandBuilders:
             argv, env = build_flatpak_install_cmd()
 
         assert argv == [
-            "flatpak",
+            "/usr/bin/flatpak",
             "install",
             "--user",
             "-y",
@@ -55,9 +55,15 @@ class TestCommandBuilders:
         ):
             argv, env = build_flatpak_install_cmd()
 
-        assert argv[:5] == ["runuser", "-u", "deck", "--", "env"]
+        assert [os.path.basename(argv[0]), *argv[1:4], os.path.basename(argv[4])] == [
+            "runuser",
+            "-u",
+            "deck",
+            "--",
+            "env",
+        ]
         assert argv[-6:] == [
-            "flatpak",
+            "/usr/bin/flatpak",
             "install",
             "--user",
             "-y",
@@ -75,9 +81,15 @@ class TestCommandBuilders:
         ):
             argv, env = build_flathub_remote_add_cmd()
 
-        assert argv[:5] == ["runuser", "-u", "deck", "--", "env"]
+        assert [os.path.basename(argv[0]), *argv[1:4], os.path.basename(argv[4])] == [
+            "runuser",
+            "-u",
+            "deck",
+            "--",
+            "env",
+        ]
         assert argv[-6:] == [
-            "flatpak",
+            "/usr/bin/flatpak",
             "remote-add",
             "--user",
             "--if-not-exists",
@@ -109,7 +121,7 @@ class TestDetectionAndRemoteCheck:
             "flatpak_available": True,
         }
         assert len(calls) == 1
-        assert calls[0][0] == ["flatpak", "info", "--user", SPOTIFY_FLATPAK_ID]
+        assert calls[0][0] == ["/usr/bin/flatpak", "info", "--user", SPOTIFY_FLATPAK_ID]
         assert calls[0][2] == 5
 
     def test_detect_spotify_flatpak_system_scope_fallback(self) -> None:
@@ -131,8 +143,8 @@ class TestDetectionAndRemoteCheck:
             "flatpak_available": True,
         }
         assert calls == [
-            ["flatpak", "info", "--user", SPOTIFY_FLATPAK_ID],
-            ["flatpak", "info", "--system", SPOTIFY_FLATPAK_ID],
+            ["/usr/bin/flatpak", "info", "--user", SPOTIFY_FLATPAK_ID],
+            ["/usr/bin/flatpak", "info", "--system", SPOTIFY_FLATPAK_ID],
         ]
 
     def test_detect_spotify_flatpak_not_installed(self) -> None:
@@ -173,7 +185,7 @@ class TestDetectionAndRemoteCheck:
 
     def test_check_flathub_remote_present(self) -> None:
         def fake_run(argv: list[str], *, env: dict[str, str], timeout: int) -> SimpleNamespace:
-            assert argv[-4:] == ["flatpak", "remotes", "--user", "--columns=name"]
+            assert argv[-4:] == ["/usr/bin/flatpak", "remotes", "--user", "--columns=name"]
             assert timeout == 5
             return _proc(0, stdout="flathub\nother\n")
 
@@ -347,7 +359,9 @@ class TestFlatpakInstallerService:
                     return _proc(0, stdout=f"{SPOTIFY_FLATPAK_ID}\n")
                 return _proc(1)
 
-            async def fake_exec(*argv: str, env: dict[str, str], stdout: int, stderr: int) -> _FakeProcess:
+            async def fake_exec(
+                *argv: str, env: dict[str, str], stdout: int, stderr: int, **_kwargs: object
+            ) -> _FakeProcess:
                 spawned_argvs.append(argv)
                 assert "LD_LIBRARY_PATH" not in env
                 assert "sudo" not in argv
@@ -408,7 +422,9 @@ class TestFlatpakInstallerService:
                     return _proc(0, stdout="flathub\n")
                 return _proc(1)
 
-            async def fake_exec(*argv: str, env: dict[str, str], stdout: int, stderr: int) -> _HangingProcess:
+            async def fake_exec(
+                *argv: str, env: dict[str, str], stdout: int, stderr: int, **_kwargs: object
+            ) -> _HangingProcess:
                 started.set()
                 return hang
 
@@ -445,7 +461,9 @@ class TestFlatpakInstallerService:
                     return _proc(0, stdout="flathub\n")
                 return _proc(1)
 
-            async def fake_exec(*argv: str, env: dict[str, str], stdout: int, stderr: int) -> _HangingProcess:
+            async def fake_exec(
+                *argv: str, env: dict[str, str], stdout: int, stderr: int, **_kwargs: object
+            ) -> _HangingProcess:
                 started.set()
                 return hang
 
@@ -486,7 +504,9 @@ class TestFlatpakInstallerService:
                     return _proc(0, stdout="flathub\n")
                 return _proc(1)
 
-            async def fake_exec(*argv: str, env: dict[str, str], stdout: int, stderr: int) -> _FakeProcess:
+            async def fake_exec(
+                *argv: str, env: dict[str, str], stdout: int, stderr: int, **_kwargs: object
+            ) -> _FakeProcess:
                 return _FakeProcess([f"{long_error}\n".encode()], returncode=1)
 
             svc = FlatpakInstallerService(
@@ -516,7 +536,9 @@ class TestFlatpakInstallerService:
                     return _proc(0, stdout="flathub\n")
                 return _proc(1)
 
-            async def fake_exec(*argv: str, env: dict[str, str], stdout: int, stderr: int) -> _FakeProcess:
+            async def fake_exec(
+                *argv: str, env: dict[str, str], stdout: int, stderr: int, **_kwargs: object
+            ) -> _FakeProcess:
                 raise FileNotFoundError("flatpak not found")
 
             svc = FlatpakInstallerService(

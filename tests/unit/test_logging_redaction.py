@@ -224,10 +224,9 @@ class TestLoggingRedaction(unittest.TestCase):
 
         with (
             mock.patch.object(proc_mod.os, "geteuid", return_value=0, create=True),
-            mock.patch.object(proc_mod.os.path, "isfile", return_value=False),
+            mock.patch.object(proc_mod.os.path, "isfile", return_value=False),self.assertRaises(RuntimeError)
         ):
-            with self.assertRaises(RuntimeError):
-                proc_mod._build_deck_command(["/usr/bin/true"])
+            proc_mod._build_deck_command(["/usr/bin/true"])
 
 
 if __name__ == "__main__":

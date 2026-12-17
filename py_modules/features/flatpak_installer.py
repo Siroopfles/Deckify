@@ -8,6 +8,7 @@ Pure Python stdlib only. All subprocess commands are constructed via
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import signal
@@ -61,9 +62,7 @@ def _default_run_cmd(argv: list[str], *, env: dict[str, str], timeout: int) -> s
 
 def build_flatpak_install_cmd() -> tuple[list[str], dict[str, str]]:
     """Build UID 1000 user-scope command to install ``com.spotify.Client`` from Flathub."""
-    return _build_deck_command(
-        [FLATPAK_BIN, "install", "--user", "-y", FLATHUB_REMOTE_NAME, SPOTIFY_FLATPAK_ID]
-    )
+    return _build_deck_command([FLATPAK_BIN, "install", "--user", "-y", FLATHUB_REMOTE_NAME, SPOTIFY_FLATPAK_ID])
 
 
 def build_flathub_remote_add_cmd() -> tuple[list[str], dict[str, str]]:
@@ -127,10 +126,7 @@ def check_flathub_remote(*, run_cmd: RunCmdFn | None = None) -> bool:
     if getattr(res, "returncode", 1) != 0:
         return False
     stdout = getattr(res, "stdout", "") or ""
-    for line in str(stdout).splitlines():
-        if line.strip().lower() == FLATHUB_REMOTE_NAME:
-            return True
-    return False
+    return any(line.strip().lower() == FLATHUB_REMOTE_NAME for line in str(stdout).splitlines())
 
 
 def parse_flatpak_progress_line(line: str) -> dict[str, Any] | None:
@@ -299,7 +295,9 @@ class FlatpakInstallerService:
                     chunk = await proc.stdout.read(1024)
                     if not chunk:
                         break
-                    text = chunk.decode("utf-8", errors="replace") if isinstance(chunk, (bytes, bytearray)) else str(chunk)
+                    text = (
+                        chunk.decode("utf-8", errors="replace") if isinstance(chunk, (bytes, bytearray)) else str(chunk)
+                    )
                     buffer += text
                     parts = re.split(r"[\r\n]+", buffer)
                     buffer = parts.pop()
@@ -429,10 +427,8 @@ class FlatpakInstallerService:
                 await asyncio.wait_for(task, timeout=1.0)
             except TimeoutError:
                 task.cancel()
-                try:
+                with contextlib.suppress(asyncio.CancelledError):
                     await task
-                except asyncio.CancelledError:
-                    pass
 
         await self._emit_terminal("cancelled")
         return {"ok": True, "state": "cancelled"}

@@ -44,13 +44,13 @@ sys.modules.setdefault(
 
 from py_modules.core import (  # noqa: E402
     config,
-    db as db_mod,
     privacy,
     resilience,
     settings_rpc,
     storage,
     supervisor,
 )
+from py_modules.core import db as db_mod  # noqa: E402
 from py_modules.core.app_context import AppContext  # noqa: E402
 from py_modules.core.feature_registry import FeatureRegistry  # noqa: E402
 

@@ -1,6 +1,5 @@
 """MPRIS D-Bus service lifecycle, Properties/Player handlers, and UID 1000 bridge."""
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import json
@@ -22,8 +21,8 @@ from py_modules.core.config import (
     DECK_USER,
     _build_deck_command,
     _exec,
-    decky,
 )
+from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.mpris.dbus_wire import (
     DBUS_IFACE,

@@ -1,12 +1,12 @@
 """Automatic docked USB-DAC / HDMI audio switching and PipeWire sink classification."""
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import shutil
 import subprocess
 
-from py_modules.core.config import _build_deck_command, _exec, decky
+from py_modules.core.config import _build_deck_command, _exec
+from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import _get_pactl_sinks
 from py_modules.domains.playback import volume

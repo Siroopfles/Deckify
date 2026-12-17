@@ -6,9 +6,9 @@ Field ``foo`` is exposed on the plugin as ``plugin._foo``.
 """
 
 import asyncio
+import subprocess  # nosec B404 - type annotations only
 from collections import OrderedDict
 from dataclasses import dataclass, field, fields
-import subprocess  # nosec B404 - type annotations only
 from typing import Any
 
 

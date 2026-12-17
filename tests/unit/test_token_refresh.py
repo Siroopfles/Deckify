@@ -37,18 +37,26 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
         self.clock = Mock(return_value=100)
-        self.enterContext(patch("py_modules.integrations.spotify.oauth_server.time", SimpleNamespace(time=time.time, monotonic=self.clock)))
+        self.enterContext(
+            patch(
+                "py_modules.integrations.spotify.oauth_server.time",
+                SimpleNamespace(time=time.time, monotonic=self.clock),
+            )
+        )
 
     def fail_http(self, status, body):
         self.execute.side_effect = HTTPError(
-            main.SPOTIFY_TOKEN_URL, status, "Failure", {}, io.BytesIO(body),
+            main.SPOTIFY_TOKEN_URL,
+            status,
+            "Failure",
+            {},
+            io.BytesIO(body),
         )
 
     async def test_revoked_authorization_is_cleared_once_for_concurrent_callers(self):
         async def revoked(*_args):
             await asyncio.sleep(0)
-            raise HTTPError(main.SPOTIFY_TOKEN_URL, 400, "Failure", {},
-                            io.BytesIO(b'{"error":"invalid_grant"}'))
+            raise HTTPError(main.SPOTIFY_TOKEN_URL, 400, "Failure", {}, io.BytesIO(b'{"error":"invalid_grant"}'))
 
         self.execute.side_effect = revoked
         results = await asyncio.gather(*(self.plugin._ensure_token() for _ in range(5)))
@@ -66,9 +74,11 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.emit.assert_awaited_once_with("auth_expired")
 
     async def test_other_http_failures_keep_credentials_and_back_off(self):
-        for status, body in [(400, b'{"error":"invalid_request"}'),
-                             (502, b"<html>Bad Gateway</html>"),
-                             (504, b'{"error":"invalid_grant"}')]:
+        for status, body in [
+            (400, b'{"error":"invalid_request"}'),
+            (502, b"<html>Bad Gateway</html>"),
+            (504, b'{"error":"invalid_grant"}'),
+        ]:
             with self.subTest(status=status):
                 self.plugin._token_retry_at = 0
                 self.execute.reset_mock()

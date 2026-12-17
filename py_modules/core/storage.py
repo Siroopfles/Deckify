@@ -14,12 +14,10 @@ from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.config import CACHE_DIR
-from py_modules.core.db import (
-    SqliteDatabase,
-    _SQLITE_IDENT_RE as _SQLITE_IDENT_RE,
-    _safe_pragma_table_info as _safe_pragma_table_info,
-    _safe_table_info as _safe_table_info,
-)
+from py_modules.core.db import _SQLITE_IDENT_RE as _SQLITE_IDENT_RE
+from py_modules.core.db import SqliteDatabase
+from py_modules.core.db import _safe_pragma_table_info as _safe_pragma_table_info
+from py_modules.core.db import _safe_table_info as _safe_table_info
 from py_modules.core.decky_shim import decky
 from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
 from py_modules.core.migrations import apply_migrations

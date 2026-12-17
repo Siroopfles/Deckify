@@ -42,7 +42,7 @@ def score_match(query: str, title: str, artist: str = "") -> float:
     combined_ta = f"{t} {a}".strip()
     combined_at = f"{a} {t}".strip()
 
-    if q == t or (a and (q == combined_ta or q == combined_at)):
+    if q == t or (a and (q in (combined_ta, combined_at))):
         return 1.0
 
     if t and (t.startswith(q) or q.startswith(t)):
@@ -254,9 +254,7 @@ class VoiceSearchService:
         settings = self._settings()
         if bool(settings.get("travel_mode", False)):
             return True
-        if self.plugin is not None and bool(getattr(self.plugin, "_travel_mode", False)):
-            return True
-        return False
+        return bool(self.plugin is not None and bool(getattr(self.plugin, "_travel_mode", False)))
 
     async def _dispatch_playback_intent(self, intent: str) -> dict[str, Any]:
         method_map = {
@@ -467,7 +465,9 @@ class VoiceSearchService:
 
         if not pcm_bytes:
             await self._emit_state("idle", req_source, action="empty")
-            self._log_meta("info", ok=True, action="empty", source=req_source, duration_ms=duration_ms, stop_reason=stop_reason)
+            self._log_meta(
+                "info", ok=True, action="empty", source=req_source, duration_ms=duration_ms, stop_reason=stop_reason
+            )
             return {"ok": True, "action": "empty", "source": req_source}
 
         await self._emit_state("transcribing", req_source)
@@ -498,7 +498,9 @@ class VoiceSearchService:
 
         if intent == "unknown":
             await self._emit_state("idle", req_source, action="unknown")
-            self._log_meta("info", ok=True, intent="unknown", action="unknown", source=req_source, duration_ms=duration_ms)
+            self._log_meta(
+                "info", ok=True, intent="unknown", action="unknown", source=req_source, duration_ms=duration_ms
+            )
             return {"ok": True, "action": "unknown", "source": req_source}
 
         await self._emit_state("routing", req_source, action=intent)

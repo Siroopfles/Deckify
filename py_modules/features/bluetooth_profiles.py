@@ -72,7 +72,9 @@ def sanitize_bt_profile(profile: dict[str, Any], prefix: str) -> dict[str, Any]:
     preamp_mode: str | None = raw_mode if raw_mode in ("auto", "manual") else None
 
     raw_preamp = data.get("preamp_db")
-    preamp_db: float | None = clamp_preamp_db(raw_preamp) if raw_preamp is not None and not isinstance(raw_preamp, bool) else None
+    preamp_db: float | None = (
+        clamp_preamp_db(raw_preamp) if raw_preamp is not None and not isinstance(raw_preamp, bool) else None
+    )
 
     target_volume = _sanitize_opt_int(data.get("target_volume"), 0, 100)
     latency_offset_ms = _sanitize_opt_int(data.get("latency_offset_ms"), LATENCY_MIN_MS, LATENCY_MAX_MS)

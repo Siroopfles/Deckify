@@ -370,7 +370,6 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.plugin._settings["toast_sound_enabled"], True)
 
     async def test_sleep_timer_fade_timed_pauses_drains_restores_before_shutdown(self):
-        from py_modules.integrations.steam import system as sys_mod
 
         events = []
         fading_during_start = []
@@ -390,8 +389,8 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             events.append(("shutdown_system",))
             return {"ok": True}
 
-        from py_modules.features.sleep_timer import SleepTimerManager, monotonic_now
         from py_modules.core.app_context import AppContext
+        from py_modules.features.sleep_timer import SleepTimerManager, monotonic_now
 
         self.plugin._settings["sleep_timer_fade_enabled"] = True
         self.plugin._settings["sleep_timer_fade_duration"] = 30

@@ -175,7 +175,10 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         plugin._ensure_token = AsyncMock(return_value="tok-123")
 
         with (
-            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp,
+            patch(
+                "py_modules.domains.playback.polling._cdp_get_player_state",
+                return_value={"ok": True, "is_playing": False},
+            ) as mock_cdp,
             patch("py_modules.domains.playback.polling._spotify_api_request") as mock_api,
         ):
             ok = await plugin._poll_playback()

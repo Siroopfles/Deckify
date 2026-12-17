@@ -1,12 +1,11 @@
 """Plugin status, settings retrieval, and validated settings mutation handlers."""
 
 import contextlib
-from dataclasses import dataclass
 import ipaddress
 import math
 import os
 import re
-import sys
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -690,7 +689,9 @@ _MAC_ADDRESS_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9]{1,64}$")
 _SPOTIFY_URI_OR_ID_RE = re.compile(r"^[A-Za-z0-9:_-]{1,256}$")
 _VOICE_LANG_RE = re.compile(r"^(?:auto|[a-z]{2}(?:-[a-z]{2})?)$")
-_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+_HOSTNAME_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
 
 
 def _is_valid_host_or_ip(host: str) -> bool:
@@ -952,9 +953,7 @@ def _normalize_collection_setting(self: Any, key: str, value: Any) -> _Normalize
             try:
                 # D-07 containment, same as add_local_music_folder; must_exist=False
                 # so an unmounted SD card does not wipe the configured folder.
-                cleaned_dirs.append(
-                    str(resolve_allowed_user_dir(os.path.expanduser(entry.strip()), must_exist=False))
-                )
+                cleaned_dirs.append(str(resolve_allowed_user_dir(os.path.expanduser(entry.strip()), must_exist=False)))
             except ValueError:
                 return _err("local_music_dirs entries must be directory paths inside allowed user folders")
         return cleaned_dirs, None
@@ -1119,7 +1118,12 @@ def _normalize_string_and_path_setting(key: str, value: Any) -> _Normalized | No
         if not isinstance(value, str) or _has_control_chars(value):
             return _err("ha_mqtt_topic must be a string")
         cleaned = value.strip()
-        if not cleaned or len(cleaned) > 256 or any(ch in cleaned for ch in ("#", "+", "\x00")) or any(ch.isspace() for ch in cleaned):
+        if (
+            not cleaned
+            or len(cleaned) > 256
+            or any(ch in cleaned for ch in ("#", "+", "\x00"))
+            or any(ch.isspace() for ch in cleaned)
+        ):
             return _err("Invalid ha_mqtt_topic")
         return cleaned, None
     return None

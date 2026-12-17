@@ -1,4 +1,3 @@
-from py_modules.core.decky_shim import decky
 import base64
 import contextlib
 import json
@@ -14,8 +13,8 @@ from py_modules.core.config import (
     SPOTIFY_CLIENT_CONFIG_DIR,
     SPOTIFY_FLATPAK_ID,
     _build_deck_command,
-    decky,
 )
+from py_modules.core.decky_shim import decky
 from py_modules.integrations.cdp import library as _cdp_library
 from py_modules.integrations.cdp import player as _cdp_player
 
