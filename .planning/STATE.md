@@ -4,18 +4,18 @@ milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
-status: executing
-stopped_at: Phase 47 plans 01, 02, 03, 04, 05 (5 of 6) + 02-GAP complete, 47-06 task 2 done but task 1 blocked on GitHub App workflows permission (403), on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
-last_updated: "2026-12-17T08:01:15Z"
+status: verifying
+stopped_at: Phase 47 verification complete (47-VERIFICATION.md, status gaps_found) — plans 01, 02, 03, 04, 05 (5 of 6) + 02-GAP complete, 47-06 partial (task 2 done, task 1 blocked on GitHub App workflows permission 403, OPS-03 open), voice pin empty fail-closed, frontend gates + hardware UAT open; awaiting Djes review/UAT/merge decision on muse/phase-47-verify-47-01 (trial branch, not shipped)
+last_updated: "2026-12-17T08:09:41Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 47 planned (6 plans); 47-01 + 47-02 + 47-03 + 47-04 + 47-05 green (5 of 6), plus 47-02-GAP gap-closure, on Muse trial branch; 47-04 voice/local_player/backup + feature hardening done (07a9c66c, 54afdfee, 85c169fe; 288 plan tests + 38/30+42/78 regression green), voice binary pin empty fail-closed (open point), hardware UAT open; 47-06 task 2 (deploy/install/CDP hardening, 620c9632) done, task 1 (workflow/librespot pinning) implemented locally but push blocked 403 (GitHub App lacks workflows permission)
-state_head: 2d941b3a03c1e6bb42f56e730d5f692cddfa8d3c
+last_activity_desc: Phase 47 fresh-context verification (47-VERIFICATION.md, gaps_found, 7/9 decisions verified, 476 Python tests re-run green); gaps: OPS-03 workflow pinning not on branch (403 workflows permission), voice binary pin empty fail-closed, frontend Vitest/typecheck/lint/build not run, full hardware UAT open; plans 01/02/03/04/05 (5 of 6) + 02-GAP complete, 47-06 partial
+state_head: dbb83c71e7426174185ac0866e931fabfc1547e9
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 11
-  percent: 100
+  completed_plans: 10
+  percent: 91
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 — security & `_root` hardening (plans 01, 02, 03, 04, 05 of 6 + 02-GAP gap-closure complete on Muse trial branch; 47-06 task 2 done, task 1 blocked on workflows permission)
+**Current focus:** Phase 47 — security & `_root` hardening, verification complete with gaps_found (47-VERIFICATION.md); awaiting Djes review, hardware UAT and merge decision (not shipped)
 
 ## Current Position
 
 Phase: 47 — security & `_root` hardening
-Plan: 05 of 06 complete + 02-GAP (47-01, 47-02, 47-03, 47-04, 47-05 SUMMARYs); 47-06 task 2 complete / task 1 blocked (workflows permission)
-Status: Executing — wave 2 plan 47-04 complete; 47-06 task 1 blocked
-Last activity: 2026-12-17 — 47-04 executed on muse/phase-47-verify-47-01 (task 1 07a9c66c, task 2 54afdfee, task 3 85c169fe; 288 plan tests + 38/30+42/78 regression green); voice binary pin empty fail-closed (open point), hardware UAT open per feature (see 47-04-SUMMARY.md); 47-06 task 1 workflow pinning still blocked 403 (workflows permission), awaiting Djes granting permission or committing workflows
+Plan: 05 of 06 complete + 02-GAP (47-01, 47-02, 47-03, 47-04, 47-05 SUMMARYs); 47-06 partial (task 2 complete / task 1 blocked on workflows permission, OPS-03 open)
+Status: Verifying — 47-VERIFICATION.md status gaps_found (7/9 decisions verified); phase complete awaiting UAT/review, not shipped. Progress corrected 2026-12-17: completed_plans 11/11 (100%) was misleading while 47-06 is partial; truthful count is 10/11 (phase 46 5/5 + phase 47 5/6, 02-GAP is gap-closure not a 7th plan), percent 91
+Last activity: 2026-12-17 — Phase 47 verified fresh-context (47-VERIFICATION.md, gaps_found): 476 Python tests re-run green (38 + 30 + 42 + 78 + 288), OPS-03/D-08 failed on branch (mutable action tags + CNAME, task-1 push blocked 403), voice pin empty fail-closed (D-01 partial), frontend gates not run, 31-item hardware UAT open
 
 
 ## Performance Metrics
@@ -236,10 +236,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-17T06:15:00Z
-Stopped at: Phase 47 plans 01, 02, 05 (3 of 6) + 02-GAP complete on Muse trial branch; next is Djes review/merge, then wave-1 plan 47-06
-Resume file: .planning/phases/47-security-root-hardening/47-05-SUMMARY.md
+Last session: 2026-12-17T08:09:41Z
+Stopped at: Phase 47 verification complete (gaps_found) on Muse trial branch; plans 01-05 (5 of 6) + 02-GAP complete, 47-06 partial; next is Djes decisions (workflows permission, voice pin), frontend gates, hardware UAT, review/merge
+Resume file: .planning/phases/47-security-root-hardening/47-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Review/merge muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (incl. hardware UAT for 47-02-GAP/47-05 and frontend gates in full checkout), then execute wave-1 plan 47-06
+- Decide: grant Muse GitHub App workflows permission (or commit .github/workflows/{release,deploy-pages,codacy}.yml manually) so 47-06 task 1 / OPS-03 can land; decide voice pin (official whisper.cpp URL+SHA-256, self-hosted binary, or accept install-unavailable)
+- Run frontend gates (pnpm test/typecheck/lint/build) in full checkout; run 31-item hardware UAT in 47-VERIFICATION.md
+- Review muse/phase-47-verify-47-01 and decide merge into gsd/phase-47-security-root-hardening (phase not shipped until gaps closed + UAT passed)
