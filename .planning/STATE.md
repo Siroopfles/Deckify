@@ -5,10 +5,10 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: executing
-stopped_at: Phase 47 plans 01, 02, 05 (3 of 6) + 02-GAP complete on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
-last_updated: "2026-12-17T06:15:00Z"
+stopped_at: Phase 47 plans 01, 02, 05 (3 of 6) + 02-GAP complete, 47-06 task 2 done but task 1 blocked on GitHub App workflows permission (403), on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
+last_updated: "2026-12-17T08:30:00Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 47 planned (6 plans); 47-01 + 47-02 + 47-05 green (3 of 6), plus 47-02-GAP gap-closure, on Muse trial branch; 47-05 frontend URL/image hardening (26 new Vitest tests written, Bun parse + 31/31 logic cases, Vitest pending full checkout)
+last_activity_desc: Phase 47 planned (6 plans); 47-01 + 47-02 + 47-05 green (3 of 6), plus 47-02-GAP gap-closure, on Muse trial branch; 47-06 task 2 (deploy/install/CDP hardening, 620c9632) done, task 1 (workflow/librespot pinning) implemented locally but push blocked 403 (GitHub App lacks workflows permission)
 state_head: 2d941b3a03c1e6bb42f56e730d5f692cddfa8d3c
 progress:
   total_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 — security & `_root` hardening (plans 01, 02, 05 of 6 + 02-GAP gap-closure complete on Muse trial branch; 47-06 wave 1 next, then 47-03/47-04 wave 2)
+**Current focus:** Phase 47 — security & `_root` hardening (plans 01, 02, 05 of 6 + 02-GAP gap-closure complete on Muse trial branch; 47-06 task 2 done, task 1 blocked on workflows permission; then 47-03/47-04 wave 2)
 
 ## Current Position
 
 Phase: 47 — security & `_root` hardening
-Plan: 03 of 06 complete + 02-GAP (47-01, 47-02, 47-05 SUMMARYs); 47-06 (wave 1), 47-03/47-04 (wave 2) not started
+Plan: 03 of 06 complete + 02-GAP (47-01, 47-02, 47-05 SUMMARYs); 47-06 task 2 complete / task 1 blocked (workflows permission), 47-03/47-04 (wave 2) not started
 Status: Executing — wave 1 in progress
-Last activity: 2026-12-17 — 47-05 executed on muse/phase-47-verify-47-01 (da09e9f3 task 1, c3be717c task 2), awaiting review/merge into gsd/phase-47-security-root-hardening; hardware UAT + frontend Vitest/typecheck/lint/build still open (see 47-05-SUMMARY.md)
+Last activity: 2026-12-17 — 47-06 task 2 executed on muse/phase-47-verify-47-01 (620c9632); task 1 workflow pinning implemented/verified locally but push rejected 403 (Muse GitHub App lacks workflows permission), awaiting Djes granting permission or committing workflows; hardware/CI UAT still open (see 47-06-SUMMARY.md)
 
 
 ## Performance Metrics
