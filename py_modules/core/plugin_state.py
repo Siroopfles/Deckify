@@ -32,6 +32,15 @@ class PluginState:
     pkce_verifier: str | None = None
     oauth_state: str | None = None
     oauth_redirect_uri: str | None = None
+    oauth_session_nonce: str | None = None
+    oauth_purpose: str = "login"
+    oauth_client_id: str | None = None
+    oauth_last_activity: float = 0.0
+    # Gap-fix 47-02: client_id offered via mobile LAN page, in-memory only
+    # until confirmed on the Deck (never persisted before confirmation).
+    pending_client_id: str | None = None
+    pending_client_id_expires_at: float = 0.0
+    pending_client_id_attempts: int = 0
     access_token: str | None = None
     refresh_token: str | None = None
     token_expires_at: float = 0

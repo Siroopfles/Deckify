@@ -410,6 +410,18 @@ class SettingsRpcMixin:
         return await oauth_server.get_auth_status(self)
 
     @rpc_safe
+    async def get_pending_client_id(self) -> dict:
+        return await oauth_server.get_pending_client_id(self)
+
+    @rpc_safe
+    async def confirm_pending_client_id(self) -> dict:
+        return await oauth_server.confirm_pending_client_id(self)
+
+    @rpc_safe
+    async def reject_pending_client_id(self) -> dict:
+        return await oauth_server.reject_pending_client_id(self)
+
+    @rpc_safe
     async def logout_spotify(self) -> dict:
         return await oauth_server.logout_spotify(self)
 
@@ -419,8 +431,8 @@ class SettingsRpcMixin:
     async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter):
         await oauth_server._handle_oauth_callback(self, query, writer)
 
-    async def _send_landing_page(self, writer: asyncio.StreamWriter):
-        await oauth_server._send_landing_page(self, writer)
+    async def _send_landing_page(self, writer: asyncio.StreamWriter, nonce: str = ""):
+        await oauth_server._send_landing_page(self, writer, nonce)
 
     async def _handle_auth_redirect(self, query: str, writer: asyncio.StreamWriter):
         await oauth_server._handle_auth_redirect(self, query, writer)

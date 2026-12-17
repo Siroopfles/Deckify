@@ -589,5 +589,211 @@ class TestOAuthLanHardening47_02(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(oauth_server.OAUTH_IDLE_TIMEOUT_SECONDS, 300)
 
 
+_VALID_CLIENT_ID = "0123456789abcdef0123456789abcdef"
+_FORM_HEADERS = {"content-type": "application/x-www-form-urlencoded"}
+
+
+class TestPendingClientIdGap47_02(unittest.IsolatedAsyncioTestCase):
+    """Gap-fix 47-02: mobile client_id offer, Deck confirmation only."""
+
+    def _plugin(self, tmpdir, client_id=""):
+        plugin = _FakePlugin(ProfileManager(tmpdir))
+        plugin._settings = {"spotify_client_id": client_id}
+        plugin._oauth_state = None
+        plugin._oauth_purpose = "login"
+        plugin._oauth_client_id = None
+        return plugin
+
+    async def _offer(self, plugin, client_id=_VALID_CLIENT_ID, nonce="session-nonce"):
+        writer = _FakeWriter()
+        body = f"nonce={nonce}&client_id={client_id}".encode()
+        await oauth_server._handle_pending_client_id(plugin, body, dict(_FORM_HEADERS), writer)
+        return writer
+
+    async def test_empty_nonce_offer_then_confirm_saves_and_auth_continues(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            writer = await self._offer(plugin, _VALID_CLIENT_ID.upper())
+            self.assertIn("200 OK", writer.text())
+            self.assertNotIn(_VALID_CLIENT_ID, writer.text())
+            # Not persisted before Deck confirmation.
+            self.assertEqual(plugin._settings["spotify_client_id"], "")
+            with patch("py_modules.integrations.spotify.oauth_server._save_settings") as mock_save:
+                res = await oauth_server.confirm_pending_client_id(plugin)
+            self.assertTrue(res["ok"])
+            mock_save.assert_called_once()
+            self.assertEqual(plugin._settings["spotify_client_id"], _VALID_CLIENT_ID)
+            self.assertIsNone(plugin._pending_client_id)
+            # Same nonce now completes the read-only /auth redirect, once.
+            auth_writer = _FakeWriter()
+            await oauth_server._handle_auth_redirect(plugin, "nonce=session-nonce", auth_writer)
+            self.assertIn("302 Found", auth_writer.text())
+            self.assertIn(f"client_id={_VALID_CLIENT_ID}", auth_writer.text())
+            self.assertIsNone(plugin._oauth_session_nonce)
+
+    async def test_existing_client_id_refused_via_lan_and_confirm_race(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir, client_id="existing-client-id")
+            writer = await self._offer(plugin)
+            self.assertIn("409 Conflict", writer.text())
+            self.assertIsNone(getattr(plugin, "_pending_client_id", None))
+            self.assertEqual(plugin._settings["spotify_client_id"], "existing-client-id")
+            # Race: offered while empty, configured meanwhile -> confirm refuses.
+            plugin2 = self._plugin(tmpdir)
+            await self._offer(plugin2)
+            plugin2._settings["spotify_client_id"] = "set-via-settings"
+            with patch("py_modules.integrations.spotify.oauth_server._save_settings") as mock_save:
+                res = await oauth_server.confirm_pending_client_id(plugin2)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["error"], "client_id_already_configured")
+            mock_save.assert_not_called()
+            self.assertEqual(plugin2._settings["spotify_client_id"], "set-via-settings")
+            self.assertIsNone(plugin2._pending_client_id)
+
+    async def test_missing_wrong_and_used_nonce_refused(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            for nonce in ("", "wrong-nonce"):
+                writer = await self._offer(plugin, nonce=nonce)
+                self.assertIn("403 Forbidden", writer.text())
+                self.assertIsNone(getattr(plugin, "_pending_client_id", None))
+            # One offer per nonce: a second submit with the same nonce fails.
+            await self._offer(plugin)
+            writer = await self._offer(plugin, "fedcba9876543210fedcba9876543210")
+            self.assertIn("409 Conflict", writer.text())
+            self.assertEqual(plugin._pending_client_id, _VALID_CLIENT_ID)
+
+    async def test_rejected_offer_not_saved_and_nonce_invalidated(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            await self._offer(plugin)
+            with patch("py_modules.integrations.spotify.oauth_server._save_settings") as mock_save:
+                res = await oauth_server.reject_pending_client_id(plugin)
+            self.assertTrue(res["ok"])
+            mock_save.assert_not_called()
+            self.assertEqual(plugin._settings["spotify_client_id"], "")
+            self.assertIsNone(plugin._pending_client_id)
+            self.assertIsNone(plugin._oauth_session_nonce)
+            writer = await self._offer(plugin)
+            self.assertIn("403 Forbidden", writer.text())
+
+    async def test_expired_pending_not_saved(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            await self._offer(plugin)
+            plugin._pending_client_id_expires_at = 0.0
+            status = await oauth_server.get_pending_client_id(plugin)
+            self.assertFalse(status["pending"])
+            with patch("py_modules.integrations.spotify.oauth_server._save_settings") as mock_save:
+                res = await oauth_server.confirm_pending_client_id(plugin)
+            self.assertFalse(res["ok"])
+            mock_save.assert_not_called()
+            self.assertEqual(plugin._settings["spotify_client_id"], "")
+            self.assertIsNone(plugin._oauth_session_nonce)
+            self.assertEqual(
+                oauth_server.PENDING_CLIENT_ID_TTL_SECONDS,
+                oauth_server.OAUTH_IDLE_TIMEOUT_SECONDS,
+            )
+
+    async def test_pending_does_not_leak_into_settings_logs_or_rpc(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            with patch.object(oauth_server.decky, "logger", MagicMock()) as mock_logger:
+                writer = await self._offer(plugin)
+                status = await oauth_server.get_pending_client_id(plugin)
+            self.assertNotIn(_VALID_CLIENT_ID, str(plugin._settings))
+            self.assertNotIn(_VALID_CLIENT_ID, writer.text())
+            self.assertNotIn(_VALID_CLIENT_ID, str(mock_logger.method_calls))
+            self.assertTrue(status["pending"])
+            self.assertEqual(status["masked_client_id"], "0123…cdef")
+            self.assertNotIn(_VALID_CLIENT_ID, str(status))
+            self.assertGreater(status["expires_in_seconds"], 0)
+
+    async def test_invalid_format_refused_and_attempts_lock_nonce(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            for bad in ("", "abc123", "z" * 32, _VALID_CLIENT_ID + "00", "0123456789abcdef0123456789abcdeg"):
+                writer = await self._offer(plugin, bad)
+                self.assertTrue(
+                    "400 Bad Request" in writer.text() or "403 Forbidden" in writer.text(),
+                    writer.text(),
+                )
+                self.assertIsNone(getattr(plugin, "_pending_client_id", None))
+            # Five invalid attempts invalidate the nonce (prompt-spam rem).
+            self.assertIsNone(plugin._oauth_session_nonce)
+            writer = await self._offer(plugin)
+            self.assertIn("403 Forbidden", writer.text())
+
+    async def test_landing_page_offer_form_only_when_empty(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            writer = _FakeWriter()
+            await oauth_server._send_landing_page(plugin, writer, "session-nonce")
+            self.assertIn('action="/pending-client-id"', writer.text())
+            self.assertIn('name="client_id"', writer.text())
+            # Pending: waiting text + Continue, no second input.
+            await self._offer(plugin)
+            writer = _FakeWriter()
+            await oauth_server._send_landing_page(plugin, writer, "session-nonce")
+            self.assertIn("Confirm the Client ID on your", writer.text())
+            self.assertNotIn('name="client_id"', writer.text())
+            # Existing client_id: Continue only, never an offer form.
+            plugin2 = self._plugin(tmpdir, client_id="existing-client-id")
+            writer = _FakeWriter()
+            await oauth_server._send_landing_page(plugin2, writer, "session-nonce")
+            self.assertNotIn('name="client_id"', writer.text())
+            self.assertIn('action="/auth"', writer.text())
+
+    async def test_post_route_via_connection_handler_and_method_guards(self):
+        class _Reader:
+            def __init__(self, chunks):
+                self._chunks = list(chunks)
+
+            async def read(self, _n=4096):
+                return self._chunks.pop(0) if self._chunks else b""
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            body = f"nonce=session-nonce&client_id={_VALID_CLIENT_ID}".encode()
+            raw = (
+                b"POST /pending-client-id HTTP/1.1\r\nHost: deck\r\n"
+                b"Content-Type: application/x-www-form-urlencoded\r\n"
+                + f"Content-Length: {len(body)}\r\n\r\n".encode()
+                + body
+            )
+            chunks = [raw[i : i + 16] for i in range(0, len(raw), 16)]
+            writer = _FakeWriter()
+            await oauth_server._handle_oauth_connection(plugin, _Reader(chunks), writer)
+            self.assertIn("200 OK", writer.text())
+            self.assertEqual(plugin._pending_client_id, _VALID_CLIENT_ID)
+            self.assertEqual(plugin._settings["spotify_client_id"], "")
+            # GET on the offer route and POST elsewhere are refused.
+            for raw_req in (
+                b"GET /pending-client-id?nonce=session-nonce HTTP/1.1\r\nHost: deck\r\n\r\n",
+                b"POST /auth HTTP/1.1\r\nHost: deck\r\nContent-Length: 0\r\n\r\n",
+            ):
+                writer = _FakeWriter()
+                await oauth_server._handle_oauth_connection(plugin, _Reader([raw_req]), writer)
+                self.assertIn("405 Method Not Allowed", writer.text())
+            # Oversized body is refused before parsing.
+            raw_big = (
+                b"POST /pending-client-id HTTP/1.1\r\nHost: deck\r\n"
+                b"Content-Type: application/x-www-form-urlencoded\r\n"
+                b"Content-Length: 2048\r\n\r\n"
+            )
+            writer = _FakeWriter()
+            await oauth_server._handle_oauth_connection(plugin, _Reader([raw_big]), writer)
+            self.assertIn("413", writer.text())
+
+    async def test_confirm_and_reject_without_pending(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin = self._plugin(tmpdir)
+            res = await oauth_server.confirm_pending_client_id(plugin)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["error"], "no_pending_client_id")
+            status = await oauth_server.get_pending_client_id(plugin)
+            self.assertEqual(status, {"ok": True, "pending": False, "masked_client_id": None, "expires_in_seconds": 0})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,16 @@ OAUTH_IDLE_TIMEOUT_SECONDS = 300
 OAUTH_TIMEOUT_SECONDS = OAUTH_IDLE_TIMEOUT_SECONDS
 OAUTH_MAX_HEADER_BYTES = 16384
 OAUTH_READ_TIMEOUT_SECONDS = 10.0
+# Gap-fix 47-02: a client_id offered from the mobile LAN page is held only
+# in memory until explicitly confirmed on the Deck via Decky RPC. Its
+# lifetime equals the OAuth idle timeout; reject/expiry wipe it.
+PENDING_CLIENT_ID_TTL_SECONDS = OAUTH_IDLE_TIMEOUT_SECONDS
+PENDING_CLIENT_ID_MAX_ATTEMPTS = 5
+PENDING_CLIENT_ID_MAX_BODY_BYTES = 1024
+# Spotify client ids are 32 hex chars. Stricter than the Decky-RPC settings
+# validation ([A-Za-z0-9]{1,64}) on purpose: the LAN offer path is the
+# untrusted one, so it only accepts the exact issued format.
+_CLIENT_ID_HEX_RE = re.compile(r"[0-9a-fA-F]{32}")
 
 
 def _m(name: str, default, plugin_or_ctx=None):
@@ -52,6 +62,7 @@ async def start_oauth(self, mode: str = "local", purpose: str = "login") -> dict
         return {"ok": False, "error": f"Invalid OAuth purpose: {purpose}"}
 
     await self._stop_oauth_server()
+    _clear_pending_client_id(self)
     self._oauth_purpose = purpose
     self._oauth_client_id = None
     # Single-use session nonce carried by the QR/landing URL (INT-11, D-04).
@@ -96,6 +107,91 @@ async def get_auth_status(self) -> dict:
         return {"authenticated": True, "needs_reauth": needs_reauth}
     return {"authenticated": False, "needs_reauth": False}
 
+
+# ── Pending client_id (gap-fix 47-02) ──────────────────────
+# The mobile LAN page may *offer* a client_id only while none is configured
+# and only with the session nonce. The offered value lives in memory only
+# (never in settings, never in logs) until the user confirms on the Deck
+# through the Decky RPCs below; an existing client_id is never overwritten.
+
+
+def _clear_pending_client_id(self) -> None:
+    self._pending_client_id = None
+    self._pending_client_id_expires_at = 0.0
+    self._pending_client_id_attempts = 0
+
+
+def _live_pending_client_id(self) -> str | None:
+    """Return the pending value, lazily expiring it (and the nonce) at TTL."""
+    pending = getattr(self, "_pending_client_id", None)
+    if not isinstance(pending, str) or not pending:
+        return None
+    expires_at = getattr(self, "_pending_client_id_expires_at", 0.0) or 0.0
+    if time.monotonic() >= expires_at:
+        _clear_pending_client_id(self)
+        # Expiry ends the offer session: the QR nonce must not be reusable
+        # for a fresh offer without starting a new login on the Deck.
+        self._oauth_session_nonce = None
+        decky.logger.info("Pending client_id expired unconfirmed; discarded")
+        return None
+    return pending
+
+
+def _mask_client_id(value: str) -> str:
+    return f"{value[:4]}…{value[-4:]}" if len(value) >= 8 else "…"
+
+
+async def get_pending_client_id(self) -> dict:
+    """Decky RPC: masked preview only; the full value never leaves backend."""
+    pending = _live_pending_client_id(self)
+    if pending is None:
+        return {"ok": True, "pending": False, "masked_client_id": None, "expires_in_seconds": 0}
+    expires_at = getattr(self, "_pending_client_id_expires_at", 0.0) or 0.0
+    return {
+        "ok": True,
+        "pending": True,
+        "masked_client_id": _mask_client_id(pending),
+        "expires_in_seconds": max(0, int(expires_at - time.monotonic())),
+    }
+
+
+async def confirm_pending_client_id(self) -> dict:
+    """Decky RPC: the only path that persists an offered client_id."""
+    pending = _live_pending_client_id(self)
+    if pending is None:
+        return {"ok": False, "pending": False, "error": "no_pending_client_id"}
+    if not _CLIENT_ID_HEX_RE.fullmatch(pending):
+        _clear_pending_client_id(self)
+        return {"ok": False, "pending": False, "error": "invalid_pending_client_id"}
+    existing = str(self._settings.get("spotify_client_id", "") or "").strip()
+    if existing:
+        # Never overwrite: a client_id configured meanwhile (e.g. via
+        # settings) wins and the offer is discarded.
+        _clear_pending_client_id(self)
+        decky.logger.warning("Pending client_id discarded: one is already configured")
+        return {"ok": False, "pending": False, "error": "client_id_already_configured"}
+    self._settings["spotify_client_id"] = pending
+    _clear_pending_client_id(self)
+    _m("_save_settings", _save_settings)(self._settings)
+    # Keep the OAuth session alive so the phone can still tap Continue.
+    self._oauth_last_activity = time.monotonic()
+    decky.logger.info("Pending client_id confirmed on Deck and saved")
+    public_payload = getattr(self, "_public_settings_payload", None)
+    if callable(public_payload):
+        with contextlib.suppress(Exception):
+            await decky.emit("settings_changed", public_payload())
+    return {"ok": True, "pending": False}
+
+
+async def reject_pending_client_id(self) -> dict:
+    """Decky RPC: discard the offer and invalidate the session nonce."""
+    had_pending = _live_pending_client_id(self) is not None
+    _clear_pending_client_id(self)
+    self._oauth_session_nonce = None
+    if had_pending:
+        decky.logger.info("Pending client_id rejected on Deck; discarded")
+    return {"ok": True, "pending": False}
+
 async def logout_spotify(self) -> dict:
     await self._stop_api_poll()
     async with _get_token_lifecycle_lock(self):
@@ -111,6 +207,7 @@ async def _logout_spotify_locked(self) -> dict:
     self._poll_volume = None
     self._active_device = None
     self._settings["spotify_client_id"] = ""
+    _clear_pending_client_id(self)
     for key in ("access_token", "refresh_token", "token_expires_at"):
         self._settings.pop(key, None)
     _m("_save_settings", _save_settings)(self._settings)
@@ -141,14 +238,21 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
             writer.close()
             return
 
-        request_line = data.decode("utf-8", errors="replace").split("\r\n")[0]
-        parts = request_line.split(" ")
+        header_blob, _, body_prefix = data.partition(b"\r\n\r\n")
+        header_lines = header_blob.decode("utf-8", errors="replace").split("\r\n")
+        parts = header_lines[0].split(" ")
         if len(parts) < 2:
             await self._send_http_response(writer, 400, "Bad request")
             return
 
+        method = parts[0].upper()
         path = parts[1]
         parsed = urllib.parse.urlparse(path)
+        headers = {}
+        for line in header_lines[1:]:
+            name, sep, value = line.partition(":")
+            if sep:
+                headers[name.strip().lower()] = value.strip()
 
         # Ignore favicon and other irrelevant requests
         if parsed.path == "/favicon.ico":
@@ -156,7 +260,18 @@ async def _handle_oauth_connection(self, reader: asyncio.StreamReader, writer: a
             return
 
         self._oauth_last_activity = time.monotonic()
-        if parsed.path == "/callback":
+        if parsed.path == "/pending-client-id":
+            if method != "POST":
+                await self._send_http_response(writer, 405, "Method not allowed")
+                return
+            body = await _read_request_body(self, reader, headers, body_prefix, deadline, writer)
+            if body is None:
+                return
+            await _handle_pending_client_id(self, body, headers, writer)
+        elif method != "GET":
+            await self._send_http_response(writer, 405, "Method not allowed")
+            return
+        elif parsed.path == "/callback":
             await self._handle_oauth_callback(parsed.query, writer)
         elif parsed.path == "/auth":
             await self._handle_auth_redirect(parsed.query, writer)
@@ -187,6 +302,110 @@ def _valid_session_nonce(self, nonce: str) -> bool:
         and isinstance(nonce, str)
         and nonce
         and secrets.compare_digest(nonce, expected)
+    )
+
+
+async def _read_request_body(self, reader, headers: dict, body_prefix: bytes, deadline: float, writer) -> bytes | None:
+    """Read a bounded form body; sends the error response itself on failure."""
+    raw_length = headers.get("content-length", "")
+    try:
+        content_length = int(raw_length)
+    except (TypeError, ValueError):
+        await self._send_http_response(writer, 411, "Length required")
+        return None
+    if content_length < 0 or content_length > PENDING_CLIENT_ID_MAX_BODY_BYTES:
+        await self._send_http_response(writer, 413, "Request body too large")
+        return None
+    body = bytearray(body_prefix[:content_length])
+    while len(body) < content_length:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("OAuth HTTP body read deadline exceeded")
+        chunk = await asyncio.wait_for(reader.read(content_length - len(body)), timeout=remaining)
+        if not chunk:
+            break
+        body.extend(chunk)
+    if len(body) < content_length:
+        await self._send_http_response(writer, 400, "Incomplete request body")
+        return None
+    return bytes(body)
+
+
+async def _handle_pending_client_id(self, body: bytes, headers: dict, writer: asyncio.StreamWriter):
+    """Accept a client_id *offer* over LAN; never persist it here.
+
+    Only while no client_id is configured, only with the session nonce, one
+    offer per session. Saving happens exclusively in
+    ``confirm_pending_client_id`` after explicit confirmation on the Deck.
+    """
+    content_type = headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type != "application/x-www-form-urlencoded":
+        await self._send_http_response(writer, 415, "Unsupported content type")
+        return
+    form = urllib.parse.parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+    nonce = form.get("nonce", [""])[0]
+    if not _valid_session_nonce(self, nonce):
+        await self._send_http_response(
+            writer, 403, "Invalid or expired login link. Start a new login from Deckify."
+        )
+        return
+    existing = str(self._settings.get("spotify_client_id", "") or "").strip()
+    if existing:
+        await self._send_http_response(
+            writer, 409, "A Spotify Client ID is already configured on your Steam Deck."
+        )
+        return
+    if _live_pending_client_id(self) is not None:
+        await self._send_http_response(
+            writer, 409, "A Client ID is already waiting for confirmation on your Steam Deck."
+        )
+        return
+    candidate = form.get("client_id", [""])[0].strip()
+    if not _CLIENT_ID_HEX_RE.fullmatch(candidate):
+        attempts = int(getattr(self, "_pending_client_id_attempts", 0) or 0) + 1
+        self._pending_client_id_attempts = attempts
+        if attempts >= PENDING_CLIENT_ID_MAX_ATTEMPTS:
+            self._oauth_session_nonce = None
+            decky.logger.warning("Pending client_id offer locked after too many invalid attempts")
+            await self._send_http_response(
+                writer, 403, "Too many invalid attempts. Start a new login from Deckify."
+            )
+            return
+        await self._send_http_response(
+            writer, 400, "That does not look like a Spotify Client ID (32 hexadecimal characters)."
+        )
+        return
+    self._pending_client_id = candidate.lower()
+    self._pending_client_id_expires_at = time.monotonic() + PENDING_CLIENT_ID_TTL_SECONDS
+    self._pending_client_id_attempts = 0
+    decky.logger.info("Pending client_id offered via mobile page; awaiting Deck confirmation")
+    await self._send_html(writer, 200, _pending_submitted_page_html(nonce))
+
+
+def _continue_form_html(nonce: str, label: str = "Continue") -> str:
+    return (
+        '<form action="/auth" method="get" style="text-align:left">'
+        f'<input name="nonce" type="hidden" value="{html.escape(nonce, quote=True)}">'
+        '<button type="submit" style="width:100%;padding:14px;border:none;border-radius:24px;'
+        'background:#1DB954;color:#fff;font-size:16px;font-weight:600;cursor:pointer">'
+        f"{html.escape(label)}</button>"
+        "</form>"
+    )
+
+
+def _pending_submitted_page_html(nonce: str) -> str:
+    # Static text only: the offered value is never echoed back (XSS/leak).
+    return (
+        '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+        "<title>Deckify - Confirm on your Steam Deck</title></head>"
+        '<body style="background:#121212;color:#fff;display:flex;justify-content:center;'
+        'align-items:center;min-height:100vh;margin:0;font-family:-apple-system,sans-serif">'
+        '<div style="text-align:center;padding:24px;max-width:400px">'
+        '<h1 style="font-size:28px;margin-bottom:8px">Deckify</h1>'
+        '<p style="color:#b3b3b3;margin-bottom:24px">Now confirm the Client ID on your '
+        "Steam Deck. After confirming, tap Continue here to log in with Spotify.</p>"
+        + _continue_form_html(nonce, "I confirmed on my Steam Deck - Continue")
+        + "</div></body></html>"
     )
 
 
@@ -367,22 +586,37 @@ async def _complete_oauth_callback(self, code: str, verifier: str, writer: async
         await self._send_http_response(writer, 500, "Authorization failed. Please try again.")
 
 async def _send_landing_page(self, writer: asyncio.StreamWriter, nonce: str = ""):
-    # Read-only landing page (INT-11, D-04): the client_id is configured via
-    # Decky RPC on the Steam Deck, never typed into / mutated over LAN HTTP.
+    # Landing page (INT-11, D-04 + gap-fix 47-02): /auth stays read-only and
+    # an existing client_id is never mutated over LAN HTTP. Only while no
+    # client_id is configured may this page *offer* one (POST, nonce-bound);
+    # it is saved solely after confirmation on the Deck via Decky RPC.
     client_id = str(self._settings.get("spotify_client_id", "") or "").strip()
     redirect_uri = self._oauth_redirect_uri or ""
     if client_id:
+        action = _continue_form_html(nonce)
+    elif _live_pending_client_id(self) is not None:
         action = (
-            '<form action="/auth" method="get" style="text-align:left">'
-            f'<input name="nonce" type="hidden" value="{html.escape(nonce, quote=True)}">'
-            '<button type="submit" style="width:100%;padding:14px;border:none;border-radius:24px;'
-            'background:#1DB954;color:#fff;font-size:16px;font-weight:600;cursor:pointer">Continue</button>'
-            '</form>'
+            '<p style="color:#e8b93e;font-size:14px">Confirm the Client ID on your '
+            "Steam Deck first, then tap Continue.</p>"
+            + _continue_form_html(nonce)
         )
     else:
         action = (
-            '<p style="color:#e8b93e;font-size:14px">Set your Spotify Client ID in the Deckify '
-            'settings on your Steam Deck first, then start the login again.</p>'
+            '<form action="/pending-client-id" method="post" style="text-align:left">'
+            f'<input name="nonce" type="hidden" value="{html.escape(nonce, quote=True)}">'
+            '<label for="client_id" style="display:block;font-size:14px;color:#b3b3b3;'
+            'margin-bottom:8px">Spotify Client ID</label>'
+            '<input id="client_id" name="client_id" type="text" required maxlength="32" '
+            'autocomplete="off" autocapitalize="none" spellcheck="false" '
+            'placeholder="32-character Client ID" '
+            'style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;'
+            'border:1px solid #444;background:#1c1c1c;color:#fff;font-size:15px;margin-bottom:12px">'
+            '<button type="submit" style="width:100%;padding:14px;border:none;border-radius:24px;'
+            'background:#1DB954;color:#fff;font-size:16px;font-weight:600;cursor:pointer">'
+            "Send to Steam Deck</button>"
+            '<p style="color:#888;font-size:12px;margin:12px 0 0">Nothing is saved yet: '
+            "you confirm this Client ID on your Steam Deck first.</p>"
+            "</form>"
         )
     page_html = (
         '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -416,9 +650,13 @@ async def _handle_auth_redirect(self, query: str, writer: asyncio.StreamWriter):
         return
     client_id = str(self._settings.get("spotify_client_id", "") or "").strip()
     if not client_id or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", client_id):
-        await self._send_http_response(
-            writer, 400, "Spotify Client ID is not configured. Set it in the Deckify settings on your Steam Deck."
+        # Nonce stays unconsumed so Continue works after Deck confirmation.
+        message = (
+            "Confirm the Client ID on your Steam Deck first, then tap Continue again."
+            if _live_pending_client_id(self) is not None
+            else "Spotify Client ID is not configured yet. Go back and enter it first."
         )
+        await self._send_http_response(writer, 400, message)
         return
     # Consume the nonce only once the redirect actually happens (single-use).
     self._oauth_session_nonce = None
@@ -519,6 +757,7 @@ async def _stop_oauth_server(self):
     self._oauth_session_nonce = None
     self._oauth_purpose = "login"
     self._oauth_client_id = None
+    _clear_pending_client_id(self)
 
 async def _ensure_token(self) -> str | None:
     if not self._access_token:
