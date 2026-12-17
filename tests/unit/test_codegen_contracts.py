@@ -15,7 +15,6 @@ class TestCodegenContracts(unittest.TestCase):
 
     def test_codegen_generates_schemas_ts_and_validators(self) -> None:
         import scripts.codegen as codegen
-
         from py_modules.contracts.common import RpcError, RpcResult
         from py_modules.contracts.playback import (
             PlaybackIntent,
