@@ -72,6 +72,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 "refresh_token": "SECRET_REFRESH",
                 "token_expires_at": 9999999999,
                 "spotify_client_id": "SECRET_CLIENT_ID",
+                "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/SECRET_HOOK",
                 "active_game_override_snapshot": {"app_id": 1091500},
                 "spotify_folder_tree": [{"id": "transient"}],
                 "eq_custom_bands": [3.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
@@ -98,6 +99,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
             exported_settings = data["settings"]
             for secret_key in backup.REDACTED_SETTING_KEYS:
                 self.assertNotIn(secret_key, exported_settings)
+            self.assertNotIn("SECRET_HOOK", json.dumps(data))
             self.assertEqual(exported_settings["eq_custom_bands"][0], 3.0)
             self.assertEqual(exported_settings["pinned_playlists"][0]["uri"], "spotify:playlist:1")
             self.assertEqual(exported_settings["playlist_folders"][0]["id"], "f1")
@@ -161,16 +163,25 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 "token_expires_at": 123456,
                 "spotify_client_id": "LOCAL_CLIENT",
                 "active_game_override_snapshot": {"app_id": 42},
+                "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/LOCAL_HOOK",
+                "ha_mqtt_password": "LOCAL_MQTT_PW",
             }
             res = mgr.restore_backup(fname, current, mode="replace")
             self.assertTrue(res["ok"])
-            self.assertEqual(res["warnings"], [])
+            # /tmp offline paths are refused now (FEAT-19): fallback warning.
+            self.assertTrue(any("Offline storage path" in w for w in res["warnings"]))
+            self.assertEqual(res["settings"]["offline_storage_path"], common.SPOTIFY_CLIENT_CACHE_DIR)
             restored = res["settings"]
             self.assertEqual(restored["access_token"], "LOCAL_ACCESS")
             self.assertEqual(restored["refresh_token"], "LOCAL_REFRESH")
             self.assertEqual(restored["token_expires_at"], 123456)
             self.assertEqual(restored["spotify_client_id"], "LOCAL_CLIENT")
             self.assertEqual(restored["active_game_override_snapshot"], {"app_id": 42})
+            self.assertEqual(
+                restored["ha_webhook_url"],
+                "http://192.168.1.10:8123/api/webhook/LOCAL_HOOK",
+            )
+            self.assertEqual(restored["ha_mqtt_password"], "LOCAL_MQTT_PW")
             self.assertEqual(restored["eq_custom_bands"][0], 12.0)
             self.assertEqual(restored["eq_custom_bands"][1], -12.0)
             self.assertEqual(res["lyrics_offsets"], {"trkA": 10000, "trkC": -300})
@@ -721,6 +732,52 @@ class ProfileBackupManagerTests(unittest.TestCase):
             self.assertEqual(legacy_restore["scope"], "full")
             self.assertEqual(legacy_restore["settings"]["eq_preset"], "bass")
             self.assertEqual(legacy_restore["lyrics_offsets"], {"trk1": 200})
+
+
+    def test_verify_envelope_strict_int_and_unhashable_folder_ids(self):
+        for bad_version in (2.0, True, "2", None):
+            payload = {"schema_version": bad_version, "settings": {}}
+            payload["sha256"] = backup._compute_backup_sha256(payload)
+            _valid, mismatch, _raw = backup.ProfileBackupManager._verify_envelope(payload)
+            self.assertTrue(mismatch, bad_version)
+        merged = backup._merge_playlist_folders(
+            [{"id": ["unhashable"], "name": "A"}],
+            [{"id": {"x": 1}, "name": "B"}, {"id": "f1", "name": "C"}, {"id": "f1", "name": "dup"}],
+        )
+        self.assertEqual([f["name"] for f in merged], ["A", "B", "C"])
+
+    def test_symlinked_backup_target_refused_and_no_temp_pollution(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            os.makedirs(backups_dir, exist_ok=True)
+            outside = os.path.join(tmp_dir, "outside.json")
+            with open(outside, "w", encoding="utf-8") as fh:
+                fh.write("{}")
+            link = os.path.join(backups_dir, "deckify-backup-20261201-120000.json")
+            os.symlink(outside, link)
+            with self.assertRaises(ValueError):
+                backup._write_json_0600(link, {"x": 1})
+            with open(outside, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "{}")
+            # Restore through the symlink is refused (O_NOFOLLOW/read guard).
+            res = mgr.restore_backup(
+                "deckify-backup-20261201-120000.json",
+                dict(common.DEFAULT_SETTINGS),
+                mode="replace",
+            )
+            self.assertFalse(res["ok"])
+            # In-memory sanitize leaves no validate temp / .v1.bak behind.
+            mgr._sanitize_imported_settings({"eq_preset": "custom"})
+            leftovers = [n for n in os.listdir(backups_dir) if "validate" in n or n.endswith(".v1.bak")]
+            self.assertEqual(leftovers, [])
+
+    def test_downloads_dir_is_deck_home_and_tag_capped(self):
+        self.assertEqual(backup.DOWNLOADS_DIR, "/home/deck/Downloads")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, _ = self._make_managers(tmp_dir)
+            res = mgr.create_backup(dict(common.DEFAULT_SETTINGS), tag="x" * 500)
+            self.assertTrue(res["ok"])
+            self.assertLessEqual(len(res["filename"]), len("deckify-backup-20261201-120000-") + 64 + len(".json"))
 
 
 if __name__ == "__main__":

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import os
 import random
-import shutil
+import re
 import signal
 import socket
 import subprocess
@@ -17,24 +18,92 @@ from pathlib import Path
 from typing import Any
 
 from py_modules.core.config import _build_deck_command
-from py_modules.core.decky_shim import decky
+from py_modules.core.decky_shim import DECK_HOME, decky
+from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.storage import get_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.features.sleep_timer import monotonic_now
 
 DECODER_PRIORITY: tuple[str, ...] = ("mpv", "ffplay", "gst-launch-1.0", "pw-play", "paplay")
+# Absolute decoder paths only (D-02/D-03): never resolved through PATH.
+_DECODER_BIN_DIRS: tuple[str, ...] = ("/usr/bin", "/usr/local/bin")
+AUDIO_EXTENSIONS: frozenset[str] = frozenset(
+    {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aiff", ".aif"}
+)
+_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+_DECK_UID = 1000
 LOCAL_APP_NAME = "deckify_local_player"
 LOCAL_PULSE_PROP = f"media.role=music application.name={LOCAL_APP_NAME}"
 _IPC_READ_LIMIT = 65536
 
 
-def detect_decoder(which_fn: Callable[[str], str | None] | None = None) -> str | None:
-    """Lazily detect the first available local audio decoder binary in priority order (D-03)."""
-    resolver = which_fn or shutil.which
-    for candidate in DECODER_PRIORITY:
-        if resolver(candidate):
+def _decoder_binary(decoder: str, which_fn: Callable[[str], str | None] | None = None) -> str | None:
+    """Return the absolute binary path for ``decoder`` or None (no PATH lookup)."""
+    if decoder not in DECODER_PRIORITY:
+        return None
+    if which_fn is not None:
+        resolved = which_fn(decoder)
+        if resolved in tuple(os.path.join(d, decoder) for d in _DECODER_BIN_DIRS):
+            return resolved
+        return None
+    for bin_dir in _DECODER_BIN_DIRS:
+        candidate = os.path.join(bin_dir, decoder)
+        if os.path.isfile(candidate) and not os.path.islink(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
+
+
+def detect_decoder(which_fn: Callable[[str], str | None] | None = None) -> str | None:
+    """Detect the first available local audio decoder in priority order."""
+    for candidate in DECODER_PRIORITY:
+        if _decoder_binary(candidate, which_fn):
+            return candidate
+    return None
+
+
+def default_music_roots() -> list[str]:
+    """Default allowed music folders under the deck home (never /root)."""
+    return [
+        os.path.join(DECK_HOME, "Music"),
+        os.path.join(DECK_HOME, ".local", "share", "Steam", "steamapps", "music"),
+    ]
+
+
+def validate_local_audio_path(file_path: object, allowed_roots: list[str]) -> str | None:
+    """Return the canonical path iff it is a real audio file in an allowed folder.
+
+    Rejects any URI scheme (``ytdl://``, ``https://``, ``file://``, ...),
+    non-audio extensions, missing/non-regular files, and symlink escapes
+    outside ``allowed_roots`` (D-02).
+    """
+    if not isinstance(file_path, str) or not file_path.strip():
+        return None
+    cleaned = file_path.strip()
+    if "\x00" in cleaned or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return None
+    if _SCHEME_RE.match(cleaned):
+        return None
+    if not os.path.isabs(cleaned):
+        return None
+    if Path(cleaned).suffix.lower() not in AUDIO_EXTENSIONS:
+        return None
+    canonical = os.path.realpath(cleaned)
+    if Path(canonical).suffix.lower() not in AUDIO_EXTENSIONS:
+        return None
+    roots = [os.path.realpath(r) for r in allowed_roots if isinstance(r, str) and r]
+    if not any(
+        canonical == root or canonical.startswith(root.rstrip(os.sep) + os.sep) for root in roots
+    ):
+        return None
+    try:
+        st = os.stat(canonical)
+    except OSError:
+        return None
+    import stat as _stat
+
+    if not _stat.S_ISREG(st.st_mode):
+        return None
+    return canonical
 
 
 def _file_format_label(file_path: str) -> str:
@@ -77,10 +146,15 @@ class LocalPlayerManager:
         which_fn: Callable[[str], str | None] | None = None,
         popen_fn: Callable[..., Any] | None = None,
         clock_fn: Callable[[], float] | None = None,
+        allowed_roots: list[str] | None = None,
     ) -> None:
         self._plugin = plugin
         self._runtime_dir = runtime_dir or os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-        self._which = which_fn or shutil.which
+        self._which = which_fn
+        # Test seam only; production roots come from defaults + settings.
+        self._allowed_roots_override = list(allowed_roots) if allowed_roots is not None else None
+        self._play_lock = asyncio.Lock()
+        self._ipc_dir: str | None = None
         self._popen = popen_fn or subprocess.Popen
         self._clock = clock_fn or time.monotonic
 
@@ -102,19 +176,53 @@ class LocalPlayerManager:
         self._last_error: str | None = None
         self._metadata_lookup: dict[str, dict[str, Any]] = {}
 
+    def _allowed_roots(self) -> list[str]:
+        if self._allowed_roots_override is not None:
+            return list(self._allowed_roots_override)
+        roots = default_music_roots()
+        settings = getattr(self._plugin, "_settings", None)
+        extra = settings.get("local_music_dirs") if isinstance(settings, dict) else None
+        if isinstance(extra, list):
+            for raw in extra:
+                if not isinstance(raw, str):
+                    continue
+                try:
+                    # D-07: configured folders only inside /home/deck or SD.
+                    roots.append(str(resolve_allowed_user_dir(raw, must_exist=False)))
+                except ValueError:
+                    continue
+        return roots
+
     def _build_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
         env = dict(base_env if base_env is not None else os.environ)
-        env.pop("LD_LIBRARY_PATH", None)
+        for var in ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "GCONV_PATH", "LOCPATH"):
+            env.pop(var, None)
+        env["PATH"] = "/usr/bin:/bin:/usr/local/bin"
         env["PULSE_PROP"] = LOCAL_PULSE_PROP
         return env
 
+    def _make_ipc_dir(self) -> str:
+        """Create the private 0o700 mpv IPC dir (deck-owned when root)."""
+        base = self._runtime_dir
+        os.makedirs(base, mode=0o700, exist_ok=True)
+        ipc_dir = tempfile.mkdtemp(prefix="deckify-mpv-", dir=base)
+        os.chmod(ipc_dir, 0o700)
+        if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+            with contextlib.suppress(OSError):
+                os.chown(ipc_dir, _DECK_UID, _DECK_UID)
+        self._ipc_dir = ipc_dir
+        return ipc_dir
+
     def _build_argv(self, decoder: str, file_path: str, start_s: float = 0.0) -> list[str]:
         safe_start = f"{max(0.0, float(start_s)):.3f}"
+        binary = _decoder_binary(decoder, self._which) or os.path.join("/usr/bin", decoder)
         if decoder == "mpv":
-            sock_path = os.path.join(self._runtime_dir, "local_mpv.sock")
+            sock_path = os.path.join(self._make_ipc_dir(), "mpv.sock")
             self._ipc_socket_path = sock_path
             return [
-                "mpv",
+                binary,
+                "--no-config",
+                "--no-ytdl",
                 "--no-video",
                 "--no-terminal",
                 "--audio-display=no",
@@ -127,7 +235,7 @@ class LocalPlayerManager:
             ]
         if decoder == "ffplay":
             return [
-                "ffplay",
+                binary,
                 "-nodisp",
                 "-autoexit",
                 "-loglevel",
@@ -139,8 +247,8 @@ class LocalPlayerManager:
             ]
         if decoder == "gst-launch-1.0":
             file_uri = Path(file_path).resolve().as_uri()
-            return ["gst-launch-1.0", "-q", "playbin", f"uri={file_uri}"]
-        return [decoder, "--", file_path]
+            return [binary, "-q", "playbin", f"uri={file_uri}"]
+        return [binary, "--", file_path]
 
     def _build_track_meta(self, file_path: str, raw_meta: dict[str, Any] | None = None) -> dict[str, Any]:
         meta = dict(raw_meta) if isinstance(raw_meta, dict) else dict(self._metadata_lookup.get(file_path) or {})
@@ -179,9 +287,13 @@ class LocalPlayerManager:
     def _remove_ipc_socket(self) -> None:
         if self._ipc_socket_path:
             with contextlib.suppress(OSError):
-                if os.path.exists(self._ipc_socket_path):
+                if os.path.lexists(self._ipc_socket_path):
                     os.unlink(self._ipc_socket_path)
             self._ipc_socket_path = None
+        if self._ipc_dir:
+            with contextlib.suppress(OSError):
+                os.rmdir(self._ipc_dir)
+            self._ipc_dir = None
 
     def _terminate_proc(self) -> None:
         proc = self._proc
@@ -350,9 +462,29 @@ class LocalPlayerManager:
         queue_paths: list[str] | None = None,
         start_ms: int = 0,
     ) -> dict[str, Any]:
-        """Start local playback of file_path with decoder fallback and mutual auto-pause."""
-        if not file_path or not isinstance(file_path, str):
+        """Start local playback, serialized so concurrent plays cannot race."""
+        async with self._play_lock:
+            return await self._play_file_locked(
+                file_path, track_meta=track_meta, queue_paths=queue_paths, start_ms=start_ms
+            )
+
+    async def _play_file_locked(
+        self,
+        file_path: str,
+        *,
+        track_meta: dict[str, Any] | None = None,
+        queue_paths: list[str] | None = None,
+        start_ms: int = 0,
+    ) -> dict[str, Any]:
+        roots = self._allowed_roots()
+        validated = validate_local_audio_path(file_path, roots)
+        if validated is None:
             return {"ok": False, "error": "Invalid local file path"}
+        file_path = validated
+        if queue_paths is not None:
+            queue_paths = [
+                v for v in (validate_local_audio_path(p, roots) for p in queue_paths) if v
+            ]
 
         decoder = detect_decoder(self._which)
         if not decoder:
@@ -383,7 +515,11 @@ class LocalPlayerManager:
 
         start_ms_clamped = max(0, int(start_ms))
         argv = self._build_argv(decoder, file_path, start_s=start_ms_clamped / 1000.0)
-        cmd, deck_env = _build_deck_command(argv)
+        try:
+            cmd, deck_env = _build_deck_command(argv)
+        except (RuntimeError, ValueError):
+            self._remove_ipc_socket()
+            return {"ok": False, "error": "Privilege drop unavailable"}
         env = self._build_env(deck_env)
 
         try:
@@ -529,8 +665,10 @@ class LocalPlayerManager:
 
     def play_next(self, file_path: str) -> dict[str, Any]:
         """Insert file_path immediately after the currently playing queue index (D-14)."""
-        if not file_path or not isinstance(file_path, str):
+        validated = validate_local_audio_path(file_path, self._allowed_roots())
+        if validated is None:
             return {"ok": False, "error": "Invalid local file path"}
+        file_path = validated
         if not self.queue_paths:
             self.queue_paths = [file_path]
             self.queue_index = 0

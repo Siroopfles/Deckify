@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import stat
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -22,6 +25,7 @@ from py_modules.domains.playback.local_player import (
     LOCAL_PULSE_PROP,
     LocalPlayerManager,
     detect_decoder,
+    validate_local_audio_path,
 )
 
 
@@ -129,10 +133,23 @@ Sink Input #12
 
 
 class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._music_dir = self._tmp.name
+        for name in ("song.flac", "a.mp3", "b.flac", "1.mp3", "2.mp3", "3.mp3", "next.mp3", "-weird-flag.mp3"):
+            with open(os.path.join(self._music_dir, name), "wb") as fh:
+                fh.write(b"fake-audio")
+
+    async def asyncTearDown(self):
+        self._tmp.cleanup()
+
+    def _path(self, name: str) -> str:
+        return os.path.join(self._music_dir, name)
+
     async def test_missing_decoder_returns_structured_error(self):
         plugin = _FakePlugin()
-        mgr = LocalPlayerManager(plugin, which_fn=lambda _name: None)
-        res = await mgr.play_file("/music/song.flac")
+        mgr = LocalPlayerManager(plugin, which_fn=lambda _name: None, allowed_roots=[self._music_dir])
+        res = await mgr.play_file(self._path("song.flac"))
         self.assertFalse(res["ok"])
         self.assertIn("FLAC", res["error"])
         self.assertFalse(mgr.is_active)
@@ -148,7 +165,8 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
 
         mgr = LocalPlayerManager(
             plugin,
-            runtime_dir="/tmp/deckify_test_rt",
+            runtime_dir=self._music_dir,
+            allowed_roots=[self._music_dir],
             which_fn=lambda name: "/usr/bin/mpv" if name == "mpv" else None,
             popen_fn=fake_popen,
         )
@@ -163,7 +181,7 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             patch("py_modules.domains.playback.local_player.decky.emit", new=AsyncMock()),
         ):
             res = await mgr.play_file(
-                "/music/-weird-flag.mp3",
+                self._path("-weird-flag.mp3"),
                 track_meta={
                     "title": "Weird",
                     "artist": "Tester",
@@ -181,8 +199,16 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("LD_LIBRARY_PATH", captured["kwargs"]["env"])
         self.assertEqual(captured["kwargs"]["env"]["PULSE_PROP"], LOCAL_PULSE_PROP)
         cmd = captured["cmd"]
+        self.assertEqual(cmd[0], "/usr/bin/mpv")
+        self.assertIn("--no-ytdl", cmd)
+        ipc_arg = next(a for a in cmd if a.startswith("--input-ipc-server="))
+        ipc_path = ipc_arg.split("=", 1)[1]
+        self.assertNotEqual(ipc_path, "/tmp/local_mpv.sock")
+        self.assertTrue(os.path.basename(os.path.dirname(ipc_path)).startswith("deckify-mpv-"))
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(ipc_path)).st_mode), 0o700)
         sep_idx = cmd.index("--")
-        self.assertEqual(cmd[sep_idx + 1], "/music/-weird-flag.mp3")
+        self.assertEqual(cmd[sep_idx + 1], self._path("-weird-flag.mp3"))
         self.assertEqual(plugin._track_meta["artwork_url"], f"local-cover://{'a' * 64}")
         self.assertTrue(plugin._track_meta["is_local"])
 
@@ -193,6 +219,7 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             plugin,
             which_fn=lambda name: "/usr/bin/mpv" if name == "mpv" else None,
             popen_fn=lambda _cmd, **_kw: _FakeProc(pid=1111),
+            allowed_roots=[self._music_dir],
         )
         plugin._local_player = mgr
 
@@ -204,7 +231,7 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             ) as mock_ctrl,
             patch("py_modules.domains.playback.local_player.decky.emit", new=AsyncMock()),
         ):
-            res = await mgr.play_file("/music/a.mp3")
+            res = await mgr.play_file(self._path("a.mp3"))
             self.assertTrue(res["ok"])
             mock_ctrl.assert_awaited_once_with(plugin, "pause")
 
@@ -258,21 +285,24 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             plugin,
             which_fn=lambda name: "/usr/bin/ffplay" if name == "ffplay" else None,
             popen_fn=lambda _cmd, **_kw: _FakeProc(pid=2222),
+            allowed_roots=[self._music_dir],
         )
         plugin._local_player = mgr
 
         with patch("py_modules.domains.playback.local_player.decky.emit", new=AsyncMock()):
-            await mgr.play_file("/music/1.mp3", queue_paths=["/music/1.mp3", "/music/2.mp3", "/music/3.mp3"])
+            queue = [self._path("1.mp3"), self._path("2.mp3"), self._path("3.mp3")]
+            await mgr.play_file(self._path("1.mp3"), queue_paths=queue)
             self.assertFalse(mgr.can_seek)
             # play_next inserts right after current index (0 -> 1)
-            pn = mgr.play_next("/music/next.mp3")
+            pn = mgr.play_next(self._path("next.mp3"))
             self.assertTrue(pn["ok"])
-            self.assertEqual(mgr.queue_paths, ["/music/1.mp3", "/music/next.mp3", "/music/2.mp3", "/music/3.mp3"])
+            expected = [self._path(n) for n in ("1.mp3", "next.mp3", "2.mp3", "3.mp3")]
+            self.assertEqual(mgr.queue_paths, expected)
 
             # repeat == "track" replays current track
             plugin._repeat_state = "track"
             await mgr.handle_eof()
-            self.assertEqual(mgr.current_track["path"], "/music/1.mp3")
+            self.assertEqual(mgr.current_track["path"], self._path("1.mp3"))
 
             # shuffle picks another index
             plugin._repeat_state = "off"
@@ -280,7 +310,7 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             with patch("py_modules.domains.playback.local_player.random.choice", return_value=2):
                 await mgr.handle_eof()
             self.assertEqual(mgr.queue_index, 2)
-            self.assertEqual(mgr.current_track["path"], "/music/2.mp3")
+            self.assertEqual(mgr.current_track["path"], self._path("2.mp3"))
 
             # repeat == "context" wraps from end to 0
             plugin._shuffle_state = False
@@ -299,6 +329,44 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(mgr.is_active)
                 mock_ctrl.assert_not_awaited()
 
+    async def test_rejects_urls_and_outside_paths(self):
+        plugin = _FakePlugin()
+        mgr = LocalPlayerManager(
+            plugin,
+            which_fn=lambda name: "/usr/bin/mpv" if name == "mpv" else None,
+            popen_fn=lambda _cmd, **_kw: _FakeProc(pid=4444),
+            allowed_roots=[self._music_dir],
+        )
+        for bad in (
+            "ytdl://foo",
+            "https://evil.com/a.mp3",
+            "http://evil.com/a.mp3",
+            "file:///etc/passwd",
+            "/etc/passwd",
+            self._path("song.txt"),
+            os.path.join(self._music_dir, "missing.mp3"),
+            "relative.mp3",
+        ):
+            res = await mgr.play_file(bad)
+            self.assertFalse(res["ok"], bad)
+            self.assertFalse(mgr.is_active)
+        # Symlink escaping the allowed folder is refused.
+        outside = os.path.join(tempfile.gettempdir(), "deckify-outside-test.mp3")
+        with open(outside, "wb") as fh:
+            fh.write(b"x")
+        try:
+            link = self._path("escape.mp3")
+            os.symlink(outside, link)
+            self.assertIsNone(validate_local_audio_path(link, [self._music_dir]))
+            res = await mgr.play_file(link)
+            self.assertFalse(res["ok"])
+        finally:
+            os.unlink(outside)
+        self.assertEqual(
+            validate_local_audio_path(self._path("a.mp3"), [self._music_dir]),
+            os.path.realpath(self._path("a.mp3")),
+        )
+
     async def test_suspend_bookmark_saves_and_pauses_without_auto_resume(self):
         storage = MagicMock()
         now = [10.0]
@@ -308,11 +376,13 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
             which_fn=lambda name: "/usr/bin/ffplay" if name == "ffplay" else None,
             popen_fn=lambda _cmd, **_kw: _FakeProc(pid=3333),
             clock_fn=lambda: now[0],
+            allowed_roots=[self._music_dir],
         )
         plugin._local_player = mgr
 
         with patch("py_modules.domains.playback.local_player.decky.emit", new=AsyncMock()):
-            await mgr.play_file("/music/song.flac", track_meta={"title": "Song", "artist": "Art", "duration_ms": 60000})
+            meta = {"title": "Song", "artist": "Art", "duration_ms": 60000}
+            await mgr.play_file(self._path("song.flac"), track_meta=meta)
             now[0] = 22.5  # 12.5s elapsed
             res = await mgr.save_suspend_bookmark()
 
@@ -323,7 +393,7 @@ class TestLocalPlayerManager(unittest.IsolatedAsyncioTestCase):
         storage.save_session_bookmark.assert_called_once()
         saved = storage.save_session_bookmark.call_args[0][0]
         self.assertEqual(saved["source"], "local")
-        self.assertEqual(saved["path"], "/music/song.flac")
+        self.assertEqual(saved["path"], self._path("song.flac"))
         self.assertEqual(saved["position_ms"], 12500)
         self.assertTrue(saved["was_playing"])
 

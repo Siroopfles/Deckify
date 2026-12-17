@@ -10,24 +10,26 @@ import math
 import os
 import re
 import stat
-import tempfile
 from datetime import UTC, datetime
 
+from py_modules.core.atomic_io import atomic_write_json
 from py_modules.core.config import (
     CHORD_ACTION_IDS,
     DEFAULT_SETTINGS,
     SPOTIFY_CLIENT_CACHE_DIR,
-    _load_settings,
     _sanitize_chord_bindings,
+    _sanitize_flat_settings,
     _sanitize_pinned_playlists,
     decky,
 )
+from py_modules.core.decky_shim import DECK_HOME
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.soundtrack import SoundtrackManager, validate_app_id
 from py_modules.features.stats import StatsTracker
 
 BACKUPS_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "backups")
-DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
+# Never ~/Downloads: as _root that resolves to /root/Downloads (FEAT-10).
+DOWNLOADS_DIR = os.path.join(DECK_HOME, "Downloads")
 BACKUP_SCHEMA_VERSION = 2
 VALID_BACKUP_SCOPES = ("full", "layout")
 BACKUP_FILENAME_RE = re.compile(
@@ -44,6 +46,7 @@ REDACTED_SETTING_KEYS = frozenset({
     "profiles",
     "active_profile_id",
     "ha_webhook_token",
+    "ha_webhook_url",
     "ha_mqtt_username",
     "ha_mqtt_password",
 })
@@ -100,6 +103,10 @@ LAYOUT_PROTECTED_LOCAL_KEYS: frozenset[str] = frozenset({
     "scopes_version",
 }) | REDACTED_SETTING_KEYS
 PRESERVED_LOCAL_SETTING_KEYS = (
+    "ha_webhook_url",
+    "ha_webhook_token",
+    "ha_mqtt_username",
+    "ha_mqtt_password",
     "access_token",
     "refresh_token",
     "token_expires_at",
@@ -210,11 +217,22 @@ def _sanitize_playlist_folders(raw_folders) -> list[dict]:
     return [copy.deepcopy(f) for f in raw_folders if isinstance(f, dict)]
 
 
+def _hashable_folder_id(value: object) -> str | int | None:
+    """Return a hashable folder id or None (unhashable ids never crash)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (str, int)):
+        return value
+    return None
+
+
 def _merge_playlist_folders(current_folders: list, imported_folders: list) -> list[dict]:
     result = _sanitize_playlist_folders(current_folders)
-    seen_ids = {f.get("id") for f in result if f.get("id") is not None}
+    seen_ids = {
+        fid for f in result if (fid := _hashable_folder_id(f.get("id"))) is not None
+    }
     for folder in _sanitize_playlist_folders(imported_folders):
-        fid = folder.get("id")
+        fid = _hashable_folder_id(folder.get("id"))
         if fid is not None and fid in seen_ids:
             continue
         if fid is None and folder in result:
@@ -241,22 +259,15 @@ def _compute_listening_hours(stats_data: dict) -> float:
 
 
 def _write_json_0600(target_path: str, payload: dict) -> None:
-    parent = os.path.dirname(target_path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    tmp_path = f"{target_path}.{os.getpid()}.tmp"
-    try:
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
-        os.replace(tmp_path, target_path)
-        with contextlib.suppress(OSError):
-            os.chmod(target_path, 0o600)
-    except Exception:
-        if os.path.exists(tmp_path):
-            with contextlib.suppress(OSError):
-                os.remove(tmp_path)
-        raise
+    """Atomically write ``payload`` 0o600, refusing a symlinked target.
+
+    Uses the shared atomic writer (random temp name + fsync + replace);
+    never a predictable ``<path>.<pid>.tmp`` an attacker could pre-plant
+    as a symlink (FEAT-01).
+    """
+    if os.path.islink(target_path):
+        raise ValueError("Backup target must not be a symlink")
+    atomic_write_json(target_path, payload, mode=0o600)
 
 
 class ProfileBackupManager:
@@ -271,6 +282,9 @@ class ProfileBackupManager:
         self._backups_dir = backups_dir or BACKUPS_DIR
         self._downloads_dir = downloads_dir or DOWNLOADS_DIR
         self._stats_tracker = stats_tracker
+        # (path, size, mtime_ns) -> listed item; avoids re-reading and
+        # re-hashing up to 10 MB per backup on every list_backups().
+        self._list_cache: dict[tuple[str, int, int], dict] = {}
 
     def _get_source_dir(self, source: str = "backups") -> str:
         if source == "backups":
@@ -316,7 +330,8 @@ class ProfileBackupManager:
     @staticmethod
     def _verify_envelope(payload: dict) -> tuple[bool, bool, object]:
         raw_version = payload.get("schema_version")
-        version_mismatch = isinstance(raw_version, bool) or raw_version != BACKUP_SCHEMA_VERSION
+        # Strict int: 2.0 == 2 and True == 1 must not pass (FEAT-19).
+        version_mismatch = type(raw_version) is not int or raw_version != BACKUP_SCHEMA_VERSION
         stored_sha = payload.get("sha256")
         checksum_valid = False
         if isinstance(stored_sha, str) and len(stored_sha) == 64:
@@ -342,12 +357,12 @@ class ProfileBackupManager:
         os.makedirs(target_dir, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         effective_tag = tag if tag else ("layout" if scope == "layout" else "")
-        clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "-", str(effective_tag or "")).strip("-")
+        clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "-", str(effective_tag or ""))[:64].strip("-")
         base_stem = f"deckify-backup-{stamp}-{clean_tag}" if clean_tag else f"deckify-backup-{stamp}"
         filename = f"{base_stem}.json"
         target = self._resolve_safe_backup_path(filename, source=source)
         suffix = 1
-        while os.path.exists(target):
+        while os.path.lexists(target):
             filename = f"{base_stem}-{suffix}.json"
             target = self._resolve_safe_backup_path(filename, source=source)
             suffix += 1
@@ -454,8 +469,14 @@ class ProfileBackupManager:
                 if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
                     continue
                 try:
-                    size_bytes = entry.stat(follow_symlinks=False).st_size
+                    entry_stat = entry.stat(follow_symlinks=False)
+                    size_bytes = entry_stat.st_size
                     if size_bytes > MAX_BACKUP_BYTES:
+                        continue
+                    cache_key = (entry.path, size_bytes, entry_stat.st_mtime_ns)
+                    cached = self._list_cache.get(cache_key)
+                    if cached is not None:
+                        items.append(copy.deepcopy(cached))
                         continue
                     data, err = self._read_backup_json(entry.path)
                     if err or data is None:
@@ -463,7 +484,7 @@ class ProfileBackupManager:
                     checksum_valid, version_mismatch, raw_version = self._verify_envelope(data)
                     raw_scope = data.get("scope")
                     scope = raw_scope if raw_scope in VALID_BACKUP_SCOPES else "full"
-                    items.append({
+                    item = {
                         "filename": name,
                         "source": source,
                         "scope": scope,
@@ -475,7 +496,9 @@ class ProfileBackupManager:
                         "checksum_valid": checksum_valid,
                         "version_mismatch": version_mismatch,
                         "summary": data.get("summary") if isinstance(data.get("summary"), dict) else {},
-                    })
+                    }
+                    self._list_cache[cache_key] = copy.deepcopy(item)
+                    items.append(item)
                 except Exception:
                     continue
         items.sort(key=lambda x: (x["created_at"], x["filename"]), reverse=True)
@@ -483,20 +506,24 @@ class ProfileBackupManager:
 
     @staticmethod
     def _is_existing_safe_offline_dir(candidate: str) -> bool:
-        """Validate offline_storage_path against allowed roots via scandir without passing untrusted paths to stat."""
+        """Validate offline_storage_path against D-07 roots only.
+
+        Canonical path must live under /home/deck or /run/media/deck
+        (realpath forms included for the SteamOS /var/home symlink);
+        /tmp, /root and every other system tree are refused (FEAT-19).
+        Symlinked path segments are rejected by the scandir walk.
+        """
         if "\x00" in candidate or not os.path.isabs(candidate):
             return False
         normalized = os.path.normpath(candidate)
         allowed_roots = (
-            os.path.normpath(os.path.expanduser("~")),
-            os.path.realpath(os.path.expanduser("~")),
-            os.path.normpath(tempfile.gettempdir()),
-            os.path.realpath(tempfile.gettempdir()),
             "/home/deck",
             "/var/home/deck",
-            "/run/media",
+            "/run/media/deck",
+            os.path.realpath("/home/deck"),
+            os.path.realpath("/run/media/deck"),
         )
-        for root in allowed_roots:
+        for root in dict.fromkeys(allowed_roots):
             if not (normalized == root or normalized.startswith(root + os.sep)):
                 continue
             if not os.path.isdir(root):
@@ -505,7 +532,7 @@ class ProfileBackupManager:
             parts = [] if rel == "." else [p for p in rel.split(os.sep) if p and p != "."]
             if any(p == ".." for p in parts):
                 continue
-            cur = root
+            cur: str | None = root
             try:
                 for seg in parts:
                     match = None
@@ -530,15 +557,10 @@ class ProfileBackupManager:
             for k, v in raw_settings.items()
             if k not in REDACTED_SETTING_KEYS
         }
-        # Validate scalar/enum/boolean fields using common._load_settings via a temp file
-        tmp_settings_path = os.path.join(self._backups_dir, f".validate-{os.getpid()}.tmp")
-        try:
-            _write_json_0600(tmp_settings_path, stripped)
-            validated = _load_settings(tmp_settings_path)
-        finally:
-            if os.path.exists(tmp_settings_path):
-                with contextlib.suppress(OSError):
-                    os.remove(tmp_settings_path)
+        # Validate in memory only (FEAT-02): no temp file, no .v1.bak
+        # pollution, no thread race on a predictable path, and tokens.json
+        # is never loaded as a side effect.
+        validated = _sanitize_flat_settings(copy.deepcopy(stripped))
         validated["eq_custom_bands"] = _clamp_eq_bands(validated.get("eq_custom_bands"))
         validated["game_audio_profiles"] = _sanitize_game_profiles(
             validated.get("game_audio_profiles")
@@ -879,6 +901,12 @@ class ProfileBackupManager:
         for key in PRESERVED_LOCAL_SETTING_KEYS:
             if key in cur:
                 next_settings[key] = copy.deepcopy(cur[key])
+        # Redacted keys are absent from the backup by design; a replace
+        # restore must preserve the on-disk values instead of wiping them
+        # with sanitizer defaults (FEAT-10).
+        for key in REDACTED_SETTING_KEYS:
+            if key in cur:
+                next_settings[key] = copy.deepcopy(cur[key])
 
         if self._stats_tracker is not None:
             self._stats_tracker.import_data(imported_stats, mode=mode)
@@ -920,7 +948,7 @@ class ProfileBackupManager:
             target = self._resolve_safe_backup_path(filename, source=source)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
-        if not os.path.isfile(target):
+        if os.path.islink(target) or not os.path.isfile(target):
             return {"ok": False, "error": "Backup file not found"}
         os.unlink(target)
         return {"ok": True, "filename": filename, "source": source}
