@@ -290,5 +290,118 @@ class TestImageSsrfHardening47_02(unittest.TestCase):
         self.assertEqual(res["error"], "boom")
 
 
+class TestImageDnsPinning47Gap(unittest.TestCase):
+    """Gap closure #4: connection pinning closes the is_global TOCTOU.
+
+    The socket must go to an IP literal from the single validated
+    resolution performed inside connect(); TLS SNI/cert validation and
+    the Host header stay on the allowlisted hostname.
+    """
+
+    _PRIVATE_DNS = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))]
+
+    def _connection(self, host="i.scdn.co"):
+        from py_modules.integrations.images import proxy
+
+        ctx = Mock()
+        ctx.wrap_socket.return_value = Mock(name="tls_sock")
+        return proxy, proxy._PinnedHTTPSConnection(host, timeout=5, context=ctx), ctx
+
+    def test_connect_pins_validated_ip_and_tls_hostname(self):
+        proxy, conn, ctx = self._connection()
+        raw_sock = Mock(name="raw_sock")
+        with (
+            patch.object(proxy.socket, "getaddrinfo", return_value=_PUBLIC_DNS) as resolve,
+            patch.object(proxy.socket, "create_connection", return_value=raw_sock) as connect,
+        ):
+            conn.connect()
+        resolve.assert_called_once_with("i.scdn.co", 443, proto=socket.IPPROTO_TCP)
+        connect.assert_called_once_with(("93.184.216.34", 443), 5, None)
+        ctx.wrap_socket.assert_called_once_with(raw_sock, server_hostname="i.scdn.co")
+        self.assertIs(conn.sock, ctx.wrap_socket.return_value)
+        # Host header is derived from conn.host by http.client: unchanged.
+        self.assertEqual(conn.host, "i.scdn.co")
+
+    def test_rebinding_second_resolution_to_private_ip_is_not_used(self):
+        # First resolution (pre-fetch _assert_public_host) is public; the
+        # attacker rebinds before connect. The connect-time resolution is
+        # the one that matters and it must refuse the private answer
+        # without ever opening a socket to it.
+        proxy, conn, _ctx = self._connection()
+        with (
+            patch.object(
+                proxy.socket, "getaddrinfo", side_effect=[_PUBLIC_DNS, self._PRIVATE_DNS],
+            ),
+            patch.object(proxy.socket, "create_connection") as connect,
+        ):
+            proxy._assert_public_host("i.scdn.co")  # public: passes
+            with self.assertRaises(ValueError):
+                conn.connect()
+            connect.assert_not_called()
+
+    def test_mixed_public_and_private_answer_rejected_whole(self):
+        proxy, conn, _ctx = self._connection()
+        mixed = _PUBLIC_DNS + [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443))]
+        with (
+            patch.object(proxy.socket, "getaddrinfo", return_value=mixed),
+            patch.object(proxy.socket, "create_connection") as connect,
+            self.assertRaises(ValueError),
+        ):
+            conn.connect()
+        connect.assert_not_called()
+
+    def test_connect_falls_back_to_next_validated_ip(self):
+        proxy, conn, ctx = self._connection()
+        two_public = _PUBLIC_DNS + [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:2800:21f:cb07:6820:80da:af6b:8b2c", 443, 0, 0)),
+        ]
+        raw_sock = Mock(name="raw_sock")
+        with (
+            patch.object(proxy.socket, "getaddrinfo", return_value=two_public),
+            patch.object(
+                proxy.socket, "create_connection",
+                side_effect=[OSError("unreachable"), raw_sock],
+            ) as connect,
+        ):
+            conn.connect()
+        self.assertEqual(connect.call_count, 2)
+        self.assertEqual(connect.call_args_list[1][0][0], ("2606:2800:21f:cb07:6820:80da:af6b:8b2c", 443))
+        ctx.wrap_socket.assert_called_once_with(raw_sock, server_hostname="i.scdn.co")
+
+    def test_non_allowlisted_host_and_tunnel_refused_before_resolve(self):
+        proxy, conn, _ctx = self._connection(host="evil.example.com")
+        with (
+            patch.object(proxy.socket, "getaddrinfo") as resolve,
+            patch.object(proxy.socket, "create_connection") as connect,
+            self.assertRaises(ValueError),
+        ):
+            conn.connect()
+        resolve.assert_not_called()
+        connect.assert_not_called()
+
+        proxy, conn, _ctx = self._connection()
+        conn.set_tunnel("proxy.example.com", 8080)
+        with (
+            patch.object(proxy.socket, "getaddrinfo") as resolve,
+            self.assertRaises(ValueError),
+        ):
+            conn.connect()
+        resolve.assert_not_called()
+
+    def test_handler_opens_pinned_connections_and_opener_ignores_proxy_env(self):
+        import inspect
+
+        from py_modules.integrations.images import proxy
+
+        handler = proxy._PinnedHTTPSHandler(context=Mock())
+        handler.do_open = Mock(return_value="response")
+        self.assertEqual(handler.https_open(Request(IMAGE)), "response")
+        self.assertIs(handler.do_open.call_args[0][0], proxy._PinnedHTTPSConnection)
+        self.assertIn("context", handler.do_open.call_args[1])
+        source = inspect.getsource(proxy._fetch_spotify_image)
+        self.assertIn("_PinnedHTTPSHandler(context=_API_SSL_CTX)", source)
+        self.assertIn("ProxyHandler({})", source)
+
+
 if __name__ == "__main__":
     unittest.main()

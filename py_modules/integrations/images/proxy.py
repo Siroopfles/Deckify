@@ -1,17 +1,19 @@
-from py_modules.core.decky_shim import decky
 import base64
 import contextlib
 import hashlib
+import http.client
 import ipaddress
 import os
 import re
 import socket
+import sys
 import urllib.parse
 import urllib.request
 from typing import Any
 
 from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import _API_SSL_CTX, CACHE_DIR, MAX_IMAGE_BYTES
+from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.core.storage import (
     DEFAULT_CACHE_TTL_SECONDS,
@@ -66,30 +68,117 @@ def _is_allowed_spotify_host(host: str) -> bool:
     return bool(host) and host.lower() in ALLOWED_IMAGE_HOSTS
 
 
-def _assert_public_host(host: str) -> None:
-    """Reject DNS answers that are not globally routable (INT-17/INT-18).
+def _resolve_public_addresses(host: str, port: int = 443) -> list[str]:
+    """Resolve ``host`` once and return only globally routable IP literals.
 
-    Blocks loopback/private/link-local (incl. cloud metadata)/multicast/
-    reserved targets even when an allowlisted hostname is rebound to them.
-    A resolution failure is left to the subsequent connection attempt,
-    which will fail on its own; every address that does resolve must be
-    global. (Residual TOCTOU between this check and connect is inherent
-    to urllib; pinning the connection would be an architectural change.)
+    Every address in the answer must be global (INT-17/INT-18): a mixed
+    public+private answer is rejected whole, so loopback/private/
+    link-local (incl. cloud metadata)/multicast/reserved targets are
+    blocked even when an allowlisted hostname is rebound to them.
+    Resolution failures propagate; callers that only pre-check may
+    swallow them (see ``_assert_public_host``), the pinned connection
+    must not. Zone-scoped addresses are refused: the scope cannot be
+    carried through an IP-literal connect, and a global CDN address
+    never needs one.
     """
-    try:
-        infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-    except (OSError, UnicodeError):
-        return
+    infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    addresses: list[str] = []
     for info in infos:
         sockaddr = info[4]
         if not sockaddr:
             continue
+        raw_ip = sockaddr[0]
+        if "%" in raw_ip:
+            raise ValueError("Image host resolved to an invalid address")
         try:
-            ip = ipaddress.ip_address(sockaddr[0])
+            ip = ipaddress.ip_address(raw_ip)
         except ValueError:
             raise ValueError("Image host resolved to an invalid address") from None
         if not ip.is_global:
             raise ValueError("Image host resolved to a non-public address")
+        if raw_ip not in addresses:
+            addresses.append(raw_ip)
+    if not addresses:
+        raise OSError(f"Image host {host!r} resolved to no addresses")
+    return addresses
+
+
+def _assert_public_host(host: str) -> None:
+    """Pre-fetch DNS check (defense in depth; pinning re-checks at connect).
+
+    A resolution failure is left to the subsequent pinned connection
+    attempt, which fails closed on its own; every address that does
+    resolve must be global.
+    """
+    try:
+        _resolve_public_addresses(host)
+    except (OSError, UnicodeError):
+        return
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to a validated IP (DNS-rebinding TOCTOU fix).
+
+    ``connect()`` resolves the hostname exactly once, requires every
+    answer to be globally routable, and opens the TCP socket to one of
+    those IP literals -- there is no second, unchecked resolution for
+    urllib/http.client to rebind between check and connect. TLS is
+    unaffected: the socket is wrapped with
+    ``server_hostname=self.host``, so SNI and certificate hostname
+    verification still run against the allowlisted hostname, and
+    ``http.client`` still derives the ``Host`` header from
+    ``self.host``. Redirect hops get a fresh connection through the
+    same handler, so each hop is resolved, validated and pinned
+    independently. Proxy tunnels are refused: a CONNECT proxy would
+    resolve the hostname itself and silently defeat the pinning (the
+    opener also passes ``ProxyHandler({})``, like ha_emitter/voice).
+    """
+
+    def connect(self) -> None:
+        if self._tunnel_host:
+            raise ValueError("Image fetch refuses proxy tunnels (would defeat DNS pinning)")
+        if not _is_allowed_spotify_host(self.host):
+            raise ValueError("Only Spotify HTTPS image URLs are supported")
+        sys.audit("http.client.connect", self, self.host, self.port)
+        addresses = _resolve_public_addresses(self.host, self.port)
+        last_error: OSError | None = None
+        sock = None
+        for address in addresses:
+            try:
+                # IP literal: create_connection's internal getaddrinfo
+                # cannot rebind, it returns the literal itself.
+                sock = socket.create_connection(
+                    (address, self.port), self.timeout, self.source_address,
+                )
+                break
+            except OSError as exc:
+                last_error = exc
+        if sock is None:
+            # addresses is non-empty, so every attempt failed with OSError.
+            raise last_error if last_error is not None else OSError("Image host connect failed")
+        try:
+            # Might fail in OSs that don't implement TCP_NODELAY
+            # (mirrors http.client.HTTPConnection.connect).
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except Exception:
+            sock.close()
+            raise
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS handler that opens pinned connections (see above)."""
+
+    def https_open(self, req):
+        kwargs: dict[str, Any] = {"context": self._context}
+        # Python 3.11's HTTPSConnection still accepts check_hostname;
+        # 3.12 dropped the parameter (the context governs it). Pass it
+        # through only where the handler recorded one.
+        check_hostname = getattr(self, "_check_hostname", None)
+        if check_hostname is not None:
+            kwargs["check_hostname"] = check_hostname
+        return self.do_open(_PinnedHTTPSConnection, req, **kwargs)
 
 
 def _validate_image_url(url: str) -> None:
@@ -297,8 +386,13 @@ def _fetch_spotify_image(url: str, storage: StorageService | None = None) -> tup
             decky.logger.debug(f'[proxy:221] suppressed error: {_exc}')
 
     _assert_public_host(urllib.parse.urlsplit(url).hostname or "")
+    # ProxyHandler({}): env proxies must not resolve the hostname for us
+    # (that would defeat the pinned connection); same posture as
+    # ha_emitter and voice model downloads.
     opener = urllib.request.build_opener(
-        _ImageRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX),
+        urllib.request.ProxyHandler({}),
+        _ImageRedirectHandler(),
+        _PinnedHTTPSHandler(context=_API_SSL_CTX),
     )
     req = urllib.request.Request(url, headers={"User-Agent": "Deckify/1.0"})
     with opener.open(req, timeout=10) as response:
