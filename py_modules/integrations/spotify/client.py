@@ -1,4 +1,3 @@
-from py_modules.core.decky_shim import decky
 import contextlib
 import hashlib
 import heapq
@@ -16,6 +15,7 @@ from pathlib import Path
 
 from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import _API_SSL_CTX, DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT
+from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.romanize import enrich_lyrics_lines
 
