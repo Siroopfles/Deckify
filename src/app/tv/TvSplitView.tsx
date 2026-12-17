@@ -25,6 +25,9 @@ import {
 import { useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { isValidCanvasUrl } from "../../shared/components/imagePipeline";
+
+export { isValidCanvasUrl };
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/components/InteractiveRow";
@@ -479,8 +482,9 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
     onSeekDelta,
   });
 
+  // APP-22: exact Spotify Canvas CDN allowlist, not any https:// origin.
   const showCanvasVideo = Boolean(
-    canvasUrl && canvasUrl.startsWith("https://") && !animationsSuspended,
+    canvasUrl && isValidCanvasUrl(canvasUrl) && !animationsSuspended,
   );
 
   return (
@@ -908,7 +912,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       .then((res) => {
         if (cancelled) return;
         const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
-        setFetchedCanvasUrl(url && url.startsWith("https://") ? url : null);
+        setFetchedCanvasUrl(url && isValidCanvasUrl(url) ? url : null);
       })
       .catch(() => {
         if (!cancelled) setFetchedCanvasUrl(null);

@@ -65,7 +65,11 @@ import { SettingsTab } from "../../features/settings/SettingsTab";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { emitBanner, notifyToast } from "../../core/bannerBus";
-import { clearImageCache } from "../../shared/components/imagePipeline";
+import {
+  clearImageCache,
+  imgMemoryCache,
+  safeCssBackgroundImage,
+} from "../../shared/components/imagePipeline";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { ActionLegendBar, type ActionLegendItem } from "../../shared/components/ActionLegendBar";
 import { useTranslation } from "../../i18n";
@@ -3140,6 +3144,12 @@ function renderDeckifyModalBundle(b: ModalBundle) {
 }
 
 function renderModalAmbientGlow(artwork?: string | null) {
+  // APP-03: validate + quote before CSS url(...); remote artwork only via
+  // its cached Base64 proxy data URI, never a raw external URL (CEF CSP).
+  const backgroundImage = safeCssBackgroundImage(
+    artwork,
+    artwork ? imgMemoryCache.get(artwork) : null,
+  );
   return [
     <div
       key="ambient-base"
@@ -3153,7 +3163,7 @@ function renderModalAmbientGlow(artwork?: string | null) {
         zIndex: 0,
       }}
     />,
-    artwork ? (
+    backgroundImage ? (
       <div
         key="ambient-art"
         style={{
@@ -3163,7 +3173,7 @@ function renderModalAmbientGlow(artwork?: string | null) {
           width: 480,
           height: 480,
           borderRadius: "50%",
-          backgroundImage: `url(${artwork})`,
+          backgroundImage,
           backgroundSize: "cover",
           filter: "blur(90px) saturate(200%)",
           opacity: 0.22,

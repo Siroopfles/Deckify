@@ -151,7 +151,7 @@ vi.mock("react", () => ({
   },
 }));
 
-import { TvSplitView, TvSplitViewProps } from "./TvSplitView";
+import { TvSplitView, TvSplitViewProps, isValidCanvasUrl } from "./TvSplitView";
 import { SpectrumBandsEvent, StatusResponse, TrackItem } from "../../contracts/types";
 
 interface VNode {
@@ -549,5 +549,27 @@ describe("TvSplitView", () => {
     expect(tlyricNodes).toHaveLength(2);
     expect(collectText(tlyricNodes[0])).toBe("Bonjour");
     expect(collectText(tlyricNodes[1])).toBe("Monde");
+  });
+});
+
+describe("47-05 APP-22 canvasUrl allowlist", () => {
+  it("accepts only https Spotify Canvas CDN hosts", () => {
+    expect(isValidCanvasUrl("https://canvaz.scdn.co/upload/video.mp4")).toBe(true);
+    expect(isValidCanvasUrl("https://scdn.co/video.mp4")).toBe(true);
+    expect(isValidCanvasUrl("https://evil.example/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl("https://canvaz.scdn.co.evil.example/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl("https://evilscdn.co/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl("http://canvaz.scdn.co/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl("https://user:pass@canvaz.scdn.co/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl("https://canvaz.scdn.co\\@evil.example/video.mp4")).toBe(false);
+    expect(isValidCanvasUrl(null)).toBe(false);
+    expect(isValidCanvasUrl("not a url")).toBe(false);
+  });
+
+  it("does not render a <video> for a non-scdn.co canvasUrl", () => {
+    const tree = renderView(
+      makeProps({ canvasEnabled: true, canvasUrl: "https://evil.example/video.mp4" }),
+    );
+    expect(findNodes(tree, (n) => n.props["data-testid"] === "tv-canvas-video")).toHaveLength(0);
   });
 });

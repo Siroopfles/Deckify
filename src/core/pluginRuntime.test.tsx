@@ -1787,3 +1787,49 @@ describe("Plan 38-03: pluginRuntime exported helpers & event handlers", () => {
   });
 });
 
+describe("47-05 FE-CORE-17 pluginRuntime artwork URL validation", () => {
+  beforeEach(() => {
+    mockGetImage.mockClear();
+    mockGetImage.mockResolvedValue({ ok: true, data_url: "data:image/jpeg;base64,MOCKCOVER" });
+  });
+
+  it("rejects prefix-bypass loopback and non-raster data URIs without proxying them", async () => {
+    const { resolveCachedArtworkSync, resolveProxiedArtworkAsync } = await import(
+      "./pluginRuntime"
+    );
+    for (const evil of [
+      "http://127.0.0.1.evil.com/img.png",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "javascript:alert(1)",
+      "https://evil.example/img.png",
+    ]) {
+      expect(resolveCachedArtworkSync(evil)).toBeNull();
+      await expect(resolveProxiedArtworkAsync(evil)).resolves.toBeNull();
+    }
+    expect(mockGetImage).not.toHaveBeenCalled();
+  });
+
+  it("accepts raster data URIs and exact loopback, proxies allowlisted CDN artwork", async () => {
+    const { resolveCachedArtworkSync, resolveProxiedArtworkAsync } = await import(
+      "./pluginRuntime"
+    );
+    expect(resolveCachedArtworkSync("data:image/jpeg;base64,ABC123")).toBe(
+      "data:image/jpeg;base64,ABC123",
+    );
+    expect(resolveCachedArtworkSync("http://127.0.0.1:39281/art.jpg")).toBe(
+      "http://127.0.0.1:39281/art.jpg",
+    );
+    await expect(
+      resolveProxiedArtworkAsync("https://i.scdn.co/image/47-05-cover"),
+    ).resolves.toBe("data:image/jpeg;base64,MOCKCOVER");
+  });
+
+  it("handles backend image rejections without unhandled promise rejections", async () => {
+    const { resolveProxiedArtworkAsync } = await import("./pluginRuntime");
+    mockGetImage.mockRejectedValueOnce(new Error("RPC failed"));
+    await expect(
+      resolveProxiedArtworkAsync("https://i.scdn.co/image/47-05-reject"),
+    ).resolves.toBeNull();
+  });
+});

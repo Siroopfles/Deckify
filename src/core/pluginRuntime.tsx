@@ -15,7 +15,12 @@ import {
   setChordRecordingActive,
   type ChordMatcher,
 } from "./chords";
-import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
+import {
+  fetchWithQueueAndCache,
+  imgMemoryCache,
+  isSafeDirectImageUrl,
+  isSafeFetchableImageUrl,
+} from "../shared/components/imagePipeline";
 import { DeckifyImage } from "../shared/components/DeckifyImage";
 import { playNotificationChime } from "../shared/utils/chime";
 import { syncThemeFromState } from "./themeBus";
@@ -764,23 +769,32 @@ export const setupChordListener = (): (() => void) | null => {
   }
 };
 
-const resolveCachedArtworkSync = (artwork?: string | null): string | null => {
+export const resolveCachedArtworkSync = (artwork?: string | null): string | null => {
   if (typeof artwork !== "string" || artwork.length === 0) return null;
-  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+  // FE-CORE-17: exact-hostname loopback + raster data URIs only; prefix
+  // bypasses (127.0.0.1.evil.com) and SVG/HTML data URIs are rejected,
+  // never rendered and never sent to the backend proxy.
+  if (isSafeDirectImageUrl(artwork)) {
     return artwork;
   }
+  if (!isSafeFetchableImageUrl(artwork)) return null;
   const cached = imgMemoryCache.get(artwork);
   if (cached) return cached;
-  void fetchWithQueueAndCache(artwork);
+  void fetchWithQueueAndCache(artwork).catch(() => null);
   return null;
 };
 
-const resolveProxiedArtworkAsync = async (artwork?: string | null): Promise<string | null> => {
+export const resolveProxiedArtworkAsync = async (
+  artwork?: string | null,
+): Promise<string | null> => {
   if (typeof artwork !== "string" || artwork.length === 0) return null;
-  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+  if (isSafeDirectImageUrl(artwork)) {
     return artwork;
   }
-  return imgMemoryCache.get(artwork) ?? (await fetchWithQueueAndCache(artwork));
+  if (!isSafeFetchableImageUrl(artwork)) return null;
+  const cached = imgMemoryCache.get(artwork);
+  if (cached) return cached;
+  return fetchWithQueueAndCache(artwork).catch(() => null);
 };
 
 export const handleAudioSinkEvent = (payload: unknown) => {

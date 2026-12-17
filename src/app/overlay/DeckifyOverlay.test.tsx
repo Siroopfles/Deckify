@@ -101,7 +101,7 @@ vi.mock("react", () => ({
   useMemo: (fn: any) => fn(),
 }));
 
-import { DeckifyOverlay, DeckifyOverlayProps } from "./DeckifyOverlay";
+import { DeckifyOverlay, DeckifyOverlayProps, resolveSafeCoverUrl } from "./DeckifyOverlay";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
 
@@ -1051,5 +1051,42 @@ describe("DeckifyOverlay Component", () => {
       expect(newVideos.length).toBe(1);
       expect(newVideos[0].props.src).toBe("https://canvaz.scdn.co/upload/good.mp4");
     });
+  });
+});
+
+describe("47-05 APP-25 overlay cover/canvas validation", () => {
+  afterEach(() => {
+    resetHooks();
+    resetThemeBusForTest();
+    vi.useRealTimers();
+  });
+
+  it("rejects prefix-bypass loopback and SVG/HTML data URIs, keeps proxied CDN artwork", () => {
+    expect(resolveSafeCoverUrl("http://127.0.0.1.evil.com/img.png")).toBeNull();
+    expect(resolveSafeCoverUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBeNull();
+    expect(resolveSafeCoverUrl("data:text/html;base64,PHNjcmlwdD4=")).toBeNull();
+    expect(resolveSafeCoverUrl("https://evil.example/img.png")).toBeNull();
+    expect(resolveSafeCoverUrl("data:image/jpeg;base64,ABC123")).toBe(
+      "data:image/jpeg;base64,ABC123",
+    );
+    expect(resolveSafeCoverUrl("http://127.0.0.1:39281/art.jpg")).toBe(
+      "http://127.0.0.1:39281/art.jpg",
+    );
+    // Allowlisted remote artwork stays for the DeckifyImage Base64 proxy.
+    expect(resolveSafeCoverUrl("https://i.scdn.co/image/abc")).toBe(
+      "https://i.scdn.co/image/abc",
+    );
+  });
+
+  it("renders no cover image or canvas video for unsafe URLs", () => {
+    const { getTree } = render({
+      track: { name: "Evil Song", artwork_url: "http://127.0.0.1.evil.com/img.png" },
+      isPlaying: true,
+      canvasUrl: "https://evil.example/canvas.mp4",
+    });
+    expect(
+      findNodes(getTree(), (n) => n.type === DeckifyImage || n.type === "DeckifyImage"),
+    ).toHaveLength(0);
+    expect(findNodes(getTree(), (n) => n.type === "video")).toHaveLength(0);
   });
 });

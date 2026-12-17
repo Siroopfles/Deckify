@@ -101,6 +101,7 @@ import {
   BANNER_DURATION_MS,
   BANNER_FADE_START_MS,
   HUD_CLEARANCE_OFFSET_PX,
+  resolveSafeCoverUrl,
 } from "./SilentBanner";
 import { emitBanner, subscribeBanner, resetBannerBusForTests } from "../../core/bannerBus";
 import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
@@ -486,5 +487,21 @@ describe("SilentBanner and bannerBus", () => {
       "--deckify-accent-rgb": "29, 185, 84",
       "--deckify-accent-transition": "none",
     });
+  });
+});
+
+describe("47-05 APP-25 SilentBanner cover validation", () => {
+  it("rejects prefix-bypass loopback and SVG/HTML data URIs", () => {
+    expect(resolveSafeCoverUrl("http://127.0.0.1.evil.com/img.png")).toBeNull();
+    expect(resolveSafeCoverUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBeNull();
+    expect(resolveSafeCoverUrl("data:text/html;base64,PHNjcmlwdD4=")).toBeNull();
+    expect(resolveSafeCoverUrl("https://i.scdn.co/image/blocked")).toBeNull();
+    expect(resolveSafeCoverUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
+    expect(resolveSafeCoverUrl("http://localhost:39281/art.jpg")).toBe(
+      "http://localhost:39281/art.jpg",
+    );
+    expect(resolveSafeCoverUrl(null)).toBeNull();
   });
 });

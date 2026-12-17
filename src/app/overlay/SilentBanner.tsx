@@ -4,6 +4,7 @@ import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { resolveSafeDirectImageUrl } from "../../shared/components/imagePipeline";
 
 export const BANNER_DURATION_MS = 3500;
 export const BANNER_FADE_START_MS = 3250;
@@ -37,12 +38,10 @@ function normalizeCornerPosition(raw?: string): BannerCorner {
   return "top-right";
 }
 
-function resolveSafeCoverUrl(raw?: string | null): string | null {
-  if (typeof raw !== "string") return null;
-  if (raw.startsWith("data:") || raw.startsWith("http://127.0.0.1")) {
-    return raw;
-  }
-  return null;
+export function resolveSafeCoverUrl(raw?: string | null): string | null {
+  // APP-25: raster data URIs + exact-loopback only (Steam CEF CSP);
+  // 127.0.0.1.evil.com and data:image/svg+xml / data:text/html are dropped.
+  return resolveSafeDirectImageUrl(raw);
 }
 
 function getToneAccentColor(tone?: BannerTone): string {

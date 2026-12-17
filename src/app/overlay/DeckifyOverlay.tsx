@@ -1,6 +1,19 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import {
+  isValidCanvasUrl,
+  resolveSafeArtworkUrl,
+} from "../../shared/components/imagePipeline";
+
+/**
+ * APP-25: cover URLs reaching the overlay must be CSP-safe direct URLs or
+ * allowlisted remote/local-cover URLs for the DeckifyImage Base64 proxy.
+ * Prefix-bypass loopback and SVG/HTML data URIs are dropped.
+ */
+export function resolveSafeCoverUrl(raw?: string | null): string | null {
+  return resolveSafeArtworkUrl(raw);
+}
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { getThemeCssVars, useAccentTheme } from "../../core/themeBus";
@@ -566,7 +579,7 @@ function renderOverlayCardBody(params: {
         <style>{`@keyframes deckifyLyricFadeIn { from { opacity: 0; } to { opacity: 1; } }`}</style>
       )}
       {renderOverlayTrackRow({
-        art: track.artwork_url || track.image_url,
+        art: resolveSafeCoverUrl(track.artwork_url || track.image_url),
         displayTitle,
         artist: track.artist,
         isPlaying,
@@ -621,10 +634,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
     setCanvasFailed(false);
   }, [canvasUrl]);
   const shouldShowCanvas = Boolean(
-    canvasUrl &&
-      canvasUrl.startsWith("https://") &&
-      !ecoActive &&
-      !canvasFailed
+    canvasUrl && isValidCanvasUrl(canvasUrl) && !ecoActive && !canvasFailed
   );
   const effectiveRomanizeOverlayEnabled =
     romanizeOverlayEnabled && isFeatureActive(featureStatuses, "romanize");
