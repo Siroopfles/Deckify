@@ -70,8 +70,12 @@ CACHE_DIR = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "cache")
 LIBRESPOT_PID_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "librespot.pid")
 SPOTIFY_CLIENT_PID_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "spotify_client.pid")
 EQ_PID_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "eq.pid")
-ONEVENT_SOCK_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "onevent.sock")
-ONEVENT_EMITTER_SCRIPT = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "librespot-event.sh")
+# Private 0o700 subdir (chowned to deck by lifecycle, 47-03/D-06): the
+# deck-owned librespot --onevent emitter must reach the socket without
+# sharing the runtime dir that also holds the SSL key / PID files.
+ONEVENT_DIR = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "onevent")
+ONEVENT_SOCK_FILE = os.path.join(ONEVENT_DIR, "onevent.sock")
+ONEVENT_EMITTER_SCRIPT = os.path.join(ONEVENT_DIR, "librespot-event.sh")
 SESSION_BOOKMARK_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "session_bookmark.json")
 SSL_CERT = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "cert.pem")
 SSL_KEY = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "key.pem")

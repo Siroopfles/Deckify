@@ -43,7 +43,22 @@ def _get_mdns_host() -> str:
         return _get_lan_ip()
 
 
+_OPENSSL_BIN = "/usr/bin/openssl"
+_SYSTEMCTL_BIN = "/usr/bin/systemctl"
+_BUSCTL_CANDIDATES = ("/usr/bin/busctl", "/bin/busctl")
+
+
+def _enforce_ssl_key_permissions() -> None:
+    """DOM-10: SSL private key is always 0o600 (never group/world readable)."""
+    if os.path.isfile(SSL_KEY) and not os.path.islink(SSL_KEY):
+        os.chmod(SSL_KEY, 0o600)
+
+
 def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
+    if os.path.islink(SSL_CERT) or os.path.islink(SSL_KEY):
+        msg = "Refusing symlinked SSL cert/key path"
+        decky.logger.error(msg)
+        return None, msg
     if not os.path.isfile(SSL_CERT) or not os.path.isfile(SSL_KEY):
         decky.logger.info("SSL cert not found at %s, generating...", SSL_CERT)
         mdns_host = _get_mdns_host()
@@ -51,7 +66,7 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
         try:
             result = subprocess.run(  # nosec B603 B607 - fixed openssl x509 argv with sanitized env
                 [
-                    "openssl", "req", "-x509", "-newkey", "rsa:2048",
+                    _OPENSSL_BIN, "req", "-x509", "-newkey", "rsa:2048",
                     "-keyout", SSL_KEY, "-out", SSL_CERT,
                     "-days", "3650", "-nodes",
                     "-subj", f"/CN={mdns_host}",
@@ -60,6 +75,8 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
                 capture_output=True,
                 text=True,
                 env=spawn_deck_subprocess_env(),
+                shell=False,
+                timeout=30,
                 check=False,
             )
             if result.returncode != 0:
@@ -73,6 +90,12 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
     else:
         decky.logger.info("SSL cert found at %s", SSL_CERT)
     try:
+        _enforce_ssl_key_permissions()
+    except OSError as e:
+        msg = f"Failed to enforce SSL key permissions: {e}"
+        decky.logger.error(msg)
+        return None, msg
+    try:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(SSL_CERT, SSL_KEY)
         return ctx, None
@@ -84,7 +107,8 @@ def _ensure_ssl_cert() -> tuple[ssl.SSLContext, None] | tuple[None, str]:
 
 def shutdown_system_sync() -> None:
     """Power off the Steam Deck cleanly."""
-    subprocess.Popen(["systemctl", "poweroff"], shell=False)  # nosec B603 B607 - intentional root systemctl poweroff with fixed argv
+    env = spawn_deck_subprocess_env()
+    subprocess.Popen([_SYSTEMCTL_BIN, "poweroff"], shell=False, env=env)  # nosec B603 - intentional root systemctl poweroff, absolute path, fixed argv, stripped env
 
 
 class SuspendResumeMonitor:
@@ -120,16 +144,21 @@ class SuspendResumeMonitor:
 
     async def _monitor_loop(self):
         """Run busctl monitor loop on system bus for org.freedesktop.login1 PrepareForSleep."""
-        if not os.path.exists("/usr/bin/busctl") and not os.path.exists("/bin/busctl"):
+        busctl_bin = next(
+            (c for c in _BUSCTL_CANDIDATES if os.path.isfile(c) and os.access(c, os.X_OK)),
+            None,
+        )
+        if busctl_bin is None:
             decky.logger.debug("busctl not present on host; suspend monitor inactive")
             return
 
         while self._running:
             try:
                 self._proc = await asyncio.create_subprocess_exec(
-                    "busctl", "--system", "monitor", "org.freedesktop.login1",
+                    busctl_bin, "--system", "monitor", "org.freedesktop.login1",
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
+                    env=spawn_deck_subprocess_env(),
                 )
                 if not self._proc.stdout:
                     break

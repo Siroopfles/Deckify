@@ -1777,5 +1777,232 @@ class TestExtraCoverage38(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(vad.is_voice_active)
 
 
+# ---------------------------------------------------------------------------
+# 47-03 Task 1: audio domain hardening (DOM-01/02/10/11, D-06)
+# ---------------------------------------------------------------------------
+
+
+class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
+    def test_kill_stale_refuses_invalid_and_foreign_pids(self):
+        from py_modules.domains.audio import lifecycle
+
+        for bad_pid in (-1, 0, 1):
+            with tempfile.TemporaryDirectory() as td:
+                pid_file = os.path.join(td, "librespot.pid")
+                with open(pid_file, "w") as fh:
+                    fh.write(str(bad_pid))
+                plugin = SimpleNamespace(_clear_pid=MagicMock())
+                with (
+                    patch.object(lifecycle, "LIBRESPOT_PID_FILE", pid_file),
+                    patch("os.kill") as mock_kill,
+                ):
+                    lifecycle._kill_stale_librespot(plugin)
+                mock_kill.assert_not_called()
+                plugin._clear_pid.assert_called_once()
+
+        # PID reuse: a live foreign process (this test runner) is refused.
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = os.path.join(td, "librespot.pid")
+            with open(pid_file, "w") as fh:
+                fh.write(str(os.getpid()))
+            plugin = SimpleNamespace(_clear_pid=MagicMock())
+            with (
+                patch.object(lifecycle, "LIBRESPOT_PID_FILE", pid_file),
+                patch("os.kill") as mock_kill,
+            ):
+                lifecycle._kill_stale_librespot(plugin)
+            mock_kill.assert_not_called()
+
+        # Verified librespot PID is SIGTERMed (only that PID, never killpg).
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = os.path.join(td, "librespot.pid")
+            with open(pid_file, "w") as fh:
+                fh.write("4321")
+            plugin = SimpleNamespace(_clear_pid=MagicMock())
+            with (
+                patch.object(lifecycle, "LIBRESPOT_PID_FILE", pid_file),
+                patch.object(lifecycle, "_is_verified_librespot_pid", return_value=True),
+                patch("os.kill") as mock_kill,
+                patch("os.killpg") as mock_killpg,
+            ):
+                lifecycle._kill_stale_librespot(plugin)
+            mock_kill.assert_called_once_with(4321, 15)
+            mock_killpg.assert_not_called()
+
+    def test_verified_librespot_cmdline_matching(self):
+        from py_modules.domains.audio import lifecycle
+
+        with tempfile.TemporaryDirectory() as td:
+            proc = os.path.join(td, "4321")
+            os.makedirs(proc)
+            bin_path = lifecycle.LIBRESPOT_BIN
+            cases = [
+                (bin_path + "\x00--name\x00Deckify\x00", True),
+                ("/usr/sbin/runuser\x00-u\x00deck\x00--\x00/usr/bin/env\x00HOME=/home/deck\x00" + bin_path + "\x00", True),
+                ("/usr/bin/evil\x00" + bin_path + "\x00", False),
+                ("/usr/bin/python3\x00-m\x00librespot\x00", False),
+                ("", False),
+            ]
+            for cmdline, expected in cases:
+                with open(os.path.join(proc, "cmdline"), "wb") as fh:
+                    fh.write(cmdline.encode())
+                self.assertEqual(
+                    lifecycle._is_verified_librespot_pid(4321, proc_root=td), expected, cmdline
+                )
+            for bad in (-1, 0, 1, True, "4321"):
+                self.assertFalse(lifecycle._is_verified_librespot_pid(bad, proc_root=td))
+
+    def test_onevent_socket_dir_mode_0700_and_symlink_refusal(self):
+        from py_modules.domains.audio import lifecycle
+
+        with tempfile.TemporaryDirectory() as td:
+            sock = os.path.join(td, "onevent", "onevent.sock")
+            parent = lifecycle._prepare_onevent_socket_dir(sock)
+            self.assertEqual(oct(os.stat(parent).st_mode & 0o777), oct(0o700))
+            link = os.path.join(td, "linkdir")
+            os.symlink(td, link)
+            with self.assertRaises(RuntimeError):
+                lifecycle._prepare_private_deck_dir(link)
+
+    async def test_start_librespot_fails_closed_without_privilege_drop(self):
+        from py_modules.domains.audio import lifecycle
+
+        with tempfile.TemporaryDirectory() as td:
+            bin_path = os.path.join(td, "librespot")
+            with open(bin_path, "w") as fh:
+                fh.write("#!/bin/sh\n")
+            plugin = SimpleNamespace(
+                _settings={"audio_backend": "librespot", "device_name": "Deckify"},
+                _process=None,
+                _kill_spotify_client=AsyncMock(),
+                _configure_pipewire_clock=AsyncMock(),
+                _kill_stale_librespot=MagicMock(),
+                _write_pid=MagicMock(),
+                _start_monitor=MagicMock(),
+                _equalizer_manager=None,
+                _last_event=None,
+                _pa_volume_boosted=False,
+            )
+            with (
+                patch.object(lifecycle, "LIBRESPOT_BIN", bin_path),
+                patch.object(lifecycle, "CACHE_DIR", os.path.join(td, "cache")),
+                patch.object(lifecycle, "ONEVENT_SOCK_FILE", os.path.join(td, "onevent", "onevent.sock")),
+                patch.object(lifecycle.resilience, "write_onevent_emitter", return_value=os.path.join(td, "emit.sh")),
+                patch.object(
+                    lifecycle, "_build_deck_command", side_effect=RuntimeError("runuser binary not found")
+                ),
+                patch.object(lifecycle.decky, "emit", new=AsyncMock()),
+                patch("subprocess.Popen") as mock_popen,
+            ):
+                res = await lifecycle.start_librespot(plugin)
+            self.assertFalse(res["ok"])
+            self.assertIn("privilege drop", res["error"])
+            mock_popen.assert_not_called()
+
+    async def test_start_librespot_uses_runuser_deck_command(self):
+        from py_modules.domains.audio import lifecycle
+
+        with tempfile.TemporaryDirectory() as td:
+            bin_path = os.path.join(td, "librespot")
+            with open(bin_path, "w") as fh:
+                fh.write("#!/bin/sh\n")
+            plugin = SimpleNamespace(
+                _settings={"audio_backend": "librespot", "device_name": "Deckify"},
+                _process=None,
+                _kill_spotify_client=AsyncMock(),
+                _configure_pipewire_clock=AsyncMock(),
+                _kill_stale_librespot=MagicMock(),
+                _write_pid=MagicMock(),
+                _start_monitor=MagicMock(),
+                _equalizer_manager=None,
+                _last_event=None,
+                _pa_volume_boosted=False,
+            )
+            deck_cmd = ["/usr/sbin/runuser", "-u", "deck", "--", "/usr/bin/env", "HOME=/home/deck", bin_path]
+            fake_proc = SimpleNamespace(pid=4321, poll=lambda: None)
+            with (
+                patch.object(lifecycle, "LIBRESPOT_BIN", bin_path),
+                patch.object(lifecycle, "CACHE_DIR", os.path.join(td, "cache")),
+                patch.object(lifecycle, "ONEVENT_SOCK_FILE", os.path.join(td, "onevent", "onevent.sock")),
+                patch.object(lifecycle.resilience, "write_onevent_emitter", return_value=os.path.join(td, "emit.sh")),
+                patch.object(lifecycle, "_build_deck_command", return_value=(deck_cmd, {"PATH": "/usr/bin"})) as mock_build,
+                patch.object(lifecycle.decky, "emit", new=AsyncMock()),
+                patch("subprocess.Popen", return_value=fake_proc) as mock_popen,
+            ):
+                res = await lifecycle.start_librespot(plugin)
+            self.assertTrue(res["ok"])
+            self.assertEqual(mock_build.call_args[0][0][0], bin_path)
+            self.assertEqual(mock_build.call_args[1]["extra_env"]["DECKIFY_EVENT_SOCK"], os.path.join(td, "onevent", "onevent.sock"))
+            self.assertEqual(mock_popen.call_args[0][0], deck_cmd)
+            self.assertFalse(mock_popen.call_args[1]["shell"])
+            self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1]["env"])
+            self.assertEqual(oct(os.stat(os.path.join(td, "onevent")).st_mode & 0o777), oct(0o700))
+            self.assertEqual(oct(os.stat(os.path.join(td, "cache")).st_mode & 0o777), oct(0o700))
+
+    def test_sink_matching_narrow_and_ui_excluded(self):
+        stdout = (
+            "Sink Input #1\n"
+            '  application.name = "steamwebhelper"\n'
+            '  application.process.id = "4321"\n'
+            "Sink Input #2\n"
+            '  application.name = "Chromium"\n'
+            '  application.process.binary = "chromium"\n'
+            "Sink Input #3\n"
+            '  application.name = "game"\n'
+            '  media.name = "spotify librespot mix"\n'
+            '  application.process.id = "9999"\n'
+            "Sink Input #4\n"
+            '  application.name = "librespot"\n'
+            '  application.process.id = "4321"\n'
+            "Sink Input #5\n"
+            '  application.name = "other"\n'
+            '  media.name = "4321"\n'
+        )
+        self.assertEqual(engine.resolve_spotify_sink_input_ids(stdout, pids={"4321"}), ["4"])
+        self.assertEqual(engine.resolve_spotify_sink_input_ids(stdout, pids={"1", "-1"}), ["4"])
+        parsed = engine._parse_pactl_sink_inputs(stdout)
+        self.assertEqual(parsed["application"], "librespot")
+
+    def test_cdp_call_loopback_only(self):
+        for url in (
+            "ws://192.168.1.10:9229/devtools/page/1",
+            "ws://evil.example.com:9229/devtools/page/1",
+            "wss://127.0.0.1:9229/devtools/page/1",
+            "ws://user:pass@127.0.0.1:9229/devtools/page/1",
+            "ws://127.0.0.1.evil.com:9229/devtools/page/1",
+            "ws://[::1]:9229/devtools/page/1",
+        ):
+            with (
+                patch.object(engine, "_cdp_get_page_target", return_value={"webSocketDebuggerUrl": url}),
+                patch("socket.create_connection") as mock_conn,
+            ):
+                self.assertIsNone(engine._cdp_call("Runtime.evaluate"), url)
+            mock_conn.assert_not_called()
+
+    def test_absolute_binaries_and_ssl_key_permissions(self):
+        from py_modules.domains.audio import device, lifecycle
+
+        self.assertTrue(engine._PACTL_BIN.startswith("/"))
+        self.assertTrue(engine._FLATPAK_BIN.startswith("/"))
+        self.assertTrue(lifecycle._KWIN_BIN.startswith("/"))
+        self.assertTrue(device._OPENSSL_BIN.startswith("/"))
+        self.assertTrue(device._SYSTEMCTL_BIN.startswith("/"))
+        with tempfile.TemporaryDirectory() as td:
+            cert = os.path.join(td, "cert.pem")
+            key = os.path.join(td, "key.pem")
+            for path in (cert, key):
+                with open(path, "w") as fh:
+                    fh.write("not-a-real-pem")
+                os.chmod(path, 0o644)
+            with (
+                patch.object(device, "SSL_CERT", cert),
+                patch.object(device, "SSL_KEY", key),
+            ):
+                ctx, err = device._ensure_ssl_cert()
+            self.assertIsNone(ctx)
+            self.assertTrue(err)
+            self.assertEqual(oct(os.stat(key).st_mode & 0o777), oct(0o600))
+
+
 if __name__ == "__main__":
     unittest.main()

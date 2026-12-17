@@ -245,7 +245,7 @@ class TestOfflineDownloads(unittest.TestCase):
             runner.assert_called_once()
             cmd_arg = runner.call_args[0][0]
             self.assertIsInstance(cmd_arg, list)
-            self.assertIn("flatpak", cmd_arg)
+            self.assertIn("/usr/bin/flatpak", cmd_arg)
             self.assertIn("override", cmd_arg)
             self.assertIn("--user", cmd_arg)
             self.assertIn(f"--filesystem={os.path.abspath(target)}", cmd_arg)

@@ -34,6 +34,93 @@ def _m(name: str, default, plugin_or_ctx=None):
     return resolve_dep(name, default, plugin_or_ctx)
 
 
+_KWIN_BIN = "/usr/bin/kwin_wayland"
+_FLATPAK_BIN = "/usr/bin/flatpak"
+
+
+def _is_verified_librespot_pid(pid, proc_root: str = "/proc") -> bool:
+    """DOM-01: True only for pid > 1 whose /proc cmdline is Deckify librespot.
+
+    Accepts the direct binary (argv[0] is LIBRESPOT_BIN or named librespot)
+    and the runuser/env privilege-drop wrapper from _build_deck_command
+    (argv[0] is runuser/env and LIBRESPOT_BIN appears as an exact argv
+    element). Anything else -- PID reuse by an unrelated process -- is
+    refused, so stale cleanup can never signal init, a process group
+    (pid <= 0), or a foreign process.
+    """
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        return False
+    try:
+        with open(os.path.join(proc_root, str(pid), "cmdline"), "rb") as f:
+            raw = f.read(8192)
+    except OSError:
+        return False
+    argv = [a.decode("utf-8", errors="replace") for a in raw.split(b"\x00") if a]
+    if not argv:
+        return False
+    bin_path = str(_m("LIBRESPOT_BIN", LIBRESPOT_BIN))
+    argv0_base = os.path.basename(argv[0])
+    if argv[0] == bin_path or argv0_base == "librespot":
+        return True
+    return argv0_base in ("runuser", "env") and bin_path in argv[1:]
+
+
+def _prepare_private_deck_dir(path: str) -> str:
+    """Create/force a 0o700 directory owned by deck (UID 1000) when root (D-06).
+
+    Refuses symlinks so a planted link cannot redirect the onevent socket
+    or librespot cache into a system directory.
+    """
+    if os.path.islink(path):
+        raise RuntimeError(f"Refusing symlinked private directory: {path}")
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if os.path.islink(path) or not os.path.isdir(path):
+        raise RuntimeError(f"Private directory is not a real directory: {path}")
+    os.chmod(path, 0o700)
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+        os.chown(path, DECK_UID, DECK_UID)
+    return path
+
+
+def _prepare_onevent_socket_dir(sock_file: str | None = None) -> str:
+    """0o700 deck-owned --onevent socket dir; socket itself deck-owned 0o600."""
+    sock = sock_file or _m("ONEVENT_SOCK_FILE", ONEVENT_SOCK_FILE)
+    parent = os.path.dirname(sock)
+    if not parent:
+        raise RuntimeError("Onevent socket path has no parent directory")
+    _prepare_private_deck_dir(parent)
+    if os.path.exists(sock) and not os.path.islink(sock):
+        # Listener (root) binds 0o600 root-owned; the deck emitter needs
+        # write access to connect, so hand the socket file to deck.
+        with contextlib.suppress(OSError):
+            os.chmod(sock, 0o600)
+            if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+                os.chown(sock, DECK_UID, DECK_UID)
+    return parent
+
+
+def _prepare_librespot_cache_dir(cache_dir: str | None = None) -> str:
+    """0o700 deck-owned librespot system-cache (holds Spotify credentials).
+
+    Existing root-created cache entries are handed to deck (no symlink
+    following) so the UID-1000 librespot can still read its credentials
+    after the D-06 drop instead of forcing a re-login.
+    """
+    cache = cache_dir or _m("CACHE_DIR", CACHE_DIR)
+    _prepare_private_deck_dir(cache)
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+        for dirpath, dirnames, filenames in os.walk(cache):
+            dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
+            for name in dirnames + filenames:
+                entry = os.path.join(dirpath, name)
+                if os.path.islink(entry):
+                    continue
+                with contextlib.suppress(OSError):
+                    os.chown(entry, DECK_UID, DECK_UID)
+    return cache
+
+
+
 def _write_spotify_client_prefs(self) -> None:
     """Write audio quality and playback settings to the Official Spotify Client prefs files."""
     try:
@@ -224,7 +311,7 @@ async def start_spotify_client(self) -> dict:
         before_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
         kwin_cmd, kwin_env = _m("_build_deck_command", _build_deck_command)(
             [
-                "kwin_wayland",
+                _KWIN_BIN,
                 "--virtual",
                 "--xwayland",
                 "--socket",
@@ -258,7 +345,7 @@ async def start_spotify_client(self) -> dict:
 
         sp_cmd, sp_env = _m("_build_deck_command", _build_deck_command)(
             [
-                "flatpak",
+                _FLATPAK_BIN,
                 "run",
                 "--nosocket=wayland",
                 f"--env=DISPLAY={disp}",
@@ -320,20 +407,28 @@ async def start_librespot(self) -> dict:
 
     self._kill_stale_librespot()
 
-    if not _m("os", os).path.isfile(_m("LIBRESPOT_BIN", LIBRESPOT_BIN)):
-        msg = f"librespot binary not found at {_m('LIBRESPOT_BIN', LIBRESPOT_BIN)}"
+    librespot_bin = str(_m("LIBRESPOT_BIN", LIBRESPOT_BIN))
+    if not os.path.isabs(librespot_bin) or not _m("os", os).path.isfile(librespot_bin):
+        msg = f"librespot binary not found at {librespot_bin}"
         decky.logger.error(msg)
         await decky.emit("librespot_status", {"running": False, "error": msg})
         return {"ok": False, "error": msg}
 
-    os.makedirs(_m("CACHE_DIR", CACHE_DIR), exist_ok=True)
+    try:
+        _prepare_librespot_cache_dir()
+        _prepare_onevent_socket_dir()
+    except Exception as e:
+        msg = f"Failed to prepare private librespot directories: {e}"
+        decky.logger.error(msg)
+        await decky.emit("librespot_status", {"running": False, "error": msg})
+        return {"ok": False, "error": msg}
 
     settings = self._settings
     bitrate_str = str(settings.get("audio_quality", settings.get("bitrate", 320)))
     if bitrate_str not in VALID_LIBRESPOT_QUALITIES:
         bitrate_str = "320"
     cmd = [
-        _m("LIBRESPOT_BIN", LIBRESPOT_BIN),
+        librespot_bin,
         "--name",
         settings.get("device_name") or _m("socket", socket).gethostname(),
         "--device-type",
@@ -371,16 +466,30 @@ async def start_librespot(self) -> dict:
     except Exception as e:
         decky.logger.warning("Failed to write --onevent emitter script: %s", e)
 
-    env = os.environ.copy()
+    # D-06: always drop to deck (UID 1000) via runuser with sanitized env
+    # (LD_LIBRARY_PATH etc. stripped by _build_deck_command). Fail closed:
+    # if privilege-drop preparation fails as root, never spawn as root.
+    try:
+        deck_cmd, env = _m("_build_deck_command", _build_deck_command)(
+            cmd,
+            extra_env={
+                "PULSE_SERVER": PULSE_SERVER,
+                "DECKIFY_EVENT_SOCK": _m("ONEVENT_SOCK_FILE", ONEVENT_SOCK_FILE),
+            },
+        )
+    except Exception as e:
+        msg = f"Refusing to start librespot without UID-1000 privilege drop: {e}"
+        decky.logger.error(msg)
+        await decky.emit("librespot_status", {"running": False, "error": msg})
+        return {"ok": False, "error": msg}
     env.pop("LD_LIBRARY_PATH", None)
-    env["PULSE_SERVER"] = PULSE_SERVER
-    env["DECKIFY_EVENT_SOCK"] = ONEVENT_SOCK_FILE
 
-    decky.logger.info("Starting librespot: %s", " ".join(cmd))
+    decky.logger.info("Starting librespot: %s", " ".join(deck_cmd))
     try:
         self._process = _m("subprocess", subprocess).Popen(
-            cmd,
+            deck_cmd,
             env=env,
+            shell=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -438,7 +547,7 @@ async def _kill_spotify_client(self):
             with contextlib.suppress(Exception):  # pragma: no cover
                 sp_proc.kill()
     try:
-        cmd, env = _m("_build_deck_command", _build_deck_command)(["flatpak", "kill", SPOTIFY_FLATPAK_ID])
+        cmd, env = _m("_build_deck_command", _build_deck_command)([_FLATPAK_BIN, "kill", SPOTIFY_FLATPAK_ID])
         await _m("_exec", _exec)(lambda: subprocess.run(cmd, env=env, capture_output=True), timeout=4)
     except Exception as _exc:
         decky.logger.debug(f'[lifecycle:443] suppressed error: {_exc}')
@@ -484,28 +593,45 @@ async def _kill_librespot(self):
 
 
 def _kill_stale_librespot(self):
-    """Kill orphan librespot left by a previous plugin instance via PID file."""
+    """Kill orphan librespot left by a previous plugin instance via PID file.
+
+    DOM-01: refuse PID <= 1 / negative (never signal init or a process
+    group) and verify /proc/<pid>/cmdline is Deckify's librespot (or its
+    runuser wrapper) before any signal, so a reused PID is never killed.
+    Only the verified PID is signalled -- never killpg.
+    """
     try:
         with open(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE)) as f:
             old_pid = int(f.read().strip())
     except (FileNotFoundError, ValueError):
         return
-    try:
-        os.kill(old_pid, 0)  # check alive
-    except (ProcessLookupError, OSError):
+    if isinstance(old_pid, bool) or old_pid <= 1:
+        decky.logger.warning("Refusing stale-librespot kill for invalid pid=%r", old_pid)
+        self._clear_pid()
+        return
+    if not _is_verified_librespot_pid(old_pid):
+        decky.logger.warning(
+            "Refusing stale-librespot kill pid=%d: cmdline is not Deckify librespot", old_pid
+        )
         self._clear_pid()
         return
     decky.logger.info("Killing stale librespot pid=%d", old_pid)
-    with contextlib.suppress(ProcessLookupError):
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.kill(old_pid, 15)  # SIGTERM
     self._clear_pid()
 
 
 @staticmethod
 def _write_pid(pid: int):
-    os.makedirs(os.path.dirname(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE)), exist_ok=True)
-    with open(_m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE), "w") as f:
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        return
+    pid_file = _m("LIBRESPOT_PID_FILE", LIBRESPOT_PID_FILE)
+    os.makedirs(os.path.dirname(pid_file), exist_ok=True)
+    fd = os.open(pid_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "w") as f:
         f.write(str(pid))
+    with contextlib.suppress(OSError):
+        os.chmod(pid_file, 0o600)
 
 
 @staticmethod
