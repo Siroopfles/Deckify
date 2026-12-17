@@ -15,6 +15,7 @@ import type {
   GenericOkResult,
   ImageResult,
   LocaleResult,
+  PendingClientIdResult,
   ResilienceStatusResult,
   RpcResult,
   SettingMutationResult,
@@ -26,6 +27,7 @@ import type {
 import {
   AuthStatusResultSchema,
   LocaleResultSchema,
+  PendingClientIdResultSchema,
   ProfilesResultSchema,
   ResilienceStatusResultSchema,
   RpcResultSchema,
@@ -63,6 +65,26 @@ export const settingsRpc = {
 
   logoutSpotify: (): Promise<GenericOkResult> =>
     invokeOk("logout_spotify"),
+
+  // Gap-fix 47-02: client_id offered via the mobile LAN page, confirmed on
+  // the Deck only. get returns a masked preview, never the full value.
+  getPendingClientId: (): Promise<PendingClientIdResult> =>
+    invokeValidated<[], PendingClientIdResult>(
+      "get_pending_client_id",
+      PendingClientIdResultSchema,
+    ),
+
+  confirmPendingClientId: (): Promise<PendingClientIdResult> =>
+    invokeValidated<[], PendingClientIdResult>(
+      "confirm_pending_client_id",
+      PendingClientIdResultSchema,
+    ),
+
+  rejectPendingClientId: (): Promise<PendingClientIdResult> =>
+    invokeValidated<[], PendingClientIdResult>(
+      "reject_pending_client_id",
+      PendingClientIdResultSchema,
+    ),
 
   getSpotifyClientAuthStatus: (): Promise<SpotifyClientAuthStatusResult> =>
     invokeValidated<[], SpotifyClientAuthStatusResult>(

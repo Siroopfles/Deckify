@@ -400,6 +400,14 @@ export interface StartOAuthResult {
   error?: string | null;
 }
 
+export interface PendingClientIdResult {
+  ok: boolean;
+  pending?: boolean | null;
+  masked_client_id?: string | null;
+  expires_in_seconds?: number | null;
+  error?: string | null;
+}
+
 export interface SeekResult {
   ok: boolean;
   position_ms?: number | null;

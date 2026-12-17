@@ -48,6 +48,22 @@ class StartOAuthResult:
     error: str | None = None
 
 
+@contract(passthrough=True)
+@dataclass
+class PendingClientIdResult:
+    """Result from get/confirm/reject_pending_client_id (gap-fix 47-02).
+
+    ``masked_client_id`` is a preview only; the full offered value never
+    leaves the backend before Deck confirmation.
+    """
+
+    ok: bool
+    pending: bool | None = None
+    masked_client_id: str | None = None
+    expires_in_seconds: int | None = None
+    error: str | None = None
+
+
 @contract(passthrough=False)
 @dataclass
 class SeekResult:
@@ -446,6 +462,9 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "stop_librespot": RpcMethodSpec("stop_librespot", (), "RpcResult"),
     "start_oauth": RpcMethodSpec("start_oauth", ("str", "str | None"), "StartOAuthResult"),
     "get_auth_status": RpcMethodSpec("get_auth_status", (), "AuthStatusResult"),
+    "get_pending_client_id": RpcMethodSpec("get_pending_client_id", (), "PendingClientIdResult"),
+    "confirm_pending_client_id": RpcMethodSpec("confirm_pending_client_id", (), "PendingClientIdResult"),
+    "reject_pending_client_id": RpcMethodSpec("reject_pending_client_id", (), "PendingClientIdResult"),
     "set_volume": RpcMethodSpec("set_volume", ("int",), "RpcResult"),
     "seek_playback": RpcMethodSpec("seek_playback", ("int", "str"), "SeekResult"),
     "set_shuffle": RpcMethodSpec("set_shuffle", ("bool", "str"), "ShuffleResult"),

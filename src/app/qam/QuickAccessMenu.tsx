@@ -50,13 +50,16 @@ import {
   applyThemeBusSync,
   backendBindCurrentMusicToGame,
   backendClearOfflineOutbox,
+  backendConfirmPendingClientId,
   backendControlPlayback,
   backendGetAuthStatus,
   backendGetDevices,
   backendGetDuckingState,
   backendGetOfflineOutboxState,
+  backendGetPendingClientId,
   backendGetStatus,
   backendQuickPlayPinned,
+  backendRejectPendingClientId,
   backendRestoreBookmark,
   backendSeekPlayback,
   backendSetPlaybackSpeed,
@@ -670,11 +673,19 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
   );
 };
 
+interface PendingClientIdInfo {
+  maskedClientId: string;
+  expiresInSeconds: number;
+}
+
 interface QamAuthAndAlertsProps {
   authenticated: boolean;
   needsReauth: boolean;
   qrUrl: string | null;
   onStartLogin: () => void;
+  pendingClientId: PendingClientIdInfo | null;
+  onConfirmPendingClientId: () => void;
+  onRejectPendingClientId: () => void;
   resilienceStatus: ResilienceStatusInfo | null;
   resiliencePromptHeldEnabled: boolean;
   onRestoreBookmark: () => void;
@@ -729,6 +740,9 @@ const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   needsReauth,
   qrUrl,
   onStartLogin,
+  pendingClientId,
+  onConfirmPendingClientId,
+  onRejectPendingClientId,
   resilienceStatus,
   resiliencePromptHeldEnabled,
   onRestoreBookmark,
@@ -762,6 +776,48 @@ const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
               )}
             </div>
           </PanelSectionRow>
+          {pendingClientId && (
+            <PanelSectionRow>
+              <div
+                data-testid="qam-pending-client-id-banner"
+                style={{
+                  ...QAM_CARD_STYLE,
+                  padding: "10px 12px",
+                  border: "1px solid rgba(29, 185, 84, 0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
+                  Confirm Spotify Client ID from your phone?
+                </div>
+                <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>
+                  Client ID {pendingClientId.maskedClientId} was entered on the mobile
+                  login page. It is only saved if you confirm here.
+                </div>
+                <Focusable
+                  flow-children="horizontal"
+                  style={{ display: "flex", gap: 6, width: "100%" }}
+                >
+                  <DialogButton
+                    data-testid="qam-pending-client-id-confirm"
+                    onClick={onConfirmPendingClientId}
+                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Confirm &amp; Save
+                  </DialogButton>
+                  <DialogButton
+                    data-testid="qam-pending-client-id-reject"
+                    onClick={onRejectPendingClientId}
+                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Reject
+                  </DialogButton>
+                </Focusable>
+              </div>
+            </PanelSectionRow>
+          )}
           {!qrUrl && (
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={onStartLogin}>Show Login QR Code</ButtonItem>
@@ -1432,6 +1488,8 @@ function useQamState() {
   const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [needsReauth, setNeedsReauth] = useState<boolean>(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [pendingClientId, setPendingClientId] = useState<PendingClientIdInfo | null>(null);
+  const pendingClientIdConfirmedRef = useRef<boolean>(false);
   const [isDucked, setIsDucked] = useState<boolean>(false);
   const [effectiveVolume, setEffectiveVolume] = useState<number | null>(null);
   const [hasGameOverride, setHasGameOverride] = useState<boolean>(false);
@@ -1467,7 +1525,8 @@ function useQamState() {
     durationMs, setDurationMs, volume, setVolume, devices, setDevices,
     activeDeviceId, setActiveDeviceId, shuffleState, setShuffleState,
     repeatState, setRepeatState, isLiked, setIsLiked, authenticated, setAuthenticated,
-    needsReauth, setNeedsReauth, qrUrl, setQrUrl, isDucked, setIsDucked,
+    needsReauth, setNeedsReauth, qrUrl, setQrUrl, pendingClientId, setPendingClientId,
+    pendingClientIdConfirmedRef, isDucked, setIsDucked,
     effectiveVolume, setEffectiveVolume, hasGameOverride, setHasGameOverride,
     activeGameAppId, setActiveGameAppId, contextUri, setContextUri,
     optimisticContextUri, setOptimisticContextUri, controlsExpanded, setControlsExpanded,
@@ -1499,6 +1558,23 @@ function useQamRefreshers(s: QamState) {
       if (auth) {
         st.setAuthenticated(auth.authenticated);
         st.setNeedsReauth(auth.needs_reauth);
+      }
+      // Gap-fix 47-02: lightweight pending check, only while the QR login
+      // is open and only on this existing refresh interval.
+      if (st.qrUrl) {
+        const pending = await backendGetPendingClientId().catch(() => null);
+        if (pending?.pending) {
+          st.setPendingClientId({
+            maskedClientId: pending.masked_client_id ?? "",
+            expiresInSeconds: pending.expires_in_seconds ?? 0,
+          });
+        } else if (pending) {
+          if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
+            // Expired (or rejected elsewhere): the QR nonce is dead.
+            st.setQrUrl(null);
+          }
+          st.setPendingClientId(null);
+        }
       }
     } catch (err: unknown) {
       console.debug("[Deckify QAM] refreshStatus failed", err);
@@ -1766,8 +1842,33 @@ function useQamOutboxAndSettingsActions(
   const handleStartLogin = async () => {
     try {
       const res = await backendStartOAuth("qr");
-      if (res.ok && res.landing_url) s.setQrUrl(res.landing_url);
+      if (res.ok && res.landing_url) {
+        s.pendingClientIdConfirmedRef.current = false;
+        s.setPendingClientId(null);
+        s.setQrUrl(res.landing_url);
+      }
     } catch (err: unknown) { console.debug("[Deckify QAM] startOAuth failed", err); }
+  };
+  const handleConfirmPendingClientId = async () => {
+    try {
+      const res = await backendConfirmPendingClientId();
+      if (res.ok) {
+        // Keep the QR/session: the phone still taps Continue to log in.
+        s.pendingClientIdConfirmedRef.current = true;
+        s.setPendingClientId(null);
+        toaster.toast({ title: "Deckify", body: "Client ID saved. Tap Continue on your phone to log in.", duration: 4000 });
+      } else {
+        s.setPendingClientId(null);
+        toaster.toast({ title: "Deckify", body: "Client ID could not be saved. Start the login again.", duration: 4000 });
+      }
+    } catch (err: unknown) { console.debug("[Deckify QAM] confirmPendingClientId failed", err); }
+  };
+  const handleRejectPendingClientId = async () => {
+    try {
+      await backendRejectPendingClientId();
+    } catch (err: unknown) { console.debug("[Deckify QAM] rejectPendingClientId failed", err); }
+    s.setPendingClientId(null);
+    s.setQrUrl(null);
   };
   const handleTravelModeChange = async (val: boolean) => {
     s.setTravelModeEnabled(val);
@@ -1791,7 +1892,7 @@ function useQamOutboxAndSettingsActions(
   };
   return {
     handleRestoreBookmark, handleQuickBind, handleQuickPlayPinned, handleCycleSpeed,
-    handleStartLogin, handleSyncOutboxNow, handleClearOutbox, handleTravelModeChange, handleSelectTvOverride,
+    handleStartLogin, handleConfirmPendingClientId, handleRejectPendingClientId, handleSyncOutboxNow, handleClearOutbox, handleTravelModeChange, handleSelectTvOverride,
     handleToggleTvMiniHud, handleEnterPocketMode,
   };
 }
@@ -2009,7 +2110,11 @@ function renderQamSections({
       )}
       <QamAuthAndAlerts
         authenticated={s.authenticated} needsReauth={s.needsReauth} qrUrl={s.qrUrl}
-        onStartLogin={actions.handleStartLogin} resilienceStatus={s.resilienceStatus}
+        onStartLogin={actions.handleStartLogin}
+        pendingClientId={s.pendingClientId}
+        onConfirmPendingClientId={() => void actions.handleConfirmPendingClientId()}
+        onRejectPendingClientId={() => void actions.handleRejectPendingClientId()}
+        resilienceStatus={s.resilienceStatus}
         resiliencePromptHeldEnabled={s.settings.resilience_prompt_held_enabled !== false}
         onRestoreBookmark={actions.handleRestoreBookmark} ecoSleepVisible={ecoSleepVisible}
         onWakeAndPlay={engine.handleWakeAndPlay}

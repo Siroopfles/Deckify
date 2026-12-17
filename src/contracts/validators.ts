@@ -401,6 +401,14 @@ export const StartOAuthResultSchema = v.strictObject({
   error: v.optional(v.nullable(v.string())),
 });
 
+export const PendingClientIdResultSchema = v.looseObject({
+  ok: v.boolean(),
+  pending: v.optional(v.nullable(v.boolean())),
+  masked_client_id: v.optional(v.nullable(v.string())),
+  expires_in_seconds: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
 export const SeekResultSchema = v.strictObject({
   ok: v.boolean(),
   position_ms: v.optional(v.nullable(v.number())),
