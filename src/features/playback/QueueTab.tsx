@@ -31,6 +31,20 @@ export interface QueueTabProps {
   setQueueTracks?: Dispatch<SetStateAction<TrackItem[]>>;
 }
 
+/**
+ * FE-FEAT-02: escape a row key before interpolating it into an attribute
+ * selector, so a crafted key cannot break out of [data-row-key="..."] or
+ * throw a DOMException. Uses CSS.escape when available (CEF), with a
+ * backslash-escaping fallback for test DOMs without it.
+ */
+export function escapeCssAttrValue(value: string): string {
+  const css = (globalThis as { CSS?: { escape?: (v: string) => string } }).CSS;
+  if (css && typeof css.escape === "function") {
+    return css.escape(value);
+  }
+  return value.replace(/["\\\]]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ");
+}
+
 const COMPACT_BTN_STYLE = {
   width: "auto",
   minWidth: "auto",
@@ -346,7 +360,9 @@ function renderQueueInlineControls(opts: {
           onClick={() => {
             if (adjacentRowKey && typeof document !== "undefined" && typeof requestAnimationFrame === "function") {
               requestAnimationFrame(() => {
-                const row = document.querySelector(`[data-row-key="${adjacentRowKey}"]`) as HTMLElement | null;
+                const row = document.querySelector(
+                  `[data-row-key="${escapeCssAttrValue(adjacentRowKey)}"]`,
+                ) as HTMLElement | null;
                 row?.focus?.();
               });
             }

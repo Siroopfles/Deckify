@@ -20,6 +20,7 @@ import {
   isValidCanvasUrl,
   resolveSafeArtworkUrl,
   safeCssBackgroundImage,
+  ImageRequestQueue,
 } from "./imagePipeline";
 
 describe("imagePipeline", () => {
@@ -109,5 +110,83 @@ describe("47-05 strict URL/MIME validators (FE-CORE-17, APP-03/22/25, SH-03/05)"
     ).toBe('url("data:image/jpeg;base64,ABC123")');
     expect(safeCssBackgroundImage("data:image/svg+xml;base64,PHN2Zz4=")).toBeUndefined();
     expect(safeCssBackgroundImage(null)).toBeUndefined();
+  });
+});
+
+describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
+  beforeEach(() => {
+    clearImageCache();
+    mockGetImage.mockReset();
+  });
+
+  afterEach(() => {
+    clearImageCache();
+  });
+
+  it("rejects non-https, prefix-bypass and non-raster data URIs without calling the backend", async () => {
+    await expect(fetchWithQueueAndCache("http://i.scdn.co/image/abc")).resolves.toBeNull();
+    await expect(
+      fetchWithQueueAndCache("http://127.0.0.1.attacker.tld/a.png"),
+    ).resolves.toBeNull();
+    await expect(
+      fetchWithQueueAndCache("data:image/svg+xml;base64,PHN2Zz4="),
+    ).resolves.toBeNull();
+    await expect(fetchWithQueueAndCache("https://evil.example/a.png")).resolves.toBeNull();
+    expect(mockGetImage).not.toHaveBeenCalled();
+  });
+
+  it("returns raster data URIs as-is and drops non-raster proxy responses", async () => {
+    await expect(fetchWithQueueAndCache("data:image/png;base64,iVBORw0KGgo=")).resolves.toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
+    mockGetImage.mockResolvedValueOnce({
+      ok: true,
+      data_url: "data:image/svg+xml;base64,PHN2Zz4=",
+    });
+    await expect(fetchWithQueueAndCache("https://i.scdn.co/image/svg-resp")).resolves.toBeNull();
+    expect(imgMemoryCache.has("https://i.scdn.co/image/svg-resp")).toBe(false);
+  });
+
+  it("cancels queued requests on abort so they never block the FIFO queue", async () => {
+    const queue = new ImageRequestQueue(1);
+    let releaseFirst: () => void = () => {};
+    const first = queue.enqueue(
+      () => new Promise<string>((resolve) => { releaseFirst = () => resolve("first"); }),
+    );
+    const controller = new AbortController();
+    const secondTask = vi.fn(async () => "second");
+    const second = queue.enqueue(secondTask, controller.signal);
+    const third = queue.enqueue(async () => "third");
+    expect(queue.pending).toBe(2);
+
+    controller.abort();
+    await expect(second).rejects.toMatchObject({ name: "AbortError" });
+    expect(queue.pending).toBe(1);
+    expect(secondTask).not.toHaveBeenCalled();
+
+    releaseFirst();
+    await expect(first).resolves.toBe("first");
+    await expect(third).resolves.toBe("third");
+    expect(queue.pending).toBe(0);
+  });
+
+  it("fetchWithQueueAndCache resolves null when aborted while queued", async () => {
+    // Saturate the shared queue (maxConcurrent 4) with hanging backend calls.
+    let release: () => void = () => {};
+    mockGetImage.mockImplementation(
+      () => new Promise((resolve) => { release = () => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" }); }),
+    );
+    const hanging = [0, 1, 2, 3].map((i) =>
+      fetchWithQueueAndCache(`https://i.scdn.co/image/hang-${i}`),
+    );
+    const controller = new AbortController();
+    const queued = fetchWithQueueAndCache("https://i.scdn.co/image/queued-abort", {
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(queued).resolves.toBeNull();
+    expect(mockGetImage).toHaveBeenCalledTimes(4);
+    release();
+    await Promise.all(hanging);
   });
 });

@@ -173,15 +173,42 @@ export class ImageLruCache {
   }
 }
 
+function makeAbortError(): Error {
+  const err = new Error("Image request aborted");
+  err.name = "AbortError";
+  return err;
+}
+
 export class ImageRequestQueue {
   private activeCount = 0;
   private queue: Array<() => void> = [];
 
   constructor(private maxConcurrent: number = 4) {}
 
-  enqueue<T>(task: () => Promise<T>): Promise<T> {
+  /**
+   * SH-05: queued (not yet started) requests can be cancelled via
+   * AbortSignal so scrolled-past VirtualList items never head-of-line
+   * block the FIFO queue. Already-running tasks finish normally; callers
+   * ignore their result after aborting.
+   */
+  enqueue<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(makeAbortError());
+        return;
+      }
+      let started = false;
+      const onAbort = () => {
+        if (started) return;
+        const idx = this.queue.indexOf(run);
+        if (idx >= 0) {
+          this.queue.splice(idx, 1);
+          reject(makeAbortError());
+        }
+      };
       const run = () => {
+        started = true;
+        signal?.removeEventListener("abort", onAbort);
         this.activeCount++;
         task()
           .then(resolve)
@@ -196,12 +223,13 @@ export class ImageRequestQueue {
         run();
       } else {
         this.queue.push(run);
+        signal?.addEventListener("abort", onAbort, { once: true });
       }
     });
   }
 
   private next(): void {
-    if (this.queue.length > 0 && this.activeCount < this.maxConcurrent) {
+    while (this.queue.length > 0 && this.activeCount < this.maxConcurrent) {
       const nextTask = this.queue.shift();
       if (nextTask) nextTask();
     }
@@ -225,7 +253,23 @@ export function clearImageCache(): void {
   imgPending.clear();
 }
 
-export function fetchWithQueueAndCache(src: string): Promise<string | null> {
+export function fetchWithQueueAndCache(
+  src: string,
+  options?: { signal?: AbortSignal },
+): Promise<string | null> {
+  // SH-05: only allowlisted remote/local-cover URLs reach the backend
+  // proxy; non-https, prefix-bypass and non-raster data URIs are rejected
+  // locally. Raster data URIs are already CSP-safe and returned as-is.
+  if (isSafeImageDataUri(src)) {
+    return Promise.resolve(src);
+  }
+  if (!isSafeFetchableImageUrl(src)) {
+    return Promise.resolve(null);
+  }
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    return Promise.resolve(null);
+  }
   const cached = imgMemoryCache.get(src);
   if (cached !== undefined) {
     return Promise.resolve(cached);
@@ -233,9 +277,10 @@ export function fetchWithQueueAndCache(src: string): Promise<string | null> {
   let promise = imgPending.get(src);
   if (!promise) {
     promise = imgRequestQueue
-      .enqueue(() => backendGetImage(src))
+      .enqueue(() => backendGetImage(src), signal)
       .then((res) => {
-        if (res && res.ok && res.data_url) {
+        // Defense-in-depth: only cache/render raster data URIs from the proxy.
+        if (res && res.ok && res.data_url && isSafeImageDataUri(res.data_url)) {
           imgMemoryCache.set(src, res.data_url);
           return res.data_url;
         }
@@ -246,6 +291,18 @@ export function fetchWithQueueAndCache(src: string): Promise<string | null> {
         imgPending.delete(src);
       });
     imgPending.set(src, promise);
+  } else if (signal) {
+    // Shared in-flight request: aborting this caller resolves null for it
+    // without cancelling the fetch other consumers still wait on.
+    const shared = promise;
+    return new Promise<string | null>((resolve) => {
+      const onAbort = () => resolve(null);
+      signal.addEventListener("abort", onAbort, { once: true });
+      void shared.then((value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(signal.aborted ? null : value);
+      });
+    });
   }
   return promise;
 }

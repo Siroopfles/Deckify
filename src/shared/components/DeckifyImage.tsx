@@ -8,6 +8,8 @@ import {
   imgRequestQueue,
   imgPending,
   fetchWithQueueAndCache,
+  isSafeDirectImageUrl,
+  isSafeFetchableImageUrl,
 } from "./imagePipeline";
 
 export {
@@ -47,50 +49,78 @@ export interface DeckifyImageProps {
   fallback?: ReactNode;
 }
 
+interface ResolvedImageState {
+  forSrc: string | null;
+  dataUrl: string | null;
+  isLoading: boolean;
+}
+
+export function getInitialDeckifyImageState(src?: string | null): ResolvedImageState {
+  if (!src) return { forSrc: null, dataUrl: null, isLoading: false };
+  // SH-03: exact-loopback + raster data URIs render directly; prefix
+  // bypasses (127.0.0.1.attacker.tld) and SVG/HTML data URIs never do.
+  if (isSafeDirectImageUrl(src)) {
+    return { forSrc: src, dataUrl: src, isLoading: false };
+  }
+  if (!isSafeFetchableImageUrl(src)) {
+    return { forSrc: src, dataUrl: null, isLoading: false };
+  }
+  const cached = imgMemoryCache.get(src);
+  return { forSrc: src, dataUrl: cached || null, isLoading: !cached };
+}
+
 function useResolvedImageSource(src?: string | null) {
-  const [dataUrl, setDataUrl] = useState<string | null>(() => {
-    if (!src) return null;
-    if (src.startsWith("data:") || src.startsWith("http://127.0.0.1")) return src;
-    return imgMemoryCache.get(src) || null;
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(() => {
-    if (!src) return false;
-    if (src.startsWith("data:") || src.startsWith("http://127.0.0.1")) return false;
-    return !imgMemoryCache.has(src);
-  });
+  const [resolved, setResolved] = useState<ResolvedImageState>(() =>
+    getInitialDeckifyImageState(src),
+  );
+  // SH-03: stale artwork is cleared immediately on src change — the
+  // displayed state is derived for the current src, so the previous
+  // track's cover is never shown while the next one loads.
+  const current =
+    resolved.forSrc === (src ?? null) ? resolved : getInitialDeckifyImageState(src);
 
   useEffect(() => {
     ensureShimmerStyle();
-    if (!src) {
-      setDataUrl(null);
-      setIsLoading(false);
-      return;
-    }
-    if (src.startsWith("data:") || src.startsWith("http://127.0.0.1")) {
-      setDataUrl(src);
-      setIsLoading(false);
+    if (!src || isSafeDirectImageUrl(src) || !isSafeFetchableImageUrl(src)) {
+      setResolved(getInitialDeckifyImageState(src));
       return;
     }
     const cached = imgMemoryCache.get(src);
     if (cached) {
-      setDataUrl(cached);
-      setIsLoading(false);
+      setResolved({ forSrc: src, dataUrl: cached, isLoading: false });
       return;
     }
 
-    setIsLoading(true);
+    setResolved({ forSrc: src, dataUrl: null, isLoading: true });
+    const controller =
+      typeof AbortController === "function" ? new AbortController() : null;
     let active = true;
-    fetchWithQueueAndCache(src).then((du) => {
-      if (!active) return;
-      setDataUrl(du);
-      setIsLoading(false);
-    });
+    fetchWithQueueAndCache(src, { signal: controller?.signal })
+      .then((du) => {
+        if (!active) return;
+        setResolved({ forSrc: src, dataUrl: du, isLoading: false });
+      })
+      .catch(() => {
+        if (!active) return;
+        setResolved({ forSrc: src, dataUrl: null, isLoading: false });
+      });
     return () => {
       active = false;
+      // SH-05: cancel the queued fetch when this row scrolls away / src
+      // changes so it cannot head-of-line block the image queue.
+      controller?.abort();
     };
   }, [src]);
 
-  return { dataUrl, setDataUrl, isLoading };
+  const setDataUrl = (next: string | null) => {
+    setResolved((prev) =>
+      prev.forSrc === (src ?? null)
+        ? { ...prev, dataUrl: next, isLoading: false }
+        : prev,
+    );
+  };
+
+  return { dataUrl: current.dataUrl, setDataUrl, isLoading: current.isLoading };
 }
 
 export function DeckifyImage({

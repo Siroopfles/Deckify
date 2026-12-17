@@ -1,4 +1,4 @@
-import { FC, useEffect, useRef } from "react";
+import { Component, FC, ReactNode, useEffect, useRef } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { FaQrcode, FaSignOutAlt, FaStopCircle, FaTimes, FaUser, FaUsers } from "react-icons/fa";
@@ -8,6 +8,65 @@ import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
 
 const SPOTIFY_URI_RE = /^spotify:(track|playlist|album|episode|show):([A-Za-z0-9]+)$/;
+
+export const MAX_JAM_JOIN_URL_LENGTH = 2048;
+
+const ALLOWED_JAM_HOSTS: ReadonlySet<string> = new Set([
+  "spotify.link",
+  "open.spotify.com",
+]);
+
+/**
+ * SH-04: a Jam join URL is only rendered as a QR code when it is a bounded
+ * https URL on an exact Spotify host — no credentials, no backslashes or
+ * control chars, max 2048 chars (phishing / QR-crash payload guard).
+ */
+export function isValidJamJoinUrl(raw: unknown): boolean {
+  if (typeof raw !== "string" || raw.length === 0) return false;
+  if (raw.length > MAX_JAM_JOIN_URL_LENGTH) return false;
+  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return false;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (url.username || url.password) return false;
+  return ALLOWED_JAM_HOSTS.has(url.hostname);
+}
+
+interface JamQrErrorBoundaryProps {
+  children: ReactNode;
+  fallback: ReactNode;
+}
+
+interface JamQrErrorBoundaryState {
+  hasError: boolean;
+}
+
+/** Local boundary so a malformed QR payload can never crash the modal. */
+export class JamQrErrorBoundary extends Component<
+  JamQrErrorBoundaryProps,
+  JamQrErrorBoundaryState
+> {
+  constructor(props: JamQrErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): JamQrErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(): void {
+    // Rendered fallback below is the user-visible handling; no URL is logged.
+  }
+
+  render(): ReactNode {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
 
 export function buildSpotifyDeepLink(uri?: string | null): string {
   if (!uri || typeof uri !== "string") return "";
@@ -46,20 +105,42 @@ function renderQrBody(qrUrl: string, loading: boolean, compact: boolean, errorMs
   const qrSize = compact ? 140 : 180;
   const qrPadding = compact ? 12 : 16;
 
-  if (qrUrl) {
+  if (qrUrl && isValidJamJoinUrl(qrUrl)) {
     return (
-      <div
-        style={{
-          background: "#FFFFFF",
-          padding: qrPadding,
-          borderRadius: 12,
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
+      <JamQrErrorBoundary
+        fallback={
+          <div
+            style={{
+              width: qrSize,
+              minHeight: compact ? 120 : 160,
+              borderRadius: 12,
+              background: "rgba(255,255,255,0.06)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+              textAlign: "center",
+              fontSize: 13,
+              opacity: 0.8,
+            }}
+          >
+            Could not render the Spotify Jam QR code safely. Retry Jam to get a fresh invite link.
+          </div>
+        }
       >
-        <QRCodeSVG value={qrUrl} size={qrSize} bgColor="#FFFFFF" fgColor="#000000" level="M" />
-      </div>
+        <div
+          style={{
+            background: "#FFFFFF",
+            padding: qrPadding,
+            borderRadius: 12,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <QRCodeSVG value={qrUrl} size={qrSize} bgColor="#FFFFFF" fgColor="#000000" level="M" />
+        </div>
+      </JamQrErrorBoundary>
     );
   }
 
@@ -165,7 +246,10 @@ function resolveJamCardState(params: {
 }) {
   const { audioBackend, jamSession, shareUri, loading } = params;
   const isSpotifyClient = audioBackend === "spotify_client";
-  const qrUrl = isSpotifyClient ? (jamSession?.join_url || "") : buildSpotifyDeepLink(shareUri);
+  const rawQrUrl = isSpotifyClient ? (jamSession?.join_url || "") : buildSpotifyDeepLink(shareUri);
+  // SH-04: invalid/oversized/non-Spotify join URLs are dropped entirely —
+  // never rendered as QR and never shown as tappable/copyable text.
+  const qrUrl = isValidJamJoinUrl(rawQrUrl) ? rawQrUrl : "";
   const effectiveError =
     isSpotifyClient && !loading && !qrUrl
       ? (jamSession?.error || "Could not retrieve Spotify Jam invite link. Ensure Official Spotify Client is ready and retry.")

@@ -4,6 +4,15 @@ vi.mock("@decky/api", () => ({
   callable: () => vi.fn(),
 }));
 
+vi.mock("react-icons/fa", () => ({
+  FaMusic: () => ({ type: "FaMusic", props: {} }),
+}));
+
+vi.mock("../../core/themeBus", () => ({
+  useAccentTheme: () => ({ animationsSuspended: false }),
+}));
+
+import { getInitialDeckifyImageState } from "./DeckifyImage";
 import {
   ImageLruCache,
   ImageRequestQueue,
@@ -194,5 +203,40 @@ describe("DeckifyImage Pipeline", () => {
       expect(imgMemoryCache.size).toBe(0);
       expect(imgPending.size).toBe(0);
     });
+  });
+});
+
+describe("47-05 SH-03 DeckifyImage source validation + stale clearing", () => {
+  it("rejects prefix-bypass loopback and non-raster data URIs", () => {
+    for (const evil of [
+      "http://127.0.0.1.attacker.tld/a.png",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "https://evil.example/a.png",
+    ]) {
+      const state = getInitialDeckifyImageState(evil);
+      expect(state.dataUrl).toBeNull();
+      expect(state.isLoading).toBe(false);
+    }
+  });
+
+  it("renders raster data URIs and exact loopback directly", () => {
+    expect(getInitialDeckifyImageState("data:image/jpeg;base64,ABC123").dataUrl).toBe(
+      "data:image/jpeg;base64,ABC123",
+    );
+    expect(getInitialDeckifyImageState("http://127.0.0.1:39281/art.jpg").dataUrl).toBe(
+      "http://127.0.0.1:39281/art.jpg",
+    );
+  });
+
+  it("clears stale artwork while a new src loads (state is keyed by src)", () => {
+    const previous = getInitialDeckifyImageState("data:image/jpeg;base64,OLDCOVER");
+    expect(previous.dataUrl).toBe("data:image/jpeg;base64,OLDCOVER");
+    // New uncached CDN src: derived state for the new src has no artwork yet,
+    // so the previous cover can never be displayed for it.
+    const next = getInitialDeckifyImageState("https://i.scdn.co/image/new-track-cover");
+    expect(next.forSrc).toBe("https://i.scdn.co/image/new-track-cover");
+    expect(next.dataUrl).toBeNull();
+    expect(next.isLoading).toBe(true);
   });
 });

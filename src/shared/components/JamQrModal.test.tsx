@@ -70,6 +70,17 @@ let refIdx = 0;
 let effectCleanups: Array<() => void> = [];
 
 vi.mock("react", () => ({
+  Component: class {
+    props: any;
+    state: any;
+    constructor(props: any) {
+      this.props = props;
+      this.state = {};
+    }
+    setState(next: any) {
+      this.state = { ...this.state, ...next };
+    }
+  },
   useState: (init: unknown) => [init, vi.fn()],
   useEffect: (fn: () => void | (() => void)) => {
     const cleanup = fn();
@@ -90,6 +101,8 @@ import { DeckifyImage } from "./DeckifyImage";
 import { InteractiveRow } from "./InteractiveRow";
 import {
   buildSpotifyDeepLink,
+  isValidJamJoinUrl,
+  JamQrErrorBoundary,
   JamQrCard,
   JamQrModal,
   JamQrCardProps,
@@ -509,5 +522,52 @@ describe("JamQrModal focus restoration", () => {
     expect(effectCleanups.length).toBeGreaterThanOrEqual(1);
     for (const cleanup of effectCleanups) cleanup();
     expect(prevEl.focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("47-05 SH-04 Jam join URL validation", () => {
+  it("accepts only bounded https Spotify hosts", () => {
+    expect(isValidJamJoinUrl("https://spotify.link/jam123")).toBe(true);
+    expect(isValidJamJoinUrl("https://open.spotify.com/track/abc")).toBe(true);
+    expect(isValidJamJoinUrl("https://evil.example/jam")).toBe(false);
+    expect(isValidJamJoinUrl("https://spotify.link.evil.example/jam")).toBe(false);
+    expect(isValidJamJoinUrl("http://spotify.link/jam123")).toBe(false);
+    expect(isValidJamJoinUrl("https://user:pass@spotify.link/jam123")).toBe(false);
+    expect(isValidJamJoinUrl(`https://spotify.link/${"a".repeat(2048)}`)).toBe(false);
+    expect(isValidJamJoinUrl("")).toBe(false);
+    expect(isValidJamJoinUrl(null)).toBe(false);
+  });
+
+  it("renders no QR code and no join URL text for a phishing join_url", () => {
+    const tree = JamQrCard(
+      makeCardProps({
+        jamSession: { active: true, join_url: "https://evil.example/jam", is_host: true },
+      }),
+    );
+    expect(findNodes(tree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
+    expect(collectText(tree)).not.toContain("evil.example");
+  });
+
+  it("renders no QR code for an oversized join_url", () => {
+    const tree = JamQrCard(
+      makeCardProps({
+        jamSession: {
+          active: true,
+          join_url: `https://spotify.link/${"a".repeat(2048)}`,
+          is_host: true,
+        },
+      }),
+    );
+    expect(findNodes(tree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
+  });
+
+  it("error boundary renders the safe fallback after a QR render error", () => {
+    const boundary = new JamQrErrorBoundary({
+      children: "qr",
+      fallback: "safe fallback",
+    } as any);
+    expect((boundary as any).render()).toBe("qr");
+    (boundary as any).state = JamQrErrorBoundary.getDerivedStateFromError();
+    expect((boundary as any).render()).toBe("safe fallback");
   });
 });
