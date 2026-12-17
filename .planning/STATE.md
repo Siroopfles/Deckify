@@ -5,17 +5,17 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: executing
-stopped_at: Phase 47 plans 01-02 complete on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
-last_updated: "2026-12-16T21:30:40Z"
-last_activity: 2026-12-16
-last_activity_desc: Phase 47 planned (6 plans); 47-01 verified green and 47-02 executed+verified green (20 + 42 target tests, 47-01 regression 38) on Muse trial branch
+stopped_at: Phase 47 plans 01-02 + 02-GAP complete on muse/phase-47-verify-47-01 (trial branch, awaiting Djes review/merge into gsd/phase-47-security-root-hardening)
+last_updated: "2026-12-17T06:15:00Z"
+last_activity: 2026-12-17
+last_activity_desc: Phase 47 planned (6 plans); 47-01 + 47-02 green, plus 47-02-GAP gap-closure (mobile client_id offer, Deck-confirm only; 30 oauth tests incl. 10 new, 47-01 regression 38, codegen 0 drift) on Muse trial branch
 state_head: 2d941b3a03c1e6bb42f56e730d5f692cddfa8d3c
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 7
-  percent: 64
+  completed_plans: 8
+  percent: 73
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 — security & `_root` hardening (plans 01-02 of 6 complete on Muse trial branch; 47-05/47-06 wave 1 next, then 47-03/47-04 wave 2)
+**Current focus:** Phase 47 — security & `_root` hardening (plans 01-02 of 6 + 02-GAP gap-closure complete on Muse trial branch; 47-05/47-06 wave 1 next, then 47-03/47-04 wave 2)
 
 ## Current Position
 
 Phase: 47 — security & `_root` hardening
-Plan: 02 of 06 complete (47-01-SUMMARY.md, 47-02-SUMMARY.md); 47-03..47-06 not started
+Plan: 02 of 06 complete + 02-GAP (47-01-SUMMARY.md, 47-02-SUMMARY.md, 47-02-GAP-SUMMARY.md); 47-03..47-06 not started
 Status: Executing — wave 1 in progress
-Last activity: 2026-12-16 — 47-02 executed and verified on muse/phase-47-verify-47-01 (7c634bb9, c7f72d6a, 21a8dfc8), awaiting review/merge into gsd/phase-47-security-root-hardening
+Last activity: 2026-12-17 — 47-02-GAP executed and verified on muse/phase-47-verify-47-01 (82aa1888 backend, c4f3ea8e frontend), awaiting review/merge into gsd/phase-47-security-root-hardening; hardware UAT + frontend typecheck/lint/test/build still open (see 47-02-GAP-SUMMARY.md)
 
 
 ## Performance Metrics
@@ -236,10 +236,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T21:17:12Z
-Stopped at: Phase 47 plan 01 verified; next is wave-1 plans 47-02, 47-05, 47-06
-Resume file: .planning/phases/47-security-root-hardening/47-01-SUMMARY.md
+Last session: 2026-12-17T06:15:00Z
+Stopped at: Phase 47 plans 01-02 + 02-GAP complete on Muse trial branch; next is Djes review/merge, then wave-1 plans 47-05, 47-06
+Resume file: .planning/phases/47-security-root-hardening/47-02-GAP-SUMMARY.md
 
 ## Operator Next Steps
 
-- Review/merge muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening, then execute wave-1 plans 47-02, 47-05 and 47-06
+- Review/merge muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (incl. hardware UAT for 47-02-GAP and frontend gates in full checkout), then execute wave-1 plans 47-05 and 47-06
