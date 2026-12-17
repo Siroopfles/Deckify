@@ -24,6 +24,7 @@ const ALLOWED_JAM_HOSTS: ReadonlySet<string> = new Set([
 export function isValidJamJoinUrl(raw: unknown): boolean {
   if (typeof raw !== "string" || raw.length === 0) return false;
   if (raw.length > MAX_JAM_JOIN_URL_LENGTH) return false;
+  // eslint-disable-next-line no-control-regex -- SH-04: control chars in a join URL are exactly what this guard rejects
   if (/[\\\u0000-\u001f\u007f]/.test(raw)) return false;
   let url: URL;
   try {

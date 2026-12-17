@@ -172,9 +172,12 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
 
   it("fetchWithQueueAndCache resolves null when aborted while queued", async () => {
     // Saturate the shared queue (maxConcurrent 4) with hanging backend calls.
-    let release: () => void = () => {};
+    // Collect every resolver: overwriting a single `release` would leave
+    // 3 of the 4 hanging promises unresolved and Promise.all below would
+    // never settle (test timeout).
+    const releases: Array<() => void> = [];
     mockGetImage.mockImplementation(
-      () => new Promise((resolve) => { release = () => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" }); }),
+      () => new Promise((resolve) => { releases.push(() => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" })); }),
     );
     const hanging = [0, 1, 2, 3].map((i) =>
       fetchWithQueueAndCache(`https://i.scdn.co/image/hang-${i}`),
@@ -186,7 +189,7 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
     controller.abort();
     await expect(queued).resolves.toBeNull();
     expect(mockGetImage).toHaveBeenCalledTimes(4);
-    release();
+    releases.forEach((release) => release());
     await Promise.all(hanging);
   });
 });

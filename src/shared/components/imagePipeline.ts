@@ -47,6 +47,7 @@ export const ALLOWED_REMOTE_IMAGE_HOSTS: ReadonlySet<string> = new Set([
 function hasUnsafeUrlChars(raw: string): boolean {
   // Backslashes and control chars (incl. CR/LF) can smuggle a different
   // origin past URL parsing or break out of CSS url("...") quoting.
+  // eslint-disable-next-line no-control-regex -- SH-03/SH-05: control chars in a URL are exactly what this guard rejects
   return /[\\\u0000-\u001f\u007f]/.test(raw);
 }
 

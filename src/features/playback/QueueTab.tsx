@@ -42,6 +42,7 @@ export function escapeCssAttrValue(value: string): string {
   if (css && typeof css.escape === "function") {
     return css.escape(value);
   }
+  // eslint-disable-next-line no-control-regex -- FE-FEAT-02: strip control chars from the attribute-selector fallback
   return value.replace(/["\\\]]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ");
 }
 

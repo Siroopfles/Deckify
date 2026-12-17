@@ -160,10 +160,18 @@ vi.mock("react/jsx-runtime", () => ({
 
 let hookValues: any[] = [];
 let hookIdx = 0;
+// Slots are shared across components rendered in one test (QAM content and
+// the overlay wrapper both restart at hookIdx 0), so a slot's kind can
+// change between renders. Track ref slots explicitly: since the 47-02-GAP
+// QAM hooks (pendingClientId) shifted QAM state slots, the activeGameAppId
+// state (1091500) otherwise lands on the wrapper's activeUriRef slot and
+// useRef returns the number instead of a { current } object.
+let refSlots = new Set<number>();
 let effectCleanups: Array<() => void> = [];
 function resetHooks() {
   hookValues = [];
   hookIdx = 0;
+  refSlots = new Set();
   effectCleanups = [];
 }
 
@@ -179,7 +187,8 @@ vi.mock("react", () => ({
   },
   useState: (init: any) => {
     const i = hookIdx++;
-    if (!(i in hookValues)) {
+    if (!(i in hookValues) || refSlots.has(i)) {
+      refSlots.delete(i);
       hookValues[i] = typeof init === "function" ? init() : init;
     }
     const setter = (val: any) => {
@@ -189,7 +198,8 @@ vi.mock("react", () => ({
   },
   useRef: (init: any) => {
     const i = hookIdx++;
-    if (!(i in hookValues)) {
+    if (!refSlots.has(i)) {
+      refSlots.add(i);
       hookValues[i] = { current: init };
     }
     return hookValues[i];
