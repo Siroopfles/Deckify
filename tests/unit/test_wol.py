@@ -188,13 +188,13 @@ def test_check_host_reachable_ping_fallback_strips_ld_library_path():
         patch("py_modules.features.wol._build_deck_command") as mock_build,
     ):
         mock_build.return_value = (
-            ["ping", "-c", "1", "-W", "1", "--", "192.168.1.42"],
+            ["/usr/bin/ping", "-c", "1", "-W", "1", "--", "192.168.1.42"],
             {"LD_LIBRARY_PATH": "/tmp/dirty", "HOME": "/home/deck"},
         )
         res = check_host_reachable("192.168.1.42", check_port=22, run_cmd=fake_run)
 
     assert res == {"ok": True, "host": "192.168.1.42", "reachable": True, "method": "ping"}
-    mock_build.assert_called_once_with(["ping", "-c", "1", "-W", "1", "--", "192.168.1.42"])
+    mock_build.assert_called_once_with(["/usr/bin/ping", "-c", "1", "-W", "1", "--", "192.168.1.42"])
     assert "--" in captured["cmd"]
     assert captured["cmd"][-2:] == ["--", "192.168.1.42"]
     assert "LD_LIBRARY_PATH" not in captured["env"]
@@ -206,3 +206,13 @@ def test_check_host_reachable_rejects_option_injection():
     assert res["ok"] is False
     assert res["reachable"] is False
     assert res["method"] == "none"
+
+
+@pytest.mark.parametrize(
+    "bad_host", ["127.0.0.1", "169.254.169.254", "8.8.8.8", "localhost", "0.0.0.0"]
+)
+def test_wol_blocks_non_lan_targets(bad_host):
+    with pytest.raises(ValueError):
+        validate_ipv4_or_host(bad_host)
+    assert check_host_reachable(bad_host)["ok"] is False
+    assert send_magic_packet("AA:BB:CC:DD:EE:FF", bad_host)["ok"] is False

@@ -18,6 +18,8 @@ MAX_HOST_NAME_LEN = 64
 DEFAULT_BROADCAST_IP = "255.255.255.255"
 DEFAULT_WOL_PORT = 9
 DEFAULT_CHECK_PORT = 22
+PING_BIN = "/usr/bin/ping"
+_RFC1918 = tuple(ipaddress.ip_network(c) for c in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 def validate_mac(mac: str) -> str:
@@ -44,9 +46,18 @@ def validate_ipv4_or_host(host: str) -> str:
     if cleaned.startswith("-"):
         raise ValueError(f"Invalid host (leading dash disallowed): {host!r}")
     try:
-        return str(ipaddress.IPv4Address(cleaned))
+        ip = ipaddress.IPv4Address(cleaned)
     except ipaddress.AddressValueError:
         pass
+    else:
+        # Reachability probes only ever target the LAN (FEAT-16 SSRF guard).
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+            raise ValueError(f"Blocked host address: {host!r}")
+        if not any(ip in net for net in _RFC1918):
+            raise ValueError(f"Host is outside RFC1918 LAN: {host!r}")
+        return str(ip)
+    if cleaned.lower() == "localhost" or cleaned.lower().endswith(".localhost"):
+        raise ValueError(f"Blocked host: {host!r}")
     if not HOST_RE.fullmatch(cleaned):
         raise ValueError(f"Invalid IPv4 address or hostname: {host!r}")
     if ".." in cleaned:
@@ -60,9 +71,21 @@ def _validate_ipv4(ip: str) -> str:
         raise ValueError("IPv4 address must be a string")
     cleaned = ip.strip()
     try:
-        return str(ipaddress.IPv4Address(cleaned))
+        addr = ipaddress.IPv4Address(cleaned)
     except ipaddress.AddressValueError as exc:
         raise ValueError(f"Invalid IPv4 broadcast address: {ip!r}") from exc
+    if str(addr) == "255.255.255.255":
+        return str(addr)
+    if (
+        addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_unspecified
+        or addr.is_reserved
+        or not any(addr in net for net in _RFC1918)
+    ):
+        raise ValueError(f"Broadcast address outside RFC1918 LAN: {ip!r}")
+    return str(addr)
 
 
 def _validate_port(port: Any, label: str = "port") -> int:
@@ -216,7 +239,7 @@ def check_host_reachable(
             pass
 
     if use_ping_fallback:
-        cmd, env = _build_deck_command(["ping", "-c", "1", "-W", "1", "--", validated_host])
+        cmd, env = _build_deck_command([PING_BIN, "-c", "1", "-W", "1", "--", validated_host])
         env.pop("LD_LIBRARY_PATH", None)
         runner = run_cmd or subprocess.run
         try:

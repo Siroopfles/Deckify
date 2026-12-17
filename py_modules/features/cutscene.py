@@ -8,19 +8,22 @@ Implements DSP-04:
 
 from __future__ import annotations
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import logging
 import math
 import os
 import re
-import shutil
 import struct
 import subprocess
 import time
 from typing import Any
 
+from py_modules.core.decky_shim import decky
+from py_modules.core.process import _build_deck_command
 from py_modules.core.supervisor import spawn_supervised
+
+PACTL_BIN = "/usr/bin/pactl"
+PAREC_BIN = "/usr/bin/parec"
 
 logger = logging.getLogger(__name__)
 
@@ -183,9 +186,11 @@ class CutsceneHysteresis:
 
 
 def _build_sanitized_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Return a subprocess environment copy with ``LD_LIBRARY_PATH`` removed."""
+    """Return a subprocess environment with loader vars stripped, PATH pinned."""
     env = dict(os.environ if base_env is None else base_env)
-    env.pop("LD_LIBRARY_PATH", None)
+    for var in ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "GCONV_PATH", "LOCPATH"):
+        env.pop(var, None)
+    env["PATH"] = "/usr/bin:/bin:/usr/local/bin"
     return env
 
 
@@ -211,9 +216,8 @@ class CutsceneDetector:
     def _build_parec_cmd(self, sink_input_id: int) -> list[str]:
         if isinstance(sink_input_id, bool) or not isinstance(sink_input_id, int) or sink_input_id <= 0:
             raise ValueError(f"Invalid sink_input_id: {sink_input_id!r}")
-        parec_bin = shutil.which("parec") or "parec"
         return [
-            parec_bin,
+            PAREC_BIN,
             f"--monitor-stream={sink_input_id}",
             f"--rate={SAMPLE_RATE}",
             f"--channels={CHANNELS}",
@@ -261,12 +265,14 @@ class CutsceneDetector:
         return bool(getattr(self.plugin, "_is_playing", False))
 
     async def _query_game_sink_input_ids(self) -> list[int]:
-        pactl_bin = shutil.which("pactl") or "pactl"
-        env = self._build_env()
+        try:
+            cmd, env = _build_deck_command([PACTL_BIN, "list", "sink-inputs"])
+        except (RuntimeError, ValueError):
+            return []
         try:
             result = await asyncio.to_thread(
                 subprocess.run,
-                [pactl_bin, "list", "sink-inputs"],
+                cmd,
                 capture_output=True,
                 text=True,
                 env=env,
@@ -286,7 +292,7 @@ class CutsceneDetector:
         if not game_running or not bool(settings.get("cutscene_auto_pause_enabled", False)):
             return False
 
-        if shutil.which("parec") is None:
+        if not (os.path.isfile(PAREC_BIN) and os.access(PAREC_BIN, os.X_OK)):
             logger.debug("cutscene: parec not available; skipping cutscene detector start")
             return False
 
@@ -305,8 +311,12 @@ class CutsceneDetector:
                     await asyncio.sleep(1.0)
                     continue
 
-                cmd = self._build_parec_cmd(ids[0])
-                env = self._build_env()
+                try:
+                    cmd, env = _build_deck_command(self._build_parec_cmd(ids[0]))
+                except (RuntimeError, ValueError):
+                    logger.debug("cutscene: privilege drop unavailable; not spawning as root")
+                    await asyncio.sleep(1.0)
+                    continue
                 try:
                     proc = subprocess.Popen(
                         cmd,
@@ -314,6 +324,7 @@ class CutsceneDetector:
                         stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL,
                         shell=False,
+                        start_new_session=True,
                     )
                 except Exception as exc:
                     logger.debug("cutscene: failed to spawn parec: %s", exc)

@@ -1,14 +1,16 @@
 """Real-time PipeWire filter-chain 10-band biquad equalizer for Deckify."""
 
-from py_modules.core.decky_shim import decky
 import asyncio
 import contextlib
 import json
 import math
 import os
+import re
+import signal
 import subprocess
 from typing import Any
 
+from py_modules.core.atomic_io import atomic_write_bytes
 from py_modules.core.config import (
     EQ_PID_FILE,
     _build_deck_command,
@@ -16,7 +18,14 @@ from py_modules.core.config import (
     _save_settings,
     decky,
 )
+from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
+
+PACTL_BIN = "/usr/bin/pactl"
+PW_DUMP_BIN = "/usr/bin/pw-dump"
+PW_CLI_BIN = "/usr/bin/pw-cli"
+PIPEWIRE_BIN = "/usr/bin/pipewire"
+_SINK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 from py_modules.domains.audio.engine import _set_pactl_sink_input
 
 EQ_BAND_FREQS: tuple[float, ...] = (
@@ -134,12 +143,13 @@ def _compute_preamp_mult(
 
 
 def _is_valid_sink_name(sink_name: str | None) -> bool:
+    """Strict sink-name allowlist: no config injection via quotes/braces/newlines."""
     if not isinstance(sink_name, str):
         return False
     stripped = sink_name.strip()
-    if not stripped or stripped.startswith("-"):
-        return False
-    return not any(ch in stripped for ch in ('"', "'", "\n", "\r", "{", "}"))
+    if stripped == "@DEFAULT_SINK@":
+        return True
+    return bool(_SINK_NAME_RE.fullmatch(stripped))
 
 
 def generate_filter_chain_conf(
@@ -372,8 +382,16 @@ class EqualizerManager:
             pid_dir = os.path.dirname(self.pid_path)
             if pid_dir:
                 os.makedirs(pid_dir, exist_ok=True)
-            with open(self.pid_path, "w", encoding="utf-8") as f:
+            if os.path.islink(self.pid_path):
+                raise ValueError("eq.pid must not be a symlink")
+            fd = os.open(
+                self.pid_path,
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(str(pid))
+            os.chmod(self.pid_path, 0o600)
         except Exception as e:
             decky.logger.warning("Failed to write eq.pid: %s", e)
 
@@ -381,52 +399,59 @@ class EqualizerManager:
         if not self.pid_path:
             return
         try:
-            os.remove(self.pid_path)
+            if not os.path.islink(self.pid_path):
+                os.remove(self.pid_path)
+            else:
+                os.unlink(self.pid_path)
         except FileNotFoundError:
             pass
         except Exception as e:
             decky.logger.warning("Failed to remove eq.pid: %s", e)
 
     async def cleanup_stale_process(self) -> None:
-        """Clean up any orphan pipewire -c EQ process left behind by a crash."""
-        if not self.pid_path:
+        """Clean up an orphan Deckify EQ pipewire left behind by a crash.
+
+        Only a PID whose /proc cmdline is exactly Deckify's filter-chain
+        invocation (pipewire -c <conf_path>, optionally via the runuser/env
+        wrapper) is ever signalled. The system pipewire daemon, PID <= 1,
+        unreadable cmdlines and PID reuse all fail closed (FEAT-05).
+        """
+        if not self.pid_path or os.path.islink(self.pid_path):
             return
         try:
-            with open(self.pid_path, encoding="utf-8") as f:
+            fd = os.open(self.pid_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, encoding="utf-8") as f:
                 old_pid = int(f.read().strip())
         except (FileNotFoundError, ValueError, OSError):
             return
 
-        if old_pid <= 0:
+        if old_pid <= 1:
             self._clear_pid()
             return
 
         try:
-            os.kill(old_pid, 0)
-        except (ProcessLookupError, OSError):
+            with open(f"/proc/{old_pid}/cmdline", "rb") as cf:
+                argv = [a.decode("utf-8", errors="ignore") for a in cf.read().split(b"\0") if a]
+        except OSError:
             self._clear_pid()
             return
 
-        cmdline_path = f"/proc/{old_pid}/cmdline"
-        if os.path.exists(cmdline_path):
-            try:
-                with open(cmdline_path, "rb") as cf:
-                    cmdline = cf.read().decode("utf-8", errors="ignore")
-                if "pipewire" not in cmdline:
-                    decky.logger.warning("Skipping stale eq.pid=%d (not pipewire)", old_pid)
-                    self._clear_pid()
-                    return
-            except OSError:
-                self._clear_pid()
-                return
+        conf = os.path.abspath(self.conf_path)
+        is_deckify_eq = any(
+            os.path.basename(argv[i]) == "pipewire"
+            and argv[i + 1 : i + 3] == ["-c", conf]
+            for i in range(max(0, len(argv) - 2))
+        )
+        if not is_deckify_eq:
+            decky.logger.warning("Skipping stale eq.pid=%d (not Deckify EQ pipewire)", old_pid)
+            self._clear_pid()
+            return
 
         decky.logger.info("Killing stale EQ pipewire process pid=%d", old_pid)
         await self._fallback_to_hardware_sink()
         try:
-            os.kill(old_pid, 15)  # SIGTERM
-        except ProcessLookupError:
-            pass
-        except OSError as e:
+            os.kill(old_pid, signal.SIGTERM)
+        except (ProcessLookupError, OSError) as e:
             decky.logger.warning("Failed to terminate stale EQ pid=%d: %s", old_pid, e)
         self._clear_pid()
 
@@ -479,7 +504,7 @@ class EqualizerManager:
         while asyncio.get_running_loop().time() < deadline:
             if not self.is_active:
                 return False
-            cmd, env = self._deck_cmd(["pactl", "list", "short", "sinks"])
+            cmd, env = self._deck_cmd([PACTL_BIN, "list", "short", "sinks"])
             try:
                 res = await _exec(
                     lambda c=cmd, e=env: subprocess.run(c, env=e, capture_output=True, text=True, timeout=2),
@@ -493,7 +518,7 @@ class EqualizerManager:
         return False
 
     async def _discover_node_id(self) -> int | None:
-        cmd, env = self._deck_cmd(["pw-dump"])
+        cmd, env = self._deck_cmd([PW_DUMP_BIN])
         try:
             res = await _exec(
                 lambda: subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3),
@@ -515,7 +540,7 @@ class EqualizerManager:
             return False
         preamp_mode, preamp_db = self.get_effective_preamp()
         payload = build_pw_cli_params(bands, preamp_mode=preamp_mode, preamp_db=preamp_db)
-        cmd, env = self._deck_cmd(["pw-cli", "set-param", str(self._node_id), "Props", payload])
+        cmd, env = self._deck_cmd([PW_CLI_BIN, "set-param", str(self._node_id), "Props", payload])
         try:
             res = await _exec(
                 lambda: subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3),
@@ -539,16 +564,21 @@ class EqualizerManager:
         )
         self._config_target_sink = self._target_hardware_sink
         self._active_bands = clamp_eq_bands(bands)
-        with open(self.conf_path, "w", encoding="utf-8") as f:
-            f.write(conf_content)
+        if os.path.islink(self.conf_path):
+            return {"ok": False, "error": "EQ config path must not be a symlink"}
+        atomic_write_bytes(self.conf_path, conf_content.encode("utf-8"), mode=0o600)
 
-        cmd, env = self._deck_cmd(["pipewire", "-c", self.conf_path])
+        cmd, env = self._deck_cmd([PIPEWIRE_BIN, "-c", self.conf_path])
         try:
+            # stderr=DEVNULL: an undrained PIPE deadlocks pipewire at 64KB.
+            # start_new_session: runuser child group can be reaped whole.
             self._process = subprocess.Popen(
                 cmd,
                 env=env,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                start_new_session=True,
             )
         except Exception as e:
             self._process = None
@@ -572,7 +602,7 @@ class EqualizerManager:
     async def _resolve_hardware_sink(self) -> str:
         if self._target_hardware_sink:
             return self._target_hardware_sink
-        cmd, env = self._deck_cmd(["pactl", "get-default-sink"])
+        cmd, env = self._deck_cmd([PACTL_BIN, "get-default-sink"])
         try:
             res = await _exec(
                 lambda: subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=2),
@@ -873,12 +903,21 @@ class EqualizerManager:
         self._node_id = None
         self._config_target_sink = None
         if proc is not None and proc.poll() is None:
+            pid = getattr(proc, "pid", None)
             try:
-                proc.terminate()
+                if isinstance(pid, int) and pid > 1:
+                    os.killpg(os.getpgid(pid), signal.SIGTERM)
+                else:
+                    proc.terminate()
                 await _exec(proc.wait, timeout=1.0)
             except Exception:
                 with contextlib.suppress(Exception):
-                    proc.kill()
+                    if isinstance(pid, int) and pid > 1:
+                        os.killpg(os.getpgid(pid), signal.SIGKILL)
+                    else:
+                        proc.kill()
+                with contextlib.suppress(Exception):
+                    await _exec(proc.wait, timeout=1.0)
         self._clear_pid()
 
     async def unload(self) -> None:

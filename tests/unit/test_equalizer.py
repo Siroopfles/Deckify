@@ -241,7 +241,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(os.path.exists(self.conf_path))
             mock_popen.assert_called_once()
             popen_cmd = mock_popen.call_args[0][0]
-            self.assertIn("pipewire", popen_cmd)
+            self.assertIn("/usr/bin/pipewire", popen_cmd)
             self.assertIn("-c", popen_cmd)
             self.assertIn(self.conf_path, popen_cmd)
             self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1].get("env", {}))
@@ -253,11 +253,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(pw_cli_calls), 1)
             self.assertIn("222", pw_cli_calls[0])
 
-            # Now switch to flat -> true bypass teardown
-            res_flat = await self.mgr.apply_preset("flat")
+            # Now switch to flat -> true bypass teardown (process-group kill)
+            with patch("os.killpg") as mock_killpg, patch("os.getpgid", return_value=5555):
+                res_flat = await self.mgr.apply_preset("flat")
             self.assertTrue(res_flat["ok"])
             self.assertTrue(res_flat["bypassed"])
-            fake_proc.terminate.assert_called_once()
+            mock_killpg.assert_called_once()
             self.assertIsNone(self.mgr._process)
             self.assertIsNone(self.mgr._node_id)
             self.assertFalse(os.path.exists(self.mgr.pid_path))
@@ -435,16 +436,27 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             mock_apply.assert_awaited_once_with("custom", custom_bands=[2.5] * 10)
 
     async def test_eq_pid_lifecycle_and_cleanup_stale_process(self):
+        import builtins
+        import io
+
+        orig_open = builtins.open
+        conf = os.path.abspath(self.mgr.conf_path)
+
+        def fake_open(path, mode="r", *args, **kwargs):
+            if path == "/proc/98765/cmdline":
+                return io.BytesIO(f"/usr/bin/pipewire\x00-c\x00{conf}\x00".encode())
+            return orig_open(path, mode, *args, **kwargs)
+
         with open(self.mgr.pid_path, "w", encoding="utf-8") as f:
             f.write("98765")
         with (
             patch("os.kill") as mock_kill,
+            patch("builtins.open", side_effect=fake_open),
             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_awaited_once()
-            self.assertEqual(mock_kill.call_args_list[0][0], (98765, 0))
-            self.assertEqual(mock_kill.call_args_list[1][0], (98765, 15))
+            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 15)])
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
         # Corrupted 0 / -1 PIDs must never call os.kill
@@ -481,7 +493,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
-            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
+            mock_kill.assert_not_called()  # never signal a foreign/system process
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
         # 2. Matching pipewire process -> fallback and send SIGTERM
@@ -490,7 +502,8 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
 
         def fake_open_pipewire(path, mode="r", *args, **kwargs):
             if path == cmdline_target:
-                return io.BytesIO(b"pipewire\x00-c\x00/home/deck/.config/deckify/eq-filter-chain.conf\x00")
+                conf = os.path.abspath(self.mgr.conf_path)
+                return io.BytesIO(f"/usr/bin/pipewire\x00-c\x00{conf}\x00".encode())
             return orig_open(path, mode, *args, **kwargs)
 
         with (
@@ -503,7 +516,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             mock_fb.assert_awaited_once()
             self.assertEqual(
                 mock_kill.call_args_list,
-                [unittest.mock.call(98765, 0), unittest.mock.call(98765, 15)],
+                [unittest.mock.call(98765, 15)],
             )
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
@@ -524,7 +537,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
-            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
+            mock_kill.assert_not_called()  # never signal a foreign/system process
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
     async def test_clear_ephemeral_override_flat_migrates_sink_before_stop(self):
@@ -855,6 +868,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch("os.path.isfile", return_value=True),
             patch("os.makedirs"),
             patch("subprocess.Popen", return_value=fake_proc),
@@ -924,6 +939,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch("os.path.isfile", return_value=True),
             patch("os.makedirs"),
             patch("subprocess.Popen", return_value=fake_proc),
@@ -972,6 +989,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
             patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch.object(self.plugin, "_write_pid"),
             patch.object(self.plugin, "_start_monitor"),
             patch.object(main.os.path, "isfile", return_value=True),
@@ -994,6 +1013,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
             patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch.object(self.plugin, "_write_pid"),
             patch.object(self.plugin, "_start_monitor"),
             patch.object(main.os.path, "isfile", return_value=True),

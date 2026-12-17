@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import socket
+import ssl
 import struct
 import time
 import urllib.error
@@ -38,29 +39,119 @@ _REDACTED_DATA_KEYS = frozenset({"title", "artist", "album", "game_name"})
 _MAX_MQTT_REMAINING_LENGTH = 268_435_455
 
 
+_RFC1918_NETWORKS = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
+
+def _ip_is_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Loopback/link-local/metadata/multicast/unspecified: always blocked (D-05)."""
+    return bool(
+        ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or ip.is_reserved
+        or str(ip) == "169.254.169.254"
+    )
+
+
+def _ip_is_rfc1918(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return isinstance(ip, ipaddress.IPv4Address) and any(ip in net for net in _RFC1918_NETWORKS)
+
+
 def is_local_or_lan_host(host: str) -> bool:
-    """Return True if host is localhost, .local mDNS, loopback, RFC1918 private, or link-local."""
+    """True only for RFC1918 LAN IPs and .local mDNS names (D-05).
+
+    Loopback (127.0.0.0/8, ::1, localhost) and link-local/cloud-metadata
+    (169.254.0.0/16, fe80::/10) are NOT local for this purpose and are
+    always refused, even with allow_non_local.
+    """
     if not isinstance(host, str):
         return False
-    h = host.strip().lower().strip("[]")
-    if not h:
+    h = host.strip().lower().strip("[]").rstrip(".")
+    if not h or h == "localhost" or h.endswith(".localhost"):
         return False
-    if h in ("localhost", "127.0.0.1", "::1") or h.endswith(".local"):
+    if h.endswith(".local") and len(h) > len(".local"):
         return True
     try:
         ip = ipaddress.ip_address(h)
-        return bool(ip.is_loopback or ip.is_private or ip.is_link_local)
     except ValueError:
         return False
+    if _ip_is_blocked(ip):
+        return False
+    return _ip_is_rfc1918(ip)
+
+
+def _validate_host_scope(host: str, allow_non_local: bool) -> None:
+    """Raise unless host is RFC1918/.local, or public with explicit override.
+
+    Blocked ranges are refused unconditionally. Hostnames other than
+    .local need allow_non_local; resolved-address checks happen at send
+    time in _check_resolved_host.
+    """
+    h = host.strip().lower().strip("[]").rstrip(".")
+    if not h or h == "localhost" or h.endswith(".localhost"):
+        raise ValueError("Loopback Home Assistant targets are blocked")
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if _ip_is_blocked(ip):
+            raise ValueError("Loopback/link-local/metadata targets are blocked")
+        if _ip_is_rfc1918(ip) or allow_non_local:
+            return
+        raise ValueError(
+            "Target host is not RFC1918 LAN (enable Allow Non-Local to override)"
+        )
+    if h.endswith(".local") and len(h) > len(".local"):
+        return
+    if not allow_non_local:
+        raise ValueError(
+            "Target host is not RFC1918/.local (enable Allow Non-Local to override)"
+        )
+
+
+def _check_resolved_host(host: str, port: int, allow_non_local: bool) -> None:
+    """DNS-rebinding guard: every resolved address must be in scope.
+
+    Literal IPs and .local names whose resolution fails are left to the
+    connect attempt (mDNS may resolve only inside urllib/socket); any
+    address that does resolve to a blocked/out-of-scope range refuses.
+    """
+    h = host.strip().lower().strip("[]").rstrip(".")
+    try:
+        ipaddress.ip_address(h)
+        return  # literal already scope-checked
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(h, port, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return
+    for info in infos:
+        sockaddr = info[4]
+        try:
+            ip = ipaddress.ip_address(str(sockaddr[0]))
+        except ValueError:
+            raise ValueError("Resolved target address is invalid") from None
+        if _ip_is_blocked(ip):
+            raise ValueError("Resolved target is loopback/link-local/metadata (blocked)")
+        if not allow_non_local and not _ip_is_rfc1918(ip):
+            raise ValueError("Resolved target is outside RFC1918 LAN (blocked)")
 
 
 def validate_webhook_url(url: str, allow_non_local: bool = False) -> str:
-    """Validate an HTTP(S) webhook URL, enforcing localhost/LAN scope by default."""
+    """Validate an HTTP(S) webhook URL under the D-05 LAN policy."""
     if not isinstance(url, str):
         raise ValueError("Webhook URL must be a string")
     cleaned = url.strip()
     if not cleaned:
         raise ValueError("Webhook URL must not be empty")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise ValueError("Webhook URL contains control characters")
     parsed = urllib.parse.urlparse(cleaned)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("Webhook URL must use http:// or https://")
@@ -68,10 +159,13 @@ def validate_webhook_url(url: str, allow_non_local: bool = False) -> str:
         raise ValueError("Webhook URL must not contain embedded credentials")
     if not parsed.hostname:
         raise ValueError("Webhook URL must include a valid hostname")
-    if not allow_non_local and not is_local_or_lan_host(parsed.hostname):
-        raise ValueError(
-            "Webhook target host is not local/RFC1918 (enable Allow Non-Local to override)"
-        )
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Webhook URL has an invalid port") from exc
+    if parsed.fragment:
+        raise ValueError("Webhook URL must not carry a fragment")
+    _validate_host_scope(parsed.hostname, allow_non_local)
     return cleaned
 
 
@@ -80,7 +174,7 @@ def validate_mqtt_target(
     port: int = DEFAULT_MQTT_PORT,
     allow_non_local: bool = False,
 ) -> tuple[str, int]:
-    """Validate an MQTT broker host and TCP port, enforcing localhost/LAN scope by default."""
+    """Validate an MQTT broker host/port under the D-05 LAN policy."""
     if not isinstance(host, str):
         raise ValueError("MQTT host must be a string")
     cleaned_host = host.strip()
@@ -88,11 +182,24 @@ def validate_mqtt_target(
         raise ValueError("MQTT host must not be empty")
     if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
         raise ValueError(f"MQTT port out of range (1..65535): {port!r}")
-    if not allow_non_local and not is_local_or_lan_host(cleaned_host):
-        raise ValueError(
-            "MQTT broker host is not local/RFC1918 (enable Allow Non-Local to override)"
-        )
+    _validate_host_scope(cleaned_host, allow_non_local)
     return cleaned_host, port
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: a LAN webhook must never bounce elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN202
+        raise urllib.error.HTTPError(newurl, code, "Redirects are blocked", headers, fp)
+
+
+def _ha_opener() -> urllib.request.OpenerDirector:
+    """Opener ignoring HTTP(S)_PROXY env and blocking redirects (D-05)."""
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+    )
 
 
 def encode_remaining_length(length: int) -> bytes:
@@ -192,10 +299,11 @@ class HomeAssistantEmitter:
     def load_secrets(self) -> dict[str, str]:
         """Load HA credentials from ha_secrets.json, returning empty strings when absent."""
         defaults = {"webhook_token": "", "mqtt_username": "", "mqtt_password": ""}
-        if not os.path.isfile(self._secrets_path):
+        if os.path.islink(self._secrets_path) or not os.path.isfile(self._secrets_path):
             return defaults
         try:
-            with open(self._secrets_path, encoding="utf-8") as f:
+            fd = os.open(self._secrets_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, encoding="utf-8") as f:
                 raw = json.load(f)
             if not isinstance(raw, dict):
                 return defaults
@@ -221,6 +329,8 @@ class HomeAssistantEmitter:
             current["mqtt_username"] = str(mqtt_username).strip()
         if mqtt_password is not None:
             current["mqtt_password"] = str(mqtt_password)
+        if os.path.islink(self._secrets_path):
+            raise ValueError("HA secrets path must not be a symlink")
         atomic_write_json(self._secrets_path, current, mode=0o600)
         return current
 
@@ -268,9 +378,18 @@ class HomeAssistantEmitter:
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
+        parsed = urllib.parse.urlparse(validated_url)
+        try:
+            _check_resolved_host(
+                parsed.hostname or "",
+                parsed.port or (443 if parsed.scheme == "https" else 80),
+                allow_non_local,
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
         req = urllib.request.Request(validated_url, data=body, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 - scheme/host validated by validate_webhook_url
+            with _ha_opener().open(req, timeout=timeout) as resp:
                 status = int(getattr(resp, "status", resp.getcode()))
                 return {"ok": 200 <= status < 300, "status": status}
         except urllib.error.HTTPError as exc:
@@ -296,7 +415,7 @@ class HomeAssistantEmitter:
             )
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             connect_pkt = build_mqtt_connect_packet(
-                client_id=f"deckify-{os.getpid()}",
+                client_id=f"deckify-{os.getpid()}-{id(payload) & 0xFFFF:04x}",
                 username=username,
                 password=password,
                 keepalive=30,
@@ -306,6 +425,10 @@ class HomeAssistantEmitter:
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
 
+        try:
+            _check_resolved_host(validated_host, validated_port, allow_non_local)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
         try:
             with socket.create_connection((validated_host, validated_port), timeout=timeout) as sock:
                 sock.settimeout(timeout)

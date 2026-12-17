@@ -8,7 +8,9 @@ Pure Python stdlib only. All subprocess commands are constructed via
 from __future__ import annotations
 
 import asyncio
+import os
 import re
+import signal
 import subprocess
 import time
 from collections.abc import Callable
@@ -24,6 +26,7 @@ FLATHUB_REMOTE_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 DEFAULT_CMD_TIMEOUT_SEC = 5
 FLATPAK_PROGRESS_EVENT = "flatpak_install_progress"
 MAX_ERROR_LEN = 240
+FLATPAK_BIN = "/usr/bin/flatpak"
 
 _PERCENT_RE = re.compile(r"(\d{1,3})\s*%")
 _SPEED_RE = re.compile(r"([\d.]+\s*(?:B|kB|KB|MB|GB)/s)")
@@ -52,13 +55,14 @@ def _default_run_cmd(argv: list[str], *, env: dict[str, str], timeout: int) -> s
         text=True,
         timeout=timeout,
         check=False,
+        shell=False,
     )
 
 
 def build_flatpak_install_cmd() -> tuple[list[str], dict[str, str]]:
     """Build UID 1000 user-scope command to install ``com.spotify.Client`` from Flathub."""
     return _build_deck_command(
-        ["flatpak", "install", "--user", "-y", FLATHUB_REMOTE_NAME, SPOTIFY_FLATPAK_ID]
+        [FLATPAK_BIN, "install", "--user", "-y", FLATHUB_REMOTE_NAME, SPOTIFY_FLATPAK_ID]
     )
 
 
@@ -66,7 +70,7 @@ def build_flathub_remote_add_cmd() -> tuple[list[str], dict[str, str]]:
     """Build UID 1000 user-scope command to register the official Flathub remote."""
     return _build_deck_command(
         [
-            "flatpak",
+            FLATPAK_BIN,
             "remote-add",
             "--user",
             "--if-not-exists",
@@ -80,7 +84,7 @@ def detect_spotify_flatpak(*, run_cmd: RunCmdFn | None = None) -> dict[str, Any]
     """Check whether ``com.spotify.Client`` is installed in user or system Flatpak scope."""
     runner = run_cmd or _default_run_cmd
     for scope, scope_flag in (("user", "--user"), ("system", "--system")):
-        argv, env = _build_deck_command(["flatpak", "info", scope_flag, SPOTIFY_FLATPAK_ID])
+        argv, env = _build_deck_command([FLATPAK_BIN, "info", scope_flag, SPOTIFY_FLATPAK_ID])
         try:
             res = runner(argv, env=env, timeout=DEFAULT_CMD_TIMEOUT_SEC)
         except (FileNotFoundError, OSError):
@@ -115,7 +119,7 @@ def detect_spotify_flatpak(*, run_cmd: RunCmdFn | None = None) -> dict[str, Any]
 def check_flathub_remote(*, run_cmd: RunCmdFn | None = None) -> bool:
     """Return True if the user-scope ``flathub`` Flatpak remote is configured."""
     runner = run_cmd or _default_run_cmd
-    argv, env = _build_deck_command(["flatpak", "remotes", "--user", "--columns=name"])
+    argv, env = _build_deck_command([FLATPAK_BIN, "remotes", "--user", "--columns=name"])
     try:
         res = runner(argv, env=env, timeout=DEFAULT_CMD_TIMEOUT_SEC)
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
@@ -283,6 +287,7 @@ class FlatpakInstallerService:
             env=env,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
         )
         self._proc = proc
         last_line = ""
@@ -314,8 +319,33 @@ class FlatpakInstallerService:
 
             returncode = await proc.wait()
             return int(returncode if returncode is not None else 0), last_line
+        except asyncio.CancelledError:
+            # Never orphan the runuser/flatpak child group on cancellation.
+            await self._terminate_proc_group(proc)
+            raise
         finally:
             self._proc = None
+
+    @staticmethod
+    async def _terminate_proc_group(proc: Any) -> None:
+        if proc is None or getattr(proc, "returncode", None) is not None:
+            return
+        pid = getattr(proc, "pid", None)
+        for sig, fallback in ((signal.SIGTERM, "terminate"), (signal.SIGKILL, "kill")):
+            try:
+                if isinstance(pid, int) and pid > 1:
+                    os.killpg(os.getpgid(pid), sig)
+                else:
+                    getattr(proc, fallback)()
+            except (ProcessLookupError, OSError, AttributeError):
+                pass
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=1.0)
+                return
+            except TimeoutError:
+                continue
+            except Exception:
+                return
 
     async def _handle_progress_line(self, line: str) -> None:
         parsed = parse_flatpak_progress_line(line)
@@ -392,18 +422,7 @@ class FlatpakInstallerService:
         self._cancel_requested = True
 
         if proc is not None and getattr(proc, "returncode", None) is None:
-            try:
-                proc.terminate()
-            except ProcessLookupError:
-                pass
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=self._cancel_timeout_sec)
-            except TimeoutError:
-                try:
-                    proc.kill()
-                except ProcessLookupError:
-                    pass
-                await proc.wait()
+            await self._terminate_proc_group(proc)
 
         if task is not None and not task.done():
             try:

@@ -210,10 +210,10 @@ class TestPocketModeService(unittest.TestCase):
 
             self.assertTrue(res["ok"])
             self.assertTrue(res["backlight_controlled"])
-            spy_build.assert_called_once_with(["brightnessctl", "set", "20"])
+            spy_build.assert_called_once_with(["/usr/bin/brightnessctl", "set", "20"])
             run_cmd.assert_called_once()
             _, kwargs = run_cmd.call_args
-            self.assertNotIn("shell", kwargs)
+            self.assertFalse(kwargs.get("shell", False))
             self.assertNotIn("LD_LIBRARY_PATH", kwargs["env"])
             self.assertEqual(_read_int(os.path.join(bdir, "brightness")), 500)
 
@@ -238,6 +238,43 @@ class TestPocketModeService(unittest.TestCase):
             self.assertFalse(exit_res["active"])
             self.assertFalse(exit_res["restored"])
 
+
+    def test_kernel_symlink_backlight_dir_allowed_but_escape_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Simulate /sys/class/backlight/amdgpu_bl0 -> devices/.../amdgpu_bl0
+            devices = os.path.join(tmp, "devices", "pci", "backlight")
+            real_dir = _make_backlight(devices, "amdgpu_bl0", brightness=500, max_brightness=1000)
+            class_root = os.path.join(tmp, "class", "backlight")
+            os.makedirs(class_root)
+            os.symlink(real_dir, os.path.join(class_root, "amdgpu_bl0"))
+            svc = pocket_mode.PocketModeService(
+                snapshot_path=os.path.join(tmp, "snap.json"), backlight_root=class_root
+            )
+            # tmp root is not the sysfs default, so devices target is only
+            # allowed when it resolves inside the class root realpath tree;
+            # here realpath(class_root) is tmp/class/backlight, so use the
+            # default-root allowance by pointing root at the sysfs layout:
+            svc_default = pocket_mode.PocketModeService(
+                snapshot_path=os.path.join(tmp, "snap2.json"),
+                backlight_root=pocket_mode.DEFAULT_BACKLIGHT_ROOT,
+            )
+            real_realpath = os.path.realpath
+
+            def fake_realpath(path):
+                if path == "/sys/class/backlight/amdgpu_bl0":
+                    return "/sys/devices/pci0000:00/backlight/amdgpu_bl0"
+                return real_realpath(path)
+
+            with patch("py_modules.features.pocket_mode.os.path.realpath", side_effect=fake_realpath):
+                self.assertTrue(
+                    svc_default._is_within_backlight_root("/sys/class/backlight/amdgpu_bl0")
+                )
+            # Symlink escaping a custom root to outside is refused.
+            outside = _make_backlight(os.path.join(tmp, "outside"), "evil", brightness=1, max_brightness=10)
+            os.symlink(outside, os.path.join(class_root, "evil"))
+            self.assertFalse(svc._is_within_backlight_root(os.path.join(class_root, "evil")))
+            self.assertFalse(svc._write_sysfs_int(os.path.join(class_root, "evil", "brightness"), 5))
+            self.assertEqual(_read_int(os.path.join(outside, "brightness")), 1)
 
 if __name__ == "__main__":
     unittest.main()

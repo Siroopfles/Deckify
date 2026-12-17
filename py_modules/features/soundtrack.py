@@ -82,6 +82,10 @@ class SoundtrackManager:
         self._user_paused_in_game = False
         self._playback_altered = False
         self._internal_action = False
+        # Serializes lifecycle transitions; generation invalidates stale
+        # delayed launch/exit tasks after cancel/newer transitions.
+        self._lifecycle_lock = asyncio.Lock()
+        self._lifecycle_generation = 0
 
     # ── Settings helpers ──────────────────────────────────────
 
@@ -350,6 +354,7 @@ class SoundtrackManager:
             task.cancel()
 
     def cancel_all(self) -> None:
+        self._lifecycle_generation += 1
         self._cancel(self._launch_task)
         self._cancel(self._exit_task)
         self._launch_task = None
@@ -357,6 +362,12 @@ class SoundtrackManager:
         self._pending_launch_app_id = None
 
     async def handle_app_lifecycle(self, app_id: int, running: bool) -> None:
+        async with self._lifecycle_lock:
+            await self._handle_app_lifecycle_locked(app_id, running)
+
+    async def _handle_app_lifecycle_locked(self, app_id: int, running: bool) -> None:
+        self._lifecycle_generation += 1
+        generation = self._lifecycle_generation
         if running:
             self._cancel(self._exit_task)
             self._cancel(self._launch_task)
@@ -375,7 +386,7 @@ class SoundtrackManager:
             self._launch_task = spawn_supervised(
                 self,
                 "soundtrack_delayed_launch",
-                lambda: self._delayed_launch(app_id),
+                lambda: self._delayed_launch(app_id, generation),
             )
         else:
             launch_was_pending = self._pending(self._launch_task) or self._pending_launch_app_id == app_id
@@ -392,17 +403,23 @@ class SoundtrackManager:
             self._exit_task = spawn_supervised(
                 self,
                 "soundtrack_delayed_exit",
-                lambda: self._delayed_exit(app_id),
+                lambda: self._delayed_exit(app_id, generation),
             )
 
-    async def _delayed_launch(self, app_id: int) -> None:
+    async def _delayed_launch(self, app_id: int, generation: int | None = None) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_launch_debounce", 3.5))
+        if generation is not None and generation != self._lifecycle_generation:
+            return
+        if self._pending_launch_app_id != app_id:
+            return
         self._active_game_app_id = app_id
         self._pending_launch_app_id = None
         await self._run_launch(app_id)
 
-    async def _delayed_exit(self, app_id: int) -> None:
+    async def _delayed_exit(self, app_id: int, generation: int | None = None) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_exit_debounce", 3.0))
+        if generation is not None and generation != self._lifecycle_generation:
+            return
         await self._run_exit(app_id)
 
     def resolve_playlist(self, profile: dict) -> str | None:

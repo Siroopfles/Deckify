@@ -370,6 +370,51 @@ class TestSafeModeStateMachine(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status["snapshot_features"], {"cdp_bridge": True, "dock": False})
         self.assertEqual(status["quarantined_features"], ["mpris"])
 
+    async def test_restore_failure_never_leaves_safe_mode_stuck(self) -> None:
+        plugin = _FakePlugin(
+            {
+                "safe_mode_active": True,
+                "safe_mode_snapshot": {"cdp_bridge": True, "spectrum": True},
+                "feature_kill_switches": {"cdp_bridge": False, "spectrum": False},
+            }
+        )
+        orig_set = plugin._feature_registry.set_enabled
+
+        async def flaky_set(feature_id, enabled):
+            if feature_id == "cdp_bridge":
+                raise RuntimeError("registry boom")
+            return await orig_set(feature_id, enabled)
+
+        plugin._feature_registry.set_enabled = flaky_set
+        res = await restore_safe_mode_snapshot(plugin)
+        self.assertFalse(res["ok"])  # partial restore is reported, not hidden
+        self.assertFalse(res["safe_mode_active"])
+        self.assertEqual(res["failed_features"], ["cdp_bridge"])
+        self.assertFalse(plugin._settings["safe_mode_active"])
+        self.assertIsNone(plugin._settings["safe_mode_snapshot"])
+        self.assertTrue(plugin._feature_registry.is_enabled("spectrum"))
+
+    async def test_activate_rolls_back_when_disable_fails(self) -> None:
+        plugin = _FakePlugin({"feature_kill_switches": {"spectrum": True, "eco": True}})
+        orig_set = plugin._feature_registry.set_enabled
+
+        async def flaky_set(feature_id, enabled):
+            if feature_id == "eco" and not enabled:
+                raise RuntimeError("disable boom")
+            return await orig_set(feature_id, enabled)
+
+        plugin._feature_registry.set_enabled = flaky_set
+        res = await activate_safe_mode(
+            plugin,
+            ["spectrum", "eco"],
+            allow_override=True,
+            diagnostics=self._healthy_diag(),
+        )
+        self.assertFalse(res["ok"])
+        self.assertFalse(plugin._settings.get("safe_mode_active", False))
+        self.assertIsNone(plugin._settings.get("safe_mode_snapshot"))
+        self.assertTrue(plugin._feature_registry.is_enabled("spectrum"))
+
 
 if __name__ == "__main__":
     unittest.main()

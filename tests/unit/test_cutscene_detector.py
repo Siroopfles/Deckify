@@ -206,9 +206,11 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
     async def test_start_refuses_when_no_game_running(self) -> None:
         plugin = _FakePlugin({"cutscene_auto_pause_enabled": True})
         detector = CutsceneDetector(plugin)
-        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"), patch(
-            "py_modules.features.cutscene.subprocess.Popen"
-        ) as mock_popen:
+        with (
+            patch("py_modules.features.cutscene.os.path.isfile", return_value=True),
+            patch("py_modules.features.cutscene.os.access", return_value=True),
+            patch("py_modules.features.cutscene.subprocess.Popen") as mock_popen,
+        ):
             started = await detector.start(game_running=False)
             self.assertFalse(started)
             self.assertIsNone(detector._task)
@@ -217,9 +219,11 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
     async def test_start_refuses_when_disabled(self) -> None:
         plugin = _FakePlugin({"cutscene_auto_pause_enabled": False})
         detector = CutsceneDetector(plugin)
-        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"), patch(
-            "py_modules.features.cutscene.subprocess.Popen"
-        ) as mock_popen:
+        with (
+            patch("py_modules.features.cutscene.os.path.isfile", return_value=True),
+            patch("py_modules.features.cutscene.os.access", return_value=True),
+            patch("py_modules.features.cutscene.subprocess.Popen") as mock_popen,
+        ):
             started = await detector.start(game_running=True)
             self.assertFalse(started)
             self.assertIsNone(detector._task)
@@ -228,7 +232,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
     async def test_start_degrades_gracefully_when_parec_missing(self) -> None:
         plugin = _FakePlugin({"cutscene_auto_pause_enabled": True})
         detector = CutsceneDetector(plugin)
-        with patch("py_modules.features.cutscene.shutil.which", return_value=None):
+        with patch("py_modules.features.cutscene.os.path.isfile", return_value=False):
             started = await detector.start(game_running=True)
             self.assertFalse(started)
             self.assertFalse(detector._running)
@@ -236,8 +240,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
     def test_build_parec_cmd_and_env_strip_ld_library_path(self) -> None:
         plugin = _FakePlugin({})
         detector = CutsceneDetector(plugin)
-        with patch("py_modules.features.cutscene.shutil.which", return_value="/usr/bin/parec"):
-            cmd = detector._build_parec_cmd(42)
+        cmd = detector._build_parec_cmd(42)
         self.assertEqual(
             cmd,
             [

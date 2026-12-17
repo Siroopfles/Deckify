@@ -33,40 +33,66 @@ class PocketModeService:
         self._run_cmd = run_cmd or subprocess.run
 
     def _is_within_backlight_root(self, candidate: str) -> bool:
-        """Return True iff realpath(candidate) resides strictly inside realpath(backlight_root)."""
+        """True iff candidate is a backlight entry, incl. SteamOS kernel symlinks.
+
+        On real SteamOS /sys/class/backlight/<dev> is a symlink into
+        /sys/devices/.../backlight/<dev>; that target must be allowed or
+        Pocket Mode can never dim (FEAT-06). The lexical path must sit
+        inside the backlight root and the realpath inside the root or
+        (for the default sysfs root only) /sys/devices.
+        """
         try:
-            root_real = os.path.realpath(self._backlight_root)
+            root_lex = os.path.abspath(self._backlight_root)
+            cand_lex = os.path.abspath(candidate)
+            if os.path.commonpath([root_lex, cand_lex]) != root_lex or cand_lex == root_lex:
+                return False
             cand_real = os.path.realpath(candidate)
-            return os.path.commonpath([root_real, cand_real]) == root_real and cand_real != root_real
+            allowed = [os.path.realpath(self._backlight_root)]
+            if root_lex == DEFAULT_BACKLIGHT_ROOT:
+                allowed.append("/sys/devices")
+            return any(
+                os.path.commonpath([root, cand_real]) == root and cand_real != root
+                for root in allowed
+            )
         except (OSError, ValueError):
             return False
 
+    def _open_sysfs(self, path: str, flags: int) -> int:
+        """Open a sysfs attribute via dir_fd + O_NOFOLLOW (no TOCTOU swap)."""
+        dir_path, name = os.path.split(path)
+        if name not in ("brightness", "max_brightness"):
+            raise ValueError(f"Refusing non-backlight sysfs attribute: {name!r}")
+        if not self._is_within_backlight_root(dir_path):
+            raise ValueError("Backlight dir outside allowed roots")
+        dir_fd = os.open(dir_path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
+
     def _read_sysfs_int(self, path: str) -> int | None:
         try:
-            with open(path, encoding="utf-8") as f:
+            fd = self._open_sysfs(path, os.O_RDONLY)
+            with os.fdopen(fd, encoding="utf-8") as f:
                 raw = f.read().strip()
             return int(raw)
         except (OSError, ValueError):
             return None
 
     def _write_sysfs_int(self, path: str, value: int) -> bool:
-        if not self._is_within_backlight_root(os.path.dirname(path)):
-            decky.logger.warning("Refusing backlight write outside root: %s", path)
-            return False
-        if not self._is_within_backlight_root(path):
-            decky.logger.warning("Refusing symlink-escaped backlight write: %s", path)
-            return False
         try:
-            with open(path, "w", encoding="utf-8") as f:
+            fd = self._open_sysfs(path, os.O_WRONLY)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(f"{max(0, int(value))}\n")
             return True
-        except OSError:
+        except (OSError, ValueError):
+            decky.logger.warning("Refusing/failed backlight write: %s", path)
             return False
 
     def _set_brightness_via_brightnessctl(self, value: int) -> bool:
         target = str(max(0, int(value)))
         try:
-            cmd, env = _build_deck_command(["brightnessctl", "set", target])
+            cmd, env = _build_deck_command(["/usr/bin/brightnessctl", "set", target])
             env.pop("LD_LIBRARY_PATH", None)
             proc = self._run_cmd(
                 cmd,
@@ -74,6 +100,7 @@ class PocketModeService:
                 timeout=3,
                 check=False,
                 capture_output=True,
+                shell=False,
             )
             return bool(getattr(proc, "returncode", 1) == 0)
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -110,7 +137,8 @@ class PocketModeService:
 
     def _load_snapshot(self) -> dict[str, Any] | None:
         try:
-            with open(self._snapshot_path, encoding="utf-8") as f:
+            fd = os.open(self._snapshot_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, encoding="utf-8") as f:
                 data = json.load(f)
             return data if isinstance(data, dict) else None
         except (OSError, ValueError):
@@ -179,7 +207,13 @@ class PocketModeService:
 
         controlled = False
         if backlight_dir is not None and target_brightness is not None:
-            controlled = self._apply_brightness(backlight_dir, target_brightness)
+            try:
+                controlled = self._apply_brightness(backlight_dir, target_brightness)
+            except Exception:
+                # Never leave the panel dimmed with no recovery path.
+                if previous_brightness is not None:
+                    self._apply_brightness(backlight_dir, previous_brightness)
+                raise
             if controlled:
                 snapshot["backlight_controlled"] = True
                 self._save_snapshot(snapshot)

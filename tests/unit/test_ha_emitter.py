@@ -42,23 +42,22 @@ class _FakeHttpResponse:
 @pytest.mark.parametrize(
     "host",
     [
-        "localhost",
-        "127.0.0.1",
-        "::1",
-        "[::1]",
         "homeassistant.local",
         "10.0.0.5",
         "172.16.0.10",
         "172.31.255.254",
         "192.168.1.100",
-        "169.254.1.2",
     ],
 )
 def test_is_local_or_lan_host_allows_local_and_rfc1918(host):
     assert is_local_or_lan_host(host) is True
 
 
-@pytest.mark.parametrize("host", ["8.8.8.8", "1.1.1.1", "example.com", "home.evil.org", ""])
+@pytest.mark.parametrize(
+    "host",
+    ["8.8.8.8", "example.com", "", "localhost", "127.0.0.1", "::1", "[::1]",
+     "169.254.169.254", "169.254.1.2", "fe80::1", "0.0.0.0", "172.32.0.1"],
+)
 def test_is_local_or_lan_host_blocks_public_targets(host):
     assert is_local_or_lan_host(host) is False
 
@@ -79,7 +78,11 @@ def test_validate_webhook_url_guard_and_override():
 
 
 def test_validate_mqtt_target_guard_and_override():
-    assert validate_mqtt_target("127.0.0.1", 1883) == ("127.0.0.1", 1883)
+    assert validate_mqtt_target("192.168.1.10", 1883) == ("192.168.1.10", 1883)
+    with pytest.raises(ValueError):
+        validate_mqtt_target("127.0.0.1", 1883)  # D-05 loopback blocked
+    with pytest.raises(ValueError):
+        validate_mqtt_target("169.254.169.254", 1883, allow_non_local=True)
     with pytest.raises(ValueError):
         validate_mqtt_target("broker.hivemq.com", 1883, allow_non_local=False)
     assert validate_mqtt_target("broker.hivemq.com", 1883, allow_non_local=True) == (
@@ -87,9 +90,9 @@ def test_validate_mqtt_target_guard_and_override():
         1883,
     )
     with pytest.raises(ValueError):
-        validate_mqtt_target("127.0.0.1", 0)
+        validate_mqtt_target("192.168.1.10", 0)
     with pytest.raises(ValueError):
-        validate_mqtt_target("127.0.0.1", True)  # type: ignore[arg-type]
+        validate_mqtt_target("192.168.1.10", True)  # type: ignore[arg-type]
 
 
 def test_encode_remaining_length_single_and_multibyte():
@@ -148,14 +151,15 @@ def test_send_webhook_sync_with_and_without_bearer():
         captured_reqs.append((req, timeout))
         return _FakeHttpResponse(204)
 
-    with patch("py_modules.features.ha_emitter.urllib.request.urlopen", side_effect=fake_urlopen):
+    fake_opener = type("O", (), {"open": staticmethod(fake_urlopen)})()
+    with patch("py_modules.features.ha_emitter._ha_opener", return_value=fake_opener):
         r1 = HomeAssistantEmitter._send_webhook_sync(
-            "http://127.0.0.1:8123/api/webhook/abc",
+            "http://192.168.1.10:8123/api/webhook/abc",
             {"event": "play"},
             token="my-secret-token",
         )
         r2 = HomeAssistantEmitter._send_webhook_sync(
-            "http://127.0.0.1:8123/api/webhook/abc",
+            "http://192.168.1.10:8123/api/webhook/abc",
             {"event": "pause"},
             token="",
         )
@@ -198,14 +202,19 @@ def test_send_mqtt_sync_against_loopback_mock_broker():
     thread = threading.Thread(target=broker, daemon=True)
     thread.start()
 
-    res = HomeAssistantEmitter._send_mqtt_sync(
-        "127.0.0.1",
-        port,
-        "deckify/test",
-        {"event": "track_change", "data": {"title": "Song"}},
-        username="u1",
-        password="p1",
-    )
+    real_create = socket.create_connection
+    with patch(
+        "py_modules.features.ha_emitter.socket.create_connection",
+        side_effect=lambda addr, timeout=None: real_create(("127.0.0.1", port), timeout=timeout),
+    ):
+        res = HomeAssistantEmitter._send_mqtt_sync(
+            "192.168.1.10",
+            port,
+            "deckify/test",
+            {"event": "track_change", "data": {"title": "Song"}},
+            username="u1",
+            password="p1",
+        )
     thread.join(timeout=3.0)
 
     assert res == {"ok": True, "topic": "deckify/test"}
@@ -244,7 +253,7 @@ def test_volume_change_debounce_coalesces_rapid_events(tmp_path):
 
     async def scenario():
         with patch.object(emitter, "_dispatch_payload", side_effect=fake_dispatch):
-            cfg = {"ha_enabled": True, "ha_webhook_url": "http://127.0.0.1:8123/api/webhook/x"}
+            cfg = {"ha_enabled": True, "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/x"}
             await emitter.emit_event("volume_change", {"volume": 10}, cfg)
             await emitter.emit_event("volume_change", {"volume": 25}, cfg)
             await emitter.emit_event("volume_change", {"volume": 40}, cfg)
@@ -265,7 +274,7 @@ def test_emit_test_dispatches_immediately(tmp_path):
     ) as mock_hook:
         res = asyncio.run(
             emitter.emit_test(
-                {"ha_enabled": False, "ha_webhook_url": "http://127.0.0.1:8123/api/webhook/test"}
+                {"ha_enabled": False, "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/test"}
             )
         )
     assert res["ok"] is True
@@ -293,3 +302,32 @@ def test_ha_secrets_registered_in_dual_redaction_guards():
     assert "q_tok" not in scrubbed
     assert "q_pw" not in scrubbed
     assert "[REDACTED]" in scrubbed
+
+
+def test_ha_blocks_loopback_metadata_redirect_and_proxy():
+    for url in (
+        "http://127.0.0.1:8123/api/webhook/abc",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[::1]:8123/hook",
+        "http://localhost:8123/hook",
+    ):
+        with pytest.raises(ValueError):
+            validate_webhook_url(url)
+        with pytest.raises(ValueError):
+            validate_webhook_url(url, allow_non_local=True)
+        assert HomeAssistantEmitter._send_webhook_sync(url, {"event": "play"})["ok"] is False
+    assert validate_webhook_url("http://192.168.1.10:8123/api/webhook/abc")
+    assert validate_webhook_url("http://homeassistant.local:8123/api/webhook/abc")
+    # Opener: no proxy env, redirects refused.
+    import urllib.error
+    import urllib.request as _u
+
+    from py_modules.features.ha_emitter import _ha_opener
+
+    opener = _ha_opener()
+    # ProxyHandler({}) installs no proxy_open methods: env proxies unused.
+    assert not any(hasattr(h, "proxy_open") for h in opener.handlers)
+    redirect_handlers = [h for h in opener.handlers if isinstance(h, _u.HTTPRedirectHandler)]
+    assert redirect_handlers
+    with pytest.raises(urllib.error.HTTPError):
+        redirect_handlers[0].redirect_request(None, None, 302, "Found", {}, "http://127.0.0.1/")

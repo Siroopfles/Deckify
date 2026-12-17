@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import os
@@ -160,10 +161,11 @@ def _default_probe_cdp(cdp_port: int) -> bool:
 
 
 def _read_log_tail(path: str, max_lines: int) -> list[str]:
-    if max_lines <= 0 or not path or not os.path.isfile(path) or os.path.islink(path):
+    if max_lines <= 0 or not path or os.path.islink(path):
         return []
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, encoding="utf-8", errors="replace") as fh:
             return [line.rstrip("\r\n") for line in deque(fh, maxlen=max_lines)]
     except OSError:
         return []
@@ -365,9 +367,13 @@ def _check_storage_integrity(plugin: Any, settings_path: str | None) -> dict[str
             evidence.append(msg)
 
     resolved_settings_path = _resolve_settings_path(plugin, settings_path)
-    if os.path.isfile(resolved_settings_path):
+    if os.path.islink(resolved_settings_path):
+        issues.append("settings.json must not be a symlink.")
+        evidence.append("settings.json is a symlink (refused).")
+    elif os.path.isfile(resolved_settings_path):
         try:
-            with open(resolved_settings_path, encoding="utf-8") as fh:
+            fd = os.open(resolved_settings_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, encoding="utf-8") as fh:
                 parsed = json.load(fh)
             if not isinstance(parsed, dict):
                 issues.append("settings.json root value is not a JSON object.")
@@ -561,7 +567,8 @@ async def activate_safe_mode(
         }
 
     ordered_ids = _ordered_unique_features(feature_ids)
-    report = diagnostics if diagnostics is not None else run_diagnostics(plugin)
+    # Diagnostics do blocking disk/socket I/O: keep them off the event loop.
+    report = diagnostics if diagnostics is not None else await asyncio.to_thread(run_diagnostics, plugin)
     failing_features = report.get("failing_features", []) if isinstance(report, dict) else []
 
     if not failing_features and not allow_override:
@@ -577,12 +584,35 @@ async def activate_safe_mode(
         settings["safe_mode_snapshot"] = _build_kill_switch_snapshot(settings)
 
     settings["safe_mode_active"] = True
-    _persist_settings(plugin)
+    await asyncio.to_thread(_persist_settings, plugin)
 
     registry = _get_feature_registry(plugin)
-    if registry is not None:
-        for fid in ordered_ids:
-            await registry.set_enabled(fid, False)
+    disabled: list[str] = []
+    try:
+        if registry is not None:
+            for fid in ordered_ids:
+                await registry.set_enabled(fid, False)
+                disabled.append(fid)
+    except Exception as exc:
+        # Roll back: re-enable what was disabled, exit Safe Mode, never
+        # leave the user stuck with a half-applied snapshot (FEAT-11).
+        snapshot_now = _extract_snapshot(settings) or {}
+        if registry is not None:
+            for fid in disabled:
+                with contextlib.suppress(Exception):
+                    await registry.set_enabled(fid, bool(snapshot_now.get(fid, True)))
+        settings["safe_mode_snapshot"] = None
+        settings["safe_mode_active"] = False
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(_persist_settings, plugin)
+        return {
+            "ok": False,
+            "safe_mode_active": False,
+            "error": f"Safe Mode activation rolled back: {type(exc).__name__}",
+            "disabled_features": [],
+            "has_snapshot": False,
+            "snapshot_features": {},
+        }
 
     snapshot = _extract_snapshot(settings) or {}
     return {
@@ -595,14 +625,18 @@ async def activate_safe_mode(
 
 
 async def restore_safe_mode_snapshot(plugin: Any) -> dict[str, Any]:
-    """Restore feature_kill_switches from the saved pre-Safe-Mode snapshot and exit Safe Mode."""
+    """Restore the pre-Safe-Mode snapshot and always exit Safe Mode.
+
+    A failing feature restore is reported but never leaves Safe Mode
+    stuck active with its snapshot consumed (FEAT-11).
+    """
     settings = _get_settings(plugin)
     snapshot = _extract_snapshot(settings)
 
     if not snapshot:
         settings["safe_mode_snapshot"] = None
         settings["safe_mode_active"] = False
-        _persist_settings(plugin)
+        await asyncio.to_thread(_persist_settings, plugin)
         return {
             "ok": True,
             "restored": False,
@@ -612,20 +646,27 @@ async def restore_safe_mode_snapshot(plugin: Any) -> dict[str, Any]:
 
     registry = _get_feature_registry(plugin)
     restored_features: list[str] = []
-    for fid in OPTIONAL_FEATURE_IDS:
-        if fid not in snapshot:
-            continue
-        if registry is not None:
-            await registry.set_enabled(fid, bool(snapshot[fid]))
-        restored_features.append(fid)
-
-    settings["safe_mode_snapshot"] = None
-    settings["safe_mode_active"] = False
-    _persist_settings(plugin)
+    failed_features: list[str] = []
+    try:
+        for fid in OPTIONAL_FEATURE_IDS:
+            if fid not in snapshot:
+                continue
+            try:
+                if registry is not None:
+                    await registry.set_enabled(fid, bool(snapshot[fid]))
+                restored_features.append(fid)
+            except Exception:
+                failed_features.append(fid)
+    finally:
+        settings["safe_mode_snapshot"] = None
+        settings["safe_mode_active"] = False
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(_persist_settings, plugin)
 
     return {
-        "ok": True,
-        "restored": True,
+        "ok": not failed_features,
+        "restored": not failed_features,
         "restored_features": restored_features,
+        "failed_features": failed_features,
         "safe_mode_active": False,
     }
