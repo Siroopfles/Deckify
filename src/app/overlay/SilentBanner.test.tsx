@@ -86,7 +86,7 @@ vi.mock("react", () => ({
       if (prev?.cleanup) {
         try {
           prev.cleanup();
-        } catch {}
+        } catch { /* test harness: ignore cleanup errors */ }
       }
       effectSlots[idx] = { effect, deps };
     }
@@ -111,7 +111,7 @@ function resetHooks() {
     if (entry?.cleanup) {
       try {
         entry.cleanup();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
   }
   stateSlots = [];

@@ -678,7 +678,7 @@ describe("Phase 21: QAM Accent Theme CSS Vars (G-21-1, G-21-2)", () => {
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
     resetThemeBusForTest();
   });
@@ -740,7 +740,7 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
   });
 

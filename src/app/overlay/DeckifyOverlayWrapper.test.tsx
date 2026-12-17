@@ -735,7 +735,7 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
     resetBannerBusForTests();
   });
