@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 sys.path.insert(0, os.path.dirname(__file__))
 import contextlib
 
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
@@ -72,13 +72,25 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
             await self.plugin._handle_oauth_connection(reader_auth, writer_auth)
             m_auth.assert_awaited_once_with("client_id=123", writer_auth)
 
-        # 6. /landing page route
+        # 6. /landing page route (47-02/D-04: nonce-gated; without a valid
+        # session nonce the landing page is 403 and never rendered)
+        reader_no_nonce = MagicMock()
+        reader_no_nonce.read = AsyncMock(return_value=b"GET / HTTP/1.1\r\n\r\n")
+        writer_no_nonce = MagicMock()
+        writer_no_nonce.write = MagicMock()
+        writer_no_nonce.drain = AsyncMock()
+        with patch.object(self.plugin, "_send_landing_page", new_callable=AsyncMock) as m_land:
+            await self.plugin._handle_oauth_connection(reader_no_nonce, writer_no_nonce)
+            m_land.assert_not_awaited()
+            self.assertIn(b"403 Forbidden", writer_no_nonce.write.call_args[0][0])
+
+        self.plugin._oauth_session_nonce = "test-nonce"
         reader_land = MagicMock()
-        reader_land.read = AsyncMock(return_value=b"GET / HTTP/1.1\r\n\r\n")
+        reader_land.read = AsyncMock(return_value=b"GET /?nonce=test-nonce HTTP/1.1\r\n\r\n")
         writer_land = MagicMock()
         with patch.object(self.plugin, "_send_landing_page", new_callable=AsyncMock) as m_land:
             await self.plugin._handle_oauth_connection(reader_land, writer_land)
-            m_land.assert_awaited_once_with(writer_land)
+            m_land.assert_awaited_once_with(writer_land, "test-nonce")
 
     # ── System Wake Gap Detection in Monitor Process ───────────
 

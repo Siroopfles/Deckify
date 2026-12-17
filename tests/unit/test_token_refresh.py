@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
 sys.modules.setdefault(
@@ -114,7 +114,12 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.execute.return_value = {"access_token": "new-access", "refresh_token": "new-refresh"}
         self.plugin._send_html = AsyncMock()
         self.plugin._start_api_poll = Mock()
-        await self.plugin._handle_oauth_callback("code=test-code", None)
+        # 47-02/D-04: callback is fail-closed without a live state + PKCE
+        # verifier, so set up a real in-progress flow like start_oauth does.
+        self.plugin._oauth_state = "test-state"
+        self.plugin._pkce_verifier = "test-verifier"
+        writer = MagicMock(write=Mock(), drain=AsyncMock(), close=Mock())
+        await self.plugin._handle_oauth_callback("code=test-code&state=test-state", writer)
         self.assertEqual(self.plugin._token_retry_at, 0)
         self.assertTrue((await self.plugin.get_auth_status())["authenticated"])
         self.emit.assert_awaited_once_with("oauth_complete", {"authenticated": True})

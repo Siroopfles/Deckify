@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -214,8 +214,12 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             "refresh_token": "new-refresh",
             "expires_in": 3600,
         }
+        # 47-02/D-04: a callback without live state/PKCE is rejected
+        # fail-closed; set up the in-progress flow start_oauth would create.
+        self.plugin._oauth_state = "test-state"
+        self.plugin._pkce_verifier = "test-verifier"
         with patch.object(self.plugin, "_start_api_poll"):
-            await self.plugin._handle_oauth_callback("code=my_auth_code", writer)
+            await self.plugin._handle_oauth_callback("code=my_auth_code&state=test-state", writer)
             self.assertEqual(self.plugin._access_token, "new-token")
             ok_written = writer.write.call_args[0][0]
             self.assertIn(b"Authorization Successful", ok_written)

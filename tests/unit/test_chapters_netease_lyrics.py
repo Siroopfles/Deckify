@@ -19,8 +19,8 @@ class _FakeHttpResponse:
     def __init__(self, payload: dict) -> None:
         self._buf = BytesIO(json.dumps(payload).encode("utf-8"))
 
-    def read(self) -> bytes:
-        return self._buf.read()
+    def read(self, amt: int = -1) -> bytes:  # 47-02: bounded reads pass a size
+        return self._buf.read(amt)
 
     def __enter__(self) -> _FakeHttpResponse:
         return self
@@ -55,7 +55,7 @@ def test_netease_extracts_klyric_tlyric_romalrc_with_single_lyric_request() -> N
             )
         raise AssertionError(f"Unexpected URL: {req.full_url}")
 
-    with patch("py_modules.integrations.spotify.client.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=_fake_urlopen):
         res = _fetch_netease_lyrics("Test", "Artist")
 
     assert res is not None

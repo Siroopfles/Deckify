@@ -11,8 +11,7 @@ from urllib.error import HTTPError
 sys.path.insert(0, os.path.dirname(__file__))
 import contextlib
 
-from test_token_refresh import main
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.core import config as common
 from py_modules.domains.audio import device, engine
 
@@ -382,12 +381,16 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
             pid_file = f.name
         try:
             with patch("py_modules.domains.audio.lifecycle.LIBRESPOT_PID_FILE", pid_file), \
+                 patch(
+                     "py_modules.domains.audio.lifecycle._is_verified_librespot_pid",
+                     return_value=True,
+                 ), \
                  patch("os.kill") as mock_kill, \
                  patch.object(self.plugin, "_clear_pid") as mock_clear:
-                # First call is os.kill(pid, 0) -> alive. Second call is os.kill(pid, 15).
-                mock_kill.side_effect = [None, None]
+                # 47-03/DOM-01: only a cmdline-verified librespot PID is
+                # signalled, exactly once with SIGTERM (no killpg, no probe).
                 self.plugin._kill_stale_librespot()
-                self.assertEqual(mock_kill.call_count, 2)
+                mock_kill.assert_called_once_with(12345, 15)
                 mock_clear.assert_called()
         finally:
             if os.path.exists(pid_file):
@@ -431,22 +434,44 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
     # ── OAuth server helper coverage ──────────────────────────
 
     async def test_handle_auth_redirect_and_missing_client(self):
-        # Missing client_id
+        # 47-02/D-04: /auth is read-only and nonce-gated. Without the
+        # single-use session nonce it is 403, and a client_id query
+        # parameter is ignored -- never persisted over LAN HTTP.
         writer_err = MagicMock()
         writer_err.write = MagicMock()
         writer_err.drain = AsyncMock()
         writer_err.close = MagicMock()
-        await self.plugin._handle_auth_redirect("", writer_err)
-        self.assertIn(b"Missing client_id", writer_err.write.call_args[0][0])
+        await self.plugin._handle_auth_redirect("client_id=attacker_id", writer_err)
+        self.assertIn(b"403 Forbidden", writer_err.write.call_args[0][0])
+        self.assertNotEqual(self.plugin._settings.get("spotify_client_id"), "attacker_id")
 
-        # Valid client_id redirect
+        # Valid nonce but no configured client_id -> 400, nonce unconsumed
+        # so Continue works after Deck confirmation of a pending offer.
+        self.plugin._oauth_session_nonce = "test-nonce"
+        self.plugin._oauth_state = None
+        self.plugin._settings["spotify_client_id"] = ""
+        writer_missing = MagicMock()
+        writer_missing.write = MagicMock()
+        writer_missing.drain = AsyncMock()
+        writer_missing.close = MagicMock()
+        await self.plugin._handle_auth_redirect("nonce=test-nonce", writer_missing)
+        self.assertIn(b"400 Bad Request", writer_missing.write.call_args[0][0])
+        self.assertIn(b"not configured yet", writer_missing.write.call_args[0][0])
+        self.assertEqual(self.plugin._oauth_session_nonce, "test-nonce")
+
+        # Valid nonce + configured client_id -> 302 to Spotify, nonce
+        # consumed (single-use), stored client_id untouched by the query.
+        self.plugin._settings["spotify_client_id"] = "my_client_id"
         writer_ok = MagicMock()
         writer_ok.write = MagicMock()
         writer_ok.drain = AsyncMock()
         writer_ok.close = MagicMock()
-        await self.plugin._handle_auth_redirect("client_id=my_client_id", writer_ok)
+        await self.plugin._handle_auth_redirect(
+            "nonce=test-nonce&client_id=attacker_id", writer_ok
+        )
         self.assertEqual(self.plugin._settings["spotify_client_id"], "my_client_id")
         self.assertIn(b"302 Found", writer_ok.write.call_args[0][0])
+        self.assertIsNone(self.plugin._oauth_session_nonce)
 
     async def test_tasks_lifecycle_management(self):
         # 1. Start monitor when already running
@@ -493,9 +518,12 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin._handle_oauth_connection(r_exc, w_exc)
         self.assertIn(b"500 Internal Server Error", w_exc.write.call_args[0][0])
 
-        # 3. OAuth callback exception
+        # 3. OAuth callback exception (with live state/PKCE, 47-02/D-04:
+        # without them the callback is 403 fail-closed before any exchange)
         w_cb = MagicMock(write=MagicMock(), drain=AsyncMock(), close=MagicMock())
         self.execute.side_effect = Exception("Token endpoint unreachable")
-        await self.plugin._handle_oauth_callback("code=valid_code", w_cb)
+        self.plugin._oauth_state = "test-state"
+        self.plugin._pkce_verifier = "test-verifier"
+        await self.plugin._handle_oauth_callback("code=valid_code&state=test-state", w_cb)
         self.assertIn(b"500 Internal Server Error", w_cb.write.call_args[0][0])
 

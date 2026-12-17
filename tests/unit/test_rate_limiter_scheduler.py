@@ -130,7 +130,7 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
             fp=io.BytesIO(b""),
         )
         with patch.object(spotify_client, "_BREAKER_BASE_SECONDS", 0.05), patch(
-            "urllib.request.urlopen", side_effect=err
+            "py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=err
         ), self.assertRaises(spotify_client.SpotifyRateLimitError) as ctx:
             spotify_client._spotify_api_request("me/player", "tok-429", "GET")
         err.close()
@@ -154,7 +154,7 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
             fp=io.BytesIO(b""),
         )
         try:
-            with patch("urllib.request.urlopen", side_effect=err_503) as mock_open:
+            with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=err_503) as mock_open:
                 for _ in range(3):
                     res = spotify_client._http_lrclib_request("/api/get", {"track_name": "Test"})
                     self.assertIsNone(res)

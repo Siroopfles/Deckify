@@ -40,17 +40,19 @@ class PyModulesAuthTests(unittest.TestCase):
         self.assertGreaterEqual(len(challenge), 43)
         self.assertNotIn("=", challenge)
 
-    @patch("urllib.request.urlopen")
-    def test_spotify_token_request_success(self, mock_urlopen):
+    @patch("py_modules.integrations.spotify.auth.urllib.request.build_opener")
+    def test_spotify_token_request_success(self, mock_build_opener):
+        # 47-02/INT-14: token POST goes through a no-redirect opener so the
+        # auth code / PKCE verifier body is never forwarded cross-host.
         mock_resp = MagicMock()
         mock_resp.read.return_value = json.dumps({"access_token": "mock-token", "expires_in": 3600}).encode("utf-8")
         mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
+        mock_build_opener.return_value.open.return_value = mock_resp
 
         res = auth._spotify_token_request({"grant_type": "authorization_code", "code": "abc"})
         self.assertEqual(res["access_token"], "mock-token")
         self.assertEqual(res["expires_in"], 3600)
-        mock_urlopen.assert_called_once()
+        mock_build_opener.return_value.open.assert_called_once()
 
 
 class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
@@ -88,7 +90,7 @@ class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
         cmd = ["echo", "hello"]
         with patch("os.geteuid", return_value=0, create=True):
             deck_cmd, env = core_process._build_deck_command(cmd, extra_env={"FOO": "BAR"})
-            self.assertEqual(deck_cmd[0], "runuser")
+            self.assertEqual(deck_cmd[0], "/usr/sbin/runuser")  # 47-03: absolute binary
             self.assertIn("FOO=BAR", deck_cmd)
             self.assertEqual(env["FOO"], "BAR")
 
@@ -175,7 +177,7 @@ class PyModulesImagesTests(unittest.TestCase):
 
 
 class PyModulesSpotifyTests(unittest.TestCase):
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_spotify_api_request_success(self, mock_urlopen):
         mock_resp = MagicMock()
         mock_resp.status = 200
@@ -186,7 +188,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         res = spotify._spotify_api_request("me/player", "fake-token", method="GET", params={"limit": 5})
         self.assertEqual(res["items"][0]["name"], "Song")
 
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_spotify_api_request_no_content_204(self, mock_urlopen):
         mock_resp = MagicMock()
         mock_resp.status = 204
@@ -196,7 +198,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         res = spotify._spotify_api_request("me/player/pause", "fake-token", method="PUT")
         self.assertIsNone(res)
 
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_spotify_api_request_invalid_json(self, mock_urlopen):
         mock_resp = MagicMock()
         mock_resp.status = 200
@@ -215,7 +217,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         self.assertEqual(spotify._parse_spotify_error(err_fallback), "Spotify API error: 500")
 
     @patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None)
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_fetch_lyrics_sync(self, mock_urlopen, mock_cdp):
         spotify._clear_lyrics_cache()
         mock_resp = MagicMock()
@@ -261,7 +263,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         for raw, expected in cases:
             self.assertEqual(spotify._sanitize_track_title(raw), expected, f"Failed on {raw}")
 
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_fetch_lyrics_sync_fallback_tiers(self, mock_urlopen):
         """Verify fallback from Tier 1 (404) to Tier 2 and Tier 3 search."""
         spotify._clear_lyrics_cache()
@@ -290,7 +292,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         self.assertIn("Fallback line", res["synced_lyrics"])
         self.assertGreaterEqual(req_count, 2)
 
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     def test_fetch_lyrics_sync_search_q_tier(self, mock_urlopen):
         """Verify Tier 3 /api/search?q= candidate ranking and selection."""
         spotify._clear_lyrics_cache()
@@ -325,7 +327,7 @@ class PyModulesSpotifyTests(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertIn("Studio synced line", res["synced_lyrics"])
 
-    @patch("urllib.request.urlopen")
+    @patch("py_modules.integrations.spotify.client._urlopen_no_redirect")
     @patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None)
     def test_fetch_lyrics_sync_caching(self, mock_cdp, mock_urlopen):
         """Verify in-memory LRU cache prevents second network request."""
@@ -379,7 +381,10 @@ class PyModulesDeviceTests(unittest.TestCase):
     @patch("subprocess.Popen")
     def test_shutdown_system_sync(self, mock_popen):
         device.shutdown_system_sync()
-        mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
+        mock_popen.assert_called_once()
+        self.assertEqual(mock_popen.call_args[0][0], ["/usr/bin/systemctl", "poweroff"])
+        self.assertFalse(mock_popen.call_args[1]["shell"])
+        self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1]["env"])
 
     @patch("ssl.SSLContext")
     @patch("os.path.isfile", return_value=True)

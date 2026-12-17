@@ -1,5 +1,7 @@
+import asyncio
 import json
 import os
+import socket
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -84,7 +86,13 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     def test_shutdown_system_sync(self):
         with patch("subprocess.Popen") as mock_popen:
             device.shutdown_system_sync()
-            mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
+            # 47-04: absolute systemctl path, fixed argv, sanitized env
+            # (no LD_LIBRARY_PATH) instead of a bare PATH-resolved name.
+            mock_popen.assert_called_once()
+            argv = mock_popen.call_args[0][0]
+            self.assertEqual(argv, ["/usr/bin/systemctl", "poweroff"])
+            self.assertFalse(mock_popen.call_args[1]["shell"])
+            self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1]["env"])
 
     async def test_suspend_resume_monitor_lifecycle(self):
         on_sleep = AsyncMock()
@@ -105,8 +113,12 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     async def test_suspend_resume_monitor_loop_busctl_missing(self):
         monitor = device.SuspendResumeMonitor()
         monitor._running = True
-        with patch("os.path.exists", return_value=False):
-            await monitor._monitor_loop()
+        # The loop probes candidates with isfile/access (47-04 absolute
+        # binaries); patching os.path.exists left the real busctl in place
+        # and this test hung forever in `busctl monitor` on hosts/CI with
+        # busctl installed.
+        with patch("os.path.isfile", return_value=False), patch("os.access", return_value=False):
+            await asyncio.wait_for(monitor._monitor_loop(), timeout=5)
             # Exits cleanly when busctl is missing
 
     async def test_suspend_resume_monitor_loop_events(self):
@@ -124,7 +136,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
             b"",
         ])
 
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec", return_value=mock_proc), \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             # Run one iteration of the outer loop then stop
@@ -145,7 +157,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
             b"PrepareForSleep: false\n",
             b"",
         ])
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec", return_value=mock_proc2), \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep2:
             async def stop2(*args, **kwargs):
@@ -253,7 +265,15 @@ class ImagesModuleTests(unittest.IsolatedAsyncioTestCase):
             handler.redirect_request(req, None, 302, "Found", {}, "https://evil.com/bad.png")
 
     def test_fetch_spotify_image_size_limit(self):
-        with patch("urllib.request.build_opener") as mock_opener_cls:
+        # 47-02: pinned fetch resolves DNS and requires public answers;
+        # mock resolution + cache miss instead of touching real DNS/disk.
+        public_dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+        with patch("urllib.request.build_opener") as mock_opener_cls, \
+             patch(
+                 "py_modules.integrations.images.proxy.socket.getaddrinfo",
+                 return_value=public_dns,
+             ), \
+             patch("os.path.isfile", return_value=False):
             mock_opener = MagicMock()
             mock_resp = MagicMock()
             mock_resp.headers = MagicMock()
