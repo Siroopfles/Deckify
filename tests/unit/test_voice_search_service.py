@@ -280,6 +280,8 @@ def test_recorder_privacy_temp_wav_mode_0600_and_header() -> None:
         if os.name != "nt":
             mode = stat.S_IMODE(os.stat(wav_path).st_mode)
             assert mode == 0o600
+            # Private 0o700 parent dir (D-03), removed by safe_unlink.
+            assert stat.S_IMODE(os.stat(os.path.dirname(wav_path)).st_mode) == 0o700
         with wave.open(wav_path, "rb") as wf:
             assert wf.getnchannels() == CHANNELS
             assert wf.getsampwidth() == SAMPLE_WIDTH
@@ -288,6 +290,7 @@ def test_recorder_privacy_temp_wav_mode_0600_and_header() -> None:
     finally:
         safe_unlink(wav_path)
     assert not os.path.exists(wav_path)
+    assert not os.path.exists(os.path.dirname(wav_path))
 
 
 def test_recorder_privacy_temp_voice_wav_unlinks_on_exception() -> None:
@@ -311,7 +314,7 @@ def test_recorder_safe_unlink_ignores_missing() -> None:
 def test_recorder_build_parec_cmd_validation() -> None:
     cmd_default = build_parec_cmd("")
     assert cmd_default == [
-        "parec",
+        "/usr/bin/parec",
         "--format=s16le",
         "--rate=16000",
         "--channels=1",
@@ -359,7 +362,7 @@ def test_recorder_strips_ld_library_path_and_stops_on_silence() -> None:
     assert res["speech_detected"] is True
     assert res["stop_reason"] == "silence"
     assert "LD_LIBRARY_PATH" not in captured_env
-    assert captured_cmd[0] == "parec"
+    assert "/usr/bin/parec" in captured_cmd  # via runuser deck-drop when root
     assert len(levels) >= 2
     assert all(0.0 <= lvl <= 1.0 for lvl in levels)
     assert fake_proc.terminated is True

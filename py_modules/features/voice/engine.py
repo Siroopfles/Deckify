@@ -7,11 +7,12 @@ import contextlib
 import logging
 import os
 import re
-import shutil
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from py_modules.core import config as common
 from py_modules.core.decky_shim import decky
+from py_modules.core.process import _build_deck_command
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,21 @@ FALLBACK_BINARIES: tuple[tuple[str, str], ...] = (
     ("sherpa_onnx", "sherpa-onnx-offline"),
 )
 
+# D-03: only known absolute system paths or the verified own install dir
+# (CACHE_DIR/voice_bin/whisper-cli) may ever be executed. No PATH lookup.
+_SYSTEM_BIN_DIRS: tuple[str, ...] = ("/usr/bin", "/usr/local/bin")
+_KNOWN_BINARY_NAMES: frozenset[str] = frozenset(
+    {"whisper-cli", "vosk-transcriber", "sherpa-onnx-offline"}
+)
+PACTL_BIN = "/usr/bin/pactl"
+_STRIP_ENV_VARS: tuple[str, ...] = (
+    "LD_LIBRARY_PATH",
+    "LD_PRELOAD",
+    "LD_AUDIT",
+    "GCONV_PATH",
+    "LOCPATH",
+)
+
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _TIMESTAMP_RE = re.compile(
     r"\[\s*\d{2}:\d{2}:\d{2}(?:[.,]\d{1,3})?\s*-->\s*\d{2}:\d{2}:\d{2}(?:[.,]\d{1,3})?\s*\]"
@@ -49,14 +65,47 @@ SubprocessRunner = Callable[..., Awaitable[tuple[int, bytes, bytes]]]
 
 
 def build_sanitized_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Return a subprocess environment copy with ``LD_LIBRARY_PATH`` removed."""
+    """Return a subprocess environment with loader vars stripped, PATH pinned."""
     env = dict(os.environ if base_env is None else base_env)
-    env.pop("LD_LIBRARY_PATH", None)
+    for var in _STRIP_ENV_VARS:
+        env.pop(var, None)
+    env["PATH"] = "/usr/bin:/bin:/usr/local/bin"
     return env
 
 
+def _voice_bin_path() -> str:
+    return os.path.join(str(common.CACHE_DIR), "voice_bin", "whisper-cli")
+
+
+def _is_executable_file(path: str) -> bool:
+    return (
+        os.path.isabs(path)
+        and not os.path.islink(path)
+        and os.path.isfile(path)
+        and os.access(path, os.X_OK)
+    )
+
+
+def _is_known_binary_path(path: str) -> bool:
+    """True for known system binaries or the own voice_bin install (D-03)."""
+    if not os.path.isabs(path) or os.path.islink(path):
+        return False
+    if os.path.abspath(path) == os.path.abspath(_voice_bin_path()):
+        return True
+    return (
+        os.path.dirname(os.path.abspath(path)) in _SYSTEM_BIN_DIRS
+        and os.path.basename(path) in _KNOWN_BINARY_NAMES
+    )
+
+
 def validate_binary_path(path: str) -> str | None:
-    """Validate a custom STT binary path and return its resolved absolute path or ``None``."""
+    """Validate an STT binary path against the D-03 allowlist.
+
+    Only known absolute system binaries (``/usr/bin``/``/usr/local/bin``
+    whisper-cli/vosk-transcriber/sherpa-onnx-offline) or the verified own
+    install ``CACHE_DIR/voice_bin/whisper-cli`` are accepted, and only as
+    real executable files (no symlinks, no PATH-relative names).
+    """
     if not isinstance(path, str):
         return None
     cleaned = path.strip()
@@ -64,12 +113,11 @@ def validate_binary_path(path: str) -> str | None:
         return None
     if any(ch in cleaned for ch in (";", "|", "&", "\n", "\r")):
         return None
-    expanded = os.path.expanduser(cleaned)
-    if not os.path.isfile(expanded):
+    if not _is_known_binary_path(cleaned):
         return None
-    if not os.access(expanded, os.X_OK):
+    if not _is_executable_file(cleaned):
         return None
-    return os.path.realpath(expanded)
+    return os.path.abspath(cleaned)
 
 
 def validate_mic_source(source: str) -> str:
@@ -94,21 +142,27 @@ def validate_mic_source(source: str) -> str:
 
 
 def resolve_stt_engine(custom_binary_path: str = "") -> dict[str, Any]:
-    """Resolve the offline STT engine binary in D-01/D-03 priority order.
+    """Resolve the offline STT engine binary in D-03 priority order.
 
-    Order:
-    1. ``whisper-cli`` on ``PATH``
-    2. Validated ``custom_binary_path``
-    3. Optional fallback binaries on ``PATH`` (``vosk-transcriber``, ``sherpa-onnx-offline``)
+    Order (all absolute, no ``PATH`` fallback):
+    1. Verified own install ``CACHE_DIR/voice_bin/whisper-cli``
+    2. Known system ``whisper-cli`` (``/usr/bin``, ``/usr/local/bin``)
+    3. Validated ``custom_binary_path`` (same D-03 allowlist)
+    4. Known system fallback binaries (vosk / sherpa-onnx)
     """
-    whisper_path = shutil.which("whisper-cli")
-    if whisper_path:
-        return {
-            "available": True,
-            "engine": "whisper",
-            "binary_path": whisper_path,
-            "source": "path",
-        }
+    own = _voice_bin_path()
+    if _is_executable_file(own):
+        return {"available": True, "engine": "whisper", "binary_path": own, "source": "voice_bin"}
+
+    for bin_dir in _SYSTEM_BIN_DIRS:
+        candidate = os.path.join(bin_dir, "whisper-cli")
+        if _is_executable_file(candidate):
+            return {
+                "available": True,
+                "engine": "whisper",
+                "binary_path": candidate,
+                "source": "system",
+            }
 
     validated_custom = validate_binary_path(custom_binary_path)
     if validated_custom:
@@ -120,21 +174,17 @@ def resolve_stt_engine(custom_binary_path: str = "") -> dict[str, Any]:
         }
 
     for engine_name, binary_name in FALLBACK_BINARIES:
-        fallback_path = shutil.which(binary_name)
-        if fallback_path:
-            return {
-                "available": True,
-                "engine": engine_name,
-                "binary_path": fallback_path,
-                "source": "fallback",
-            }
+        for bin_dir in _SYSTEM_BIN_DIRS:
+            candidate = os.path.join(bin_dir, binary_name)
+            if _is_executable_file(candidate):
+                return {
+                    "available": True,
+                    "engine": engine_name,
+                    "binary_path": candidate,
+                    "source": "fallback",
+                }
 
-    return {
-        "available": False,
-        "engine": None,
-        "binary_path": None,
-        "source": None,
-    }
+    return {"available": False, "engine": None, "binary_path": None, "source": None}
 
 
 def parse_pactl_sources_short(output: str, default_source: str = "") -> list[dict[str, Any]]:
@@ -190,10 +240,14 @@ async def _terminate_async_proc(proc: Any) -> None:
 
 
 async def _default_exec_capture(cmd: list[str], timeout_sec: float) -> tuple[int, bytes, bytes]:
-    """Run ``cmd`` via ``create_subprocess_exec`` with ``LD_LIBRARY_PATH`` stripped."""
-    env = build_sanitized_env()
+    """Run ``cmd`` as deck (UID 1000) via ``_build_deck_command`` (D-03).
+
+    Fail-closed: when running as root and the privilege drop cannot be
+    built, ``_build_deck_command`` raises and nothing is spawned as root.
+    """
+    deck_cmd, env = _build_deck_command(cmd)
     proc = await asyncio.create_subprocess_exec(
-        *cmd,
+        *deck_cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env=env,
@@ -210,7 +264,7 @@ async def list_mic_sources(runner: SubprocessRunner | None = None) -> list[dict[
     """Enumerate available PipeWire microphone sources (excluding ``.monitor`` sinks)."""
     exec_fn = runner or _default_exec_capture
     try:
-        rc, stdout, _ = await exec_fn(["pactl", "list", "sources", "short"], _PACTL_TIMEOUT_SEC)
+        rc, stdout, _ = await exec_fn([PACTL_BIN, "list", "sources", "short"], _PACTL_TIMEOUT_SEC)
     except (FileNotFoundError, OSError, TimeoutError, asyncio.TimeoutError):
         return []
     except Exception:
@@ -220,7 +274,7 @@ async def list_mic_sources(runner: SubprocessRunner | None = None) -> list[dict[
 
     default_source = ""
     try:
-        def_rc, def_stdout, _ = await exec_fn(["pactl", "get-default-source"], _PACTL_TIMEOUT_SEC)
+        def_rc, def_stdout, _ = await exec_fn([PACTL_BIN, "get-default-source"], _PACTL_TIMEOUT_SEC)
         if def_rc == 0 and def_stdout:
             default_source = def_stdout.decode("utf-8", errors="replace").strip()
     except Exception:
@@ -314,11 +368,16 @@ async def transcribe_wav(
     except ValueError as exc:
         return {"ok": False, "text": "", "error": str(exc)}
 
-    env = build_sanitized_env()
+    if not _is_known_binary_path(cmd[0]):
+        return {"ok": False, "text": "", "error": "binary_not_allowed"}
+    try:
+        deck_cmd, env = _build_deck_command(cmd)
+    except (RuntimeError, ValueError):
+        return {"ok": False, "text": "", "error": "privilege_drop_unavailable"}
     proc: Any = None
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd,
+            *deck_cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,

@@ -58,6 +58,10 @@ _EXACT_INTENTS: tuple[tuple[str, frozenset[str]], ...] = (
     ),
 )
 
+_MAX_TRANSCRIPT_CHARS = 500
+_MAX_QUERY_CHARS = 200
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
 _PLAY_PREFIXES: tuple[str, ...] = ("play ", "speel ")
 _SEARCH_PREFIXES: tuple[str, ...] = (
     "search for ",
@@ -92,7 +96,9 @@ def parse_voice_intent(text: str) -> dict[str, Any]:
     """
     raw = text if isinstance(text, str) else ""
     raw_length = len(raw)
-    cleaned = _normalize_text(raw)
+    # Bound untrusted transcript size/control chars before any regex work.
+    bounded = _CONTROL_RE.sub(" ", raw[:_MAX_TRANSCRIPT_CHARS])
+    cleaned = _normalize_text(bounded)
     if not cleaned:
         return {"intent": "unknown", "query": "", "raw_length": raw_length}
 
@@ -108,16 +114,16 @@ def parse_voice_intent(text: str) -> dict[str, Any]:
 
     for prefix in _PLAY_PREFIXES:
         if lower.startswith(prefix):
-            query = _strip_fillers(stripped[len(prefix) :])
+            query = _strip_fillers(stripped[len(prefix) :])[:_MAX_QUERY_CHARS].strip()
             if query:
                 return {"intent": "play", "query": query, "raw_length": raw_length}
             return {"intent": "resume", "query": "", "raw_length": raw_length}
 
     for prefix in _SEARCH_PREFIXES:
         if lower.startswith(prefix):
-            query = _strip_fillers(stripped[len(prefix) :])
+            query = _strip_fillers(stripped[len(prefix) :])[:_MAX_QUERY_CHARS].strip()
             if query:
                 return {"intent": "search", "query": query, "raw_length": raw_length}
             return {"intent": "unknown", "query": "", "raw_length": raw_length}
 
-    return {"intent": "search", "query": stripped, "raw_length": raw_length}
+    return {"intent": "search", "query": stripped[:_MAX_QUERY_CHARS].strip(), "raw_length": raw_length}

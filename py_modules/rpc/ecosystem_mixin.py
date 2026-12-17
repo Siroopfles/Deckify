@@ -170,13 +170,16 @@ class EcosystemRpcMixin:
             return {"ok": False, "error": "Failed to delete voice model"}
 
     @rpc_safe
-    async def install_voice_binary(self, url: str, sha256: str) -> dict:
-        """Download and SHA256-verify an external STT binary into CACHE_DIR/voice_bin."""
+    async def install_voice_binary(self) -> dict:
+        """Install the pinned official STT binary into CACHE_DIR/voice_bin (D-01).
+
+        Zero-arg by design: no caller-supplied URL or digest ever reaches
+        the downloader.
+        """
         try:
             from py_modules.features.voice.models import install_binary
 
-            dest_path = os.path.join(str(CACHE_DIR), "voice_bin", "whisper-cli")
-            return await _exec(install_binary, url, sha256, dest_path)
+            return await _exec(install_binary)
         except Exception as e:
             decky.logger.error("install_voice_binary failed: %s", e)
             return {"ok": False, "error": "Failed to install voice binary"}

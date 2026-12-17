@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import os
 import re
@@ -129,6 +128,10 @@ class VoiceSearchService:
         self._state: str = "idle"
         self._listening: bool = False
         self._source: str = "ui"
+        # Serializes whole sessions (record -> transcribe -> route) so a
+        # second start can never race the first (FEAT-18). Set
+        # synchronously in start() before any await.
+        self._session_active: bool = False
 
     def _settings(self) -> dict[str, Any]:
         raw = getattr(self.plugin, "_settings", None)
@@ -199,12 +202,18 @@ class VoiceSearchService:
         language = str(settings.get("voice_search_language") or "auto")
         mic_source = str(settings.get("voice_search_mic_source") or "")
 
-        engine_info = self._engine_resolver(custom_bin)
+        try:
+            engine_info = self._engine_resolver(custom_bin)
+        except Exception:
+            engine_info = None
         if not isinstance(engine_info, dict):
             engine_info = {"available": False, "engine": None, "binary_path": None}
 
         model_id, _model_path, model_installed = self._resolve_model(settings)
-        sources = await _maybe_await(self._source_lister())
+        try:
+            sources = await _maybe_await(self._source_lister())
+        except Exception:
+            sources = []
         if not isinstance(sources, list):
             sources = []
 
@@ -236,7 +245,7 @@ class VoiceSearchService:
 
     def stop(self) -> dict[str, Any]:
         """Request immediate stop of any active voice recording."""
-        if self._listening:
+        if self._listening or self._session_active:
             self._recorder.request_stop()
             return {"ok": True, "action": "stopping", "state": self._state}
         return {"ok": True, "action": "idle", "state": self._state}
@@ -380,13 +389,23 @@ class VoiceSearchService:
         }
 
     async def start(self, source: str = "ui") -> dict[str, Any]:
-        """Start voice capture, or toggle-stop if already listening (D-05)."""
-        req_source = str(source or "ui")
+        """Start voice capture, or toggle-stop if a session is active.
 
-        # Tap-to-toggle: second press while listening stops cleanly without spawning a second parec.
-        if self._listening:
+        The active flag is claimed synchronously before any await, so two
+        concurrent starts cannot both spawn a recorder (FEAT-18).
+        """
+        if self._session_active or self._listening:
             self._recorder.request_stop()
             return {"ok": True, "action": "stopping", "state": self._state}
+        self._session_active = True
+        try:
+            return await self._start_session(source)
+        finally:
+            self._session_active = False
+            self._listening = False
+
+    async def _start_session(self, source: str = "ui") -> dict[str, Any]:
+        req_source = str(source or "ui")
 
         settings = self._settings()
         if not bool(settings.get("voice_search_enabled", False)):
@@ -394,7 +413,10 @@ class VoiceSearchService:
             return {"ok": False, "error": "Voice search is disabled"}
 
         custom_bin = str(settings.get("voice_search_binary_path") or "")
-        engine_info = self._engine_resolver(custom_bin)
+        try:
+            engine_info = self._engine_resolver(custom_bin)
+        except Exception:
+            engine_info = None
         if not isinstance(engine_info, dict) or not engine_info.get("available") or not engine_info.get("binary_path"):
             await self._emit_state("idle", req_source, reason="unavailable", error="No STT engine available")
             self._log_meta("warning", ok=False, reason="missing_engine", source=req_source)
@@ -406,7 +428,10 @@ class VoiceSearchService:
             self._log_meta("warning", ok=False, reason="missing_model", source=req_source)
             return {"ok": False, "reason": "unavailable", "error": "No voice model installed"}
 
-        sources = await _maybe_await(self._source_lister())
+        try:
+            sources = await _maybe_await(self._source_lister())
+        except Exception:
+            sources = []
         if not isinstance(sources, list) or not sources:
             await self._emit_state("idle", req_source, reason="unavailable", error="No microphone source available")
             self._log_meta("warning", ok=False, reason="missing_mic", source=req_source)

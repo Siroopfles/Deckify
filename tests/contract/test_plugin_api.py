@@ -376,7 +376,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "syncedLyrics": "[00:10.00] Line one\n[00:15.00] Line two",
             "plainLyrics": "Line one\nLine two",
         }
-        with patch("urllib.request.urlopen") as mock_open:
+        # 47-02: lyrics fetch goes through the redirect-blocking opener.
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect"
+        ) as mock_open:
             mock_resp = MagicMock()
             mock_resp.read.return_value = json.dumps(lrclib_payload).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
@@ -387,7 +390,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["plain_lyrics"], "Line one\nLine two")
             self.assertIn("Line one", res["synced_lyrics"])
 
-        with patch("urllib.request.urlopen", side_effect=Exception("Not found")):
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect",
+            side_effect=Exception("Not found"),
+        ):
             res_nf = await self.plugin.get_lyrics("Missing", "Nobody")
             self.assertFalse(res_nf["ok"])
 
@@ -524,10 +530,14 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         async def fake_exec(fn, *a, **k):
             return fn(*a)
         self.execute.side_effect = fake_exec
-        with patch("subprocess.Popen") as mock_popen:
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
             res = await self.plugin._shutdown_system()
             self.assertTrue(res["ok"])
-            mock_popen.assert_called_once()
+            mock_run.assert_called_once()
+            argv = mock_run.call_args.args[0]
+            self.assertEqual(argv, ["/usr/bin/systemctl", "poweroff"])
+            self.assertFalse(mock_run.call_args.kwargs.get("shell", False))
 
     # ── Lifecycle & Suspend ────────────────────────────────────
 
@@ -884,7 +894,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         ):
             err_res = await self.plugin.scan_playlist_issues("pl123")
             self.assertFalse(err_res["ok"])
-            self.assertIn("boom", err_res["error"])
+            # 47-01: raw exception text must not leak to RPC callers.
+            self.assertNotIn("boom", err_res["error"])
 
         with patch.object(
             main.library_discovery,
@@ -917,7 +928,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "stop_voice_search": 0,
             "download_voice_model": 1,
             "delete_voice_model": 1,
-            "install_voice_binary": 2,
+            "install_voice_binary": 0,  # D-01: pinned release, no caller url/sha256
         }
         for name, expected_arity in expected_rpcs.items():
             self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")

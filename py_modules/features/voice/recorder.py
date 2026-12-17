@@ -11,8 +11,12 @@ import wave
 from collections.abc import Iterator
 from typing import Any
 
+from py_modules.core.process import _build_deck_command
 from py_modules.features.cutscene import compute_pcm_dbfs
-from py_modules.features.voice.engine import build_sanitized_env, validate_mic_source
+from py_modules.features.voice.engine import validate_mic_source
+
+PAREC_BIN = "/usr/bin/parec"
+_DECK_UID = 1000
 
 SAMPLE_RATE = 16000
 CHANNELS = 1
@@ -26,38 +30,62 @@ _TERM_TIMEOUT_SEC = 0.05
 _KILL_TIMEOUT_SEC = 0.04
 
 
+def _chown_to_deck(path: str) -> None:
+    """Hand ``path`` to deck (UID 1000) when root so UID-1000 tools can use it."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+        with contextlib.suppress(OSError):
+            os.chown(path, _DECK_UID, _DECK_UID)
+
+
 def write_temp_wav_0600(pcm_bytes: bytes) -> str:
-    """Write raw 16 kHz mono s16le PCM bytes to a ``0o600`` temp WAV file and return its path."""
-    fd, wav_path = tempfile.mkstemp(prefix="deckify-voice-", suffix=".wav")
+    """Write PCM to a ``0o600`` WAV inside a private ``0o700`` dir (D-03).
+
+    The directory is deck-owned when root so the UID-1000 whisper-cli can
+    read the recording; ``safe_unlink`` removes file and directory.
+    """
+    wav_dir = tempfile.mkdtemp(prefix="deckify-voice-")
     try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "wb") as raw_fh:
-            fd = -1  # ownership transferred to raw_fh
-            with wave.open(raw_fh, "wb") as wf:
-                wf.setnchannels(CHANNELS)
-                wf.setsampwidth(SAMPLE_WIDTH)
-                wf.setframerate(SAMPLE_RATE)
-                wf.writeframes(pcm_bytes or b"")
+        os.chmod(wav_dir, 0o700)
+        _chown_to_deck(wav_dir)
+        wav_path = os.path.join(wav_dir, "recording.wav")
+        fd = os.open(wav_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as raw_fh:
+                fd = -1  # ownership transferred to raw_fh
+                with wave.open(raw_fh, "wb") as wf:
+                    wf.setnchannels(CHANNELS)
+                    wf.setsampwidth(SAMPLE_WIDTH)
+                    wf.setframerate(SAMPLE_RATE)
+                    wf.writeframes(pcm_bytes or b"")
+        except Exception:
+            if fd >= 0:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
+            raise
+        _chown_to_deck(wav_path)
+        return wav_path
     except Exception:
-        if fd >= 0:
-            with contextlib.suppress(OSError):
-                os.close(fd)
-        safe_unlink(wav_path)
+        with contextlib.suppress(OSError):
+            os.rmdir(wav_dir)
         raise
-    return wav_path
 
 
 def safe_unlink(path: str | None) -> None:
-    """Unlink ``path`` unconditionally, suppressing ``FileNotFoundError``."""
+    """Unlink ``path`` and its private voice temp dir, suppressing misses."""
     if not path:
         return
-    with contextlib.suppress(FileNotFoundError):
+    with contextlib.suppress(FileNotFoundError, OSError):
         os.unlink(path)
+    parent = os.path.dirname(os.path.abspath(path))
+    if os.path.basename(parent).startswith("deckify-voice-"):
+        with contextlib.suppress(OSError):
+            os.rmdir(parent)
 
 
 @contextlib.contextmanager
 def temp_voice_wav(pcm_bytes: bytes) -> Iterator[str]:
-    """Yield a ``0o600`` temporary WAV path and unconditionally unlink it on exit."""
+    """Yield a private temp WAV path and delete it (and its dir) on exit."""
     wav_path = write_temp_wav_0600(pcm_bytes)
     try:
         yield wav_path
@@ -69,7 +97,7 @@ def build_parec_cmd(mic_source: str = "") -> list[str]:
     """Build a safe ``parec`` exec argument list, validating ``mic_source``."""
     validated = validate_mic_source(mic_source)
     cmd = [
-        "parec",
+        PAREC_BIN,
         "--format=s16le",
         f"--rate={SAMPLE_RATE}",
         f"--channels={CHANNELS}",
@@ -145,7 +173,18 @@ class VoiceRecorder:
         stop_event = asyncio.Event()
         self._stop_event = stop_event
 
-        env = build_sanitized_env()
+        try:
+            deck_cmd, env = _build_deck_command(cmd)
+        except (RuntimeError, ValueError):
+            return {
+                "ok": False,
+                "pcm": b"",
+                "speech_detected": False,
+                "stop_reason": "error",
+                "duration_ms": 0,
+                "error": "privilege_drop_unavailable",
+            }
+        cmd = deck_cmd
         factory = self._proc_factory or asyncio.create_subprocess_exec
         proc: Any = None
         loop = asyncio.get_running_loop()

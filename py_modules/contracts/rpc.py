@@ -636,7 +636,7 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "stop_voice_search": RpcMethodSpec("stop_voice_search", (), "GenericOkResult"),
     "download_voice_model": RpcMethodSpec("download_voice_model", ("str",), "GenericOkResult"),
     "delete_voice_model": RpcMethodSpec("delete_voice_model", ("str",), "GenericOkResult"),
-    "install_voice_binary": RpcMethodSpec("install_voice_binary", ("str", "str"), "GenericOkResult"),
+    "install_voice_binary": RpcMethodSpec("install_voice_binary", (), "GenericOkResult"),
     # Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
     "get_track_canvas": RpcMethodSpec("get_track_canvas", ("str",), "TrackCanvasResult"),
     "enter_pocket_mode": RpcMethodSpec("enter_pocket_mode", ("bool",), "GenericOkResult"),

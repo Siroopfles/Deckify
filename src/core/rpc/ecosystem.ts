@@ -56,11 +56,8 @@ export const ecosystemRpc = {
   ): Promise<GenericOkResult & Record<string, unknown>> =>
     invokeOk("delete_voice_model", modelId),
 
-  installVoiceBinary: (
-    url: string,
-    sha256: string,
-  ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("install_voice_binary", url, sha256),
+  installVoiceBinary: (): Promise<GenericOkResult & Record<string, unknown>> =>
+    invokeOk("install_voice_binary"),
 
   // Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
   getTrackCanvas: (

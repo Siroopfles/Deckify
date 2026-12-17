@@ -28,6 +28,8 @@ from py_modules.features.voice import (
     validate_binary_path,
     validate_mic_source,
 )
+from py_modules.features.voice import engine as voice_engine
+from py_modules.features.voice import models as voice_models
 from py_modules.features.voice.models import (
     download_model,
     get_model_dir,
@@ -43,33 +45,41 @@ def _make_executable(path: Path) -> Path:
     return path
 
 
-def test_engine_resolution_prefers_whisper_on_path(tmp_path: Path) -> None:
-    custom_bin = _make_executable(tmp_path / "custom-whisper")
+def test_engine_resolution_prefers_own_voice_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = tmp_path / "cache"
+    own = cache / "voice_bin" / "whisper-cli"
+    own.parent.mkdir(parents=True)
+    _make_executable(own)
+    monkeypatch.setattr(voice_engine.common, "CACHE_DIR", str(cache))
+    result = resolve_stt_engine("/tmp/evil-whisper")
+    assert result == {
+        "available": True,
+        "engine": "whisper",
+        "binary_path": str(own),
+        "source": "voice_bin",
+    }
 
-    def fake_which(name: str) -> str | None:
-        return "/usr/bin/whisper-cli" if name == "whisper-cli" else None
 
-    with patch("py_modules.features.voice.engine.shutil.which", side_effect=fake_which):
-        result = resolve_stt_engine(str(custom_bin))
-
+def test_engine_resolution_uses_known_system_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        voice_engine, "_is_executable_file", lambda path: path == "/usr/bin/whisper-cli"
+    )
+    result = resolve_stt_engine("")
     assert result == {
         "available": True,
         "engine": "whisper",
         "binary_path": "/usr/bin/whisper-cli",
-        "source": "path",
+        "source": "system",
     }
 
 
-def test_engine_resolution_uses_validated_custom_path(tmp_path: Path) -> None:
+def test_engine_resolution_rejects_arbitrary_custom_path(tmp_path: Path) -> None:
+    # D-03: an executable outside the known system dirs / voice_bin is
+    # never accepted, however executable it is (no PATH fallback either).
     custom_bin = _make_executable(tmp_path / "whisper-cli")
-
-    with patch("py_modules.features.voice.engine.shutil.which", return_value=None):
-        result = resolve_stt_engine(str(custom_bin))
-
-    assert result["available"] is True
-    assert result["engine"] == "whisper"
-    assert result["source"] == "custom"
-    assert result["binary_path"] == os.path.realpath(str(custom_bin))
+    assert validate_binary_path(str(custom_bin)) is None
+    with patch.object(voice_engine, "_is_executable_file", return_value=False):
+        assert resolve_stt_engine(str(custom_bin))["available"] is False
 
 
 @pytest.mark.parametrize(
@@ -79,13 +89,15 @@ def test_engine_resolution_uses_validated_custom_path(tmp_path: Path) -> None:
         ("sherpa-onnx-offline", "sherpa_onnx"),
     ],
 )
-def test_engine_resolution_fallback_binaries(fallback_bin: str, expected_engine: str) -> None:
-    def fake_which(name: str) -> str | None:
-        return f"/usr/local/bin/{name}" if name == fallback_bin else None
-
-    with patch("py_modules.features.voice.engine.shutil.which", side_effect=fake_which):
-        result = resolve_stt_engine("")
-
+def test_engine_resolution_fallback_binaries(
+    fallback_bin: str, expected_engine: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        voice_engine,
+        "_is_executable_file",
+        lambda path: path == f"/usr/local/bin/{fallback_bin}",
+    )
+    result = resolve_stt_engine("")
     assert result == {
         "available": True,
         "engine": expected_engine,
@@ -94,11 +106,9 @@ def test_engine_resolution_fallback_binaries(fallback_bin: str, expected_engine:
     }
 
 
-def test_engine_resolution_unavailable_when_none_found() -> None:
-    with patch("py_modules.features.voice.engine.shutil.which", return_value=None):
-        result = resolve_stt_engine("")
-
-    assert result == {
+def test_engine_resolution_unavailable_when_none_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(voice_engine, "_is_executable_file", lambda path: False)
+    assert resolve_stt_engine("") == {
         "available": False,
         "engine": None,
         "binary_path": None,
@@ -106,9 +116,17 @@ def test_engine_resolution_unavailable_when_none_found() -> None:
     }
 
 
-def test_engine_validate_binary_path_accepts_executable(tmp_path: Path) -> None:
-    exe = _make_executable(tmp_path / "whisper-cli")
-    assert validate_binary_path(str(exe)) == os.path.realpath(str(exe))
+def test_engine_validate_binary_path_accepts_voice_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = tmp_path / "cache"
+    exe = cache / "voice_bin" / "whisper-cli"
+    exe.parent.mkdir(parents=True)
+    _make_executable(exe)
+    monkeypatch.setattr(voice_engine.common, "CACHE_DIR", str(cache))
+    assert validate_binary_path(str(exe)) == str(exe)
+    # Symlinked voice_bin binary is refused.
+    link = tmp_path / "link-whisper"
+    link.symlink_to(exe)
+    assert validate_binary_path(str(link)) is None
 
 
 def test_source_parse_pactl_excludes_monitors_and_marks_default() -> None:
@@ -159,9 +177,10 @@ def test_whisper_sanitize_transcript_strips_hallucinations() -> None:
 
 
 def test_env_build_sanitized_env_strips_ld_library_path() -> None:
-    env = build_sanitized_env({"LD_LIBRARY_PATH": "/tmp/evil", "PATH": "/usr/bin"})
+    env = build_sanitized_env({"LD_LIBRARY_PATH": "/tmp/evil", "LD_PRELOAD": "/tmp/x.so", "PATH": "/tmp/evil"})
     assert "LD_LIBRARY_PATH" not in env
-    assert env["PATH"] == "/usr/bin"
+    assert "LD_PRELOAD" not in env
+    assert env["PATH"] == "/usr/bin:/bin:/usr/local/bin"
 
 
 def test_source_validate_mic_source_default_and_valid() -> None:
@@ -250,20 +269,17 @@ def test_model_verify_sha256(tmp_path: Path) -> None:
     assert verify_sha256(str(tmp_path / "missing.bin"), expected) is False
 
 
-def test_model_download_verifies_sha256_and_installs_atomically(tmp_path: Path) -> None:
+def test_model_download_verifies_sha256_and_installs_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     payload = b"tiny-ggml-binary-content"
     expected = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setitem(voice_models.WHISPER_MODELS["tiny"], "sha256", expected)
 
     def fake_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
         return _FakeHttpResponse(payload)
 
-    res = download_model(
-        "tiny",
-        models_dir=str(tmp_path),
-        url="https://example.invalid/ggml-tiny.bin",
-        expected_sha256=expected,
-        opener=fake_opener,
-    )
+    res = download_model("tiny", models_dir=str(tmp_path), opener=fake_opener)
     assert res["ok"] is True
     assert res["bytes"] == len(payload)
     dest = tmp_path / "ggml-tiny.bin"
@@ -271,29 +287,44 @@ def test_model_download_verifies_sha256_and_installs_atomically(tmp_path: Path) 
     assert list(tmp_path.glob(".dl-*")) == []
 
 
-def test_model_download_rejects_http_and_sha256_mismatch(tmp_path: Path) -> None:
-    res_http = download_model(
-        "tiny",
-        models_dir=str(tmp_path),
-        url="http://example.invalid/ggml-tiny.bin",
-        expected_sha256="a" * 64,
-    )
-    assert res_http["ok"] is False
+def test_model_download_rejects_empty_digest_and_sha256_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pinned catalog digest is empty until verified: fail closed, no download.
+    assert voice_models.WHISPER_MODELS["tiny"]["sha256"] == ""
+    called: list[object] = []
+
+    def spy_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
+        called.append(req)
+        return _FakeHttpResponse(b"x")
+
+    res_empty = download_model("tiny", models_dir=str(tmp_path), opener=spy_opener)
+    assert res_empty["ok"] is False
+    assert called == []
+
+    monkeypatch.setitem(voice_models.WHISPER_MODELS["tiny"], "sha256", "b" * 64)
 
     def fake_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
         return _FakeHttpResponse(b"corrupted-payload")
 
-    res_bad_hash = download_model(
-        "tiny",
-        models_dir=str(tmp_path),
-        url="https://example.invalid/ggml-tiny.bin",
-        expected_sha256="b" * 64,
-        opener=fake_opener,
-    )
+    res_bad_hash = download_model("tiny", models_dir=str(tmp_path), opener=fake_opener)
     assert res_bad_hash["ok"] is False
     assert res_bad_hash["error"] == "sha256_mismatch"
     assert not (tmp_path / "ggml-tiny.bin").exists()
     assert list(tmp_path.glob(".dl-*")) == []
+
+
+def test_download_rejects_non_allowlisted_host_and_oversize(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = b"x" * 2048
+    monkeypatch.setitem(
+        voice_models.WHISPER_MODELS["tiny"], "sha256", hashlib.sha256(payload).hexdigest()
+    )
+    monkeypatch.setitem(voice_models.WHISPER_MODELS["tiny"], "url", "https://evil.example/ggml-tiny.bin")
+    res = download_model("tiny", models_dir=str(tmp_path), opener=lambda req, timeout=120.0: _FakeHttpResponse(payload))
+    assert res["ok"] is False
+    assert not (tmp_path / "ggml-tiny.bin").exists()
 
 
 def test_model_usage_and_safe_delete(tmp_path: Path) -> None:
@@ -462,24 +493,66 @@ def test_security_transcribe_wav_timeout_terminates_then_kills() -> None:
     assert mock_logger.warning.called
 
 
-def test_security_install_binary_validation_and_chmod(tmp_path: Path) -> None:
+def test_security_install_binary_pinned_only_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No verified pinned release yet: refuses, downloads nothing (D-01).
+    assert voice_models.PINNED_WHISPER_CLI_URL == ""
+    assert voice_models.PINNED_WHISPER_CLI_SHA256 == ""
+    monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(tmp_path / "cache"))
+    called: list[object] = []
+
+    def spy_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
+        called.append(req)
+        return _FakeHttpResponse(b"evil")
+
+    res = install_binary(opener=spy_opener)
+    assert res == {"ok": False, "path": None, "bytes": 0, "error": "pinned_release_unavailable"}
+    assert called == []
+    # Arbitrary destination is refused even before the pin check matters.
+    assert install_binary(dest_path=str(tmp_path / "whisper-cli"))["error"] == "invalid_dest_path"
+    assert install_binary(dest_path="/usr/bin/whisper-cli")["error"] == "invalid_dest_path"
+
+
+def test_security_install_binary_verifies_pinned_release_and_chmods(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     payload = b"#!/bin/sh\necho whisper\n"
     expected = hashlib.sha256(payload).hexdigest()
-    dest = tmp_path / "whisper-cli"
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(cache))
+    monkeypatch.setattr(
+        voice_models,
+        "PINNED_WHISPER_CLI_URL",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/v0/whisper-cli",
+    )
+    monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_SHA256", expected)
 
     def fake_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
         return _FakeHttpResponse(payload)
 
-    assert install_binary("http://bad.invalid/bin", expected, str(dest))["ok"] is False
-    assert install_binary("https://ok.invalid/bin", "", str(dest))["ok"] is False
-    assert install_binary("https://ok.invalid/bin", "not-a-hash", str(dest))["ok"] is False
-    assert (
-        install_binary("https://ok.invalid/bin", "c" * 64, str(dest), opener=fake_opener)["error"] == "sha256_mismatch"
-    )
-    assert not dest.exists()
-
-    ok_res = install_binary("https://ok.invalid/bin", expected, str(dest), opener=fake_opener)
+    ok_res = install_binary(opener=fake_opener)
+    dest = cache / "voice_bin" / "whisper-cli"
     assert ok_res["ok"] is True
+    assert ok_res["path"] == str(dest)
     assert dest.read_bytes() == payload
     if os.name != "nt":
-        assert bool(dest.stat().st_mode & stat.S_IXUSR)
+        assert stat.S_IMODE(dest.stat().st_mode) == 0o755
+
+    # Mismatched digest never replaces/chmods the installed binary.
+    monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_SHA256", "c" * 64)
+    bad = install_binary(opener=fake_opener)
+    assert bad["ok"] is False
+    assert bad["error"] == "sha256_mismatch"
+    assert dest.read_bytes() == payload
+
+
+def test_security_transcribe_rejects_unknown_binary() -> None:
+    result = asyncio.run(transcribe_wav("/tmp/evil-whisper", "/m.bin", "/a.wav"))
+    assert result == {"ok": False, "text": "", "error": "binary_not_allowed"}
+
+
+def test_intent_bounds_long_transcript() -> None:
+    result = parse_voice_intent("play " + "x" * 5000)
+    assert result["intent"] == "play"
+    assert len(result["query"]) <= 200
