@@ -6,7 +6,9 @@ import asyncio
 import hashlib
 import io
 import os
+import re
 import stat
+import tarfile
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -244,8 +246,21 @@ def test_model_catalog_and_dir_metadata() -> None:
     assert WHISPER_MODELS["base"]["handheld_warning"] is False
     assert WHISPER_MODELS["small"]["handheld_warning"] is True
     for meta in WHISPER_MODELS.values():
-        assert str(meta["url"]).startswith("https://")
-        assert "sha256" in meta
+        assert str(meta["url"]).startswith(
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+            "5359861c739e955e79d9a303bcbc70fb988958b1/"
+        )
+        assert re.fullmatch(r"[0-9a-f]{64}", str(meta["sha256"]))
+    # Exact Hub LFS/Xet digests at the pinned revision (47 gap closure).
+    assert WHISPER_MODELS["tiny"]["sha256"] == (
+        "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"
+    )
+    assert WHISPER_MODELS["base"]["sha256"] == (
+        "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
+    )
+    assert WHISPER_MODELS["small"]["sha256"] == (
+        "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+    )
     assert get_model_dir().endswith(os.path.join("voice_models"))
 
 
@@ -290,8 +305,8 @@ def test_model_download_verifies_sha256_and_installs_atomically(
 def test_model_download_rejects_empty_digest_and_sha256_mismatch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Pinned catalog digest is empty until verified: fail closed, no download.
-    assert voice_models.WHISPER_MODELS["tiny"]["sha256"] == ""
+    # An empty catalog digest fails closed before any download.
+    monkeypatch.setitem(voice_models.WHISPER_MODELS["tiny"], "sha256", "")
     called: list[object] = []
 
     def spy_opener(req: object, timeout: float = 120.0) -> _FakeHttpResponse:
@@ -496,9 +511,15 @@ def test_security_transcribe_wav_timeout_terminates_then_kills() -> None:
 def test_security_install_binary_pinned_only_fail_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # No verified pinned release yet: refuses, downloads nothing (D-01).
-    assert voice_models.PINNED_WHISPER_CLI_URL == ""
-    assert voice_models.PINNED_WHISPER_CLI_SHA256 == ""
+    # The pin is the official ggml-org Linux tarball with a real digest.
+    assert voice_models.PINNED_WHISPER_CLI_URL == (
+        "https://github.com/ggml-org/whisper.cpp/releases/download/"
+        "b5130/whisper-bin-ubuntu-x64.tar.gz"
+    )
+    assert re.fullmatch(r"[0-9a-f]{64}", voice_models.PINNED_WHISPER_CLI_SHA256)
+    # An empty pin still fails closed and downloads nothing (D-01).
+    monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_URL", "")
+    monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_SHA256", "")
     monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(tmp_path / "cache"))
     called: list[object] = []
 
@@ -514,17 +535,44 @@ def test_security_install_binary_pinned_only_fail_closed(
     assert install_binary(dest_path="/usr/bin/whisper-cli")["error"] == "invalid_dest_path"
 
 
+def _make_pinned_tarball(members: dict[str, bytes], links: dict[str, str] | None = None) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, data in members.items():
+            info = tarfile.TarInfo(f"whisper-bin-ubuntu-x64/{name}")
+            info.size = len(data)
+            info.mode = 0o755
+            tar.addfile(info, io.BytesIO(data))
+        for name, target in (links or {}).items():
+            info = tarfile.TarInfo(f"whisper-bin-ubuntu-x64/{name}")
+            info.type = tarfile.SYMTYPE
+            info.linkname = target
+            tar.addfile(info)
+    return buf.getvalue()
+
+
 def test_security_install_binary_verifies_pinned_release_and_chmods(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    payload = b"#!/bin/sh\necho whisper\n"
+    payload = _make_pinned_tarball(
+        {
+            "whisper-cli": b"#!/bin/sh\necho whisper\n",
+            "libwhisper.so.1.9.4": b"libwhisper",
+            "libggml.so.0.15.1": b"libggml",
+            "libggml-cpu-haswell.so": b"cpu-backend",
+            "whisper-server": b"must-not-be-installed",
+            "LICENSE": b"MIT",
+        },
+        links={"libwhisper.so.1": "libwhisper.so.1.9.4"},
+    )
     expected = hashlib.sha256(payload).hexdigest()
     cache = tmp_path / "cache"
     monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(cache))
     monkeypatch.setattr(
         voice_models,
         "PINNED_WHISPER_CLI_URL",
-        "https://github.com/ggml-org/whisper.cpp/releases/download/v0/whisper-cli",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/"
+        "b5130/whisper-bin-ubuntu-x64.tar.gz",
     )
     monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_SHA256", expected)
 
@@ -535,16 +583,65 @@ def test_security_install_binary_verifies_pinned_release_and_chmods(
     dest = cache / "voice_bin" / "whisper-cli"
     assert ok_res["ok"] is True
     assert ok_res["path"] == str(dest)
-    assert dest.read_bytes() == payload
+    assert dest.read_bytes() == b"#!/bin/sh\necho whisper\n"
     if os.name != "nt":
         assert stat.S_IMODE(dest.stat().st_mode) == 0o755
+    # Shared libraries land next to the CLI (RUNPATH $ORIGIN); the
+    # non-allowlisted server binary is not installed.
+    assert (cache / "voice_bin" / "libggml-cpu-haswell.so").read_bytes() == b"cpu-backend"
+    assert os.readlink(cache / "voice_bin" / "libwhisper.so.1") == "libwhisper.so.1.9.4"
+    assert not (cache / "voice_bin" / "whisper-server").exists()
+    assert list(cache.glob(".voice-bin-staging-*")) == []
 
     # Mismatched digest never replaces/chmods the installed binary.
     monkeypatch.setattr(voice_models, "PINNED_WHISPER_CLI_SHA256", "c" * 64)
     bad = install_binary(opener=fake_opener)
     assert bad["ok"] is False
     assert bad["error"] == "sha256_mismatch"
-    assert dest.read_bytes() == payload
+    assert dest.read_bytes() == b"#!/bin/sh\necho whisper\n"
+
+
+def test_security_install_binary_rejects_malicious_archive_members(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(cache))
+    monkeypatch.setattr(
+        voice_models,
+        "PINNED_WHISPER_CLI_URL",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/"
+        "b5130/whisper-bin-ubuntu-x64.tar.gz",
+    )
+    good = {
+        "whisper-cli": b"cli",
+        "libwhisper.so.1": b"lib",
+        "libggml-cpu-haswell.so": b"cpu",
+    }
+    # Symlink escaping the install dir is refused; nothing is placed.
+    evil_link = _make_pinned_tarball(good, links={"libggml.so.0": "/etc/passwd"})
+    monkeypatch.setattr(
+        voice_models, "PINNED_WHISPER_CLI_SHA256", hashlib.sha256(evil_link).hexdigest()
+    )
+    res = install_binary(opener=lambda req, timeout=120.0: _FakeHttpResponse(evil_link))
+    assert res["ok"] is False
+    assert str(res["error"]).startswith("archive_rejected")
+    assert not (cache / "voice_bin").exists()
+
+    # Member outside the pinned prefix (path traversal) is refused.
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        info = tarfile.TarInfo("../evil")
+        info.size = 4
+        tar.addfile(info, io.BytesIO(b"evil"))
+    traversal = buf.getvalue()
+    monkeypatch.setattr(
+        voice_models, "PINNED_WHISPER_CLI_SHA256", hashlib.sha256(traversal).hexdigest()
+    )
+    res = install_binary(opener=lambda req, timeout=120.0: _FakeHttpResponse(traversal))
+    assert res["ok"] is False
+    assert str(res["error"]).startswith("archive_rejected")
+    assert not (tmp_path / "evil").exists()
+    assert not (cache / "voice_bin").exists()
 
 
 def test_security_transcribe_rejects_unknown_binary() -> None:

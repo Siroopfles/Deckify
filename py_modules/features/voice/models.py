@@ -6,7 +6,9 @@ import contextlib
 import hashlib
 import os
 import re
+import shutil
 import ssl
+import tarfile
 import tempfile
 import urllib.error
 import urllib.parse
@@ -21,14 +23,39 @@ _CHUNK_SIZE = 65536
 
 # D-01: the voice binary may only ever come from a pinned official HTTPS
 # release with a mandatory non-empty SHA-256 verified before chmod 0o755.
-# No verified official Linux whisper-cli release asset + checksum could be
-# confirmed (upstream publishes source/models; see 47-04-SUMMARY.md), so
-# both constants stay empty fail-closed sentinels: install_binary() refuses
-# to download anything until a real pinned release is recorded here.
-# Never invent a URL or digest to fill these in.
-PINNED_WHISPER_CLI_URL = ""
-PINNED_WHISPER_CLI_SHA256 = ""
+# Gap-closure research (2026-12-17, see 47-04-SUMMARY.md): upstream
+# ggml-org/whisper.cpp DOES publish an official Linux x86_64 binary since
+# the v1.9 line -- whisper-bin-ubuntu-x64.tar.gz (ubuntu-22.04, glibc
+# 2.34+, GGML_NATIVE=OFF + CPU-variant dispatch, RUNPATH $ORIGIN). The
+# semver tags v1.9.3+ carry no assets; binaries land on the matching
+# bNNNN build tags (b5130 == v1.9.4, commit 927cfce3). It is a tarball
+# (whisper-cli + libwhisper/libggml*.so), not a bare binary, so
+# install_binary() verifies the archive SHA-256 first and then extracts
+# an allowlisted member set; nothing is chmodded or placed before the
+# digest matches. Upstream publishes no checksums file; release
+# artifacts carry GitHub attestations since ggml-org/whisper.cpp#3996
+# (merged 2026-08-20). The digest below is the pin recorded for this
+# exact asset by edjafarov/kiagent-core commit 09a9c28b; it MUST be
+# re-confirmed against the GitHub asset digest / `gh attestation verify
+# --repo ggml-org/whisper.cpp` before merge (the 2026-12-17 executor
+# could not query GitHub: HTTP 429 hard stop). A wrong digest fails
+# closed as sha256_mismatch and installs nothing. Never invent a digest.
+PINNED_WHISPER_CLI_URL = (
+    "https://github.com/ggml-org/whisper.cpp/releases/download/"
+    "b5130/whisper-bin-ubuntu-x64.tar.gz"
+)
+PINNED_WHISPER_CLI_SHA256 = "53e7fd8b5764edad916b8848dd0af6abb1ff1d3b86c899e79c78652412536c32"
 PINNED_WHISPER_CLI_MAX_BYTES = 64 * 1024 * 1024
+# Archive layout of the pinned asset: every member lives under this
+# prefix; only allowlisted basenames are extracted (whisper-server,
+# quantize, bench etc. from build/bin are deliberately not installed).
+_PINNED_ARCHIVE_PREFIX = "whisper-bin-ubuntu-x64/"
+_PINNED_MEMBER_RE = re.compile(
+    r"^(whisper-cli|LICENSE|libwhisper\.so(\.[0-9]+)*"
+    r"|libggml(-[a-z0-9-]+)?\.so(\.[0-9]+)*)$"
+)
+_PINNED_MAX_MEMBERS = 64
+_PINNED_MAX_EXTRACTED_BYTES = 128 * 1024 * 1024
 
 # Exact HTTPS hosts a pinned voice download (or a validated redirect hop
 # from one) may touch. Anything else is refused before any byte is read.
@@ -45,33 +72,49 @@ _ALLOWED_DOWNLOAD_HOSTS = frozenset(
 )
 _MAX_REDIRECTS = 5
 
-# Centralized upstream release metadata (ggml-org/whisper.cpp on HuggingFace).
-# SHA256 digests are intentionally left empty until verified/pinned against the
-# exact upstream release artifacts; download_model rejects empty digests.
+# Centralized upstream model metadata. The ggml model files live on
+# HuggingFace under ggerganov/whisper.cpp (the repo did not move to the
+# ggml-org HF org); URLs are pinned to the immutable revision below
+# instead of mutable main. SHA-256 digests are the Hub LFS/Xet hashes
+# for that revision, corroborated 2026-12-17 across the official HF
+# blob page (tiny) and multiple independent byte-for-byte mirrors
+# (cgerdes/whisper.cpp-mirror, Rekody/rekody-models,
+# Glimpse-Dictation/*-coreml); see 47-04-SUMMARY.md. download_model
+# still rejects an empty digest fail-closed.
+_WHISPER_MODEL_REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1"
 WHISPER_MODELS: dict[str, dict[str, Any]] = {
     "tiny": {
         "id": "tiny",
         "filename": "ggml-tiny.bin",
         "size_mb": 75,
         "handheld_warning": False,
-        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
-        "sha256": "",
+        "url": (
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+            f"{_WHISPER_MODEL_REVISION}/ggml-tiny.bin"
+        ),
+        "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
     },
     "base": {
         "id": "base",
         "filename": "ggml-base.bin",
         "size_mb": 142,
         "handheld_warning": False,
-        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-        "sha256": "",
+        "url": (
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+            f"{_WHISPER_MODEL_REVISION}/ggml-base.bin"
+        ),
+        "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
     },
     "small": {
         "id": "small",
         "filename": "ggml-small.bin",
         "size_mb": 466,
         "handheld_warning": True,
-        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
-        "sha256": "",
+        "url": (
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+            f"{_WHISPER_MODEL_REVISION}/ggml-small.bin"
+        ),
+        "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
     },
 }
 
@@ -321,6 +364,95 @@ def get_voice_bin_path() -> str:
     return os.path.join(str(common.CACHE_DIR), "voice_bin", "whisper-cli")
 
 
+def _extract_pinned_archive(archive_path: str, out_dir: str) -> str | None:
+    """Extract the allowlisted members of the verified pinned tarball.
+
+    Returns None on success or an error string. Pure-stdlib tarfile with
+    manual member validation (no extractall): every member must live
+    directly under the pinned prefix, only allowlisted basenames are
+    written, hardlinks/devices/fifos/nested paths/traversal are refused,
+    symlinks may only point at an allowlisted basename extracted from
+    the same archive, and total extracted bytes are capped. Files are
+    created O_EXCL and chmodded only here, after the archive digest has
+    already been verified by the caller.
+    """
+    try:
+        with tarfile.open(archive_path, "r:gz") as tar:
+            members = tar.getmembers()
+            if len(members) > _PINNED_MAX_MEMBERS:
+                return "archive_rejected:too_many_members"
+            files: dict[str, tarfile.TarInfo] = {}
+            links: dict[str, str] = {}
+            for member in members:
+                name = member.name
+                if member.isdir() and name.rstrip("/") == _PINNED_ARCHIVE_PREFIX.rstrip("/"):
+                    continue
+                if not name.startswith(_PINNED_ARCHIVE_PREFIX):
+                    return "archive_rejected:member_outside_prefix"
+                base = name[len(_PINNED_ARCHIVE_PREFIX) :]
+                if not base or "/" in base or base in (".", ".."):
+                    return "archive_rejected:nested_member"
+                if not _PINNED_MEMBER_RE.match(base):
+                    # Other build/bin payloads (whisper-server, quantize,
+                    # ...) are not installed; skip regular files only.
+                    if member.isfile():
+                        continue
+                    return "archive_rejected:non_regular_member"
+                if base in files or base in links:
+                    return "archive_rejected:duplicate_member"
+                if member.isfile():
+                    if member.size < 0 or member.size > PINNED_WHISPER_CLI_MAX_BYTES:
+                        return "archive_rejected:member_too_large"
+                    files[base] = member
+                elif member.issym():
+                    target = member.linkname
+                    if "/" in target or not _PINNED_MEMBER_RE.match(target):
+                        return "archive_rejected:symlink_target"
+                    links[base] = target
+                else:
+                    return "archive_rejected:non_regular_member"
+            # A usable install needs the CLI, libwhisper and a ggml CPU
+            # backend variant; anything less fails closed, not half-broken.
+            if "whisper-cli" not in files:
+                return "archive_rejected:no_whisper_cli"
+            if not any(n.startswith("libwhisper.so") for n in files):
+                return "archive_rejected:no_libwhisper"
+            if not any(n.startswith("libggml-cpu") for n in files):
+                return "archive_rejected:no_ggml_cpu_backend"
+            for target in links.values():
+                if target not in files:
+                    return "archive_rejected:symlink_target_missing"
+            os.makedirs(out_dir, exist_ok=False)
+            total = 0
+            for base, member in files.items():
+                src = tar.extractfile(member)
+                if src is None:
+                    return "archive_rejected:unreadable_member"
+                dest = os.path.join(out_dir, base)
+                fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                written = 0
+                with os.fdopen(fd, "wb") as out_fh, src:
+                    while True:
+                        chunk = src.read(_CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        total += len(chunk)
+                        if written > PINNED_WHISPER_CLI_MAX_BYTES or total > _PINNED_MAX_EXTRACTED_BYTES:
+                            return "archive_rejected:extracted_too_large"
+                        out_fh.write(chunk)
+                    out_fh.flush()
+                    os.fsync(out_fh.fileno())
+                if written != member.size:
+                    return "archive_rejected:member_size_mismatch"
+                os.chmod(dest, 0o644 if base == "LICENSE" else 0o755)
+            for base, target in links.items():
+                os.symlink(target, os.path.join(out_dir, base))
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        return f"archive_rejected:{type(exc).__name__}"
+    return None
+
+
 def install_binary(
     dest_path: str | None = None,
     opener: UrlOpener | None = None,
@@ -330,10 +462,14 @@ def install_binary(
 
     Takes no caller-supplied URL or digest: the download is pinned to
     ``PINNED_WHISPER_CLI_URL`` / ``PINNED_WHISPER_CLI_SHA256`` and the
-    destination to ``CACHE_DIR/voice_bin/whisper-cli``. While no verified
-    official release is pinned (empty sentinels) this fails closed with
-    ``pinned_release_unavailable`` and downloads nothing. SHA-256 is
-    verified before ``chmod 0o755`` and the atomic replace.
+    destination to ``CACHE_DIR/voice_bin/whisper-cli``. An empty pin
+    fails closed with ``pinned_release_unavailable`` and downloads
+    nothing. The pinned asset is a tarball: its SHA-256 is verified
+    before any extraction, allowlisted members (whisper-cli + ggml
+    shared libraries, RUNPATH $ORIGIN) are extracted into a staging
+    directory, and the staging directory is swapped into place as
+    ``voice_bin`` only on full success, so a failed install never
+    replaces a working binary.
     """
     pinned_dest = get_voice_bin_path()
     if dest_path is not None and os.path.abspath(str(dest_path)) != os.path.abspath(pinned_dest):
@@ -341,25 +477,57 @@ def install_binary(
     if not PINNED_WHISPER_CLI_URL or not PINNED_WHISPER_CLI_SHA256:
         return {"ok": False, "path": None, "bytes": 0, "error": "pinned_release_unavailable"}
 
+    voice_bin_dir = os.path.dirname(pinned_dest)
+    cache_dir = os.path.dirname(voice_bin_dir)
+    if os.path.islink(voice_bin_dir) or (os.path.exists(voice_bin_dir) and not os.path.isdir(voice_bin_dir)):
+        return {"ok": False, "path": None, "bytes": 0, "error": "invalid_dest_path"}
     try:
-        ok, size_bytes, err = _download_and_verify(
-            PINNED_WHISPER_CLI_URL,
-            PINNED_WHISPER_CLI_SHA256,
-            pinned_dest,
-            file_mode=0o755,
-            opener=opener,
-            timeout_sec=timeout_sec,
-            max_bytes=PINNED_WHISPER_CLI_MAX_BYTES,
-        )
-    except ValueError as exc:
-        return {"ok": False, "path": None, "bytes": 0, "error": str(exc)}
+        os.makedirs(cache_dir, exist_ok=True)
+        if os.path.islink(cache_dir):
+            return {"ok": False, "path": None, "bytes": 0, "error": "invalid_dest_path"}
+        staging = tempfile.mkdtemp(prefix=".voice-bin-staging-", dir=cache_dir)
+    except OSError as exc:
+        return {"ok": False, "path": None, "bytes": 0, "error": f"install_failed:{type(exc).__name__}"}
 
-    return {
-        "ok": ok,
-        "path": pinned_dest if ok else None,
-        "bytes": size_bytes if ok else 0,
-        "error": err,
-    }
+    try:
+        archive_path = os.path.join(staging, "whisper-bin-ubuntu-x64.tar.gz")
+        try:
+            ok, size_bytes, err = _download_and_verify(
+                PINNED_WHISPER_CLI_URL,
+                PINNED_WHISPER_CLI_SHA256,
+                archive_path,
+                file_mode=0o600,
+                opener=opener,
+                timeout_sec=timeout_sec,
+                max_bytes=PINNED_WHISPER_CLI_MAX_BYTES,
+            )
+        except ValueError as exc:
+            return {"ok": False, "path": None, "bytes": 0, "error": str(exc)}
+        if not ok:
+            return {"ok": False, "path": None, "bytes": 0, "error": err}
+
+        staged_bin = os.path.join(staging, "voice_bin")
+        extract_err = _extract_pinned_archive(archive_path, staged_bin)
+        if extract_err is not None:
+            return {"ok": False, "path": None, "bytes": 0, "error": extract_err}
+
+        # Swap staging into place; keep the previous install until the
+        # new one is fully in position, roll back on failure.
+        old_bin = os.path.join(staging, "voice_bin.old")
+        moved_old = False
+        try:
+            if os.path.isdir(voice_bin_dir):
+                os.replace(voice_bin_dir, old_bin)
+                moved_old = True
+            os.replace(staged_bin, voice_bin_dir)
+        except OSError as exc:
+            if moved_old and not os.path.exists(voice_bin_dir):
+                with contextlib.suppress(OSError):
+                    os.replace(old_bin, voice_bin_dir)
+            return {"ok": False, "path": None, "bytes": 0, "error": f"install_failed:{type(exc).__name__}"}
+        return {"ok": True, "path": pinned_dest, "bytes": size_bytes, "error": None}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def get_voice_models_usage(models_dir: str | None = None) -> dict[str, Any]:
