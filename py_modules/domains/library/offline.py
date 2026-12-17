@@ -2,8 +2,10 @@
 
 import asyncio
 import contextlib
+import re
 import time
 import urllib.error
+import urllib.parse
 from typing import Any
 
 from py_modules.core import config as common
@@ -64,7 +66,18 @@ def annotate_offline_metadata(items: list[dict], cache: dict | None = None) -> l
 def _get_offline_storage_path(plugin) -> str:
     settings = getattr(plugin, "_settings", {}) or {}
     path = str(settings.get("offline_storage_path") or "").strip()
-    return path or SPOTIFY_CLIENT_CACHE_DIR
+    if not path:
+        return SPOTIFY_CLIENT_CACHE_DIR
+    # DOM-03/D-07: a stored path outside /home/deck + /run/media/deck
+    # (legacy value, restored backup, symlink escape) is never used for
+    # downloads/disk checks; fall back to the default cache dir.
+    try:
+        from py_modules.core.paths import resolve_allowed_user_dir
+
+        return str(resolve_allowed_user_dir(path, must_exist=False))
+    except ValueError:
+        decky.logger.warning("Ignoring offline_storage_path outside allowed roots")
+        return SPOTIFY_CLIENT_CACHE_DIR
 
 
 def _get_offline_min_free_gb(plugin) -> float:
@@ -203,8 +216,18 @@ async def remove_all_offline_downloads(plugin_or_ctx) -> dict:
 
 
 async def set_offline_storage_path(plugin_or_ctx, path: str) -> dict:
-    """Update offline storage path and persist setting."""
+    """Update offline storage path and persist setting (D-07 canonical guard)."""
     plugin, _ = resolve_plugin_ctx(plugin_or_ctx)
+    try:
+        from py_modules.core.paths import resolve_allowed_user_dir
+
+        resolve_allowed_user_dir(str(path or "").strip(), must_exist=False)
+    except ValueError:
+        return {
+            "success": False,
+            "ok": False,
+            "error": "Offline storage path must be inside /home/deck or /run/media/deck",
+        }
     res = await _exec(engine.configure_offline_storage_path, path)
     if not isinstance(res, dict):
         return {"success": False, "ok": False, "error": "Invalid storage path response"}
@@ -260,6 +283,24 @@ async def set_travel_mode(
 # ------------------------------------------------------------------
 
 PERMANENT_OUTBOX_HTTP_CODES = frozenset({403, 404, 410})
+KNOWN_OUTBOX_MUTATION_TYPES = frozenset(
+    {"like_track", "unlike_track", "playlist_add", "playlist_remove", "lyrics_offset"}
+)
+_SPOTIFY_ID_RE = re.compile(r"^[A-Za-z0-9]{1,64}$")
+_SPOTIFY_URI_RE = re.compile(r"^spotify:(?:track|episode):[A-Za-z0-9]{1,64}$")
+
+
+def _validated_spotify_id(value) -> str | None:
+    """DOM-04: strict Spotify ID, percent-encoded for API path interpolation."""
+    val = str(value or "").strip()
+    if not _SPOTIFY_ID_RE.fullmatch(val):
+        return None
+    return urllib.parse.quote(val, safe="")
+
+
+def _validated_spotify_uri(value) -> str | None:
+    val = str(value or "").strip()
+    return val if _SPOTIFY_URI_RE.fullmatch(val) else None
 
 
 def is_offline_or_travel_mode(plugin_or_ctx) -> bool:
@@ -426,7 +467,11 @@ async def replay_offline_mutations(
             "failed_items": summary.get("failed_items", []),
         }
 
-    needs_token = any(item["mutation_type"] != "lyrics_offset" for item in pending_items)
+    needs_token = any(
+        item["mutation_type"] in KNOWN_OUTBOX_MUTATION_TYPES
+        and item["mutation_type"] != "lyrics_offset"
+        for item in pending_items
+    )
     token = None
     if needs_token:
         if plugin is None or not hasattr(plugin, "_ensure_token"):
@@ -456,9 +501,18 @@ async def replay_offline_mutations(
         mid = int(item["id"])
         mtype = str(item["mutation_type"])
         payload = item.get("payload") or {}
+        # DOM-04: unknown mutation types (e.g. written by a newer Deckify)
+        # are preserved as failed/dead-letter for manual inspection --
+        # never silently deleted, never replayed blindly.
+        if mtype not in KNOWN_OUTBOX_MUTATION_TYPES:
+            st.mark_outbox_failed(mid, None, f"Unknown outbox mutation type preserved: {mtype!r}")
+            continue
         try:
             if mtype in ("like_track", "unlike_track"):
-                tid = str(payload.get("track_id") or "").strip()
+                tid = _validated_spotify_id(payload.get("track_id"))
+                if tid is None:
+                    st.mark_outbox_failed(mid, None, "Invalid Spotify track ID in outbox payload")
+                    continue
                 method = "PUT" if mtype == "like_track" else "DELETE"
                 await _exec(
                     _spotify_api_request,
@@ -467,36 +521,42 @@ async def replay_offline_mutations(
                     method,
                     {"uris": f"spotify:track:{tid}"},
                 )
-            elif mtype == "playlist_add":
-                pid = str(payload.get("playlist_id") or "").strip()
-                uri = str(payload.get("track_uri") or "").strip()
-                await _exec(
-                    _spotify_api_request,
-                    f"playlists/{pid}/items",
-                    token,
-                    "POST",
-                    None,
-                    {"uris": [uri]},
-                )
-            elif mtype == "playlist_remove":
-                pid = str(payload.get("playlist_id") or "").strip()
-                uri = str(payload.get("track_uri") or "").strip()
-                item_obj: dict[str, Any] = {"uri": uri}
-                if payload.get("position") is not None:
-                    item_obj["positions"] = [int(payload["position"])]
-                await _exec(
-                    _spotify_api_request,
-                    f"playlists/{pid}/items",
-                    token,
-                    "DELETE",
-                    None,
-                    {"items": [item_obj]},
-                )
+            elif mtype in ("playlist_add", "playlist_remove"):
+                pid = _validated_spotify_id(payload.get("playlist_id"))
+                uri = _validated_spotify_uri(payload.get("track_uri"))
+                if pid is None or uri is None:
+                    st.mark_outbox_failed(
+                        mid, None, "Invalid Spotify playlist ID or track URI in outbox payload"
+                    )
+                    continue
+                if mtype == "playlist_add":
+                    await _exec(
+                        _spotify_api_request,
+                        f"playlists/{pid}/items",
+                        token,
+                        "POST",
+                        None,
+                        {"uris": [uri]},
+                    )
+                else:
+                    item_obj: dict[str, Any] = {"uri": uri}
+                    if payload.get("position") is not None:
+                        item_obj["positions"] = [int(payload["position"])]
+                    await _exec(
+                        _spotify_api_request,
+                        f"playlists/{pid}/items",
+                        token,
+                        "DELETE",
+                        None,
+                        {"items": [item_obj]},
+                    )
             elif mtype == "lyrics_offset":
-                tid = str(payload.get("track_id") or "").strip()
+                tid = _validated_spotify_id(payload.get("track_id"))
+                if tid is None:
+                    st.mark_outbox_failed(mid, None, "Invalid Spotify track ID in outbox payload")
+                    continue
                 offset_ms = int(payload.get("offset_ms", 0))
-                if tid:
-                    st.set_lyrics_offset(tid, offset_ms)
+                st.set_lyrics_offset(tid, offset_ms)
             st.delete_outbox_mutation(mid)
             replayed += 1
         except urllib.error.HTTPError as exc:

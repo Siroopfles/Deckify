@@ -25,6 +25,30 @@ RECCOBEATS_CHUNK_SIZE = 40
 RECCOBEATS_API_URL = "https://api.reccobeats.com/v1/audio-features"
 RECCOBEATS_TIMEOUT_S = 5.0
 NEGATIVE_CACHE_TTL_S = 86400.0  # 24 hours
+TOTAL_TIMEOUT_S = 10.0  # DOM-13: single monotonic deadline for the waterfall
+_MAX_RESPONSE_BYTES = 1_000_000
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """DOM-13: refuse every redirect -- ReccoBeats must answer directly.
+
+    Following a 3xx could aim the request (and its track IDs) at an
+    arbitrary internal/external host (SSRF) or downgrade https to http.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(
+            req.full_url, code, f"Redirect to {newurl!r} blocked", headers, fp
+        )
+
+
+def _open_reccobeats(req, timeout: float):
+    """Open the constant ReccoBeats HTTPS URL with redirects blocked."""
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=_API_SSL_CTX),
+    )
+    return opener.open(req, timeout=timeout)
 
 _STANDARD_PITCH_NAMES = ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
 
@@ -145,11 +169,20 @@ def _extract_spotify_id_from_href(href: Any) -> str | None:
     return None
 
 
-def _fetch_reccobeats_chunk(chunk: list[str]) -> dict[str, dict[str, Any]]:
-    """Fetch audio features for <=40 Spotify track IDs from ReccoBeats."""
+def _fetch_reccobeats_chunk(
+    chunk: list[str], timeout: float = RECCOBEATS_TIMEOUT_S
+) -> tuple[dict[str, dict[str, Any]], bool]:
+    """Fetch audio features for <=40 Spotify track IDs from ReccoBeats.
+
+    Returns (found, completed): completed is False on transient failure
+    (5xx/429/timeout/network/redirect/blocked or oversized body) so the
+    caller must not write 24h negative-cache entries (DOM-13).
+    """
     found: dict[str, dict[str, Any]] = {}
     if not chunk:
-        return found
+        return found, True
+    if timeout <= 0:
+        return found, False
     params = urllib.parse.urlencode({"ids": ",".join(chunk)})
     url = f"{RECCOBEATS_API_URL}?{params}"
     req = urllib.request.Request(
@@ -161,16 +194,20 @@ def _fetch_reccobeats_chunk(chunk: list[str]) -> dict[str, dict[str, Any]]:
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=RECCOBEATS_TIMEOUT_S, context=_API_SSL_CTX) as resp:  # nosec B310 - constant https://api.reccobeats.com URL
-            raw = resp.read().decode("utf-8", errors="ignore")
+        with _open_reccobeats(req, timeout=min(RECCOBEATS_TIMEOUT_S, timeout)) as resp:
+            raw_bytes = resp.read(_MAX_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > _MAX_RESPONSE_BYTES:
+                decky.logger.debug("ReccoBeats response too large; skipped")
+                return found, False
+            raw = raw_bytes.decode("utf-8", errors="ignore")
             payload = json.loads(raw) if raw else {}
     except Exception as exc:
         decky.logger.debug("ReccoBeats audio-features lookup skipped: %s", exc)
-        return found
+        return found, False
 
     items = payload.get("content") if isinstance(payload, dict) else None
     if not isinstance(items, list):
-        return found
+        return found, False
 
     allowed = set(chunk)
     for item in items:
@@ -194,7 +231,7 @@ def _fetch_reccobeats_chunk(chunk: list[str]) -> dict[str, dict[str, Any]]:
             "source": "reccobeats",
             "found": True,
         }
-    return found
+    return found, True
 
 
 def get_audio_features(
@@ -259,6 +296,10 @@ def get_audio_features(
 
     to_upsert: list[dict[str, Any]] = []
     attempted_remote = False
+    # DOM-13: one monotonic deadline bounds the whole waterfall; a
+    # transient failure anywhere suppresses 24h negative caching.
+    deadline = time.monotonic() + TOTAL_TIMEOUT_S
+    transient_failure = False
 
     # Tier 2: Spotify Web API (<=100 IDs per request, 403 handled silently)
     spotify_remaining: list[str] = list(missing_ids)
@@ -267,6 +308,9 @@ def get_audio_features(
         spotify_hits: dict[str, dict[str, Any]] = {}
         spotify_forbidden = False
         for idx in range(0, len(missing_ids), SPOTIFY_CHUNK_SIZE):
+            if time.monotonic() >= deadline:
+                transient_failure = True
+                break
             chunk = missing_ids[idx : idx + SPOTIFY_CHUNK_SIZE]
             try:
                 data = _spotify_api_request(
@@ -280,11 +324,17 @@ def get_audio_features(
                 if exc.code == 403:
                     spotify_forbidden = True
                     break
+                if exc.code not in (404, 410):
+                    # 429/5xx/auth/etc. are transient: never poison the
+                    # 24h negative cache because Spotify hiccuped.
+                    transient_failure = True
                 decky.logger.debug("Spotify audio-features HTTP %s", exc.code)
                 break
             except SpotifyRateLimitError:
+                transient_failure = True
                 break
             except Exception as exc:
+                transient_failure = True
                 decky.logger.debug("Spotify audio-features request failed: %s", exc)
                 break
 
@@ -334,8 +384,14 @@ def get_audio_features(
     if spotify_remaining and external_enabled:
         attempted_remote = True
         for idx in range(0, len(spotify_remaining), RECCOBEATS_CHUNK_SIZE):
+            remaining_s = deadline - time.monotonic()
+            if remaining_s <= 0:
+                transient_failure = True
+                break
             chunk = spotify_remaining[idx : idx + RECCOBEATS_CHUNK_SIZE]
-            chunk_hits = _fetch_reccobeats_chunk(chunk)
+            chunk_hits, completed = _fetch_reccobeats_chunk(chunk, timeout=remaining_s)
+            if not completed:
+                transient_failure = True
             reccobeats_hits.update(chunk_hits)
 
         for tid, row in reccobeats_hits.items():
@@ -348,8 +404,10 @@ def get_audio_features(
             )
             to_upsert.append(row)
 
-    # Record negative-cache entries for misses that we actually attempted remotely
-    if attempted_remote:
+    # Record negative-cache entries only for misses we actually attempted
+    # remotely AND that completed without a transient failure (DOM-13):
+    # a 503/timeout/redirect must not hide a track for 24 hours.
+    if attempted_remote and not transient_failure:
         found_now = {row["track_id"] for row in to_upsert}
         for tid in missing_ids:
             if tid not in found_now:

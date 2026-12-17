@@ -1169,16 +1169,25 @@ class TestEngineCoverage38(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             res_bad = engine.configure_offline_storage_path("", config_dir=td)
             self.assertFalse(res_bad["success"])
+            from pathlib import Path as _Path
+
+            roots = (_Path(td),)
             res_fail = engine.configure_offline_storage_path(
-                td, runner=lambda *a, **k: SimpleNamespace(returncode=1, stderr="denied", stdout=""), config_dir=td
+                td,
+                runner=lambda *a, **k: SimpleNamespace(returncode=1, stderr="denied", stdout=""),
+                config_dir=td,
+                allowed_roots=roots,
             )
             self.assertFalse(res_fail["success"])
             res_exc = engine.configure_offline_storage_path(
-                td, runner=MagicMock(side_effect=OSError("no flatpak")), config_dir=td
+                td, runner=MagicMock(side_effect=OSError("no flatpak")), config_dir=td, allowed_roots=roots
             )
             self.assertFalse(res_exc["success"])
             res_ok = engine.configure_offline_storage_path(
-                td, runner=lambda *a, **k: SimpleNamespace(returncode=0, stderr="", stdout=""), config_dir=td
+                td,
+                runner=lambda *a, **k: SimpleNamespace(returncode=0, stderr="", stdout=""),
+                config_dir=td,
+                allowed_roots=roots,
             )
             self.assertTrue(res_ok["success"])
             self.assertTrue(os.path.isfile(os.path.join(td, "prefs")))
@@ -1838,7 +1847,11 @@ class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
             bin_path = lifecycle.LIBRESPOT_BIN
             cases = [
                 (bin_path + "\x00--name\x00Deckify\x00", True),
-                ("/usr/sbin/runuser\x00-u\x00deck\x00--\x00/usr/bin/env\x00HOME=/home/deck\x00" + bin_path + "\x00", True),
+                (
+                    "/usr/sbin/runuser\x00-u\x00deck\x00--\x00/usr/bin/env\x00"
+                    "HOME=/home/deck\x00" + bin_path + "\x00",
+                    True,
+                ),
                 ("/usr/bin/evil\x00" + bin_path + "\x00", False),
                 ("/usr/bin/python3\x00-m\x00librespot\x00", False),
                 ("", False),
@@ -1925,14 +1938,17 @@ class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
                 patch.object(lifecycle, "CACHE_DIR", os.path.join(td, "cache")),
                 patch.object(lifecycle, "ONEVENT_SOCK_FILE", os.path.join(td, "onevent", "onevent.sock")),
                 patch.object(lifecycle.resilience, "write_onevent_emitter", return_value=os.path.join(td, "emit.sh")),
-                patch.object(lifecycle, "_build_deck_command", return_value=(deck_cmd, {"PATH": "/usr/bin"})) as mock_build,
+                patch.object(
+                    lifecycle, "_build_deck_command", return_value=(deck_cmd, {"PATH": "/usr/bin"})
+                ) as mock_build,
                 patch.object(lifecycle.decky, "emit", new=AsyncMock()),
                 patch("subprocess.Popen", return_value=fake_proc) as mock_popen,
             ):
                 res = await lifecycle.start_librespot(plugin)
             self.assertTrue(res["ok"])
             self.assertEqual(mock_build.call_args[0][0][0], bin_path)
-            self.assertEqual(mock_build.call_args[1]["extra_env"]["DECKIFY_EVENT_SOCK"], os.path.join(td, "onevent", "onevent.sock"))
+            sock_env = mock_build.call_args[1]["extra_env"]["DECKIFY_EVENT_SOCK"]
+            self.assertEqual(sock_env, os.path.join(td, "onevent", "onevent.sock"))
             self.assertEqual(mock_popen.call_args[0][0], deck_cmd)
             self.assertFalse(mock_popen.call_args[1]["shell"])
             self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1]["env"])

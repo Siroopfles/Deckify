@@ -50,8 +50,8 @@ class _FakeHttpResponse:
     def __init__(self, payload: dict) -> None:
         self._buf = BytesIO(json.dumps(payload).encode("utf-8"))
 
-    def read(self) -> bytes:
-        return self._buf.read()
+    def read(self, size: int = -1) -> bytes:
+        return self._buf.read(size)
 
     def __enter__(self) -> _FakeHttpResponse:
         return self
@@ -90,7 +90,7 @@ def test_sqlite_cache_hit_short_circuits_network(tmp_path) -> None:
     )
     with (
         patch("py_modules.domains.library.audio_features._spotify_api_request") as mock_sp,
-        patch("py_modules.domains.library.audio_features.urllib.request.urlopen") as mock_rb,
+        patch("py_modules.domains.library.audio_features._open_reccobeats") as mock_rb,
     ):
         res = get_audio_features([tid, "bad-id"], allow_external_fallback=True, token="tok", storage=store)
 
@@ -111,7 +111,7 @@ def test_spotify_403_with_external_fallback_disabled_by_default(tmp_path) -> Non
 
     with (
         patch("py_modules.domains.library.audio_features._spotify_api_request", side_effect=err_403) as mock_sp,
-        patch("py_modules.domains.library.audio_features.urllib.request.urlopen") as mock_rb,
+        patch("py_modules.domains.library.audio_features._open_reccobeats") as mock_rb,
     ):
         res = get_audio_features([tid], token="tok", storage=store)
 
@@ -128,7 +128,7 @@ def test_reccobeats_40_id_chunking_and_href_extraction(tmp_path) -> None:
     ids = [_make_track_id(i) for i in range(45)]
     requested_chunks: list[list[str]] = []
 
-    def _fake_urlopen(req, timeout=0, context=None):
+    def _fake_urlopen(req, timeout=0):
         assert timeout == 5.0
         assert req.full_url.startswith("https://api.reccobeats.com/v1/audio-features?")
         query = req.full_url.split("ids=", 1)[1]
@@ -150,7 +150,7 @@ def test_reccobeats_40_id_chunking_and_href_extraction(tmp_path) -> None:
     err_403 = urllib.error.HTTPError("https://api.spotify.com/v1/audio-features", 403, "Forbidden", {}, None)
     with (
         patch("py_modules.domains.library.audio_features._spotify_api_request", side_effect=err_403),
-        patch("py_modules.domains.library.audio_features.urllib.request.urlopen", side_effect=_fake_urlopen),
+        patch("py_modules.domains.library.audio_features._open_reccobeats", side_effect=_fake_urlopen),
     ):
         res = get_audio_features(ids, allow_external_fallback=True, token="tok", storage=store)
 
@@ -165,7 +165,7 @@ def test_reccobeats_40_id_chunking_and_href_extraction(tmp_path) -> None:
     assert not any("-" in k for k in res["features"])
 
     # Subsequent call should be served from SQLite cache
-    with patch("py_modules.domains.library.audio_features.urllib.request.urlopen") as mock_rb2:
+    with patch("py_modules.domains.library.audio_features._open_reccobeats") as mock_rb2:
         res2 = get_audio_features(ids[:5], allow_external_fallback=True, token="tok", storage=store)
     assert res2["cached_count"] == 5
     mock_rb2.assert_not_called()
@@ -187,7 +187,7 @@ def test_negative_cache_ttl_and_all_fail_graceful_empty(tmp_path) -> None:
     mock_rb = MagicMock(side_effect=OSError("timeout"))
     with (
         patch("py_modules.domains.library.audio_features._spotify_api_request", mock_sp),
-        patch("py_modules.domains.library.audio_features.urllib.request.urlopen", mock_rb),
+        patch("py_modules.domains.library.audio_features._open_reccobeats", mock_rb),
     ):
         res = get_audio_features(
             [tid_fresh_miss, tid_stale_miss],
@@ -200,3 +200,105 @@ def test_negative_cache_ttl_and_all_fail_graceful_empty(tmp_path) -> None:
     # Only the expired miss should have been queried
     mock_sp.assert_called_once()
     assert mock_sp.call_args[0][3] == {"ids": tid_stale_miss}
+
+
+def test_transient_503_and_timeout_do_not_poison_negative_cache(tmp_path) -> None:
+    """47-03/DOM-13: 503/timeout must not write a 24h negative entry."""
+    store = StorageService(str(tmp_path / "cache.db"))
+    tid = _make_track_id(20)
+    err_503 = urllib.error.HTTPError(
+        "https://api.spotify.com/v1/audio-features", 503, "Unavailable", {}, None
+    )
+    with (
+        patch(
+            "py_modules.domains.library.audio_features._spotify_api_request",
+            side_effect=err_503,
+        ),
+        patch("py_modules.domains.library.audio_features._open_reccobeats") as mock_rb,
+    ):
+        res = get_audio_features([tid], allow_external_fallback=False, token="tok", storage=store)
+    assert res["features"] == {}
+    mock_rb.assert_not_called()
+    assert store.get_cached_audio_features([tid]) == {}
+
+    # ReccoBeats timeout after Spotify 403: also no negative entry.
+    err_403 = urllib.error.HTTPError(
+        "https://api.spotify.com/v1/audio-features", 403, "Forbidden", {}, None
+    )
+    with (
+        patch(
+            "py_modules.domains.library.audio_features._spotify_api_request",
+            side_effect=err_403,
+        ),
+        patch(
+            "py_modules.domains.library.audio_features._open_reccobeats",
+            side_effect=TimeoutError("timed out"),
+        ),
+    ):
+        res = get_audio_features([tid], allow_external_fallback=True, token="tok", storage=store)
+    assert res["features"] == {}
+    assert store.get_cached_audio_features([tid]) == {}
+
+
+def test_permanent_not_found_still_negative_cached(tmp_path) -> None:
+    store = StorageService(str(tmp_path / "cache.db"))
+    tid = _make_track_id(21)
+    err_404 = urllib.error.HTTPError(
+        "https://api.spotify.com/v1/audio-features", 404, "Not Found", {}, None
+    )
+    with patch(
+        "py_modules.domains.library.audio_features._spotify_api_request", side_effect=err_404
+    ):
+        res = get_audio_features([tid], allow_external_fallback=False, token="tok", storage=store)
+    assert res["features"] == {}
+    rows = store.get_cached_audio_features([tid])
+    assert tid in rows and not rows[tid]["found"]
+
+
+def test_redirect_handler_blocks_all_redirects() -> None:
+    """47-03/DOM-13: SSRF via redirect is refused for any target host."""
+    from py_modules.domains.library import audio_features as af
+
+    handler = af._NoRedirectHandler()
+    req = af.urllib.request.Request("https://api.reccobeats.com/v1/audio-features?ids=x")
+    for target in (
+        "https://evil.example.com/steal",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:9229/json",
+        "https://api.reccobeats.com/other",
+    ):
+        try:
+            handler.redirect_request(req, None, 302, "Found", {}, target)
+            raise AssertionError(f"redirect to {target} was not blocked")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 302
+
+
+def test_total_timeout_deadline_bounds_reccobeats(tmp_path) -> None:
+    """47-03/DOM-13: per-chunk timeout never exceeds the 10s total budget."""
+    from py_modules.domains.library import audio_features as af
+
+    assert af.TOTAL_TIMEOUT_S <= 10.0
+    store = StorageService(str(tmp_path / "cache.db"))
+    tid = _make_track_id(22)
+    seen_timeouts = []
+
+    def _fake_open(req, timeout=0):
+        seen_timeouts.append(timeout)
+        return _FakeHttpResponse({"content": []})
+
+    err_403 = urllib.error.HTTPError(
+        "https://api.spotify.com/v1/audio-features", 403, "Forbidden", {}, None
+    )
+    with (
+        patch(
+            "py_modules.domains.library.audio_features._spotify_api_request",
+            side_effect=err_403,
+        ),
+        patch(
+            "py_modules.domains.library.audio_features._open_reccobeats",
+            side_effect=_fake_open,
+        ),
+    ):
+        get_audio_features([tid], allow_external_fallback=True, token="tok", storage=store)
+    assert seen_timeouts and all(0 < t <= 5.0 for t in seen_timeouts)

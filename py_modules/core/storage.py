@@ -953,6 +953,10 @@ class StorageService:
             if len(group) < 2:
                 continue
             types = [str(r["mutation_type"]) for r in group]
+            if any(t not in ALLOWED_OUTBOX_MUTATION_TYPES for t in types):
+                # DOM-04 (47-03): unknown/future mutation types are preserved
+                # for manual inspection, never compacted away.
+                continue
             if all(t in ("like_track", "unlike_track") for t in types) or all(
                 t in ("playlist_add", "playlist_remove") for t in types
             ):

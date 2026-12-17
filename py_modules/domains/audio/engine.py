@@ -597,8 +597,19 @@ def _cdp_set_playback_speed(speed: float, port: int = SPOTIFY_CDP_PORT) -> dict:
     return _cdp_player.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
 
 
-def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:
-    """Validate an absolute offline storage directory path and verify writeability."""
+def validate_offline_storage_path(
+    path: str, allowed_roots: tuple | None = None
+) -> tuple[bool, str, str]:
+    """Validate an offline storage directory (DOM-03/D-07) and verify writeability.
+
+    Only canonical (realpath) locations inside /home/deck or
+    /run/media/deck are accepted; symlinks escaping into system dirs
+    (/etc, /usr, /var, /root, /proc, /sys, ...) are rejected via
+    resolve_allowed_user_dir. ``allowed_roots`` exists for tests only;
+    production callers always use the D-07 roots.
+    """
+    from py_modules.core.paths import resolve_allowed_user_dir
+
     raw = str(path or "").strip()
     if not raw:
         return False, "", "Offline storage path cannot be empty"
@@ -607,13 +618,30 @@ def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:
     expanded = os.path.expanduser(raw)
     if not os.path.isabs(expanded):
         return False, "", "Offline storage path must be an absolute path"
-    resolved = os.path.abspath(expanded)
+    try:
+        resolved_path = resolve_allowed_user_dir(
+            expanded, allowed_roots=allowed_roots, must_exist=False
+        )
+    except ValueError as e:
+        return False, "", f"Offline storage path is outside allowed directories: {e}"
+    resolved = str(resolved_path)
     try:
         os.makedirs(resolved, exist_ok=True)
+        # Re-check after creation: a raced symlink swap must not redirect
+        # the write probe (or later downloads) outside the allowed roots.
+        if str(resolve_allowed_user_dir(resolved, allowed_roots=allowed_roots)) != resolved:
+            return False, "", "Offline storage path changed during validation"
         probe_file = os.path.join(resolved, f".deckify_write_test_{os.getpid()}")
-        with open(probe_file, "w", encoding="utf-8") as f:
-            f.write("ok")
-        os.remove(probe_file)
+        fd = os.open(
+            probe_file,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        try:
+            os.write(fd, b"ok")
+        finally:
+            os.close(fd)
+            os.remove(probe_file)
     except Exception as e:
         return False, "", f"Offline storage path is not writable: {e}"
     return True, resolved, ""
@@ -643,9 +671,10 @@ def configure_offline_storage_path(
     path: str,
     runner=subprocess.run,
     config_dir: str | None = None,
+    allowed_roots: tuple | None = None,
 ) -> dict:
     """Validate offline storage path, grant Flatpak filesystem override, and update Spotify prefs."""
-    ok, resolved, err = validate_offline_storage_path(path)
+    ok, resolved, err = validate_offline_storage_path(path, allowed_roots=allowed_roots)
     if not ok:
         return {"success": False, "error": err}
 

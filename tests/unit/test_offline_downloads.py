@@ -233,11 +233,14 @@ class TestOfflineDownloads(unittest.TestCase):
             with open(prefs_file, "w", encoding="utf-8") as f:
                 f.write("audio.gapless_v2=true\n")
 
+            from pathlib import Path
+
             runner = MagicMock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
             res = engine.configure_offline_storage_path(
                 target,
                 runner=runner,
                 config_dir=config_dir,
+                allowed_roots=(Path(tmpdir),),  # test-only root; prod is D-07
             )
             self.assertTrue(res["success"])
             self.assertEqual(res["path"], os.path.abspath(target))
@@ -686,3 +689,37 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOfflineStorageHardening4703(unittest.TestCase):
+    """47-03 task 2 (DOM-03/D-07): canonical offline_storage_path guard."""
+
+    def test_rejects_system_and_outside_paths(self):
+        for bad in ("/etc/deckify", "/etc", "/root/music", "/usr/share/x", "/var/tmp/x", "/tmp/x"):
+            ok, resolved, err = engine.validate_offline_storage_path(bad)
+            self.assertFalse(ok, bad)
+            self.assertEqual(resolved, "")
+            self.assertTrue(err)
+
+    def test_rejects_symlink_escape_to_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            link = os.path.join(td, "escape")
+            os.symlink("/root", link)
+            from pathlib import Path
+
+            ok, _, _ = engine.validate_offline_storage_path(
+                os.path.join(link, "music"), allowed_roots=(Path(td),)
+            )
+            self.assertFalse(ok)
+
+    def test_accepts_canonical_inside_allowed_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            from pathlib import Path
+
+            target = os.path.join(td, "sd", "offline")
+            ok, resolved, err = engine.validate_offline_storage_path(
+                target, allowed_roots=(Path(td),)
+            )
+            self.assertTrue(ok, err)
+            self.assertEqual(resolved, os.path.realpath(target))
+            self.assertTrue(os.path.isdir(resolved))
