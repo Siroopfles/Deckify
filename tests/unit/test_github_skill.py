@@ -94,6 +94,21 @@ class TestGitHubSkill(unittest.TestCase):
         self.assertIn("github-workflow", skills_block)
         self.assertIn(".agents/skills/github-workflow/SKILL.md", skills_block)
 
+    def test_workflows_sha_pinned_no_upstream_cname_librespot_verified(self) -> None:
+        # OPS-03 / D-08 static assertions mirrored from test_github_env.py.
+        workflows = sorted((REPO_ROOT / ".github/workflows").glob("*.yml"))
+        self.assertGreaterEqual(len(workflows), 4)
+        for wf in workflows:
+            for ref in re.findall(r"^\s*-?\s*uses:\s*(\S+)", wf.read_text(encoding="utf-8"), re.MULTILINE):
+                if ref.startswith("./"):
+                    continue
+                self.assertRegex(ref, r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$", f"{wf.name}: {ref}")
+        pages = (REPO_ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
+        self.assertNotIn("deckify.advinn.co", pages)
+        release = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("sha256sum -c -", release)
+        self.assertRegex(release, r'LIBRESPOT_COMMIT:\s*"[0-9a-f]{40}"')
+
 
 if __name__ == "__main__":
     unittest.main()

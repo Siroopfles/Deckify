@@ -5,7 +5,11 @@ on:
     tags: ["v*"]
 
 env:
+  # librespot v0.8.0, pinned to the immutable commit the tag resolves to (D-08).
+  # Update LIBRESPOT_COMMIT and LIBRESPOT_TARBALL_SHA256 together on upgrade.
   LIBRESPOT_VERSION: "v0.8.0"
+  LIBRESPOT_COMMIT: "d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d"
+  LIBRESPOT_TARBALL_SHA256: "fc1b26c1388ef8594fa615032516d972f58009d7ddfda8a601060c39f0edf67c"
 
 jobs:
   verify:
@@ -27,6 +31,7 @@ jobs:
           python-version: "3.11"
       - run: pnpm install --frozen-lockfile
       - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt
+      - run: pnpm run codegen:check
       - run: pnpm run lint
       - run: pnpm run typecheck
       - run: pnpm run test:all
@@ -43,11 +48,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout librespot
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: librespot-org/librespot
-          ref: ${{ env.LIBRESPOT_VERSION }}
+      - name: Download and verify pinned librespot source
+        run: |
+          curl -fsSL -o librespot.tar.gz "https://codeload.github.com/librespot-org/librespot/tar.gz/${LIBRESPOT_COMMIT}"
+          echo "${LIBRESPOT_TARBALL_SHA256}  librespot.tar.gz" | sha256sum -c -
+          tar -xzf librespot.tar.gz --strip-components=1
+          rm librespot.tar.gz
 
       - name: Install PulseAudio dev headers
         run: sudo apt-get update && sudo apt-get install -y pkg-config libpulse-dev
