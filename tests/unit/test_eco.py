@@ -19,11 +19,7 @@ with patch.dict(
     from py_modules.core import config as common
     from py_modules.features import eco
 
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
-
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.domains import playback as rpc_playback
 from py_modules.domains.playback import controls as playback_controls
 

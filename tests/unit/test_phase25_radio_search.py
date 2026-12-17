@@ -3,11 +3,7 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-try:
-    from test_token_refresh import main as main_mod
-except ImportError:
-    from tests.test_token_refresh import main as main_mod
-
+import main as main_mod  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains import playback as rpc_playback

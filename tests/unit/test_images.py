@@ -4,8 +4,7 @@ from email.message import Message
 from unittest.mock import Mock, patch
 from urllib.request import Request
 
-from test_token_refresh import main
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.integrations.images.proxy import (
     _fetch_spotify_image,
     _ImageRedirectHandler,

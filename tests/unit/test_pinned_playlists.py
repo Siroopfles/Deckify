@@ -16,14 +16,10 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.core import config as common  # noqa: E402
 from py_modules.domains import playback as rpc_playback  # noqa: E402
 from py_modules.domains.playback import controls as playback_controls  # noqa: E402
-
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
 
 
 class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):

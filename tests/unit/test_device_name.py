@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class DeviceNameTests(unittest.IsolatedAsyncioTestCase):

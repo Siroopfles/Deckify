@@ -20,7 +20,7 @@ with patch.dict(
 ):
     from py_modules.core import config as common
 
-from tests.unit.test_token_refresh import main
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 
 
 class TestChordSettings(unittest.IsolatedAsyncioTestCase):

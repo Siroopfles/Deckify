@@ -243,10 +243,7 @@ class TestControllerInputWatcher(unittest.IsolatedAsyncioTestCase):
 
 class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
     async def test_main_and_unload_manage_input_watcher(self):
-        try:
-            from test_token_refresh import main
-        except ImportError:
-            from tests.unit.test_token_refresh import main
+        import main  # decky stub: tests/conftest.py
 
         plugin = main.Plugin()
         mock_watcher = MagicMock()
@@ -297,10 +294,7 @@ class TestPluginInputWatcherLifecycle(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(plugin._input_watcher)
 
     async def test_set_setting_resume_and_controller_input_emit(self):
-        try:
-            from test_token_refresh import main
-        except ImportError:
-            from tests.unit.test_token_refresh import main
+        import main  # decky stub: tests/conftest.py
 
         plugin = main.Plugin()
         plugin._settings = {"gamepad_chords_enabled": True}

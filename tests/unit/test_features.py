@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):

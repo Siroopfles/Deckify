@@ -768,7 +768,7 @@ class TestSinkIsolationAndVolumeEQ(unittest.IsolatedAsyncioTestCase):
             mock_emit.assert_awaited_once_with("eq_preset_changed", {"preset": "vocal"})
 
 
-from test_token_refresh import main  # noqa: E402
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):

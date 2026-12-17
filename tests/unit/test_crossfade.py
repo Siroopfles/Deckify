@@ -4,11 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
-
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.core import config as common
 from py_modules.domains.audio import engine
 from py_modules.domains.playback.volume import VolumeFader

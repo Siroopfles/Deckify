@@ -456,7 +456,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.plugin.play_tracks.assert_awaited_once()
 
     async def test_plugin_resilience_rpcs_and_status_integration(self):
-        from test_token_refresh import main
+        import main
 
         plugin = main.Plugin()
         plugin._settings = dict(main.DEFAULT_SETTINGS)
@@ -539,7 +539,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.plugin.play_tracks.assert_not_awaited()
 
         # 4. _poll_playback updates _active_device before snapshot_from_state and passes was_playing=False for remote
-        from test_token_refresh import main
+        import main
 
         p = main.Plugin()
         p._settings = dict(main.DEFAULT_SETTINGS)

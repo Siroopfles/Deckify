@@ -565,10 +565,7 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(switcher.get_status_dict()["status"], "disabled")
 
 
-try:
-    from tests.unit.test_token_refresh import main
-except ImportError:
-    from test_token_refresh import main
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 
 
 class TestMainDockIntegration(unittest.IsolatedAsyncioTestCase):

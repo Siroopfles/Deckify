@@ -350,7 +350,7 @@ class TestSettingsSanitize(unittest.TestCase):
 
 class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        from test_token_refresh import main
+        import main
 
         self.main = main
         self.plugin = main.Plugin()

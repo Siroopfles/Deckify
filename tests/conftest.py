@@ -6,6 +6,7 @@ contract, and E2E suites (AUDIT-03).
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -14,6 +15,15 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 _MISSING = object()
+
+# Repo root on sys.path so unit tests can `import main` directly (the
+# decky stub below is installed before any test module imports it).
+# This replaces the old pattern of importing `main` through
+# test_token_refresh, which only resolved during full-suite collection
+# and broke per-file runs with ModuleNotFoundError.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 # Ensure a stub ``decky`` module exists before any unit test imports
 # ``py_modules.core.decky_shim`` so ``main.decky`` and ``decky_shim.decky``

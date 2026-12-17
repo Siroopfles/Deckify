@@ -7,8 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
-from test_token_refresh import main  # noqa: F401
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.domains.audio import engine
 from py_modules.integrations import cdp as cdp_bridge
 from py_modules.integrations.cdp import discovery as cdp_discovery

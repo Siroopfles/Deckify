@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginCornerCasesTests(unittest.IsolatedAsyncioTestCase):

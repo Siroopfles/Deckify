@@ -22,8 +22,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from test_token_refresh import main  # noqa: E402
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.core import resilience  # noqa: E402
 from py_modules.integrations.spotify import client as spotify  # noqa: E402
 

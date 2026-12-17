@@ -21,12 +21,8 @@ with patch.dict(
     },
 ):
     from py_modules.core import config as common
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.features import dock, spectrum
-
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
 
 
 def _make_sine_pcm(freq_hz: float, amplitude: float = 0.8) -> bytes:
