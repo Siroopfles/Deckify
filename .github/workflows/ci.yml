@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "muse/**", "gsd/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "gsd/**"]
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
