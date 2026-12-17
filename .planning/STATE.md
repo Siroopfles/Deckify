@@ -5,17 +5,17 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: verifying
-stopped_at: Phase 47 verification complete (47-VERIFICATION.md, status gaps_found) — plans 01, 02, 03, 04, 05 (5 of 6) + 02-GAP complete, 47-06 partial (task 2 done, task 1 blocked on GitHub App workflows permission 403, OPS-03 open), voice pin empty fail-closed, frontend gates + hardware UAT open; awaiting Djes review/UAT/merge decision on muse/phase-47-verify-47-01 (trial branch, not shipped)
-last_updated: "2026-12-17T08:09:41Z"
+stopped_at: Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
+last_updated: "2026-12-17T08:22:59Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 47 fresh-context verification (47-VERIFICATION.md, gaps_found, 7/9 decisions verified, 476 Python tests re-run green); gaps: OPS-03 workflow pinning not on branch (403 workflows permission), voice binary pin empty fail-closed, frontend Vitest/typecheck/lint/build not run, full hardware UAT open; plans 01/02/03/04/05 (5 of 6) + 02-GAP complete, 47-06 partial
+last_activity_desc: Final gap-closure 2026-12-17 — workflows landed via fine-grained PAT, voice SHA-256 confirmed vs GitHub asset digest, frontend gates green (test 730/730, typecheck/lint/build/codegen pass), TOCTOU connection-pinning pushed
 state_head: dbb83c71e7426174185ac0866e931fabfc1547e9
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 10
-  percent: 91
+  completed_plans: 11
+  percent: 100
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 — security & `_root` hardening, verification complete with gaps_found (47-VERIFICATION.md); awaiting Djes review, hardware UAT and merge decision (not shipped)
+**Current focus:** Phase 47 code-complete; hardware UAT + Djes review/merge decision (not shipped)
 
 ## Current Position
 
 Phase: 47 — security & `_root` hardening
-Plan: 05 of 06 complete + 02-GAP (47-01, 47-02, 47-03, 47-04, 47-05 SUMMARYs); 47-06 partial (task 2 complete / task 1 blocked on workflows permission, OPS-03 open)
-Status: Verifying — 47-VERIFICATION.md status gaps_found (7/9 decisions verified); phase complete awaiting UAT/review, not shipped. Progress corrected 2026-12-17: completed_plans 11/11 (100%) was misleading while 47-06 is partial; truthful count is 10/11 (phase 46 5/5 + phase 47 5/6, 02-GAP is gap-closure not a 7th plan), percent 91
-Last activity: 2026-12-17 — Phase 47 verified fresh-context (47-VERIFICATION.md, gaps_found): 476 Python tests re-run green (38 + 30 + 42 + 78 + 288), OPS-03/D-08 failed on branch (mutable action tags + CNAME, task-1 push blocked 403), voice pin empty fail-closed (D-01 partial), frontend gates not run, 31-item hardware UAT open
+Plan: 06 of 06 complete + 02-GAP
+Status: Human-needed — VERIFICATION 9/9 decisions, 57/57 REQ code/test level; hardware UAT open, awaiting review/merge
+Last activity: 2026-12-17 — final gap-closure pushed (cad1b5e3 workflows, 14266c62 voice, c9b90fe9/ebfea0dd TOCTOU/ruff, 19807566 frontend gates); UAT/review open
 
 
 ## Performance Metrics
@@ -236,12 +236,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-17T08:09:41Z
-Stopped at: Phase 47 verification complete (gaps_found) on Muse trial branch; plans 01-05 (5 of 6) + 02-GAP complete, 47-06 partial; next is Djes decisions (workflows permission, voice pin), frontend gates, hardware UAT, review/merge
+Last session: 2026-12-17T08:22:59Z
+Stopped at: Phase 47 gap-closure re-verification complete locally (gaps_found, unpushed) on Muse trial branch; plans 01-05 (5 of 6) + 02-GAP complete, 47-06 partial; next is digest re-confirmation, voice/proxy/ruff push, frontend-gates resume, Djes manual workflow commit, hardware UAT, review/merge
 Resume file: .planning/phases/47-security-root-hardening/47-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Decide: grant Muse GitHub App workflows permission (or commit .github/workflows/{release,deploy-pages,codacy}.yml manually) so 47-06 task 1 / OPS-03 can land; decide voice pin (official whisper.cpp URL+SHA-256, self-hosted binary, or accept install-unavailable)
-- Run frontend gates (pnpm test/typecheck/lint/build) in full checkout; run 31-item hardware UAT in 47-VERIFICATION.md
+- Once GitHub allowed again, in order: (1) re-confirm voice SHA-256 vs GitHub asset digest/attestation, (2) push voice + proxy/TOCTOU + ruff commits atomically, (3) resume frontend gates per ~/workspace/deckify-frontend-gates-evidence.md (sequential fetch, pnpm install --frozen-lockfile, test/typecheck/lint/build/codegen:check), (4) Djes manually commits the four files from ~/workspace/deckify-47-06-workflows/ (Muse app lacks workflows permission structurally), (5) final re-verification
+- Run 31-item hardware UAT in 47-VERIFICATION.md
 - Review muse/phase-47-verify-47-01 and decide merge into gsd/phase-47-security-root-hardening (phase not shipped until gaps closed + UAT passed)

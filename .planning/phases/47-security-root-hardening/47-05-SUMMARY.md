@@ -170,3 +170,7 @@ volledige checkout (zie Known Issues). Wel uitgevoerd:
 Alle 17 plan-bestanden gewijzigd en gepusht in twee atomaire commits
 (da09e9f3 taak 1, c3be717c taak 2) op `muse/phase-47-verify-47-01`;
 geen PR/merge, geen main/gsd-branch aangeraakt.
+
+## Gate closure (2026-12-17)
+
+Frontend gates now run green in full reconstructed tree (pnpm 9.15.9, frozen lockfile): test 67/67 files 730/730, typecheck pass, lint 0 errors (127 pre-existing warnings), build pass, codegen:check 0 drift. In-scope fixes pushed in `19807566`. The earlier "Vitest not run" open gate is closed.

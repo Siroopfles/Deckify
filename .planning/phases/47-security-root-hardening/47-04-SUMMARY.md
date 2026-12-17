@@ -255,3 +255,101 @@ open (zie onder); de voice-binary-pin is bewust leeg fail-closed
 - Alle plan-`must_haves` hebben geautomatiseerde tests;
   hardware-afhankelijke delen en de lege voice-pin staan expliciet
   als UAT/open punt hierboven, niet als groen geclaimd.
+
+## Gap closure gap 2 (voice-pin D-01) — 2026-12-17, lokaal, niet gepusht
+
+Executor #2 op verzoek van Djes ("alle problemen oplossen"). GitHub
+HTTP 429 was een harde stop: geen enkele GitHub-connector/API-request
+of push in deze taak; alleen lokaal in de tree + websearch/webfetch.
+Branch-head `9aef556d` is niet opnieuw gecheckt (al bevestigd).
+VERIFICATION.md/STATE.md zijn niet aangeraakt (eindverifier).
+
+### Onderzoek: officiële pin bestaat wél (correctie op plan-aanname A1)
+
+- `ggml-org/whisper.cpp` publiceert sinds de v1.9-lijn een officiële
+  Linux x86_64 binary: `whisper-bin-ubuntu-x64.tar.gz`
+  (ubuntu-22.04, glibc 2.34+, `GGML_NATIVE=OFF` +
+  `GGML_CPU_ALL_VARIANTS=ON` dispatch, `CMAKE_INSTALL_RPATH=$ORIGIN`;
+  bron: upstream `release.yml` ubuntu-cpu job). Semver-tags
+  v1.9.0–v1.9.2 droegen de assets; v1.9.3+ zijn source-only en de
+  binaries landen op de bijbehorende `bNNNN` build-tags
+  (b5130 == v1.9.4, commit `927cfce3`; b5454 == v1.9.5; releases-pagina
+  bevestigt b5907/v1.9.6 als actueel, opgehaald 2026-12-17).
+- Het is een **tarball** (`whisper-bin-ubuntu-x64/whisper-cli` +
+  `libwhisper.so*`/`libggml*.so*` CPU-varianten + LICENSE), geen losse
+  binary: alleen URL+SHA invullen in het oude mechanisme had een
+  tarball als `whisper-cli` geplaatst (feature kapot). Daarom is
+  veilige extractie geïmplementeerd (zie onder).
+- Geen upstream checksums-bestand gevonden. Release-artifacts dragen
+  GitHub-attestations sinds ggml-org/whisper.cpp#3996 (gemerged
+  2026-08-20; `gh attestation verify --repo ggml-org/whisper.cpp`).
+  De officiële asset-digest kon in deze taak niet worden opgehaald:
+  GitHub-API geblokkeerd (429) en de gefetchte release-pagina toont
+  geen asset-lijst/digests.
+- Gekozen pin: `https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-ubuntu-x64.tar.gz`
+  met SHA-256
+  `53e7fd8b5764edad916b8848dd0af6abb1ff1d3b86c899e79c78652412536c32`,
+  de pin die edjafarov/kiagent-core commit `09a9c28b` voor exact dit
+  asset vastlegt. **Verplicht vóór merge/push:** parent/Djes bevestigt
+  deze digest tegen de GitHub asset-digest en/of
+  `gh attestation verify --repo ggml-org/whisper.cpp whisper-bin-ubuntu-x64.tar.gz`.
+  Klopt de digest niet, dan faalt install fail-closed met
+  `sha256_mismatch` en wordt er niets geplaatst — geen RCE-pad, wel
+  een kapotte install tot de pin gecorrigeerd is. Er is geen hash
+  verzonnen; herkomst staat ook in de code-comment in `models.py`.
+- Deckify-release-workflow-route (zelf bouwen/hosten) is daarom niet
+  nodig en niet aangemaakt; `~/workspace/deckify-47-06-workflows/`
+  bestond niet en is niet gebruikt.
+
+### Implementatie (lokaal)
+
+- `py_modules/features/voice/models.py`: pin ingevuld (boven);
+  `install_binary()` downloadt het archief naar een staging-dir in
+  `CACHE_DIR`, verifieert SHA-256 vóór enige extractie/chmod, extraheert
+  met pure-stdlib `tarfile` + handmatige member-validatie (alleen
+  prefix `whisper-bin-ubuntu-x64/`, allowlist
+  `whisper-cli|LICENSE|libwhisper.so*|libggml*.so*`, geen
+  hardlinks/devices/nested/traversal, symlinks alleen naar allowlisted
+  basename uit hetzelfde archief, caps op members/per-file/totaal,
+  `whisper-server` e.d. worden niet geïnstalleerd, vereiste
+  cli+libwhisper+libggml-cpu aanwezig), en swapt de staging-dir pas
+  bij volledig succes atomisch naar `voice_bin` (oude install blijft
+  staan bij elke fout, rollback bij swap-fout). Lege pin blijft
+  fail-closed (`pinned_release_unavailable`, geen download).
+  Engine/recorder ongewijzigd: UID-1000, `LD_*` gestript, libs via
+  `$ORIGIN` naast de CLI.
+- Model-catalogus: `WHISPER_MODELS` digests ingevuld en URLs gepind op
+  HF-revisie `5359861c739e955e79d9a303bcbc70fb988958b1`
+  (ggerganov/whisper.cpp; HF-org is niet mee verhuisd naar ggml-org):
+  tiny `be07e048…e1b21` (officiële HF blob-pagina + mirrors),
+  base `60ed5bc3…2efe`, small `1be3a9b2…87b` (Hub LFS/Xet-hashes,
+  gecorroborerd via cgerdes/whisper.cpp-mirror,
+  Rekody/rekody-models, Glimpse-Dictation mirrors). Lege digest blijft
+  fail-closed in `download_model`.
+- `tests/unit/test_voice_search.py`: pin niet-leeg + officiële
+  ggml-org HTTPS-URL + hash-formaat/exacte model-digests, lege pin
+  fail-closed zonder download, tarball-install met libs/symlink/chmod
+  0o755 + server niet geïnstalleerd, mismatch vervangt niets, nieuwe
+  test: symlink-escape en traversal-archief geweigerd zonder plaatsing.
+
+### Verify (lokaal, tree-venv)
+
+- `test_voice_search.py + test_voice_search_service.py +
+  contract/test_plugin_api.py`: **122 passed** (was 121; +1 nieuwe
+  malicious-archive test).
+- `ruff check` op gewijzigde bestanden: schoon. `py_compile` ok.
+- Niet gedaan: echte download van het asset (GitHub-verbod/429),
+  Deck-hardware-UAT (glibc/CPU-dispatch/`$ORIGIN`-libs als UID 1000),
+  frontend-gates. Known Issue 1 hierboven is hiermee op code-niveau
+  gesloten zodra de digest-herbevestiging + push + UAT gedaan zijn.
+
+### GSD-afwijking
+
+Muse is geen ondersteunde GSD-runtime: geen letterlijke `/gsd-*`
+commando's/hooks; executor-rol geëmuleerd per `gsd_workflow` skill.
+Geen atomaire commits/push mogelijk in deze taak (429); parent pusht
+later in een nieuwe taak, met attribution-regel in de commit-body.
+
+## Digest confirmation + push (2026-12-17)
+
+Pinned whisper SHA-256 re-confirmed exact match against GitHub release asset digest (ggml-org/whisper.cpp b5130, 9,793,438 bytes) and pushed in `14266c62`. Voice/contract suites 122 passed.

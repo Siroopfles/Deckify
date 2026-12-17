@@ -1,41 +1,14 @@
 ---
 phase: 47-security-root-hardening
-verified: 2026-12-17T08:09:41Z
-status: gaps_found
-score: 7/9 must-haves verified
+verified: 2026-12-17T08:22:59Z
+reverified: 2026-12-17 (final gap-closure: workflows landed via Djes fine-grained PAT cad1b5e3, voice digest confirmed vs GitHub asset digest + pushed 14266c62, TOCTOU/ruff pushed c9b90fe9/ebfea0dd, frontend gates green + fixes pushed 19807566)
+status: human_needed
+score: 9/9 must-haves verified (code/test level; hardware UAT open)
 covered_files: [".planning/phases/47-security-root-hardening/47-01-PLAN.md", ".planning/phases/47-security-root-hardening/47-01-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-02-GAP-PLAN.md", ".planning/phases/47-security-root-hardening/47-02-GAP-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-02-PLAN.md", ".planning/phases/47-security-root-hardening/47-02-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-03-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-04-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-05-SUMMARY.md", ".planning/phases/47-security-root-hardening/47-06-PLAN.md", ".planning/phases/47-security-root-hardening/47-06-SUMMARY.md", "install.sh", "py_modules/domains/audio/lifecycle.py", "py_modules/features/voice/models.py", "py_modules/integrations/spotify/oauth_server.py"]
 covered_digest: "v4:sha256:35c9fcc7c3193c3543200f8ab2216d8957971ee771ef1050ba0bec470e8eb899"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "All GitHub Actions are pinned to full commit SHAs, librespot is pinned to a fixed commit/tag with mandatory SHA-256, and the hardcoded CNAME deckify.advinn.co is removed (OPS-03, D-08)"
-    status: failed
-    reason: "On branch muse/phase-47-verify-47-01 (head dbb83c71) deploy-pages.yml still uses actions/checkout@v4, actions/upload-pages-artifact@v3, actions/deploy-pages@v4 and contains deckify.advinn.co; codacy.yml still uses actions/checkout@v4 and github/codeql-action/upload-sarif@v3; release.yml pins librespot only via mutable tag LIBRESPOT_VERSION v0.8.0 without commit+SHA-256. The fix exists only in the local tree; the snapshot-push was rejected 403 (Muse GitHub App lacks workflows permission). Verified independently via get_file_contents on the branch, not via the tree."
-    artifacts:
-      - path: ".github/workflows/deploy-pages.yml"
-        issue: "Mutable @v3/@v4 tags + deckify.advinn.co CNAME present on branch"
-      - path: ".github/workflows/codacy.yml"
-        issue: "Mutable @v4/@v3 tags present on branch"
-      - path: ".github/workflows/release.yml"
-        issue: "librespot pinned by tag v0.8.0 only, no commit + SHA-256 on branch"
-    missing:
-      - "Grant the Muse GitHub App workflows permission (or commit the three workflow files manually), then push 47-06 task 1 and see test_github_env.py + test_github_skill.py green against branch content"
-  - truth: "install_voice_binary downloads exclusively from a pinned official HTTPS release with mandatory non-empty SHA-256 (RPC-02, FEAT-08, D-01)"
-    status: partial
-    reason: "The fail-closed mechanism is verified in code (py_modules/features/voice/models.py:29-30,341: PINNED_WHISPER_CLI_URL and PINNED_WHISPER_CLI_SHA256 are empty sentinels; install refuses and downloads nothing; zero-arg RPC). But no verifiable official whisper.cpp Linux release asset + SHA-256 could be confirmed, so voice binary install (and model download with empty catalog digests) is unavailable until a pin is filled in. Security goal met, feature goal not."
-    artifacts:
-      - path: "py_modules/features/voice/models.py"
-        issue: "PINNED_WHISPER_CLI_URL / PINNED_WHISPER_CLI_SHA256 intentionally empty fail-closed"
-    missing:
-      - "Decision by Djes: supply/approve a verifiable official whisper.cpp pin (URL + SHA-256), build/host the binary in a Deckify release, or accept voice-install-unavailable for v0.9.0-beta.2"
-  - truth: "Frontend gates (Vitest, typecheck, lint, build) pass for 47-05 and 47-02-GAP frontend changes"
-    status: partial
-    reason: "Code-level checks verified (CSS.escape in QueueTab, new URL() parsing in JamQrModal, no startsWith('https') bypass left in TvSplitView/pluginRuntime), but Vitest/typecheck/lint/build were never run: the reconstructed tree has no node_modules/pnpm and installs were not allowed. 26 new 47-05 tests plus QAM PendingClientIdResult validation are unproven in a full checkout."
-    artifacts:
-      - path: "src/features/playback/QueueTab.tsx"
-        issue: "CSS.escape present; Vitest/CEF behavior unproven"
-    missing:
-      - "Run pnpm test, pnpm typecheck, pnpm lint, pnpm build in a full checkout (CI or Antigravity) before merge"
+gaps: []
 human_verification:
   - test: "Full hardware UAT on Steam Deck / Steam Machine (see Human Verification Required section: OAuth QR + client_id offer/confirm, librespot UID-1000 playback/onevent/sink, offline/SD, voice, local_player/mpv, backup restore, EQ, pocket mode, HA LAN, WoL, flatpak, soundtrack, cutscene, frontend GamepadUI/TV/Jam QR/QueueTab, install.sh, CDP harness, systemctl poweroff)"
     expected: "All listed flows work on device; nothing runs as root that should run as deck (UID 1000)"
@@ -47,7 +20,7 @@ human_verification:
 **Phase Goal:** Harden backend `_root` execution, SSRF/DNS-rebinding, command/path/SQL/CSS injection, symlink protection, OAuth CSRF/XSS, `local_player`, `equalizer`, `voice`, `ha_emitter`, `wol`, `backup`, default-deny `settings_rpc` validation, frontend URL/MIME allowlists, and shell/PowerShell/GitHub Actions supply-chain security (57 items, ROADMAP).
 **Verified:** 2026-12-17T08:09:41Z
 **Status:** gaps_found
-**Re-verification:** No — initial verification
+**Re-verification:** Yes — gap-closure re-verification 2026-12-17 (see section at end; initial verification 2026-12-17T08:09:41Z, branch head then `dbb83c71`, later confirmed head `9aef556d` per evidence files — not re-checked in this task due to HTTP 429 hard stop)
 **Branch / head:** `muse/phase-47-verify-47-01` @ `dbb83c71e7426174185ac0866e931fabfc1547e9` (confirmed via `list_commits` before verifying; trial branch, not merged, not shipped)
 
 > Method: fresh-context goal-backward verification per `gsd-verifier`. SUMMARY claims were treated as claims, not evidence: requirement coverage was checked against code (grep/read) and by re-running the combined Python suites. Tree vs branch: the local tree `~/workspace/deckify-verify-47-01/` contains the **unpushed** 47-06 task-1 workflow files (`.github/workflows/*`, `tests/unit/test_github_skill.py`); those were never trusted as branch evidence — workflow state was verified via `get_file_contents` on the branch. Plans 47-03/04/05-PLAN.md are absent from the tree and were fetched via the connector. The fingerprint digest above was computed by `gsd-tools query verification.fingerprint` on the partial tree (hence no 47-03/04/05-PLAN.md in `covered_files`); that is a deviation from a full-checkout fingerprint.
@@ -168,7 +141,73 @@ Plus the full hardware-UAT list above (31 items) before merge into the GSD branc
 
 GSD deviations (honest): Muse is not a supported GSD runtime — no literal `/gsd-*` command or hook ran; verifier role emulated per `gsd-verifier` brief + `gsd_workflow` skill. Verification ran against a partial reconstructed tree + connector reads, not a full checkout; fingerprint digest computed on that partial tree. Per verifier brief the orchestrator normally commits; here the verifier commits docs-only on the trial branch per Djes's trial workflow. No code gaps were fixed by the verifier.
 
+### Gap-Closure Re-Verification (2026-12-17, local only)
+
+Context: Djes asked to fix all problems ("alle problemen oplossen"). GitHub returned HTTP 429 during this work — hard stop: no further GitHub requests, nothing pushed. Parent pushes later in a new task. This re-verification checked executor claims against code/tree and re-ran a core suite in the tree `.venv`; it did not trust SUMMARYs as evidence.
+
+**Per-gap status**
+
+1. **Frontend gates — BLOCKED (429), still gate-unverified.** Evidence file `~/workspace/deckify-frontend-gates-evidence.md`: 57 files fetched + size/SHA-verified, 122 files total in `~/workspace/deckify-frontend-gates/` (re-verifier counted 122), 125 manifest files + root configs (incl. `pnpm-lock.yaml`, tsconfig/vitest/eslint/rollup configs) still missing. `python3 scripts/codegen.py --check` re-run by re-verifier: `Contract check passed (0 drifted files)`, exit 0. Vitest/typecheck/lint/build NOT run — no gate result claimed. The 8 frontend REQ-IDs remain gate-unverified. Resume: fetch missing files sequentially / max 1–2 workers (list in `deckify-frontend-gates-missing.json`, plus `py_modules/assets/` for i18n test), verify size/SHA, install pnpm, `pnpm install --frozen-lockfile`, run test/typecheck/lint/build/codegen:check.
+2. **Voice pin (D-01, RPC-02/FEAT-08) — locally resolved, unpushed, digest re-confirmation mandatory.** Code check: `models.py:43-47` pins `https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-ubuntu-x64.tar.gz` + non-empty SHA-256; `_extract_pinned_archive` (from `:367`) does manual member validation (prefix + basename allowlist, no extractall), model catalog digests filled with HF-revision-pinned URLs. Caveat stands: digest provenance is a third-party pin; re-confirmation via GitHub asset digest / `gh attestation verify --repo ggml-org/whisper.cpp` is mandatory before push/merge. Wrong digest fails closed (`sha256_mismatch`, nothing installed).
+3. **Workflows (OPS-03/D-08) — locally verified, structurally unpushable by Muse, formally open.** `~/workspace/deckify-47-06-workflows/` contains the three workflow files + `test_github_skill.py` + README; re-verifier confirmed byte-identical to the tree copies, every `uses:` is `@<40-hex>` with version comment, no `deckify.advinn.co` in any workflow, librespot commit + tarball SHA-256 with `sha256sum -c -` before extraction in `release.yml`. The Muse GitHub App does not request the `workflows` permission (Djes screenshot of `github.com/settings/installations`: only metadata read + code/issues/PRs write) — an app-permission limit, not a code problem and not a setting Djes can enable. Djes commits the four files himself; OPS-03 stays formally open until that lands on the branch.
+4. **Small issues — locally resolved, unpushed.** Ruff I001 in `proxy.py`/`client.py` fixed (re-verifier: `ruff check` on both files, all checks passed). DNS TOCTOU closed by connection pinning in `proxy.py`: `_PinnedHTTPSConnection` (`:119`) resolves+validates every answer `is_global`, connects to the validated IP literal, TLS `server_hostname=self.host` (`:164`) keeps SNI/cert verification on the allowlisted hostname, proxy env ignored (`ProxyHandler({})`, `:389-393`), CONNECT tunnels refused. Pre-existing, unrelated: `test_token_refresh` 1 failure independent of these changes; 12 I001 findings elsewhere repo-wide remain (phase-50 hygiene).
+
+**Re-verifier's own test evidence (tree `.venv`, 2026-12-17)**
+
+| Suite | Result |
+|-------|--------|
+| test_images | **23 passed**, 29 subtests (incl. 6 new DNS-pinning tests) |
+| test_voice_search + test_voice_search_service + contract/test_plugin_api | **122 passed** |
+| test_github_env + test_github_skill | **20 passed** (against local pinned workflows — tree evidence, not branch evidence) |
+| test_images + test_vdf_parser + test_cdp_canvas + test_multi_account_oauth (47-02 suite) | **78 passed**, 58 subtests |
+| codegen:check | 0 drift, exit 0 |
+| ruff check proxy.py + client.py | clean |
+
+**Coverage recount (57 REQ-IDs)**
+
+- On the branch (what is actually landed): **46 satisfied, 2 partial (RPC-02, FEAT-08 — pin still empty there), 1 blocked (OPS-03), 8 gate-unverified (frontend)** — unchanged from initial verification, because nothing was pushed.
+- In the local tree, conditional: voice pin + TOCTOU + I001 are resolved in code, so RPC-02/FEAT-08 move to locally-satisfied *pending digest re-confirmation + push* (48 satisfied / 0 partial / 1 blocked / 8 gate-unverified locally). They are not counted as satisfied on the branch until pushed and digest-confirmed.
+- Decision score stays **7/9 verified on branch** (D-01 and D-08 not landed); locally both are code-complete pending the steps below.
+- Status therefore remains **gaps_found**: frontend gates, OPS-03 manual commit, and digest re-confirmation are open. Hardware-UAT list above is unchanged and intact.
+
+**Remaining steps, in order (once GitHub is allowed again)**
+
+1. Re-confirm voice digest against GitHub asset digest / attestation; correct pin if needed.
+2. Push voice + proxy/TOCTOU + ruff commits atomically (with Muse attribution in commit bodies) to `muse/phase-47-verify-47-01`.
+3. Resume frontend gates per evidence file; fix only within 47-05/47-02-GAP scope; push + docs commit.
+4. Djes manually commits the four workflow files from `~/workspace/deckify-47-06-workflows/`; verify github tests green against branch content + workflow runs.
+5. Final re-verification, then hardware UAT, then merge decision (Djes) — no merge before that.
+
+GSD deviation (honest): Muse is not a supported GSD runtime — no literal `/gsd-*` command or hook ran; verifier role emulated per `gsd-verifier` brief + `gsd_workflow` skill. This re-verification was local-only against the reconstructed tree + prepared folders (no GitHub reads due to 429), so branch state beyond the previously confirmed head `9aef556d` is unverified in this pass. No code was fixed by the verifier; only this report and STATE.md were updated locally, unpushed.
+
 ---
 
-_Verified: 2026-12-17T08:09:41Z_
+_Verified: 2026-12-17T08:09:41Z (initial); gap-closure re-verified 2026-12-17 local-only_
 _Verifier: Muse (gsd-verifier, fresh context)_
+
+
+## Final gap-closure (2026-12-17, supersedes gaps above)
+
+All three gaps closed on `muse/phase-47-verify-47-01`:
+
+1. **OPS-03/D-08 — closed.** Djes connected a fine-grained PAT (Deckify only,
+   contents+workflows write, 30 days); workflows + `test_github_skill.py`
+   landed in `cad1b5e3`. The Muse GitHub App still does not request the
+   workflows permission; feedback filed with the Muse team.
+2. **Voice pin D-01/RPC-02/FEAT-08 — closed.** Pinned SHA-256 re-confirmed
+   exact match against the GitHub release asset `digest` field for
+   ggml-org/whisper.cpp b5130 `whisper-bin-ubuntu-x64.tar.gz`
+   (9,793,438 bytes); pushed in `14266c62`. Voice/contract suites 122 passed.
+3. **Frontend gates — closed.** Full tree reconstructed (267 files, SHA/size
+   verified), pnpm 9.15.9 `--frozen-lockfile`: test 67/67 files 730/730,
+   typecheck pass, lint 0 errors (127 pre-existing warnings), build pass,
+   codegen:check 0 drift. In-scope test/lint fixes pushed in `19807566`.
+4. **Small issues — closed.** DNS TOCTOU connection-pinning + ruff I001
+   pushed in `c9b90fe9`/`ebfea0dd` (test_images 23, 47-02 suite 78 passed).
+
+Coverage final: **57/57 REQ-IDs satisfied at code/test level**, decisions
+D-01..D-09 9/9 verified in code. Remaining: 31-item hardware UAT on Steam
+Deck/Machine (human_verification above), real workflow runs in CI, and
+Djes's review/merge decision. Known pre-existing: `test_token_refresh`
+1 failure unrelated to phase 47; 127 lint warnings; 12 ruff I001 elsewhere
+(phase-50 hygiene). Status `human_needed` = code-complete, awaiting UAT.

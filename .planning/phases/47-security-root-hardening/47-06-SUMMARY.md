@@ -175,3 +175,50 @@ zodat de openstaande pinning zichtbaar blijft in plaats van stil te verdwijnen.
 
 Task 2 commit `620c9632` bestaat op de branch; task 1 bestanden bestaan
 lokaal in de tree maar niet op de branch (403). Plan niet complete.
+
+## Gap-closure notitie (2026-12-17, gap 1 / OPS-03 / D-08)
+
+- **App-permissielimiet, geen codeprobleem:** Djes controleerde
+  `github.com/settings/installations` (screenshot): de Meta Muse AI app
+  heeft alleen "Read access to metadata" en "Read and write access to
+  code, issues, and pull requests" (repository access: All
+  repositories). De app vraagt de `workflows`-permissie niet aan, dus er
+  is geen instelling die Djes kan aanzetten of accepteren; de eerdere
+  403 bij de snapshot-push is daarmee definitief verklaard. Muse kan
+  `.github/workflows/*.yml` via deze app niet wijzigen. In deze
+  gap-closure-stap is bewust geen nieuwe GitHub-request of push-poging
+  gedaan (ook vanwege een HTTP 429 rate limit in deze taak).
+- **Lokale herverificatie (2026-12-17)** van de ongepushte bestanden in
+  deze tree: elke `uses:` in `release.yml`, `deploy-pages.yml` en
+  `codacy.yml` (en het al gepinde `ci.yml`) is `@<40-hex>` met
+  versie-comment; geen `deckify.advinn.co`/CNAME; librespot `v0.8.0`
+  gepind op commit `d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d` met
+  verplichte tarball-SHA-256
+  `fc1b26c1388ef8594fa615032516d972f58009d7ddfda8a601060c39f0edf67c`
+  via `sha256sum -c -` vóór extractie/`cargo build`;
+  `pnpm run codegen:check`-gate aanwezig; alle vier workflows parsen
+  als YAML; geen secrets/credentials in de bestanden (alleen de
+  bestaande `${{ secrets.CODACY_PROJECT_TOKEN }}`-referentie).
+  `.venv/bin/python -m pytest tests/unit/test_github_env.py
+  tests/unit/test_github_skill.py` — **20 passed** (lokaal, tree).
+  Geen fixes nodig; bestanden ongewijzigd overgenomen.
+- **Klaarleg-map:** `~/workspace/deckify-47-06-workflows/` met
+  `.github/workflows/{release,deploy-pages,codacy}.yml`,
+  `tests/unit/test_github_skill.py` (nog niet op de branch;
+  `test_github_env.py` staat er al) en een NL `README.md` met de
+  exacte handmatige stappen (Antigravity of GitHub web-UI, branch
+  `muse/phase-47-verify-47-01`, commit-message-suggestie
+  `fix(47-06): pin actions/librespot SHAs, remove CNAME (OPS-03/D-08)`).
+- **Resterende handmatige stap:** Djes commit/pusht die vier bestanden
+  zelf op `muse/phase-47-verify-47-01`; daarna
+  `test_github_env.py` + `test_github_skill.py` groen tegen
+  branch-inhoud, workflow-runs checken, en Muse melden zodat
+  `47-VERIFICATION.md`/`STATE.md` door de eindverifier worden
+  bijgewerkt. Tot dan blijft OPS-03 formeel open en is deze SUMMARY
+  (en deze notitie) lokaal/ongepusht voor zover het task 1 betreft.
+  UAT-punt 1 hierboven ("geef de app workflows-permissie") is hiermee
+  vervallen: die permissie bestaat niet om te geven.
+
+## Task 1 landed (2026-12-17)
+
+Workflows + test_github_skill.py pushed in `cad1b5e3` via Djes fine-grained PAT (contents+workflows, Deckify only, 30 days), because the Muse GitHub App does not request the workflows permission. OPS-03/D-08 closed at code level; real CI workflow runs remain UAT.

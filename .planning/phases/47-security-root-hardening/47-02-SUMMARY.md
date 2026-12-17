@@ -132,20 +132,113 @@ ran before each atomic commit; overall verification after both tasks:
 - No Rule 4 architectural change was needed; no package installs.
 
 ## Known issues / open verification
-- DNS `is_global` check has an inherent TOCTOU window between resolution
-  and connect under urllib; connection pinning would be an architectural
-  change (Rule 4) and was not attempted.
-- A DNS resolution failure is left to the connection attempt (which then
-  fails); every address that does resolve must be global.
+- DNS `is_global` TOCTOU: closed by gap closure #4 below (connection
+  pinning implemented; the earlier "architectural change (Rule 4)"
+  assessment was revisited and found bounded within `proxy.py`).
+- A DNS resolution failure in the pre-fetch check is left to the pinned
+  connection attempt, which fails closed; every address that does
+  resolve must be global.
 - No live Steam Deck / Steam Machine check was run. Still to prove
   on-device: real QR OAuth login over LAN with the nonce URL (phone
   browser, self-signed cert flow), client_id pre-configuration UX,
   image proxy covers in GamepadUI, Canvas playback, and
   `/usr/bin/systemctl poweroff` on SteamOS.
-- 2 pre-existing ruff `I001` import-sort findings in `proxy.py`/`client.py`
-  left untouched (repo-wide decky-first pattern; suitable for 47-06/50).
+- 2 pre-existing ruff `I001` import-sort findings in `proxy.py`/`client.py`:
+  fixed by gap closure #4 below. 12 further `I001` findings elsewhere in
+  `py_modules/`/`main.py` remain (same decky-first pattern, outside this
+  plan's files; suitable for phase 50 hygiene).
+
+## Gap closure #4 (2026-12-17, Djes: "alle problemen oplossen", local only)
+
+Executed locally in the reconstructed tree; no GitHub requests were made
+(HTTP 429 hard stop) and nothing was committed or pushed — the parent
+agent pushes later. Files changed: `proxy.py`, `client.py`,
+`tests/unit/test_images.py`, this summary.
+
+### A. Ruff I001 in `proxy.py` + `client.py` — fixed
+The decky-first import was **not** a config-sanctioned convention:
+`pyproject.toml` selects ruff `I` with no isort exception, 14 `I001`
+findings existed repo-wide, and the majority of the 41 `decky_shim`
+imports already sit in sorted position (e.g. `oauth_server.py`,
+`storage.py`). It is also not load-bearing in these two files:
+`main.py` strips `LD_LIBRARY_PATH` before importing `py_modules`, and
+`config.py` (imported before `decky_shim` in the sorted order)
+transitively imports the shim, so its side effect still runs before any
+module body. `ruff check --select I001 --fix` on exactly the two files
+moved only the `decky` import into sorted position; both files are now
+fully ruff-clean. 12 `I001` findings in other files remain untouched
+(out of scope for this plan).
+
+### B. DNS `is_global` TOCTOU — connection pinning implemented
+Assessment: bounded within the existing architecture, no Rule 4 change
+(pure stdlib, one module, no API/contract change), so implemented
+rather than documented as accepted risk:
+
+- `_resolve_public_addresses(host, port)` resolves once and requires
+  **every** answer to be `is_global` (mixed public+private rejected
+  whole, as before); zone-scoped addresses are refused (scope cannot
+  ride an IP-literal connect; global CDN addresses never need one);
+  resolution failure/empty answer fails closed.
+- `_PinnedHTTPSConnection(http.client.HTTPSConnection).connect()`
+  re-checks the exact-host allowlist, resolves+validates, then opens
+  TCP via `socket.create_connection((ip_literal, port), ...)` trying
+  each validated address in order — no second unchecked resolution
+  exists for a rebinding attacker to win. TLS wraps with
+  `server_hostname=self.host`, so SNI and certificate hostname
+  verification stay on the allowlisted hostname (not the IP), and
+  `http.client` still derives the `Host` header from `self.host`.
+  A TLS failure on the first reachable IP propagates (no silent retry
+  across IPs, mirroring stdlib).
+- `_PinnedHTTPSHandler` supplies that connection class for the initial
+  request and every redirect hop (urllib re-dispatches `https_open`
+  per hop), so redirects are resolved/validated/pinned independently;
+  `_ImageRedirectHandler` + pre-fetch `_assert_public_host` remain as
+  defense in depth (fail-fast before connect).
+- Proxy env is now ignored for image fetch (`ProxyHandler({})`, same
+  posture as `ha_emitter.py` and voice downloads) and CONNECT tunnels
+  are refused in `connect()`: a proxy would resolve the hostname
+  itself and silently defeat pinning. Behavior note: a Deck relying on
+  `https_proxy` for CDN egress would now connect directly.
+- Residual risk, honestly: none for the check→connect window on this
+  path (the connected IP is by construction from the validated set).
+  What pinning does not change: a globally routable but
+  attacker-controlled answer for an allowlisted hostname is still
+  stopped only by TLS certificate validation for that hostname —
+  which is the correct control there. Other HTTP clients
+  (`client.py`/`auth.py` Spotify API, lyrics) still resolve inside
+  urllib; they use fixed API hostnames with redirects refused and
+  bounded reads, and were out of scope for this gap item.
+
+Evidence (tree `.venv`, Python 3.12):
+- `ruff check proxy.py client.py` — All checks passed (was 2× I001).
+- `pytest tests/unit/test_images.py` — **23 passed, 29 subtests**
+  (6 new `TestImageDnsPinning47Gap` tests: pin+TLS-hostname, rebinding
+  second resolution to 169.254.169.254 refused with no socket opened,
+  mixed answer rejected, next-IP fallback, non-allowlisted host +
+  tunnel refused pre-resolve, handler/opener wiring).
+- `pytest test_images + test_vdf_parser + test_cdp_canvas` —
+  **48 passed, 58 subtests** (47-02 suite, was 42 before the 6 new).
+- Local TLS smoke (throwaway, not committed): real
+  `_PinnedHTTPSConnection` against a local HTTPS server with a cert
+  for `i.scdn.co` (resolve monkeypatched to the pinned IP) — 200,
+  SNI `i.scdn.co`, `Host` on hostname; same cert presented for
+  `mosaic.scdn.co` correctly rejected with
+  `SSLCertVerificationError`.
+- Pre-existing, unrelated: `test_token_refresh.py::
+  test_reauthorization_resets_backoff` fails in this tree with and
+  without these changes (verified by restoring the original files);
+  `test_multi_account_oauth.py` green within the same run
+  (35 passed, 1 pre-existing failure). One pre-existing ruff `SIM117`
+  in `test_images.py` (untouched block) also remains.
+- Still needs on-device proof (UAT): real Spotify/Steam covers load
+  in GamepadUI through the pinned path, incl. a redirecting CDN host
+  and IPv6-only network if available.
 
 ## Known Stubs
 None.
 
 ## Self-Check: PASSED
+
+## TOCTOU closure push (2026-12-17)
+
+DNS connection-pinning + ruff I001 pushed in `c9b90fe9`/`ebfea0dd`; test_images 23 passed, 47-02 suite 78 passed.
