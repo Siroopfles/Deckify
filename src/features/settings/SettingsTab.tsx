@@ -276,7 +276,6 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
             value={searchQuery}
             onChange={(e: unknown) => setSearchQuery(getTextFieldValue(e))}
             bShowClearAction={false}
-            // @ts-expect-error placeholder is forwarded to underlying input in Steam CEF
             placeholder={t("settingsCategories.searchPlaceholder")}
           />
         </div>
