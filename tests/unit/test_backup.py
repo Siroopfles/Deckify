@@ -772,7 +772,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
             self.assertEqual(leftovers, [])
 
     def test_downloads_dir_is_deck_home_and_tag_capped(self):
-        self.assertEqual(backup.DOWNLOADS_DIR, "/home/deck/Downloads")
+        self.assertEqual(backup.DOWNLOADS_DIR, os.path.join(backup.DECK_HOME, "Downloads"))
         with tempfile.TemporaryDirectory() as tmp_dir:
             _, mgr, _ = self._make_managers(tmp_dir)
             res = mgr.create_backup(dict(common.DEFAULT_SETTINGS), tag="x" * 500)

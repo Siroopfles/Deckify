@@ -70,6 +70,9 @@ jobs:
   test-backend:
     name: Python Verification Pyramid
     runs-on: ubuntu-latest
+    # A hanging test once burned ~40 min of runner time with no output;
+    # the pyramid normally finishes in well under 10 minutes.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

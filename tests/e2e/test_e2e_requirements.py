@@ -1083,9 +1083,9 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     def test_r6_b5_resolution_selection_from_images_array(self):
         """R6.B5: Image URL extractor picks medium or first available thumbnail."""
         images = [
-            {"url": "https://large.jpg", "height": 640},
-            {"url": "https://medium.jpg", "height": 300},
-            {"url": "https://small.jpg", "height": 64},
+            {"url": "https://i.scdn.co/image/large.jpg", "height": 640},
+            {"url": "https://i.scdn.co/image/medium.jpg", "height": 300},
+            {"url": "https://i.scdn.co/image/small.jpg", "height": 64},
         ]
         chosen = main._image_url(images)
         self.assertTrue(bool(chosen))

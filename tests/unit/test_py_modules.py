@@ -389,7 +389,8 @@ class PyModulesDeviceTests(unittest.TestCase):
     @patch("ssl.SSLContext")
     @patch("os.path.isfile", return_value=True)
     def test_ensure_ssl_cert_existing(self, mock_isfile, mock_ssl):
-        ctx, err = device._ensure_ssl_cert()
+        with patch.object(device, "_enforce_ssl_key_permissions"):
+            ctx, err = device._ensure_ssl_cert()
         self.assertIsNone(err)
         self.assertIsNotNone(ctx)
 

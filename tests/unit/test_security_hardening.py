@@ -111,7 +111,11 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
         plugin = _make_fake_plugin()
         plugin._stop_oauth_server = AsyncMock()
 
-        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        plugin._oauth_last_activity = 0
+        with (
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+            patch.object(oauth_server.time, "monotonic", return_value=10000.0),
+        ):
             await oauth_server._auto_shutdown_after_timeout(plugin)
 
         mock_sleep.assert_awaited_once_with(oauth_server.OAUTH_TIMEOUT_SECONDS)

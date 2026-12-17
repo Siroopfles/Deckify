@@ -32,7 +32,7 @@ class _FakeResponse:
         self._payload = payload
         self.status = status
 
-    def read(self) -> bytes:
+    def read(self, amt: int = -1) -> bytes:  # 47-02: bounded reads pass a size
         if self._payload is None:
             return b""
         return json.dumps(self._payload).encode("utf-8")
@@ -61,7 +61,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
                 return _FakeResponse({"tracks": {"items": [{"id": "t1"}]}})
             return _FakeResponse(None, status=204)
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=fake_urlopen):
             res1 = spotify._spotify_api_request("search", "tok-1", "GET", {"q": "lofi", "type": "track"})
             res2 = spotify._spotify_api_request("search", "tok-1", "GET", {"type": "track", "q": "lofi"})
             self.assertEqual(res1, res2)
@@ -101,7 +101,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             except Exception as exc:
                 errors.append(exc)
 
-        with patch("urllib.request.urlopen", side_effect=slow_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=slow_urlopen):
             threads = [threading.Thread(target=worker) for _ in range(4)]
             for t in threads:
                 t.start()
@@ -123,7 +123,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             fp=io.BytesIO(b""),
         )
         with (
-            patch("urllib.request.urlopen", side_effect=err),
+            patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=err),
             self.assertRaises(spotify.SpotifyRateLimitError) as ctx,
         ):
             spotify._spotify_api_request("me/player", "tok-429", "GET")
