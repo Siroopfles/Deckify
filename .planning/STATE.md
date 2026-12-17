@@ -5,10 +5,10 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: verifying
-stopped_at: Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
+stopped_at: Phase 47.5 (Decky Loader 4 / @decky/ui 5) code-complete on muse/phase-47-verify-47-01 — ui ^5.0.4 + api ^1.2.0, gates green (Vitest 734/734), hardware-UAT pending; Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
 last_updated: "2026-12-17T08:22:59Z"
 last_activity: 2026-12-17
-last_activity_desc: Final gap-closure 2026-12-17 — workflows landed via fine-grained PAT, voice SHA-256 confirmed vs GitHub asset digest, frontend gates green (test 730/730, typecheck/lint/build/codegen pass), TOCTOU connection-pinning pushed
+last_activity_desc: Phase 47.5 tasks 1-3 executed 2026-12-17 (Decky 4/ui 5 bump, gates green, UAT pending); final gap-closure 2026-12-17 — workflows landed via fine-grained PAT, voice SHA-256 confirmed vs GitHub asset digest, frontend gates green (test 730/730, typecheck/lint/build/codegen pass), TOCTOU connection-pinning pushed
 state_head: dbb83c71e7426174185ac0866e931fabfc1547e9
 progress:
   total_phases: 2
@@ -25,7 +25,7 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 code-complete; hardware UAT + Djes review/merge decision (not shipped)
+**Current focus:** Phase 47 + 47.5 code-complete; hardware UAT (47: 31 items, 47.5: Decky 4 checklist) + Djes review/merge decision (not shipped)
 
 ## Current Position
 
