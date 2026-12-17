@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import time
 import urllib.error
+from typing import Any
 
 from py_modules.core.config import _save_settings
 from py_modules.core.decky_shim import PULSE_SERVER, decky
@@ -273,7 +274,7 @@ def cosine_ease(progress: float) -> float:
 class VolumeFader:
     """Asynchronous non-blocking volume fader using cosine easing over PipeWire sink inputs."""
 
-    def __init__(self, plugin):
+    def __init__(self, plugin: Any) -> None:
         self.plugin = plugin
         self._fade_task: asyncio.Task | None = None
         self._fade_seq: int = 0

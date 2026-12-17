@@ -270,25 +270,25 @@ def _resolve_supervisor(target: Any) -> TaskSupervisor | None:
     if isinstance(target, TaskSupervisor):
         return target
     sup = getattr(target, "supervisor", None)
-    if sup is not None:
+    if isinstance(sup, TaskSupervisor):
         return sup
     sup = getattr(target, "_supervisor", None)
-    if sup is not None:
+    if isinstance(sup, TaskSupervisor):
         return sup
     ctx = getattr(target, "_ctx", None)
     if ctx is not None:
         sup = getattr(ctx, "supervisor", None)
-        if sup is not None:
+        if isinstance(sup, TaskSupervisor):
             return sup
     plugin = getattr(target, "_plugin", None)
     if plugin is not None:
         sup = getattr(plugin, "_supervisor", None)
-        if sup is not None:
+        if isinstance(sup, TaskSupervisor):
             return sup
         p_ctx = getattr(plugin, "_ctx", None)
         if p_ctx is not None:
             sup = getattr(p_ctx, "supervisor", None)
-            if sup is not None:
+            if isinstance(sup, TaskSupervisor):
                 return sup
     return None
 

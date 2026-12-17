@@ -593,10 +593,13 @@ class SessionBookmarkManager:
             res = self._on_travel_mode_changed(self.get_travel_mode_state())
             if asyncio.iscoroutine(res):
                 try:
+                    async def _travel_mode_coro() -> Any:
+                        return await res
+
                     spawn_supervised(
                         self._plugin,
                         "travel_mode_changed",
-                        lambda _c=res: _c,
+                        _travel_mode_coro,
                         loop=asyncio.get_running_loop(),
                     )
                 except RuntimeError:
