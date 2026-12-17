@@ -73,7 +73,12 @@ class TestGitHubEnvironment(unittest.TestCase):
             self.assertIn(token, txt, f"release.yml missing required feature: {token}")
 
     def test_all_workflow_actions_are_sha_pinned(self) -> None:
-        for wf in (".github/workflows/ci.yml", ".github/workflows/release.yml"):
+        workflows = sorted(
+            str(path.relative_to(REPO_ROOT))
+            for path in (REPO_ROOT / ".github/workflows").glob("*.yml")
+        )
+        self.assertGreaterEqual(len(workflows), 4)
+        for wf in workflows:
             txt = (REPO_ROOT / wf).read_text(encoding="utf-8")
             uses_matches = ANY_USES_RE.findall(txt)
             self.assertGreater(len(uses_matches), 0, f"No uses: entries found in {wf}")
@@ -116,6 +121,78 @@ class TestGitHubEnvironment(unittest.TestCase):
         txt = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertNotIn("git diff --quiet -- CHANGELOG.md", txt)
         self.assertIn("git status --porcelain -- CHANGELOG.md", txt)
+
+    def test_deploy_pages_has_no_hardcoded_upstream_cname(self) -> None:
+        txt = (REPO_ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
+        self.assertNotIn("deckify.advinn.co", txt)
+        self.assertNotIn("CNAME", txt)
+
+    def test_release_librespot_pinned_and_sha256_verified(self) -> None:
+        txt = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertRegex(txt, r'LIBRESPOT_COMMIT:\s*"[0-9a-f]{40}"')
+        self.assertRegex(txt, r'LIBRESPOT_TARBALL_SHA256:\s*"[0-9a-f]{64}"')
+        self.assertIn("codeload.github.com/librespot-org/librespot/tar.gz/${LIBRESPOT_COMMIT}", txt)
+        self.assertIn("sha256sum -c -", txt)
+        # Verification must happen before the librespot build step.
+        self.assertLess(txt.index("sha256sum -c -"), txt.index("cargo build --release"))
+        # No mutable librespot tag checkout remains.
+        self.assertNotIn("repository: librespot-org/librespot", txt)
+
+    def test_release_security_gates_run_before_packaging(self) -> None:
+        txt = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("needs: [verify, build-librespot, build-frontend]", txt)
+        for gate in (
+            "pnpm run codegen:check",
+            "pnpm run lint",
+            "pnpm run typecheck",
+            "pnpm run test:all",
+        ):
+            self.assertIn(gate, txt)
+            self.assertLess(txt.index(gate), txt.index("Assemble release archives"))
+
+    def test_deploy_and_machine_scripts_ssh_scp_hardening(self) -> None:
+        for rel in ("deploy.sh", "scripts/steam-machine-test.sh"):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("printf '%q'", txt, rel)
+            self.assertRegex(txt, r'-- "\$\{?REMOTE\}?"', rel)
+            self.assertIn("validate \"deck host\"", txt, rel)
+        deploy = (REPO_ROOT / "deploy.sh").read_text(encoding="utf-8")
+        self.assertIn('scp "${SCP_OPTS[@]}" -- "$@"', deploy)
+        self.assertNotIn("run_ssh \"test -w '${REMOTE_PLUGIN_DIR}", deploy)
+
+    def test_install_sh_release_tag_sha256_and_ref_flag(self) -> None:
+        txt = (REPO_ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("releases/latest", txt)
+        self.assertIn("releases/tags/$REF", txt)
+        self.assertIn("--ref", txt)
+        self.assertIn("sha256sum -c -", txt)
+        self.assertNotIn("refs/heads/main", txt)
+        self.assertNotIn("raw.githubusercontent.com", txt)
+        # Checksum verification precedes extraction/installation.
+        self.assertLess(txt.index("sha256sum -c -"), txt.index("tar -xzf"))
+
+    def test_no_invoke_expression_or_host_eval_or_new_function(self) -> None:
+        cdp_ps1 = (REPO_ROOT / "scripts/steam-cdp-test.ps1").read_text(encoding="utf-8")
+        self.assertNotIn("Invoke-Expression", cdp_ps1)
+        self.assertIn("CommandArgs", cdp_ps1)
+        for rel in (
+            "scripts/steam-cdp-verify.mjs",
+            "scripts/steam-machine-test.sh",
+            "scripts/steam-machine-test.ps1",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("eval(", txt, rel)
+        studio = (REPO_ROOT / "scripts/cdp-tests/21-phase41-studio.mjs").read_text(encoding="utf-8")
+        self.assertNotIn("new Function(", studio)
+        bundle = (REPO_ROOT / "scripts/steam-cdp-verify.mjs").read_text(encoding="utf-8")
+        self.assertNotIn("new Function(", bundle)
+
+    def test_out_dir_resolved_to_absolute_path(self) -> None:
+        sh = (REPO_ROOT / "scripts/steam-machine-test.sh").read_text(encoding="utf-8")
+        self.assertIn('CANARY_DIR="${PWD}/${CANARY_DIR}"', sh)
+        ps1 = (REPO_ROOT / "scripts/steam-machine-test.ps1").read_text(encoding="utf-8")
+        self.assertIn("IsPathRooted($OutDir)", ps1)
+        self.assertIn("GetFullPath", ps1)
 
 
 if __name__ == "__main__":

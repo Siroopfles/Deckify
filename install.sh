@@ -1,5 +1,48 @@
 #!/bin/sh
+# Deckify installer (D-09): defaults to the latest GitHub Release tag and
+# verifies the mandatory SHA-256 checksum before installing. Never downloads
+# the mutable main branch. Developers may pin a specific release with
+#   install.sh --ref <release-tag> [--sha256 <expected-sha256>]
+# A --ref without published release assets (e.g. a bare commit) fails closed:
+# there is no verified Deckify.tar.gz/SHA256SUMS.txt to install from it.
 set -e
+
+REF=""
+EXPECTED_SHA256=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ref)
+      [ $# -ge 2 ] || { echo "Error: --ref requires a value" >&2; exit 1; }
+      REF="$2"; shift 2 ;;
+    --ref=*)
+      REF="${1#--ref=}"; shift ;;
+    --sha256)
+      [ $# -ge 2 ] || { echo "Error: --sha256 requires a value" >&2; exit 1; }
+      EXPECTED_SHA256="$2"; shift 2 ;;
+    --sha256=*)
+      EXPECTED_SHA256="${1#--sha256=}"; shift ;;
+    -h|--help)
+      echo "Usage: install.sh [--ref <release-tag>] [--sha256 <expected-sha256>]"
+      exit 0 ;;
+    *)
+      echo "Error: unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+# Ref is interpolated into the GitHub API URL: restrict to a safe charset
+# (no leading '-', '/', whitespace or shell/URL metacharacters).
+case "$REF" in
+  "" ) ;;
+  -*|*/*|*..*|*[!A-Za-z0-9._+-]*)
+    echo "Error: invalid --ref: '$REF'" >&2; exit 1 ;;
+esac
+case "$EXPECTED_SHA256" in
+  "" ) ;;
+  *[!0-9a-f]*)
+    echo "Error: --sha256 must be 64 lowercase hex characters" >&2; exit 1 ;;
+esac
+if [ -n "$EXPECTED_SHA256" ] && [ "${#EXPECTED_SHA256}" -ne 64 ]; then
+  echo "Error: --sha256 must be 64 lowercase hex characters" >&2; exit 1
+fi
 
 REPO="Siroopfles/Deckify"
 CURRENT_USER="${USER:-$(id -u -n 2>/dev/null || whoami)}"
@@ -14,17 +57,31 @@ if [ ! -d "$PLUGIN_DIR" ]; then
   exit 1
 fi
 
-# Get latest release download URL
-echo "Fetching latest release..."
-DOWNLOAD_URL=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+# Resolve the release to install: latest release tag by default, or the
+# explicit --ref release tag. No mutable branch is ever fetched (D-09).
+if [ -n "$REF" ]; then
+  RELEASE_API="https://api.github.com/repos/$REPO/releases/tags/$REF"
+  echo "Fetching release $REF..."
+else
+  RELEASE_API="https://api.github.com/repos/$REPO/releases/latest"
+  echo "Fetching latest release..."
+fi
+DOWNLOAD_URL=$(curl --proto '=https' -fsSL "$RELEASE_API" \
   | grep -o '"browser_download_url":\s*"[^"]*Deckify\.tar\.gz"' \
   | head -1 \
   | sed 's/"browser_download_url":\s*"//;s/"$//')
 
 if [ -z "$DOWNLOAD_URL" ]; then
-  echo "Error: could not find Deckify.tar.gz in latest release"
+  echo "Error: could not find Deckify.tar.gz in ${REF:-latest} release (a --ref must be a published release tag)"
   exit 1
 fi
+# Only accept release assets from this repository over HTTPS.
+case "$DOWNLOAD_URL" in
+  "https://github.com/$REPO/releases/download/"*/Deckify.tar.gz) ;;
+  *)
+    echo "Error: unexpected download URL: $DOWNLOAD_URL" >&2
+    exit 1 ;;
+esac
 
 # Download to temp dir and verify checksums before stopping services or extracting
 TMPDIR=$(mktemp -d)
@@ -43,19 +100,35 @@ cleanup() {
 trap cleanup EXIT
 CHECKSUMS_URL="${DOWNLOAD_URL%/*}/SHA256SUMS.txt"
 echo "Downloading $DOWNLOAD_URL ..."
-curl -fSL -o "$TMPDIR/Deckify.tar.gz" "$DOWNLOAD_URL"
+curl --proto '=https' -fSL -o "$TMPDIR/Deckify.tar.gz" "$DOWNLOAD_URL"
 echo "Downloading $CHECKSUMS_URL ..."
-if ! curl -fSL -o "$TMPDIR/SHA256SUMS.txt" "$CHECKSUMS_URL"; then
+if ! curl --proto '=https' -fSL -o "$TMPDIR/SHA256SUMS.txt" "$CHECKSUMS_URL"; then
   echo "Error: failed to download SHA256SUMS.txt — aborting installation"
   exit 1
 fi
-if ! grep -q "Deckify\.tar\.gz" "$TMPDIR/SHA256SUMS.txt"; then
-  echo "Error: SHA256SUMS.txt does not contain an entry for Deckify.tar.gz — aborting"
+# Exact entry for Deckify.tar.gz (not a substring/prefix match elsewhere).
+CHECKSUM=$(awk '$2 == "Deckify.tar.gz" { print $1; exit }' "$TMPDIR/SHA256SUMS.txt")
+case "$CHECKSUM" in
+  ""|*[!0-9a-f]*)
+    echo "Error: SHA256SUMS.txt has no valid SHA-256 entry for Deckify.tar.gz — aborting"
+    exit 1 ;;
+esac
+if [ "${#CHECKSUM}" -ne 64 ]; then
+  echo "Error: SHA256SUMS.txt has no valid SHA-256 entry for Deckify.tar.gz — aborting"
+  exit 1
+fi
+if [ -n "$EXPECTED_SHA256" ] && [ "$EXPECTED_SHA256" != "$CHECKSUM" ]; then
+  echo "Error: --sha256 does not match the release SHA256SUMS.txt entry — aborting"
   exit 1
 fi
 echo "Verifying SHA-256 checksum..."
-if ! (cd "$TMPDIR" && sha256sum -c --ignore-missing SHA256SUMS.txt); then
+if ! (cd "$TMPDIR" && printf '%s  %s\n' "$CHECKSUM" "Deckify.tar.gz" | sha256sum -c -); then
   echo "Error: SHA-256 checksum verification failed — aborting before modifying installation"
+  exit 1
+fi
+# Reject absolute or parent-traversing archive entries before extraction.
+if tar -tzf "$TMPDIR/Deckify.tar.gz" | grep -Eq '^/|(^|/)\.\.(/|$)'; then
+  echo "Error: archive contains unsafe paths — aborting"
   exit 1
 fi
 

@@ -4,23 +4,36 @@ Manages a clean, self-cleaning SSH tunnel to the Steam Machine CEF CDP port (180
 and optionally executes a command while the tunnel is active, always tearing down the tunnel in finally.
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File scripts/steam-cdp-test.ps1 -Command "node -e '...'"
+powershell -ExecutionPolicy Bypass -File scripts/steam-cdp-test.ps1 -CommandArgs node,scripts/steam-cdp-verify.mjs
 #>
 param(
     [string]$Target = "deck@192.168.178.208",
     [int]$LocalPort = 18080,
     [int]$RemotePort = 8080,
     [string]$Command = "",
+    [string[]]$CommandArgs = @(),
     [switch]$VerifyHealth
 )
 
 $ErrorActionPreference = "Stop"
+# OPS-04: -Command (a shell string) is no longer executed; pass an argument
+# array via -CommandArgs so nothing is re-parsed by PowerShell.
+if ($Command) {
+    throw "-Command is removed for safety; use -CommandArgs <exe>,<arg1>,... instead"
+}
+if ($Target -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$') {
+    throw "Invalid -Target '$Target' (expected user@host)"
+}
+foreach ($port in @($LocalPort, $RemotePort)) {
+    if ($port -lt 1 -or $port -gt 65535) { throw "Invalid port: $port" }
+}
 $sshArgs = @(
     "-N",
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=5",
     "-o", "ExitOnForwardFailure=yes",
     "-L", "${LocalPort}:127.0.0.1:${RemotePort}",
+    "--",
     $Target
 )
 
@@ -46,8 +59,11 @@ try {
     }
 
     Write-Output "[PASS] SSH CDP tunnel active on 127.0.0.1:$LocalPort -> ${Target}:127.0.0.1:$RemotePort (PID $($proc.Id))"
-    if ($Command) {
-        Invoke-Expression $Command
+    if ($CommandArgs.Count -gt 0) {
+        $exe = $CommandArgs[0]
+        $rest = @()
+        if ($CommandArgs.Count -gt 1) { $rest = $CommandArgs[1..($CommandArgs.Count - 1)] }
+        & $exe @rest
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }
@@ -62,7 +78,7 @@ try {
         Write-Output "[CLEANUP] Closed SSH CDP tunnel (PID $($proc.Id))"
     }
     if ($VerifyHealth) {
-        $healthOut = ssh -o BatchMode=yes -o ConnectTimeout=5 $Target 'echo "plugin_loader=$(systemctl is-active plugin_loader)"; pgrep -af "[p]arec" || echo NO_PAREC'
+        $healthOut = ssh -o BatchMode=yes -o ConnectTimeout=5 -- $Target 'echo "plugin_loader=$(systemctl is-active plugin_loader)"; pgrep -af "[p]arec" || echo NO_PAREC'
         Write-Output "[HEALTH] $($healthOut -join ' | ')"
     }
 }

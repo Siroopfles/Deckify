@@ -38,6 +38,10 @@ for arg in "$@"; do
         --build)
             DO_BUILD=true
             ;;
+        --*)
+            echo "ERROR: unknown option: $arg" >&2
+            exit 1
+            ;;
         *@*)
             DECK_USER="${arg%%@*}"
             DECK_IP="${arg#*@}"
@@ -48,8 +52,39 @@ for arg in "$@"; do
     esac
 done
 
+# ── Validate target inputs (OPS-04: no SSH/SCP option or remote command injection) ──
+# Host/user/plugin names are restricted to a safe charset (no leading '-', no
+# whitespace or shell metacharacters); the remote dir must be an absolute path
+# without '..' components. Remote paths are additionally %q-quoted below.
+validate() {
+    local name="$1" value="$2" pattern="$3"
+    if [[ ! "$value" =~ $pattern ]]; then
+        echo "ERROR: invalid $name: '$value'" >&2
+        exit 1
+    fi
+}
+validate "deck user" "$DECK_USER" '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+validate "deck host" "$DECK_IP" '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+validate "plugin name" "$PLUGIN_NAME" '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+validate "deck dir" "$DECK_DIR" '^/[A-Za-z0-9._/-]+$'
+validate "deck port" "$DECK_PORT" '^[0-9]+$'
+if [[ "$DECK_DIR" == *"/../"* || "$DECK_DIR" == */.. ]]; then
+    echo "ERROR: invalid deck dir (contains '..'): '$DECK_DIR'" >&2
+    exit 1
+fi
+if (( DECK_PORT < 1 || DECK_PORT > 65535 )); then
+    echo "ERROR: invalid deck port: '$DECK_PORT'" >&2
+    exit 1
+fi
+
 REMOTE="${DECK_USER}@${DECK_IP}"
 REMOTE_PLUGIN_DIR="${DECK_DIR}/homebrew/plugins/${PLUGIN_NAME}"
+# %q-quoted forms for interpolation into remote shell commands.
+Q_PLUGIN_DIR=$(printf '%q' "$REMOTE_PLUGIN_DIR")
+Q_PLUGIN_DIST=$(printf '%q' "${REMOTE_PLUGIN_DIR}/dist")
+Q_PLUGIN_PY=$(printf '%q' "${REMOTE_PLUGIN_DIR}/py_modules")
+Q_PLUGIN_BIN=$(printf '%q' "${REMOTE_PLUGIN_DIR}/bin")
+Q_LIBRESPOT=$(printf '%q' "${REMOTE_PLUGIN_DIR}/bin/librespot")
 SSH_OPTS=(-p "${DECK_PORT}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5)
 if [[ -t 0 ]]; then
     SSH_OPTS=(-t "${SSH_OPTS[@]}")
@@ -75,18 +110,24 @@ fi
 
 # ── SSH / SCP helpers ─────────────────────────────────────────
 run_ssh() {
-    ssh "${SSH_OPTS[@]}" "$REMOTE" "$@"
+    ssh "${SSH_OPTS[@]}" -- "$REMOTE" "$@"
 }
 
 run_scp() {
-    scp "${SCP_OPTS[@]}" "$@"
+    # '--' stops a source/destination beginning with '-' being read as an option.
+    if [[ "${1:-}" == "-r" ]]; then
+        shift
+        scp "${SCP_OPTS[@]}" -r -- "$@"
+    else
+        scp "${SCP_OPTS[@]}" -- "$@"
+    fi
 }
 
 # ── Ensure remote plugin dir exists & is writable ────────────
 echo ""
 echo "--- Checking remote directory ---"
-if ! run_ssh "test -w '${REMOTE_PLUGIN_DIR}/dist' && test -w '${REMOTE_PLUGIN_DIR}/py_modules'" 2>/dev/null; then
-    run_ssh "sudo mkdir -p '${REMOTE_PLUGIN_DIR}/bin' '${REMOTE_PLUGIN_DIR}/dist' '${REMOTE_PLUGIN_DIR}/py_modules' && sudo chown -R deck:deck '${REMOTE_PLUGIN_DIR}'"
+if ! run_ssh "test -w ${Q_PLUGIN_DIST} && test -w ${Q_PLUGIN_PY}" 2>/dev/null; then
+    run_ssh "sudo mkdir -p ${Q_PLUGIN_BIN} ${Q_PLUGIN_DIST} ${Q_PLUGIN_PY} && sudo chown -R deck:deck ${Q_PLUGIN_DIR}"
 else
     echo "  Remote plugin directories already writable."
 fi
@@ -112,7 +153,7 @@ run_scp "${SCRIPT_DIR}/dist/index.js" "${REMOTE}:${REMOTE_PLUGIN_DIR}/dist/"
 # librespot binary (if present locally, only sync when remote is missing or outdated)
 if [[ -f "${SCRIPT_DIR}/bin/librespot" ]]; then
     LOCAL_SIZE=$(stat -c%s "${SCRIPT_DIR}/bin/librespot")
-    REMOTE_SIZE=$(run_ssh "stat -c%s '${REMOTE_PLUGIN_DIR}/bin/librespot' 2>/dev/null" 2>/dev/null || echo "0")
+    REMOTE_SIZE=$(run_ssh "stat -c%s ${Q_LIBRESPOT} 2>/dev/null" 2>/dev/null || echo "0")
     if [[ "$LOCAL_SIZE" != "$REMOTE_SIZE" ]]; then
         echo "  Syncing librespot binary (local=${LOCAL_SIZE} remote=${REMOTE_SIZE})..."
         run_scp "${SCRIPT_DIR}/bin/librespot" "${REMOTE}:${REMOTE_PLUGIN_DIR}/bin/" || \
@@ -125,7 +166,7 @@ else
 fi
 
 # Ensure binaries are executable on target
-run_ssh "if [ -f '${REMOTE_PLUGIN_DIR}/bin/librespot' ]; then chmod +x '${REMOTE_PLUGIN_DIR}/bin/librespot'; fi"
+run_ssh "if [ -f ${Q_LIBRESPOT} ]; then chmod +x ${Q_LIBRESPOT}; fi"
 
 # ── Restart plugin_loader ──
 echo ""

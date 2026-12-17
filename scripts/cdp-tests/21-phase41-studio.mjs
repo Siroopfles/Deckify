@@ -22,22 +22,6 @@ export const name = "21-phase41-studio";
 export async function run(ctx) {
   const initialErrorCount = Array.isArray(ctx.pageErrors) ? ctx.pageErrors.length : 0;
 
-  const inspectScopeInvariants = () => {
-    const scope =
-      document.querySelector('[data-testid="deckify-modal-shell"]') ||
-      document.querySelector('[data-deckify-modal-shell="true"]') ||
-      document.querySelector('[role="dialog"]') ||
-      document;
-
-    const flowRowCount = scope.querySelectorAll('[flow-children="row"]').length;
-    const rawCdnImgCount = Array.from(scope.querySelectorAll("img")).filter((img) => {
-      const src = (img.getAttribute("src") || "").trim();
-      return /^https?:\/\/i\.scdn\.co\//i.test(src);
-    }).length;
-
-    return { flowRowCount, rawCdnImgCount };
-  };
-
   const waitForSelectorInModal = async (selector, timeoutMs = 4000) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -66,14 +50,19 @@ export async function run(ctx) {
   try {
     // 1. LikedSongsTab (LIB-02, LIB-03, LIB-04)
     await ctx.openModalTab("Liked Songs", 900);
-    likedSongsCheck = await ctx.bpm.evaluate((fnStr) => {
+    likedSongsCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const searchInput = scope.querySelector('[data-testid="playlist-search-input"]');
       const sortSelect = scope.querySelector('[data-testid="playlist-sort-select"]');
       const audioFilterBtn = scope.querySelector('[data-testid="playlist-audio-filter-btn"]');
@@ -99,18 +88,23 @@ export async function run(ctx) {
         isFocusedOnEntry,
         ok: inv.flowRowCount === 0 && inv.rawCdnImgCount === 0 && controlsOk,
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     // 2. PlaylistsTab (LIB-01 read-only menu check, LIB-02, LIB-03, LIB-04)
     await ctx.openModalTab("Playlists", 900);
-    playlistsCheck = await ctx.bpm.evaluate((fnStr) => {
+    playlistsCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const searchInput = scope.querySelector('[data-testid="playlist-search-input"]');
       const sortSelect = scope.querySelector('[data-testid="playlist-sort-select"]');
       const audioFilterBtn = scope.querySelector('[data-testid="playlist-audio-filter-btn"]');
@@ -145,7 +139,7 @@ export async function run(ctx) {
           controlsOk &&
           !bpmHasAutoFocus,
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     // Read-only LIB-01 CollectionActionModal inspection: only open/cancel if already visible
     const collectionModalVisible = await ctx.bpm.evaluate(() =>
@@ -171,14 +165,19 @@ export async function run(ctx) {
 
     // 3. DiscoveryTab (LIB-04 New Drops)
     await ctx.openModalTab("Discovery", 900);
-    discoveryCheck = await ctx.bpm.evaluate((fnStr) => {
+    discoveryCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const newDropsSection = scope.querySelector('[data-testid="discovery-new-drops-section"]');
       const newDropsRefresh = scope.querySelector('[data-testid="new-drops-refresh-btn"]');
 
@@ -188,18 +187,23 @@ export async function run(ctx) {
         hasNewDropsRefresh: Boolean(newDropsRefresh),
         ok: inv.flowRowCount === 0 && inv.rawCdnImgCount === 0 && Boolean(newDropsSection),
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     // 4. NowPlayingTab (LIB-03 Audio Badges & LIB-05 Chapters)
     await ctx.openModalTab("Now Playing", 900);
-    nowPlayingCheck = await ctx.bpm.evaluate((fnStr) => {
+    nowPlayingCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const hasBpmBadge = Boolean(scope.querySelector('[data-testid="audio-badge-bpm"]'));
       const hasKeyBadge = Boolean(scope.querySelector('[data-testid="audio-badge-key"]'));
       const hasChaptersBtn = Boolean(scope.querySelector('[data-testid="chapters-toggle-btn"]'));
@@ -211,18 +215,23 @@ export async function run(ctx) {
         hasChaptersBtn,
         ok: inv.flowRowCount === 0 && inv.rawCdnImgCount === 0,
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     // 5. LyricsTab (LIB-05 klyric/tlyric toggles)
     await ctx.openModalTab("Lyrics", 900);
-    lyricsCheck = await ctx.bpm.evaluate((fnStr) => {
+    lyricsCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const hasKaraokeToggle = Boolean(scope.querySelector('[data-testid="lyrics-karaoke-toggle"]'));
       const hasTranslationToggle = Boolean(
         scope.querySelector('[data-testid="lyrics-translation-toggle"]')
@@ -234,7 +243,7 @@ export async function run(ctx) {
         hasTranslationToggle,
         ok: inv.flowRowCount === 0 && inv.rawCdnImgCount === 0,
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     // 6. Settings > Appearance & HUD (Audio Features & Lyrics card)
     await ctx.openModalTab("Settings", 900);
@@ -251,14 +260,19 @@ export async function run(ctx) {
     }, pillSelector);
     await waitForSelectorInModal('[data-testid="audio-features-lyrics-card"]', 4000);
 
-    settingsCheck = await ctx.bpm.evaluate((fnStr) => {
+    settingsCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-testid="deckify-modal-shell"]') ||
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
 
-      const inv = new Function(`return (${fnStr})()`)();
+      const inv = {
+        flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
+        rawCdnImgCount: Array.from(scope.querySelectorAll("img")).filter((img) =>
+          /^https?:\/\/i\.scdn\.co\//i.test((img.getAttribute("src") || "").trim())
+        ).length,
+      };
       const hasCard = Boolean(scope.querySelector('[data-testid="audio-features-lyrics-card"]'));
       const hasStandardKeyPill = Boolean(
         scope.querySelector('[data-testid="settings-key-format-standard"]')
@@ -279,7 +293,7 @@ export async function run(ctx) {
           hasStandardKeyPill &&
           hasCamelotKeyPill,
       };
-    }, inspectScopeInvariants.toString());
+    });
 
     await ctx.bpm
       .screenshot({ path: "test-results/cdp/phase41-studio.png" })

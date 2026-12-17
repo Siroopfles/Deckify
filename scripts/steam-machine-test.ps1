@@ -39,12 +39,27 @@ if (Test-Path $SettingsFile) {
     if ($cfg.pluginname) { $PluginName = $cfg.pluginname }
 }
 
+# Validate target inputs (OPS-04: no SSH/SCP option or remote injection).
+if ($DeckUser -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw "Invalid deck user: '$DeckUser'" }
+if ($DeckIp -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw "Invalid deck host: '$DeckIp'" }
+if ($PluginName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw "Invalid plugin name: '$PluginName'" }
+if ($DeckDir -notmatch '^/[A-Za-z0-9._/-]+$' -or $DeckDir -match '(^|/)\.\.(/|$)') { throw "Invalid deck dir: '$DeckDir'" }
+$DeckPortInt = 0
+if (-not [int]::TryParse($DeckPort, [ref]$DeckPortInt) -or $DeckPortInt -lt 1 -or $DeckPortInt -gt 65535) {
+    throw "Invalid deck port: '$DeckPort'"
+}
+
 $Remote = "${DeckUser}@${DeckIp}"
 $RemoteSettingsPath = "${DeckDir}/homebrew/settings/${PluginName}/settings.json"
 $RemoteLogsDir = "${DeckDir}/homebrew/logs/${PluginName}"
 
 $UtcTs = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
-$CanaryDir = if ($OutDir) { $OutDir } else { Join-Path $RepoRoot "artifacts\canary\$UtcTs" }
+# Resolve -OutDir to an absolute path up front: later steps Push-Location to
+# the repo root, so a relative path would silently point elsewhere (OPS-06).
+$CanaryDir = if ($OutDir) {
+    if ([System.IO.Path]::IsPathRooted($OutDir)) { [System.IO.Path]::GetFullPath($OutDir) }
+    else { [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutDir)) }
+} else { Join-Path $RepoRoot "artifacts\canary\$UtcTs" }
 
 if ($VerifyOnly) {
     Write-Output "=== Steam Machine Canary Preflight (-VerifyOnly) ==="
@@ -60,8 +75,13 @@ if ($VerifyOnly) {
     if (-not ((Get-Content $GitignorePath -Raw) -match "(?m)^artifacts/")) {
         throw "artifacts/ is not gitignored in .gitignore"
     }
+    if ($BundleText -match "new Function\(") {
+        throw "new Function() present in scripts/steam-cdp-verify.mjs (OPS-06)"
+    }
     & node --check (Join-Path $RepoRoot "scripts\build-cdp-bundle.mjs")
     if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/build-cdp-bundle.mjs" }
+    & node --check $BundlePath
+    if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/steam-cdp-verify.mjs" }
     Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, gitignore=ok"
     exit 0
 }
@@ -82,7 +102,7 @@ try {
     Write-Output "Artifacts: $CanaryDir"
 
     # 1. Snapshot remote settings.json before any changes
-    & scp @ScpBaseArgs "${Remote}:${RemoteSettingsPath}" $BackupFile 2>$null
+    & scp @ScpBaseArgs -- "${Remote}:${RemoteSettingsPath}" $BackupFile 2>$null
     if ($LASTEXITCODE -eq 0 -and (Test-Path $BackupFile)) {
         $SnapshotTaken = $true
         Write-Output "[SNAPSHOT] Saved remote settings.json -> $BackupFile"
@@ -110,7 +130,7 @@ try {
     Write-Output "--- Waiting for plugin_loader active (timeout 20s) ---"
     $PluginActive = $false
     for ($i = 0; $i -lt 20; $i++) {
-        $status = (& ssh @SshBaseArgs $Remote "systemctl is-active plugin_loader" 2>$null) -join ""
+        $status = (& ssh @SshBaseArgs -- $Remote "systemctl is-active plugin_loader" 2>$null) -join ""
         if ($status.Trim() -eq "active") {
             $PluginActive = $true
             break
@@ -123,7 +143,7 @@ try {
     Write-Output "[PASS] plugin_loader is active"
 
     # 4. Open SSH CDP tunnel (18080 -> 127.0.0.1:8080)
-    $TunnelArgs = @("-N", "-o", "ExitOnForwardFailure=yes") + $SshBaseArgs + @("-L", "18080:127.0.0.1:8080", $Remote)
+    $TunnelArgs = @("-N", "-o", "ExitOnForwardFailure=yes") + $SshBaseArgs + @("-L", "18080:127.0.0.1:8080", "--", $Remote)
     $TunnelProc = Start-Process -FilePath "ssh" -ArgumentList $TunnelArgs -PassThru -WindowStyle Hidden
 
     $Deadline = (Get-Date).AddSeconds(10)
@@ -148,54 +168,58 @@ try {
 
     # 5. Run bundled CDP verifier (scripts/steam-cdp-verify.mjs)
     Write-Output "--- Running scripts/steam-cdp-verify.mjs ---"
-    Push-Location $RepoRoot
+    # OPS-06: load the bundle as a real ES module instead of evaluating its
+    # source on the host. Wrap the bare `async (page) => {...}` bundle as a
+    # default export in a temp module inside the repo root (keeps the
+    # `playwright` import resolvable from the repo's node_modules).
+    $RunnerDir = Join-Path $RepoRoot (".cdp-runner." + [System.IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Force -Path $RunnerDir | Out-Null
     try {
+        $bundleSrc = Get-Content (Join-Path $RepoRoot "scripts\steam-cdp-verify.mjs") -Raw
+        Set-Content -Path (Join-Path $RunnerDir "verify-bundle.mjs") -Value ("export default (`n" + $bundleSrc + "`n);`n") -Encoding UTF8
         $nodeScript = @'
-const fs = require("node:fs");
-const path = require("node:path");
-(async () => {
-  let chromium;
-  try {
-    ({ chromium } = await import("playwright"));
-  } catch (err) {
-    if (err && (err.code === "ERR_MODULE_NOT_FOUND" || err.code === "MODULE_NOT_FOUND")) {
-      console.error("ERROR: Local 'playwright' package is not installed in node_modules.");
-      console.error("Either install it locally (e.g. pnpm add -D playwright) or run scripts/steam-cdp-verify.mjs via Playwright MCP (browser_run_code_unsafe).");
-      process.exit(1);
-    }
-    throw err;
+import fs from "node:fs";
+import path from "node:path";
+import verifyFn from "./verify-bundle.mjs";
+
+let chromium;
+try {
+  ({ chromium } = await import("playwright"));
+} catch (err) {
+  if (err && (err.code === "ERR_MODULE_NOT_FOUND" || err.code === "MODULE_NOT_FOUND")) {
+    console.error("ERROR: Local 'playwright' package is not installed in node_modules.");
+    console.error("Either install it locally (e.g. pnpm add -D playwright) or run scripts/steam-cdp-verify.mjs via Playwright MCP (browser_run_code_unsafe).");
+    process.exit(1);
   }
-  const verifySrc = fs.readFileSync(path.resolve("scripts/steam-cdp-verify.mjs"), "utf8");
-  const verifyFn = eval("(" + verifySrc + ")");
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    const result = await verifyFn(page);
-    fs.writeFileSync(path.join(process.argv[1], "results.json"), JSON.stringify(result, null, 2));
-    console.log((result.summaryReport || []).join("\n"));
-    if (!result.ok || (result.pageErrors && result.pageErrors.length > 0)) {
-      process.exitCode = 1;
-    }
-  } finally {
-    await browser.close();
+  throw err;
+}
+const outDir = process.argv[2];
+const browser = await chromium.launch({ headless: true });
+try {
+  const page = await browser.newPage();
+  const result = await verifyFn(page);
+  fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(result, null, 2));
+  console.log((result.summaryReport || []).join("\n"));
+  if (!result.ok || (result.pageErrors && result.pageErrors.length > 0)) {
+    process.exitCode = 1;
   }
-})().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+} finally {
+  await browser.close();
+}
 '@
-        $runnerPath = Join-Path $CanaryDir "run-cdp-verify.cjs"
+        $runnerPath = Join-Path $RunnerDir "run-cdp-verify.mjs"
         Set-Content -Path $runnerPath -Value $nodeScript -Encoding UTF8
+        Push-Location $RepoRoot
         try {
             & node $runnerPath $CanaryDir
             if ($LASTEXITCODE -ne 0) {
                 throw "CDP verification failed with exit code $LASTEXITCODE"
             }
         } finally {
-            Remove-Item -Path $runnerPath -Force -ErrorAction SilentlyContinue
+            Pop-Location
         }
     } finally {
-        Pop-Location
+        Remove-Item -Path $RunnerDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     Write-Output "[PASS] Live Steam Machine canary passed with 0 errors"
@@ -209,7 +233,7 @@ const path = require("node:path");
     }
 
     if ($SnapshotTaken -and (Test-Path $BackupFile)) {
-        & scp @ScpBaseArgs $BackupFile "${Remote}:${RemoteSettingsPath}" 2>$null
+        & scp @ScpBaseArgs -- $BackupFile "${Remote}:${RemoteSettingsPath}" 2>$null
         if ($LASTEXITCODE -eq 0) {
             Write-Output "[CLEANUP] Restored remote settings.json from $BackupFile"
         } else {
@@ -218,8 +242,8 @@ const path = require("node:path");
     }
 
     $JournalFile = Join-Path $LogsDir "plugin_loader.journal.log"
-    & ssh @SshBaseArgs $Remote "journalctl -u plugin_loader -n 150 --no-pager" *> $JournalFile
-    & scp -r @ScpBaseArgs "${Remote}:${RemoteLogsDir}/." $LogsDir 2>$null
+    & ssh @SshBaseArgs -- $Remote "journalctl -u plugin_loader -n 150 --no-pager" *> $JournalFile
+    & scp @ScpBaseArgs -r -- "${Remote}:${RemoteLogsDir}/." $LogsDir 2>$null
 
     $CdpShotsDir = Join-Path $RepoRoot "test-results\cdp"
     if (Test-Path $CdpShotsDir) {
