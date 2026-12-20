@@ -132,7 +132,14 @@ def _base_to_json_schema(tp: Any, all_classes: dict[str, type]) -> dict[str, Any
         return {"type": "null"}
     if origin is Literal:
         vals = list(get_args(tp))
-        return {"type": "string", "enum": vals}
+        types = {type(v) for v in vals}
+        if types == {str}:
+            return {"type": "string", "enum": vals}
+        if types == {bool}:
+            return {"type": "boolean", "enum": vals}
+        if types == {int}:
+            return {"type": "integer", "enum": vals}
+        return {"enum": vals}
     if origin in (list, tuple, set):
         args = get_args(tp)
         item_schema = _to_json_schema(args[0], all_classes) if args else {}
