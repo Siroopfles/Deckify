@@ -1,4 +1,4 @@
-import { FC, useState, useEffect, useRef } from "react";
+import { FC, useState, useEffect, useMemo, useRef } from "react";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import {
@@ -197,7 +197,18 @@ function useOverlayActiveLyric(params: {
       setActiveLineIndex(-1);
       if (!lyricsEnabled) return;
     }
-    if (!isPlaying) return;
+    if (!isPlaying) {
+      if (syncedLyrics.length > 0) {
+        const effectivePosMs = computeEffectiveLyricPosMs(
+          posAnchorRef.current,
+          lyricsOffsetMs,
+          trackLyricsOffsetMs,
+          sinkLatencyOffsetMs,
+        );
+        setActiveLineIndex(findActiveLyricIndex(syncedLyrics, effectivePosMs));
+      }
+      return;
+    }
     if (syncedLyrics.length === 0) {
       setActiveLineIndex(-1);
       return;
@@ -284,6 +295,49 @@ function computeLyricDisplay(params: {
   };
 }
 
+const OverlayCanvasVideo: FC<{
+  src: string;
+  size: number;
+  shouldPlay: boolean;
+  onError: () => void;
+}> = ({ src, size, shouldPlay, onError }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (shouldPlay) {
+      void el.play?.()?.catch?.(() => {});
+    } else {
+      el.pause?.();
+    }
+  }, [shouldPlay, src]);
+  useEffect(() => {
+    const el = videoRef.current;
+    return () => { el?.pause?.(); };
+  }, []);
+  return (
+    <video
+      ref={videoRef}
+      data-testid="overlay-canvas-video"
+      src={src}
+      width={size}
+      height={size}
+      muted
+      loop
+      autoPlay={shouldPlay}
+      playsInline
+      onError={onError}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 6,
+        objectFit: "cover",
+        flexShrink: 0,
+      }}
+    />
+  );
+};
+
 function renderOverlayTrackRow(params: {
   art: string | null | undefined;
   displayTitle: string;
@@ -291,10 +345,11 @@ function renderOverlayTrackRow(params: {
   isPlaying: boolean;
   isTvCorner: boolean;
   shouldShowCanvas: boolean;
+  shouldPlayCanvas: boolean;
   canvasUrl?: string | null;
   onCanvasError: () => void;
 }) {
-  const { art, displayTitle, artist, isPlaying, isTvCorner, shouldShowCanvas, canvasUrl, onCanvasError } = params;
+  const { art, displayTitle, artist, isPlaying, isTvCorner, shouldShowCanvas, shouldPlayCanvas, canvasUrl, onCanvasError } = params;
   const artSize = isTvCorner ? 56 : 36;
   const titleFontSize = isTvCorner ? 16 : 12;
   const artistFontSize = isTvCorner ? 13 : 10;
@@ -304,23 +359,11 @@ function renderOverlayTrackRow(params: {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: isTvCorner ? 12 : 10 }}>
       {shouldShowCanvas && canvasUrl ? (
-        <video
-          data-testid="overlay-canvas-video"
+        <OverlayCanvasVideo
           src={canvasUrl}
-          width={artSize}
-          height={artSize}
-          muted
-          loop
-          autoPlay
-          playsInline
+          size={artSize}
+          shouldPlay={shouldPlayCanvas}
           onError={onCanvasError}
-          style={{
-            width: artSize,
-            height: artSize,
-            borderRadius: 6,
-            objectFit: "cover",
-            flexShrink: 0,
-          }}
         />
       ) : art ? (
         <DeckifyImage
@@ -491,30 +534,42 @@ function renderOverlayProgressBar(params: {
   );
 }
 
+export function normalizeOverlayCorner(position: string): "top-left" | "top-right" | "bottom-left" | "bottom-right" {
+  const normalized = position.trim().toLowerCase().replace(/_/g, "-");
+  if (normalized === "top-left" || normalized === "top-right" || normalized === "bottom-left" || normalized === "bottom-right") {
+    return normalized;
+  }
+  return "top-right";
+}
+
 function buildOverlayPosStyle(params: {
   position: string;
   accent: ReturnType<typeof useAccentTheme>["accent"];
   animationsSuspended: boolean;
   isVisible: boolean;
+  isPlaying: boolean;
+  ecoActive: boolean;
   isTvCorner: boolean;
 }): React.CSSProperties {
-  const { position, accent, animationsSuspended, isVisible, isTvCorner } = params;
-  const isTop = position.includes("top");
-  const isLeft = position.includes("left");
+  const { position, accent, animationsSuspended, isVisible, isPlaying, ecoActive, isTvCorner } = params;
+  const corner = normalizeOverlayCorner(position);
+  const isTop = corner.startsWith("top");
+  const isLeft = corner.endsWith("left");
   const edge = isTvCorner ? 24 : 16;
+  const isDocHidden = typeof document !== "undefined" && Boolean(document.hidden);
+  const blurEnabled = isVisible && isPlaying && !ecoActive && !animationsSuspended && !isDocHidden;
   return {
     ...getSemanticThemeVars(),
     ...getThemeCssVars(accent, animationsSuspended),
     position: "fixed",
     zIndex: 9999,
     pointerEvents: "none",
-    margin: edge,
     top: isTop ? edge : undefined,
     bottom: !isTop ? edge : undefined,
     left: isLeft ? edge : undefined,
     right: !isLeft ? edge : undefined,
     background: "var(--deckify-bg, rgba(18, 18, 18, 0.88))",
-    backdropFilter: "blur(12px)",
+    ...(blurEnabled ? { backdropFilter: "blur(12px)" } : {}),
     border: "1px solid rgba(255, 255, 255, 0.12)",
     borderRadius: isTvCorner ? 12 : 10,
     padding: isTvCorner ? "12px 16px" : "8px 12px",
@@ -544,6 +599,7 @@ function renderOverlayCardBody(params: {
   durationMs: number;
   isTvCorner: boolean;
   shouldShowCanvas: boolean;
+  shouldPlayCanvas: boolean;
   canvasUrl?: string | null;
   onCanvasError: () => void;
 }) {
@@ -558,6 +614,7 @@ function renderOverlayCardBody(params: {
     durationMs,
     isTvCorner,
     shouldShowCanvas,
+    shouldPlayCanvas,
     canvasUrl,
     onCanvasError,
   } = params;
@@ -585,6 +642,7 @@ function renderOverlayCardBody(params: {
         isPlaying,
         isTvCorner,
         shouldShowCanvas,
+        shouldPlayCanvas,
         canvasUrl,
         onCanvasError,
       })}
@@ -642,20 +700,39 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
   const isVisible = useOverlayVisibility({
     track, isPlaying, visible, autoHide, autoHideDurationMs, alwaysVisible, onVisibilityChange,
   });
+  const sortedSyncedLyrics = useMemo(
+    () =>
+      syncedLyrics.length > 1
+        ? [...syncedLyrics].sort((a, b) => a.time_ms - b.time_ms)
+        : syncedLyrics,
+    [syncedLyrics],
+  );
   const activeLineIndex = useOverlayActiveLyric({
-    track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs, syncedLyrics,
+    track, isPlaying, positionMs, lyricsEnabled, lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs,
+    syncedLyrics: sortedSyncedLyrics,
   });
 
   if (!track?.name) return null;
 
+  const isDocHidden = typeof document !== "undefined" && Boolean(document.hidden);
+  const shouldPlayCanvas = Boolean(shouldShowCanvas && isVisible && isPlaying && !ecoActive && !isDocHidden);
+
   const lyricDisplay = computeLyricDisplay({
-    syncedLyrics,
+    syncedLyrics: sortedSyncedLyrics,
     lyricsLoaded,
     activeLineIndex,
     effectiveRomanizeOverlayEnabled,
     romanizeDisplayStyle,
   });
-  const posStyle = buildOverlayPosStyle({ position, accent, animationsSuspended, isVisible, isTvCorner });
+  const posStyle = buildOverlayPosStyle({
+    position,
+    accent,
+    animationsSuspended,
+    isVisible,
+    isPlaying,
+    ecoActive: Boolean(ecoActive),
+    isTvCorner,
+  });
 
   return (
     <div style={posStyle} className="deckify-ingame-overlay" data-display-mode={displayMode}>
@@ -670,6 +747,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
         durationMs,
         isTvCorner,
         shouldShowCanvas,
+        shouldPlayCanvas,
         canvasUrl,
         onCanvasError: () => setCanvasFailed(true),
       })}

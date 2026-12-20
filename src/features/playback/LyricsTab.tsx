@@ -460,7 +460,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
             data-active={isCurrent ? "true" : "false"}
           >
             <InteractiveRow
-              onClick={() => onSeekPlayback(Math.max(0, line.time_ms + trackOffsetMs))}
+              onClick={() => onSeekPlayback(Math.max(0, line.time_ms + trackOffsetMs + clampedSinkLatency))}
               active={isCurrent}
               style={{
                 fontSize: isCurrent ? "calc(20px * var(--deckify-scale, 1))" : "calc(14px * var(--deckify-scale, 1))",

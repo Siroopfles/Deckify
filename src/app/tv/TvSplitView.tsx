@@ -1,4 +1,4 @@
-import { CSSProperties, FC, useCallback, useEffect, useRef, useState } from "react";
+import { CSSProperties, FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { addEventListener, removeEventListener } from "@decky/api";
 import {
@@ -159,7 +159,10 @@ function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectr
   const lastUpdateRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!enabled || !isPlaying || animationsSuspended) return;
+    if (!enabled || !isPlaying || animationsSuspended) {
+      setSpectrumReason(undefined);
+      return;
+    }
     if (typeof document !== "undefined" && document.hidden) return;
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
 
@@ -693,11 +696,21 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     currentPositionMs,
   );
-  const parsedKlyricLines = klyricRaw ? parseKlyric(klyricRaw) : [];
-  const effectiveSyncedLyrics: SyncedLine[] = syncedLyrics.length > 0
-    ? syncedLyrics
-    : parsedKlyricLines.map((k) => ({ time_ms: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine);
-  const tlyricLines = tlyricRaw ? parseTlyric(tlyricRaw) : [];
+  const parsedKlyricLines = useMemo(
+    () => (klyricRaw ? parseKlyric(klyricRaw) : []),
+    [klyricRaw],
+  );
+  const effectiveSyncedLyrics: SyncedLine[] = useMemo(
+    () =>
+      syncedLyrics.length > 0
+        ? syncedLyrics
+        : parsedKlyricLines.map((k) => ({ time_ms: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine),
+    [syncedLyrics, parsedKlyricLines],
+  );
+  const tlyricLines = useMemo(
+    () => (tlyricRaw ? parseTlyric(tlyricRaw) : []),
+    [tlyricRaw],
+  );
   const effectivePosMs = livePositionMs - trackOffsetMs;
   const effectiveLineIndex = computeEffectiveLineIndex({
     syncedLyrics: effectiveSyncedLyrics,
@@ -719,18 +732,25 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   const plainLines = !hasSynced && plainLyrics ? plainLyrics.split("\n") : [];
 
   return (
-    <div data-testid="tv-lyrics-pane" style={TV_LYRICS_PANE_STYLE}>
+    <div data-testid="tv-lyrics-pane" tabIndex={0} style={TV_LYRICS_PANE_STYLE}>
       {loadingLyrics && !hasSynced && plainLines.length === 0 && (
         <SkeletonLyrics />
       )}
       {effectiveSyncedLyrics.map((line, idx) => {
         const isCurrent = idx === effectiveLineIndex;
         const inlineWords = readKlyricWords(line);
+        const matchedKlyric =
+          karaokeEnabled && isCurrent && inlineWords.length === 0 && parsedKlyricLines.length > 0
+            ? parsedKlyricLines.find((k) => Math.abs(k.timeMs - line.time_ms) <= 1500)
+            : undefined;
         const words = karaokeEnabled && isCurrent && inlineWords.length > 0
           ? inlineWords
-          : karaokeEnabled && isCurrent && parsedKlyricLines[idx]?.words?.length
-            ? parsedKlyricLines[idx].words
+          : matchedKlyric?.words?.length
+            ? matchedKlyric.words
             : [];
+        const showDualRomanized = Boolean(
+          romanizeEnabled && line.romanized && romanizeDisplayStyle !== "romanized_only",
+        );
         const translation = translationEnabled
           ? (readTranslationText(line) ?? (tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.time_ms) : null))
           : null;
@@ -749,9 +769,28 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
               wordBreak: "break-word",
             }}
           >
-            {words.length > 0
-              ? renderTvKaraokeWords(words, effectivePosMs)
-              : renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
+            {words.length > 0 ? (
+              <>
+                {renderTvKaraokeWords(words, effectivePosMs)}
+                {showDualRomanized && (
+                  <div
+                    data-testid="tv-romanized-line"
+                    className="deckify-lyric-romanized"
+                    style={{
+                      fontSize: "0.72em",
+                      fontWeight: 400,
+                      opacity: 0.78,
+                      lineHeight: 1.3,
+                      marginTop: 2,
+                    }}
+                  >
+                    {line.romanized}
+                  </div>
+                )}
+              </>
+            ) : (
+              renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)
+            )}
             {translation && (
               <div
                 data-testid="tv-tlyric-line"
@@ -773,7 +812,14 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
         <div
           key={buildLyricLineKey(idx, line, idx)}
           className="deckify-lyric-line"
-          style={{ fontSize: 18, fontWeight: 400, lineHeight: 1.5, color: "rgba(255,255,255,0.82)", overflowWrap: "anywhere", wordBreak: "break-word" }}
+          style={{
+            fontSize: "calc(18px * var(--deckify-scale, 1))",
+            fontWeight: 400,
+            lineHeight: 1.5,
+            color: "rgba(255,255,255,0.82)",
+            overflowWrap: "anywhere",
+            wordBreak: "break-word",
+          }}
         >
           {renderDualLyricText(line, plainRomanizedLines?.[idx], romanizeEnabled, romanizeDisplayStyle)}
         </div>
@@ -932,7 +978,12 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
 
   useEffect(() => {
     setCanvasFailed(false);
-  }, [canvasUrlProp, fetchedCanvasUrl, trackUri]);
+    setFetchedCanvasUrl(null);
+  }, [trackUri]);
+
+  useEffect(() => {
+    setCanvasFailed(false);
+  }, [canvasUrlProp]);
 
   useEffect(() => {
     if (!effectiveCanvasOptIn || animationsSuspended || canvasUrlProp !== undefined || !trackUri) {
@@ -964,9 +1015,13 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
     <div
       data-testid="tv-split-view"
       data-active-tab={activeTab}
-      onKeyDown={resetIdleTimer}
+      onKeyDown={(e) => {
+        resetIdleTimer();
+        if (e.key === "Escape" || e.key === "Backspace") {
+          onExitTvMode?.();
+        }
+      }}
       onPointerDown={resetIdleTimer}
-      onMouseMove={resetIdleTimer}
       onFocus={resetIdleTimer}
       style={{
         ...getSemanticThemeVars(),
