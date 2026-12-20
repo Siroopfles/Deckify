@@ -55,6 +55,13 @@ vi.mock("react", () => ({
     };
     return [cell.value as T, setState] as const;
   },
+  useSyncExternalStore: <T>(
+    subscribe: (cb: () => void) => () => void,
+    getSnapshot: () => T,
+  ): T => {
+    hookState.effects.push(() => subscribe(() => {}));
+    return getSnapshot();
+  },
   useEffect: (effect: () => void | (() => void)) => {
     hookState.effects.push(effect);
   },

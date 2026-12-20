@@ -27,4 +27,8 @@ type DotPath<T, Prefix extends string = ""> = {
 
 export type TranslationKey = DotPath<typeof en>;
 
-export type PluralPrefix = "plurals.trackCount" | "plurals.minuteCount" | "plurals.bandCount";
+export type PluralPrefix =
+  | "plurals.trackCount"
+  | "plurals.minuteCount"
+  | "plurals.bandCount"
+  | "localMusic.trackCount";

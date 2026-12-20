@@ -43,19 +43,7 @@ export interface CollectionActionModalProps {
   onAfterCloseRestoreFocus?: () => void;
 }
 
-const TYPE_LABELS: Record<PinnedPlaylistItem["type"], string> = {
-  playlist: "Playlist",
-  album: "Album",
-  liked_songs: "Liked Songs",
-};
-
-function renderFallbackIcon(type: PinnedPlaylistItem["type"]) {
-  if (type === "album") return <FaCompactDisc size={18} color="#b3b3b3" />;
-  if (type === "liked_songs") return <FaHeart size={18} color="var(--deckify-accent, #1DB954)" />;
-  return <FaListUl size={18} color="#b3b3b3" />;
-}
-
-function renderCollectionHeader(collection: CollectionActionItem) {
+function renderCollectionHeader(collection: CollectionActionItem, typeLabel: string) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
       {collection.image_url ? (
@@ -80,7 +68,7 @@ function renderCollectionHeader(collection: CollectionActionItem) {
         <div style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {collection.name}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.6 }}>{TYPE_LABELS[collection.type] || "Collection"}</div>
+        <div style={{ fontSize: 12, opacity: 0.6 }}>{typeLabel}</div>
       </div>
     </div>
   );
@@ -118,13 +106,10 @@ function useModalFocusRestore(
   }, [modalContainerRef, returnFocusTarget]);
 }
 
-function getCollectionOfflineLabel(
-  offlineState: CollectionActionModalProps["offlineState"],
-  offlineProgress?: number,
-): string {
-  if (offlineState === "downloaded") return "Remove Download";
-  if (offlineState === "downloading") return `Downloading ${clampOfflineProgress(offlineProgress)}% — Cancel`;
-  return "Download for Offline";
+function renderFallbackIcon(type: PinnedPlaylistItem["type"]) {
+  if (type === "album") return <FaCompactDisc size={18} color="#b3b3b3" />;
+  if (type === "liked_songs") return <FaHeart size={18} color="var(--deckify-accent, #1DB954)" />;
+  return <FaListUl size={18} color="#b3b3b3" />;
 }
 
 function renderCollectionActionRows(params: {
@@ -136,10 +121,14 @@ function renderCollectionActionRows(params: {
   isPlaylist: boolean;
   isEditablePlaylist: boolean;
   canCleanPlaylist: boolean;
+  typeLabel: string;
+  playLabel: string;
   pinLabel: string;
   offlineLabel: string;
   moveToFolderLabel: string;
   cleanPlaylistLabel: string;
+  editPlaylistLabel: string;
+  deletePlaylistLabel: string;
   closeLabel: string;
   onClose: () => void;
   onPlay: (c: CollectionActionItem) => void;
@@ -152,8 +141,8 @@ function renderCollectionActionRows(params: {
 }) {
   const {
     collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-    isEditablePlaylist, canCleanPlaylist, pinLabel, offlineLabel, moveToFolderLabel,
-    cleanPlaylistLabel, closeLabel, onClose, onPlay,
+    isEditablePlaylist, canCleanPlaylist, typeLabel, playLabel, pinLabel, offlineLabel, moveToFolderLabel,
+    cleanPlaylistLabel, editPlaylistLabel, deletePlaylistLabel, closeLabel, onClose, onPlay,
     onTogglePin, onToggleOfflineDownload, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
   } = params;
   return (
@@ -165,10 +154,10 @@ function renderCollectionActionRows(params: {
         padding: 20, width: 380, maxWidth: "90%", display: "flex", flexDirection: "column", gap: 8,
       }}
     >
-      {renderCollectionHeader(collection)}
+      {renderCollectionHeader(collection, typeLabel)}
       <InteractiveRow tabIndex={0} onClick={() => { onPlay(collection); onClose(); }} style={{ gap: 10 }}>
         <FaPlay size={12} color="var(--deckify-accent, #1DB954)" />
-        <span>Play</span>
+        <span>{playLabel}</span>
       </InteractiveRow>
       <InteractiveRow
         onClick={() => { onTogglePin(collection); onClose(); }}
@@ -214,13 +203,13 @@ function renderCollectionActionRows(params: {
       {isEditablePlaylist && (
         <InteractiveRow onClick={() => { onEditPlaylist?.(collection); onClose(); }} style={{ gap: 10 }}>
           <FaEdit size={12} />
-          <span>Edit Playlist Details</span>
+          <span>{editPlaylistLabel}</span>
         </InteractiveRow>
       )}
       {isPlaylist && (
         <InteractiveRow onClick={() => { onDeletePlaylist?.(collection); onClose(); }} style={{ gap: 10, color: "#FF5555" }}>
           <FaTrash size={12} color="#FF5555" />
-          <span>{isEditablePlaylist ? "Delete Playlist" : "Unfollow Playlist"}</span>
+          <span>{deletePlaylistLabel}</span>
         </InteractiveRow>
       )}
       <InteractiveRow onClick={onClose} style={{ justifyContent: "center", marginTop: 4 }}>
@@ -251,13 +240,30 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   useModalFocusRestore(modalContainerRef, returnFocusTarget, onAfterCloseRestoreFocus);
 
-  const pinLabel = isPinned ? "Unpin from QAM" : atLimit ? "Max 4 Pinned — Unpin One First" : "Pin to QAM";
+  const typeLabel =
+    collection.type === "playlist"
+      ? t("collectionAction.typePlaylist")
+      : collection.type === "album"
+        ? t("collectionAction.typeAlbum")
+        : collection.type === "liked_songs"
+          ? t("collectionAction.typeLikedSongs")
+          : t("collectionAction.typeCollection");
+  const pinLabel = isPinned
+    ? t("collectionAction.unpinFromQam")
+    : atLimit
+      ? t("collectionAction.maxPinned")
+      : t("collectionAction.pinToQam");
   const isPlaylist = collection.type === "playlist";
   const isEditablePlaylist = isPlaylist && collection.is_editable !== false;
   const canCleanPlaylist = isPlaylist && collection.is_editable === true;
   const isDownloaded = offlineState === "downloaded";
   const isDownloading = offlineState === "downloading";
-  const offlineLabel = getCollectionOfflineLabel(offlineState, offlineProgress);
+  const offlineLabel =
+    offlineState === "downloaded"
+      ? t("collectionAction.removeDownload")
+      : offlineState === "downloading"
+        ? t("collectionAction.downloadingCancel", { progress: clampOfflineProgress(offlineProgress) })
+        : t("collectionAction.downloadForOffline");
 
   return (
     <div
@@ -270,9 +276,15 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
     >
       {renderCollectionActionRows({
         collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-        isEditablePlaylist, canCleanPlaylist, pinLabel, offlineLabel,
+        isEditablePlaylist, canCleanPlaylist, typeLabel,
+        playLabel: t("collectionAction.play"),
+        pinLabel, offlineLabel,
         moveToFolderLabel: t("folderPicker.moveToFolder"),
         cleanPlaylistLabel: t("playlistCleaner.menuEntry"),
+        editPlaylistLabel: t("collectionAction.editPlaylistDetails"),
+        deletePlaylistLabel: isEditablePlaylist
+          ? t("collectionAction.deletePlaylist")
+          : t("collectionAction.unfollowPlaylist"),
         closeLabel: t("common.close"),
         onClose, onPlay, onTogglePin, onToggleOfflineDownload, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
       })}

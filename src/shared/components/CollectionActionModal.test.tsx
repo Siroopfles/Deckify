@@ -56,6 +56,10 @@ vi.mock("react", () => ({
     };
     return [stateValues[idx], setState];
   },
+  useSyncExternalStore: <T,>(
+    _subscribe: (cb: () => void) => () => void,
+    getSnapshot: () => T,
+  ): T => getSnapshot(),
   useEffect: (fn: () => void | (() => void)) => {
     fn();
   },

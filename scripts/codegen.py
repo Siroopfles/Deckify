@@ -6,6 +6,8 @@ import argparse
 import dataclasses
 import importlib
 import json
+import re
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -571,6 +573,53 @@ def _render_types_ts(all_classes: dict[str, type], root: Path = ROOT) -> str | N
     return text
 
 
+def _parse_ts_locale(ts_path: Path) -> dict[str, Any]:
+    """Parse a canonical `src/i18n/locales/*.ts` object literal via Node vm."""
+    src = ts_path.read_text(encoding="utf-8")
+    m = re.search(
+        r"export const \w+(?:\s*:\s*[^=]+)?\s*=\s*(\{.*\})(?:\s+as\s+const)?\s*;\s*$",
+        src,
+        re.S,
+    )
+    if not m:
+        raise ValueError(f"Could not extract locale object literal from {ts_path}")
+    obj_src = m.group(1)
+    # Run in an isolated Node vm context with no host globals.
+    js = (
+        "const vm = require('node:vm');"
+        "let raw = '';"
+        "process.stdin.setEncoding('utf8');"
+        "process.stdin.on('data', (c) => (raw += c));"
+        "process.stdin.on('end', () => {"
+        "  const val = vm.runInNewContext('(' + raw + ')', Object.create(null), { timeout: 2000 });"
+        "  process.stdout.write(JSON.stringify(val));"
+        "});"
+    )
+    out = subprocess.check_output(
+        ["node", "-e", js],
+        input=obj_src,
+        text=True,
+        encoding="utf-8",
+    )
+    data = json.loads(out)
+    if not isinstance(data, dict):
+        raise ValueError(f"Locale {ts_path} did not evaluate to a JSON object")
+    return data
+
+
+def _render_i18n_locales(root: Path = ROOT) -> dict[str, str]:
+    """Export all canonical `src/i18n/locales/*.ts` files to `py_modules/assets/locales/*.json`."""
+    locales_dir = root / "src" / "i18n" / "locales"
+    if not locales_dir.exists():
+        return {}
+    out: dict[str, str] = {}
+    for ts_path in sorted(locales_dir.glob("*.ts")):
+        data = _parse_ts_locale(ts_path)
+        rel = f"py_modules/assets/locales/{ts_path.stem}.json"
+        out[rel] = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return out
+
+
 def render_all() -> dict[str, str]:
     """Render all contract artifacts in memory keyed by repo-relative POSIX path."""
     by_module, all_classes, topo = _discover_contracts()
@@ -590,6 +639,7 @@ def render_all() -> dict[str, str]:
     types_ts = _render_types_ts(all_classes)
     if types_ts is not None:
         outputs["src/contracts/types.ts"] = types_ts
+    outputs.update(_render_i18n_locales())
     return outputs
 
 

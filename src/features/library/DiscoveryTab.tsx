@@ -17,7 +17,7 @@ import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, focusHalo } from "../../shared/components/InteractiveRow";
 import { TravelModeBanner } from "../../shared/components/OfflineStatusUI";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
-import { translate } from "../../i18n";
+import { useTranslation } from "../../i18n";
 
 const TIME_RANGES: { id: DiscoveryTimeRange; label: string }[] = [
   { id: "short_term", label: "4 Weeks" },
@@ -809,6 +809,7 @@ const NewDropsSection: FC<{
   onOpenAlbum: DiscoveryTabProps["onOpenAlbum"];
   onFocusCollection: DiscoveryTabProps["onFocusCollection"];
 }> = ({ onOpenAlbum, onFocusCollection }) => {
+  const { t } = useTranslation();
   const { releases, status, loading, errorCached, refresh } = useNewDrops();
   const isScanning = Boolean(status.scanning) || loading;
   const checked = typeof status.checked === "number" ? status.checked : 0;
@@ -822,7 +823,7 @@ const NewDropsSection: FC<{
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
-            {translate("newDrops.sectionTitle")}
+            {t("newDrops.sectionTitle")}
           </div>
           {isScanning && total > 0 && (
             <span
@@ -836,7 +837,7 @@ const NewDropsSection: FC<{
                 background: "var(--deckify-surface, rgba(255,255,255,0.06))",
               }}
             >
-              {translate("newDrops.progress", { checked, total })}
+              {t("newDrops.progress", { checked, total })}
             </span>
           )}
         </div>
@@ -857,7 +858,7 @@ const NewDropsSection: FC<{
           }}
         >
           <FaSync size={10} />
-          <span>{translate("newDrops.refreshBtn")}</span>
+          <span>{t("newDrops.refreshBtn")}</span>
         </DeckifyPillButton>
       </Focusable>
       {errorCached && (
@@ -871,7 +872,7 @@ const NewDropsSection: FC<{
           }}
         >
           <FaExclamationTriangle size={11} style={{ color: "#f59e0b", flexShrink: 0 }} />
-          <span>{translate("newDrops.errorCached")}</span>
+          <span>{t("newDrops.errorCached")}</span>
         </div>
       )}
       {!isScanning && releases.length === 0 ? (
@@ -888,7 +889,7 @@ const NewDropsSection: FC<{
           }}
         >
           <FaCompactDisc size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
-          <span>{translate("newDrops.empty")}</span>
+          <span>{t("newDrops.empty")}</span>
         </div>
       ) : releases.length > 0 ? (
         <Focusable
@@ -932,6 +933,7 @@ const NewDropsSection: FC<{
 };
 
 export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
+  const { t } = useTranslation();
   const { onFocusTrack, onFocusCollection } = props;
   const [timeRange, setTimeRange] = useState<DiscoveryTimeRange>("medium_term");
   const { feed, loading, loadFeed } = useDiscoveryFeed({
@@ -951,7 +953,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
 
   const greeting = getGreetingForHour(new Date().getHours());
   return (
-    <div aria-label={translate("tabs.discovery")} style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
+    <div aria-label={t("tabs.discovery")} style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
       {props.travelModeEnabled && (
         <TravelModeBanner message="Offline Travel Mode — showing cached Discovery mixes" onExitTravelMode={props.onExitTravelMode} />
       )}
