@@ -58,9 +58,7 @@ result: pass
 
 ### 12. Voice binary install en opname op apparaat
 expected: Pinned binary install op apparaat (digest check + extraction), engine detection, recorder WAV permissions, session start/stop en intent werken.
-result: issue
-reported: "Live install_binary() op Steam Machine faalt met {'ok': False, 'error': 'archive_rejected:non_regular_member'} op whisper-bin-ubuntu-x64.tar.gz (b5130)."
-severity: major
+result: pass
 
 ### 13. local_player/mpv met 0o700 IPC socket
 expected: Lokale audio uit Music/SD speelt af, IPC socket in `0o700` dir verbindt als `deck`, queue/play_next werkt en URL-paden worden geweigerd.
@@ -143,8 +141,8 @@ result: pass
 ## Summary
 
 total: 31
-passed: 28
-issues: 1
+passed: 29
+issues: 0
 pending: 0
 skipped: 2
 blocked: 0
@@ -153,11 +151,11 @@ blocked: 0
 
 - gap_id: G-47-12
   truth: "Pinned voice binary install op apparaat (digest check + extraction) werkt."
-  status: failed
+  status: resolved
+  resolved_at: 2026-12-20
   reason: "Live install_binary() op Steam Machine faalt met archive_rejected:non_regular_member op whisper-bin-ubuntu-x64.tar.gz (b5130)."
   severity: major
   test: 12
   artifacts:
     - py_modules/features/voice/models.py
-  missing:
-    - "_extract_pinned_archive() moet directory-entries (of toegestane archiefleden) in de officiële whisper.cpp b5130 tarball accepteren i.p.v. te weigeren met non_regular_member"
+  missing: []
