@@ -15,6 +15,7 @@ powershell -ExecutionPolicy Bypass -File scripts/steam-machine-test.ps1 -Build
 param(
     [switch]$Build,
     [switch]$VerifyOnly,
+    [string]$RemoteCmd = "",
     [string]$OutDir = ""
 )
 
@@ -63,6 +64,17 @@ $CanaryDir = if ($OutDir) {
 
 if ($VerifyOnly) {
     Write-Output "=== Steam Machine Canary Preflight (-VerifyOnly) ==="
+    $SshVerifyArgs = @("-p", $DeckPort, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", $Remote)
+    if ($RemoteCmd) {
+        $RemoteCmdOut = & ssh @SshVerifyArgs $RemoteCmd
+        $RemoteCmdExit = $LASTEXITCODE
+        if ($RemoteCmdOut) { $RemoteCmdOut | ForEach-Object { Write-Output $_ } }
+        if ($RemoteCmdExit -ne 0) {
+            throw "Remote command failed on ${Remote} with exit code $RemoteCmdExit"
+        }
+        exit 0
+    }
+
     $BundlePath = Join-Path $RepoRoot "scripts\steam-cdp-verify.mjs"
     if (-not (Test-Path $BundlePath)) {
         throw "scripts/steam-cdp-verify.mjs missing. Run: pnpm run cdp:bundle"
@@ -83,18 +95,72 @@ if ($VerifyOnly) {
     & node --check $BundlePath
     if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/steam-cdp-verify.mjs" }
 
-    # Remote version & restart check (read-only over BatchMode SSH)
+    $LocalMainPath = Join-Path $RepoRoot "main.py"
+    $LocalDistPath = Join-Path $RepoRoot "dist\index.js"
+    $LocalPyModulesDir = Join-Path $RepoRoot "py_modules"
+    if (-not (Test-Path $LocalDistPath)) {
+        throw "Local dist/index.js missing. Run: pnpm run build"
+    }
+    $LocalMainHash = (Get-FileHash -Algorithm SHA256 $LocalMainPath).Hash.ToLowerInvariant()
+    $LocalDistHash = (Get-FileHash -Algorithm SHA256 $LocalDistPath).Hash.ToLowerInvariant()
+
+    # Deterministic aggregate hash of all local py_modules/**/*.py files (sorted POSIX relpath).
+    $PyEntries = @(Get-ChildItem -Path $LocalPyModulesDir -Recurse -File -Filter "*.py" |
+        Where-Object { $_.FullName -notmatch "[\\/]+__pycache__[\\/]" } |
+        ForEach-Object {
+            $rel = $_.FullName.Substring($LocalPyModulesDir.Length + 1).Replace("\", "/")
+            $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$h  $rel"
+        })
+    [System.Array]::Sort($PyEntries, [System.StringComparer]::Ordinal)
+    $PyManifestText = ($PyEntries -join "`n") + "`n"
+    $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $PyBytes = [System.Text.Encoding]::UTF8.GetBytes($PyManifestText)
+        $LocalPyHash = ([System.BitConverter]::ToString($Sha256.ComputeHash($PyBytes))).Replace("-", "").ToLowerInvariant()
+    } finally {
+        $Sha256.Dispose()
+    }
+
+    # Remote version & restart check (read-only over BatchMode SSH, stdout only for parsing).
     $RemotePluginDir = "${DeckDir}/homebrew/plugins/${PluginName}"
-    $LocalMainHash = (Get-FileHash -Algorithm SHA256 (Join-Path $RepoRoot "main.py")).Hash.ToLowerInvariant()
-    $LocalDistHash = (Get-FileHash -Algorithm SHA256 (Join-Path $RepoRoot "dist\index.js")).Hash.ToLowerInvariant()
-    $SshVerifyArgs = @("-p", $DeckPort, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", $Remote)
-    $RemoteCheckCmd = "systemctl is-active plugin_loader; " +
-        "sha256sum '${RemotePluginDir}/main.py' '${RemotePluginDir}/dist/index.js'; " +
-        "systemctl show -p ActiveEnterTimestamp --value plugin_loader | xargs -I{} date -d {} +%s; " +
-        "stat -c '%Y' '${RemotePluginDir}/main.py' '${RemotePluginDir}/dist/index.js'"
-    $RemoteOut = & ssh @SshVerifyArgs $RemoteCheckCmd 2>&1
+    $RemoteScript = @'
+set -e
+PLUGIN_DIR="$1"
+systemctl is-active plugin_loader
+sha256sum "${PLUGIN_DIR}/main.py" "${PLUGIN_DIR}/dist/index.js"
+python3 - "${PLUGIN_DIR}/py_modules" <<'PY'
+import hashlib, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+lines = []
+for p in sorted(root.rglob("*.py"), key=lambda x: x.relative_to(root).as_posix()):
+    if "__pycache__" in p.parts:
+        continue
+    rel = p.relative_to(root).as_posix()
+    h = hashlib.sha256(p.read_bytes()).hexdigest()
+    lines.append(f"{h}  {rel}")
+lines.sort()
+manifest = ("\n".join(lines) + "\n").encode("utf-8")
+print(hashlib.sha256(manifest).hexdigest())
+PY
+TS=$(systemctl show -p ActiveEnterTimestamp --value plugin_loader)
+date -d "$TS" +%s
+python3 - "${PLUGIN_DIR}" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+mtimes = [
+    int((root / "main.py").stat().st_mtime),
+    int((root / "dist" / "index.js").stat().st_mtime),
+]
+for p in (root / "py_modules").rglob("*.py"):
+    if "__pycache__" not in p.parts:
+        mtimes.append(int(p.stat().st_mtime))
+print(max(mtimes))
+PY
+'@
+    $RemoteOut = ($RemoteScript -replace "`r`n", "`n") | & ssh @SshVerifyArgs "tr -d '\r' | bash -s -- '${RemotePluginDir}'"
     if ($LASTEXITCODE -ne 0) {
-        throw "Remote Steam Machine check failed: $($RemoteOut -join ' ')"
+        throw "Remote Steam Machine check failed (exit $LASTEXITCODE)"
     }
     $Lines = @($RemoteOut | ForEach-Object { "$_".Trim() } | Where-Object { $_ -ne "" })
     if ($Lines.Count -lt 6 -or $Lines[0] -ne "active") {
@@ -102,20 +168,22 @@ if ($VerifyOnly) {
     }
     $RemoteMainHash = ($Lines[1] -split '\s+')[0].ToLowerInvariant()
     $RemoteDistHash = ($Lines[2] -split '\s+')[0].ToLowerInvariant()
+    $RemotePyHash = $Lines[3].ToLowerInvariant()
     if ($RemoteMainHash -ne $LocalMainHash) {
         throw "Remote main.py hash ($RemoteMainHash) != local ($LocalMainHash) — deploy needed"
     }
     if ($RemoteDistHash -ne $LocalDistHash) {
         throw "Remote dist/index.js hash ($RemoteDistHash) != local ($LocalDistHash) — build/deploy needed"
     }
-    $LoaderStartEpoch = [long]$Lines[3]
-    $MainMtimeEpoch = [long]$Lines[4]
-    $DistMtimeEpoch = [long]$Lines[5]
-    $LatestDeployEpoch = [Math]::Max($MainMtimeEpoch, $DistMtimeEpoch)
+    if ($RemotePyHash -ne $LocalPyHash) {
+        throw "Remote py_modules hash ($RemotePyHash) != local ($LocalPyHash) — deploy needed"
+    }
+    $LoaderStartEpoch = [long]$Lines[4]
+    $LatestDeployEpoch = [long]$Lines[5]
     if ($LoaderStartEpoch -lt $LatestDeployEpoch) {
         throw "plugin_loader started ($LoaderStartEpoch) BEFORE latest deployed files ($LatestDeployEpoch) — run 'sudo systemctl restart plugin_loader' on ${Remote}"
     }
-    Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, remote hashes=match, plugin_loader=restarted after deploy"
+    Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, remote hashes=match (main.py, dist/index.js, py_modules), plugin_loader=restarted after deploy"
     exit 0
 }
 

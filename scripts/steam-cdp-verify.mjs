@@ -3739,9 +3739,13 @@ async (page) => {
           const tvSnap = await ctx.getPageSnapshot("bpm", "phase49:modal-and-tv");
           const domCheck = await ctx.bpm.evaluate(() => {
             const tvRoot = document.querySelector('[data-testid="tv-split-view"]');
+            const scope =
+              tvRoot ||
+              document.querySelector('[data-testid="deckify-modal-shell"]') ||
+              document.querySelector('[role="dialog"]');
             const klyricWords = document.querySelectorAll('[data-testid="tv-klyric-word"]').length;
             const romanizedLines = document.querySelectorAll('[data-testid="tv-romanized-line"]').length;
-            const flowRowCount = document.querySelectorAll('[flow-children="row"]').length;
+            const flowRowCount = scope ? scope.querySelectorAll('[flow-children="row"]').length : 0;
             return {
               hasTvRoot: Boolean(tvRoot),
               klyricWords,
