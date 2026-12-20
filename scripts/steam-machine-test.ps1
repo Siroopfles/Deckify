@@ -152,7 +152,16 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "pnpm run build failed" }
             & pnpm run cdp:bundle
             if ($LASTEXITCODE -ne 0) { throw "pnpm run cdp:bundle failed" }
-            & bash ./deploy.sh
+            $GitBashCandidates = @(
+                "$env:ProgramFiles\Git\bin\bash.exe",
+                "${env:ProgramFiles(x86)}\Git\bin\bash.exe",
+                "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe"
+            )
+            $BashExe = $GitBashCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+            if (-not $BashExe) {
+                $BashExe = "bash"
+            }
+            & $BashExe ./deploy.sh
             if ($LASTEXITCODE -ne 0) { throw "deploy.sh failed" }
         } finally {
             Pop-Location
