@@ -25,6 +25,7 @@ Alle 142 Phase 49 audit-items uit `.planning/REQUIREMENTS.md` plus `P46-FU-01` (
 ### God-Component Splits & Bestandsgrenzen
 - **D-04:** De grote UI-/god-files uit de audit (`src/index.tsx`, `src/components/DeckifyExpandedModal.tsx`, `SettingsTab`/features) worden in Fase 49 opgesplitst in logische domeinmodules met backwards-compatible re-export barrels zodat bestaande imports en tests intact blijven. — **Reversibility:** costly — verplaatst veel componenten en state-grenzen tussen bestanden.
 - **D-05:** Nieuwe opgesplitste domeinmodules hanteren een zachte richtlijn van ~400–700 regels per bestand, zonder kunstmatige micro-files.
+- **D-10:** Voor de backend-monoliths uit `monolith-decomposition-inventory.md` (`py_modules/cdp_bridge.py`, `main.py`, `py_modules/rpc_library.py`, `py_modules/rpc_playback.py`, `py_modules/mpris.py`): controleer tijdens planning welke bestanden nog >700 regels zijn en splits alleen wat nog echt te groot is (met re-export compatibiliteit).
 
 ### Performance, Batterijduur & Canvas/IPC Pauzeregels (`APP-06`, `APP-10`, `APP-14`, `APP-18`, `APP-23`, `FE-FEAT-13`)
 - **D-06:** Combineer **leaf-component isolatie** én **adaptieve throttle** voor hoogfrequente hooks:
@@ -33,9 +34,16 @@ Alle 142 Phase 49 audit-items uit `.planning/REQUIREMENTS.md` plus `P46-FU-01` (
   - `usePlaybackClock` gebruikt leaf-isolatie met `1 Hz` tekst-updates en soepele balk-interpolatie.
 - **D-07:** Canvas `<video>` wordt gepauzeerd en `backdropFilter: blur` wordt uitgeschakeld bij pauze, `opacity: 0`, verborgen view of eco-mode. De 500ms `SetComposition(1)` IPC-loop stopt zodra de overlay idle of verborgen is (`APP-10`, `APP-23`).
 
-### UX-, Hardware- & Verificatiekeuzes (`APP-16`, Live Steam Machine)
+### Audio, Lyrics, Notificaties & Hardware UX (`DOM-20`, `APP-05`, `APP-16`, `APP-20`, `FE-CORE-19`, `FE-FEAT-19`, `SH-01`, `INT-30`, `DOM-29`, `FEAT-23`)
 - **D-08:** Strikte no-hijack regel voor `findLocalDeckDevice` (`APP-16`): mag nooit terugvallen op een willekeurig ander actief Spotify Connect-apparaat (TV/telefoon). Als het lokale Steam Deck-apparaat ontbreekt, toont Deckify een duidelijke melding in plaats van playback te kapen.
 - **D-09:** Verificatie van Fase 49 combineert geautomatiseerde Vitest/pytest/build-checks met uitbreiding van de modulaire CDP-tests (`scripts/cdp-tests/`) en rate-limit-veilige live verificatie op de Steam Machine (zonder zware Spotify Web API-polls).
+- **D-11:** Harde bovengrens voor `pactl`-volume is **100%** (`DOM-20`) — voorkomt clipping en speaker-/gehoorpieken.
+- **D-12:** Lyrics karaoke en romanisatie werken **tegelijk** (`APP-20`): karaoke-highlight op de hoofdlijn met romanisatie eronder; karaoke mag romanisatie niet langer onderdrukken.
+- **D-13:** Notificatie-deduplicatie (`FE-CORE-19`): elk event gaat via **maximaal één kanaal** (nooit tegelijk toast én silent banner voor hetzelfde event), én het voorkeurskanaal is per meldingstype configureerbaar in Instellingen (met zinnige default).
+- **D-14:** Multi-gamepad handling (`SH-01` / `INT-19`): controller-ID wordt per event gevolgd — de laatste actieve controller mag activeren, maar een andere controller reset lopende triggers/states nooit.
+- **D-15:** `Add Account` (`APP-05`) hergebruikt de bestaande OAuth QR-modal voor de multi-account auth-flow en gooit `landing_url` niet meer weg.
+- **D-16:** Destructieve acties in SafeMode-reset en Storage Voice-model verwijdering (`FE-FEAT-19`) krijgen altijd een bevestigingsmodal met standaardfocus op de veilige knop (`Cancel`).
+- **D-17:** LRCLIB krijgt een **eigen circuit breaker** (`INT-30`, `DOM-29`) los van de Spotify Web API breaker zodat een LRCLIB 429 Spotify niet blokkeert (en omgekeerd). EQ-only gameprofielen zonder playlists negeren de dode `"pause"`-optie en gebruiken `keep_playing` (`FEAT-23`).
 
 ### the agent's Discretion
 - Exacte submodule-namen binnen de re-export barrels bij de god-component splits (zolang de ~400–700 regel richtlijn wordt gevolgd).
