@@ -17,6 +17,7 @@ jobs:
   lint:
     name: ESLint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -34,6 +35,7 @@ jobs:
   typecheck:
     name: TypeScript
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -51,6 +53,7 @@ jobs:
   test-frontend:
     name: Vitest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -88,7 +91,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pnpm install --frozen-lockfile
-      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt pytest-cov
+      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt pytest-cov==7.0.0
       - name: Lint Python (ruff)
         run: ruff check .
       - name: Typecheck Python core & contracts (mypy)
@@ -105,6 +108,7 @@ jobs:
   secret-scan:
     name: Secret Scan (Gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -119,6 +123,7 @@ jobs:
   sast:
     name: SAST (Bandit & Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -128,7 +133,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install SAST tools
-        run: python3 -m pip install --no-cache-dir "bandit[sarif]" semgrep
+        run: python3 -m pip install --no-cache-dir "bandit[sarif]==1.8.3" semgrep==1.109.0
       - name: Run Bandit (SARIF)
         run: bandit -r py_modules main.py -c .bandit.yaml -ll -f sarif -o bandit.sarif || true
       - name: Upload Bandit SARIF
@@ -155,6 +160,7 @@ jobs:
   dependency-audit:
     name: Dependency Audits
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -174,7 +180,7 @@ jobs:
         run: pnpm audit --prod --audit-level=high
       - name: Audit Python dependencies
         run: |
-          python3 -m pip install --no-cache-dir pip-audit
+          python3 -m pip install --no-cache-dir pip-audit==2.8.0
           if [ -f requirements.txt ]; then
             pip-audit -r requirements.txt
           fi
@@ -185,6 +191,7 @@ jobs:
   compliance:
     name: Decky Compliance & Licenses
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -208,6 +215,7 @@ jobs:
   micro-benchmarks:
     name: Micro-Benchmarks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -233,6 +241,7 @@ jobs:
     name: Nightly Deep Fuzz & Mutation Gates
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -261,6 +270,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [lint, typecheck, test-frontend, test-backend, secret-scan, sast, dependency-audit, compliance, micro-benchmarks]
     permissions:
       contents: read
