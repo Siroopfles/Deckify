@@ -158,15 +158,36 @@ def _camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
 
 
+def _split_top_level_commas(raw: str) -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in raw:
+        if ch in "([<{":
+            depth += 1
+        elif ch in ")]>}":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+            continue
+        buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def test_frontend_rpc_modules_have_no_invoke_ok_and_aligned_params() -> None:
     rpc_files = sorted(FE_RPC_DIR.glob("*.ts"))
     assert rpc_files, "Expected TypeScript files under src/core/rpc/"
 
     invoke_ok_hits: list[str] = []
     param_mismatches: list[str] = []
-    plugin_methods = {
+    inspected_methods = 0
+    plugin_sigs = {
         name: [
-            p.name
+            p
             for p in inspect.signature(obj).parameters.values()
             if p.name != "self"
         ]
@@ -178,16 +199,13 @@ def test_frontend_rpc_modules_have_no_invoke_ok_and_aligned_params() -> None:
     reserved_aliases = {("create_playlist", "public"): "is_public"}
 
     fn_re = re.compile(
-        r"export\s+function\s+(\w+)\s*\(([^)]*)\)[^{]*\{\s*return\s+invokeValidated(?:<[^>]+>)?\([^,]+,\s*\"(\w+)\"",
-        re.MULTILINE | re.DOTALL,
+        r"^\s*(\w+)\s*:\s*\(([^)]*)\)\s*(?::\s*[^=]+)?=>\s*(?:\{\s*return\s+)?invokeValidated(?:WithSignal)?(?:<[^>]+>)?\(\s*\"(\w+)\"",
+        re.MULTILINE,
     )
 
     for path in rpc_files:
         text = path.read_text(encoding="utf-8")
         for m in re.finditer(r"\binvokeOk\s*\(", text):
-            # Ignore the function definition itself inside base.ts
-            if path.name == "base.ts" and "export function invokeOk" in text[max(0, m.start() - 25) : m.end() + 5]:
-                continue
             line_no = text.count("\n", 0, m.start()) + 1
             invoke_ok_hits.append(f"{path.name}:{line_no}")
 
@@ -196,22 +214,56 @@ def test_frontend_rpc_modules_have_no_invoke_ok_and_aligned_params() -> None:
 
         for m in fn_re.finditer(text):
             fe_fn, raw_params, rpc_name = m.group(1), m.group(2), m.group(3)
-            if rpc_name not in plugin_methods:
+            if rpc_name not in plugin_sigs:
                 continue
-            be_params = plugin_methods[rpc_name]
-            fe_params = []
-            for part in raw_params.split(","):
-                part = part.strip()
+            inspected_methods += 1
+            be_sig = plugin_sigs[rpc_name]
+            be_params = [p.name for p in be_sig]
+            expected = [reserved_aliases.get((rpc_name, p), p) for p in be_params]
+
+            parts = _split_top_level_commas(raw_params)
+            fe_params: list[str] = []
+            unnamed_rest = False
+            for part in parts:
                 if not part:
+                    continue
+                if part.startswith("..."):
+                    # Labeled tuple rest: `...args: [a: string, b?: number]`
+                    tuple_m = re.search(r"\[(.*)\]", part, re.DOTALL)
+                    if tuple_m:
+                        tuple_items = _split_top_level_commas(tuple_m.group(1))
+                        if all(":" in item for item in tuple_items):
+                            for item in tuple_items:
+                                ident = item.split(":", 1)[0].rstrip("?").strip()
+                                if ident:
+                                    fe_params.append(_camel_to_snake(ident))
+                        else:
+                            unnamed_rest = True
+                    else:
+                        unnamed_rest = True
                     continue
                 ident = part.split(":", 1)[0].split("=", 1)[0].rstrip("?").strip()
                 if ident:
                     fe_params.append(_camel_to_snake(ident))
-            expected = [reserved_aliases.get((rpc_name, p), p) for p in be_params]
-            if fe_params != expected:
-                param_mismatches.append(
-                    f"{path.name}:{fe_fn} -> {rpc_name}: fe={fe_params}, be={expected}"
-                )
+
+            if unnamed_rest:
+                continue
+
+            # Allow FE to omit trailing backend parameters that have default values.
+            trailing_be = be_sig[len(fe_params) :]
+            if (
+                len(fe_params) <= len(expected)
+                and fe_params == expected[: len(fe_params)]
+                and all(p.default is not inspect.Parameter.empty for p in trailing_be)
+            ):
+                continue
+
+            param_mismatches.append(
+                f"{path.name}:{fe_fn} -> {rpc_name}: fe={fe_params}, be={expected}"
+            )
 
     assert not invoke_ok_hits, f"Remaining invokeOk( call sites found: {invoke_ok_hits}"
+    assert inspected_methods >= 80, (
+        f"Expected >=80 RPC methods inspected to avoid vacuous pass, got {inspected_methods}"
+    )
     assert not param_mismatches, f"RPC parameter name mismatches: {param_mismatches}"
