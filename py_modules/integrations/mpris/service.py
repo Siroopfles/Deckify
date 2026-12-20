@@ -85,7 +85,15 @@ class MprisDbusSession:
         self.reader = reader
         self.writer = writer
         self.on_command = on_command
-        self.uid = uid if uid is not None else (os.getuid() if hasattr(os, "getuid") else 1000)
+        self.uid = (
+            uid
+            if uid is not None
+            else (
+                os.geteuid()
+                if hasattr(os, "geteuid")
+                else (os.getuid() if hasattr(os, "getuid") else 1000)
+            )
+        )
         self.machine_id = machine_id
         self._serial = 1
         self._pending: dict[int, asyncio.Future] = {}

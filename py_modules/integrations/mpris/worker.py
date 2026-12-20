@@ -25,8 +25,11 @@ async def _run_worker_main() -> None:
     sock_path = _parse_unix_bus_socket(addr) or "/run/user/1000/bus"
 
     async def _on_cmd(cmd: dict[str, Any]) -> None:
-        sys.stdout.write(json.dumps(cmd) + "\n")
-        sys.stdout.flush()
+        try:
+            sys.stdout.write(json.dumps(cmd) + "\n")
+            sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            pass
 
     session: MprisDbusSession | None = None
     writer: asyncio.StreamWriter | None = None

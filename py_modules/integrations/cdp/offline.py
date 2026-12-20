@@ -8,11 +8,14 @@ from py_modules.core.config import (
     check_disk_guardrail,
 )
 from py_modules.integrations.cdp.cache import (
+    _OFFLINE_CACHE_LOCK,
     _normalize_offline_progress,
     _normalize_offline_state,
     _update_offline_cache_entry,
+    _write_offline_cache_unlocked,
     load_offline_downloads_cache,
     save_offline_downloads_cache,
+    OFFLINE_DOWNLOADS_CACHE_FILE,
 )
 from py_modules.integrations.cdp.client import (
     DEFAULT_CDP_TIMEOUT,
@@ -279,8 +282,9 @@ def cdp_get_offline_status(
                     prog = _normalize_offline_progress(prev.get("progress", 0))
                     st = _normalize_offline_state(prev.get("offline_state"), prog)
                 else:
-                    st = "downloaded"
-                    prog = 100
+                    # Unknown availability without prior downloaded state must not report downloaded (INT-26)
+                    st = "not_downloaded"
+                    prog = 0
             merged[item_uri] = {
                 **prev,
                 **item,
@@ -288,7 +292,19 @@ def cdp_get_offline_status(
                 "progress": prog,
                 "offline_state": st,
             }
-        save_offline_downloads_cache(merged, cache_file=cache_file)
+        target_cache = cache_file or OFFLINE_DOWNLOADS_CACHE_FILE
+        with _OFFLINE_CACHE_LOCK:
+            latest = load_offline_downloads_cache(cache_file=target_cache)
+            for k, v in merged.items():
+                if (
+                    k in latest
+                    and isinstance(latest[k], dict)
+                    and latest[k].get("offline_state") == "not_downloaded"
+                    and v.get("offline_state") == "downloading"
+                ):
+                    continue
+                latest[k] = v
+            _write_offline_cache_unlocked(latest, target_cache)
 
     if filter_uris:
         merged = {u: merged[u] for u in filter_uris if u in merged}
@@ -346,8 +362,8 @@ def cdp_remove_all_offline_downloads(
     return {{ ok: true, removed_count: removed }};
     """
     res = evaluate_with_registry(body_js, port=port, timeout=timeout, eval_fn=eval_fn)
-    save_offline_downloads_cache({}, cache_file=cache_file)
     if res.get("ok"):
+        save_offline_downloads_cache({}, cache_file=cache_file)
         return {"ok": True, "removed_count": int(res.get("removed_count", len(cached_uris)))}
     return {
         "ok": False,

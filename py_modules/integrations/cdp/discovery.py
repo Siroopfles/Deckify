@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 
 from py_modules.core.config import SPOTIFY_CDP_PORT, decky
 from py_modules.integrations.cdp.client import (
@@ -10,6 +11,9 @@ from py_modules.integrations.cdp.client import (
     _strip_html,
     evaluate_with_registry,
 )
+
+# Serialize DOM navigation scripts that mutate window History (INT-27).
+_DOM_NAV_LOCK = threading.Lock()
 
 _AI_DJ_PLAYLIST_ID = "37i9dQZF1EYkqdzj48dyYq"
 _AI_DJ_NAME_RE = re.compile(r"^(?:spotify\s+)?(?:ai\s+)?dj$", re.IGNORECASE)
@@ -158,7 +162,8 @@ def _cdp_scrape_home_mixes_dom(
     eval_fn=None,
 ) -> list[dict]:
     """Scrape Daily Mix / On Repeat / Repeat Rewind playlist links from the Spotify home DOM (G-26-1)."""
-    res = evaluate_with_registry(_HOME_MIXES_DOM_JS, port=port, timeout=timeout, eval_fn=eval_fn)
+    with _DOM_NAV_LOCK:
+        res = evaluate_with_registry(_HOME_MIXES_DOM_JS, port=port, timeout=timeout, eval_fn=eval_fn)
     if not isinstance(res, dict) or not res.get("ok"):
         return []
     out: list[dict] = []

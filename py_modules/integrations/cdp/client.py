@@ -138,6 +138,7 @@ def evaluate_with_registry(
     port: int = SPOTIFY_CDP_PORT,
     timeout: float = DEFAULT_CDP_TIMEOUT,
     eval_fn=None,
+    use_breaker: bool = True,
 ) -> dict:
     """Evaluate a JS body with cached Platform.Registry preamble and clean error fallback."""
     if eval_fn is None:
@@ -145,8 +146,8 @@ def evaluate_with_registry(
 
         eval_fn = _cdp_evaluate
 
-    breaker = get_breaker("steam_cdp")
-    if not breaker.allow_request():
+    breaker = get_breaker("steam_cdp") if use_breaker else None
+    if breaker is not None and not breaker.allow_request():
         decky.logger.debug("steam_cdp circuit breaker open; short-circuiting CDP evaluation")
         return {"ok": False, "error": "CDP circuit breaker open"}
 
@@ -163,12 +164,15 @@ def evaluate_with_registry(
     try:
         res = eval_fn(expr, port=port, timeout=timeout)
         if isinstance(res, dict):
-            breaker.record_success()
+            if breaker is not None:
+                breaker.record_success()
             return res
-        breaker.record_failure()
+        if breaker is not None:
+            breaker.record_failure()
         return {"ok": False, "error": "CDP returned no result"}
     except Exception as e:
-        breaker.record_failure()
+        if breaker is not None:
+            breaker.record_failure()
         decky.logger.debug("CDP evaluate_with_registry failed: %s", e)
         return {"ok": False, "error": str(e)}
 
@@ -186,7 +190,11 @@ def wait_for_cdp_ready(
         "getService('PlayerAPI') || getService('SocialConnectAPI') || getService('PlaylistAPI')) };"
     )
     while True:
-        res = evaluate_with_registry(probe_js, port=port, timeout=2.0, eval_fn=eval_fn)
+        # Bypass breaker during startup readiness probes so transient launch failures
+        # do not trip steam_cdp before the client finishes booting (INT-25).
+        res = evaluate_with_registry(
+            probe_js, port=port, timeout=2.0, eval_fn=eval_fn, use_breaker=False
+        )
         if isinstance(res, dict) and res.get("ok") and res.get("ready"):
             return {"ok": True, "ready": True}
         remaining = deadline - time.monotonic()

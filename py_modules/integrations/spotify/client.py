@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import hashlib
 import heapq
 import itertools
@@ -71,6 +72,22 @@ _API_CACHE_LOCK = threading.Lock()
 _GET_CACHE_MAX_SIZE: int = 128
 _GET_CACHE: OrderedDict[tuple, tuple[float, dict | None]] = OrderedDict()
 _INFLIGHT_GETS: dict[tuple, dict] = {}
+_CACHE_EPOCH: int = 0
+
+
+def _clone_inflight_error(err: BaseException) -> Exception:
+    """Return a fresh Exception instance so tracebacks/notes are never shared across threads."""
+    if isinstance(err, SpotifyRateLimitError):
+        return SpotifyRateLimitError(str(err), retry_after=err.retry_after)
+    if isinstance(err, urllib.error.HTTPError):
+        return urllib.error.HTTPError(
+            err.url, err.code, str(err.msg), err.hdrs, None
+        )
+    if isinstance(err, TimeoutError):
+        return TimeoutError(str(err))
+    if isinstance(err, ValueError):
+        return ValueError(str(err))
+    return RuntimeError(f"{type(err).__name__}: {err}")
 
 
 class TokenBucketScheduler:
@@ -200,12 +217,13 @@ def _make_get_cache_key(endpoint: str, token: str, params: dict | None) -> tuple
 
 def _reset_rate_limit_breaker() -> None:
     """Reset the global HTTP 429 circuit breaker, GET cache, and rate-limiter state."""
-    global _BREAKER_FAILURES
+    global _BREAKER_FAILURES, _CACHE_EPOCH
     with _BREAKER_LOCK:
         _BREAKER_FAILURES = 0
     get_breaker("spotify_api").reset()
     get_breaker("lrclib").reset()
     with _API_CACHE_LOCK:
+        _CACHE_EPOCH += 1
         _GET_CACHE.clear()
         _INFLIGHT_GETS.clear()
     _SCHEDULER.reset()
@@ -247,7 +265,7 @@ def _spotify_api_request(
     body: dict | None = None,
     priority: int | None = None,
 ) -> dict | None:
-    global _BREAKER_FAILURES
+    global _BREAKER_FAILURES, _CACHE_EPOCH
     norm_method = (method or "GET").upper()
     breaker = get_breaker("spotify_api")
     if not breaker.allow_request():
@@ -259,11 +277,13 @@ def _spotify_api_request(
 
     if norm_method in ("PUT", "POST", "DELETE"):
         with _API_CACHE_LOCK:
+            _CACHE_EPOCH += 1
             _GET_CACHE.clear()
 
     cache_key = None
     inflight_entry = None
     is_leader = False
+    req_epoch = 0
     if norm_method == "GET":
         cache_key = _make_get_cache_key(endpoint, token, params)
         with _API_CACHE_LOCK:
@@ -272,21 +292,24 @@ def _spotify_api_request(
                 expires_at, cached_payload = cached
                 if time.monotonic() < expires_at:
                     _GET_CACHE.move_to_end(cache_key)
-                    return cached_payload
+                    return copy.deepcopy(cached_payload)
                 del _GET_CACHE[cache_key]
             existing = _INFLIGHT_GETS.get(cache_key)
             if existing is not None:
                 inflight_entry = existing
             else:
-                inflight_entry = {"event": threading.Event(), "result": None, "error": None}
+                req_epoch = _CACHE_EPOCH
+                inflight_entry = {"event": threading.Event(), "result": None, "error": None, "epoch": req_epoch}
                 _INFLIGHT_GETS[cache_key] = inflight_entry
                 is_leader = True
 
         if not is_leader and inflight_entry is not None:
-            inflight_entry["event"].wait(timeout=15.0)
+            wait_timeout = 15.0
+            if not inflight_entry["event"].wait(timeout=wait_timeout):
+                raise TimeoutError(f"Timed out waiting for inflight GET {endpoint} ({wait_timeout:.1f}s)")
             if inflight_entry["error"] is not None:
-                raise inflight_entry["error"]
-            return inflight_entry["result"]
+                raise _clone_inflight_error(inflight_entry["error"])
+            return copy.deepcopy(inflight_entry["result"])
 
     url = f"{SPOTIFY_API_BASE}/{endpoint}"
     if params:
@@ -328,12 +351,13 @@ def _spotify_api_request(
                 ttl = _get_cache_ttl(endpoint)
                 if ttl > 0.0:
                     with _API_CACHE_LOCK:
-                        _GET_CACHE[cache_key] = (time.monotonic() + ttl, result)
-                        _GET_CACHE.move_to_end(cache_key)
-                        while len(_GET_CACHE) > _GET_CACHE_MAX_SIZE:
-                            _GET_CACHE.popitem(last=False)
+                        if _CACHE_EPOCH == req_epoch:
+                            _GET_CACHE[cache_key] = (time.monotonic() + ttl, copy.deepcopy(result))
+                            _GET_CACHE.move_to_end(cache_key)
+                            while len(_GET_CACHE) > _GET_CACHE_MAX_SIZE:
+                                _GET_CACHE.popitem(last=False)
                 if is_leader and inflight_entry is not None:
-                    inflight_entry["result"] = result
+                    inflight_entry["result"] = copy.deepcopy(result)
             return result
     except urllib.error.HTTPError as e:
         err_to_raise: Exception = e

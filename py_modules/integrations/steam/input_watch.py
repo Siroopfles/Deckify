@@ -68,8 +68,9 @@ VALVE_B1_BITS: dict[int, int] = {
 
 # Steam Controller 2026 / Triton (0x1304/0x1305) report 0x42 buttons_0 bit index -> GAMEPAD_BUTTON ID.
 # Note: in 0x42, bytes 8..9 (bits 16..31 of b1) carry analog data, so b1 is not decoded via VALVE_B1_BITS.
+# Exclude deck rear-paddle bits (15=L5, 16=R5) so TRITON_0X42_B0_BITS has no duplicate button IDs (INT-19).
 TRITON_0X42_B0_BITS: dict[int, int] = {
-    **VALVE_B0_BITS,
+    **{k: v for k, v in VALVE_B0_BITS.items() if v not in (23, 24, 25, 26)},
     7: 25,   # R4
     8: 26,   # R5
     17: 23,  # L4
@@ -245,6 +246,9 @@ class ControllerInputWatcher:
         self._desktop_chords_opt_in = bool(desktop_chords_opt_in)
         self._mode_detector = mode_detector or detect_steamos_mode
         self._mode_override: str | None = None
+        self._cached_mode: str | None = None
+        self._cached_mode_ts: float = 0.0
+        self._mode_cache_ttl_s: float = 2.0
         self._running = False
         self._open_devices: dict[str, _OpenDevice] = {}
         self._recent_events: dict[tuple[int, bool], float] = {}
@@ -258,14 +262,25 @@ class ControllerInputWatcher:
 
     def set_steamos_mode(self, mode: str | None) -> None:
         self._mode_override = mode
+        self._cached_mode = mode
+        self._cached_mode_ts = time.perf_counter() if mode is not None else 0.0
 
     def is_emission_allowed(self) -> bool:
         if not self._enabled:
             return False
-        try:
-            mode = self._mode_override if self._mode_override is not None else self._mode_detector()
-        except Exception:
-            mode = "gamepadui"
+        if self._mode_override is not None:
+            mode = self._mode_override
+        else:
+            now = time.perf_counter()
+            if self._cached_mode is not None and (now - self._cached_mode_ts) < self._mode_cache_ttl_s:
+                mode = self._cached_mode
+            else:
+                try:
+                    mode = self._mode_detector()
+                except Exception:
+                    mode = "gamepadui"
+                self._cached_mode = mode
+                self._cached_mode_ts = now
         return not (mode == "desktop" and not self._desktop_chords_opt_in)
 
     def discover_devices(self) -> list[DiscoveredDevice]:
@@ -347,8 +362,8 @@ class ControllerInputWatcher:
 
         return hidraw_devices + evdev_devices
 
-    def rescan(self) -> None:
-        discovered = {dev.path: dev for dev in self.discover_devices()}
+    def _apply_discovered_devices(self, device_list: list[DiscoveredDevice]) -> None:
+        discovered = {dev.path: dev for dev in device_list}
         # Close removed devices
         for path in list(self._open_devices.keys()):
             if path not in discovered:
@@ -376,6 +391,9 @@ class ControllerInputWatcher:
             if loop is not None:
                 with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError):
                     loop.add_reader(fd, self._on_fd_readable, path)
+
+    def rescan(self) -> None:
+        self._apply_discovered_devices(self.discover_devices())
 
     def _close_device(self, path: str) -> None:
         dev = self._open_devices.pop(path, None)
@@ -483,7 +501,9 @@ class ControllerInputWatcher:
             while self._running:
                 await asyncio.sleep(RESCAN_INTERVAL_SECONDS)
                 if self._running:
-                    self.rescan()
+                    device_list = await asyncio.to_thread(self.discover_devices)
+                    if self._running:
+                        self._apply_discovered_devices(device_list)
         except asyncio.CancelledError:
             pass
 

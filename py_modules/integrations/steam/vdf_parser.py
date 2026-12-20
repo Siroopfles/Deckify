@@ -10,6 +10,7 @@ import glob
 import os
 import re
 import struct
+import threading
 import time
 import zlib
 
@@ -25,6 +26,7 @@ _TYPE_END = 8
 _MAX_DEPTH = 32
 _MAX_VDF_BYTES = 8 * 1024 * 1024
 _CACHE_TTL = 30.0
+_games_cache_lock = threading.Lock()
 _games_cache: dict = {"ts": 0.0, "games": None, "shortcuts_mtimes": {}}
 
 
@@ -115,12 +117,19 @@ def _normalize_exe_basename(exe: str | None) -> str:
 
 
 def _iter_vdf_tokens(content: str):
-    """Yield (quoted_string, brace) tokens from text VDF in linear O(n) time."""
+    """Yield (quoted_string, brace) tokens from text VDF in linear O(n) time.
+
+    Skips // line comments outside quotes and decodes basic escape sequences.
+    """
     n = len(content)
     i = 0
+    _escapes = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"'}
     while i < n:
         ch = content[i]
-        if ch == "{" or ch == "}":
+        if ch == "/" and i + 1 < n and content[i + 1] == "/":
+            nl = content.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+        elif ch == "{" or ch == "}":
             yield None, ch
             i += 1
         elif ch == '"':
@@ -130,7 +139,8 @@ def _iter_vdf_tokens(content: str):
                 c = content[i]
                 if c == "\\":
                     if i + 1 < n:
-                        chars.append(content[i + 1])
+                        nxt = content[i + 1]
+                        chars.append(_escapes.get(nxt, nxt))
                         i += 2
                     else:
                         i += 1
@@ -369,9 +379,9 @@ def _read_bounded_vdf(path: str) -> bytes | None:
     return data
 
 
-def _scan_non_steam_games() -> list[dict]:
+def _scan_non_steam_games(shortcuts_paths: list[str] | None = None) -> list[dict]:
     games: dict[int, dict] = {}
-    for path in _shortcuts_paths():
+    for path in (shortcuts_paths if shortcuts_paths is not None else _shortcuts_paths()):
         data = _read_bounded_vdf(path)
         if data is None:
             continue
@@ -408,26 +418,35 @@ def _scan_non_steam_games() -> list[dict]:
 def get_installed_games(force_refresh: bool = False) -> list[dict]:
     """Aggregate Steam + Non-Steam games, cached for 30s or until shortcuts.vdf mtime changes."""
     now = time.monotonic()
-    cached = _games_cache["games"]
-    current_mtimes = _collect_shortcuts_mtimes()
-    mtimes_changed = current_mtimes != _games_cache.get("shortcuts_mtimes")
-    if (
-        not force_refresh
-        and not mtimes_changed
-        and cached is not None
-        and (now - _games_cache["ts"]) < _CACHE_TTL
-    ):
-        return list(cached)
+    shortcut_paths = _shortcuts_paths()
+    current_mtimes: dict[str, int] = {}
+    for path in shortcut_paths:
+        try:
+            st = os.lstat(path)
+            current_mtimes[path] = int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000)))
+        except OSError:
+            continue
+    with _games_cache_lock:
+        cached = _games_cache["games"]
+        mtimes_changed = current_mtimes != _games_cache.get("shortcuts_mtimes")
+        if (
+            not force_refresh
+            and not mtimes_changed
+            and cached is not None
+            and (now - _games_cache["ts"]) < _CACHE_TTL
+        ):
+            return list(cached)
     try:
-        games = _scan_steam_games() + _scan_non_steam_games()
+        games = _scan_steam_games() + _scan_non_steam_games(shortcuts_paths=shortcut_paths)
     except Exception as e:
         decky.logger.error("get_installed_games failed: %s", e)
         games = []
     games.sort(key=lambda g: g["name"].lower())
-    _games_cache["games"] = games
-    _games_cache["ts"] = now
-    _games_cache["shortcuts_mtimes"] = current_mtimes
-    return list(games)
+    with _games_cache_lock:
+        _games_cache["games"] = games
+        _games_cache["ts"] = now
+        _games_cache["shortcuts_mtimes"] = current_mtimes
+        return list(games)
 
 
 def match_non_steam_game(
