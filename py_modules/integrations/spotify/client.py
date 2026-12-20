@@ -67,7 +67,7 @@ _BREAKER_FAILURES: int = 0
 _BREAKER_BASE_SECONDS: float = 5.0
 _BREAKER_MAX_SECONDS: float = 60.0
 
-_CACHE_LOCK = threading.Lock()
+_API_CACHE_LOCK = threading.Lock()
 _GET_CACHE_MAX_SIZE: int = 128
 _GET_CACHE: OrderedDict[tuple, tuple[float, dict | None]] = OrderedDict()
 _INFLIGHT_GETS: dict[tuple, dict] = {}
@@ -205,7 +205,7 @@ def _reset_rate_limit_breaker() -> None:
         _BREAKER_FAILURES = 0
     get_breaker("spotify_api").reset()
     get_breaker("lrclib").reset()
-    with _CACHE_LOCK:
+    with _API_CACHE_LOCK:
         _GET_CACHE.clear()
         _INFLIGHT_GETS.clear()
     _SCHEDULER.reset()
@@ -258,7 +258,7 @@ def _spotify_api_request(
         )
 
     if norm_method in ("PUT", "POST", "DELETE"):
-        with _CACHE_LOCK:
+        with _API_CACHE_LOCK:
             _GET_CACHE.clear()
 
     cache_key = None
@@ -266,7 +266,7 @@ def _spotify_api_request(
     is_leader = False
     if norm_method == "GET":
         cache_key = _make_get_cache_key(endpoint, token, params)
-        with _CACHE_LOCK:
+        with _API_CACHE_LOCK:
             cached = _GET_CACHE.get(cache_key)
             if cached is not None:
                 expires_at, cached_payload = cached
@@ -327,7 +327,7 @@ def _spotify_api_request(
             if norm_method == "GET" and cache_key is not None:
                 ttl = _get_cache_ttl(endpoint)
                 if ttl > 0.0:
-                    with _CACHE_LOCK:
+                    with _API_CACHE_LOCK:
                         _GET_CACHE[cache_key] = (time.monotonic() + ttl, result)
                         _GET_CACHE.move_to_end(cache_key)
                         while len(_GET_CACHE) > _GET_CACHE_MAX_SIZE:
@@ -376,7 +376,7 @@ def _spotify_api_request(
         raise
     finally:
         if norm_method == "GET" and is_leader and cache_key is not None and inflight_entry is not None:
-            with _CACHE_LOCK:
+            with _API_CACHE_LOCK:
                 if _INFLIGHT_GETS.get(cache_key) is inflight_entry:
                     del _INFLIGHT_GETS[cache_key]
             inflight_entry["event"].set()
@@ -423,7 +423,8 @@ def _parse_spotify_rootlist_folders(raw_bytes: bytes) -> list[dict]:
 
 
 _LYRICS_CACHE: OrderedDict[str, dict] = OrderedDict()
-_CACHE_LOCK = threading.Lock()
+_LYRICS_CACHE_LOCK = threading.Lock()
+_CACHE_LOCK = _LYRICS_CACHE_LOCK  # Backwards-compatible alias for legacy callers/tests
 _CACHE_MAX_ENTRIES = 100
 _LYRICS_CACHE_TTL_S = 3600.0
 _LRCLIB_USER_AGENT = "Deckify/0.3.0 (https://github.com/Siroopfles/Deckify)"
@@ -601,7 +602,7 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
 
 def _clear_lyrics_cache() -> None:
     """Clear in-memory and on-disk (.lrc and legacy .json) lyrics cache."""
-    with _CACHE_LOCK:
+    with _LYRICS_CACHE_LOCK:
         _LYRICS_CACHE.clear()
         if os.path.isdir(LYRICS_CACHE_DIR):
             try:
@@ -616,7 +617,7 @@ def _clear_lyrics_cache() -> None:
 
 def _get_cached_lyrics(key: str) -> dict | None:
     now = time.time()
-    with _CACHE_LOCK:
+    with _LYRICS_CACHE_LOCK:
         if key in _LYRICS_CACHE:
             entry = _LYRICS_CACHE[key]
             cached_at = entry.get("_cached_at", now)
@@ -657,7 +658,7 @@ def _put_cached_lyrics(
     if not data.get("synced_lyrics") and not data.get("plain_lyrics"):
         return
 
-    with _CACHE_LOCK:
+    with _LYRICS_CACHE_LOCK:
         stored = dict(data)
         stored["cached"] = False
         stored["_cached_at"] = time.time()
