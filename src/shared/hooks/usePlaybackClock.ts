@@ -14,6 +14,7 @@ export function getScrubStepMs(durationMs: number): number {
 }
 
 export const DEFAULT_INTENT_PROTECTION_MS = 1800;
+export const MAX_CLOCK_DELTA_MS = 10000;
 
 export interface PlaybackClockOptions {
   serverPositionMs: number;
@@ -47,6 +48,7 @@ export interface UsePlaybackClockResult {
 export class PlaybackClockController {
   private basePosition: number;
   private syncTime: number;
+  private lastSampleTime: number;
   private isPlaying: boolean;
   private durationMs: number;
   private trackId?: string | null;
@@ -67,6 +69,7 @@ export class PlaybackClockController {
   constructor(options: PlaybackClockOptions) {
     this.basePosition = Math.max(0, options.serverPositionMs);
     this.syncTime = nowMs();
+    this.lastSampleTime = this.syncTime;
     this.isPlaying = options.isPlaying;
     this.durationMs = options.durationMs;
     this.trackId = options.trackId;
@@ -93,7 +96,28 @@ export class PlaybackClockController {
     }
   }
 
+  private resetScrubState(now: number): void {
+    if (this.seekTimer) {
+      clearTimeout(this.seekTimer);
+      this.seekTimer = null;
+    }
+    this.isScrubbing = false;
+    this.scrubPosition = 0;
+    this.lastSeekTime = null;
+    this.syncTime = now;
+    this.lastSampleTime = now;
+  }
+
   public getInterpolatedPosition(now = nowMs()): number {
+    const sampleGap = now - this.lastSampleTime;
+    if (sampleGap > MAX_CLOCK_DELTA_MS) {
+      // Suspend/resume detected: cap jump and reset pending scrub state.
+      this.resetScrubState(now);
+      return this.durationMs > 0
+        ? Math.min(this.durationMs, Math.max(0, this.basePosition))
+        : Math.max(0, this.basePosition);
+    }
+    this.lastSampleTime = now;
     const elapsed = this.isPlaying
       ? Math.max(0, now - this.syncTime) * this.playbackSpeed
       : 0;
@@ -134,6 +158,18 @@ export class PlaybackClockController {
       this.playbackSpeed = nextSpeed;
     }
 
+    const trackChanged = options.trackId !== this.trackId;
+    const suspendJump = now - this.lastSampleTime > MAX_CLOCK_DELTA_MS;
+    if (trackChanged || suspendJump) {
+      this.resetScrubState(now);
+      this.trackId = options.trackId;
+      this.isPlaying = options.isPlaying;
+      this.basePosition = Math.max(0, options.serverPositionMs);
+      this.notify();
+      this.startTicker();
+      return;
+    }
+
     // D-05: Post-seek suppression window
     if (this.lastSeekTime !== null && now - this.lastSeekTime < this.suppressServerWindowMs) {
       if (speedChanged) {
@@ -147,7 +183,6 @@ export class PlaybackClockController {
       return;
     }
 
-    const trackChanged = options.trackId !== this.trackId;
     const playStateChanged = options.isPlaying !== this.isPlaying;
     this.trackId = options.trackId;
     this.isPlaying = options.isPlaying;
@@ -156,9 +191,10 @@ export class PlaybackClockController {
     const drift = Math.abs(options.serverPositionMs - currentPos);
 
     // D-01: Drift threshold resync
-    if (trackChanged || playStateChanged || drift > this.driftThresholdMs) {
+    if (playStateChanged || drift > this.driftThresholdMs) {
       this.basePosition = Math.max(0, options.serverPositionMs);
       this.syncTime = now;
+      this.lastSampleTime = now;
       this.notify();
     } else if (speedChanged) {
       this.notify();
@@ -468,10 +504,13 @@ interface ClockSyncParams {
   getInterpolatedPosition: () => number;
   basePositionRef: MutableRefObject<number>;
   syncTimeRef: MutableRefObject<number>;
+  lastSampleTimeRef: MutableRefObject<number>;
   speedRef: MutableRefObject<number>;
   prevTrackIdRef: MutableRefObject<string | null | undefined>;
   prevIsPlayingRef: MutableRefObject<boolean>;
   lastSeekTimeRef: MutableRefObject<number | null>;
+  setIsScrubbing: (v: boolean) => void;
+  setScrubPositionMs: (v: number) => void;
   setDisplayPositionMs: (v: number) => void;
 }
 
@@ -488,10 +527,13 @@ function useClockServerSync(params: ClockSyncParams) {
     getInterpolatedPosition,
     basePositionRef,
     syncTimeRef,
+    lastSampleTimeRef,
     speedRef,
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    setIsScrubbing,
+    setScrubPositionMs,
     setDisplayPositionMs,
   } = params;
 
@@ -508,6 +550,22 @@ function useClockServerSync(params: ClockSyncParams) {
       speedRef.current = safeSpeed;
     }
 
+    const trackChanged = trackId !== prevTrackIdRef.current;
+    const suspendJump = now - lastSampleTimeRef.current > MAX_CLOCK_DELTA_MS;
+    if (trackChanged || suspendJump) {
+      prevTrackIdRef.current = trackId;
+      prevIsPlayingRef.current = isPlaying;
+      lastSeekTimeRef.current = null;
+      setIsScrubbing(false);
+      setScrubPositionMs(0);
+      const clamped = clampPosition(serverPositionMs, durationMs);
+      basePositionRef.current = clamped;
+      syncTimeRef.current = now;
+      lastSampleTimeRef.current = now;
+      setDisplayPositionMs(clamped);
+      return;
+    }
+
     if (
       (lastSeekTimeRef.current !== null && now - lastSeekTimeRef.current < suppressServerWindowMs) ||
       isScrubbing
@@ -515,16 +573,16 @@ function useClockServerSync(params: ClockSyncParams) {
       return;
     }
 
-    const trackChanged = trackId !== prevTrackIdRef.current;
     const playStateChanged = isPlaying !== prevIsPlayingRef.current;
     prevTrackIdRef.current = trackId;
     prevIsPlayingRef.current = isPlaying;
 
     const drift = Math.abs(serverPositionMs - getInterpolatedPosition());
-    if (trackChanged || playStateChanged || drift > driftThresholdMs) {
+    if (playStateChanged || drift > driftThresholdMs) {
       const clamped = clampPosition(serverPositionMs, durationMs);
       basePositionRef.current = clamped;
       syncTimeRef.current = now;
+      lastSampleTimeRef.current = now;
       setDisplayPositionMs(clamped);
     }
   }, [
@@ -539,10 +597,13 @@ function useClockServerSync(params: ClockSyncParams) {
     getInterpolatedPosition,
     basePositionRef,
     syncTimeRef,
+    lastSampleTimeRef,
     speedRef,
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    setIsScrubbing,
+    setScrubPositionMs,
     setDisplayPositionMs,
   ]);
 }
@@ -565,6 +626,7 @@ export function usePlaybackClock({
   const safeSpeed = normalizePlaybackSpeed(playbackSpeed);
   const basePositionRef = useRef<number>(serverPositionMs);
   const syncTimeRef = useRef<number>(nowMs());
+  const lastSampleTimeRef = useRef<number>(syncTimeRef.current);
   const speedRef = useRef<number>(safeSpeed);
   const prevTrackIdRef = useRef<string | null | undefined>(trackId);
   const prevIsPlayingRef = useRef<boolean>(isPlaying);
@@ -578,6 +640,14 @@ export function usePlaybackClock({
 
   const getInterpolatedPosition = useCallback(() => {
     const now = nowMs();
+    if (now - lastSampleTimeRef.current > MAX_CLOCK_DELTA_MS) {
+      lastSampleTimeRef.current = now;
+      syncTimeRef.current = now;
+      return durationMs > 0
+        ? Math.min(durationMs, Math.max(0, basePositionRef.current))
+        : Math.max(0, basePositionRef.current);
+    }
+    lastSampleTimeRef.current = now;
     const elapsed = isPlaying
       ? Math.max(0, now - syncTimeRef.current) * speedRef.current
       : 0;
@@ -603,10 +673,13 @@ export function usePlaybackClock({
     getInterpolatedPosition,
     basePositionRef,
     syncTimeRef,
+    lastSampleTimeRef,
     speedRef,
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    setIsScrubbing,
+    setScrubPositionMs,
     setDisplayPositionMs,
   });
 

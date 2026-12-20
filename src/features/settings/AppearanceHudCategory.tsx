@@ -1,6 +1,6 @@
 import { FC } from "react";
 import { Focusable, ToggleField } from "@decky/ui";
-import { translate, useTranslation } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { CARD_STYLE } from "./StorageDashboardCard";
 import type {
@@ -20,7 +20,7 @@ import {
   readNumSetting,
   readStrSetting,
   renderAccentThemeCard,
-  renderEcoModeCard,
+  EcoModeCard,
   renderOverlayHudSettingsCard,
   useSettingsTabController,
 } from "./settingsCards";
@@ -67,13 +67,15 @@ export function buildAppearanceHudEntries({
       categoryId: "appearance_hud",
       title: "Eco Mode & Power Saving",
       keywords: "eco power battery oled suspend animation timeout sleep",
-      node: renderEcoModeCard({
-        ecoStatus: effectiveEcoStatus,
-        ecoEnabled: readBoolSetting(ls, rs, "eco_mode_enabled", true),
-        timeoutMinutes: readNumSetting(ls, rs, "eco_timeout_minutes", 15),
-        sleepSpotifyClient: readBoolSetting(ls, rs, "eco_sleep_spotify_client", false),
-        onUpdateSetting: onPhase21,
-      }),
+      node: (
+        <EcoModeCard
+          ecoStatus={effectiveEcoStatus}
+          ecoEnabled={readBoolSetting(ls, rs, "eco_mode_enabled", true)}
+          timeoutMinutes={readNumSetting(ls, rs, "eco_timeout_minutes", 15)}
+          sleepSpotifyClient={readBoolSetting(ls, rs, "eco_sleep_spotify_client", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
     });
   }
 
@@ -251,19 +253,21 @@ const AudioFeaturesLyricsCard: FC<{
   externalFallback: boolean;
   translationDefault: boolean;
   onUpdateSetting: (key: string, val: unknown) => void;
-}> = ({ badgesEnabled, keyFormat, externalFallback, translationDefault, onUpdateSetting }) => (
+}> = ({ badgesEnabled, keyFormat, externalFallback, translationDefault, onUpdateSetting }) => {
+  const { t } = useTranslation();
+  return (
   <div data-testid="audio-features-lyrics-card" style={CARD_STYLE}>
     <h3 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px 0", color: "var(--deckify-accent, #1DB954)" }}>
-      {translate("audioFeatures.settingsCardTitle")}
+      {t("audioFeatures.settingsCardTitle")}
     </h3>
     <ToggleField
-      label={translate("audioFeatures.showBadgesLabel")}
+      label={t("audioFeatures.showBadgesLabel")}
       checked={badgesEnabled}
       onChange={(val) => onUpdateSetting("audio_features_badges_enabled", val)}
     />
     <div style={{ margin: "8px 0 12px 0", opacity: badgesEnabled ? 1 : 0.5 }}>
       <div style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 6 }}>
-        {translate("audioFeatures.keyFormatLabel")}
+        {t("audioFeatures.keyFormatLabel")}
       </div>
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {(["standard", "camelot"] as const).map((fmt) => {
@@ -288,25 +292,26 @@ const AudioFeaturesLyricsCard: FC<{
                 color: active ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
               }}
             >
-              {translate(labelKey)}
+              {t(labelKey)}
             </DeckifyPillButton>
           );
         })}
       </Focusable>
     </div>
     <ToggleField
-      label={translate("audioFeatures.externalFallbackLabel")}
-      description={translate("audioFeatures.externalFallbackHint")}
+      label={t("audioFeatures.externalFallbackLabel")}
+      description={t("audioFeatures.externalFallbackHint")}
       checked={externalFallback}
       onChange={(val) => onUpdateSetting("audio_features_external_fallback", val)}
     />
     <ToggleField
-      label={translate("lyrics.translationDefaultLabel")}
+      label={t("lyrics.translationDefaultLabel")}
       checked={translationDefault}
       onChange={(val) => onUpdateSetting("lyrics_translation_enabled", val)}
     />
   </div>
-);
+  );
+};
 
 export const AppearanceHudCategory: FC<AppearanceHudCategoryProps> = (props) => (
   <>

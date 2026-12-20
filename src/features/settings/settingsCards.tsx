@@ -24,7 +24,7 @@ import {
   normalizeFeatureStatuses,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
-import { setUiLanguage, SUPPORTED_LOCALES, translate, type UiLanguageSetting, useTranslation } from "../../i18n";
+import { setUiLanguage, SUPPORTED_LOCALES, type UiLanguageSetting, useTranslation } from "../../i18n";
 import { DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { ChordBindingsCard } from "./ChordBindingsCard";
 import { ResetStatsConfirmModal } from "../stats/StatsTab";
@@ -148,19 +148,25 @@ interface EcoModeCardProps {
   onUpdateSetting: (key: string, value: unknown) => void;
 }
 
+export const EcoModeCard: FC<EcoModeCardProps> = (props) => {
+  const { t } = useTranslation();
+  return renderEcoModeCard({ ...props, t });
+};
+
 export function renderEcoModeCard({
   ecoStatus,
   ecoEnabled,
   timeoutMinutes,
   sleepSpotifyClient,
   onUpdateSetting,
-}: EcoModeCardProps) {
+  t,
+}: EcoModeCardProps & { t: ReturnType<typeof useTranslation>["t"] }) {
   const badge = getEcoBadgeInfo(ecoStatus);
   return (
     <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-          <FaLeaf /> {translate("settings.ecoMode")}
+          <FaLeaf /> {t("settings.ecoMode")}
         </h3>
         <span
           style={{
@@ -182,13 +188,13 @@ export function renderEcoModeCard({
       </p>
       <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <ToggleField
-          label={translate("settings.enableEcoMode")}
+          label={t("settings.enableEcoMode")}
           description="Suspend non-essential animations during gameplay on battery and sleep idle paused engines."
           checked={ecoEnabled}
           onChange={(v: boolean) => onUpdateSetting("eco_mode_enabled", v)}
         />
         <SliderField
-          label={translate("settings.inactivitySleep")}
+          label={t("settings.inactivitySleep")}
           description="Put the paused engine to sleep after this duration on battery."
           min={getSettingMeta("features.eco_timeout_minutes")?.min ?? 5}
           max={getSettingMeta("features.eco_timeout_minutes")?.max ?? 30}
@@ -202,7 +208,7 @@ export function renderEcoModeCard({
           }
         />
         <ToggleField
-          label={translate("settings.sleepOfficialClient")}
+          label={t("settings.sleepOfficialClient")}
           description="Also allow Eco-Mode to sleep the Official Spotify Client (by default only Deckify-managed librespot/spotifyd sleeps)."
           checked={sleepSpotifyClient}
           disabled={!ecoEnabled}
@@ -271,7 +277,9 @@ export const TvSettingsCard: FC<TvSettingsCardProps> = ({
   tvConnected,
   hardwareLabel,
   onUpdateSetting,
-}) => (
+}) => {
+  const { t } = useTranslation();
+  return (
   <div
     data-testid="tv-settings-card"
     style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}
@@ -297,7 +305,7 @@ export const TvSettingsCard: FC<TvSettingsCardProps> = ({
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {renderTvPillGroup({ title: "TV Auto-Activation", options: TV_AUTO_ACTIVATE_OPTIONS, activeId: autoActivateMode, onSelect: (id) => onUpdateSetting("tv_auto_activate_mode", id) })}
       <ToggleField
-        label={translate("settings.enableSpectrumVisualizer")}
+        label={t("settings.enableSpectrumVisualizer")}
         description="Stream real-time PipeWire audio spectrum bars in TV Split-View."
         checked={visualizerEnabled}
         onChange={(v: boolean) => onUpdateSetting("tv_visualizer_enabled", v)}
@@ -311,7 +319,8 @@ export const TvSettingsCard: FC<TvSettingsCardProps> = ({
       />
     </Focusable>
   </div>
-);
+  );
+};
 
 export interface SettingsTabProps {
   status: StatusResponse | null;
@@ -570,6 +579,7 @@ export function renderOfflineTravelModeCard({
   onToggleTravel,
   onToggleAutoTravel,
   onToggleShowOnline,
+  t,
 }: {
   travelModeEnabled: boolean;
   travelModeAutoEnabled: boolean;
@@ -577,6 +587,7 @@ export function renderOfflineTravelModeCard({
   onToggleTravel: (val: boolean) => void;
   onToggleAutoTravel: (val: boolean) => void;
   onToggleShowOnline: (val: boolean) => void;
+  t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
   <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
@@ -584,7 +595,7 @@ export function renderOfflineTravelModeCard({
       <FaWifi /> Offline &amp; Travel Mode
     </h3>
     <ToggleField
-      label={translate("settings.travelMode")}
+      label={t("settings.travelMode")}
       description="Filter library views to locally downloaded playlists, albums, and episodes"
       checked={travelModeEnabled}
       onChange={onToggleTravel}
@@ -916,7 +927,7 @@ export const OfflineTravelSection: FC<{
 
   return (
     <>
-      {renderOfflineTravelModeCard({ travelModeEnabled: travelModeEnabled, travelModeAutoEnabled: travelModeAutoEnabled, travelModeShowWhenOnline: travelModeShowWhenOnline, onToggleTravel: handleTravelToggle, onToggleAutoTravel: handleAutoTravelToggle, onToggleShowOnline: (v) => void onUpdateSetting("travel_mode_show_when_online", v) })}
+      {renderOfflineTravelModeCard({ travelModeEnabled: travelModeEnabled, travelModeAutoEnabled: travelModeAutoEnabled, travelModeShowWhenOnline: travelModeShowWhenOnline, onToggleTravel: handleTravelToggle, onToggleAutoTravel: handleAutoTravelToggle, onToggleShowOnline: (v) => void onUpdateSetting("travel_mode_show_when_online", v), t })}
       {renderOfflineStorageCard({ items: state.items, freeGb: state.freeGb, offlineMinFreeGb: offlineMinFreeGb, offlineStoragePath: offlineStoragePath, cacheQuotaMb: cacheQuotaMb, cacheUsage: cacheUsage, isClearingCache: outbox.isClearingCache, pathInput: pathInput, isApplyingPath: isApplyingPath, onChangePathInput: setPathInput, onApplyPath: () => void applyOfflineStoragePath({ pathInput, setIsApplyingPath, showToast, loadDownloads, onReloadOfflineDownloads, refreshStatus }), onClearCache: () => void outbox.handleClearAllCache(), onUpdateSetting: onUpdateSetting, onChangeQuotaLocal: (q) => setCacheUsage((prev) => ({ ...prev, quotaMb: q })), onRemoveSingle: (item) => void handleRemoveSingle(item), onOpenBulkDelete: () => setShowBulkDeleteModal(true), t })}
       {renderOfflineSyncQueueCard({ outboxState: outboxState, isSyncingOutbox: outbox.isSyncingOutbox, onDismissFailed: () => void outbox.handleDismissFailedOutbox(), onClear: () => void outbox.handleClearOutbox(), onSyncNow: () => void outbox.handleSyncNowOutbox(), t })}
       {showBulkDeleteModal && (

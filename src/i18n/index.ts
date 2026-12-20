@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { LocaleResult } from "../contracts/rpc";
 import { en } from "./locales/en";
 import type {
@@ -84,12 +84,26 @@ interface SteamWindowLike {
 }
 
 let currentUiLanguage: UiLanguageSetting = "auto";
+let localeRevision = 0;
 const subscribers = new Set<() => void>();
 
 function notifySubscribers(): void {
+  localeRevision += 1;
   for (const cb of subscribers) {
     cb();
   }
+}
+
+function subscribeToLocale(cb: () => void): () => void {
+  subscribers.add(cb);
+  return () => {
+    subscribers.delete(cb);
+  };
+}
+
+function getLocaleSnapshot(): string {
+  const resolved = getResolvedLocale();
+  return `${currentUiLanguage}:${resolved}:${localeRevision}`;
 }
 
 function normalizeLanguageTag(raw: string | undefined | null): SupportedLocale | null {
@@ -113,16 +127,24 @@ function normalizeLanguageTag(raw: string | undefined | null): SupportedLocale |
 export function detectSteamLocale(): SupportedLocale {
   if (typeof window !== "undefined") {
     const win = window as unknown as SteamWindowLike;
-    const steamClientLang = win?.SteamClient?.Settings?.GetCurrentLanguage?.();
-    const mappedClient = normalizeLanguageTag(steamClientLang);
-    if (mappedClient) {
-      return mappedClient;
+    try {
+      const steamClientLang = win?.SteamClient?.Settings?.GetCurrentLanguage?.();
+      const mappedClient = normalizeLanguageTag(steamClientLang);
+      if (mappedClient) {
+        return mappedClient;
+      }
+    } catch {
+      // SteamClient may throw before GamepadUI initializes or inside restricted contexts.
     }
 
-    const locMgrLang = win?.LocalizationManager?.m_rgLocalesToUse?.[0];
-    const mappedLocMgr = normalizeLanguageTag(locMgrLang);
-    if (mappedLocMgr) {
-      return mappedLocMgr;
+    try {
+      const locMgrLang = win?.LocalizationManager?.m_rgLocalesToUse?.[0];
+      const mappedLocMgr = normalizeLanguageTag(locMgrLang);
+      if (mappedLocMgr) {
+        return mappedLocMgr;
+      }
+    } catch {
+      // Fall through to navigator.language / "en".
     }
   }
 
@@ -196,18 +218,18 @@ export async function loadLocale(locale: SupportedLocale): Promise<TranslationDi
   return task;
 }
 
-export function setUiLanguage(lang: UiLanguageSetting | string): void {
+export async function setUiLanguage(lang: UiLanguageSetting | string): Promise<void> {
   const next: UiLanguageSetting =
     lang === "auto" || isSupportedLocale(lang) ? lang : "auto";
-  if (next === currentUiLanguage) {
-    return;
-  }
+  const changed = next !== currentUiLanguage;
   currentUiLanguage = next;
   const resolved = getResolvedLocale();
-  if (resolved !== "en" && !LOCALE_DICTIONARIES[resolved]) {
-    void loadLocale(resolved);
+  if (changed) {
+    notifySubscribers();
   }
-  notifySubscribers();
+  if (resolved !== "en" && !LOCALE_DICTIONARIES[resolved]) {
+    await loadLocale(resolved);
+  }
 }
 
 export function getUiLanguage(): UiLanguageSetting {
@@ -368,22 +390,14 @@ function getTranslationHandle(
 }
 
 export function useTranslation() {
-  const [uiLanguage, setLocalLang] = useState<UiLanguageSetting>(currentUiLanguage);
-  const [, setLocaleRevision] = useState<number>(0);
-
-  useEffect(() => {
-    const onChange = () => {
-      setLocalLang(currentUiLanguage);
-      setLocaleRevision((r) => r + 1);
-    };
-    subscribers.add(onChange);
-    return () => {
-      subscribers.delete(onChange);
-    };
-  }, []);
-
-  const locale: SupportedLocale =
-    uiLanguage === "auto" ? detectSteamLocale() : uiLanguage;
+  const snapshot = useSyncExternalStore(
+    subscribeToLocale,
+    getLocaleSnapshot,
+    getLocaleSnapshot,
+  );
+  const [uiLanguageRaw, localeRaw] = snapshot.split(":");
+  const uiLanguage = (uiLanguageRaw as UiLanguageSetting) || currentUiLanguage;
+  const locale = (localeRaw as SupportedLocale) || getResolvedLocale();
 
   useEffect(() => {
     if (locale !== "en" && !LOCALE_DICTIONARIES[locale]) {

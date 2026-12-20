@@ -3,7 +3,7 @@ import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import { rpcClient } from "../../core/rpcClient";
-import { translate } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import { FeatureStatus, SyncedLine, isFeatureActive } from "../../contracts/types";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
@@ -150,6 +150,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   onToggleKaraoke,
   onToggleTranslation,
 }) => {
+  const { t } = useTranslation();
   const hasOffset = trackOffsetMs !== 0;
   return (
     <Focusable
@@ -216,7 +217,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         }}
       >
         <FaMicrophone size={11} style={{ marginRight: 4 }} />
-        {translate("lyrics.karaokeToggle")}
+        {t("lyrics.karaokeToggle")}
       </InteractiveRow>
       <InteractiveRow
         data-testid="lyrics-translation-toggle"
@@ -230,7 +231,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         }}
       >
         <FaLanguage size={12} style={{ marginRight: 4 }} />
-        {translate("lyrics.translationToggle")}
+        {t("lyrics.translationToggle")}
       </InteractiveRow>
       <span style={{ marginLeft: "auto", fontSize: 12, opacity: 0.55 }}>
         X -0.5s · Y +0.5s

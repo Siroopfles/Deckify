@@ -22,7 +22,7 @@ import {
   FaMoon,
 } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
-import { translate, useTranslation } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import { useAccentTheme } from "../../core/themeBus";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
@@ -155,6 +155,7 @@ const AudioFeaturesBadgesRow: FC<{
   feature: AudioFeatureEntry | null;
   keyFormat: "standard" | "camelot";
 }> = ({ feature, keyFormat }) => {
+  const { t } = useTranslation();
   if (!feature) return null;
   const hasBpm = typeof feature.bpm === "number" && Number.isFinite(feature.bpm) && feature.bpm > 0;
   const hasEnergy = typeof feature.energy === "number" && Number.isFinite(feature.energy) && feature.energy >= 0;
@@ -169,17 +170,17 @@ const AudioFeaturesBadgesRow: FC<{
     >
       {hasBpm && (
         <span data-testid="audio-badge-bpm" style={AUDIO_BADGE_STYLE}>
-          {translate("audioFeatures.badgeBpm", { bpm: Math.round(feature.bpm as number) })}
+          {t("audioFeatures.badgeBpm", { bpm: Math.round(feature.bpm as number) })}
         </span>
       )}
       {hasEnergy && (
         <span data-testid="audio-badge-energy" style={AUDIO_BADGE_STYLE}>
-          {translate("audioFeatures.badgeEnergy", { energy: Math.round((feature.energy as number) * 100) })}
+          {t("audioFeatures.badgeEnergy", { energy: Math.round((feature.energy as number) * 100) })}
         </span>
       )}
       {hasKey && (
         <span data-testid="audio-badge-key" style={AUDIO_BADGE_STYLE}>
-          {translate("audioFeatures.badgeKey", { key: keyText as string })}
+          {t("audioFeatures.badgeKey", { key: keyText as string })}
         </span>
       )}
     </Focusable>
@@ -238,6 +239,7 @@ const PodcastChaptersSection: FC<{
   onToggleExpanded: () => void;
   onSeekPlayback?: (timeMs: number) => void;
 }> = ({ chapters, positionMs, expanded, onToggleExpanded, onSeekPlayback }) => {
+  const { t } = useTranslation();
   if (chapters.length < 2) return null;
   const activeChapter = getActiveChapter(chapters, positionMs);
 
@@ -255,7 +257,7 @@ const PodcastChaptersSection: FC<{
             whiteSpace: "nowrap",
           }}
         >
-          <span>{translate("chapters.currentPrefix")} </span>
+          <span>{t("chapters.currentPrefix")} </span>
           <span style={{ color: "var(--deckify-accent, #1DB954)", fontWeight: 600 }}>
             {activeChapter.label}
           </span>
@@ -276,7 +278,7 @@ const PodcastChaptersSection: FC<{
         }}
       >
         <FaListUl size={11} />
-        <span>{translate("chapters.toggleLabel", { count: chapters.length })}</span>
+        <span>{t("chapters.toggleLabel", { count: chapters.length })}</span>
         {expanded ? <FaChevronUp size={10} /> : <FaChevronDown size={10} />}
       </DeckifyPillButton>
       {expanded && (

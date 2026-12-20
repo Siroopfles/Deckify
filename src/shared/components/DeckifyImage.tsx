@@ -42,6 +42,7 @@ function ensureShimmerStyle(): void {
 
 export interface DeckifyImageProps {
   src?: string | null;
+  alt?: string;
   width?: number | string;
   height?: number | string;
   style?: CSSProperties;
@@ -125,6 +126,7 @@ function useResolvedImageSource(src?: string | null) {
 
 export function DeckifyImage({
   src,
+  alt = "",
   width,
   height,
   style,
@@ -139,6 +141,7 @@ export function DeckifyImage({
       // eslint-disable-next-line deckify/no-raw-img -- DeckifyImage is the CSP Base64 image proxy wrapper
       <img
         src={dataUrl}
+        alt={alt}
         width={width}
         height={height}
         style={{ objectFit: "cover", flexShrink: 0, ...style }}
