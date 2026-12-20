@@ -187,6 +187,21 @@ def _get_cached_mix_tracks(pid: str) -> list[dict]:
     return []
 
 
+_PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _validate_playlist_id(raw_id: object) -> str | None:
+    """Extract and strictly validate a Spotify playlist ID (DOM-14)."""
+    if not isinstance(raw_id, str):
+        return None
+    pid = raw_id.strip()
+    if pid.startswith("spotify:playlist:"):
+        pid = pid.split(":", 2)[2].strip()
+    if not pid or ".." in pid or not _PLAYLIST_ID_RE.match(pid):
+        return None
+    return pid
+
+
 def _get_cached_mix_meta(pid: str) -> tuple[str, str]:
     """Return (name, description) for a cached algorithmic mix matching pid, or ('', '')."""
     if not pid:
@@ -213,14 +228,12 @@ async def get_playlist_tracks(
     limit: int = 50,
 ) -> dict:
     """Fetch tracks belonging to a playlist."""
-    if not playlist_id or not str(playlist_id).strip():
-        return {"ok": False, "error": "Missing playlist_id"}
+    pid = _validate_playlist_id(playlist_id)
+    if not pid:
+        return {"ok": False, "error": "Invalid playlist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
-    pid = (playlist_id or "").strip()
-    if pid.startswith("spotify:playlist:"):
-        pid = pid.split(":")[-1]
     try:
         tracks = []
         cur_offset = max(0, int(offset))

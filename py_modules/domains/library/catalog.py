@@ -1,6 +1,7 @@
 """Library catalog handlers: liked tracks, albums, artists, recently played, and images."""
 
 import base64
+import re
 import urllib.error
 import urllib.parse
 
@@ -14,6 +15,18 @@ from py_modules.integrations.spotify.client import (
     _parse_spotify_error,
     _spotify_api_request,
 )
+
+_SPOTIFY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _validate_spotify_id(raw_id: object) -> str | None:
+    """Validate a Spotify resource ID strictly to prevent URL path injection (DOM-14)."""
+    if not isinstance(raw_id, str):
+        return None
+    cleaned = raw_id.strip()
+    if not cleaned or ".." in cleaned or not _SPOTIFY_ID_RE.match(cleaned):
+        return None
+    return cleaned
 
 
 async def get_liked_tracks(plugin, offset: int = 0, fetch_all: bool = True) -> dict:
@@ -123,6 +136,9 @@ async def get_saved_albums(plugin, offset: int = 0) -> dict:
 
 async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
     """Fetch tracks for a specified album ID."""
+    safe_album_id = _validate_spotify_id(album_id)
+    if not safe_album_id:
+        return {"ok": False, "error": "Invalid album_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
@@ -130,38 +146,41 @@ async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
         album_img = None
         album_name = ""
         try:
-            alb_data = await _exec(_spotify_api_request, f"albums/{album_id}", token, "GET")
-            if alb_data:
+            alb_data = await _exec(_spotify_api_request, f"albums/{safe_album_id}", token, "GET")
+            if isinstance(alb_data, dict):
                 album_img = _image_url(alb_data.get("images") or [])
                 album_name = alb_data.get("name", "")
         except Exception as _exc:
             decky.logger.debug(f'[catalog:130] suppressed error: {_exc}')
 
+        safe_offset = max(0, int(offset))
         data = await _exec(
             _spotify_api_request,
-            f"albums/{album_id}/tracks", token, "GET",
-            {"limit": 50, "offset": offset},
+            f"albums/{safe_album_id}/tracks", token, "GET",
+            {"limit": 50, "offset": safe_offset},
         )
-        items = data.get("items", []) if data else []
+        items = data.get("items", []) if isinstance(data, dict) else []
         tracks = []
         for t in items:
-            artists = ", ".join(a["name"] for a in t.get("artists", []))
-            artist_id = (t.get("artists") or [{}])[0].get("id", "")
+            if not isinstance(t, dict):
+                continue
+            artists = ", ".join(a["name"] for a in (t.get("artists") or []) if isinstance(a, dict) and a.get("name"))
+            artist_id = ((t.get("artists") or [{}])[0] or {}).get("id", "")
             tracks.append({
                 "id": t.get("id"),
                 "name": t.get("name", ""),
                 "artist": artists,
                 "album": album_name,
                 "artist_id": artist_id,
-                "album_id": album_id,
+                "album_id": safe_album_id,
                 "uri": t.get("uri", ""),
                 "duration_ms": t.get("duration_ms", 0),
                 "image_url": album_img,
                 "artwork_url": album_img,
             })
         await plugin._annotate_tracks_liked(token, tracks)
-        total = data.get("total", 0) if data else 0
-        return {"ok": True, "tracks": tracks, "total": total, "offset": offset}
+        total = data.get("total", 0) if isinstance(data, dict) else 0
+        return {"ok": True, "tracks": tracks, "total": total, "offset": safe_offset}
     except Exception as e:
         decky.logger.error("get_album_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -199,20 +218,26 @@ async def get_followed_artists(plugin) -> dict:
 
 async def get_artist_albums(plugin, artist_id: str, offset: int = 0) -> dict:
     """Fetch releases for an artist."""
+    safe_artist_id = _validate_spotify_id(artist_id)
+    if not safe_artist_id:
+        return {"ok": False, "error": "Invalid artist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
     try:
+        safe_offset = max(0, int(offset))
         data = await _exec(
             _spotify_api_request,
-            f"artists/{artist_id}/albums", token, "GET",
-            {"limit": 10, "offset": offset, "include_groups": "album,single"},
+            f"artists/{safe_artist_id}/albums", token, "GET",
+            {"limit": 10, "offset": safe_offset, "include_groups": "album,single"},
         )
-        items = data.get("items", []) if data else []
+        items = data.get("items", []) if isinstance(data, dict) else []
         albums = []
         for a in items:
+            if not isinstance(a, dict) or not a.get("id"):
+                continue
             images = a.get("images") or []
-            ar = ", ".join(x["name"] for x in a.get("artists", []))
+            ar = ", ".join(x["name"] for x in (a.get("artists") or []) if isinstance(x, dict) and x.get("name"))
             albums.append({
                 "id": a["id"],
                 "name": a.get("name", ""),
@@ -223,8 +248,8 @@ async def get_artist_albums(plugin, artist_id: str, offset: int = 0) -> dict:
                 "uri": a.get("uri", ""),
             })
         annotate_offline_metadata(albums)
-        total = data.get("total", 0) if data else 0
-        return {"ok": True, "albums": albums, "total": total, "offset": offset}
+        total = data.get("total", 0) if isinstance(data, dict) else 0
+        return {"ok": True, "albums": albums, "total": total, "offset": safe_offset}
     except Exception as e:
         decky.logger.error("get_artist_albums failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -232,6 +257,9 @@ async def get_artist_albums(plugin, artist_id: str, offset: int = 0) -> dict:
 
 async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
     """Fetch top tracks for a specified artist."""
+    safe_artist_id = _validate_spotify_id(artist_id)
+    if not safe_artist_id:
+        return {"ok": False, "error": "Invalid artist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
@@ -240,13 +268,13 @@ async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
         try:
             data = await _exec(
                 _spotify_api_request,
-                f"artists/{artist_id}/top-tracks", token, "GET",
+                f"artists/{safe_artist_id}/top-tracks", token, "GET",
             )
-            items = data.get("tracks", []) if data else []
+            items = data.get("tracks", []) if isinstance(data, dict) else []
         except urllib.error.HTTPError as e:
             if e.code == 403:
                 artist_info = await _exec(
-                    _spotify_api_request, f"artists/{artist_id}", token, "GET",
+                    _spotify_api_request, f"artists/{safe_artist_id}", token, "GET",
                 )
                 artist_name = (artist_info or {}).get("name", "")
                 if artist_name:

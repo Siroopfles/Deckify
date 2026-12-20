@@ -1226,3 +1226,54 @@ def compute_watchdog_backoff(attempt: int, base_s: float = 2.0, max_s: float = 6
     cap = float(min(safe_max, safe_base * (2 ** min(exp, 20))))
     half = cap / 2.0
     return float(half + random.uniform(0.0, half))  # nosec B311 - non-cryptographic watchdog jitter
+
+
+def boottime_now() -> float:
+    """Return CLOCK_BOOTTIME seconds (includes suspend time on Linux), falling back to monotonic."""
+    clk = getattr(time, "CLOCK_BOOTTIME", None)
+    if clk is not None and hasattr(time, "clock_gettime"):
+        try:
+            return float(time.clock_gettime(clk))
+        except OSError:
+            pass
+    return float(time.monotonic())
+
+
+def parse_busctl_prepare_for_sleep(output: str) -> list[bool]:
+    """Parse multi-line `busctl --system monitor org.freedesktop.login1` output for PrepareForSleep signals.
+
+    Returns a list of booleans (`True` = entering suspend, `False` = waking from suspend)
+    in the order observed, handling the boolean payload on either the same line or the
+    following `BOOLEAN true`/`BOOLEAN false` line (DOM-08).
+    """
+    events: list[bool] = []
+    if not isinstance(output, str) or not output:
+        return events
+    waiting_for_bool = False
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if "PrepareForSleep" in line:
+            lower = line.lower()
+            if "boolean true" in lower or lower.endswith(" true"):
+                events.append(True)
+                waiting_for_bool = False
+            elif "boolean false" in lower or lower.endswith(" false"):
+                events.append(False)
+                waiting_for_bool = False
+            else:
+                waiting_for_bool = True
+            continue
+        if waiting_for_bool:
+            lower = line.lower()
+            if lower.startswith("boolean "):
+                val = lower.split(None, 1)[1].rstrip(";").strip()
+                if val == "true":
+                    events.append(True)
+                elif val == "false":
+                    events.append(False)
+                waiting_for_bool = False
+            elif lower.startswith(("type=", "‣", "sender=")):
+                waiting_for_bool = False
+    return events

@@ -34,6 +34,62 @@ from py_modules.integrations.spotify.client import (
 )
 
 
+def _get_discovery_profile_key(plugin) -> str:
+    """Return active account/profile key for isolating discovery mixes cache (DOM-15)."""
+    uid = str(getattr(plugin, "_current_user_id", "") or "").strip()
+    if uid:
+        return uid
+    settings = getattr(plugin, "_settings", None)
+    if isinstance(settings, dict):
+        acct = str(settings.get("active_account_id") or settings.get("spotify_user_id") or "").strip()
+        if acct:
+            return acct
+    return "default"
+
+
+def _read_profile_discovery_cache(disk_cache: dict, profile_key: str) -> dict:
+    """Extract only the active profile's discovery cache entry (prevents cross-profile leaks)."""
+    if not isinstance(disk_cache, dict):
+        return {}
+    profiles = disk_cache.get("profiles")
+    if isinstance(profiles, dict):
+        entry = profiles.get(profile_key)
+        return entry if isinstance(entry, dict) else {}
+    cached_pid = str(disk_cache.get("profile_id") or "default").strip()
+    if cached_pid == profile_key:
+        return disk_cache
+    return {}
+
+
+async def _load_profile_discovery_mixes_cache(plugin) -> dict:
+    profile_key = _get_discovery_profile_key(plugin)
+    disk_cache = await _exec(load_discovery_mixes_cache)
+    return _read_profile_discovery_cache(disk_cache if isinstance(disk_cache, dict) else {}, profile_key)
+
+
+async def _save_profile_discovery_mixes_cache(plugin, entry: dict) -> None:
+    profile_key = _get_discovery_profile_key(plugin)
+
+    def _update_disk() -> None:
+        existing = load_discovery_mixes_cache()
+        profiles = (
+            existing.get("profiles")
+            if isinstance(existing, dict) and isinstance(existing.get("profiles"), dict)
+            else {}
+        )
+        profiles = dict(profiles)
+        profiles[profile_key] = dict(entry, profile_id=profile_key)
+        save_discovery_mixes_cache(
+            {
+                "version": 2,
+                "updated_at": int(time.time()),
+                "profiles": profiles,
+            }
+        )
+
+    await _exec(_update_disk)
+
+
 async def search_spotify(
     plugin,
     query: str,
@@ -561,7 +617,7 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
         if not cdp_mixes:
             decky.logger.debug("me/playlists failed in _fetch_made_for_you_section: %s", e)
 
-    disk_cache = load_discovery_mixes_cache()
+    disk_cache = await _load_profile_discovery_mixes_cache(plugin)
     cached_mixes = disk_cache.get("mixes") if isinstance(disk_cache.get("mixes"), list) else []
     cached_blends = disk_cache.get("blends") if isinstance(disk_cache.get("blends"), list) else []
     cached_dj = disk_cache.get("dj") if isinstance(disk_cache.get("dj"), dict) else None
@@ -643,7 +699,7 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
                 cache_payload["blends"] = effective_blends[:15]
             if effective_dj is not None:
                 cache_payload["dj"] = effective_dj
-            save_discovery_mixes_cache(cache_payload)
+            await _save_profile_discovery_mixes_cache(plugin, cache_payload)
         except Exception as e:
             decky.logger.warning("Failed to save discovery_mixes.json: %s", e)
         return {
