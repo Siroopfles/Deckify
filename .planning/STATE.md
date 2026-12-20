@@ -5,17 +5,17 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
 status: verifying
-stopped_at: Phase 47.5 (Decky Loader 4 / @decky/ui 5) code-complete on muse/phase-47-verify-47-01 — ui ^5.0.4 + api ^1.2.0, gates green (Vitest 734/734), hardware-UAT pending; Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
-last_updated: "2026-12-20"
+stopped_at: Phase 48 context gathered
+last_updated: "2026-12-20T14:13:51.332Z"
 last_activity: 2026-12-20
-last_activity_desc: Antigravity independent review 2026-12-20 of trial branch at 3574a66c: verdict merge with minor fixes after hardware UAT, no blockers/majors; the three minors (script +x modes, stale planning metadata, 231a1f4 attribution note) fixed in the commits following 3574a66c; hardware UAT + Djes merge decision still open
-state_head: 3574a66c395351c189cbbb34cf155a8858498409
+last_activity_desc: "Antigravity independent review 2026-12-20 of trial branch at 3574a66c: verdict merge with minor fixes after hardware UAT, no blockers/majors; the three minors (script +x modes, stale planning metadata, 231a1f4 attribution note) fixed in the commits following 3574a66c; hardware UAT + Djes merge decision still open"
+state_head: 135f198996a3e80d61d168a079af7814003ba4d5
 progress:
-  total_phases: 2
+  total_phases: 4
   completed_phases: 1
-  total_plans: 11
-  completed_plans: 11
-  percent: 100
+  total_plans: 13
+  completed_plans: 12
+  percent: 25
 ---
 
 # Project State
@@ -237,9 +237,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20
-Stopped at: Phase 47 + 47.5 code-complete on Muse trial branch; final gap-closure landed 2026-12-17 (workflows cad1b5e3 via PAT, voice pin 14266c62 digest-confirmed, TOCTOU c9b90fe9, frontend gates 19807566); Antigravity independent review 2026-12-20 at head 3574a66c: merge with minor fixes after hardware UAT, no blockers/majors; three review minors fixed in the commits following 3574a66c (script +x modes, this metadata sync, 231a1f4 attribution note)
-Resume file: .planning/phases/47-security-root-hardening/47-VERIFICATION.md
+Last session: 2026-12-20T14:13:50.742Z
+Stopped at: Phase 48 context gathered
+Resume file: .planning/phases/48-contract-codegen-i18n-unificatie/48-CONTEXT.md
 
 ## Operator Next Steps
 
