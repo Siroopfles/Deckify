@@ -257,16 +257,16 @@ async def _flush_persistent_state(plugin: Any, decky_mod: Any, reason: str, labe
 
 async def teardown_plugin_subsystems(plugin: Any, *, decky_mod: Any, include_supervisor_and_timers: bool) -> None:
     """Shared teardown sequence for ``_unload`` (full) and ``_uninstall`` (reduced)."""
-    if include_supervisor_and_timers:
-        if getattr(plugin, "_supervisor", None) is not None:
-            await plugin._supervisor.shutdown(timeout=5.0)
-            plugin._supervisor = None
-        if getattr(plugin, "_cache_evict_task", None) and not plugin._cache_evict_task.done():
-            plugin._cache_evict_task.cancel()
-        plugin._cache_evict_task = None
-        if getattr(plugin, "_watchdog_task", None) and not plugin._watchdog_task.done():
-            plugin._watchdog_task.cancel()
-        plugin._watchdog_task = None
+    # Always shut down TaskSupervisor and background maintenance tasks before closing storage (CORE-10).
+    if getattr(plugin, "_supervisor", None) is not None:
+        await plugin._supervisor.shutdown(timeout=5.0)
+        plugin._supervisor = None
+    if getattr(plugin, "_cache_evict_task", None) and not plugin._cache_evict_task.done():
+        plugin._cache_evict_task.cancel()
+    plugin._cache_evict_task = None
+    if getattr(plugin, "_watchdog_task", None) and not plugin._watchdog_task.done():
+        plugin._watchdog_task.cancel()
+    plugin._watchdog_task = None
     if getattr(plugin, "_feature_registry", None):
         await plugin._feature_registry.stop_all()
     if getattr(plugin, "_equalizer_manager", None) is not None:

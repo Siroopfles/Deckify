@@ -117,7 +117,11 @@ class CircuitBreaker:
                 self._open_until = time.monotonic() + cooldown
                 return cooldown
             if self._state == "half_open" or self._failures >= self.failure_threshold:
-                raw = self.base_cooldown_s * (2 ** max(0, self._failures - 1))
+                if self.base_cooldown_s <= 0.0:
+                    raw = 0.0
+                else:
+                    exponent = min(max(0, self._failures - 1), 60)
+                    raw = min(self.max_cooldown_s, self.base_cooldown_s * (2.0 ** exponent))
                 jittered = raw * random.uniform(0.8, 1.2)  # nosec B311 - non-cryptographic backoff jitter
                 cooldown = min(self.max_cooldown_s, float(jittered))
                 self._state = "open"
@@ -173,6 +177,11 @@ def get_breaker(name: str) -> CircuitBreaker:
             breaker = CircuitBreaker(name)
             _BREAKERS[name] = breaker
         return breaker
+
+
+def get_lrclib_breaker() -> CircuitBreaker:
+    """Return the dedicated LRCLIB CircuitBreaker isolated from Spotify Web API (D-17)."""
+    return get_breaker("lrclib")
 
 
 def all_breaker_snapshots() -> dict[str, dict[str, Any]]:

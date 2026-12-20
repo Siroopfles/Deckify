@@ -128,11 +128,12 @@ class SqliteDatabase:
             return conn
 
     def require_conn(self) -> sqlite3.Connection:
-        if self._conn is None or not self._initialized:
-            self.initialize()
-        if self._conn is None:
-            raise RuntimeError("SqliteDatabase connection failed to initialize")
-        return self._conn
+        with self._lock:
+            if self._conn is None or not self._initialized:
+                self.initialize()
+            if self._conn is None:
+                raise RuntimeError("SqliteDatabase connection failed to initialize")
+            return self._conn
 
     def close(self) -> None:
         with self._lock:
