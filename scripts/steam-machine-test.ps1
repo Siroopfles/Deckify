@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Non-destructive live Steam Machine canary wrapper (ENG-05, D-13, D-14, D-16).
 
@@ -82,7 +82,40 @@ if ($VerifyOnly) {
     if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/build-cdp-bundle.mjs" }
     & node --check $BundlePath
     if ($LASTEXITCODE -ne 0) { throw "node --check failed for scripts/steam-cdp-verify.mjs" }
-    Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, gitignore=ok"
+
+    # Remote version & restart check (read-only over BatchMode SSH)
+    $RemotePluginDir = "${DeckDir}/homebrew/plugins/${PluginName}"
+    $LocalMainHash = (Get-FileHash -Algorithm SHA256 (Join-Path $RepoRoot "main.py")).Hash.ToLowerInvariant()
+    $LocalDistHash = (Get-FileHash -Algorithm SHA256 (Join-Path $RepoRoot "dist\index.js")).Hash.ToLowerInvariant()
+    $SshVerifyArgs = @("-p", $DeckPort, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", $Remote)
+    $RemoteCheckCmd = "systemctl is-active plugin_loader; " +
+        "sha256sum '${RemotePluginDir}/main.py' '${RemotePluginDir}/dist/index.js'; " +
+        "systemctl show -p ActiveEnterTimestamp --value plugin_loader | xargs -I{} date -d {} +%s; " +
+        "stat -c '%Y' '${RemotePluginDir}/main.py' '${RemotePluginDir}/dist/index.js'"
+    $RemoteOut = & ssh @SshVerifyArgs $RemoteCheckCmd 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Remote Steam Machine check failed: $($RemoteOut -join ' ')"
+    }
+    $Lines = @($RemoteOut | ForEach-Object { "$_".Trim() } | Where-Object { $_ -ne "" })
+    if ($Lines.Count -lt 6 -or $Lines[0] -ne "active") {
+        throw "plugin_loader is not active on ${Remote} (got: $($Lines[0]))"
+    }
+    $RemoteMainHash = ($Lines[1] -split '\s+')[0].ToLowerInvariant()
+    $RemoteDistHash = ($Lines[2] -split '\s+')[0].ToLowerInvariant()
+    if ($RemoteMainHash -ne $LocalMainHash) {
+        throw "Remote main.py hash ($RemoteMainHash) != local ($LocalMainHash) — deploy needed"
+    }
+    if ($RemoteDistHash -ne $LocalDistHash) {
+        throw "Remote dist/index.js hash ($RemoteDistHash) != local ($LocalDistHash) — build/deploy needed"
+    }
+    $LoaderStartEpoch = [long]$Lines[3]
+    $MainMtimeEpoch = [long]$Lines[4]
+    $DistMtimeEpoch = [long]$Lines[5]
+    $LatestDeployEpoch = [Math]::Max($MainMtimeEpoch, $DistMtimeEpoch)
+    if ($LoaderStartEpoch -lt $LatestDeployEpoch) {
+        throw "plugin_loader started ($LoaderStartEpoch) BEFORE latest deployed files ($LatestDeployEpoch) — run 'sudo systemctl restart plugin_loader' on ${Remote}"
+    }
+    Write-Output "[PASS] Target=$Remote (port $DeckPort), bundle=scripts/steam-cdp-verify.mjs, remote hashes=match, plugin_loader=restarted after deploy"
     exit 0
 }
 
