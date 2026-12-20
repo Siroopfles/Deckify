@@ -44,8 +44,6 @@ export const CANONICAL_GUIDE_ID = GAMEPAD_BUTTON.STEAM_GUIDE;
 export const GUIDE_BUTTON_IDS = [
   GAMEPAD_BUTTON.STEAM_GUIDE,
   GAMEPAD_BUTTON.STEAM_QUICK_MENU,
-  GAMEPAD_BUTTON.SELECT,
-  GAMEPAD_BUTTON.START,
 ] as const;
 export const RESERVED_VALVE_TARGET_BUTTONS = [
   GAMEPAD_BUTTON.SECONDARY,
@@ -54,8 +52,9 @@ export const RESERVED_VALVE_TARGET_BUTTONS = [
 ] as const;
 
 export const GUIDE_EXPIRY_MS = 4000;
+export const STUCK_BUTTON_EXPIRY_MS = 10000;
 export const MAX_CHORD_BUTTONS = 4;
-export const MIN_BUTTON_ID = 0;
+export const MIN_BUTTON_ID = 1;
 export const MAX_BUTTON_ID = 28;
 
 export interface ChordActionMeta {
@@ -225,7 +224,7 @@ export function isChordRecordingActive(): boolean {
   return chordRecordingActive;
 }
 
-function isValidButtonId(btn: number): boolean {
+export function isValidButtonId(btn: number): boolean {
   return Number.isInteger(btn) && btn >= MIN_BUTTON_ID && btn <= MAX_BUTTON_ID;
 }
 
@@ -383,6 +382,7 @@ interface MatcherState {
   byAction: Map<ChordActionId, number[]>;
   sorted: NormalizedBindingEntry[];
   held: Set<number>;
+  heldSince: Map<number, number>;
   disarmed: Set<ChordActionId>;
   guideHeld: boolean;
   guideSince: number | null;
@@ -415,11 +415,18 @@ function expireGuideIfStale(state: MatcherState, now: number): void {
   if (state.guideSince !== null && now - state.guideSince >= GUIDE_EXPIRY_MS) {
     forceExpireMatcherGuide(state);
   }
+  for (const [btn, downAt] of Array.from(state.heldSince.entries())) {
+    if (now - downAt >= STUCK_BUTTON_EXPIRY_MS) {
+      state.heldSince.delete(btn);
+      state.held.delete(btn);
+    }
+  }
 }
 
 function resetMatcherState(state: MatcherState): void {
   clearMatcherGuideTimer(state);
   state.held.clear();
+  state.heldSince.clear();
   state.disarmed.clear();
   state.guideHeld = false;
   state.guideSince = null;
@@ -435,6 +442,7 @@ function handleMatcherButtonDown(
   expireGuideIfStale(state, now);
   if (state.suppressed || state.held.has(btn)) return null;
   state.held.add(btn);
+  state.heldSince.set(btn, now);
   if (isGuideButton(btn)) {
     state.guideHeld = true;
     state.guideSince = now;
@@ -460,6 +468,7 @@ function handleMatcherButtonDown(
 function handleMatcherButtonUp(state: MatcherState, btn: number): void {
   if (state.disposed || !isValidButtonId(btn)) return;
   state.held.delete(btn);
+  state.heldSince.delete(btn);
   if (!GUIDE_BUTTON_IDS.some((g) => state.held.has(g))) {
     clearMatcherGuideTimer(state);
     state.guideHeld = false;
@@ -486,6 +495,7 @@ export function createChordMatcher(
     byAction: initial.byAction,
     sorted: initial.sorted,
     held: new Set<number>(),
+    heldSince: new Map<number, number>(),
     disarmed: new Set<ChordActionId>(),
     guideHeld: false,
     guideSince: null,

@@ -17,7 +17,7 @@ export const DECKIFY_CSS_TOKENS = `:root {
   --deckify-z-modal: 250;
   --deckify-z-overlay: 9999;
   --deckify-z-banner: 10000;
-  --deckify-scale: clamp(0.875, 1vw, 1.35);
+  --deckify-scale: clamp(0.875rem, 1vw, 1.35rem);
 }
 
 @keyframes deckify-skeleton-pulse {

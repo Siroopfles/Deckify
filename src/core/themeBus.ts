@@ -22,7 +22,7 @@ let currentAccent: AccentColor = CLASSIC_SPOTIFY_GREEN;
 let currentAnimationsSuspended = false;
 let activeRequestId = 0;
 const subscribers = new Set<() => void>();
-const registeredDocuments = new Set<Document>();
+const registeredDocuments = new Map<Document, number>();
 
 function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: boolean): void {
   ensureDeckifyStyles(doc);
@@ -44,7 +44,7 @@ function applyCssVariables(accent: AccentColor, suspended: boolean): void {
   if (globalDoc) {
     applyCssVariablesToDoc(globalDoc, accent, suspended);
   }
-  for (const doc of Array.from(registeredDocuments)) {
+  for (const doc of Array.from(registeredDocuments.keys())) {
     if (doc === globalDoc) {
       continue;
     }
@@ -66,19 +66,34 @@ export function registerThemeDocument(doc?: Document | null): () => void {
   if (!doc) {
     return () => {};
   }
-  registeredDocuments.add(doc);
+  const prevCount = registeredDocuments.get(doc) ?? 0;
+  registeredDocuments.set(doc, prevCount + 1);
   applyCssVariablesToDoc(doc, currentAccent, currentAnimationsSuspended);
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
     const globalDoc = typeof document !== "undefined" ? document : null;
-    if (doc !== globalDoc) {
-      registeredDocuments.delete(doc);
+    const count = (registeredDocuments.get(doc) ?? 1) - 1;
+    if (count <= 0) {
+      if (doc !== globalDoc) {
+        registeredDocuments.delete(doc);
+      } else {
+        registeredDocuments.delete(doc);
+      }
+    } else {
+      registeredDocuments.set(doc, count);
     }
   };
 }
 
 function notifySubscribers(): void {
   for (const cb of subscribers) {
-    cb();
+    try {
+      cb();
+    } catch (err) {
+      console.debug("Deckify: themeBus subscriber error:", err);
+    }
   }
 }
 
@@ -127,7 +142,13 @@ export async function syncThemeFromState(input: ThemeSyncInput): Promise<void> {
     commitThemeState(currentAccent, suspended);
   }
 
-  const dataUri = await resolveArtworkDataUri(artworkUrl);
+  let dataUri: string | null = null;
+  try {
+    dataUri = await resolveArtworkDataUri(artworkUrl);
+  } catch (err) {
+    console.debug("Deckify: artwork resolve failed:", err);
+    dataUri = null;
+  }
   if (requestId !== activeRequestId) {
     return;
   }
@@ -137,7 +158,13 @@ export async function syncThemeFromState(input: ThemeSyncInput): Promise<void> {
     return;
   }
 
-  const extracted = await extractAccentFromDataUri(dataUri, artworkUrl);
+  let extracted: AccentColor = CLASSIC_SPOTIFY_GREEN;
+  try {
+    extracted = await extractAccentFromDataUri(dataUri, artworkUrl);
+  } catch (err) {
+    console.debug("Deckify: accent extraction failed:", err);
+    extracted = CLASSIC_SPOTIFY_GREEN;
+  }
   if (requestId !== activeRequestId) {
     return;
   }

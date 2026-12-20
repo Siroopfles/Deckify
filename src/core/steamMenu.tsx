@@ -117,24 +117,22 @@ function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>):
     if (oldest) arrays.delete(oldest);
   }
 
-  for (let i = items.length - 1; i >= 0; i--) {
-    if (ownedItem(items[i])) items.splice(i, 1);
-  }
+  const nextItems = items.filter((item) => !ownedItem(item));
 
-  const template = items.find(isMenuItem);
+  const template = nextItems.find(isMenuItem);
   if (!template?.type || !template.props) return output;
 
   const entries = [...s.entries.values()].sort(
     (a, b) => a.order - b.order || a.id.localeCompare(b.id)
   );
   const position = getMenuPosition();
-  const indexes = items.flatMap((e, i) => (isMenuItem(e) ? [i] : []));
+  const indexes = nextItems.flatMap((e, i) => (isMenuItem(e) ? [i] : []));
   const index =
     position === 9
       ? indexes[indexes.length - 1] + 1
       : indexes[position - 1] ?? indexes[indexes.length - 1] + 1;
 
-  items.splice(
+  nextItems.splice(
     index,
     0,
     ...entries.map((entry) =>
@@ -157,6 +155,9 @@ function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>):
       }) as MenuElement
     )
   );
+  // Clone without mutating the original items array in-place (FE-CORE-12)
+  items.length = 0;
+  items.push(...nextItems);
   return output;
 }
 
@@ -177,28 +178,39 @@ function install(s: State): boolean {
   let disposed = false;
 
   const wrapper = function (this: unknown, ...args: unknown[]) {
-    if (disposed) return original.apply(this, args);
     const result = original.apply(this, args) as RenderOutput | null | undefined;
-    const element = result?.props?.children?.props?.children?.[0];
-    if (!element?.type || typeof element.type !== "function") return result;
+    if (disposed) return result;
+    try {
+      const element = result?.props?.children?.props?.children?.[0];
+      if (!element?.type || typeof element.type !== "function") return result;
 
-    if (!innerWrapper) {
-      innerOriginal = element.type;
-      innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
-        if (disposed) return innerOriginal?.apply(this, innerArgs);
-        return injectMenuItems(innerOriginal?.apply(this, innerArgs), s, arrays);
-      };
-    }
-
-    if (element.type === innerOriginal) {
-      element.type = innerWrapper;
-      elements.add(element);
-      if (elements.size > 32) {
-        const oldest = elements.values().next().value;
-        if (oldest) elements.delete(oldest);
+      if (!innerWrapper) {
+        innerOriginal = element.type;
+        innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
+          const innerOut = innerOriginal?.apply(this, innerArgs);
+          if (disposed) return innerOut;
+          try {
+            return injectMenuItems(innerOut, s, arrays);
+          } catch (err) {
+            console.debug("[Deckify Steam Menu] inject error:", err);
+            return innerOut;
+          }
+        };
       }
+
+      if (element.type === innerOriginal) {
+        element.type = innerWrapper;
+        elements.add(element);
+        if (elements.size > 32) {
+          const oldest = elements.values().next().value;
+          if (oldest) elements.delete(oldest);
+        }
+      }
+      return result;
+    } catch (err) {
+      console.debug("[Deckify Steam Menu] wrapper error:", err);
+      return result;
     }
-    return result;
   };
 
   parent.type = wrapper;
@@ -230,6 +242,7 @@ export function registerSteamMenu(entry: SteamMenuEntry): () => void {
     s.timer = undefined;
     s.dispose?.();
     s.dispose = undefined;
+    s.entries.clear();
     s.revision = REVISION;
   }
   s.entries.set(entry.id, entry);

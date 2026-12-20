@@ -16,8 +16,8 @@ export interface ExternalStore<TState extends object> {
  */
 export function shallowEqual<T extends object>(a: T, b: T): boolean {
   if (Object.is(a, b)) return true;
-  const keysA = Object.keys(a) as Array<keyof T>;
-  const keysB = Object.keys(b) as Array<keyof T>;
+  const keysA = (Object.keys(a) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
+  const keysB = (Object.keys(b) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
   if (keysA.length !== keysB.length) return false;
   for (const key of keysA) {
     if (!Object.prototype.hasOwnProperty.call(b, key) || !Object.is(a[key], b[key])) {
@@ -27,6 +27,15 @@ export function shallowEqual<T extends object>(a: T, b: T): boolean {
   return true;
 }
 
+function cloneShallowState<T extends object>(src: T): T {
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(src)) {
+    const val = (src as Record<string, unknown>)[key];
+    copy[key] = Array.isArray(val) ? [...val] : val;
+  }
+  return copy as T;
+}
+
 /**
  * Creates a zero-dependency external store compatible with React's `useSyncExternalStore`.
  * Includes shallow-equality bailout so listeners are only notified when at least one field changes.
@@ -34,12 +43,16 @@ export function shallowEqual<T extends object>(a: T, b: T): boolean {
 export function createExternalStore<TState extends object>(
   initialState: TState,
 ): ExternalStore<TState> {
-  let state: TState = { ...initialState };
+  let state: TState = cloneShallowState(initialState);
   const listeners = new Set<StoreListener>();
 
   const notify = (): void => {
-    for (const listener of listeners) {
-      listener();
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener();
+      } catch (err) {
+        console.debug("[Deckify Store] subscriber error:", err);
+      }
     }
   };
 
@@ -64,7 +77,7 @@ export function createExternalStore<TState extends object>(
       notify();
     },
     reset: () => {
-      const next = { ...initialState };
+      const next = cloneShallowState(initialState);
       if (shallowEqual(state, next)) return;
       state = next;
       notify();

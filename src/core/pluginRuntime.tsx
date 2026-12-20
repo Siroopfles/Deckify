@@ -122,13 +122,18 @@ export const setModalOpenState = (open: boolean) => {
 export const openExpandedView = () => {
   if (runtimeState.bigOpen) return;
   setModalOpenState(true);
-  showModal(
-    <DeckifyExpandedModal
-      closeModal={() => {
-        setModalOpenState(false);
-      }}
-    />
-  );
+  try {
+    showModal(
+      <DeckifyExpandedModal
+        closeModal={() => {
+          setModalOpenState(false);
+        }}
+      />
+    );
+  } catch (err) {
+    setModalOpenState(false);
+    console.warn("Deckify: failed to open expanded modal:", err);
+  }
 };
 
 let toastEnabled = true;
@@ -142,6 +147,8 @@ let cachedPinnedPlaylists: PinnedPlaylistItem[] = [];
 let cachedAccentTheme: AccentThemeMode = "spotify_green";
 let lastPinnedIndex = -1;
 let pinnedCycleSeq = 0;
+let trackNotificationSeq = 0;
+let volumeChordChain: Promise<void> = Promise.resolve();
 let lastToastTrackId = "";
 let lastAudioSinkEventKey = "";
 let lastAudioSinkEventAt = 0;
@@ -151,6 +158,8 @@ export const applyThemeBusSync = () => {
     accentTheme: cachedAccentTheme,
     artworkUrl: runtimeState.cachedArtworkUrl,
     animationsSuspended: runtimeState.cachedAnimationsSuspended,
+  }).catch((err) => {
+    console.debug("Deckify: theme sync failed:", err);
   });
 };
 
@@ -279,6 +288,8 @@ export const resetModuleRuntimeState = () => {
   lastPinnedIndex = -1;
   runtimeState.likeRequestSeq = 0;
   pinnedCycleSeq = 0;
+  trackNotificationSeq = 0;
+  volumeChordChain = Promise.resolve();
   lastToastTrackId = "";
   runtimeState.steamosMode = "gamepadui";
   setChordRecordingActive(false);
@@ -286,17 +297,21 @@ export const resetModuleRuntimeState = () => {
 };
 
 const handleVolumeChord = async (delta: number): Promise<void> => {
-  try {
-    const status = await backendGetStatus().catch(() => null);
-    if (status) syncRuntimeStatus(status);
-    const base = typeof status?.volume === "number" ? status.volume : runtimeState.cachedVolume;
-    const nv = delta > 0 ? Math.min(100, base + delta) : Math.max(0, base + delta);
-    runtimeState.cachedVolume = nv;
-    await backendSetVolume(nv).catch(() => {});
-    notifyMessage(`🔊 Volume ${nv}%`, "accent");
-  } catch (err) {
-    console.debug("Deckify: volume chord failed:", err);
-  }
+  const run = async () => {
+    try {
+      const status = await backendGetStatus().catch(() => null);
+      if (status) syncRuntimeStatus(status);
+      const base = typeof status?.volume === "number" ? status.volume : runtimeState.cachedVolume;
+      const nv = delta > 0 ? Math.min(100, base + delta) : Math.max(0, base + delta);
+      runtimeState.cachedVolume = nv;
+      await backendSetVolume(nv).catch(() => {});
+      notifyMessage(`🔊 Volume ${nv}%`, "accent");
+    } catch (err) {
+      console.debug("Deckify: volume chord failed:", err);
+    }
+  };
+  volumeChordChain = volumeChordChain.then(run, run);
+  await volumeChordChain;
 };
 
 async function safeRpc<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -327,8 +342,10 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
   const dedupTrackId = String(parsed.track_id ?? parsed.id ?? parsed.name);
   if (dedupTrackId === lastToastTrackId) return;
   lastToastTrackId = dedupTrackId;
+  const seq = ++trackNotificationSeq;
   const likeSeqAtStart = runtimeState.likeRequestSeq;
   const curStatus = await safeRpc(() => backendGetStatus());
+  if (seq !== trackNotificationSeq) return;
   if (curStatus) {
     syncRuntimeStatus(curStatus, { syncLiked: likeSeqAtStart === runtimeState.likeRequestSeq });
   }
@@ -347,6 +364,7 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
     return;
   }
   const resolvedArtwork = await safeRpc(() => resolveProxiedArtworkAsync(artwork));
+  if (seq !== trackNotificationSeq) return;
   showTrackToaster(parsed, resolvedArtwork, toastSoundEnabled);
 };
 
@@ -756,12 +774,19 @@ export const setupChordListener = (): (() => void) | null => {
 
     return () => {
       disposed = true;
-      teardownFrontendInput();
-      removeEventListener("controller_input", backendInputSub);
-      removeEventListener("deck_resumed", resumeEventSub);
-      removeEventListener("voice_search_state", voiceStateSub);
-      unregisterHandle(steamResumeHandle);
-      matcher.dispose();
+      const runCleanup = (fn: () => void) => {
+        try {
+          fn();
+        } catch (err) {
+          console.debug("Deckify: chord listener cleanup error:", err);
+        }
+      };
+      runCleanup(teardownFrontendInput);
+      runCleanup(() => removeEventListener("controller_input", backendInputSub));
+      runCleanup(() => removeEventListener("deck_resumed", resumeEventSub));
+      runCleanup(() => removeEventListener("voice_search_state", voiceStateSub));
+      runCleanup(() => unregisterHandle(steamResumeHandle));
+      runCleanup(() => matcher.dispose());
       if (activeChordMatcher === matcher) activeChordMatcher = null;
     };
   } catch (e) {
