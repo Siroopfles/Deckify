@@ -37,6 +37,9 @@ export class TriggerController {
   }
 
   processTrigger(side: TriggerSide, value: number, now: number): boolean {
+    if (!Number.isFinite(value) || !Number.isFinite(now)) {
+      return false;
+    }
     const ch = this.channels[side];
 
     // Release threshold resets hysteresis arming and hold timers

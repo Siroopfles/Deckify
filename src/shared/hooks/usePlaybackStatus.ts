@@ -3,8 +3,8 @@ import * as deckyApi from "@decky/api";
 import { toaster } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
 import { DeviceScope, FsmState, StatusResponse, TrackMeta } from "../../contracts/types";
-import { DEFAULT_INTENT_PROTECTION_MS } from "./usePlaybackClock";
-import * as playbackClockMod from "./usePlaybackClock";
+import { DEFAULT_INTENT_PROTECTION_MS, usePlaybackClockController } from "./usePlaybackClock";
+import { nowMs } from "../../core/time";
 
 export const backendGetStatus = rpcClient.getStatus;
 export const backendSeekPlayback = rpcClient.seekPlayback;
@@ -237,7 +237,7 @@ function mergePolledStatus(params: {
   const seqAdvanced =
     (typeof s.seq === "number" && typeof prevAuthSeq === "number" && s.seq > prevAuthSeq) ||
     Boolean(s.boot_id && prevAuthBoot && s.boot_id !== prevAuthBoot);
-  if (Date.now() < intentDeadlineRef.current && !seqAdvanced && prev) {
+  if (nowMs() < intentDeadlineRef.current && !seqAdvanced && prev) {
     return {
       ...s,
       is_playing: prev.is_playing,
@@ -248,13 +248,6 @@ function mergePolledStatus(params: {
   }
   if (seqAdvanced) clearIntentProtection();
   return s;
-}
-
-function selectClockHook(clockInputs: ReturnType<typeof extractClockInputs> & { onSeekCommit: typeof commitSeekWithToast }) {
-  return Object.prototype.hasOwnProperty.call(playbackClockMod, "usePlaybackClockController") &&
-    typeof playbackClockMod.usePlaybackClockController === "function"
-    ? playbackClockMod.usePlaybackClockController(clockInputs)
-    : playbackClockMod.usePlaybackClock(clockInputs);
 }
 
 export function usePlaybackStatus() {
@@ -274,7 +267,7 @@ export function usePlaybackStatus() {
   const beginOptimisticIntent = useCallback(
     (patch: Partial<StatusResponse>, windowMs = DEFAULT_INTENT_PROTECTION_MS) => {
       clearIntentProtection();
-      intentDeadlineRef.current = Date.now() + windowMs;
+      intentDeadlineRef.current = nowMs() + windowMs;
       setStatus((prev) => ({ ...(prev ?? createBaseStatus()), ...patch }));
       // Silent rollback on timeout if no authoritative seq advances before window expires
       intentTimerRef.current = setTimeout(() => {
@@ -304,7 +297,10 @@ export function usePlaybackStatus() {
     }
   }, [clearIntentProtection]);
 
-  const clock = selectClockHook({ ...extractClockInputs(status), onSeekCommit: commitSeekWithToast });
+  const clock = usePlaybackClockController({
+    ...extractClockInputs(status),
+    onSeekCommit: commitSeekWithToast,
+  });
 
   useEffect(() => {
     refreshStatus();
@@ -314,7 +310,10 @@ export function usePlaybackStatus() {
         const next = typeof updater === "function" ? updater(prev) : updater;
         if (next && shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
           authoritativeRef.current = next;
-          if (typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq) {
+          const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
+          const seqAdvanced =
+            typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
+          if (bootChanged || seqAdvanced) {
             clearIntentProtection();
           }
         }

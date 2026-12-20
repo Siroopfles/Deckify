@@ -3,17 +3,31 @@ import { GamepadButton } from "@decky/ui";
 import { TrackItem } from "../../contracts/types";
 
 let rowKeySeq = 0;
+let pendingFocusRafId: number | null = null;
+let pendingScrollRafId: number | null = null;
 
 /**
- * Assigns stable `_rowKey` identifiers to tracks so duplicate URIs remain
- * uniquely identifiable across controller Grab/Move swaps.
+ * Assigns stable `_rowKey` identifiers to tracks so duplicate URIs or colliding
+ * `uid` values remain uniquely identifiable across controller Grab/Move swaps.
  */
 export function assignStableRowKeys(items: TrackItem[], prefix: "q" | "pl"): TrackItem[] {
+  const seen = new Set<string>();
   return items.map((item) => {
-    if (item._rowKey) return item;
-    if (item.uid) return { ...item, _rowKey: `uid:${item.uid}` };
+    if (item._rowKey && !seen.has(item._rowKey)) {
+      seen.add(item._rowKey);
+      return item;
+    }
+    if (item.uid) {
+      const candidate = `uid:${item.uid}`;
+      if (!seen.has(candidate)) {
+        seen.add(candidate);
+        return { ...item, _rowKey: candidate };
+      }
+    }
     rowKeySeq += 1;
-    return { ...item, _rowKey: `${prefix}:${rowKeySeq}:${item.uri || item.id || "item"}` };
+    const generated = `${prefix}:${rowKeySeq}:${item.uid || item.uri || item.id || "item"}`;
+    seen.add(generated);
+    return { ...item, _rowKey: generated };
   });
 }
 
@@ -62,14 +76,22 @@ function applyRowFocus(rowKey: string): void {
 function scheduleRowFocus(rowKey: string): void {
   applyRowFocus(rowKey);
   if (typeof requestAnimationFrame === "undefined") return;
-  requestAnimationFrame(() => {
+  if (pendingFocusRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(pendingFocusRafId);
+  }
+  pendingFocusRafId = requestAnimationFrame(() => {
+    pendingFocusRafId = null;
     applyRowFocus(rowKey);
   });
 }
 
 function scheduleRowScroll(rowKey: string): void {
   if (typeof requestAnimationFrame === "undefined") return;
-  requestAnimationFrame(() => {
+  if (pendingScrollRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(pendingScrollRafId);
+  }
+  pendingScrollRafId = requestAnimationFrame(() => {
+    pendingScrollRafId = null;
     queryRowElement(rowKey)?.scrollIntoView?.({ block: "nearest" });
   });
 }

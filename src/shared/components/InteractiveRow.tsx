@@ -39,7 +39,7 @@ export interface InteractiveRowProps {
 }
 
 export function formatMs(ms: number): string {
-  if (!ms || ms <= 0) return "0:00";
+  if (!Number.isFinite(ms) || ms <= 0) return "0:00";
   const sec = Math.floor(ms / 1000);
   const m = Math.floor(sec / 60);
   const s = sec % 60;
