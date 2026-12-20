@@ -213,3 +213,19 @@ Deck/Machine (human_verification above), real workflow runs in CI, and
 Djes's review/merge decision. Known pre-existing: `test_token_refresh`
 1 failure unrelated to phase 47; 127 lint warnings; 12 ruff I001 elsewhere
 (phase-50 hygiene). Status `human_needed` = code-complete, awaiting UAT.
+
+## Trial-branch attribution note (2026-12-20)
+
+Commit `231a1f4a` (`docs(47-01): verify plan 01 green, fix
+inf/local_music_dirs/PATH gaps, add summary`, the first commit on this
+trial branch) was made before the commit-attribution agreement with Djes
+(2026-12-16). It therefore lacks the "Executed with Muse on Djes'
+request (trial branch)" body line that all 41 subsequent trial-branch
+commits carry, and it mixes the 47-01 code fixes with docs, breaking the
+atomic code-vs-docs convention. Authorship shows as Siroopfles because of
+the connector identity route; the work was executed by Muse.
+
+History was intentionally not rewritten: whether to squash/split
+`231a1f4a` before merging is Djes's decision. This note exists so the
+merge decision is informed either way. Flagged by the Antigravity
+independent review of 2026-12-20 (minor finding 3).
