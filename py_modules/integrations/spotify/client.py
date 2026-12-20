@@ -457,7 +457,7 @@ from py_modules.integrations.spotify.lyrics_client import (
     _LRC_TIMESTAMP_LINE_RE,
     _LRCLIB_USER_AGENT,
     _LYRICS_CACHE,
-    _LYRICS_CACHE_LOCK,
+    _LYRICS_CACHE_LOCK as _IMPORTED_LYRICS_CACHE_LOCK,
     _LYRICS_CACHE_TTL_S,
     _clear_lyrics_cache,
     _fetch_lyrics_sync,
@@ -477,3 +477,5 @@ from py_modules.integrations.spotify.lyrics_client import (
     _sanitize_track_id,
     _sanitize_track_title,
 )
+
+_LYRICS_CACHE_LOCK = _IMPORTED_LYRICS_CACHE_LOCK
