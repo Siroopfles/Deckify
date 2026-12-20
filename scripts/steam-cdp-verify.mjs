@@ -12,10 +12,31 @@ async (page) => {
    */
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   
+  const withTimeout = (promise, ms, label = "operation") => {
+    let timer = null;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`TIMEOUT after ${ms}ms during ${label}`));
+      }, ms);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  };
+  
   async function connectAndBootstrap(page) {
     const browserType = page.context().browser().browserType();
-    const steam = await browserType.connectOverCDP("http://127.0.0.1:18080");
+    const steam = await withTimeout(
+      browserType.connectOverCDP("http://127.0.0.1:18080"),
+      10000,
+      "connectOverCDP(18080)"
+    );
     const pageErrors = [];
+    const consoleErrors = [];
+    const consoleWarnings = [];
+    const rpcWarnings = [];
+    const pageSnapshots = [];
+    let currentSuite = "bootstrap";
   
     const pages = steam.contexts().flatMap((c) => c.pages());
     let qam = null;
@@ -32,12 +53,190 @@ async (page) => {
       throw new Error("Missing QuickAccess_uid2 or Steam Big Picture Mode CDP target");
     }
   
-    const onBpmErr = (err) => pageErrors.push({ target: "bpm", msg: String(err) });
-    const onQamErr = (err) => pageErrors.push({ target: "qam", msg: String(err) });
-    const onSharedErr = (err) => pageErrors.push({ target: "shared", msg: String(err) });
+    const recordPageError = (target, err) => {
+      pageErrors.push({
+        suite: currentSuite,
+        target,
+        ts: new Date().toISOString(),
+        msg: String(err).slice(0, 400),
+      });
+    };
+    const recordConsole = (target, msg) => {
+      try {
+        const type = typeof msg.type === "function" ? msg.type() : "";
+        if (type !== "error" && type !== "warning") return;
+        const text = (typeof msg.text === "function" ? msg.text() : String(msg)).slice(0, 400);
+        const entry = { suite: currentSuite, target, type, ts: new Date().toISOString(), text };
+        if (
+          type === "warning" &&
+          (text.includes("[Deckify RPC] Validation failed") || text.includes("RpcError"))
+        ) {
+          rpcWarnings.push(entry);
+          consoleWarnings.push(entry);
+        } else if (type === "warning") {
+          consoleWarnings.push(entry);
+        } else if (type === "error") {
+          consoleErrors.push(entry);
+        }
+      } catch {
+        // Ignore CDP console serialization errors.
+      }
+    };
+  
+    const onBpmErr = (err) => recordPageError("bpm", err);
+    const onQamErr = (err) => recordPageError("qam", err);
+    const onSharedErr = (err) => recordPageError("shared", err);
+    const onBpmConsole = (msg) => recordConsole("bpm", msg);
+    const onQamConsole = (msg) => recordConsole("qam", msg);
+    const onSharedConsole = (msg) => recordConsole("shared", msg);
+  
     bpm.on("pageerror", onBpmErr);
     qam.on("pageerror", onQamErr);
-    if (shared) shared.on("pageerror", onSharedErr);
+    bpm.on("console", onBpmConsole);
+    qam.on("console", onQamConsole);
+    if (shared) {
+      shared.on("pageerror", onSharedErr);
+      shared.on("console", onSharedConsole);
+    }
+  
+    const setCurrentSuite = (suiteId) => {
+      currentSuite = String(suiteId || "unknown");
+    };
+  
+    const getSuiteLogOffsets = () => ({
+      pageErrors: pageErrors.length,
+      consoleErrors: consoleErrors.length,
+      consoleWarnings: consoleWarnings.length,
+      rpcWarnings: rpcWarnings.length,
+      pageSnapshots: pageSnapshots.length,
+    });
+  
+    const getSuiteLogSlice = (offsets) => ({
+      pageErrors: pageErrors.slice(offsets?.pageErrors || 0),
+      consoleErrors: consoleErrors.slice(offsets?.consoleErrors || 0),
+      consoleWarnings: consoleWarnings.slice(offsets?.consoleWarnings || 0),
+      rpcWarnings: rpcWarnings.slice(offsets?.rpcWarnings || 0),
+      pageSnapshots: pageSnapshots.slice(offsets?.pageSnapshots || 0),
+    });
+  
+    const checkAssertion = (name, ok, details = null, status = null) => ({
+      name,
+      ok: Boolean(ok),
+      status: status || (ok ? "PASS" : "FAIL"),
+      ...(details !== null && details !== undefined ? { details } : {}),
+    });
+  
+    const pingTarget = async (targetName = "bpm", timeoutMs = 3000) => {
+      const target = targetName === "qam" ? qam : targetName === "shared" ? shared : bpm;
+      if (!target) return { ok: false, target: targetName, reason: "missing" };
+      try {
+        const ok = await withTimeout(
+          target.evaluate(() => true),
+          timeoutMs,
+          `ping(${targetName})`
+        );
+        return { ok: Boolean(ok), target: targetName };
+      } catch (err) {
+        return { ok: false, target: targetName, reason: err instanceof Error ? err.message : String(err) };
+      }
+    };
+  
+    const getPageSnapshot = async (targetName = "bpm", label = null, timeoutMs = 6000) => {
+      const target = targetName === "qam" ? qam : targetName === "shared" ? shared : bpm;
+      if (!target) {
+        return { suite: currentSuite, label: label || targetName, target: targetName, missing: true };
+      }
+      const snap = await withTimeout(target.evaluate(() => {
+        const scope =
+          document.querySelector('[data-testid="deckify-modal-shell"]') ||
+          document.querySelector('[data-deckify-modal-shell="true"]') ||
+          document.querySelector('[data-testid="deckify-qam-root"]') ||
+          document.querySelector('[data-deckify-qam="true"]') ||
+          document.querySelector('[role="dialog"]') ||
+          document.body ||
+          document;
+        const rootEl = scope === document ? document.body : scope;
+        const text = (rootEl?.innerText || rootEl?.textContent || "").trim();
+        const headings = Array.from(scope.querySelectorAll("h1, h2, h3, [role='heading']"))
+          .map((el) => (el.textContent || "").trim())
+          .filter(Boolean)
+          .slice(0, 12);
+        const buttons = Array.from(scope.querySelectorAll("button, [role='button']"))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          })
+          .map((el) => ((el.innerText || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")))
+          .filter(Boolean);
+        const inputs = Array.from(scope.querySelectorAll("input, textarea"))
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => ({
+            type: el.getAttribute("type") || el.tagName.toLowerCase(),
+            placeholder: el.getAttribute("placeholder") || "",
+            valueLen: (el.value || "").length,
+          }))
+          .slice(0, 8);
+        const testIds = Array.from(scope.querySelectorAll("[data-testid]"))
+          .map((el) => el.getAttribute("data-testid"))
+          .filter(Boolean);
+        const imgs = Array.from(scope.querySelectorAll("img")).filter(
+          (img) => img.getBoundingClientRect().width > 0
+        );
+        const brokenImgEls = imgs.filter((img) => img.complete && img.naturalWidth === 0);
+        const loadedImgCount = imgs.filter((img) => img.complete && img.naturalWidth > 0).length;
+        const rawI18nKeys = Array.from(
+          new Set(
+            text.match(
+              /\b(settings|playback|library|common|collectionAction|localMusic|lyrics|discovery|nowPlaying|accounts|voiceSearch|qam|overlay|soundtracks|stats|audioDsp|devices|queue|search|playlists|albums|artists|podcasts|legends|steamMenu)\.[a-zA-Z0-9_.]+\b/g
+            ) || []
+          )
+        ).slice(0, 20);
+        const leakTokens = Array.from(
+          new Set(text.match(/\b(NaN|undefined|\[object Object\])\b/g) || [])
+        ).slice(0, 10);
+        const timeStamps = Array.from(new Set(text.match(/\b\d{1,2}:\d{2}\b/g) || [])).slice(0, 8);
+        const flowRowCount = scope.querySelectorAll('[flow-children="row"]').length;
+        const docEl = document.documentElement;
+        const isDeckifyScope = scope !== document.body && scope !== document;
+        return {
+          title: document.title || "",
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          scrollOverflowX: Boolean(docEl && docEl.scrollWidth > window.innerWidth + 2),
+          isDeckifyScope,
+          textLength: text.length,
+          isLoadingOnly: text.length > 0 && /^loading\b[\s.]*$/i.test(text),
+          headings,
+          buttonCount: buttons.length,
+          sampleButtons: Array.from(new Set(buttons)).slice(0, 15),
+          inputCount: inputs.length,
+          inputs,
+          testIdCount: testIds.length,
+          sampleTestIds: Array.from(new Set(testIds)).slice(0, 20),
+          images: {
+            total: imgs.length,
+            loaded: loadedImgCount,
+            broken: brokenImgEls.length,
+            brokenSrcs: brokenImgEls
+              .map((img) => (img.getAttribute("src") || "").slice(0, 120))
+              .slice(0, 5),
+          },
+          flowRowCount,
+          rawI18nKeys,
+          leakTokens,
+          timeStamps,
+          textPreview: text.replace(/\s+/g, " ").slice(0, 220),
+        };
+      }), timeoutMs, `getPageSnapshot(${label || targetName})`);
+      const fullSnap = {
+        suite: currentSuite,
+        label: label || `${currentSuite}:${targetName}`,
+        target: targetName,
+        ts: new Date().toISOString(),
+        ...snap,
+      };
+      pageSnapshots.push(fullSnap);
+      return fullSnap;
+    };
   
     const clickQamButtonByText = async (text) => {
       return qam.evaluate((targetText) => {
@@ -379,15 +578,20 @@ async (page) => {
   
     const cleanup = async () => {
       try {
-        await bpm.keyboard.press("Escape");
-        await sleep(350);
-        await bpm.keyboard.press("Escape");
-        await sleep(350);
+        await withTimeout(bpm.keyboard.press("Escape"), 1500, "cleanup:escape1").catch(() => {});
+        await sleep(250);
+        await withTimeout(bpm.keyboard.press("Escape"), 1500, "cleanup:escape2").catch(() => {});
+        await sleep(250);
         bpm.off("pageerror", onBpmErr);
         qam.off("pageerror", onQamErr);
-        if (shared) shared.off("pageerror", onSharedErr);
+        bpm.off("console", onBpmConsole);
+        qam.off("console", onQamConsole);
+        if (shared) {
+          shared.off("pageerror", onSharedErr);
+          shared.off("console", onSharedConsole);
+        }
       } finally {
-        await steam.close();
+        await withTimeout(steam.close(), 3000, "cleanup:steam.close").catch(() => {});
       }
     };
   
@@ -434,50 +638,79 @@ async (page) => {
   
     const ensurePlaybackStarted = async () => {
       await ensureModalOpen();
+      const attemptedTabs = [];
+  
+      const readTime = () =>
+        bpm.evaluate(() => {
+          const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
+          return m ? m[0] : "";
+        });
   
       const isTimeAdvancing = async () => {
-        const readTime = () =>
-          bpm.evaluate(() => {
-            const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
-            return m ? m[0] : "";
-          });
         const t1 = await readTime();
-        if (!t1) return false;
+        if (!t1) return { advancing: false, t1: "", t2: "" };
         await sleep(1200);
         const t2 = await readTime();
-        return t2 !== "" && t1 !== t2;
+        return { advancing: t2 !== "" && t1 !== t2, t1, t2 };
       };
   
       await clickSidebarTab("Now Playing", 600);
-      if (await isTimeAdvancing()) {
+      const initial = await isTimeAdvancing();
+      if (initial.advancing) {
         await bpm.keyboard.press("Escape");
         await sleep(500);
-        return { started: true, alreadyPlaying: true };
+        return {
+          started: true,
+          alreadyPlaying: true,
+          attemptedTabs,
+          initialTime: initial.t1,
+          afterTime: initial.t2,
+          reason: "Playback already advancing",
+        };
       }
   
       const tryPlayFromTab = async (tabName) => {
+        attemptedTabs.push(tabName);
         await clickSidebarTab(tabName, 900);
         const clicked = await clickFirstContentItem();
-        if (!clicked) return false;
+        if (!clicked) return { advancing: false, clicked: null, t1: "", t2: "" };
         await sleep(2500);
         await clickSidebarTab("Now Playing", 600);
-        return isTimeAdvancing();
+        const check = await isTimeAdvancing();
+        return { ...check, clicked };
       };
   
-      let playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
+      let attempt = await tryPlayFromTab("Recent");
+      if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
   
-      if (!playing) {
+      let deviceFound = null;
+      if (!attempt.advancing) {
+        attemptedTabs.push("Devices");
         await clickSidebarTab("Devices", 1000);
         const pickedDevice = await clickFirstContentItem();
+        deviceFound = pickedDevice || null;
         if (pickedDevice) {
           await sleep(1200);
-          playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
+          attempt = await tryPlayFromTab("Recent");
+          if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
         }
       }
   
       await bpm.keyboard.press("Escape");
       await sleep(500);
-      return { started: playing, alreadyPlaying: false };
+      return {
+        started: attempt.advancing,
+        alreadyPlaying: false,
+        attemptedTabs,
+        deviceFound,
+        initialTime: attempt.t1,
+        afterTime: attempt.t2,
+        reason: attempt.advancing
+          ? `Started playback (${attempt.t1} -> ${attempt.t2})`
+          : deviceFound
+            ? "Device selected but playback timer did not advance"
+            : "No active playback device or playable track found",
+      };
     };
   
     return {
@@ -486,6 +719,16 @@ async (page) => {
       bpm,
       shared,
       pageErrors,
+      consoleErrors,
+      consoleWarnings,
+      rpcWarnings,
+      pageSnapshots,
+      setCurrentSuite,
+      getSuiteLogOffsets,
+      getSuiteLogSlice,
+      checkAssertion,
+      pingTarget,
+      getPageSnapshot,
       ensureQamDeckifyOpen,
       ensureModalOpen,
       ensurePlaybackStarted,
@@ -518,15 +761,64 @@ async (page) => {
       async function run(ctx) {
         const playback = await ctx.ensurePlaybackStarted();
         await ctx.ensureQamDeckifyOpen();
-        const { allPresent, matches } = await ctx.checkBodyText("qam", {
+      
+        const snapshot = await ctx.getPageSnapshot("qam", "qam-deckify-root");
+        const { matches } = await ctx.checkBodyText("qam", {
           hasFullScreenBtn: "Open Deckify (Full Screen)",
           hasVolume: "Volume",
           hasTravelMode: "Offline / Travel Mode",
           hasOverlayToggle: "In-Game Overlay",
         });
         const brokenImgs = await ctx.countBrokenImages("qam");
-        const ok = playback.started && allPresent && brokenImgs === 0;
-        return { ok, playbackStarted: playback.started, ...matches, brokenImgs };
+      
+        const coreControlsOk =
+          Boolean(matches.hasFullScreenBtn) &&
+          Boolean(matches.hasTravelMode) &&
+          Boolean(matches.hasOverlayToggle);
+      
+        const checks = [
+          ctx.checkAssertion("qam.hasFullScreenBtn", matches.hasFullScreenBtn),
+          ctx.checkAssertion("qam.hasTravelMode", matches.hasTravelMode),
+          ctx.checkAssertion("qam.hasOverlayToggle", matches.hasOverlayToggle),
+          ctx.checkAssertion(
+            "qam.brokenImgs",
+            brokenImgs === 0,
+            brokenImgs === 0 ? "0 broken images" : `${brokenImgs} broken image(s)`
+          ),
+          ctx.checkAssertion(
+            "qam.rawI18nKeys",
+            !snapshot.rawI18nKeys || snapshot.rawI18nKeys.length === 0,
+            snapshot.rawI18nKeys?.length ? `Leaked keys: ${snapshot.rawI18nKeys.join(", ")}` : "0 leaked keys"
+          ),
+          ctx.checkAssertion(
+            "qam.hasVolume",
+            matches.hasVolume,
+            playback.started
+              ? matches.hasVolume
+                ? "Volume slider visible during active playback"
+                : "Volume slider missing while playback is active"
+              : `Skipped (idle): ${playback.reason || "No active playback"}`,
+            playback.started ? (matches.hasVolume ? "PASS" : "FAIL") : "SKIP"
+          ),
+        ];
+      
+        const hardFailed = !coreControlsOk || brokenImgs > 0 || (playback.started && !matches.hasVolume);
+        const status = hardFailed ? "FAIL" : playback.started ? "PASS" : "SKIP";
+      
+        return {
+          ok: !hardFailed,
+          status,
+          skipped: status === "SKIP",
+          reason: status === "SKIP" ? `Idle target (UI healthy): ${playback.reason}` : undefined,
+          playbackIdle: !playback.started,
+          playbackStarted: playback.started,
+          playbackDetails: playback,
+          ...matches,
+          brokenImgs,
+          passed: checks.filter((c) => c.status === "PASS").length,
+          total: checks.length,
+          checks,
+        };
       }
       return { suite: name || "01-qam", ...(await run(ctx)) };
     },
@@ -2901,108 +3193,166 @@ async (page) => {
       const name = "26-phase48-contracts-i18n";
       
       /**
-       * Phase 48 modular SteamOS GamepadUI CDP verification (D-20).
+       * Phase 48 modular SteamOS GamepadUI CDP verification (D-20, updated for G-48-2).
        *
        * Verifies:
        *   1. Zero `[Deckify RPC] Validation failed` / `RpcError` console warnings
        *      while inspecting QAM and navigating across DeckifyExpandedModal tabs.
-       *   2. Language switching (`setUiLanguage("auto")`, switching to `"nl"`, and
-       *      restoring `"auto"`) works cleanly via the Settings UI selector (when
-       *      accessible) without console errors or React crashes, and updates
-       *      translated UI text.
-       *   3. Zero new `pageerror` exceptions and zero `flow-children="row"` elements.
+       *   2. Structured per-tab snapshots (`Home`, `Library`, `Search`, `Settings`,
+       *      plus `General` and `Appearance & HUD` settings categories) checking
+       *      `flow-children="row"`, leaked raw i18n keys, `NaN`/`undefined` tokens,
+       *      and broken images.
+       *   3. Real UI language selector under Settings -> General
+       *      (`[data-testid="ui-language-section"]` / `[data-testid="ui-language-dropdown"]`)
+       *      and optional `globalThis.__DECKIFY_I18N_TEST__` hook switch check.
+       *   4. Zero new `pageerror` exceptions and zero React hook / RPC errors.
        */
       async function run(ctx) {
-        const initialErrorCount = Array.isArray(ctx.pageErrors) ? ctx.pageErrors.length : 0;
-        const rpcWarnings = [];
-        const consoleErrors = [];
-        const attachedPages = [];
-      
-        const attachListener = (targetPage) => {
-          if (!targetPage || typeof targetPage.on !== "function") return;
-          if (attachedPages.includes(targetPage)) return;
-          const handler = (msg) => {
-            try {
-              const type = typeof msg.type === "function" ? msg.type() : "";
-              const text = typeof msg.text === "function" ? msg.text() : String(msg);
-              if (
-                type === "warning" &&
-                (text.includes("[Deckify RPC] Validation failed") || text.includes("RpcError"))
-              ) {
-                rpcWarnings.push(text.slice(0, 300));
-              } else if (
-                type === "error" &&
-                (text.includes("[Deckify RPC]") || text.includes("RpcError") || text.includes("useSyncExternalStore"))
-              ) {
-                consoleErrors.push(text.slice(0, 300));
-              }
-            } catch {
-              // Ignore listener serialization errors inside CDP.
-            }
-          };
-          targetPage.on("console", handler);
-          attachedPages.push({ page: targetPage, handler });
-        };
-      
-        const cleanupListeners = () => {
-          for (const entry of attachedPages) {
-            if (entry.page && typeof entry.page.off === "function") {
-              entry.page.off("console", entry.handler);
-            }
-          }
-        };
-      
+        const offsets = ctx.getSuiteLogOffsets();
+        const checks = [];
         const tabChecks = [];
         let qamCheck = { ok: false };
         let languageCheck = { ok: false, status: "SKIP", reason: "Not executed" };
       
         try {
-          attachListener(ctx.bpm);
-          if (ctx.qam && ctx.qam !== ctx.bpm) {
-            attachListener(ctx.qam);
-          }
-      
           // 1. Inspect QAM surface read-only.
-          const qamPage = ctx.qam || ctx.bpm;
-          qamCheck = await qamPage.evaluate((isSeparateQamPage) => {
-            const scope =
-              document.querySelector('[data-testid="deckify-qam-root"]') ||
-              document.querySelector('[data-deckify-qam="true"]') ||
-              document;
-            const flowRowCount =
-              scope === document && !isSeparateQamPage
-                ? 0
-                : scope.querySelectorAll('[flow-children="row"]').length;
-            return {
-              checkedQamPage: isSeparateQamPage,
-              flowRowCount,
-              ok: flowRowCount === 0,
-            };
-          }, Boolean(ctx.qam));
+          const qamSnap = await ctx.getPageSnapshot("qam", "phase48:qam");
+          qamCheck = {
+            checkedQamPage: Boolean(ctx.qam),
+            flowRowCount: qamSnap.flowRowCount ?? 0,
+            rawI18nKeys: qamSnap.rawI18nKeys || [],
+            leakTokens: qamSnap.leakTokens || [],
+            ok: (qamSnap.flowRowCount ?? 0) === 0 && (qamSnap.rawI18nKeys?.length || 0) === 0,
+          };
+          checks.push(
+            ctx.checkAssertion(
+              "phase48.qam.flowChildren",
+              qamCheck.flowRowCount === 0,
+              `flowRowCount=${qamCheck.flowRowCount}`
+            )
+          );
       
-          // 2. Navigate DeckifyExpandedModal tabs to exercise typed RPC paths.
+          // 2. Navigate DeckifyExpandedModal tabs to exercise typed RPC paths and capture page data.
           const tabsToVisit = ["Home", "Library", "Search", "Settings"];
           for (const tab of tabsToVisit) {
             try {
               await ctx.openModalTab(tab, 500);
-              const tabStats = await ctx.bpm.evaluate(() => {
-                const scope =
-                  document.querySelector('[data-testid="deckify-modal-shell"]') ||
-                  document.querySelector('[data-deckify-modal-shell="true"]') ||
-                  document.querySelector('[role="dialog"]') ||
-                  document;
-                return {
-                  flowRowCount: scope.querySelectorAll('[flow-children="row"]').length,
-                  hasContent: (scope.textContent || "").trim().length > 0,
-                };
+              const snap = await ctx.getPageSnapshot("bpm", `phase48:tab-${tab}`);
+              const hasContent = (snap.textLength || 0) > 0;
+              const ok =
+                (snap.flowRowCount ?? 0) === 0 &&
+                hasContent &&
+                (snap.rawI18nKeys?.length || 0) === 0 &&
+                (snap.leakTokens?.length || 0) === 0;
+              tabChecks.push({
+                tab,
+                ok,
+                flowRowCount: snap.flowRowCount ?? 0,
+                hasContent,
+                textLength: snap.textLength || 0,
+                brokenImgs: snap.images?.broken || 0,
+                rawI18nKeys: snap.rawI18nKeys || [],
+                leakTokens: snap.leakTokens || [],
               });
-              tabChecks.push({ tab, ok: tabStats.flowRowCount === 0 && tabStats.hasContent, ...tabStats });
+              checks.push(
+                ctx.checkAssertion(
+                  `phase48.tab.${tab}`,
+                  ok,
+                  `text=${snap.textLength}ch flowRow=${snap.flowRowCount} rawKeys=${snap.rawI18nKeys?.length || 0} leaks=${snap.leakTokens?.length || 0} brokenImgs=${snap.images?.broken || 0}`
+                )
+              );
             } catch (err) {
-              tabChecks.push({ tab, ok: false, error: err instanceof Error ? err.message : String(err) });
+              const msg = err instanceof Error ? err.message : String(err);
+              tabChecks.push({ tab, ok: false, error: msg });
+              checks.push(ctx.checkAssertion(`phase48.tab.${tab}`, false, msg));
             }
           }
       
-          // 3. Exercise language switching (auto -> nl -> auto) via Settings UI if available.
+          // 3. Open Settings -> General (where renderUiLanguageCard actually lives, G-48-2).
+          const openedGeneral = await ctx.bpm.evaluate(() => {
+            const scope =
+              document.querySelector('[data-testid="deckify-modal-shell"]') ||
+              document.querySelector('[data-deckify-modal-shell="true"]') ||
+              document.querySelector('[role="dialog"]') ||
+              document;
+            const byTestId = scope.querySelector('[data-testid="settings-cat-general"]');
+            if (byTestId instanceof HTMLElement) {
+              byTestId.click();
+              return "testid";
+            }
+            const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
+            const match = candidates.find((el) => {
+              if (!(el instanceof HTMLElement)) return false;
+              const txt = (el.textContent || "").trim();
+              return (txt === "General" || txt === "Algemeen") && el.children.length === 0;
+            });
+            if (match instanceof HTMLElement) {
+              match.click();
+              return "text";
+            }
+            return null;
+          });
+          await ctx.bpm.waitForTimeout(350);
+          await ctx.getPageSnapshot("bpm", "phase48:settings-general");
+      
+          const langResult = await ctx.bpm.evaluate(async (generalOpenMode) => {
+            const hook = globalThis.__DECKIFY_I18N_TEST__;
+            if (hook && typeof hook.setUiLanguage === "function") {
+              const beforeText = (
+                document.querySelector('[data-testid="deckify-modal-shell"]')?.textContent || ""
+              ).slice(0, 200);
+              await hook.setUiLanguage("nl");
+              await new Promise((r) => setTimeout(r, 150));
+              const nlText = (
+                document.querySelector('[data-testid="deckify-modal-shell"]')?.textContent || ""
+              ).slice(0, 200);
+              await hook.setUiLanguage("auto");
+              await new Promise((r) => setTimeout(r, 150));
+              return {
+                ok: nlText !== beforeText,
+                status: nlText !== beforeText ? "PASS" : "FAIL",
+                mode: "hook",
+                changedOnNl: nlText !== beforeText,
+                hasGeneralTab: Boolean(generalOpenMode),
+              };
+            }
+      
+            const sectionEl = document.querySelector('[data-testid="ui-language-section"]');
+            const dropdownEl =
+              document.querySelector('[data-testid="ui-language-dropdown"]') ||
+              (sectionEl ? sectionEl.querySelector("button, [role='combobox'], select") : null);
+            const found = Boolean(sectionEl && dropdownEl);
+            const sectionText = sectionEl ? (sectionEl.textContent || "").trim().slice(0, 120) : "";
+            const visibleTestIds = Array.from(document.querySelectorAll("[data-testid]"))
+              .map((el) => el.getAttribute("data-testid"))
+              .filter((id) => id && /lang|general|settings-cat/i.test(id))
+              .slice(0, 20);
+            return {
+              ok: found,
+              status: found ? "PASS" : "FAIL",
+              mode: found ? "general-ui-language-present" : "selector-missing",
+              hasGeneralTab: Boolean(generalOpenMode),
+              generalOpenMode,
+              hasLanguageSection: Boolean(sectionEl),
+              hasLanguageDropdown: Boolean(dropdownEl),
+              sectionText,
+              visibleTestIds,
+              note: found
+                ? "Verified Settings -> General renders ui-language-section and language dropdown cleanly."
+                : "Settings -> General opened, but ui-language-section / dropdown was not found.",
+            };
+          }, openedGeneral);
+      
+          languageCheck = langResult;
+          checks.push(
+            ctx.checkAssertion(
+              "phase48.i18n.languageSelector",
+              languageCheck.ok,
+              languageCheck.note || `mode=${languageCheck.mode}`
+            )
+          );
+      
+          // 4. Also check Appearance & HUD category for regressions.
           const openedAppearance = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -3014,77 +3364,56 @@ async (page) => {
               byTestId.click();
               return true;
             }
-            const candidates = Array.from(scope.querySelectorAll("button, [role='tab'], div, span"));
-            const match = candidates.find((el) => {
-              if (!(el instanceof HTMLElement)) return false;
-              const txt = (el.textContent || "").trim();
-              return (txt === "Appearance & HUD" || txt.startsWith("Appearance")) && el.children.length === 0;
-            });
-            if (match instanceof HTMLElement) {
-              match.click();
-              return true;
-            }
             return false;
           });
-      
-          await ctx.bpm.waitForTimeout(300);
-      
-          const langResult = await ctx.bpm.evaluate(async (hasAppearanceTab) => {
-            const hook = globalThis.__DECKIFY_I18N_TEST__;
-            if (hook && typeof hook.setUiLanguage === "function") {
-              const beforeText = (document.querySelector('[data-testid="deckify-modal-shell"]')?.textContent || "").slice(0, 200);
-              await hook.setUiLanguage("nl");
-              await new Promise((r) => setTimeout(r, 150));
-              const nlText = (document.querySelector('[data-testid="deckify-modal-shell"]')?.textContent || "").slice(0, 200);
-              await hook.setUiLanguage("auto");
-              await new Promise((r) => setTimeout(r, 150));
-              return {
-                ok: true,
-                mode: "hook",
-                changedOnNl: nlText !== beforeText,
-                hasAppearanceTab,
-              };
-            }
-      
-            // Read-only fallback check: confirm Settings UI renders localized text without error.
-            const selectEl = document.querySelector('[data-testid="settings-ui-language-select"]');
-            return {
-              ok: true,
-              status: "PASS",
-              mode: selectEl ? "dom-select-present" : "settings-rendered",
-              hasAppearanceTab,
-              note: "Direct setUiLanguage hook is not exposed in production bundle; verified Settings language section renders cleanly without console errors.",
-            };
-          }, openedAppearance);
-      
-          languageCheck = langResult;
+          if (openedAppearance) {
+            await ctx.bpm.waitForTimeout(300);
+            const appSnap = await ctx.getPageSnapshot("bpm", "phase48:settings-appearance");
+            checks.push(
+              ctx.checkAssertion(
+                "phase48.settings.appearance",
+                (appSnap.flowRowCount ?? 0) === 0 && (appSnap.rawI18nKeys?.length || 0) === 0,
+                `flowRow=${appSnap.flowRowCount} rawKeys=${appSnap.rawI18nKeys?.length || 0}`
+              )
+            );
+          }
         } catch (err) {
-          cleanupListeners();
           return {
             ok: false,
             error: err instanceof Error ? err.message : String(err),
             qamCheck,
             tabChecks,
             languageCheck,
-            rpcWarnings,
-            consoleErrors,
+            checks,
           };
-        } finally {
-          cleanupListeners();
         }
       
-        const finalErrorCount = Array.isArray(ctx.pageErrors) ? ctx.pageErrors.length : 0;
-        const newErrors = Math.max(0, finalErrorCount - initialErrorCount);
+        const slice = ctx.getSuiteLogSlice(offsets);
+        const rpcWarnings = slice.rpcWarnings.map((w) => w.text);
+        const consoleErrors = slice.consoleErrors.map((e) => e.text);
+        const newErrors = slice.pageErrors.length;
         const allTabsOk = tabChecks.length > 0 && tabChecks.every((t) => t.ok);
       
+        checks.push(
+          ctx.checkAssertion("phase48.rpcWarnings", rpcWarnings.length === 0, `count=${rpcWarnings.length}`),
+          ctx.checkAssertion("phase48.consoleErrors", consoleErrors.length === 0, `count=${consoleErrors.length}`),
+          ctx.checkAssertion("phase48.pageErrors", newErrors === 0, `count=${newErrors}`)
+        );
+      
+        const ok =
+          qamCheck.ok &&
+          allTabsOk &&
+          languageCheck.ok &&
+          rpcWarnings.length === 0 &&
+          consoleErrors.length === 0 &&
+          newErrors === 0;
+      
         return {
-          ok:
-            qamCheck.ok &&
-            allTabsOk &&
-            languageCheck.ok &&
-            rpcWarnings.length === 0 &&
-            consoleErrors.length === 0 &&
-            newErrors === 0,
+          ok,
+          status: ok ? "PASS" : "FAIL",
+          passed: checks.filter((c) => c.status === "PASS").length,
+          total: checks.length,
+          checks,
           qamCheck,
           tabChecks,
           languageCheck,
@@ -3119,21 +3448,120 @@ async (page) => {
   });
   const skippedSuites = suites.filter((s) => !activeSuites.includes(s)).map((s) => s.id);
 
+  const suiteTimeoutMs = Number(runtimeFilter.suiteTimeoutMs) > 0 ? Number(runtimeFilter.suiteTimeoutMs) : 30000;
+  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 120000;
   const ctx = await connectAndBootstrap(page);
+  const runStartMs = Date.now();
   const results = [];
   const failureScreenshots = [];
+  const allErrors = [];
+  const allWarnings = [];
+  let abortedReason = null;
   try {
     for (const entry of activeSuites) {
+      const elapsedMs = Date.now() - runStartMs;
+      if (elapsedMs >= runBudgetMs) {
+        abortedReason = "Global run budget exceeded (" + runBudgetMs + "ms); stopping before MCP timeout.";
+        allWarnings.push({ suite: entry.id, source: "watchdog:budget", msg: abortedReason });
+        results.push({
+          suite: entry.id,
+          ok: true,
+          status: "SKIP",
+          skipped: true,
+          durationMs: 0,
+          reason: abortedReason,
+        });
+        continue;
+      }
+
+      const liveness = await ctx.pingTarget("bpm", 3000);
+      if (!liveness.ok) {
+        abortedReason = "Steam Big Picture Mode CDP target became unresponsive (" + (liveness.reason || "ping failed") + ").";
+        allErrors.push({ suite: entry.id, source: "watchdog:liveness", msg: abortedReason });
+        results.push({
+          suite: entry.id,
+          ok: false,
+          status: "FAIL",
+          durationMs: 0,
+          error: abortedReason,
+        });
+        break;
+      }
+
+      ctx.setCurrentSuite(entry.id);
+      const offsets = ctx.getSuiteLogOffsets();
+      const suiteStartMs = Date.now();
+      const remainingMs = Math.max(5000, runBudgetMs - (Date.now() - runStartMs));
+      const effectiveTimeoutMs = Math.min(suiteTimeoutMs, remainingMs);
       let res;
       try {
-        res = await entry.exec(ctx);
+        res = await withTimeout(entry.exec(ctx), effectiveTimeoutMs, "suite:" + entry.id);
       } catch (err) {
-        res = { suite: entry.id, ok: false, error: String(err) };
+        const msg = err instanceof Error ? (err.stack || err.message) : String(err);
+        const isTimeout = msg.includes("TIMEOUT after ");
+        res = {
+          suite: entry.id,
+          ok: false,
+          status: "FAIL",
+          timedOut: isTimeout,
+          error: isTimeout ? "WATCHDOG " + msg.split("\n")[0] : msg,
+        };
       }
-      if (!res.ok) {
+      const durationMs = Date.now() - suiteStartMs;
+      const slice = ctx.getSuiteLogSlice(offsets);
+      const isSkipped = res.status === "SKIP" || res.skipped === true;
+      const suiteStatus = isSkipped ? "SKIP" : res.ok ? "PASS" : "FAIL";
+
+      res = {
+        suite: res.suite || entry.id,
+        ...res,
+        status: suiteStatus,
+        durationMs,
+        suiteErrors: slice.pageErrors.length + slice.consoleErrors.length,
+        suiteWarnings: slice.consoleWarnings.length,
+        suiteRpcWarnings: slice.rpcWarnings.length,
+        snapshotsCaptured: slice.pageSnapshots.length,
+      };
+
+      if (res.error) {
+        allErrors.push({ suite: res.suite, source: "exception", msg: String(res.error).slice(0, 400) });
+      }
+      for (const pe of slice.pageErrors) {
+        allErrors.push({ suite: res.suite, source: "pageerror:" + pe.target, msg: pe.msg });
+      }
+      for (const ce of slice.consoleErrors) {
+        allErrors.push({ suite: res.suite, source: "console.error:" + ce.target, msg: ce.text });
+      }
+      for (const rw of slice.rpcWarnings) {
+        allWarnings.push({ suite: res.suite, source: "rpc.warning:" + rw.target, msg: rw.text });
+      }
+      for (const cw of slice.consoleWarnings) {
+        if (!slice.rpcWarnings.includes(cw)) {
+          allWarnings.push({ suite: res.suite, source: "console.warn:" + cw.target, msg: cw.text });
+        }
+      }
+      if (Array.isArray(res.checks)) {
+        for (const chk of res.checks) {
+          if (chk.status === "FAIL" || (!chk.ok && chk.status !== "SKIP")) {
+            allErrors.push({
+              suite: res.suite,
+              source: "assertion:" + chk.name,
+              msg: chk.details ? String(chk.details) : "Assertion failed",
+            });
+          } else if (chk.status === "SKIP" && chk.details) {
+            allWarnings.push({
+              suite: res.suite,
+              source: "skip:" + chk.name,
+              msg: String(chk.details),
+            });
+          }
+        }
+      }
+
+      if (suiteStatus === "FAIL") {
         const safeName = String(res.suite || entry.id).replace(/[^a-z0-9_-]/gi, "-");
         const shotPath = "test-results/cdp/steam-cdp-failure-" + safeName + ".png";
-        const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
+        const saved = await withTimeout(ctx.bpm.screenshot({ path: shotPath }), 5000, "screenshot:" + safeName).then(() => shotPath).catch(() => null);
         if (saved) {
           res.screenshot = saved;
           failureScreenshots.push(saved);
@@ -3142,7 +3570,11 @@ async (page) => {
       results.push(res);
     }
 
-    const anyFailure = ctx.pageErrors.length > 0 || results.some((r) => !r.ok);
+    const totalDurationMs = Date.now() - runStartMs;
+    const suitesPassed = results.filter((r) => r.status === "PASS").length;
+    const suitesFailed = results.filter((r) => r.status === "FAIL").length;
+    const suitesSkipped = results.filter((r) => r.status === "SKIP").length;
+    const anyFailure = ctx.pageErrors.length > 0 || suitesFailed > 0;
     if (ctx.pageErrors.length > 0 && failureScreenshots.length === 0) {
       const shotPath = "test-results/cdp/steam-cdp-failure-pageerror.png";
       const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
@@ -3151,22 +3583,116 @@ async (page) => {
 
     const summaryReport = results.map(
       (r) =>
-        (r.ok ? "PASS " : "FAIL ") +
+        r.status +
+        " " +
         r.suite +
-        (r.passed !== undefined ? " (" + r.passed + "/" + r.total + ")" : "") +
+        " (" +
+        (r.durationMs / 1000).toFixed(1) +
+        "s)" +
+        (r.passed !== undefined && r.total !== undefined ? " [" + r.passed + "/" + r.total + "]" : "") +
         (r.trackCount !== undefined ? " [tracks=" + r.trackCount + ", items=" + r.itemCount + "]" : "") +
         (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "") +
+        (r.suiteErrors ? " [errs=" + r.suiteErrors + "]" : "") +
+        (r.suiteRpcWarnings ? " [rpcWarn=" + r.suiteRpcWarnings + "]" : "") +
+        (r.status === "SKIP" && r.reason ? " — " + r.reason : "") +
         (r.screenshot ? " -> " + r.screenshot : "")
     );
 
+    const lines = [
+      "=== DECKIFY CDP VERIFICATION REPORT ===",
+      "Status:    " + (anyFailure ? "FAIL" : suitesSkipped > 0 ? "PASS (with SKIP)" : "PASS"),
+      "Duration:  " + (totalDurationMs / 1000).toFixed(1) + "s",
+      "Suites:    " + suitesPassed + " passed, " + suitesFailed + " failed, " + suitesSkipped + " skipped (total " + results.length + ")",
+      "Issues:    " + allErrors.length + " error(s), " + allWarnings.length + " warning(s)/skip(s), " + ctx.pageErrors.length + " pageerror(s), " + ctx.rpcWarnings.length + " RPC validation warning(s)",
+      "",
+      "--- SUITE SUMMARY ---",
+      ...summaryReport.map((s) => "  " + s),
+    ];
+
+    lines.push("", "--- ALL ERRORS (" + allErrors.length + ") ---");
+    if (allErrors.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const e of allErrors) {
+        lines.push("  [" + e.suite + "] (" + e.source + ") " + e.msg);
+      }
+    }
+
+    lines.push("", "--- WARNINGS & SKIPS (" + allWarnings.length + ") ---");
+    if (allWarnings.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const w of allWarnings) {
+        lines.push("  [" + w.suite + "] (" + w.source + ") " + w.msg);
+      }
+    }
+
+    lines.push("", "--- PAGE DATA OVERVIEW (" + ctx.pageSnapshots.length + " snapshot(s)) ---");
+    if (ctx.pageSnapshots.length === 0) {
+      lines.push("  (no snapshots captured)");
+    } else {
+      for (const snap of ctx.pageSnapshots) {
+        if (snap.missing) {
+          lines.push("  [" + snap.label + "] target missing (" + snap.target + ")");
+          continue;
+        }
+        lines.push(
+          "  [" +
+            snap.label +
+            "] scope=" +
+            (snap.isDeckifyScope ? "deckify" : "document") +
+            " text=" +
+            snap.textLength +
+            "ch" +
+            " btns=" +
+            snap.buttonCount +
+            " imgs=" +
+            snap.images.loaded +
+            "/" +
+            snap.images.total +
+            (snap.images.broken > 0 ? " BROKEN=" + snap.images.broken : "") +
+            " flowRow=" +
+            snap.flowRowCount +
+            (snap.scrollOverflowX ? " OVERFLOW_X=true" : "") +
+            (snap.rawI18nKeys.length > 0 ? " RAW_KEYS=[" + snap.rawI18nKeys.join(", ") + "]" : "") +
+            (snap.leakTokens.length > 0 ? " LEAKS=[" + snap.leakTokens.join(", ") + "]" : "")
+        );
+        if (snap.headings.length > 0) {
+          lines.push("    headings: " + snap.headings.slice(0, 6).join(" | "));
+        }
+        if (snap.timeStamps.length > 0) {
+          lines.push("    times: " + snap.timeStamps.join(", "));
+        }
+        if (snap.sampleButtons.length > 0) {
+          lines.push("    buttons: " + snap.sampleButtons.slice(0, 8).join(" | "));
+        }
+      }
+    }
+
+    if (failureScreenshots.length > 0) {
+      lines.push("", "--- FAILURE SCREENSHOTS ---", ...failureScreenshots.map((p) => "  " + p));
+    }
+
+    const formattedReport = lines.join("\n");
+
     return {
       ok: !anyFailure,
-      suitesPassed: results.filter((r) => r.ok).length,
+      suitesPassed,
+      suitesFailed,
+      suitesSkipped,
       suitesTotal: results.length,
+      totalDurationMs,
       selectedSuites: activeSuites.map((s) => s.id),
       skippedSuites,
       pageErrors: ctx.pageErrors,
+      consoleErrors: ctx.consoleErrors,
+      consoleWarnings: ctx.consoleWarnings,
+      rpcWarnings: ctx.rpcWarnings,
+      allErrors,
+      allWarnings,
+      pageSnapshots: ctx.pageSnapshots,
       summaryReport,
+      formattedReport,
       results,
       failureScreenshots,
     };

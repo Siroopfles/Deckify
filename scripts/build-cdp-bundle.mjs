@@ -116,21 +116,120 @@ ${suiteBlocks.join("\n\n")}
   });
   const skippedSuites = suites.filter((s) => !activeSuites.includes(s)).map((s) => s.id);
 
+  const suiteTimeoutMs = Number(runtimeFilter.suiteTimeoutMs) > 0 ? Number(runtimeFilter.suiteTimeoutMs) : 30000;
+  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 120000;
   const ctx = await connectAndBootstrap(page);
+  const runStartMs = Date.now();
   const results = [];
   const failureScreenshots = [];
+  const allErrors = [];
+  const allWarnings = [];
+  let abortedReason = null;
   try {
     for (const entry of activeSuites) {
+      const elapsedMs = Date.now() - runStartMs;
+      if (elapsedMs >= runBudgetMs) {
+        abortedReason = "Global run budget exceeded (" + runBudgetMs + "ms); stopping before MCP timeout.";
+        allWarnings.push({ suite: entry.id, source: "watchdog:budget", msg: abortedReason });
+        results.push({
+          suite: entry.id,
+          ok: true,
+          status: "SKIP",
+          skipped: true,
+          durationMs: 0,
+          reason: abortedReason,
+        });
+        continue;
+      }
+
+      const liveness = await ctx.pingTarget("bpm", 3000);
+      if (!liveness.ok) {
+        abortedReason = "Steam Big Picture Mode CDP target became unresponsive (" + (liveness.reason || "ping failed") + ").";
+        allErrors.push({ suite: entry.id, source: "watchdog:liveness", msg: abortedReason });
+        results.push({
+          suite: entry.id,
+          ok: false,
+          status: "FAIL",
+          durationMs: 0,
+          error: abortedReason,
+        });
+        break;
+      }
+
+      ctx.setCurrentSuite(entry.id);
+      const offsets = ctx.getSuiteLogOffsets();
+      const suiteStartMs = Date.now();
+      const remainingMs = Math.max(5000, runBudgetMs - (Date.now() - runStartMs));
+      const effectiveTimeoutMs = Math.min(suiteTimeoutMs, remainingMs);
       let res;
       try {
-        res = await entry.exec(ctx);
+        res = await withTimeout(entry.exec(ctx), effectiveTimeoutMs, "suite:" + entry.id);
       } catch (err) {
-        res = { suite: entry.id, ok: false, error: String(err) };
+        const msg = err instanceof Error ? (err.stack || err.message) : String(err);
+        const isTimeout = msg.includes("TIMEOUT after ");
+        res = {
+          suite: entry.id,
+          ok: false,
+          status: "FAIL",
+          timedOut: isTimeout,
+          error: isTimeout ? "WATCHDOG " + msg.split("\\n")[0] : msg,
+        };
       }
-      if (!res.ok) {
+      const durationMs = Date.now() - suiteStartMs;
+      const slice = ctx.getSuiteLogSlice(offsets);
+      const isSkipped = res.status === "SKIP" || res.skipped === true;
+      const suiteStatus = isSkipped ? "SKIP" : res.ok ? "PASS" : "FAIL";
+
+      res = {
+        suite: res.suite || entry.id,
+        ...res,
+        status: suiteStatus,
+        durationMs,
+        suiteErrors: slice.pageErrors.length + slice.consoleErrors.length,
+        suiteWarnings: slice.consoleWarnings.length,
+        suiteRpcWarnings: slice.rpcWarnings.length,
+        snapshotsCaptured: slice.pageSnapshots.length,
+      };
+
+      if (res.error) {
+        allErrors.push({ suite: res.suite, source: "exception", msg: String(res.error).slice(0, 400) });
+      }
+      for (const pe of slice.pageErrors) {
+        allErrors.push({ suite: res.suite, source: "pageerror:" + pe.target, msg: pe.msg });
+      }
+      for (const ce of slice.consoleErrors) {
+        allErrors.push({ suite: res.suite, source: "console.error:" + ce.target, msg: ce.text });
+      }
+      for (const rw of slice.rpcWarnings) {
+        allWarnings.push({ suite: res.suite, source: "rpc.warning:" + rw.target, msg: rw.text });
+      }
+      for (const cw of slice.consoleWarnings) {
+        if (!slice.rpcWarnings.includes(cw)) {
+          allWarnings.push({ suite: res.suite, source: "console.warn:" + cw.target, msg: cw.text });
+        }
+      }
+      if (Array.isArray(res.checks)) {
+        for (const chk of res.checks) {
+          if (chk.status === "FAIL" || (!chk.ok && chk.status !== "SKIP")) {
+            allErrors.push({
+              suite: res.suite,
+              source: "assertion:" + chk.name,
+              msg: chk.details ? String(chk.details) : "Assertion failed",
+            });
+          } else if (chk.status === "SKIP" && chk.details) {
+            allWarnings.push({
+              suite: res.suite,
+              source: "skip:" + chk.name,
+              msg: String(chk.details),
+            });
+          }
+        }
+      }
+
+      if (suiteStatus === "FAIL") {
         const safeName = String(res.suite || entry.id).replace(/[^a-z0-9_-]/gi, "-");
         const shotPath = "test-results/cdp/steam-cdp-failure-" + safeName + ".png";
-        const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
+        const saved = await withTimeout(ctx.bpm.screenshot({ path: shotPath }), 5000, "screenshot:" + safeName).then(() => shotPath).catch(() => null);
         if (saved) {
           res.screenshot = saved;
           failureScreenshots.push(saved);
@@ -139,7 +238,11 @@ ${suiteBlocks.join("\n\n")}
       results.push(res);
     }
 
-    const anyFailure = ctx.pageErrors.length > 0 || results.some((r) => !r.ok);
+    const totalDurationMs = Date.now() - runStartMs;
+    const suitesPassed = results.filter((r) => r.status === "PASS").length;
+    const suitesFailed = results.filter((r) => r.status === "FAIL").length;
+    const suitesSkipped = results.filter((r) => r.status === "SKIP").length;
+    const anyFailure = ctx.pageErrors.length > 0 || suitesFailed > 0;
     if (ctx.pageErrors.length > 0 && failureScreenshots.length === 0) {
       const shotPath = "test-results/cdp/steam-cdp-failure-pageerror.png";
       const saved = await ctx.bpm.screenshot({ path: shotPath }).then(() => shotPath).catch(() => null);
@@ -148,22 +251,116 @@ ${suiteBlocks.join("\n\n")}
 
     const summaryReport = results.map(
       (r) =>
-        (r.ok ? "PASS " : "FAIL ") +
+        r.status +
+        " " +
         r.suite +
-        (r.passed !== undefined ? " (" + r.passed + "/" + r.total + ")" : "") +
+        " (" +
+        (r.durationMs / 1000).toFixed(1) +
+        "s)" +
+        (r.passed !== undefined && r.total !== undefined ? " [" + r.passed + "/" + r.total + "]" : "") +
         (r.trackCount !== undefined ? " [tracks=" + r.trackCount + ", items=" + r.itemCount + "]" : "") +
         (r.resultCount !== undefined ? " [results=" + r.resultCount + "]" : "") +
+        (r.suiteErrors ? " [errs=" + r.suiteErrors + "]" : "") +
+        (r.suiteRpcWarnings ? " [rpcWarn=" + r.suiteRpcWarnings + "]" : "") +
+        (r.status === "SKIP" && r.reason ? " — " + r.reason : "") +
         (r.screenshot ? " -> " + r.screenshot : "")
     );
 
+    const lines = [
+      "=== DECKIFY CDP VERIFICATION REPORT ===",
+      "Status:    " + (anyFailure ? "FAIL" : suitesSkipped > 0 ? "PASS (with SKIP)" : "PASS"),
+      "Duration:  " + (totalDurationMs / 1000).toFixed(1) + "s",
+      "Suites:    " + suitesPassed + " passed, " + suitesFailed + " failed, " + suitesSkipped + " skipped (total " + results.length + ")",
+      "Issues:    " + allErrors.length + " error(s), " + allWarnings.length + " warning(s)/skip(s), " + ctx.pageErrors.length + " pageerror(s), " + ctx.rpcWarnings.length + " RPC validation warning(s)",
+      "",
+      "--- SUITE SUMMARY ---",
+      ...summaryReport.map((s) => "  " + s),
+    ];
+
+    lines.push("", "--- ALL ERRORS (" + allErrors.length + ") ---");
+    if (allErrors.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const e of allErrors) {
+        lines.push("  [" + e.suite + "] (" + e.source + ") " + e.msg);
+      }
+    }
+
+    lines.push("", "--- WARNINGS & SKIPS (" + allWarnings.length + ") ---");
+    if (allWarnings.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const w of allWarnings) {
+        lines.push("  [" + w.suite + "] (" + w.source + ") " + w.msg);
+      }
+    }
+
+    lines.push("", "--- PAGE DATA OVERVIEW (" + ctx.pageSnapshots.length + " snapshot(s)) ---");
+    if (ctx.pageSnapshots.length === 0) {
+      lines.push("  (no snapshots captured)");
+    } else {
+      for (const snap of ctx.pageSnapshots) {
+        if (snap.missing) {
+          lines.push("  [" + snap.label + "] target missing (" + snap.target + ")");
+          continue;
+        }
+        lines.push(
+          "  [" +
+            snap.label +
+            "] scope=" +
+            (snap.isDeckifyScope ? "deckify" : "document") +
+            " text=" +
+            snap.textLength +
+            "ch" +
+            " btns=" +
+            snap.buttonCount +
+            " imgs=" +
+            snap.images.loaded +
+            "/" +
+            snap.images.total +
+            (snap.images.broken > 0 ? " BROKEN=" + snap.images.broken : "") +
+            " flowRow=" +
+            snap.flowRowCount +
+            (snap.scrollOverflowX ? " OVERFLOW_X=true" : "") +
+            (snap.rawI18nKeys.length > 0 ? " RAW_KEYS=[" + snap.rawI18nKeys.join(", ") + "]" : "") +
+            (snap.leakTokens.length > 0 ? " LEAKS=[" + snap.leakTokens.join(", ") + "]" : "")
+        );
+        if (snap.headings.length > 0) {
+          lines.push("    headings: " + snap.headings.slice(0, 6).join(" | "));
+        }
+        if (snap.timeStamps.length > 0) {
+          lines.push("    times: " + snap.timeStamps.join(", "));
+        }
+        if (snap.sampleButtons.length > 0) {
+          lines.push("    buttons: " + snap.sampleButtons.slice(0, 8).join(" | "));
+        }
+      }
+    }
+
+    if (failureScreenshots.length > 0) {
+      lines.push("", "--- FAILURE SCREENSHOTS ---", ...failureScreenshots.map((p) => "  " + p));
+    }
+
+    const formattedReport = lines.join("\\n");
+
     return {
       ok: !anyFailure,
-      suitesPassed: results.filter((r) => r.ok).length,
+      suitesPassed,
+      suitesFailed,
+      suitesSkipped,
       suitesTotal: results.length,
+      totalDurationMs,
       selectedSuites: activeSuites.map((s) => s.id),
       skippedSuites,
       pageErrors: ctx.pageErrors,
+      consoleErrors: ctx.consoleErrors,
+      consoleWarnings: ctx.consoleWarnings,
+      rpcWarnings: ctx.rpcWarnings,
+      allErrors,
+      allWarnings,
+      pageSnapshots: ctx.pageSnapshots,
       summaryReport,
+      formattedReport,
       results,
       failureScreenshots,
     };

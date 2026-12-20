@@ -4,10 +4,31 @@
  */
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export const withTimeout = (promise, ms, label = "operation") => {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`TIMEOUT after ${ms}ms during ${label}`));
+    }, ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+};
+
 export async function connectAndBootstrap(page) {
   const browserType = page.context().browser().browserType();
-  const steam = await browserType.connectOverCDP("http://127.0.0.1:18080");
+  const steam = await withTimeout(
+    browserType.connectOverCDP("http://127.0.0.1:18080"),
+    10000,
+    "connectOverCDP(18080)"
+  );
   const pageErrors = [];
+  const consoleErrors = [];
+  const consoleWarnings = [];
+  const rpcWarnings = [];
+  const pageSnapshots = [];
+  let currentSuite = "bootstrap";
 
   const pages = steam.contexts().flatMap((c) => c.pages());
   let qam = null;
@@ -24,12 +45,190 @@ export async function connectAndBootstrap(page) {
     throw new Error("Missing QuickAccess_uid2 or Steam Big Picture Mode CDP target");
   }
 
-  const onBpmErr = (err) => pageErrors.push({ target: "bpm", msg: String(err) });
-  const onQamErr = (err) => pageErrors.push({ target: "qam", msg: String(err) });
-  const onSharedErr = (err) => pageErrors.push({ target: "shared", msg: String(err) });
+  const recordPageError = (target, err) => {
+    pageErrors.push({
+      suite: currentSuite,
+      target,
+      ts: new Date().toISOString(),
+      msg: String(err).slice(0, 400),
+    });
+  };
+  const recordConsole = (target, msg) => {
+    try {
+      const type = typeof msg.type === "function" ? msg.type() : "";
+      if (type !== "error" && type !== "warning") return;
+      const text = (typeof msg.text === "function" ? msg.text() : String(msg)).slice(0, 400);
+      const entry = { suite: currentSuite, target, type, ts: new Date().toISOString(), text };
+      if (
+        type === "warning" &&
+        (text.includes("[Deckify RPC] Validation failed") || text.includes("RpcError"))
+      ) {
+        rpcWarnings.push(entry);
+        consoleWarnings.push(entry);
+      } else if (type === "warning") {
+        consoleWarnings.push(entry);
+      } else if (type === "error") {
+        consoleErrors.push(entry);
+      }
+    } catch {
+      // Ignore CDP console serialization errors.
+    }
+  };
+
+  const onBpmErr = (err) => recordPageError("bpm", err);
+  const onQamErr = (err) => recordPageError("qam", err);
+  const onSharedErr = (err) => recordPageError("shared", err);
+  const onBpmConsole = (msg) => recordConsole("bpm", msg);
+  const onQamConsole = (msg) => recordConsole("qam", msg);
+  const onSharedConsole = (msg) => recordConsole("shared", msg);
+
   bpm.on("pageerror", onBpmErr);
   qam.on("pageerror", onQamErr);
-  if (shared) shared.on("pageerror", onSharedErr);
+  bpm.on("console", onBpmConsole);
+  qam.on("console", onQamConsole);
+  if (shared) {
+    shared.on("pageerror", onSharedErr);
+    shared.on("console", onSharedConsole);
+  }
+
+  const setCurrentSuite = (suiteId) => {
+    currentSuite = String(suiteId || "unknown");
+  };
+
+  const getSuiteLogOffsets = () => ({
+    pageErrors: pageErrors.length,
+    consoleErrors: consoleErrors.length,
+    consoleWarnings: consoleWarnings.length,
+    rpcWarnings: rpcWarnings.length,
+    pageSnapshots: pageSnapshots.length,
+  });
+
+  const getSuiteLogSlice = (offsets) => ({
+    pageErrors: pageErrors.slice(offsets?.pageErrors || 0),
+    consoleErrors: consoleErrors.slice(offsets?.consoleErrors || 0),
+    consoleWarnings: consoleWarnings.slice(offsets?.consoleWarnings || 0),
+    rpcWarnings: rpcWarnings.slice(offsets?.rpcWarnings || 0),
+    pageSnapshots: pageSnapshots.slice(offsets?.pageSnapshots || 0),
+  });
+
+  const checkAssertion = (name, ok, details = null, status = null) => ({
+    name,
+    ok: Boolean(ok),
+    status: status || (ok ? "PASS" : "FAIL"),
+    ...(details !== null && details !== undefined ? { details } : {}),
+  });
+
+  const pingTarget = async (targetName = "bpm", timeoutMs = 3000) => {
+    const target = targetName === "qam" ? qam : targetName === "shared" ? shared : bpm;
+    if (!target) return { ok: false, target: targetName, reason: "missing" };
+    try {
+      const ok = await withTimeout(
+        target.evaluate(() => true),
+        timeoutMs,
+        `ping(${targetName})`
+      );
+      return { ok: Boolean(ok), target: targetName };
+    } catch (err) {
+      return { ok: false, target: targetName, reason: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const getPageSnapshot = async (targetName = "bpm", label = null, timeoutMs = 6000) => {
+    const target = targetName === "qam" ? qam : targetName === "shared" ? shared : bpm;
+    if (!target) {
+      return { suite: currentSuite, label: label || targetName, target: targetName, missing: true };
+    }
+    const snap = await withTimeout(target.evaluate(() => {
+      const scope =
+        document.querySelector('[data-testid="deckify-modal-shell"]') ||
+        document.querySelector('[data-deckify-modal-shell="true"]') ||
+        document.querySelector('[data-testid="deckify-qam-root"]') ||
+        document.querySelector('[data-deckify-qam="true"]') ||
+        document.querySelector('[role="dialog"]') ||
+        document.body ||
+        document;
+      const rootEl = scope === document ? document.body : scope;
+      const text = (rootEl?.innerText || rootEl?.textContent || "").trim();
+      const headings = Array.from(scope.querySelectorAll("h1, h2, h3, [role='heading']"))
+        .map((el) => (el.textContent || "").trim())
+        .filter(Boolean)
+        .slice(0, 12);
+      const buttons = Array.from(scope.querySelectorAll("button, [role='button']"))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        })
+        .map((el) => ((el.innerText || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")))
+        .filter(Boolean);
+      const inputs = Array.from(scope.querySelectorAll("input, textarea"))
+        .filter((el) => el.getBoundingClientRect().width > 0)
+        .map((el) => ({
+          type: el.getAttribute("type") || el.tagName.toLowerCase(),
+          placeholder: el.getAttribute("placeholder") || "",
+          valueLen: (el.value || "").length,
+        }))
+        .slice(0, 8);
+      const testIds = Array.from(scope.querySelectorAll("[data-testid]"))
+        .map((el) => el.getAttribute("data-testid"))
+        .filter(Boolean);
+      const imgs = Array.from(scope.querySelectorAll("img")).filter(
+        (img) => img.getBoundingClientRect().width > 0
+      );
+      const brokenImgEls = imgs.filter((img) => img.complete && img.naturalWidth === 0);
+      const loadedImgCount = imgs.filter((img) => img.complete && img.naturalWidth > 0).length;
+      const rawI18nKeys = Array.from(
+        new Set(
+          text.match(
+            /\b(settings|playback|library|common|collectionAction|localMusic|lyrics|discovery|nowPlaying|accounts|voiceSearch|qam|overlay|soundtracks|stats|audioDsp|devices|queue|search|playlists|albums|artists|podcasts|legends|steamMenu)\.[a-zA-Z0-9_.]+\b/g
+          ) || []
+        )
+      ).slice(0, 20);
+      const leakTokens = Array.from(
+        new Set(text.match(/\b(NaN|undefined|\[object Object\])\b/g) || [])
+      ).slice(0, 10);
+      const timeStamps = Array.from(new Set(text.match(/\b\d{1,2}:\d{2}\b/g) || [])).slice(0, 8);
+      const flowRowCount = scope.querySelectorAll('[flow-children="row"]').length;
+      const docEl = document.documentElement;
+      const isDeckifyScope = scope !== document.body && scope !== document;
+      return {
+        title: document.title || "",
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        scrollOverflowX: Boolean(docEl && docEl.scrollWidth > window.innerWidth + 2),
+        isDeckifyScope,
+        textLength: text.length,
+        isLoadingOnly: text.length > 0 && /^loading\b[\s.]*$/i.test(text),
+        headings,
+        buttonCount: buttons.length,
+        sampleButtons: Array.from(new Set(buttons)).slice(0, 15),
+        inputCount: inputs.length,
+        inputs,
+        testIdCount: testIds.length,
+        sampleTestIds: Array.from(new Set(testIds)).slice(0, 20),
+        images: {
+          total: imgs.length,
+          loaded: loadedImgCount,
+          broken: brokenImgEls.length,
+          brokenSrcs: brokenImgEls
+            .map((img) => (img.getAttribute("src") || "").slice(0, 120))
+            .slice(0, 5),
+        },
+        flowRowCount,
+        rawI18nKeys,
+        leakTokens,
+        timeStamps,
+        textPreview: text.replace(/\s+/g, " ").slice(0, 220),
+      };
+    }), timeoutMs, `getPageSnapshot(${label || targetName})`);
+    const fullSnap = {
+      suite: currentSuite,
+      label: label || `${currentSuite}:${targetName}`,
+      target: targetName,
+      ts: new Date().toISOString(),
+      ...snap,
+    };
+    pageSnapshots.push(fullSnap);
+    return fullSnap;
+  };
 
   const clickQamButtonByText = async (text) => {
     return qam.evaluate((targetText) => {
@@ -371,15 +570,20 @@ export async function connectAndBootstrap(page) {
 
   const cleanup = async () => {
     try {
-      await bpm.keyboard.press("Escape");
-      await sleep(350);
-      await bpm.keyboard.press("Escape");
-      await sleep(350);
+      await withTimeout(bpm.keyboard.press("Escape"), 1500, "cleanup:escape1").catch(() => {});
+      await sleep(250);
+      await withTimeout(bpm.keyboard.press("Escape"), 1500, "cleanup:escape2").catch(() => {});
+      await sleep(250);
       bpm.off("pageerror", onBpmErr);
       qam.off("pageerror", onQamErr);
-      if (shared) shared.off("pageerror", onSharedErr);
+      bpm.off("console", onBpmConsole);
+      qam.off("console", onQamConsole);
+      if (shared) {
+        shared.off("pageerror", onSharedErr);
+        shared.off("console", onSharedConsole);
+      }
     } finally {
-      await steam.close();
+      await withTimeout(steam.close(), 3000, "cleanup:steam.close").catch(() => {});
     }
   };
 
@@ -426,50 +630,79 @@ export async function connectAndBootstrap(page) {
 
   const ensurePlaybackStarted = async () => {
     await ensureModalOpen();
+    const attemptedTabs = [];
+
+    const readTime = () =>
+      bpm.evaluate(() => {
+        const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
+        return m ? m[0] : "";
+      });
 
     const isTimeAdvancing = async () => {
-      const readTime = () =>
-        bpm.evaluate(() => {
-          const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
-          return m ? m[0] : "";
-        });
       const t1 = await readTime();
-      if (!t1) return false;
+      if (!t1) return { advancing: false, t1: "", t2: "" };
       await sleep(1200);
       const t2 = await readTime();
-      return t2 !== "" && t1 !== t2;
+      return { advancing: t2 !== "" && t1 !== t2, t1, t2 };
     };
 
     await clickSidebarTab("Now Playing", 600);
-    if (await isTimeAdvancing()) {
+    const initial = await isTimeAdvancing();
+    if (initial.advancing) {
       await bpm.keyboard.press("Escape");
       await sleep(500);
-      return { started: true, alreadyPlaying: true };
+      return {
+        started: true,
+        alreadyPlaying: true,
+        attemptedTabs,
+        initialTime: initial.t1,
+        afterTime: initial.t2,
+        reason: "Playback already advancing",
+      };
     }
 
     const tryPlayFromTab = async (tabName) => {
+      attemptedTabs.push(tabName);
       await clickSidebarTab(tabName, 900);
       const clicked = await clickFirstContentItem();
-      if (!clicked) return false;
+      if (!clicked) return { advancing: false, clicked: null, t1: "", t2: "" };
       await sleep(2500);
       await clickSidebarTab("Now Playing", 600);
-      return isTimeAdvancing();
+      const check = await isTimeAdvancing();
+      return { ...check, clicked };
     };
 
-    let playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
+    let attempt = await tryPlayFromTab("Recent");
+    if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
 
-    if (!playing) {
+    let deviceFound = null;
+    if (!attempt.advancing) {
+      attemptedTabs.push("Devices");
       await clickSidebarTab("Devices", 1000);
       const pickedDevice = await clickFirstContentItem();
+      deviceFound = pickedDevice || null;
       if (pickedDevice) {
         await sleep(1200);
-        playing = (await tryPlayFromTab("Recent")) || (await tryPlayFromTab("Liked Songs"));
+        attempt = await tryPlayFromTab("Recent");
+        if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
       }
     }
 
     await bpm.keyboard.press("Escape");
     await sleep(500);
-    return { started: playing, alreadyPlaying: false };
+    return {
+      started: attempt.advancing,
+      alreadyPlaying: false,
+      attemptedTabs,
+      deviceFound,
+      initialTime: attempt.t1,
+      afterTime: attempt.t2,
+      reason: attempt.advancing
+        ? `Started playback (${attempt.t1} -> ${attempt.t2})`
+        : deviceFound
+          ? "Device selected but playback timer did not advance"
+          : "No active playback device or playable track found",
+    };
   };
 
   return {
@@ -478,6 +711,16 @@ export async function connectAndBootstrap(page) {
     bpm,
     shared,
     pageErrors,
+    consoleErrors,
+    consoleWarnings,
+    rpcWarnings,
+    pageSnapshots,
+    setCurrentSuite,
+    getSuiteLogOffsets,
+    getSuiteLogSlice,
+    checkAssertion,
+    pingTarget,
+    getPageSnapshot,
     ensureQamDeckifyOpen,
     ensureModalOpen,
     ensurePlaybackStarted,
