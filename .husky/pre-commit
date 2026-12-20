@@ -25,16 +25,16 @@ else
   echo "[pre-commit] WARNING: gitleaks not installed locally; skipping local secret scan (enforced in CI)."
 fi
 
-STAGED_PY=$(printf '%s\n' "$STAGED_FILES" | grep -E '\.py$' || true)
+STAGED_PY=$(git diff --cached --name-only -- '*.py' || true)
 if [ -n "$STAGED_PY" ]; then
   if command -v bandit >/dev/null 2>&1; then
-    bandit -q -c .bandit.yaml --severity-level medium $STAGED_PY
+    git diff --cached --name-only -z -- '*.py' | xargs -0 -r bandit -q -c .bandit.yaml --severity-level medium
   elif python3 -m bandit --version >/dev/null 2>&1; then
-    python3 -m bandit -q -c .bandit.yaml --severity-level medium $STAGED_PY
+    git diff --cached --name-only -z -- '*.py' | xargs -0 -r python3 -m bandit -q -c .bandit.yaml --severity-level medium
   elif python -m bandit --version >/dev/null 2>&1; then
-    python -m bandit -q -c .bandit.yaml --severity-level medium $STAGED_PY
+    git diff --cached --name-only -z -- '*.py' | xargs -0 -r python -m bandit -q -c .bandit.yaml --severity-level medium
   elif py -m bandit --version >/dev/null 2>&1; then
-    py -m bandit -q -c .bandit.yaml --severity-level medium $STAGED_PY
+    git diff --cached --name-only -z -- '*.py' | xargs -0 -r py -m bandit -q -c .bandit.yaml --severity-level medium
   else
     echo "[pre-commit] WARNING: bandit not installed locally; skipping local SAST scan (enforced in CI)."
   fi
@@ -51,11 +51,11 @@ fi
 if [ -n "$HAS_FRONTEND" ]; then
   pnpm exec lint-staged
   pnpm run typecheck
-  STAGED_TS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^src/.*\.(ts|tsx)$' || true)
+  STAGED_TS=$(git diff --cached --name-only -- 'src/*.ts' 'src/*.tsx' || true)
   if [ -n "$STAGED_TS" ]; then
     # Run only related tests sequentially with 1 worker to avoid CPU/RAM spikes on Windows.
     # Full test suite and Rollup build remain enforced in CI.
-    pnpm exec vitest related --run --passWithNoTests --maxWorkers=1 --no-file-parallelism $STAGED_TS
+    git diff --cached --name-only -z -- 'src/*.ts' 'src/*.tsx' | xargs -0 -r pnpm exec vitest related --run --passWithNoTests --maxWorkers=1 --no-file-parallelism
   fi
 fi
 
@@ -70,10 +70,13 @@ if [ -n "$HAS_PYTHON" ]; then
   fi
   if [ -n "$PY_BIN" ]; then
     if "$PY_BIN" -m pytest --version >/dev/null 2>&1; then
-      STAGED_PY_TESTS=$(printf '%s\n' "$STAGED_FILES" | grep -E '^tests/.*\.py$' || true)
       # Fast pre-commit check: contract tests + any staged test files.
       # Full unit test suite remains enforced in CI.
-      "$PY_BIN" -m pytest tests/contract $STAGED_PY_TESTS -q -x
+      if [ -n "$(git diff --cached --name-only -- 'tests/*.py' || true)" ]; then
+        git diff --cached --name-only -z -- 'tests/*.py' | xargs -0 -r "$PY_BIN" -m pytest tests/contract -q -x
+      else
+        "$PY_BIN" -m pytest tests/contract -q -x
+      fi
     else
       "$PY_BIN" -m unittest discover -s tests/contract -p "test_*.py" -q
     fi
