@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { LocaleResult } from "../contracts/rpc";
+import * as v from "valibot";
+import { LocaleResultSchema } from "../contracts/validators";
 import { en } from "./locales/en";
 import type {
   PluralPrefix,
@@ -192,16 +193,11 @@ export async function loadLocale(locale: SupportedLocale): Promise<TranslationDi
   const task = (async (): Promise<TranslationDictionary> => {
     try {
       const { callable } = await import("@decky/api");
-      const fetchLocale = callable<[string], LocaleResult>("get_locale");
-      const res = await fetchLocale(locale);
-      if (
-        res &&
-        res.ok &&
-        res.dictionary &&
-        typeof res.dictionary === "object" &&
-        !Array.isArray(res.dictionary)
-      ) {
-        const dict = res.dictionary as unknown as TranslationDictionary;
+      const fetchLocale = callable<[string], unknown>("get_locale");
+      const raw = await fetchLocale(locale);
+      const parsed = v.safeParse(LocaleResultSchema, raw);
+      if (parsed.success && parsed.output.ok && parsed.output.dictionary) {
+        const dict = parsed.output.dictionary as unknown as TranslationDictionary;
         LOCALE_DICTIONARIES[locale] = dict;
         notifySubscribers();
         return dict;
