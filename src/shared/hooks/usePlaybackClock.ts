@@ -112,7 +112,11 @@ export class PlaybackClockController {
     const sampleGap = now - this.lastSampleTime;
     if (sampleGap > MAX_CLOCK_DELTA_MS) {
       // Suspend/resume detected: cap jump and reset pending scrub state.
+      const wasScrubbing = this.isScrubbing;
       this.resetScrubState(now);
+      if (wasScrubbing) {
+        this.notify();
+      }
       return this.durationMs > 0
         ? Math.min(this.durationMs, Math.max(0, this.basePosition))
         : Math.max(0, this.basePosition);
@@ -397,6 +401,7 @@ interface ClockScrubParams {
   basePositionRef: MutableRefObject<number>;
   syncTimeRef: MutableRefObject<number>;
   lastSeekTimeRef: MutableRefObject<number | null>;
+  seekTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   onSeekCommitRef: MutableRefObject<((targetMs: number) => Promise<void> | void) | undefined>;
   setIsScrubbing: (v: boolean) => void;
   setScrubPositionMs: (v: number) => void;
@@ -413,12 +418,12 @@ function useClockScrubActions(params: ClockScrubParams) {
     basePositionRef,
     syncTimeRef,
     lastSeekTimeRef,
+    seekTimerRef,
     onSeekCommitRef,
     setIsScrubbing,
     setScrubPositionMs,
     setDisplayPositionMs,
   } = params;
-  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const commitSeek = useCallback(
     (targetMs: number) => {
@@ -509,6 +514,7 @@ interface ClockSyncParams {
   prevTrackIdRef: MutableRefObject<string | null | undefined>;
   prevIsPlayingRef: MutableRefObject<boolean>;
   lastSeekTimeRef: MutableRefObject<number | null>;
+  seekTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   setIsScrubbing: (v: boolean) => void;
   setScrubPositionMs: (v: number) => void;
   setDisplayPositionMs: (v: number) => void;
@@ -532,6 +538,7 @@ function useClockServerSync(params: ClockSyncParams) {
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    seekTimerRef,
     setIsScrubbing,
     setScrubPositionMs,
     setDisplayPositionMs,
@@ -555,6 +562,10 @@ function useClockServerSync(params: ClockSyncParams) {
     if (trackChanged || suspendJump) {
       prevTrackIdRef.current = trackId;
       prevIsPlayingRef.current = isPlaying;
+      if (seekTimerRef.current) {
+        clearTimeout(seekTimerRef.current);
+        seekTimerRef.current = null;
+      }
       lastSeekTimeRef.current = null;
       setIsScrubbing(false);
       setScrubPositionMs(0);
@@ -631,6 +642,7 @@ export function usePlaybackClock({
   const prevTrackIdRef = useRef<string | null | undefined>(trackId);
   const prevIsPlayingRef = useRef<boolean>(isPlaying);
   const lastSeekTimeRef = useRef<number | null>(null);
+  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSeekCommitRef = useRef(onSeekCommit);
   onSeekCommitRef.current = onSeekCommit;
 
@@ -678,6 +690,7 @@ export function usePlaybackClock({
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    seekTimerRef,
     setIsScrubbing,
     setScrubPositionMs,
     setDisplayPositionMs,
@@ -692,6 +705,7 @@ export function usePlaybackClock({
     basePositionRef,
     syncTimeRef,
     lastSeekTimeRef,
+    seekTimerRef,
     onSeekCommitRef,
     setIsScrubbing,
     setScrubPositionMs,
