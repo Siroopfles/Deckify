@@ -66,22 +66,64 @@ if ($LASTEXITCODE -ne 0) {
   throw "SSH log collection failed (exit $LASTEXITCODE)"
 }
 $text = ($captured -join "`n")
-$errorMatches = @($captured | Where-Object { $_ -match "ERROR|Traceback|CRITICAL|Exception|validation_error" })
-$warnMatches = @($captured | Where-Object { $_ -match "\bWARN\b|WARNING" })
+
+$categories = [ordered]@{
+  "RATE_LIMIT"  = "(?i)rate\s*limit|SpotifyRateLimitError|circuit breaker|\b429\b|retry-after"
+  "AUTH"        = "(?i)unauthorized|\b401\b|\b403\b|token expired|invalid_grant|oauth.*fail|forbidden"
+  "TIMEOUT"     = "(?i)timeout|timed out|deadline exceeded"
+  "NETWORK"     = "(?i)ConnectionError|ConnectionRefused|ECONNREFUSED|ECONNRESET|broken pipe|Bad Gateway|\b50[234]\b|ssl.*error|URLError"
+  "PYTHON_EXC"  = "(?i)Traceback|KeyError|TypeError|AttributeError|ValueError|RuntimeError|OSError|ImportError|NameError|ZeroDivisionError|Exception"
+  "RPC_FAIL"    = "(?i)validation_error|RpcError|fallback failed|failed to |CRITICAL|FATAL|CRASH|\bERROR\b"
+}
+
+$classified = [ordered]@{}
+$allErrorLines = New-Object System.Collections.Generic.List[string]
+$seenLines = @{}
+foreach ($cat in $categories.Keys) {
+  $pattern = $categories[$cat]
+  $hits = @($captured | Where-Object { $_ -notmatch "\[wsrouter\]\[DEBUG\]" -and $_ -match $pattern })
+  if ($hits.Count -gt 0) {
+    $classified[$cat] = $hits
+    foreach ($h in $hits) {
+      if (-not $seenLines.ContainsKey($h)) {
+        $seenLines[$h] = $true
+        $allErrorLines.Add("[$cat] $h")
+      }
+    }
+  }
+}
+
+$warnMatches = @($captured | Where-Object {
+  $_ -notmatch "\[wsrouter\]\[DEBUG\]" -and
+  $_ -match "(?i)\bWARN\b|WARNING|deprecated|retry" -and
+  -not $seenLines.ContainsKey($_)
+})
+
+$summaryParts = @()
+foreach ($cat in $classified.Keys) {
+  $summaryParts += "$cat=$($classified[$cat].Count)"
+}
+$catSummary = if ($summaryParts.Count -gt 0) { $summaryParts -join ", " } else { "none" }
 
 $header = @(
   "=== STEAM MACHINE LOG DIFF ===",
-  "Target:    $Target",
-  "Window:    $($marker.startedAt) -> $(Get-Date -Format 'o')",
-  "Highlights: $($errorMatches.Count) error/traceback line(s), $($warnMatches.Count) warning line(s)",
+  "Target:     $Target",
+  "Window:     $($marker.startedAt) -> $(Get-Date -Format 'o')",
+  "Highlights: $($allErrorLines.Count) error/issue line(s), $($warnMatches.Count) warning line(s)",
+  "Categories: $catSummary",
   ""
 )
-if ($errorMatches.Count -gt 0) {
-  $header += "--- ERROR / TRACEBACK HIGHLIGHTS ---"
-  $header += ($errorMatches | Select-Object -First 30)
+if ($allErrorLines.Count -gt 0) {
+  $header += "--- CATEGORIZED ERROR / ISSUE HIGHLIGHTS ---"
+  $header += ($allErrorLines | Select-Object -First 40)
+  $header += ""
+}
+if ($warnMatches.Count -gt 0) {
+  $header += "--- WARNING HIGHLIGHTS ---"
+  $header += ($warnMatches | Select-Object -First 20)
   $header += ""
 }
 $full = ($header -join "`n") + "`n" + $text
 Set-Content -Path $OutFile -Value $full -Encoding UTF8
-Write-Host $full
-Write-Host "`n[LOG-WATCH] Saved full log diff -> $OutFile"
+Write-Host ($header -join "`n")
+Write-Host "[LOG-WATCH] Saved full log diff ($($captured.Count) raw lines) -> $OutFile"
