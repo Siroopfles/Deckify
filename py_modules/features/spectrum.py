@@ -224,8 +224,8 @@ class SpectrumAnalyzer:
         if task is not None and not task.done():
             task.cancel()
             try:
-                await task
-            except asyncio.CancelledError:
+                await asyncio.wait_for(task, timeout=1.0)
+            except (asyncio.CancelledError, TimeoutError):
                 pass
             except Exception as _exc:
                 decky.logger.debug(f'[spectrum:229] suppressed error: {_exc}')
@@ -304,7 +304,11 @@ class SpectrumAnalyzer:
                     except (asyncio.IncompleteReadError, EOFError):
                         break
 
-                    raw_bands = compute_16_bands(pcm_bytes)
+                    now = time.monotonic()
+                    if now - self._last_emit_ts < FRAME_INTERVAL_S * 0.85:
+                        continue
+
+                    raw_bands = await asyncio.to_thread(compute_16_bands, pcm_bytes)
                     smoothed = [
                         round(
                             (0.65 * r + 0.35 * prev) if r >= prev else (0.45 * r + 0.55 * prev),
@@ -313,11 +317,8 @@ class SpectrumAnalyzer:
                         for r, prev in zip(raw_bands, self._last_bands, strict=False)
                     ]
                     self._last_bands = smoothed
-
-                    now = time.monotonic()
-                    if now - self._last_emit_ts >= FRAME_INTERVAL_S * 0.85:
-                        self._last_emit_ts = now
-                        self._emit(smoothed, True, "playing")
+                    self._last_emit_ts = now
+                    self._emit(smoothed, True, "playing")
 
                 await self._terminate_proc()
                 if self._active:

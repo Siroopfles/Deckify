@@ -165,25 +165,40 @@ class DockAudioSwitcher:
         self._running = True
         self._monitor_task = spawn_supervised(self, "dock_monitor", self._monitor_loop)
 
+    async def _terminate_proc(self, proc: asyncio.subprocess.Process | None) -> None:
+        """Terminate `pactl subscribe` with bounded SIGTERM -> SIGKILL fallback."""
+        if proc is None:
+            return
+        if getattr(proc, "returncode", None) is not None:
+            return
+        try:
+            proc.terminate()
+            await asyncio.wait_for(proc.wait(), timeout=0.5)
+        except (TimeoutError, ProcessLookupError):
+            try:
+                proc.kill()
+                await asyncio.wait_for(proc.wait(), timeout=0.5)
+            except Exception as _exc:
+                decky.logger.debug(f'[dock:kill] suppressed error: {_exc}')
+        except Exception as _exc:
+            decky.logger.debug(f'[dock:179] suppressed error: {_exc}')
+
     async def stop(self) -> None:
         """Stop the hotplug monitor and cancel any pending debounce timer."""
         self._running = False
         if self._debounce_task:
             self._debounce_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._debounce_task
+            with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+                await asyncio.wait_for(self._debounce_task, timeout=1.0)
             self._debounce_task = None
-        if self._proc:
-            try:
-                self._proc.terminate()
-                await self._proc.wait()
-            except Exception as _exc:
-                decky.logger.debug(f'[dock:179] suppressed error: {_exc}')
-            self._proc = None
+        proc = self._proc
+        self._proc = None
+        if proc is not None:
+            await self._terminate_proc(proc)
         if self._monitor_task:
             self._monitor_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._monitor_task
+            with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+                await asyncio.wait_for(self._monitor_task, timeout=1.0)
             self._monitor_task = None
 
     def _schedule_debounced_evaluate(self) -> None:
@@ -233,8 +248,9 @@ class DockAudioSwitcher:
                             self._schedule_debounced_evaluate()
 
                     if self._proc:
-                        await self._proc.wait()
+                        proc = self._proc
                         self._proc = None
+                        await self._terminate_proc(proc)
                 except asyncio.CancelledError:
                     break
                 except Exception as err:

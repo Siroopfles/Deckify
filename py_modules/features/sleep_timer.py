@@ -32,6 +32,8 @@ class SleepTimerManager:
         self._end_of_track: bool = False
         self._initial_track_id: str | None = None
         self._fading: bool = False
+        self._lock = asyncio.Lock()
+        self._generation: int = 0
 
     def start(self) -> None:
         """Enable the sleep timer subsystem for runtime scheduling."""
@@ -39,10 +41,12 @@ class SleepTimerManager:
 
     async def stop(self) -> None:
         """Disable the sleep timer subsystem and cancel any active timer task."""
-        self._running = False
-        await self._cancel_active_task()
-        self._fading = False
-        self._sync_plugin_attrs()
+        async with self._lock:
+            self._running = False
+            self._generation += 1
+            await self._cancel_active_task()
+            self._fading = False
+            self._sync_plugin_attrs()
 
     async def _cancel_active_task(self) -> None:
         if self._task and not self._task.done():
@@ -123,31 +127,35 @@ class SleepTimerManager:
         ):
             return {"ok": False, "error": "Sleep timer module is disabled"}
 
-        await self._cancel_active_task()
-        self._fading = False
+        async with self._lock:
+            self._generation += 1
+            gen = self._generation
+            await self._cancel_active_task()
+            self._fading = False
 
-        if is_cancel:
+            if is_cancel:
+                self._sync_plugin_attrs()
+                return {"ok": True, "sleep_timer": self.get_status()}
+
+            self._shutdown = bool(shutdown_on_finish)
+            self._end_of_track = bool(end_of_track)
+            if minutes is not None and minutes > 0:
+                self._end = monotonic_now() + (minutes * 60)
+            else:
+                self._end = 0.0
+
+            self._initial_track_id = (
+                getattr(self._plugin, "_poll_track_id", None)
+                if self._plugin is not None
+                else None
+            )
+            self._task = spawn_supervised(self._ctx, "sleep_timer", lambda _g=gen: self._worker(_g))
             self._sync_plugin_attrs()
             return {"ok": True, "sleep_timer": self.get_status()}
 
-        self._shutdown = bool(shutdown_on_finish)
-        self._end_of_track = bool(end_of_track)
-        if minutes is not None and minutes > 0:
-            self._end = monotonic_now() + (minutes * 60)
-        else:
-            self._end = 0.0
-
-        self._initial_track_id = (
-            getattr(self._plugin, "_poll_track_id", None)
-            if self._plugin is not None
-            else None
-        )
-        self._task = spawn_supervised(self._ctx, "sleep_timer", self._worker)
-        self._sync_plugin_attrs()
-        return {"ok": True, "sleep_timer": self.get_status()}
-
-    async def _worker(self) -> None:
+    async def _worker(self, generation: int | None = None) -> None:
         """Background worker monitoring sleep timer elapsed duration or track end."""
+        gen = self._generation if generation is None else generation
         fader = getattr(self._plugin, "_volume_fader", None) if self._plugin is not None else None
         did_fade = False
         try:
@@ -208,13 +216,16 @@ class SleepTimerManager:
                 self._ctx.logger.info("Sleep timer triggering system shutdown")
                 await self._plugin._shutdown_system()
         except asyncio.CancelledError:
-            self._fading = False
-            self._sync_plugin_attrs()
+            if gen == self._generation:
+                self._fading = False
+                self._sync_plugin_attrs()
             if fader is not None and getattr(fader, "_sleep_locked", False):
                 await fader.release_sleep_lock(0.5, wait=False)
+            raise
         except Exception as e:
-            self._fading = False
-            self._sync_plugin_attrs()
+            if gen == self._generation:
+                self._fading = False
+                self._sync_plugin_attrs()
             self._ctx.logger.error("Sleep timer error: %s", e)
             if fader is not None and getattr(fader, "_sleep_locked", False):
                 await fader.release_sleep_lock(0.0, wait=False)

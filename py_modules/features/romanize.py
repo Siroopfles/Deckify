@@ -25,10 +25,12 @@ from py_modules.features.cjk_tables import (
 
 # Non-backtracking single-character range checks
 _RE_HIRAGANA = re.compile(r"[\u3040-\u309F]")
-_RE_KATAKANA = re.compile(r"[\u30A0-\u30FF]")
+_RE_KATAKANA = re.compile(r"[\u30A0-\u30FF\u31F0-\u31FF]")
 _RE_HANGUL = re.compile(r"[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]")
-_RE_HAN = re.compile(r"[\u4E00-\u9FFF\u3400-\u4DBF]")
-_RE_CJK = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF]")
+_RE_HAN = re.compile(r"[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\U00020000-\U0002A6DF]")
+_RE_CJK = re.compile(
+    r"[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\U00020000-\U0002A6DF]"
+)
 _RE_LRC_TAG = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
 _RE_MULTI_SPACE = re.compile(r" {2,}")
 
@@ -69,7 +71,7 @@ _KANA_MAP: dict[str, str] = {**HIRAGANA_MAP, **KATAKANA_MAP}
 
 def has_cjk(text: str | None) -> bool:
     """Return True if text contains any Hiragana, Katakana, Hangul, or CJK Ideograph."""
-    if not text:
+    if not isinstance(text, str) or not text:
         return False
     return bool(_RE_CJK.search(text))
 

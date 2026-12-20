@@ -187,7 +187,7 @@ class PowerGovernor:
             sleep_spotify_client = bool(settings.get("eco_sleep_spotify_client", False))
             audio_backend = str(settings.get("audio_backend", "librespot") or "librespot")
 
-            has_battery, on_battery = read_power_supply_state(self._sysfs_root)
+            has_battery, on_battery = await asyncio.to_thread(read_power_supply_state, self._sysfs_root)
 
             dock_switcher = getattr(self._plugin, "_dock_switcher", None)
             dock_status = "idle"

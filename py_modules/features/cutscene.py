@@ -362,7 +362,7 @@ class CutsceneDetector:
                 finally:
                     if self._process is proc:
                         self._process = None
-                    self._terminate_proc(proc)
+                    await asyncio.to_thread(self._terminate_proc, proc)
         except asyncio.CancelledError:
             raise
         finally:
@@ -429,15 +429,16 @@ class CutsceneDetector:
         if task is not None and not task.done():
             task.cancel()
             try:
-                await task
-            except asyncio.CancelledError:
+                await asyncio.wait_for(task, timeout=1.0)
+            except (asyncio.CancelledError, TimeoutError):
                 pass
             except Exception as _exc:
                 decky.logger.debug(f'[cutscene:423] suppressed error: {_exc}')
 
         proc = self._process
         self._process = None
-        self._terminate_proc(proc)
+        if proc is not None:
+            await asyncio.to_thread(self._terminate_proc, proc)
 
         if self._ducked_by_cutscene:
             self._ducked_by_cutscene = False

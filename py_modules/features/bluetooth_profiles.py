@@ -1,5 +1,6 @@
 """Bluetooth per-device audio profiles with automatic connect/disconnect switching (DSP-02)."""
 
+import asyncio
 import contextlib
 import math
 import re
@@ -98,6 +99,7 @@ class BluetoothProfileManager:
         self._active_prefix: str | None = None
         self._saved_baseline: dict[str, Any] | None = None
         self._active_latency_offset_ms: int | None = None
+        self._lock = asyncio.Lock()
 
     @property
     def _settings(self) -> dict[str, Any]:
@@ -200,11 +202,6 @@ class BluetoothProfileManager:
             plugin_prefix = normalize_bt_sink_prefix(plugin_sink)
             if plugin_prefix is not None:
                 return plugin_prefix
-            for sink in sinks or []:
-                if isinstance(sink, dict):
-                    s_prefix = normalize_bt_sink_prefix(sink.get("name"))
-                    if s_prefix is not None:
-                        return s_prefix
         return None
 
     async def _apply_volume(self, target_volume: int) -> None:
@@ -233,9 +230,6 @@ class BluetoothProfileManager:
         if base_vol is not None:
             await self._apply_volume(base_vol)
 
-        if "latency_offset_ms" in baseline and baseline["latency_offset_ms"] is not None:
-            self._settings["audio_latency_offset_ms"] = baseline["latency_offset_ms"]
-
         self._active_latency_offset_ms = None
         self._active_prefix = None
         self._saved_baseline = None
@@ -248,66 +242,67 @@ class BluetoothProfileManager:
 
     async def on_sink_state_changed(self, sinks: list[dict[str, Any]], default_sink: str | None) -> None:
         """React to sink hotplug/default transitions by applying or restoring BT profiles."""
-        active_prefix = self._resolve_active_bt_prefix(sinks, default_sink)
-        profiles = self.get_profiles()
-        matched_profile = profiles.get(active_prefix) if active_prefix is not None else None
+        async with self._lock:
+            active_prefix = self._resolve_active_bt_prefix(sinks, default_sink)
+            profiles = self.get_profiles()
+            matched_profile = profiles.get(active_prefix) if active_prefix is not None else None
 
-        if active_prefix is not None and matched_profile is not None:
-            # Codec switch (e.g. A2DP <-> HFP) on the same BT device: keep existing session & baseline.
-            if self._active_prefix == active_prefix:
+            if active_prefix is not None and matched_profile is not None:
+                # Codec switch (e.g. A2DP <-> HFP) on the same BT device: keep existing session & baseline.
+                if self._active_prefix == active_prefix:
+                    return
+
+                # Snapshot baseline ONCE per BT session.
+                if self._saved_baseline is None:
+                    settings = self._settings
+                    self._saved_baseline = {
+                        "volume": _sanitize_opt_int(getattr(self.plugin, "_poll_volume", None), 0, 100),
+                        "latency_offset_ms": _sanitize_opt_int(
+                            settings.get("audio_latency_offset_ms", 0), LATENCY_MIN_MS, LATENCY_MAX_MS
+                        ),
+                        "eq_preset": settings.get("eq_preset", "flat"),
+                        "eq_custom_bands": list(settings["eq_custom_bands"])
+                        if isinstance(settings.get("eq_custom_bands"), list)
+                        else None,
+                        "eq_preamp_mode": settings.get("eq_preamp_mode", "auto"),
+                        "eq_preamp_db": settings.get("eq_preamp_db", 0.0),
+                    }
+
+                self._active_prefix = active_prefix
+
+                eq_mgr = getattr(self.plugin, "_equalizer_manager", None)
+                if eq_mgr is not None and hasattr(eq_mgr, "set_bt_profile_override"):
+                    with contextlib.suppress(Exception):
+                        await _maybe_await(
+                            eq_mgr.set_bt_profile_override(
+                                matched_profile.get("eq_preset"),
+                                matched_profile.get("eq_bands"),
+                                matched_profile.get("preamp_mode"),
+                                matched_profile.get("preamp_db"),
+                            )
+                        )
+
+                target_vol = _sanitize_opt_int(matched_profile.get("target_volume"), 0, 100)
+                if target_vol is not None:
+                    await self._apply_volume(target_vol)
+
+                self._active_latency_offset_ms = _sanitize_opt_int(
+                    matched_profile.get("latency_offset_ms"), LATENCY_MIN_MS, LATENCY_MAX_MS
+                )
+
+                with contextlib.suppress(Exception):
+                    await decky.emit(
+                        "bt_audio_profile_switched",
+                        {
+                            "action": "applied",
+                            "prefix": active_prefix,
+                            "name": matched_profile.get("name", active_prefix),
+                        },
+                    )
                 return
 
-            # Snapshot baseline ONCE per BT session.
-            if self._saved_baseline is None:
-                settings = self._settings
-                self._saved_baseline = {
-                    "volume": _sanitize_opt_int(getattr(self.plugin, "_poll_volume", None), 0, 100),
-                    "latency_offset_ms": _sanitize_opt_int(
-                        settings.get("audio_latency_offset_ms", 0), LATENCY_MIN_MS, LATENCY_MAX_MS
-                    ),
-                    "eq_preset": settings.get("eq_preset", "flat"),
-                    "eq_custom_bands": list(settings["eq_custom_bands"])
-                    if isinstance(settings.get("eq_custom_bands"), list)
-                    else None,
-                    "eq_preamp_mode": settings.get("eq_preamp_mode", "auto"),
-                    "eq_preamp_db": settings.get("eq_preamp_db", 0.0),
-                }
-
-            self._active_prefix = active_prefix
-
-            eq_mgr = getattr(self.plugin, "_equalizer_manager", None)
-            if eq_mgr is not None and hasattr(eq_mgr, "set_bt_profile_override"):
-                with contextlib.suppress(Exception):
-                    await _maybe_await(
-                        eq_mgr.set_bt_profile_override(
-                            matched_profile.get("eq_preset"),
-                            matched_profile.get("eq_bands"),
-                            matched_profile.get("preamp_mode"),
-                            matched_profile.get("preamp_db"),
-                        )
-                    )
-
-            target_vol = _sanitize_opt_int(matched_profile.get("target_volume"), 0, 100)
-            if target_vol is not None:
-                await self._apply_volume(target_vol)
-
-            self._active_latency_offset_ms = _sanitize_opt_int(
-                matched_profile.get("latency_offset_ms"), LATENCY_MIN_MS, LATENCY_MAX_MS
-            )
-
-            with contextlib.suppress(Exception):
-                await decky.emit(
-                    "bt_audio_profile_switched",
-                    {
-                        "action": "applied",
-                        "prefix": active_prefix,
-                        "name": matched_profile.get("name", active_prefix),
-                    },
-                )
-            return
-
-        if self._active_prefix is not None:
-            await self._restore_baseline()
+            if self._active_prefix is not None:
+                await self._restore_baseline()
 
     def resolve_effective_latency_offset_ms(self, sink_name: str | None = None) -> int:
         """Resolve latency offset priority: active BT > per-sink map > global > 0."""

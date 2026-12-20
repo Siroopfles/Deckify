@@ -205,13 +205,30 @@ class StatsTracker:
         self._session_play_counted: bool = False
         self._dirty: bool = False
         self._last_flush_mono: float = time.monotonic()
+        self._read_failed: bool = False
         self._data: dict = self._load_unlocked()
+
+    def _backup_corrupt_file(self) -> None:
+        if not self._stats_file or not os.path.isfile(self._stats_file):
+            return
+        backup_path = f"{self._stats_file}.corrupt"
+        try:
+            if not os.path.exists(backup_path):
+                os.replace(self._stats_file, backup_path)
+            else:
+                ts_backup = f"{self._stats_file}.corrupt.{int(time.time())}"
+                os.replace(self._stats_file, ts_backup)
+            decky.logger.warning(f"Backed up unreadable stats file to {backup_path}")
+        except OSError as exc:
+            decky.logger.warning(f"Failed to back up corrupt stats file: {exc}")
 
     def _load_unlocked(self) -> dict:
         if self._storage is not None:
             try:
                 return _sanitize_stats_payload(self._storage.get_stats_payload())
-            except Exception:
+            except Exception as exc:
+                self._read_failed = True
+                decky.logger.warning(f"Failed to load stats from storage; preserving persisted data: {exc}")
                 return {"version": 1, "days": {}}
         if not self._stats_file or not os.path.isfile(self._stats_file):
             return {"version": 1, "days": {}}
@@ -219,10 +236,16 @@ class StatsTracker:
             with open(self._stats_file, encoding="utf-8") as f:
                 raw = json.load(f)
             return _sanitize_stats_payload(raw)
-        except Exception:
+        except Exception as exc:
+            self._read_failed = True
+            decky.logger.warning(f"Failed to parse stats JSON; refusing overwrite: {exc}")
+            self._backup_corrupt_file()
             return {"version": 1, "days": {}}
 
     def _save_unlocked(self) -> None:
+        if self._read_failed:
+            decky.logger.debug("Skipping stats save because initial read failed")
+            return
         if self._storage is not None:
             self._storage.save_stats_payload(self._data)
             self._dirty = False
@@ -356,7 +379,7 @@ class StatsTracker:
             }
         game_entry = games[game_key]
         game_entry["total_ms"] = _safe_nonneg_int(game_entry.get("total_ms", 0)) + delta_ms
-        if game_key != "0" and game_name.strip():
+        if game_key != "0" and isinstance(game_name, str) and game_name.strip():
             game_entry["name"] = game_name.strip()
         self._bump_entity(
             game_entry.setdefault("tracks", {}),
@@ -381,7 +404,7 @@ class StatsTracker:
         track_id: str,
         track_meta: dict | None,
         active_game_app_id: int | None,
-        game_name: str = "",
+        game_name: str | None = "",
         enabled: bool = True,
     ) -> None:
         with self._lock:
@@ -418,7 +441,7 @@ class StatsTracker:
                         track_id,
                         track_meta or {},
                         active_game_app_id,
-                        game_name,
+                        game_name or "",
                         count_inc,
                     )
                     self._dirty = True
@@ -523,6 +546,7 @@ class StatsTracker:
 
     def reset(self) -> dict:
         with self._lock:
+            self._read_failed = False
             self._data = {"version": 1, "days": {}}
             self._last_tick_mono = None
             self._last_track_key = None
