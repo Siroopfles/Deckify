@@ -159,6 +159,7 @@ ${suiteBlocks.join("\n\n")}
       ctx.setCurrentSuite(entry.id);
       const offsets = ctx.getSuiteLogOffsets();
       const suiteStartMs = Date.now();
+      const suiteStartedAt = new Date(suiteStartMs).toISOString();
       const remainingMs = Math.max(5000, runBudgetMs - (Date.now() - runStartMs));
       const effectiveTimeoutMs = Math.min(suiteTimeoutMs, remainingMs);
       let res;
@@ -175,7 +176,9 @@ ${suiteBlocks.join("\n\n")}
           error: isTimeout ? "WATCHDOG " + msg.split("\\n")[0] : msg,
         };
       }
-      const durationMs = Date.now() - suiteStartMs;
+      const suiteEndMs = Date.now();
+      const suiteEndedAt = new Date(suiteEndMs).toISOString();
+      const durationMs = suiteEndMs - suiteStartMs;
       const slice = ctx.getSuiteLogSlice(offsets);
       const isSkipped = res.status === "SKIP" || res.skipped === true;
       const suiteStatus = isSkipped ? "SKIP" : res.ok ? "PASS" : "FAIL";
@@ -184,6 +187,8 @@ ${suiteBlocks.join("\n\n")}
         suite: res.suite || entry.id,
         ...res,
         status: suiteStatus,
+        startedAt: suiteStartedAt,
+        endedAt: suiteEndedAt,
         durationMs,
         suiteErrors: slice.pageErrors.length + slice.consoleErrors.length,
         suiteWarnings: slice.consoleWarnings.length,
@@ -275,6 +280,9 @@ ${suiteBlocks.join("\n\n")}
       "",
       "--- SUITE SUMMARY ---",
       ...summaryReport.map((s) => "  " + s),
+      "",
+      "--- TIMELINE (UTC) ---",
+      ...results.map((r) => "  " + (r.startedAt || "?") + " -> " + (r.endedAt || "?") + "  " + r.status + " " + r.suite + " (" + (r.durationMs / 1000).toFixed(1) + "s)"),
     ];
 
     lines.push("", "--- ALL ERRORS (" + allErrors.length + ") ---");
