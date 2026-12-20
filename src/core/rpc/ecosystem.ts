@@ -1,4 +1,3 @@
-import * as v from "valibot";
 import type {
   GenericOkResult,
   HaSecretsResult,
@@ -18,14 +17,12 @@ import {
   VoiceSearchStatusResultSchema,
 } from "../../contracts/validators";
 import {
+  asSchema,
   invokeValidated,
   type RpcSafeModeDiagnosticsResult,
   type RpcSafeModeStatusResult,
 } from "./base";
 import { createClientValidationError, validateSafeFilename } from "./validators";
-
-const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
-  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const ecosystemRpc = {
   // Phase 43: Offline Voice Search (VOICE-01)

@@ -1,4 +1,3 @@
-import * as v from "valibot";
 import type {
   FeatureStatus,
   InstalledGame,
@@ -45,6 +44,7 @@ import {
   InstalledGamesSchema,
   SettingsDictSchema,
   SoundtrackProfilesSchema,
+  asSchema,
   invokeValidated,
   type RpcBackupScope,
   type RpcBackupSource,
@@ -56,9 +56,6 @@ import {
   validateSafeFilename,
   validateSafeUrl,
 } from "./validators";
-
-const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
-  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const settingsRpc = {
   startOAuth: (

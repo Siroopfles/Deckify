@@ -1,4 +1,3 @@
-import * as v from "valibot";
 import type { AudioSinkInfo } from "../../contracts/types";
 import type {
   DuckingMutationResult,
@@ -12,10 +11,7 @@ import {
   GenericOkResultSchema,
   LatencyOffsetResultSchema,
 } from "../../contracts/validators";
-import { invokeValidated } from "./base";
-
-const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
-  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
+import { asSchema, invokeValidated } from "./base";
 
 export const audioRpc = {
   triggerDucking: (...args: [boolean, string?, number?]): Promise<DuckingMutationResult> =>

@@ -1,4 +1,3 @@
-import * as v from "valibot";
 import type {
   AlbumItem,
   ArtistItem,
@@ -29,10 +28,7 @@ import {
   OfflineOutboxStateResultSchema,
   ToggleLikeResultSchema,
 } from "../../contracts/validators";
-import { invokeValidated } from "./base";
-
-const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
-  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
+import { asSchema, invokeValidated } from "./base";
 
 export const libraryRpc = {
   toggleLikeTrack: (trackId: string, liked: boolean | null): Promise<ToggleLikeResult> =>

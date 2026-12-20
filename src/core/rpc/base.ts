@@ -117,6 +117,9 @@ export const isStrictValidationEnv = (): boolean => {
   return false;
 };
 
+export const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
+  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
+
 export const DEFAULT_RPC_TIMEOUT_MS = 15000;
 
 export class RpcTimeoutError extends Error {

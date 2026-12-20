@@ -110,7 +110,7 @@ def test_default_settings_covers_all_settings_v2_keys() -> None:
                 missing_keys.append(f"{section_field.name}.{leaf.name}")
                 continue
             if leaf.default_factory is not dataclasses.MISSING:
-                assert DEFAULT_SETTINGS[leaf.name] is not None or False, (
+                assert DEFAULT_SETTINGS[leaf.name] is not None, (
                     f"{leaf.name} has default_factory but DEFAULT_SETTINGS value is None"
                 )
                 if DEFAULT_SETTINGS[leaf.name] is None:
