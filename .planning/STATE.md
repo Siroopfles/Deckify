@@ -6,10 +6,10 @@ current_phase: 48
 current_phase_name: Contract-, Codegen- & i18n-Unificatie
 status: executing
 stopped_at: Phase 48 context gathered
-last_updated: "2026-12-20T16:17:06.537Z"
+last_updated: "2026-12-20T16:20:42.424Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 48 execution started
-state_head: b5c3e89f1060f989877da4a6e38e0f01f192873b
+state_head: 83454844e07612729d0170740ba85ba5c693f82d
 progress:
   total_phases: 4
   completed_phases: 1
@@ -215,6 +215,7 @@ None yet.
 | 261220-nuw | Fix rate-limit logging, 403 retryable, JamQrModal Escape, phase48 CDP tabs, and log watcher | 2026-12-20 | b5c3e89f | [261220-nuw-fix-rate-limit-logging-403-retryable-jam](./quick/261220-nuw-fix-rate-limit-logging-403-retryable-jam/) |
 | 261220-ny6 | Prevent premature circuit breaker close, silence plugin_event noise, bump TV pill focus wait | 2026-12-20 | b5c3e89f | [261220-ny6-prevent-premature-circuit-breaker-close-](./quick/261220-ny6-prevent-premature-circuit-breaker-close-/) |
 | 261220-o01 | Cap New Drops and Discovery artist-album rate-limit bursts | 2026-12-20 | b5c3e89f | [261220-o01-cap-new-drops-and-discovery-artist-album](./quick/261220-o01-cap-new-drops-and-discovery-artist-album/) |
+| 261220-o2q | Create comprehensive Spotify rate limits reference doc | 2026-12-20 | 83454844 | [261220-o2q-create-comprehensive-spotify-rate-limits](./quick/261220-o2q-create-comprehensive-spotify-rate-limits/) |
 
 ## Deferred Items
 
