@@ -137,6 +137,15 @@ export interface RpcValidationFailureEnvelope {
   };
 }
 
+export const isValidationFailureEnvelope = (
+  value: unknown,
+): value is RpcValidationFailureEnvelope => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const rec = value as Record<string, unknown>;
+  if (rec.ok !== false || !rec.error || typeof rec.error !== "object") return false;
+  return (rec.error as Record<string, unknown>).code === "validation_error";
+};
+
 /** Safe issue metadata only: Valibot `.input` carries the raw RPC payload and must never be logged. */
 export const redactIssues = (issues: ReadonlyArray<v.BaseIssue<unknown>>): Array<Record<string, unknown>> =>
   issues.slice(0, 10).map((issue) => ({

@@ -20,7 +20,7 @@ import {
 } from "@decky/ui";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
 import { useTranslation } from "../../i18n";
-import { rpcClient } from "../../core/rpcClient";
+import { isValidationFailureEnvelope, rpcClient } from "../../core/rpcClient";
 import { FaGamepad, FaPlus, FaTimes, FaTrash, FaSearch, FaMusic, FaSlidersH } from "react-icons/fa";
 import {
   EqualizerPreset,
@@ -1047,7 +1047,11 @@ function useInitialSoundtrackLoad(opts: {
       if (!mounted) return;
       const gamesList = Array.isArray(fetchedGames) ? fetchedGames : [];
       if (gamesList.length > 0) setGames(gamesList);
-      if (fetchedProfiles && typeof fetchedProfiles === "object") {
+      if (
+        fetchedProfiles &&
+        typeof fetchedProfiles === "object" &&
+        !isValidationFailureEnvelope(fetchedProfiles)
+      ) {
         const norm = normalizeProfiles(fetchedProfiles);
         if (Object.keys(norm).length > 0) {
           setProfiles(backfillProfileAppNames(norm, gamesList));

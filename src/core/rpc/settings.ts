@@ -49,6 +49,7 @@ import {
   type RpcBackupScope,
   type RpcBackupSource,
   type RpcProfileBackupPreviewResult,
+  type RpcValidationFailureEnvelope,
 } from "./base";
 import {
   createClientValidationError,
@@ -136,16 +137,16 @@ export const settingsRpc = {
       enabled,
     ),
 
-  getImage: (url: string): Promise<ImageResult> => {
+  getImage: (url: string): Promise<ImageResult | RpcValidationFailureEnvelope> => {
     const check = validateSafeUrl(url);
     if (!check.ok) {
       return Promise.resolve(
-        createClientValidationError(check.error) as unknown as ImageResult,
+        createClientValidationError(check.error) as unknown as RpcValidationFailureEnvelope,
       );
     }
-    return invokeValidated<[string], ImageResult>(
+    return invokeValidated<[string], ImageResult | RpcValidationFailureEnvelope>(
       "get_image",
-      asSchema<ImageResult>(ImageResultUnionSchema),
+      asSchema<ImageResult | RpcValidationFailureEnvelope>(ImageResultUnionSchema),
       check.value,
     );
   },
@@ -370,17 +371,23 @@ export const settingsRpc = {
   resetListeningStats: (): Promise<GenericOkResult> =>
     invokeValidated<[], GenericOkResult>("reset_listening_stats", GenericOkResultSchema),
 
-  getInstalledGames: (forceRefresh?: boolean): Promise<InstalledGame[]> =>
-    invokeValidated<[boolean?], InstalledGame[]>(
+  getInstalledGames: (
+    forceRefresh?: boolean,
+  ): Promise<InstalledGame[] | RpcValidationFailureEnvelope> =>
+    invokeValidated<[boolean?], InstalledGame[] | RpcValidationFailureEnvelope>(
       "get_installed_games",
-      asSchema<InstalledGame[]>(InstalledGamesSchema),
+      asSchema<InstalledGame[] | RpcValidationFailureEnvelope>(InstalledGamesSchema),
       forceRefresh,
     ),
 
-  getGameSoundtrackProfiles: (): Promise<Record<string, SoundtrackProfile>> =>
-    invokeValidated<[], Record<string, SoundtrackProfile>>(
+  getGameSoundtrackProfiles: (): Promise<
+    Record<string, SoundtrackProfile> | RpcValidationFailureEnvelope
+  > =>
+    invokeValidated<[], Record<string, SoundtrackProfile> | RpcValidationFailureEnvelope>(
       "get_game_soundtrack_profiles",
-      asSchema<Record<string, SoundtrackProfile>>(SoundtrackProfilesSchema),
+      asSchema<Record<string, SoundtrackProfile> | RpcValidationFailureEnvelope>(
+        SoundtrackProfilesSchema,
+      ),
     ),
 
   saveGameSoundtrackProfile: (

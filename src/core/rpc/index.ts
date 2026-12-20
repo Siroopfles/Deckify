@@ -4,6 +4,7 @@ export {
   invokeValidated,
   invokeValidatedWithSignal,
   isStrictValidationEnv,
+  isValidationFailureEnvelope,
   setStrictValidationOverride,
   type RpcBackupScope,
   type RpcBackupSource,
@@ -12,6 +13,7 @@ export {
   type RpcSafeModeCheck,
   type RpcSafeModeDiagnosticsResult,
   type RpcSafeModeStatusResult,
+  type RpcValidationFailureEnvelope,
 } from "./base";
 export { audioRpc } from "./audio";
 export { ecosystemRpc } from "./ecosystem";
