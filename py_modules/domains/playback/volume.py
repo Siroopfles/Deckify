@@ -29,7 +29,13 @@ async def set_volume(plugin, volume_percent: int) -> dict:
     if not token:
         return {"ok": False, "error": "Not authenticated"}
 
-    volume_percent = max(0, min(100, int(volume_percent)))
+    if isinstance(volume_percent, bool) or not isinstance(volume_percent, (int, float)):
+        return {"ok": False, "error": "Invalid volume_percent"}
+    val = float(volume_percent)
+    if not math.isfinite(val):
+        return {"ok": False, "error": "Invalid volume_percent"}
+
+    volume_percent = max(0, min(100, int(round(val))))
     try:
         await _exec(
             _spotify_api_request,
@@ -56,8 +62,11 @@ async def set_device_volume(plugin, device_id: str, volume_percent: int) -> dict
 
     if isinstance(volume_percent, bool) or not isinstance(volume_percent, (int, float)):
         return {"ok": False, "error": "Invalid volume_percent"}
+    raw_vol = float(volume_percent)
+    if not math.isfinite(raw_vol):
+        return {"ok": False, "error": "Invalid volume_percent"}
 
-    vol = max(0, min(100, int(volume_percent)))
+    vol = max(0, min(100, int(round(raw_vol))))
     params: dict = {"volume_percent": vol}
     if isinstance(device_id, str) and device_id.strip():
         params["device_id"] = device_id.strip()
@@ -75,9 +84,15 @@ async def set_device_volume(plugin, device_id: str, volume_percent: int) -> dict
 
 
 async def set_pa_volume_percent(plugin, percent: int) -> bool:
-    """Set librespot's PulseAudio sink-input volume percentage."""
+    """Set librespot's PulseAudio sink-input volume percentage (hard capped 0-100% per D-11)."""
     if not plugin._process:
         return False
+    if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+        return False
+    raw_pct = float(percent)
+    if not math.isfinite(raw_pct):
+        return False
+    clamped_pct = max(0, min(100, int(round(raw_pct))))
     pid = plugin._process.pid
     try:
         env = os.environ.copy()
@@ -107,7 +122,7 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
             def _set_vol():
                 pactl = shutil.which("pactl") or "/usr/bin/pactl"
                 return subprocess.run(
-                    [pactl, "set-sink-input-volume", sink_input_id, f"{int(percent)}%"],
+                    [pactl, "set-sink-input-volume", sink_input_id, f"{clamped_pct}%"],
                     capture_output=True,
                     text=True,
                     env=env,
@@ -122,12 +137,12 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
 
 def _compute_boost_target(fader) -> float:
     if fader is None:
-        return 150.0
+        return 100.0
     if getattr(fader, "_sleep_locked", False) is True:
         return 0.0
     if hasattr(fader, "_compute_target_sink_volume"):
-        return float(fader._compute_target_sink_volume())
-    return 150.0
+        return min(100.0, float(fader._compute_target_sink_volume()))
+    return 100.0
 
 
 async def boost_pa_volume(plugin):
@@ -330,11 +345,15 @@ class VolumeFader:
         return None
 
     async def _apply_sink_volume(self, sink_input_id: str, percent: float) -> bool:
-        """Apply volume percentage directly to the cached sink input."""
-        # T-06-02: validate sink_input_id strictly numeric digits, clamp percent 0-150
+        """Apply volume percentage directly to the cached sink input (hard 0-100% cap per D-11)."""
         if not sink_input_id or not str(sink_input_id).isdigit():
             return False
-        clamped_pct = max(0.0, min(150.0, float(percent)))
+        if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+            return False
+        raw_pct = float(percent)
+        if not math.isfinite(raw_pct):
+            return False
+        clamped_pct = max(0.0, min(100.0, raw_pct))
         try:
             cmd, env = _build_deck_command(
                 ["pactl", "set-sink-input-volume", str(sink_input_id), f"{int(round(clamped_pct))}%"]
@@ -359,7 +378,7 @@ class VolumeFader:
     def _compute_target_sink_volume(self) -> float:
         """Compute target sink-input percentage from game override, active ducking reasons, and settings."""
         settings = getattr(self.plugin, "_settings", {})
-        baseline_sink_vol = 150.0 if getattr(self.plugin, "_pa_volume_boosted", False) else 100.0
+        baseline_sink_vol = 100.0
 
         override = self._game_override if isinstance(self._game_override, dict) else None
         vol_override = override.get("volume_override") if override is not None else None

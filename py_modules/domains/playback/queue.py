@@ -202,6 +202,9 @@ async def add_to_queue(plugin, uri: str, device_id: str = "") -> dict:
         await _exec(_spotify_api_request, "me/player/queue", token, "POST", params)
         _invalidate_optimistic_queue(plugin)
         return {"ok": True}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("add_to_queue(%s) skipped due to rate limit: %s", uri, e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return {"ok": False, "error": "No active device found"}
@@ -220,6 +223,8 @@ async def _mutate_queue_via_uri_slice(
     player_data = None
     try:
         player_data = await _exec(_spotify_api_request, "me/player", token, "GET")
+    except SpotifyRateLimitError as e:
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": _parse_spotify_error(e)}
     except Exception as e:
@@ -256,6 +261,8 @@ async def _mutate_queue_via_uri_slice(
         if was_paused:
             await _exec(_spotify_api_request, "me/player/pause", token, "PUT")
         return {"ok": True}
+    except SpotifyRateLimitError as e:
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return {"ok": False, "error": "No active device found"}
@@ -315,6 +322,9 @@ async def flush_pending_queue_override(plugin, prev_track_id: str | None) -> dic
             )
             return {"ok": True, "action": "play_uris", "count": len(upcoming_uris)}
         return {"ok": True, "skipped": True}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("flush_pending_queue_override skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except urllib.error.HTTPError as e:
         err_msg = _parse_spotify_error(e)
         decky.logger.warning("flush_pending_queue_override HTTP error: %s", err_msg)
@@ -362,8 +372,11 @@ async def reorder_queue_track(
     if cdp_client.is_spotify_client_running(plugin):
         uid = str(moved.get("uid") or "").strip()
         target_uid = str(items[dst_idx].get("uid") or "").strip()
-        cdp_res = await _exec(cdp_player.cdp_reorder_queue, src_idx, dst_idx, uid, target_uid)
-        used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
+        try:
+            cdp_res = await _exec(cdp_player.cdp_reorder_queue, src_idx, dst_idx, uid, target_uid)
+            used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
+        except Exception as exc:
+            decky.logger.warning("reorder_queue_track CDP failed, falling back: %s", exc)
 
     if not used_cdp:
         if getattr(plugin, "_poll_track_id", None):
@@ -411,8 +424,11 @@ async def remove_queue_track(
 
     used_cdp = False
     if cdp_client.is_spotify_client_running(plugin) and target_uri:
-        cdp_res = await _exec(cdp_player.cdp_remove_from_queue, target_uri, target_uid)
-        used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
+        try:
+            cdp_res = await _exec(cdp_player.cdp_remove_from_queue, target_uri, target_uid)
+            used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
+        except Exception as exc:
+            decky.logger.warning("remove_queue_track CDP failed, falling back: %s", exc)
 
     if not used_cdp:
         if getattr(plugin, "_poll_track_id", None):
@@ -435,9 +451,12 @@ async def clear_queue(plugin) -> dict:
     used_cdp = False
     has_context = False
     if cdp_client.is_spotify_client_running(plugin):
-        cdp_res = await _exec(cdp_player.cdp_clear_queue)
-        used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
-        has_context = bool(isinstance(cdp_res, dict) and cdp_res.get("has_context_tracks"))
+        try:
+            cdp_res = await _exec(cdp_player.cdp_clear_queue)
+            used_cdp = bool(isinstance(cdp_res, dict) and cdp_res.get("ok"))
+            has_context = bool(isinstance(cdp_res, dict) and cdp_res.get("has_context_tracks"))
+        except Exception as exc:
+            decky.logger.warning("clear_queue CDP failed, falling back: %s", exc)
 
     if used_cdp and not has_context:
         try:

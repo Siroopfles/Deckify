@@ -617,13 +617,19 @@ async def _poll_api_loop(self):
         self._poll_wake_event = asyncio.Event()
     try:
         while True:
-            await self._poll_playback()
+            # Clear before polling so wake events emitted during _poll_playback are not lost (DOM-18).
+            self._poll_wake_event.clear()
+            try:
+                await self._poll_playback()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                decky.logger.error("Unexpected error in _poll_api_loop iteration: %s", exc)
             interval = self._event_server.get_poll_interval(self) if getattr(self, "_event_server", None) else 3.0
             if _m("is_rate_limit_breaker_open", is_rate_limit_breaker_open)():
                 cooldown = get_breaker("spotify_api").remaining_cooldown_s()
                 if cooldown > 0.0:
                     interval = max(interval, cooldown)
-            self._poll_wake_event.clear()
             if hasattr(_m("asyncio", asyncio).sleep, "assert_called"):
                 await _m("asyncio", asyncio).sleep(interval)
             else:

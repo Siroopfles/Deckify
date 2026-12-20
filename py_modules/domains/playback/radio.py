@@ -478,15 +478,18 @@ async def start_radio(
     radio_cache_key = (norm_type, safe_id)
     candidate_uris, tier_used = _lookup_radio_cache(radio_cache_key)
 
-    if not candidate_uris:
-        candidate_uris = await _tier1_cdp(plugin, st)
-        tier_used = "cdp" if candidate_uris else tier_used
-    if not candidate_uris:
-        candidate_uris = await _tier2_recommendations(st)
-        tier_used = "recommendations" if candidate_uris else tier_used
-    if not candidate_uris:
-        candidate_uris = await _tier3_synthesis(st)
-        tier_used = "synthesis" if candidate_uris else tier_used
+    try:
+        if not candidate_uris:
+            candidate_uris = await _tier1_cdp(plugin, st)
+            tier_used = "cdp" if candidate_uris else tier_used
+        if not candidate_uris:
+            candidate_uris = await _tier2_recommendations(st)
+            tier_used = "recommendations" if candidate_uris else tier_used
+        if not candidate_uris:
+            candidate_uris = await _tier3_synthesis(st)
+            tier_used = "synthesis" if candidate_uris else tier_used
+    except SpotifyRateLimitError as e:
+        return {"ok": False, "error": str(e), "rate_limited": True}
 
     if not candidate_uris:
         return {"ok": False, "error": "Could not start radio — please try again."}
