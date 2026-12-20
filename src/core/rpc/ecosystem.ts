@@ -8,6 +8,7 @@ import type {
   VoiceSearchStatusResult,
 } from "../../contracts/rpc";
 import {
+  GenericOkResultSchema,
   HaSecretsResultSchema,
   HaStatusResultSchema,
   PocketModeStatusResultSchema,
@@ -17,47 +18,81 @@ import {
   VoiceSearchStatusResultSchema,
 } from "../../contracts/validators";
 import {
-  invokeOk,
   invokeValidated,
   type RpcSafeModeDiagnosticsResult,
   type RpcSafeModeStatusResult,
 } from "./base";
+import { createClientValidationError, validateSafeFilename } from "./validators";
+
+const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
+  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const ecosystemRpc = {
   // Phase 43: Offline Voice Search (VOICE-01)
   getVoiceSearchStatus: (): Promise<VoiceSearchStatusResult & Record<string, unknown>> =>
-    invokeValidated(
+    invokeValidated<[], VoiceSearchStatusResult & Record<string, unknown>>(
       "get_voice_search_status",
-      VoiceSearchStatusResultSchema as unknown as v.BaseSchema<
-        unknown,
-        VoiceSearchStatusResult & Record<string, unknown>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<VoiceSearchStatusResult & Record<string, unknown>>(VoiceSearchStatusResultSchema),
     ),
 
   listVoiceSources: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("list_voice_sources"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "list_voice_sources",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   startVoiceSearch: (
     triggerSource = "ui",
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("start_voice_search", triggerSource),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "start_voice_search",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      triggerSource,
+    ),
 
   stopVoiceSearch: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("stop_voice_search"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "stop_voice_search",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   downloadVoiceModel: (
     modelId: string,
-  ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("download_voice_model", modelId),
+  ): Promise<GenericOkResult & Record<string, unknown>> => {
+    const check = validateSafeFilename(modelId);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as GenericOkResult & Record<string, unknown>,
+      );
+    }
+    return invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "download_voice_model",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      check.value,
+    );
+  },
 
   deleteVoiceModel: (
     modelId: string,
-  ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("delete_voice_model", modelId),
+  ): Promise<GenericOkResult & Record<string, unknown>> => {
+    const check = validateSafeFilename(modelId);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as GenericOkResult & Record<string, unknown>,
+      );
+    }
+    return invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "delete_voice_model",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      check.value,
+    );
+  },
 
   installVoiceBinary: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("install_voice_binary"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "install_voice_binary",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   // Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations (ECO-01..ECO-06)
   getTrackCanvas: (
@@ -65,30 +100,31 @@ export const ecosystemRpc = {
   ): Promise<TrackCanvasResult & { canvas_url?: string; fallback?: boolean; reason?: string }> =>
     invokeValidated<[string], TrackCanvasResult & { canvas_url?: string; fallback?: boolean; reason?: string }>(
       "get_track_canvas",
-      TrackCanvasResultSchema as unknown as v.BaseSchema<
-        unknown,
-        TrackCanvasResult & { canvas_url?: string; fallback?: boolean; reason?: string },
-        v.BaseIssue<unknown>
-      >,
+      asSchema<TrackCanvasResult & { canvas_url?: string; fallback?: boolean; reason?: string }>(
+        TrackCanvasResultSchema,
+      ),
       trackUri,
     ),
 
   enterPocketMode: (
     autoTriggered = false,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("enter_pocket_mode", autoTriggered),
+    invokeValidated<[boolean], GenericOkResult & Record<string, unknown>>(
+      "enter_pocket_mode",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      autoTriggered,
+    ),
 
   exitPocketMode: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("exit_pocket_mode"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "exit_pocket_mode",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   getPocketModeStatus: (): Promise<PocketModeStatusResult & Record<string, unknown>> =>
-    invokeValidated(
+    invokeValidated<[], PocketModeStatusResult & Record<string, unknown>>(
       "get_pocket_mode_status",
-      PocketModeStatusResultSchema as unknown as v.BaseSchema<
-        unknown,
-        PocketModeStatusResult & Record<string, unknown>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<PocketModeStatusResult & Record<string, unknown>>(PocketModeStatusResultSchema),
     ),
 
   sendWolPacket: (
@@ -96,13 +132,24 @@ export const ecosystemRpc = {
     broadcastIp = "255.255.255.255",
     port = 9,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("send_wol_packet", mac, broadcastIp, port),
+    invokeValidated<[string, string, number], GenericOkResult & Record<string, unknown>>(
+      "send_wol_packet",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      mac,
+      broadcastIp,
+      port,
+    ),
 
   checkWolHostStatus: (
     host: string,
     checkPort = 22,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("check_wol_host_status", host, checkPort),
+    invokeValidated<[string, number], GenericOkResult & Record<string, unknown>>(
+      "check_wol_host_status",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      host,
+      checkPort,
+    ),
 
   saveHaSecrets: (
     webhookToken: string | null = null,
@@ -124,28 +171,37 @@ export const ecosystemRpc = {
     invokeValidated<[], HaStatusResult>("get_ha_status", HaStatusResultSchema),
 
   testHaEmit: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("test_ha_emit"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "test_ha_emit",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   getSpotifyFlatpakStatus: (
     refresh = false,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("get_spotify_flatpak_status", refresh),
+    invokeValidated<[boolean], GenericOkResult & Record<string, unknown>>(
+      "get_spotify_flatpak_status",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      refresh,
+    ),
 
   startSpotifyFlatpakInstall: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("start_spotify_flatpak_install"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "start_spotify_flatpak_install",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   cancelSpotifyFlatpakInstall: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("cancel_spotify_flatpak_install"),
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
+      "cancel_spotify_flatpak_install",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+    ),
 
   // Phase 45: Diagnostic-Gated Safe Mode Recovery (SAFE-01)
   runSafeModeDiagnostics: (): Promise<RpcSafeModeDiagnosticsResult> =>
     invokeValidated<[], RpcSafeModeDiagnosticsResult>(
       "run_safe_mode_diagnostics",
-      SafeModeDiagnosticsResultSchema as unknown as v.BaseSchema<
-        unknown,
-        RpcSafeModeDiagnosticsResult,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<RpcSafeModeDiagnosticsResult>(SafeModeDiagnosticsResultSchema),
     ),
 
   activateSafeMode: (
@@ -161,7 +217,24 @@ export const ecosystemRpc = {
       has_snapshot?: boolean;
       snapshot_features?: Record<string, boolean>;
     }
-  > => invokeOk("activate_safe_mode", featureIds, allowOverride),
+  > =>
+    invokeValidated<
+      [string[], boolean],
+      GenericOkResult & {
+        blocked?: boolean;
+        reason?: string;
+        failing_features?: string[];
+        safe_mode_active?: boolean;
+        disabled_features?: string[];
+        has_snapshot?: boolean;
+        snapshot_features?: Record<string, boolean>;
+      }
+    >(
+      "activate_safe_mode",
+      asSchema(GenericOkResultSchema),
+      featureIds,
+      allowOverride,
+    ),
 
   restoreSafeModeSnapshot: (): Promise<
     GenericOkResult & {
@@ -169,15 +242,22 @@ export const ecosystemRpc = {
       restored_features?: string[];
       safe_mode_active?: boolean;
     }
-  > => invokeOk("restore_safe_mode_snapshot"),
+  > =>
+    invokeValidated<
+      [],
+      GenericOkResult & {
+        restored?: boolean;
+        restored_features?: string[];
+        safe_mode_active?: boolean;
+      }
+    >(
+      "restore_safe_mode_snapshot",
+      asSchema(GenericOkResultSchema),
+    ),
 
   getSafeModeStatus: (): Promise<RpcSafeModeStatusResult> =>
     invokeValidated<[], RpcSafeModeStatusResult>(
       "get_safe_mode_status",
-      SafeModeStatusResultSchema as unknown as v.BaseSchema<
-        unknown,
-        RpcSafeModeStatusResult,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<RpcSafeModeStatusResult>(SafeModeStatusResultSchema),
     ),
 };

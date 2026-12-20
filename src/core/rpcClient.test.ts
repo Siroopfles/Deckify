@@ -74,6 +74,11 @@ import {
 import * as v from "valibot";
 import { DEFAULT_RPC_TIMEOUT_MS } from "./rpc/base";
 import { withAbortSignal } from "./coalesce";
+import {
+  validateSafeFilename,
+  validateSafeUrl,
+  validateSha256,
+} from "./rpc/validators";
 
 const VALID_STATUS = {
   state: "playing",
@@ -117,17 +122,33 @@ describe("rpcClient contract validation", () => {
     expect((res.track as unknown as Record<string, unknown>)?.extra_spotify_field).toBe("allowed_passthrough");
   });
 
-  it("throws RpcValidationError in strict mode when seq is missing or state is invalid", async () => {
+  it("returns fail-closed validation_error envelope in strict mode when seq is missing or state is invalid (D-10)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockCallableHandlers.set("get_status", async () => ({
       ...VALID_STATUS,
       seq: undefined,
       state: "bogus_state",
+      access_token: "SECRET-STRICT-TOKEN",
     }));
 
-    await expect(rpcClient.getStatus()).rejects.toThrow(RpcValidationError);
+    const res = await rpcClient.getStatus();
+    expect(res).toMatchObject({
+      ok: false,
+      error: {
+        code: "validation_error",
+        retryable: false,
+      },
+    });
+    expect(String((res as unknown as { error: { message: string } }).error.message)).toContain(
+      'RPC validation failed for "get_status"',
+    );
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warnSpy.mock.calls[0]);
+    expect(logged).not.toContain("SECRET-STRICT-TOKEN");
+    expect(logged).not.toContain("bogus_state");
   });
 
-  it("logs console.warn and returns raw payload in production mode", async () => {
+  it("logs redacted console.warn and fails closed (never returns raw payload) in production mode (D-10)", async () => {
     setStrictValidationOverride(false);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const invalidPayload = {
@@ -138,7 +159,14 @@ describe("rpcClient contract validation", () => {
     mockCallableHandlers.set("get_status", async () => invalidPayload);
 
     const res = await rpcClient.getStatus();
-    expect(res).toEqual(invalidPayload);
+    expect(res).not.toEqual(invalidPayload);
+    expect(res).toMatchObject({
+      ok: false,
+      error: {
+        code: "validation_error",
+        retryable: false,
+      },
+    });
     expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -255,7 +283,7 @@ describe("rpcClient contract validation", () => {
     expect(likeRes.is_liked).toBe(true);
   });
 
-  it("rpcClient.setNativeMix routes through invokeOk with set_native_playlist_mix", async () => {
+  it("rpcClient.setNativeMix routes through invokeValidated with set_native_playlist_mix", async () => {
     const calls: unknown[][] = [];
     mockCallableHandlers.set("set_native_playlist_mix", async (...args) => {
       calls.push(args);
@@ -342,7 +370,8 @@ describe("rpcClient contract validation", () => {
     setStrictValidationOverride(false);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockCallableHandlers.set("get_status", async () => ({ ...VALID_STATUS, seq: undefined, state: "bogus_state", access_token: "SECRET-TOKEN-123" }));
-    await rpcClient.getStatus();
+    const res = await rpcClient.getStatus();
+    expect(res).toMatchObject({ ok: false, error: { code: "validation_error", retryable: false } });
     expect(warnSpy).toHaveBeenCalledTimes(1);
     const logged = JSON.stringify(warnSpy.mock.calls[0]);
     expect(logged).not.toContain("SECRET-TOKEN-123");
@@ -385,7 +414,7 @@ describe("rpcClient contract validation", () => {
     await expect(wrapped).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("dispatches all invokeOk RPC wrappers with expected method names, args, and optional arg variants", async () => {
+  it("dispatches all migrated RPC wrappers with expected method names, args, and optional arg variants", async () => {
     const okCases: Array<{
       wire: string;
       call: () => Promise<unknown>;
@@ -487,5 +516,71 @@ describe("rpcClient contract validation", () => {
       expect(res, tc.wire).toEqual({ ok: true });
       expect(calls, tc.wire).toEqual([tc.args]);
     }
+  });
+
+  it("exposes RpcValidationError for callers inspecting validation error type", () => {
+    const err = new RpcValidationError("test_method", []);
+    expect(err.name).toBe("RpcValidationError");
+    expect(err.method).toBe("test_method");
+  });
+
+  it("validates URLs, SHA-256 digests, and safe filenames before dispatch (FE-CORE-25, D-11)", async () => {
+    // validateSafeUrl
+    expect(validateSafeUrl("https://i.scdn.co/image/abc")).toEqual({
+      ok: true,
+      value: "https://i.scdn.co/image/abc",
+    });
+    expect(validateSafeUrl("http://localhost:8080/api")).toEqual({
+      ok: true,
+      value: "http://localhost:8080/api",
+    });
+    expect(validateSafeUrl("javascript:alert(1)").ok).toBe(false);
+    expect(validateSafeUrl("data:text/html,<script>alert(1)</script>").ok).toBe(false);
+    expect(validateSafeUrl("file:///etc/passwd").ok).toBe(false);
+    expect(validateSafeUrl("not a url").ok).toBe(false);
+    expect(validateSafeUrl("").ok).toBe(false);
+
+    // validateSha256
+    const validHash = "a".repeat(64);
+    expect(validateSha256(validHash)).toEqual({ ok: true, value: validHash });
+    expect(validateSha256(validHash.toUpperCase())).toEqual({ ok: true, value: validHash });
+    expect(validateSha256("a".repeat(63)).ok).toBe(false);
+    expect(validateSha256("g".repeat(64)).ok).toBe(false);
+    expect(validateSha256("").ok).toBe(false);
+
+    // validateSafeFilename
+    expect(validateSafeFilename("backup-2026.json")).toEqual({ ok: true, value: "backup-2026.json" });
+    expect(validateSafeFilename("../secret.json").ok).toBe(false);
+    expect(validateSafeFilename("sub/dir.json").ok).toBe(false);
+    expect(validateSafeFilename("sub\\dir.json").ok).toBe(false);
+    expect(validateSafeFilename("bad\0name.json").ok).toBe(false);
+    expect(validateSafeFilename("..").ok).toBe(false);
+    expect(validateSafeFilename("").ok).toBe(false);
+
+    // Pre-dispatch rejection does NOT invoke backend callable
+    let backendCalled = false;
+    mockCallableHandlers.set("preview_profile_backup", async () => {
+      backendCalled = true;
+      return { ok: true };
+    });
+    mockCallableHandlers.set("get_image", async () => {
+      backendCalled = true;
+      return { ok: true, data_url: "data:image/png;base64,x" };
+    });
+    mockCallableHandlers.set("download_voice_model", async () => {
+      backendCalled = true;
+      return { ok: true };
+    });
+
+    const badBackup = await rpcClient.previewProfileBackup("../evil.json");
+    expect(badBackup).toMatchObject({ ok: false, error: { code: "validation_error", retryable: false } });
+
+    const badImg = await rpcClient.getImage("javascript:alert(1)");
+    expect(badImg).toMatchObject({ ok: false, error: { code: "validation_error", retryable: false } });
+
+    const badModel = await rpcClient.downloadVoiceModel("../../bin/sh");
+    expect(badModel).toMatchObject({ ok: false, error: { code: "validation_error", retryable: false } });
+
+    expect(backendCalled).toBe(false);
   });
 });

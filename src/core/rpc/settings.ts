@@ -26,6 +26,7 @@ import type {
 } from "../../contracts/rpc";
 import {
   AuthStatusResultSchema,
+  GenericOkResultSchema,
   LocaleResultSchema,
   PendingClientIdResultSchema,
   ProfilesResultSchema,
@@ -44,12 +45,19 @@ import {
   InstalledGamesSchema,
   SettingsDictSchema,
   SoundtrackProfilesSchema,
-  invokeOk,
   invokeValidated,
   type RpcBackupScope,
   type RpcBackupSource,
   type RpcProfileBackupPreviewResult,
 } from "./base";
+import {
+  createClientValidationError,
+  validateSafeFilename,
+  validateSafeUrl,
+} from "./validators";
+
+const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
+  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const settingsRpc = {
   startOAuth: (
@@ -64,7 +72,7 @@ export const settingsRpc = {
     invokeValidated<[], AuthStatusResult>("get_auth_status", AuthStatusResultSchema),
 
   logoutSpotify: (): Promise<GenericOkResult> =>
-    invokeOk("logout_spotify"),
+    invokeValidated<[], GenericOkResult>("logout_spotify", GenericOkResultSchema),
 
   // Gap-fix 47-02: client_id offered via the mobile LAN page, confirmed on
   // the Deck only. get returns a masked preview, never the full value.
@@ -95,7 +103,7 @@ export const settingsRpc = {
   getSettings: (): Promise<Record<string, unknown>> =>
     invokeValidated<[], Record<string, unknown>>(
       "get_settings",
-      SettingsDictSchema as unknown as v.BaseSchema<unknown, Record<string, unknown>, v.BaseIssue<unknown>>,
+      asSchema<Record<string, unknown>>(SettingsDictSchema),
     ),
 
   getLocale: (code: string): Promise<LocaleResult> =>
@@ -114,34 +122,40 @@ export const settingsRpc = {
   getFeatureStatuses: (): Promise<FeatureStatus[] | FeatureStatusesResult> =>
     invokeValidated<[], FeatureStatus[] | FeatureStatusesResult>(
       "get_feature_statuses",
-      FeatureStatusesUnionSchema as unknown as v.BaseSchema<
-        unknown,
-        FeatureStatus[] | FeatureStatusesResult,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<FeatureStatus[] | FeatureStatusesResult>(FeatureStatusesUnionSchema),
     ),
 
   setFeatureEnabled: (
     featureId: string,
     enabled: boolean,
   ): Promise<GenericOkResult & { status?: FeatureStatus }> =>
-    invokeOk("set_feature_enabled", featureId, enabled),
-
-  getImage: (url: string): Promise<ImageResult> =>
-    invokeValidated<[string], ImageResult>(
-      "get_image",
-      ImageResultUnionSchema as unknown as v.BaseSchema<unknown, ImageResult, v.BaseIssue<unknown>>,
-      url,
+    invokeValidated<[string, boolean], GenericOkResult & { status?: FeatureStatus }>(
+      "set_feature_enabled",
+      asSchema<GenericOkResult & { status?: FeatureStatus }>(GenericOkResultSchema),
+      featureId,
+      enabled,
     ),
 
+  getImage: (url: string): Promise<ImageResult> => {
+    const check = validateSafeUrl(url);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as ImageResult,
+      );
+    }
+    return invokeValidated<[string], ImageResult>(
+      "get_image",
+      asSchema<ImageResult>(ImageResultUnionSchema),
+      check.value,
+    );
+  },
+
   getSteamosMode: (): Promise<SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" }> =>
-    invokeValidated(
+    invokeValidated<[], SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" }>(
       "get_steamos_mode",
-      SteamosModeResultSchema as unknown as v.BaseSchema<
-        unknown,
-        SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" },
-        v.BaseIssue<unknown>
-      >,
+      asSchema<SteamosModeResult & { mode?: "gamepadui" | "desktop" | "headless" }>(
+        SteamosModeResultSchema,
+      ),
     ),
 
   getResilienceStatus: (): Promise<ResilienceStatusResult> =>
@@ -165,66 +179,139 @@ export const settingsRpc = {
       size_bytes?: number;
       summary?: ProfileBackupSummary;
     }
-  > =>
-    uiState !== undefined
-      ? invokeOk("create_profile_backup", source ?? "backups", scope ?? "full", uiState)
-      : scope !== undefined
-        ? invokeOk("create_profile_backup", source ?? "backups", scope)
-        : source !== undefined
-          ? invokeOk("create_profile_backup", source)
-          : invokeOk("create_profile_backup"),
+  > => {
+    const schema = asSchema<
+      GenericOkResult & {
+        filename?: string;
+        scope?: RpcBackupScope;
+        created_at?: string;
+        size_bytes?: number;
+        summary?: ProfileBackupSummary;
+      }
+    >(GenericOkResultSchema);
+    if (uiState !== undefined) {
+      return invokeValidated("create_profile_backup", schema, source ?? "backups", scope ?? "full", uiState);
+    }
+    if (scope !== undefined) {
+      return invokeValidated("create_profile_backup", schema, source ?? "backups", scope);
+    }
+    if (source !== undefined) {
+      return invokeValidated("create_profile_backup", schema, source);
+    }
+    return invokeValidated("create_profile_backup", schema);
+  },
 
   listProfileBackups: (
     source?: RpcBackupSource,
-  ): Promise<GenericOkResult & { backups?: ProfileBackupEntry[] }> =>
-    source !== undefined
-      ? invokeOk("list_profile_backups", source)
-      : invokeOk("list_profile_backups"),
+  ): Promise<GenericOkResult & { backups?: ProfileBackupEntry[] }> => {
+    const schema = asSchema<GenericOkResult & { backups?: ProfileBackupEntry[] }>(GenericOkResultSchema);
+    return source !== undefined
+      ? invokeValidated("list_profile_backups", schema, source)
+      : invokeValidated("list_profile_backups", schema);
+  },
 
   previewProfileBackup: (
     filename: string,
     source?: RpcBackupSource,
-  ): Promise<RpcProfileBackupPreviewResult> =>
-    source !== undefined
-      ? invokeOk("preview_profile_backup", filename, source)
-      : invokeOk("preview_profile_backup", filename),
+  ): Promise<RpcProfileBackupPreviewResult> => {
+    const check = validateSafeFilename(filename);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as RpcProfileBackupPreviewResult,
+      );
+    }
+    const schema = asSchema<RpcProfileBackupPreviewResult>(GenericOkResultSchema);
+    return source !== undefined
+      ? invokeValidated("preview_profile_backup", schema, check.value, source)
+      : invokeValidated("preview_profile_backup", schema, check.value);
+  },
 
   restoreProfileBackup: (
     filename: string,
     mode: "replace" | "merge",
     source?: RpcBackupSource,
     allowUnverified: boolean = false,
-  ): Promise<ProfileBackupRestoreResult> =>
-    invokeOk("restore_profile_backup", filename, mode, source, allowUnverified),
+  ): Promise<ProfileBackupRestoreResult> => {
+    const check = validateSafeFilename(filename);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as ProfileBackupRestoreResult,
+      );
+    }
+    return invokeValidated(
+      "restore_profile_backup",
+      asSchema<ProfileBackupRestoreResult>(GenericOkResultSchema),
+      check.value,
+      mode,
+      source,
+      allowUnverified,
+    );
+  },
 
-  deleteProfileBackup: (filename: string, source?: RpcBackupSource): Promise<GenericOkResult> =>
-    source !== undefined
-      ? invokeOk("delete_profile_backup", filename, source)
-      : invokeOk("delete_profile_backup", filename),
+  deleteProfileBackup: (filename: string, source?: RpcBackupSource): Promise<GenericOkResult> => {
+    const check = validateSafeFilename(filename);
+    if (!check.ok) {
+      return Promise.resolve(
+        createClientValidationError(check.error) as unknown as GenericOkResult,
+      );
+    }
+    return source !== undefined
+      ? invokeValidated("delete_profile_backup", GenericOkResultSchema, check.value, source)
+      : invokeValidated("delete_profile_backup", GenericOkResultSchema, check.value);
+  },
 
   factoryReset: (
     preserveBackups: boolean,
   ): Promise<GenericOkResult & { cleared?: string[]; preserved_backups?: boolean }> =>
-    invokeOk("factory_reset", preserveBackups),
+    invokeValidated<[boolean], GenericOkResult & { cleared?: string[]; preserved_backups?: boolean }>(
+      "factory_reset",
+      asSchema<GenericOkResult & { cleared?: string[]; preserved_backups?: boolean }>(GenericOkResultSchema),
+      preserveBackups,
+    ),
 
   exportDiagnosticsZip: (): Promise<
     GenericOkResult & { path?: string; size_bytes?: number; manifest?: string[] }
-  > => invokeOk("export_diagnostics_zip"),
+  > =>
+    invokeValidated<[], GenericOkResult & { path?: string; size_bytes?: number; manifest?: string[] }>(
+      "export_diagnostics_zip",
+      asSchema<GenericOkResult & { path?: string; size_bytes?: number; manifest?: string[] }>(
+        GenericOkResultSchema,
+      ),
+    ),
 
   getDeprecationWarnings: (): Promise<
     GenericOkResult & {
       count?: number;
       warnings?: Array<{ category: string; key: string; replacement?: string; message?: string }>;
     }
-  > => invokeOk("get_deprecation_warnings"),
+  > =>
+    invokeValidated(
+      "get_deprecation_warnings",
+      asSchema<
+        GenericOkResult & {
+          count?: number;
+          warnings?: Array<{ category: string; key: string; replacement?: string; message?: string }>;
+        }
+      >(GenericOkResultSchema),
+    ),
 
   getCacheUsage: (): Promise<
     GenericOkResult & { used_bytes?: number; used_mb?: number; quota_mb?: number; entry_count?: number }
-  > => invokeOk("get_cache_usage"),
+  > =>
+    invokeValidated(
+      "get_cache_usage",
+      asSchema<
+        GenericOkResult & { used_bytes?: number; used_mb?: number; quota_mb?: number; entry_count?: number }
+      >(GenericOkResultSchema),
+    ),
 
   clearAllCache: (): Promise<
     GenericOkResult & { cleared_entries?: number; freed_bytes?: number }
-  > => invokeOk("clear_all_cache"),
+  > =>
+    invokeValidated<[], GenericOkResult & { cleared_entries?: number; freed_bytes?: number }>(
+      "clear_all_cache",
+      asSchema<GenericOkResult & { cleared_entries?: number; freed_bytes?: number }>(GenericOkResultSchema),
+    ),
 
   getStorageUsage: (): Promise<
     GenericOkResult & {
@@ -234,13 +321,31 @@ export const settingsRpc = {
       offline_summary?: { count: number; bytes: number };
       disk?: { free_bytes: number; total_bytes: number; path: string };
     }
-  > => invokeOk("get_storage_usage"),
+  > =>
+    invokeValidated(
+      "get_storage_usage",
+      asSchema<
+        GenericOkResult & {
+          image_cache?: { bytes: number; files: number; path: string };
+          lyrics_cache?: { bytes: number; files: number; path: string };
+          spotify_cache?: { bytes: number; files: number; path: string };
+          offline_summary?: { count: number; bytes: number };
+          disk?: { free_bytes: number; total_bytes: number; path: string };
+        }
+      >(GenericOkResultSchema),
+    ),
 
   clearImageCache: (): Promise<GenericOkResult & { deleted?: number; freed_bytes?: number }> =>
-    invokeOk("clear_image_cache"),
+    invokeValidated<[], GenericOkResult & { deleted?: number; freed_bytes?: number }>(
+      "clear_image_cache",
+      asSchema<GenericOkResult & { deleted?: number; freed_bytes?: number }>(GenericOkResultSchema),
+    ),
 
   clearSpotifyCache: (): Promise<GenericOkResult & { deleted?: number; freed_bytes?: number }> =>
-    invokeOk("clear_spotify_cache"),
+    invokeValidated<[], GenericOkResult & { deleted?: number; freed_bytes?: number }>(
+      "clear_spotify_cache",
+      asSchema<GenericOkResult & { deleted?: number; freed_bytes?: number }>(GenericOkResultSchema),
+    ),
 
   getDeckyHealth: (): Promise<
     GenericOkResult & {
@@ -249,77 +354,107 @@ export const settingsRpc = {
       cef_cdp_reachable?: boolean;
       cef_port?: number;
     }
-  > => invokeOk("get_decky_health"),
+  > =>
+    invokeValidated(
+      "get_decky_health",
+      asSchema<
+        GenericOkResult & {
+          decky_version?: string;
+          plugin_runtime_ok?: boolean;
+          cef_cdp_reachable?: boolean;
+          cef_port?: number;
+        }
+      >(GenericOkResultSchema),
+    ),
 
   resetListeningStats: (): Promise<GenericOkResult> =>
-    invokeOk("reset_listening_stats"),
+    invokeValidated<[], GenericOkResult>("reset_listening_stats", GenericOkResultSchema),
 
-  getInstalledGames: (includeNonSteam?: boolean): Promise<InstalledGame[]> =>
+  getInstalledGames: (forceRefresh?: boolean): Promise<InstalledGame[]> =>
     invokeValidated<[boolean?], InstalledGame[]>(
       "get_installed_games",
-      InstalledGamesSchema as unknown as v.BaseSchema<unknown, InstalledGame[], v.BaseIssue<unknown>>,
-      includeNonSteam,
+      asSchema<InstalledGame[]>(InstalledGamesSchema),
+      forceRefresh,
     ),
 
   getGameSoundtrackProfiles: (): Promise<Record<string, SoundtrackProfile>> =>
     invokeValidated<[], Record<string, SoundtrackProfile>>(
       "get_game_soundtrack_profiles",
-      SoundtrackProfilesSchema as unknown as v.BaseSchema<
-        unknown,
-        Record<string, SoundtrackProfile>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<Record<string, SoundtrackProfile>>(SoundtrackProfilesSchema),
     ),
 
   saveGameSoundtrackProfile: (
     appId: number,
     profile: SoundtrackProfile,
   ): Promise<GenericOkResult> =>
-    invokeOk("save_game_soundtrack_profile", appId, profile),
+    invokeValidated<[number, SoundtrackProfile], GenericOkResult>(
+      "save_game_soundtrack_profile",
+      GenericOkResultSchema,
+      appId,
+      profile,
+    ),
 
   deleteGameSoundtrackProfile: (appId: number): Promise<GenericOkResult> =>
-    invokeOk("delete_game_soundtrack_profile", appId),
+    invokeValidated<[number], GenericOkResult>("delete_game_soundtrack_profile", GenericOkResultSchema, appId),
 
-  getListeningStats: (range: StatsTimeRange): Promise<ListeningStatsResponse> =>
-    invokeOk("get_listening_stats", range),
+  getListeningStats: (timeRange: StatsTimeRange): Promise<ListeningStatsResponse> =>
+    invokeValidated<[StatsTimeRange], ListeningStatsResponse>(
+      "get_listening_stats",
+      asSchema<ListeningStatsResponse>(GenericOkResultSchema),
+      timeRange,
+    ),
 
   // ── Phase 40: Multi-Account & Steam Linking (MULTI-01, D-28) ─
 
   getProfiles: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeValidated(
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
       "get_profiles",
-      ProfilesResultSchema as unknown as v.BaseSchema<
-        unknown,
-        GenericOkResult & Record<string, unknown>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<GenericOkResult & Record<string, unknown>>(ProfilesResultSchema),
     ),
 
   switchProfile: (profileId: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("switch_profile", profileId),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "switch_profile",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      profileId,
+    ),
 
   removeProfile: (profileId: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("remove_profile", profileId),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "remove_profile",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      profileId,
+    ),
 
   renameProfile: (profileId: string, nickname: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("rename_profile", profileId, nickname),
+    invokeValidated<[string, string], GenericOkResult & Record<string, unknown>>(
+      "rename_profile",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      profileId,
+      nickname,
+    ),
 
   getSteamUsers: (): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeValidated(
+    invokeValidated<[], GenericOkResult & Record<string, unknown>>(
       "get_steam_users",
-      SteamUsersResultSchema as unknown as v.BaseSchema<
-        unknown,
-        GenericOkResult & Record<string, unknown>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<GenericOkResult & Record<string, unknown>>(SteamUsersResultSchema),
     ),
 
   linkProfileToSteamUser: (
     profileId: string,
     steamId64?: string | null,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("link_profile_to_steam_user", profileId, steamId64 ?? null),
+    invokeValidated<[string, string | null], GenericOkResult & Record<string, unknown>>(
+      "link_profile_to_steam_user",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      profileId,
+      steamId64 ?? null,
+    ),
 
   notifyActiveSteamUser: (steamId64: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("notify_active_steam_user", steamId64),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "notify_active_steam_user",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      steamId64,
+    ),
 };

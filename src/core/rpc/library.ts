@@ -22,24 +22,28 @@ import type {
   ToggleLikeResult,
 } from "../../contracts/rpc";
 import {
+  GenericOkResultSchema,
   LocalLibraryResultSchema,
   LyricsOffsetResultSchema,
   LyricsResultSchema,
   OfflineOutboxStateResultSchema,
   ToggleLikeResultSchema,
 } from "../../contracts/validators";
-import { invokeOk, invokeValidated } from "./base";
+import { invokeValidated } from "./base";
+
+const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
+  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const libraryRpc = {
-  toggleLikeTrack: (trackId: string, like: boolean | null): Promise<ToggleLikeResult> =>
-    invokeValidated<[string, boolean | null], ToggleLikeResult>("toggle_like_track", ToggleLikeResultSchema, trackId, like),
+  toggleLikeTrack: (trackId: string, liked: boolean | null): Promise<ToggleLikeResult> =>
+    invokeValidated<[string, boolean | null], ToggleLikeResult>("toggle_like_track", ToggleLikeResultSchema, trackId, liked),
 
-  toggleLike: (trackId: string, like: boolean | null): Promise<ToggleLikeResult> =>
+  toggleLike: (trackId: string, liked: boolean | null): Promise<ToggleLikeResult> =>
     invokeValidated<[string, boolean | null], ToggleLikeResult>(
       "toggle_like_track",
       ToggleLikeResultSchema,
       trackId,
-      like,
+      liked,
     ),
 
   getLyrics: (
@@ -58,50 +62,104 @@ export const libraryRpc = {
     trackId: string,
     offsetMs: number,
   ): Promise<GenericOkResult & { offset_ms?: number }> =>
-    invokeOk("set_track_lyrics_offset", trackId, offsetMs),
+    invokeValidated<[string, number], GenericOkResult & { offset_ms?: number }>(
+      "set_track_lyrics_offset",
+      asSchema<GenericOkResult & { offset_ms?: number }>(GenericOkResultSchema),
+      trackId,
+      offsetMs,
+    ),
 
   clearLyricsCache: (): Promise<GenericOkResult & { deleted?: number }> =>
-    invokeOk("clear_lyrics_cache"),
+    invokeValidated<[], GenericOkResult & { deleted?: number }>(
+      "clear_lyrics_cache",
+      asSchema<GenericOkResult & { deleted?: number }>(GenericOkResultSchema),
+    ),
 
   getArtistAllTracks: (
     artistId: string,
     albumOffset: number,
-    limit: number,
+    albumLimit: number,
   ): Promise<GenericOkResult & { tracks?: TrackItem[]; next_album_offset?: number; has_more?: boolean }> =>
-    invokeOk("get_artist_all_tracks", artistId, albumOffset, limit),
+    invokeValidated(
+      "get_artist_all_tracks",
+      asSchema<GenericOkResult & { tracks?: TrackItem[]; next_album_offset?: number; has_more?: boolean }>(
+        GenericOkResultSchema,
+      ),
+      artistId,
+      albumOffset,
+      albumLimit,
+    ),
 
   getArtistInfo: (artistId: string): Promise<GenericOkResult & { artist?: ArtistItem }> =>
-    invokeOk("get_artist_info", artistId),
+    invokeValidated<[string], GenericOkResult & { artist?: ArtistItem }>(
+      "get_artist_info",
+      asSchema<GenericOkResult & { artist?: ArtistItem }>(GenericOkResultSchema),
+      artistId,
+    ),
 
   addTrackToPlaylist: (playlistId: string, trackUri: string): Promise<GenericOkResult> =>
-    invokeOk("add_track_to_playlist", playlistId, trackUri),
+    invokeValidated<[string, string], GenericOkResult>(
+      "add_track_to_playlist",
+      GenericOkResultSchema,
+      playlistId,
+      trackUri,
+    ),
 
   removeTrackFromPlaylist: (
     playlistId: string,
     trackUri: string,
     position: number | null,
-    snapshotId: string,
+    uid: string,
   ): Promise<GenericOkResult> =>
-    invokeOk("remove_track_from_playlist", playlistId, trackUri, position, snapshotId),
+    invokeValidated<[string, string, number | null, string], GenericOkResult>(
+      "remove_track_from_playlist",
+      GenericOkResultSchema,
+      playlistId,
+      trackUri,
+      position,
+      uid,
+    ),
 
   createPlaylist: (
     name: string,
     isPublic: boolean,
     description: string,
   ): Promise<GenericOkResult & { playlist?: PlaylistItem }> =>
-    invokeOk("create_playlist", name, isPublic, description),
+    invokeValidated<[string, boolean, string], GenericOkResult & { playlist?: PlaylistItem }>(
+      "create_playlist",
+      asSchema<GenericOkResult & { playlist?: PlaylistItem }>(GenericOkResultSchema),
+      name,
+      isPublic,
+      description,
+    ),
 
   updatePlaylistDetails: (
     playlistId: string,
     name: string,
     description: string,
   ): Promise<GenericOkResult> =>
-    invokeOk("update_playlist_details", playlistId, name, description),
+    invokeValidated<[string, string, string], GenericOkResult>(
+      "update_playlist_details",
+      GenericOkResultSchema,
+      playlistId,
+      name,
+      description,
+    ),
 
   deletePlaylist: (
     playlistId: string,
   ): Promise<GenericOkResult & { playlist_id?: string; pinned_playlists?: PinnedPlaylistItem[]; folders?: FolderItem[] }> =>
-    invokeOk("delete_playlist", playlistId),
+    invokeValidated(
+      "delete_playlist",
+      asSchema<
+        GenericOkResult & {
+          playlist_id?: string;
+          pinned_playlists?: PinnedPlaylistItem[];
+          folders?: FolderItem[];
+        }
+      >(GenericOkResultSchema),
+      playlistId,
+    ),
 
   reorderPlaylistTracks: (
     ...args: [
@@ -112,7 +170,11 @@ export const libraryRpc = {
       trackUri?: string,
     ]
   ): Promise<GenericOkResult> =>
-    invokeOk("reorder_playlist_tracks", ...args),
+    invokeValidated(
+      "reorder_playlist_tracks",
+      GenericOkResultSchema,
+      ...args,
+    ),
 
   managePlaylistFolder: (
     action: string,
@@ -120,92 +182,183 @@ export const libraryRpc = {
     name: string,
     playlistId: string,
   ): Promise<GenericOkResult> =>
-    invokeOk("manage_playlist_folder", action, folderId, name, playlistId),
+    invokeValidated<[string, string, string, string], GenericOkResult>(
+      "manage_playlist_folder",
+      GenericOkResultSchema,
+      action,
+      folderId,
+      name,
+      playlistId,
+    ),
 
   getPlaylistFolders: (): Promise<GenericOkResult & { folders?: FolderItem[] }> =>
-    invokeOk("get_playlist_folders"),
+    invokeValidated<[], GenericOkResult & { folders?: FolderItem[] }>(
+      "get_playlist_folders",
+      asSchema<GenericOkResult & { folders?: FolderItem[] }>(GenericOkResultSchema),
+    ),
 
   getPlaylists: (
     offset: number,
   ): Promise<GenericOkResult & { playlists?: PlaylistItem[]; total?: number }> =>
-    invokeOk("get_playlists", offset),
+    invokeValidated<[number], GenericOkResult & { playlists?: PlaylistItem[]; total?: number }>(
+      "get_playlists",
+      asSchema<GenericOkResult & { playlists?: PlaylistItem[]; total?: number }>(GenericOkResultSchema),
+      offset,
+    ),
 
   getPlaylistTracks: (
     playlistId: string,
     offset: number,
-    includeMix: boolean,
-  ): Promise<GenericOkResult & { tracks?: TrackItem[]; is_mixed?: boolean; playlist_name?: string; playlist_description?: string }> =>
-    invokeOk("get_playlist_tracks", playlistId, offset, includeMix),
+    fetchAll: boolean,
+    limit?: number,
+  ): Promise<GenericOkResult & { tracks?: TrackItem[]; is_mixed?: boolean; playlist_name?: string; playlist_description?: string }> => {
+    const schema = asSchema<
+      GenericOkResult & {
+        tracks?: TrackItem[];
+        is_mixed?: boolean;
+        playlist_name?: string;
+        playlist_description?: string;
+      }
+    >(GenericOkResultSchema);
+    return limit !== undefined
+      ? invokeValidated("get_playlist_tracks", schema, playlistId, offset, fetchAll, limit)
+      : invokeValidated("get_playlist_tracks", schema, playlistId, offset, fetchAll);
+  },
 
-  setNativeMix: (playlistId: string, enable: boolean, playNow: boolean): Promise<GenericOkResult> =>
-    invokeOk("set_native_playlist_mix", playlistId, enable, playNow),
+  setNativeMix: (playlistId: string, enabled: boolean, playNow: boolean): Promise<GenericOkResult> =>
+    invokeValidated<[string, boolean, boolean], GenericOkResult>(
+      "set_native_playlist_mix",
+      GenericOkResultSchema,
+      playlistId,
+      enabled,
+      playNow,
+    ),
 
   getSavedAlbums: (
     offset: number,
   ): Promise<GenericOkResult & { albums?: AlbumItem[]; total?: number }> =>
-    invokeOk("get_saved_albums", offset),
+    invokeValidated<[number], GenericOkResult & { albums?: AlbumItem[]; total?: number }>(
+      "get_saved_albums",
+      asSchema<GenericOkResult & { albums?: AlbumItem[]; total?: number }>(GenericOkResultSchema),
+      offset,
+    ),
 
   getAlbumTracks: (
     albumId: string,
     offset: number,
   ): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
-    invokeOk("get_album_tracks", albumId, offset),
+    invokeValidated<[string, number], GenericOkResult & { tracks?: TrackItem[] }>(
+      "get_album_tracks",
+      asSchema<GenericOkResult & { tracks?: TrackItem[] }>(GenericOkResultSchema),
+      albumId,
+      offset,
+    ),
 
   getFollowedArtists: (): Promise<GenericOkResult & { artists?: ArtistItem[]; total?: number }> =>
-    invokeOk("get_followed_artists"),
+    invokeValidated<[], GenericOkResult & { artists?: ArtistItem[]; total?: number }>(
+      "get_followed_artists",
+      asSchema<GenericOkResult & { artists?: ArtistItem[]; total?: number }>(GenericOkResultSchema),
+    ),
 
   getArtistTopTracks: (artistId: string): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
-    invokeOk("get_artist_top_tracks", artistId),
+    invokeValidated<[string], GenericOkResult & { tracks?: TrackItem[] }>(
+      "get_artist_top_tracks",
+      asSchema<GenericOkResult & { tracks?: TrackItem[] }>(GenericOkResultSchema),
+      artistId,
+    ),
 
   getArtistAlbums: (
     artistId: string,
     offset: number,
   ): Promise<GenericOkResult & { albums?: AlbumItem[] }> =>
-    invokeOk("get_artist_albums", artistId, offset),
+    invokeValidated<[string, number], GenericOkResult & { albums?: AlbumItem[] }>(
+      "get_artist_albums",
+      asSchema<GenericOkResult & { albums?: AlbumItem[] }>(GenericOkResultSchema),
+      artistId,
+      offset,
+    ),
 
   getLikedTracks: (
     offset: number,
-    forceRefresh: boolean,
+    fetchAll: boolean,
   ): Promise<GenericOkResult & { tracks?: TrackItem[]; total?: number }> =>
-    invokeOk("get_liked_tracks", offset, forceRefresh),
+    invokeValidated<[number, boolean], GenericOkResult & { tracks?: TrackItem[]; total?: number }>(
+      "get_liked_tracks",
+      asSchema<GenericOkResult & { tracks?: TrackItem[]; total?: number }>(GenericOkResultSchema),
+      offset,
+      fetchAll,
+    ),
 
   getRecentlyPlayed: (limit: number): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
-    invokeOk("get_recently_played", limit),
+    invokeValidated<[number], GenericOkResult & { tracks?: TrackItem[] }>(
+      "get_recently_played",
+      asSchema<GenericOkResult & { tracks?: TrackItem[] }>(GenericOkResultSchema),
+      limit,
+    ),
 
   getSavedEpisodes: (
     offset: number,
   ): Promise<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }> =>
-    invokeOk("get_saved_episodes", offset),
+    invokeValidated<[number], GenericOkResult & { episodes?: EpisodeItem[]; total?: number }>(
+      "get_saved_episodes",
+      asSchema<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }>(GenericOkResultSchema),
+      offset,
+    ),
 
   getSavedShows: (
     offset: number,
   ): Promise<GenericOkResult & { shows?: ShowItem[]; total?: number }> =>
-    invokeOk("get_saved_shows", offset),
+    invokeValidated<[number], GenericOkResult & { shows?: ShowItem[]; total?: number }>(
+      "get_saved_shows",
+      asSchema<GenericOkResult & { shows?: ShowItem[]; total?: number }>(GenericOkResultSchema),
+      offset,
+    ),
 
   getShowEpisodes: (
     showId: string,
     offset: number,
   ): Promise<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }> =>
-    invokeOk("get_show_episodes", showId, offset),
+    invokeValidated<[string, number], GenericOkResult & { episodes?: EpisodeItem[]; total?: number }>(
+      "get_show_episodes",
+      asSchema<GenericOkResult & { episodes?: EpisodeItem[]; total?: number }>(GenericOkResultSchema),
+      showId,
+      offset,
+    ),
 
   getOfflineDownloadsList: (): Promise<
     GenericOkResult & {
       items?: OfflineDownloadItem[];
       disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
     }
-  > => invokeOk("get_offline_downloads_list"),
+  > =>
+    invokeValidated(
+      "get_offline_downloads_list",
+      asSchema<
+        GenericOkResult & {
+          items?: OfflineDownloadItem[];
+          disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
+        }
+      >(GenericOkResultSchema),
+    ),
 
   toggleOfflineDownload: (
     uri: string,
     download: boolean,
-    meta?: { name?: string; type?: string; image_url?: string | null },
-  ): Promise<GenericOkResult & { success?: boolean; low_disk_space?: boolean; min_free_gb?: number }> =>
-    meta !== undefined
-      ? invokeOk("toggle_offline_download", uri, download, meta)
-      : invokeOk("toggle_offline_download", uri, download),
+    itemMeta?: { name?: string; type?: string; image_url?: string | null },
+  ): Promise<GenericOkResult & { success?: boolean; low_disk_space?: boolean; min_free_gb?: number }> => {
+    const schema = asSchema<
+      GenericOkResult & { success?: boolean; low_disk_space?: boolean; min_free_gb?: number }
+    >(GenericOkResultSchema);
+    return itemMeta !== undefined
+      ? invokeValidated("toggle_offline_download", schema, uri, download, itemMeta)
+      : invokeValidated("toggle_offline_download", schema, uri, download);
+  },
 
   removeAllOfflineDownloads: (): Promise<GenericOkResult & { success?: boolean; removed?: number }> =>
-    invokeOk("remove_all_offline_downloads"),
+    invokeValidated<[], GenericOkResult & { success?: boolean; removed?: number }>(
+      "remove_all_offline_downloads",
+      asSchema<GenericOkResult & { success?: boolean; removed?: number }>(GenericOkResultSchema),
+    ),
 
   setOfflineStoragePath: (
     path: string,
@@ -215,19 +368,47 @@ export const libraryRpc = {
       path?: string;
       disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
     }
-  > => invokeOk("set_offline_storage_path", path),
+  > =>
+    invokeValidated(
+      "set_offline_storage_path",
+      asSchema<
+        GenericOkResult & {
+          success?: boolean;
+          path?: string;
+          disk?: { free_gb?: number; min_free_gb?: number; allowed?: boolean; path?: string };
+        }
+      >(GenericOkResultSchema),
+      path,
+    ),
 
   replayOfflineMutations: (): Promise<
     GenericOkResult & { replayed?: number; failed?: number; skipped?: number; remaining_pending?: number; pending?: number }
-  > => invokeOk("replay_offline_mutations"),
+  > =>
+    invokeValidated(
+      "replay_offline_mutations",
+      asSchema<
+        GenericOkResult & {
+          replayed?: number;
+          failed?: number;
+          skipped?: number;
+          remaining_pending?: number;
+          pending?: number;
+        }
+      >(GenericOkResultSchema),
+    ),
 
-  clearOfflineOutbox: (status?: string | null): Promise<GenericOkResult & { cleared?: number }> =>
-    status !== undefined
-      ? invokeOk("clear_offline_outbox", status)
-      : invokeOk("clear_offline_outbox"),
+  clearOfflineOutbox: (status?: string | null): Promise<GenericOkResult & { cleared?: number }> => {
+    const schema = asSchema<GenericOkResult & { cleared?: number }>(GenericOkResultSchema);
+    return status !== undefined
+      ? invokeValidated("clear_offline_outbox", schema, status)
+      : invokeValidated("clear_offline_outbox", schema);
+  },
 
   dismissFailedOutboxItems: (): Promise<GenericOkResult & { dismissed?: number }> =>
-    invokeOk("dismiss_failed_outbox_items"),
+    invokeValidated<[], GenericOkResult & { dismissed?: number }>(
+      "dismiss_failed_outbox_items",
+      asSchema<GenericOkResult & { dismissed?: number }>(GenericOkResultSchema),
+    ),
 
   getOfflineOutboxState: (): Promise<
     OfflineOutboxStateResult & {
@@ -237,33 +418,38 @@ export const libraryRpc = {
   > =>
     invokeValidated(
       "get_offline_outbox_state",
-      OfflineOutboxStateResultSchema as unknown as v.BaseSchema<
-        unknown,
+      asSchema<
         OfflineOutboxStateResult & {
           pending?: Array<{ id: number; mutation_type: string; target_uri: string; created_at: number }>;
           failed?: Array<{ id: number; mutation_type: string; target_uri: string; last_error?: string; http_status?: number }>;
-        },
-        v.BaseIssue<unknown>
-      >,
+        }
+      >(OfflineOutboxStateResultSchema),
     ),
 
   getDiscoveryFeed: (
     timeRange: DiscoveryTimeRange,
     forceRefresh?: boolean,
-  ): Promise<DiscoveryFeedResponse> =>
-    forceRefresh !== undefined
-      ? invokeOk("get_discovery_feed", timeRange, forceRefresh)
-      : invokeOk("get_discovery_feed", timeRange),
+  ): Promise<DiscoveryFeedResponse> => {
+    const schema = asSchema<DiscoveryFeedResponse>(GenericOkResultSchema);
+    return forceRefresh !== undefined
+      ? invokeValidated("get_discovery_feed", schema, timeRange, forceRefresh)
+      : invokeValidated("get_discovery_feed", schema, timeRange);
+  },
 
   getTrackRecommendations: (
     seedTrackId: string,
     limit = 25,
   ): Promise<GenericOkResult & { tracks?: TrackItem[] }> =>
-    invokeOk("get_track_recommendations", seedTrackId, limit),
+    invokeValidated<[string, number], GenericOkResult & { tracks?: TrackItem[] }>(
+      "get_track_recommendations",
+      asSchema<GenericOkResult & { tracks?: TrackItem[] }>(GenericOkResultSchema),
+      seedTrackId,
+      limit,
+    ),
 
   searchSpotify: (
     query: string,
-    type: string,
+    types: string,
     limit: number,
     offset?: number,
   ): Promise<
@@ -275,38 +461,54 @@ export const libraryRpc = {
       shows?: ShowItem[];
       episodes?: EpisodeItem[];
     }
-  > =>
-    offset !== undefined
-      ? invokeOk("search_spotify", query, type, limit, offset)
-      : invokeOk("search_spotify", query, type, limit),
+  > => {
+    const schema = asSchema<
+      GenericOkResult & {
+        tracks?: TrackItem[];
+        artists?: ArtistItem[];
+        albums?: AlbumItem[];
+        playlists?: PlaylistItem[];
+        shows?: ShowItem[];
+        episodes?: EpisodeItem[];
+      }
+    >(GenericOkResultSchema);
+    return offset !== undefined
+      ? invokeValidated("search_spotify", schema, query, types, limit, offset)
+      : invokeValidated("search_spotify", schema, query, types, limit);
+  },
 
   getSearchBrowseCategories: (): Promise<SearchBrowseCategoriesResponse> =>
-    invokeOk("get_search_browse_categories"),
+    invokeValidated<[], SearchBrowseCategoriesResponse>(
+      "get_search_browse_categories",
+      asSchema<SearchBrowseCategoriesResponse>(GenericOkResultSchema),
+    ),
 
   getBrowseCategoryPlaylists: (
     categoryId: string,
     categoryName?: string,
-  ): Promise<BrowseCategoryPlaylistsResponse> =>
-    categoryName !== undefined
-      ? invokeOk("get_browse_category_playlists", categoryId, categoryName)
-      : invokeOk("get_browse_category_playlists", categoryId),
+  ): Promise<BrowseCategoryPlaylistsResponse> => {
+    const schema = asSchema<BrowseCategoryPlaylistsResponse>(GenericOkResultSchema);
+    return categoryName !== undefined
+      ? invokeValidated("get_browse_category_playlists", schema, categoryId, categoryName)
+      : invokeValidated("get_browse_category_playlists", schema, categoryId);
+  },
 
   // ── Phase 40: Local Music Library (LOCAL-01) ───────────────
 
   scanLocalMusic: (force = false): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("scan_local_music", force),
+    invokeValidated<[boolean], GenericOkResult & Record<string, unknown>>(
+      "scan_local_music",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      force,
+    ),
 
   getLocalLibrary: (
     groupBy: "all" | "tracks" | "artists" | "albums" | "folders" = "all",
     query = "",
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeValidated(
+    invokeValidated<[string, string], GenericOkResult & Record<string, unknown>>(
       "get_local_library",
-      LocalLibraryResultSchema as unknown as v.BaseSchema<
-        unknown,
-        GenericOkResult & Record<string, unknown>,
-        v.BaseIssue<unknown>
-      >,
+      asSchema<GenericOkResult & Record<string, unknown>>(LocalLibraryResultSchema),
       groupBy,
       query,
     ),
@@ -315,25 +517,51 @@ export const libraryRpc = {
     path: string,
     queuePaths?: string[] | null,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("play_local_track", path, queuePaths ?? null),
+    invokeValidated<[string, string[] | null], GenericOkResult & Record<string, unknown>>(
+      "play_local_track",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      path,
+      queuePaths ?? null,
+    ),
 
   controlLocalPlayback: (
     action: "pause" | "resume" | "stop" | "next" | "previous" | "seek",
     positionMs?: number | null,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("control_local_playback", action, positionMs ?? null),
+    invokeValidated<[string, number | null], GenericOkResult & Record<string, unknown>>(
+      "control_local_playback",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      action,
+      positionMs ?? null,
+    ),
 
   queueLocalTrackNext: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("queue_local_track_next", path),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "queue_local_track_next",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      path,
+    ),
 
   refreshLocalTrackMetadata: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("refresh_local_track_metadata", path),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "refresh_local_track_metadata",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      path,
+    ),
 
   addLocalMusicFolder: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("add_local_music_folder", path),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "add_local_music_folder",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      path,
+    ),
 
   removeLocalMusicFolder: (path: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("remove_local_music_folder", path),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "remove_local_music_folder",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      path,
+    ),
 
   // ── Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts ─
 
@@ -342,23 +570,47 @@ export const libraryRpc = {
     fuzzy = false,
     keepPolicy: "oldest" | "newest" = "oldest",
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("scan_playlist_issues", playlistId, fuzzy, keepPolicy),
+    invokeValidated<[string, boolean, string], GenericOkResult & Record<string, unknown>>(
+      "scan_playlist_issues",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      playlistId,
+      fuzzy,
+      keepPolicy,
+    ),
 
   cleanPlaylistTracks: (
     playlistId: string,
     itemsToRemove: Array<Record<string, unknown>>,
     snapshotId = "",
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("clean_playlist_tracks", playlistId, itemsToRemove, snapshotId),
+    invokeValidated<
+      [string, Array<Record<string, unknown>>, string],
+      GenericOkResult & Record<string, unknown>
+    >(
+      "clean_playlist_tracks",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      playlistId,
+      itemsToRemove,
+      snapshotId,
+    ),
 
   undoPlaylistClean: (undoId: string): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("undo_playlist_clean", undoId),
+    invokeValidated<[string], GenericOkResult & Record<string, unknown>>(
+      "undo_playlist_clean",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      undoId,
+    ),
 
   getAudioFeatures: (
     trackIds: string[],
     allowExternalFallback: boolean | null = null,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("get_audio_features", trackIds, allowExternalFallback),
+    invokeValidated<[string[], boolean | null], GenericOkResult & Record<string, unknown>>(
+      "get_audio_features",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      trackIds,
+      allowExternalFallback,
+    ),
 
   smartShufflePlaylist: (
     playlistId: string,
@@ -366,15 +618,32 @@ export const libraryRpc = {
     windowS = 86400,
     play = false,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("smart_shuffle_playlist", playlistId, trackUris, windowS, play),
+    invokeValidated<[string, string[] | null, number, boolean], GenericOkResult & Record<string, unknown>>(
+      "smart_shuffle_playlist",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      playlistId,
+      trackUris,
+      windowS,
+      play,
+    ),
 
   getNewDrops: (
     forceRefresh = false,
     maxAgeS = 21600,
     windowDays = 30,
   ): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("get_new_drops", forceRefresh, maxAgeS, windowDays),
+    invokeValidated<[boolean, number, number], GenericOkResult & Record<string, unknown>>(
+      "get_new_drops",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      forceRefresh,
+      maxAgeS,
+      windowDays,
+    ),
 
   refreshNewDrops: (windowDays = 30): Promise<GenericOkResult & Record<string, unknown>> =>
-    invokeOk("refresh_new_drops", windowDays),
+    invokeValidated<[number], GenericOkResult & Record<string, unknown>>(
+      "refresh_new_drops",
+      asSchema<GenericOkResult & Record<string, unknown>>(GenericOkResultSchema),
+      windowDays,
+    ),
 };
