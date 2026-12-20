@@ -177,7 +177,7 @@ def cdp_get_liked_tracks(
         }});
       }}
       curOffset += items.length;
-      if (!fetchAll || items.length === 0 || tracks.length >= total || tracks.length >= 1000) break;
+      if (!fetchAll || items.length === 0 || (startOffset + tracks.length) >= total || tracks.length >= 1000) break;
     }}
     return {{ ok: true, tracks, total, offset: startOffset }};
     """
@@ -196,9 +196,13 @@ def cdp_get_playlist_tracks(
     eval_fn=None,
 ) -> dict:
     """Fetch playlist tracks via Official Spotify Client CDP PlaylistAPI."""
-    pid = str(playlist_id or "").strip()
+    if playlist_id is None:
+        return {"ok": False, "error": "Missing playlist_id"}
+    pid = str(playlist_id).strip()
     if pid.startswith("spotify:playlist:"):
         pid = pid.split(":")[-1]
+    if not pid:
+        return {"ok": False, "error": "Missing playlist_id"}
     uri_js = json.dumps(f"spotify:playlist:{pid}")
     safe_offset = max(0, int(offset))
     fetch_all_js = "true" if fetch_all else "false"
@@ -261,7 +265,7 @@ def cdp_get_playlist_tracks(
         }});
       }}
       curOffset += items.length;
-      if (!fetchAll || items.length === 0 || tracks.length >= total || tracks.length >= 1000) break;
+      if (!fetchAll || items.length === 0 || (startOffset + tracks.length) >= total || tracks.length >= 1000) break;
     }}
     if (!meta && typeof playlistApi.getPlaylist === 'function') {{
       try {{

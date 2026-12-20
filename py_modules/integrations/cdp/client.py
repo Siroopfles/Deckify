@@ -32,21 +32,28 @@ if HTMLParser is not None:
 
 
 def _strip_html_linear(raw: str) -> str:
-    """Pure-Python O(n) HTML tag stripper fallback when html.parser is absent."""
+    """Pure-Python O(n) HTML tag stripper fallback when html.parser is absent.
+
+    Preserves bare '<' characters (e.g. 'A < B') instead of truncating the rest of the string.
+    """
     parts: list[str] = []
-    in_tag = False
-    for ch in raw:
+    n = len(raw)
+    i = 0
+    while i < n:
+        ch = raw[i]
         if ch == "<":
-            in_tag = True
-        elif ch == ">" and in_tag:
-            in_tag = False
-        elif not in_tag:
-            parts.append(ch)
+            close = raw.find(">", i + 1)
+            next_open = raw.find("<", i + 1)
+            if close != -1 and (next_open == -1 or close < next_open):
+                i = close + 1
+                continue
+        parts.append(ch)
+        i += 1
     return "".join(parts)
 
 
 def _strip_html(text: str | None) -> str:
-    """Strip HTML tags and decode HTML entities, normalizing whitespace."""
+    """Strip HTML tags and decode HTML entities once, normalizing whitespace."""
     if text is None:
         return ""
     raw = str(text)
@@ -54,18 +61,29 @@ def _strip_html(text: str | None) -> str:
         extractor = _HtmlTextExtractor()
         extractor.feed(raw)
         extractor.close()
-        stripped = extractor.get_text()
+        cleaned = extractor.get_text()
     else:
         stripped = _strip_html_linear(raw)
-    cleaned = html.unescape(stripped)
+        cleaned = html.unescape(stripped)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def _safe_image_url(url: str | None) -> str:
-    """Validate image URL scheme (https:// or data:) before returning to frontend."""
+    """Validate image URL scheme (https:// or safe raster data:image/*) before returning to frontend."""
     raw = str(url or "").strip()
-    if raw.startswith(("https://", "data:")):
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low.startswith("https://"):
         return raw
+    if low.startswith("data:"):
+        if low.startswith("data:image/svg+xml"):
+            return ""
+        if low.startswith(
+            ("data:image/png", "data:image/jpeg", "data:image/jpg", "data:image/webp", "data:image/gif")
+        ):
+            return raw
+        return ""
     return ""
 
 _REGISTRY_PREAMBLE_JS = """

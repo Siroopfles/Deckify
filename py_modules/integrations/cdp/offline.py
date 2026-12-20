@@ -201,9 +201,8 @@ def cdp_get_offline_status(
     }}
     const list = Array.isArray(raw) ? raw : (raw?.items || raw?.downloads || []);
     const rawItems = Array.isArray(list) ? list : [];
-    const enriched = [];
-    for (const entry of rawItems) {{
-      if (!entry || typeof entry !== 'object') continue;
+    const enriched = await Promise.all(rawItems.map(async (entry) => {{
+      if (!entry || typeof entry !== 'object') return null;
       const copy = {{ ...entry }};
       const hasState = copy.offline_state != null || copy.status != null || copy.state != null;
       const hasProg = copy.progress != null || copy.percent != null;
@@ -227,9 +226,9 @@ def cdp_get_offline_status(
           }}
         }} catch (_e) {{}}
       }}
-      enriched.push(copy);
-    }}
-    return {{ ok: true, items: enriched }};
+      return copy;
+    }}));
+    return {{ ok: true, items: enriched.filter(Boolean) }};
     """
     cached = load_offline_downloads_cache(cache_file=cache_file)
     merged: dict[str, dict] = {}

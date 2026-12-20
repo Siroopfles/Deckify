@@ -363,7 +363,7 @@ class MprisDbusSession:
                             await self._send_error(
                                 serial,
                                 sender,
-                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                "org.freedesktop.DBus.Error.UnknownInterface",
                                 f"Unknown interface: {target_iface}",
                             )
                         return
@@ -372,7 +372,7 @@ class MprisDbusSession:
                             await self._send_error(
                                 serial,
                                 sender,
-                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                "org.freedesktop.DBus.Error.UnknownProperty",
                                 f"Unknown property: {prop_name}",
                             )
                         return
@@ -395,7 +395,7 @@ class MprisDbusSession:
                             await self._send_error(
                                 serial,
                                 sender,
-                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                "org.freedesktop.DBus.Error.UnknownInterface",
                                 f"Unknown interface: {target_iface}",
                             )
                         return
@@ -417,7 +417,7 @@ class MprisDbusSession:
                             await self._send_error(
                                 serial,
                                 sender,
-                                "org.freedesktop.DBus.Error.InvalidArgs",
+                                "org.freedesktop.DBus.Error.UnknownInterface",
                                 f"Unknown interface: {target_iface}",
                             )
                         return
@@ -627,6 +627,8 @@ class MprisBridge:
             status_badge = "disabled"
         elif self._bus_registered and self._proxy_running:
             status_badge = "active"
+        elif not self._bus_registered:
+            status_badge = "bus_unavailable"
         else:
             status_badge = "proxy_unavailable"
         return {
@@ -1034,12 +1036,14 @@ class MprisBridge:
 
         self._last_emitted_metadata = metadata
 
+        has_track = metadata.get("mpris:trackid", ("o", NO_TRACK_PATH))[1] != NO_TRACK_PATH
         snapshot: dict[str, tuple[str, Any]] = {
             "PlaybackStatus": ("s", playback_status),
             "LoopStatus": ("s", loop_status),
             "Shuffle": ("b", shuffle),
             "Volume": ("d", volume),
             "Metadata": ("a{sv}", metadata),
+            "CanSeek": ("b", has_track),
         }
 
         if self._last_emitted_snapshot is None:

@@ -1,5 +1,6 @@
 """CDP playback state, speed, queue, radio URI, and Spotify Jam helpers."""
 
+import contextlib
 import json
 
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, SPOTIFY_CDP_PORT
@@ -287,12 +288,27 @@ def cdp_set_playlist_mix(
     if (!mixApi) return {{ ok: false, error: 'PlaylistMixingAPI unavailable' }};
     const uri = {json.dumps(uri)};
     const enable = {enabled_js};
+    let applied = false;
+    let lastError = null;
     try {{
-      if (typeof mixApi.setAutoMix === 'function') await mixApi.setAutoMix(uri, enable);
-    }} catch (e) {{}}
+      if (typeof mixApi.setAutoMix === 'function') {{
+        await mixApi.setAutoMix(uri, enable);
+        applied = true;
+      }}
+    }} catch (e) {{
+      lastError = e?.message || String(e);
+    }}
     try {{
-      if (typeof mixApi.setMixState === 'function') await mixApi.setMixState(uri, enable);
-    }} catch (e) {{}}
+      if (typeof mixApi.setMixState === 'function') {{
+        await mixApi.setMixState(uri, enable);
+        applied = true;
+      }}
+    }} catch (e) {{
+      lastError = e?.message || String(e);
+    }}
+    if (!applied) {{
+      return {{ ok: false, error: lastError || 'PlaylistMixingAPI setAutoMix/setMixState unavailable or failed' }};
+    }}
     if ({play_js} && playerApi && typeof playerApi.play === 'function') {{
       try {{
         await playerApi.play({{ uri }}, {{}}, {{}});
@@ -474,10 +490,16 @@ def cdp_remove_from_queue(
       if (targetUid) return String(t.uid || '') === targetUid;
       return String(t.uri || t.contextTrack?.uri || '') === targetUri;
     }};
+    const matchAfter = (t) => {{
+      if (!t) return false;
+      if (matchedUid) return String(t.uid || '') === matchedUid;
+      return String(t.uri || t.contextTrack?.uri || '') === targetUri;
+    }};
     const beforeParts = await readUpcomingParts();
     const beforeUpcoming = beforeParts ? beforeParts.all : null;
     let matchedUid = targetUid;
     let isContextTrack = false;
+    let beforeMatchCount = 0;
     if (beforeParts !== null) {{
       const nextMatch = beforeParts.next.find(matchTrack);
       const futureMatch = nextMatch ? null : beforeParts.future.find(matchTrack);
@@ -489,17 +511,22 @@ def cdp_remove_from_queue(
       if (!matchedUid && match.uid) {{
         matchedUid = String(match.uid);
       }}
+      beforeMatchCount = beforeUpcoming.filter(matchAfter).length;
     }}
     const item = matchedUid ? {{ uri: targetUri, uid: matchedUid }} : {{ uri: targetUri }};
     await playerApi.removeFromQueue([item]);
     if (beforeUpcoming !== null) {{
       const afterParts = await readUpcomingParts();
       const afterUpcoming = afterParts ? afterParts.all : null;
-      if (afterUpcoming !== null && afterUpcoming.length >= beforeUpcoming.length) {{
-        if (isContextTrack) {{
-          return {{ ok: false, isContextTrack: true, error: 'Context track removal deferred' }};
+      if (afterUpcoming !== null) {{
+        const afterMatchCount = afterUpcoming.filter(matchAfter).length;
+        const shrunk = afterUpcoming.length < beforeUpcoming.length || afterMatchCount < beforeMatchCount;
+        if (!shrunk) {{
+          if (isContextTrack) {{
+            return {{ ok: false, isContextTrack: true, error: 'Context track removal deferred' }};
+          }}
+          return {{ ok: false, error: 'removeFromQueue did not remove track from queue' }};
         }}
-        return {{ ok: false, error: 'removeFromQueue did not shrink next_tracks' }};
       }}
     }}
     return {{ ok: true }};
@@ -843,6 +870,19 @@ const extractJamIsHost = (sess, defaultHost) => Boolean(
 """
 
 
+def _validate_jam_join_url(url: object) -> str | None:
+    """Validate Spotify Jam invite URL to allow only https:// URLs (INT-35, T-49-15)."""
+    if not isinstance(url, str):
+        return None
+    cleaned = url.strip()
+    if not cleaned:
+        return None
+    low = cleaned.lower()
+    if not low.startswith("https://"):
+        return None
+    return cleaned
+
+
 def cdp_start_spotify_jam(
     port: int = SPOTIFY_CDP_PORT,
     timeout: float = DEFAULT_CDP_TIMEOUT,
@@ -867,8 +907,9 @@ def cdp_start_spotify_jam(
       return {{ ok: false, error: 'SocialConnectAPI Jam start method not found' }};
     }}
     let joinUrl = await resolveSocialJoinUrl(social, jamDevices, sess);
-    for (let attempt = 0; !joinUrl && attempt < 6; attempt++) {{
-      await new Promise((r) => setTimeout(r, 400));
+    const deadline = Date.now() + 2000;
+    for (let attempt = 0; !joinUrl && attempt < 3 && Date.now() < deadline; attempt++) {{
+      await new Promise((r) => setTimeout(r, 350));
       const polled = await fetchCurrentJamSession(social, jamDevices);
       if (polled) {{
         sess = polled;
@@ -888,16 +929,25 @@ def cdp_start_spotify_jam(
     """
     res = evaluate_with_registry(body_js, port=port, timeout=max(float(timeout), 6.0), eval_fn=eval_fn)
     norm = _normalize_jam_response(res, "CDP SocialConnectAPI start failed")
-    if norm.get("ok") and not norm.get("join_url"):
-        return {
-            "ok": False,
-            "active": False,
-            "join_url": None,
-            "guest_count": 0,
-            "is_host": False,
-            "guests": [],
-            "error": "Spotify Jam started but no invite URL was returned",
-        }
+    if norm.get("ok"):
+        safe_url = _validate_jam_join_url(norm.get("join_url"))
+        if not safe_url:
+            # Best-effort cleanup so a timed-out/invalid Jam session is not left dangling (INT-35).
+            with contextlib.suppress(Exception):
+                cdp_end_spotify_jam(port=port, timeout=2.0, eval_fn=eval_fn)
+            return {
+                "ok": False,
+                "active": False,
+                "join_url": None,
+                "guest_count": 0,
+                "is_host": False,
+                "guests": [],
+                "error": "Spotify Jam started but no valid invite URL was returned",
+            }
+        norm["join_url"] = safe_url
+    elif "timeout" in str(norm.get("error") or "").lower():
+        with contextlib.suppress(Exception):
+            cdp_end_spotify_jam(port=port, timeout=2.0, eval_fn=eval_fn)
     return norm
 
 

@@ -24,12 +24,21 @@ async def _run_worker_main() -> None:
     addr = os.environ.get("DBUS_SESSION_BUS_ADDRESS", DBUS_SESSION_BUS_ADDRESS)
     sock_path = _parse_unix_bus_socket(addr) or "/run/user/1000/bus"
 
-    async def _on_cmd(cmd: dict[str, Any]) -> None:
+    loop = asyncio.get_running_loop()
+
+    def _write_line_sync(payload: dict[str, Any]) -> None:
         try:
-            sys.stdout.write(json.dumps(cmd) + "\n")
+            sys.stdout.write(json.dumps(payload) + "\n")
             sys.stdout.flush()
         except (BrokenPipeError, OSError):
             pass
+
+    async def _write_line(payload: dict[str, Any]) -> None:
+        # Offload stdout write/flush off the event loop so a full pipe never stalls D-Bus I/O (INT-37).
+        await loop.run_in_executor(None, _write_line_sync, payload)
+
+    async def _on_cmd(cmd: dict[str, Any]) -> None:
+        await _write_line(cmd)
 
     session: MprisDbusSession | None = None
     writer: asyncio.StreamWriter | None = None
@@ -37,8 +46,7 @@ async def _run_worker_main() -> None:
         reader, writer = await asyncio.open_unix_connection(sock_path)
         session = MprisDbusSession(reader, writer, on_command=_on_cmd)
         await session.register()
-        sys.stdout.write(json.dumps({"type": "registered", "ok": True}) + "\n")
-        sys.stdout.flush()
+        await _write_line({"type": "registered", "ok": True})
     except Exception as e:
         if session is not None:
             await session.close()
@@ -47,11 +55,9 @@ async def _run_worker_main() -> None:
                 writer.close()
             except Exception:
                 pass
-        sys.stdout.write(json.dumps({"type": "registered", "ok": False, "error": str(e)}) + "\n")
-        sys.stdout.flush()
+        await _write_line({"type": "registered", "ok": False, "error": str(e)})
         return
 
-    loop = asyncio.get_running_loop()
     try:
         while True:
             line = await loop.run_in_executor(None, sys.stdin.readline)
