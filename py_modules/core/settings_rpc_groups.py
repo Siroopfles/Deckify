@@ -1,6 +1,5 @@
 """SettingsV2 validation, normalization, side-effects, and safe-mode RPC helpers."""
 
-import contextlib
 import ipaddress
 import math
 import os
@@ -26,6 +25,8 @@ from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.process import _exec
 from py_modules.core.supervisor import spawn_supervised
+from py_modules.features import dock, equalizer, safe_mode
+from py_modules.integrations.mpris import service as mpris
 
 
 def _m(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
@@ -36,8 +37,6 @@ def _m(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
     from py_modules.core.app_context import resolve_dep
 
     return resolve_dep(name, default, plugin_or_ctx)
-from py_modules.features import dock, equalizer, safe_mode
-from py_modules.integrations.mpris import service as mpris
 
 @dataclass
 class _SettingFlags:

@@ -219,13 +219,13 @@ class SleepTimerManager:
             if gen == self._generation:
                 self._fading = False
                 self._sync_plugin_attrs()
-            if fader is not None and getattr(fader, "_sleep_locked", False):
-                await fader.release_sleep_lock(0.5, wait=False)
+                if fader is not None and getattr(fader, "_sleep_locked", False):
+                    await fader.release_sleep_lock(0.5, wait=False)
             raise
         except Exception as e:
             if gen == self._generation:
                 self._fading = False
                 self._sync_plugin_attrs()
+                if fader is not None and getattr(fader, "_sleep_locked", False):
+                    await fader.release_sleep_lock(0.0, wait=False)
             self._ctx.logger.error("Sleep timer error: %s", e)
-            if fader is not None and getattr(fader, "_sleep_locked", False):
-                await fader.release_sleep_lock(0.0, wait=False)

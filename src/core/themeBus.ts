@@ -85,14 +85,9 @@ export function registerThemeDocument(doc?: Document | null): () => void {
   return () => {
     if (released) return;
     released = true;
-    const globalDoc = typeof document !== "undefined" ? document : null;
     const count = (registeredDocuments.get(doc) ?? 1) - 1;
     if (count <= 0) {
-      if (doc !== globalDoc) {
-        registeredDocuments.delete(doc);
-      } else {
-        registeredDocuments.delete(doc);
-      }
+      registeredDocuments.delete(doc);
     } else {
       registeredDocuments.set(doc, count);
     }

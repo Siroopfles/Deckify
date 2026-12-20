@@ -101,6 +101,24 @@ async def get_playlists(plugin, offset: int = 0) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+def _resolve_discovery_profile_key(plugin=None) -> str:
+    """Resolve active profile key for discovery_mixes.json v2 isolation."""
+    if plugin is not None:
+        from py_modules.domains.library.discovery import _get_discovery_profile_key
+
+        return _get_discovery_profile_key(plugin)
+    return "default"
+
+
+def _read_profile_mixes(disk_cache: dict, profile_key: str) -> list:
+    """Extract profile-scoped mixes list from v2 (or matching v1) discovery_mixes.json."""
+    from py_modules.domains.library.discovery import _read_profile_discovery_cache
+
+    entry = _read_profile_discovery_cache(disk_cache if isinstance(disk_cache, dict) else {}, profile_key)
+    mixes = entry.get("mixes")
+    return mixes if isinstance(mixes, list) else []
+
+
 def _refresh_cached_mix_tracks(
     pid: str,
     tracks: list[dict],
@@ -108,75 +126,93 @@ def _refresh_cached_mix_tracks(
     playlist_name: str | None = None,
     playlist_description: str | None = None,
     playlist_owner: str | None = None,
+    plugin=None,
 ) -> None:
-    """Refresh or upsert cached core mix tracks (up to 100) and URIs in discovery_mixes.json."""
+    """Refresh or upsert cached core mix tracks (up to 100) and URIs in discovery_mixes.json (v2 per-profile)."""
     if not pid or not tracks:
         return
     try:
-        disk_cache = load_discovery_mixes_cache()
-        mixes = disk_cache.get("mixes")
-        if not isinstance(mixes, list):
-            mixes = []
-            disk_cache["mixes"] = mixes
-        capped = [dict(t) for t in tracks[:100] if isinstance(t, dict)]
-        uris = [t["uri"] for t in capped if t.get("uri")]
-        clean_name = _strip_html(playlist_name or "")
-        clean_desc = _strip_html(playlist_description or "")
-        owner_id = str(playlist_owner or "").strip()
-        updated = False
-        for m in mixes:
-            if not isinstance(m, dict):
-                continue
-            if m.get("id") == pid or str(m.get("uri") or "").endswith(f":{pid}"):
-                m["tracks"] = capped
-                m["uris"] = uris
-                if total:
-                    m["track_count"] = total
-                if clean_name:
-                    m["name"] = clean_name
-                if clean_desc:
-                    m["subtitle"] = clean_desc
-                updated = True
-                break
-        if not updated:
-            norm_uri = f"spotify:playlist:{pid}"
-            is_core = pid == "37i9dQZF1EP6YuccBxUcC1" or (
-                owner_id.lower() == "spotify"
-                and _classify_discovery_kind(pid, norm_uri, clean_name, owner_id, clean_desc) == "core"
+        from py_modules.domains.library.discovery import (
+            _DISCOVERY_CACHE_IO_LOCK,
+            _read_profile_discovery_cache,
+        )
+
+        profile_key = _resolve_discovery_profile_key(plugin)
+        with _DISCOVERY_CACHE_IO_LOCK:
+            disk_cache = load_discovery_mixes_cache()
+            if not isinstance(disk_cache, dict):
+                disk_cache = {}
+            profiles = (
+                dict(disk_cache["profiles"])
+                if isinstance(disk_cache.get("profiles"), dict)
+                else {}
             )
-            if is_core:
-                mixes.append(
+            profile_entry = dict(_read_profile_discovery_cache(disk_cache, profile_key))
+            raw_mixes = profile_entry.get("mixes")
+            mixes = [dict(m) for m in raw_mixes if isinstance(m, dict)] if isinstance(raw_mixes, list) else []
+            capped = [dict(t) for t in tracks[:100] if isinstance(t, dict)]
+            uris = [t["uri"] for t in capped if t.get("uri")]
+            clean_name = _strip_html(playlist_name or "")
+            clean_desc = _strip_html(playlist_description or "")
+            owner_id = str(playlist_owner or "").strip()
+            updated = False
+            for m in mixes:
+                if m.get("id") == pid or str(m.get("uri") or "").endswith(f":{pid}"):
+                    m["tracks"] = capped
+                    m["uris"] = uris
+                    if total:
+                        m["track_count"] = total
+                    if clean_name:
+                        m["name"] = clean_name
+                    if clean_desc:
+                        m["subtitle"] = clean_desc
+                    updated = True
+                    break
+            if not updated:
+                norm_uri = f"spotify:playlist:{pid}"
+                is_core = pid == "37i9dQZF1EP6YuccBxUcC1" or (
+                    owner_id.lower() == "spotify"
+                    and _classify_discovery_kind(pid, norm_uri, clean_name, owner_id, clean_desc) == "core"
+                )
+                if is_core:
+                    mixes.append(
+                        {
+                            "id": pid,
+                            "name": clean_name or ("daylist" if pid == "37i9dQZF1EP6YuccBxUcC1" else pid),
+                            "uri": norm_uri,
+                            "image_url": next((t.get("image_url") for t in capped if t.get("image_url")), None),
+                            "subtitle": clean_desc or "Made for you",
+                            "type": "playlist",
+                            "owner": "Spotify",
+                            "kind": "core",
+                            "tracks": capped,
+                            "uris": uris,
+                            "track_count": total or len(capped),
+                        }
+                    )
+                    updated = True
+            if updated:
+                profile_entry["mixes"] = mixes
+                profile_entry["profile_id"] = profile_key
+                profiles[profile_key] = profile_entry
+                save_discovery_mixes_cache(
                     {
-                        "id": pid,
-                        "name": clean_name or ("daylist" if pid == "37i9dQZF1EP6YuccBxUcC1" else pid),
-                        "uri": norm_uri,
-                        "image_url": next((t.get("image_url") for t in capped if t.get("image_url")), None),
-                        "subtitle": clean_desc or "Made for you",
-                        "type": "playlist",
-                        "owner": "Spotify",
-                        "kind": "core",
-                        "tracks": capped,
-                        "uris": uris,
-                        "track_count": total or len(capped),
+                        "version": 2,
+                        "updated_at": int(time.time()),
+                        "profiles": profiles,
                     }
                 )
-                updated = True
-        if updated:
-            disk_cache["version"] = disk_cache.get("version") or 1
-            disk_cache["updated_at"] = int(time.time())
-            save_discovery_mixes_cache(disk_cache)
     except Exception as e:
         decky.logger.debug("_refresh_cached_mix_tracks failed for %s: %s", pid, e)
 
 
-def _get_cached_mix_tracks(pid: str) -> list[dict]:
-    """Return cached tracks for an algorithmic mix from discovery_mixes.json, or []."""
+def _get_cached_mix_tracks(pid: str, plugin=None) -> list[dict]:
+    """Return cached tracks for an algorithmic mix from discovery_mixes.json (v2 per-profile), or []."""
     if not pid:
         return []
+    profile_key = _resolve_discovery_profile_key(plugin)
     disk_cache = load_discovery_mixes_cache()
-    mixes = disk_cache.get("mixes")
-    if not isinstance(mixes, list):
-        return []
+    mixes = _read_profile_mixes(disk_cache, profile_key)
     for m in mixes:
         if not isinstance(m, dict):
             continue
@@ -202,14 +238,13 @@ def _validate_playlist_id(raw_id: object) -> str | None:
     return pid
 
 
-def _get_cached_mix_meta(pid: str) -> tuple[str, str]:
+def _get_cached_mix_meta(pid: str, plugin=None) -> tuple[str, str]:
     """Return (name, description) for a cached algorithmic mix matching pid, or ('', '')."""
     if not pid:
         return "", ""
+    profile_key = _resolve_discovery_profile_key(plugin)
     disk_cache = load_discovery_mixes_cache()
-    mixes = disk_cache.get("mixes")
-    if not isinstance(mixes, list):
-        return "", ""
+    mixes = _read_profile_mixes(disk_cache, profile_key)
     for m in mixes:
         if not isinstance(m, dict):
             continue
@@ -346,17 +381,17 @@ async def get_playlist_tracks(
                             and cdp_res["playlist_description"].strip()
                         ):
                             playlist_description = _strip_html(cdp_res["playlist_description"])
-                        _refresh_cached_mix_tracks(pid, tracks, total)
+                        _refresh_cached_mix_tracks(pid, tracks, total, plugin=plugin)
                 except Exception as cdp_err:
                     decky.logger.warning("get_playlist_tracks CDP fallback failed: %s", cdp_err)
             if not tracks:
-                cached_tracks = _get_cached_mix_tracks(pid)
+                cached_tracks = _get_cached_mix_tracks(pid, plugin=plugin)
                 if cached_tracks:
                     try:
                         await plugin._annotate_tracks_liked(token, cached_tracks)
                     except Exception as ex:
                         decky.logger.warning("Failed to annotate cached mix tracks liked: %s", ex)
-                    cached_name, cached_desc = _get_cached_mix_meta(pid)
+                    cached_name, cached_desc = _get_cached_mix_meta(pid, plugin=plugin)
                     if not playlist_name and cached_name:
                         playlist_name = cached_name
                     if not playlist_description and cached_desc:
@@ -386,6 +421,7 @@ async def get_playlist_tracks(
                 playlist_name=playlist_name,
                 playlist_description=playlist_description,
                 playlist_owner=playlist_owner,
+                plugin=plugin,
             )
         resp = {"ok": True, "tracks": tracks, "total": total or len(tracks), "offset": offset}
         if playlist_name:
@@ -404,7 +440,12 @@ async def get_playlist_tracks(
                             if isinstance(ct, dict) and "added_at" not in ct:
                                 ct["added_at"] = str(ct.get("addedAt") or "")
                         if cdp_tracks:
-                            _refresh_cached_mix_tracks(pid, cdp_tracks, cdp_res.get("total", len(cdp_tracks)))
+                            _refresh_cached_mix_tracks(
+                                pid,
+                                cdp_tracks,
+                                cdp_res.get("total", len(cdp_tracks)),
+                                plugin=plugin,
+                            )
                         with contextlib.suppress(Exception):
                             await plugin._annotate_tracks_liked(token, cdp_tracks)
                         resp = {
@@ -422,13 +463,13 @@ async def get_playlist_tracks(
                         return resp
                 except Exception as cdp_err:
                     decky.logger.warning("get_playlist_tracks CDP %s fallback failed: %s", e.code, cdp_err)
-            cached_tracks = _get_cached_mix_tracks(pid)
+            cached_tracks = _get_cached_mix_tracks(pid, plugin=plugin)
             if cached_tracks:
                 try:
                     await plugin._annotate_tracks_liked(token, cached_tracks)
                 except Exception as ex:
                     decky.logger.warning("Failed to annotate cached mix tracks liked: %s", ex)
-                cached_name, cached_desc = _get_cached_mix_meta(pid)
+                cached_name, cached_desc = _get_cached_mix_meta(pid, plugin=plugin)
                 resp = {
                     "ok": True,
                     "tracks": cached_tracks,

@@ -47,8 +47,9 @@ def _resolve_safe_cache_path(*args, **kwargs):
 
 def _default__urlopen_no_redirect(req, timeout: float):
     from py_modules.integrations.spotify.client import _NoRedirectHandler
+    ssl_ctx = _call_client("_API_SSL_CTX", _API_SSL_CTX)
     opener = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=_API_SSL_CTX),
+        urllib.request.HTTPSHandler(context=ssl_ctx),
         _NoRedirectHandler(),
     )
     return opener.open(req, timeout=timeout)
@@ -426,16 +427,15 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
     qs = urllib.parse.urlencode(params)
     url = f"https://lrclib.net{endpoint}?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
+    probe_settled = False
     try:
         with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(req, timeout=timeout) as resp:  # nosec B310 - constant https://lrclib.net URL
-            raw = _read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8")
+            raw = _read_bounded(resp, _call_client("MAX_LYRICS_BYTES", MAX_LYRICS_BYTES)).decode("utf-8")
             data = json.loads(raw)
             breaker.record_success()
+            probe_settled = True
             return data
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            breaker.record_success()
-            return None
         if e.code == 429:
             raw_retry = e.headers.get("Retry-After", 5) if e.headers else 5
             try:
@@ -443,14 +443,24 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
             except (TypeError, ValueError):
                 retry_after = 5.0
             breaker.record_failure(retry_after_s=min(60.0, retry_after))
+            probe_settled = True
             decky.logger.warning("LRCLIB rate limit exceeded (429); backing off %.1fs", min(60.0, retry_after))
             return None
         if e.code >= 500:
             breaker.record_failure()
+            probe_settled = True
+            return None
+        # Non-429, non-5xx HTTP errors (including 404) confirm LRCLIB is reachable.
+        breaker.record_success()
+        probe_settled = True
         return None
     except Exception:
         breaker.record_failure()
+        probe_settled = True
         return None
+    finally:
+        if not probe_settled:
+            breaker.release_probe()
 
 
 # 1. Spotify CDP Native Lyrics

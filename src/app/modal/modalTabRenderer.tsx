@@ -623,7 +623,7 @@ function useModalLibraryState() {
   };
 }
 
-function useModalLyricsState() {
+function useModalLyricsState(currentPositionMs: number) {
   const [syncedLyrics, setSyncedLyrics] = useState<SyncedLine[]>([]);
   const [plainLyrics, setPlainLyrics] = useState<string | null>(null);
   const [plainRomanizedLines, setPlainRomanizedLines] = useState<(string | null)[] | null>(null);
@@ -632,12 +632,27 @@ function useModalLyricsState() {
   const [lyricsOffset, setLyricsOffset] = useState(0);
   const [trackOffsetMs, setTrackOffsetMs] = useState(0);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
-  const [currentLineIndex, _setCurrentLineIndex] = useState(-1);
+  const [currentLineIndex, setCurrentLineIndex] = useState(-1);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   const hasLyricsRef = useRef(false);
   hasLyricsRef.current = syncedLyrics.length > 0 || Boolean(plainLyrics);
   const trackOffsetMsRef = useRef(trackOffsetMs);
   trackOffsetMsRef.current = trackOffsetMs;
+
+  useEffect(() => {
+    if (syncedLyrics.length === 0) {
+      setCurrentLineIndex((prev) => (prev === -1 ? prev : -1));
+      return;
+    }
+    const effectivePosMs = currentPositionMs - lyricsOffset - trackOffsetMs;
+    let idx = -1;
+    for (let i = 0; i < syncedLyrics.length; i++) {
+      if (effectivePosMs >= syncedLyrics[i].time_ms) idx = i;
+      else break;
+    }
+    setCurrentLineIndex((prev) => (prev === idx ? prev : idx));
+  }, [syncedLyrics, currentPositionMs, lyricsOffset, trackOffsetMs]);
+
   return {
     syncedLyrics, setSyncedLyrics,
     plainLyrics, setPlainLyrics,
@@ -647,7 +662,7 @@ function useModalLyricsState() {
     lyricsOffset, setLyricsOffset,
     trackOffsetMs, setTrackOffsetMs,
     loadingLyrics, setLoadingLyrics,
-    currentLineIndex,
+    currentLineIndex, setCurrentLineIndex,
     activeLineRef, hasLyricsRef, trackOffsetMsRef,
   };
 }
@@ -659,7 +674,7 @@ export function useModalCoreState() {
   useModalInitialModeEffect(playback.status, setMode);
   const drill = useModalDrilldownState();
   const lib = useModalLibraryState();
-  const lyr = useModalLyricsState();
+  const lyr = useModalLyricsState(playback.currentPositionMs);
   const ui = useModalUiState(playback.status);
   useModalEngineSwitchFocusEffect(
     ui.pendingEngineSwitchDownload,

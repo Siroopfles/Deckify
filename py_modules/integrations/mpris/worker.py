@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -25,11 +26,14 @@ async def _run_worker_main() -> None:
     sock_path = _parse_unix_bus_socket(addr) or "/run/user/1000/bus"
 
     loop = asyncio.get_running_loop()
+    stdout_lock = threading.Lock()
 
     def _write_line_sync(payload: dict[str, Any]) -> None:
         try:
-            sys.stdout.write(json.dumps(payload) + "\n")
-            sys.stdout.flush()
+            line = json.dumps(payload) + "\n"
+            with stdout_lock:
+                sys.stdout.write(line)
+                sys.stdout.flush()
         except (BrokenPipeError, OSError):
             pass
 

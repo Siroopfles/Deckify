@@ -10,7 +10,7 @@ import { backendBindCurrentMusicToGame, backendClearOfflineOutbox, backendConfir
 import { type PinnedPlaylistItem, type TvLayoutOverride } from "../../contracts/types";
 
 import { isSafeQrLandingUrl } from "./QamQrLoginPanel";
-import { QamState } from "./QuickAccessMenu";
+import type { QamState } from "./QuickAccessMenu";
 
 export type ButtonClickEvent = { currentTarget?: EventTarget | { blur?: () => void } | null } | undefined;
 

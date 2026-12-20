@@ -312,14 +312,14 @@ async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
         for t in items:
             artists = ", ".join(a["name"] for a in t.get("artists", []))
             images = t.get("album", {}).get("images") or []
-            artist_id = (t.get("artists") or [{}])[0].get("id", "")
+            track_artist_id = (t.get("artists") or [{}])[0].get("id", "")
             album_id = t.get("album", {}).get("id", "")
             tracks.append({
                 "id": t.get("id"),
                 "name": t.get("name", ""),
                 "artist": artists,
                 "album": t.get("album", {}).get("name", ""),
-                "artist_id": artist_id,
+                "artist_id": track_artist_id,
                 "album_id": album_id,
                 "uri": t.get("uri", ""),
                 "duration_ms": t.get("duration_ms", 0),
@@ -328,6 +328,9 @@ async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
             })
         await plugin._annotate_tracks_liked(token, tracks)
         return {"ok": True, "tracks": tracks}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_artist_top_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_artist_top_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -335,13 +338,12 @@ async def get_artist_top_tracks(plugin, artist_id: str) -> dict:
 
 async def get_artist_info(plugin, artist_id: str) -> dict:
     """Fetch metadata for a single artist."""
-    if not isinstance(artist_id, str) or not artist_id.strip():
+    safe_id = _validate_spotify_id(artist_id)
+    if not safe_id:
         return {"ok": False, "error": "Invalid artist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
-    clean_id = artist_id.strip()
-    safe_id = urllib.parse.quote(clean_id, safe="")
     try:
         data = await _exec(_spotify_api_request, f"artists/{safe_id}", token, "GET")
         if not isinstance(data, dict):
@@ -350,12 +352,15 @@ async def get_artist_info(plugin, artist_id: str) -> dict:
         return {
             "ok": True,
             "artist": {
-                "id": data.get("id") or clean_id,
+                "id": data.get("id") or safe_id,
                 "name": data.get("name", ""),
-                "uri": data.get("uri", f"spotify:artist:{clean_id}"),
+                "uri": data.get("uri", f"spotify:artist:{safe_id}"),
                 "image_url": _image_url(images),
             },
         }
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_artist_info skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_artist_info failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -368,7 +373,8 @@ async def get_artist_all_tracks(
     album_limit: int = 3,
 ) -> dict:
     """Fetch full artist discography tracks paginated across albums."""
-    if not isinstance(artist_id, str) or not artist_id.strip():
+    safe_id = _validate_spotify_id(artist_id)
+    if not safe_id:
         return {"ok": False, "error": "Invalid artist_id"}
     token = await plugin._ensure_token()
     if not token:
@@ -382,8 +388,6 @@ async def get_artist_all_tracks(
     except (TypeError, ValueError):
         clamped_offset = 0
 
-    clean_id = artist_id.strip()
-    safe_id = urllib.parse.quote(clean_id, safe="")
     try:
         albums_data = await _exec(
             _spotify_api_request,
@@ -402,10 +406,9 @@ async def get_artist_all_tracks(
         async def _fetch_album_tracks_all(alb: dict) -> list[dict]:
             if not alb or not isinstance(alb, dict):
                 return []
-            alb_id = str(alb.get("id") or "").strip()
-            if not alb_id:
+            safe_alb_id = _validate_spotify_id(alb.get("id"))
+            if not safe_alb_id:
                 return []
-            safe_alb_id = urllib.parse.quote(alb_id, safe="")
             alb_name = alb.get("name", "")
             img_url = _image_url(alb.get("images") or [])
             alb_tracks: list[dict] = []
@@ -425,14 +428,14 @@ async def get_artist_all_tracks(
                             continue
                         t_artists = [a for a in (t.get("artists") or []) if isinstance(a, dict)]
                         artists_str = ", ".join(a.get("name", "") for a in t_artists if a.get("name"))
-                        first_artist_id = t_artists[0].get("id", "") if t_artists else clean_id
+                        first_artist_id = t_artists[0].get("id", "") if t_artists else safe_id
                         alb_tracks.append({
                             "id": t.get("id"),
                             "name": t.get("name", ""),
                             "artist": artists_str,
                             "artist_id": first_artist_id,
                             "album": alb_name,
-                            "album_id": alb_id,
+                            "album_id": safe_alb_id,
                             "uri": t.get("uri", ""),
                             "duration_ms": int(t.get("duration_ms") or 0),
                             "image_url": img_url,
@@ -449,22 +452,32 @@ async def get_artist_all_tracks(
             return_exceptions=True,
         )
         tracks: list[dict] = []
+        rate_limited = False
         for res in results:
             if isinstance(res, list):
                 tracks.extend(res)
+            elif isinstance(res, SpotifyRateLimitError):
+                rate_limited = True
+                decky.logger.debug("get_artist_all_tracks album fetch rate limited: %s", res)
             elif isinstance(res, BaseException):
                 decky.logger.debug("get_artist_all_tracks album fetch error: %s", res)
         await plugin._annotate_tracks_liked(token, tracks)
         total_albums = int((albums_data or {}).get("total") or 0)
         next_offset = clamped_offset + len(album_items)
         has_more = next_offset < total_albums and len(album_items) > 0
-        return {
+        resp = {
             "ok": True,
             "tracks": tracks,
             "next_album_offset": next_offset,
             "has_more": has_more,
             "total_albums": total_albums,
         }
+        if rate_limited:
+            resp["rate_limited"] = True
+        return resp
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_artist_all_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_artist_all_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}

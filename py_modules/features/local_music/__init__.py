@@ -9,15 +9,15 @@ from typing import Any
 
 from py_modules.features.local_music.metadata import (
     FOLDER_COVER_NAMES,
+    MAX_FLAC_BLOCK_BYTES,
     MAX_LOCAL_COVER_BYTES,
     MAX_TAG_BYTES,
     SUPPORTED_EXTENSIONS,
     LocalTrackMetadata,
+    _has_oversized_flac_block,
     decode_synchsafe,
     find_folder_cover,
-)
-from py_modules.features.local_music.metadata import (
-    parse_audio_metadata as _raw_parse_audio_metadata,
+    parse_audio_metadata,
 )
 from py_modules.features.local_music.scanner import (
     LocalMusicScanner as _BaseLocalMusicScanner,
@@ -26,46 +26,6 @@ from py_modules.features.local_music.scanner import (
     get_default_music_dirs,
     is_path_within_roots,
 )
-
-# Strictly below 16 MiB to guard against memory spikes from malformed FLAC headers (FEAT-17).
-MAX_FLAC_BLOCK_BYTES = 8 * 1024 * 1024
-
-
-def _has_oversized_flac_block(audio_path: Path, max_bytes: int = MAX_FLAC_BLOCK_BYTES) -> bool:
-    """Inspect FLAC metadata block headers without allocating oversized payloads."""
-    try:
-        file_size = audio_path.stat().st_size
-        with audio_path.open("rb") as f:
-            if f.read(4) != b"fLaC":
-                return False
-            while True:
-                hdr = f.read(4)
-                if len(hdr) != 4:
-                    break
-                is_last = bool(hdr[0] & 0x80)
-                blk_len = int.from_bytes(hdr[1:4], "big")
-                if blk_len > max_bytes:
-                    return True
-                next_pos = f.tell() + blk_len
-                if next_pos > file_size:
-                    break
-                f.seek(next_pos)
-                if is_last:
-                    break
-    except OSError:
-        return False
-    return False
-
-
-def parse_audio_metadata(audio_path: Path | str, root_dir: Path | str = "") -> LocalTrackMetadata | None:
-    """Parse MP3/FLAC metadata with a strict bounded FLAC metadata limit (<16 MiB)."""
-    try:
-        p = Path(audio_path)
-        if p.suffix.lower() == ".flac" and p.is_file() and _has_oversized_flac_block(p):
-            return None
-    except Exception:
-        return None
-    return _raw_parse_audio_metadata(audio_path, root_dir)
 
 
 class _UnmountedPreservingStorage:

@@ -10,7 +10,8 @@ from typing import BinaryIO
 
 MAX_TAG_BYTES = 8 * 1024 * 1024
 MAX_LOCAL_COVER_BYTES = 2 * 1024 * 1024
-MAX_FLAC_BLOCK_BYTES = 16 * 1024 * 1024
+# Strictly below 16 MiB to guard against memory spikes from malformed FLAC headers (FEAT-17).
+MAX_FLAC_BLOCK_BYTES = 8 * 1024 * 1024
 SUPPORTED_EXTENSIONS = frozenset({".mp3", ".flac"})
 FOLDER_COVER_NAMES = ("folder.jpg", "cover.jpg", "cover.png")
 
@@ -702,6 +703,32 @@ def find_folder_cover(audio_path: Path, resolved_roots: list[Path]) -> tuple[byt
     return None
 
 
+def _has_oversized_flac_block(audio_path: Path, max_bytes: int = MAX_FLAC_BLOCK_BYTES) -> bool:
+    """Inspect FLAC metadata block headers without allocating oversized payloads."""
+    try:
+        file_size = audio_path.stat().st_size
+        with audio_path.open("rb") as f:
+            if f.read(4) != b"fLaC":
+                return False
+            while True:
+                hdr = f.read(4)
+                if len(hdr) != 4:
+                    break
+                is_last = bool(hdr[0] & 0x80)
+                blk_len = int.from_bytes(hdr[1:4], "big")
+                if blk_len > max_bytes:
+                    return True
+                next_pos = f.tell() + blk_len
+                if next_pos > file_size:
+                    break
+                f.seek(next_pos)
+                if is_last:
+                    break
+    except OSError:
+        return False
+    return False
+
+
 def parse_audio_metadata(audio_path: Path | str, root_dir: Path | str = "") -> LocalTrackMetadata | None:
     """Parse metadata from an MP3 or FLAC file without raising on corrupt/truncated inputs."""
     try:
@@ -715,6 +742,8 @@ def parse_audio_metadata(audio_path: Path | str, root_dir: Path | str = "") -> L
         root_str = str(root_dir) if root_dir else str(p.parent)
         if ext == ".mp3":
             return _parse_mp3(p, root_str, st.st_size, st.st_mtime)
+        if _has_oversized_flac_block(p):
+            return None
         return _parse_flac(p, root_str, st.st_size, st.st_mtime)
     except Exception:
         return None

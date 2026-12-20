@@ -33,7 +33,9 @@ export const INITIAL_PLAYBACK_STATE: PlaybackStoreState = {
   lastSyncedAt: 0,
 };
 
-export const playbackStore = createExternalStore<PlaybackStoreState>(INITIAL_PLAYBACK_STATE);
+export const playbackStore = createExternalStore<PlaybackStoreState>(INITIAL_PLAYBACK_STATE, {
+  ignoreKeys: ["lastSyncedAt"],
+});
 
 export const usePlaybackStore = createStoreHook(playbackStore);
 

@@ -10,6 +10,14 @@ const hookRefs: Array<{ current: unknown }> = [];
 let refCursor = 0;
 
 vi.mock("react", () => ({
+  cloneElement: (el: Record<string, unknown>, props?: Record<string, unknown>, children?: unknown) => ({
+    ...el,
+    props: {
+      ...(el.props as Record<string, unknown>),
+      ...(props ?? {}),
+      ...(children !== undefined ? { children } : {}),
+    },
+  }),
   createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({
     key: props?.key ?? null,
     type,
@@ -18,6 +26,7 @@ vi.mock("react", () => ({
       ...(children.length === 1 ? { children: children[0] } : children.length > 1 ? { children } : {}),
     },
   }),
+  isValidElement: () => false,
   useRef: (initial: unknown) => {
     if (refCursor < hookRefs.length) {
       return hookRefs[refCursor++];
@@ -276,19 +285,19 @@ describe("Phase 49 Wave 1 Frontend Critical Fixes", () => {
 
   describe("APP-06 / D-06: TvSplitView spectrum leaf isolation", () => {
     it("keeps useSpectrumBands out of TvSplitView root and isolates it inside SpectrumVisualizer with throttling", () => {
-      const src = readRepoFile("src/app/tv/TvSplitView.tsx");
-      const rootStart = src.indexOf("export const TvSplitView:");
+      const tvSrc = readRepoFile("src/app/tv/TvSplitView.tsx");
+      const rootStart = tvSrc.indexOf("export const TvSplitView:");
       expect(rootStart).toBeGreaterThan(-1);
-      const rootBody = src.slice(rootStart);
+      const rootBody = tvSrc.slice(rootStart);
       expect(rootBody).not.toContain("useSpectrumBands(");
 
-      const leafStart = src.indexOf("const SpectrumVisualizer:");
-      const leafEnd = src.indexOf("function renderDualLyricText");
+      const sharedSrc = readRepoFile("src/app/tv/tvShared.tsx");
+      const leafStart = sharedSrc.indexOf("export const SpectrumVisualizer:");
       expect(leafStart).toBeGreaterThan(-1);
-      const leafBody = src.slice(leafStart, leafEnd);
+      const leafBody = sharedSrc.slice(leafStart);
       expect(leafBody).toContain("useSpectrumBands(");
-      expect(src).toContain("SPECTRUM_ECO_THROTTLE_MS");
-      expect(src).toContain("document.hidden");
+      expect(sharedSrc).toContain("SPECTRUM_ECO_THROTTLE_MS");
+      expect(sharedSrc).toContain("document.hidden");
     });
   });
 

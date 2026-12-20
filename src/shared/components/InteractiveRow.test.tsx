@@ -28,6 +28,7 @@ let stateValues: any[] = [];
 let stateIdx = 0;
 
 vi.mock("react", () => ({
+  useRef: (init: any) => ({ current: init }),
   useState: (init: any) => {
     const idx = stateIdx++;
     if (!(idx in stateValues)) {

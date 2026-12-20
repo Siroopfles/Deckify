@@ -156,7 +156,24 @@ interface OAuthQrModalProps {
 const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
   const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   useEscapeAndRestoreFocus(modalRef, onClose);
+  useEffect(() => {
+    const el = modalRef.current;
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
+      onCloseRef.current();
+    };
+    el?.addEventListener?.("vgp_oncancel", handleCancel);
+    return () => {
+      el?.removeEventListener?.("vgp_oncancel", handleCancel);
+    };
+  }, []);
 
   return (
     <div
@@ -175,6 +192,7 @@ const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
       }}
     >
       <Focusable
+        onCancelButton={onClose}
         style={{
           width: 340,
           maxWidth: "90vw",

@@ -4,6 +4,14 @@ const mockFindInReactTree = vi.fn();
 const mockGetReactRoot = vi.fn();
 
 vi.mock("react", () => ({
+  cloneElement: (el: Record<string, unknown>, props?: Record<string, unknown>, children?: unknown) => ({
+    ...el,
+    props: {
+      ...(el.props as Record<string, unknown>),
+      ...(props ?? {}),
+      ...(children !== undefined ? { children } : {}),
+    },
+  }),
   createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({
     type,
     key: props?.key ?? null,
@@ -12,6 +20,7 @@ vi.mock("react", () => ({
       ...(children.length > 0 ? { children: children.length === 1 ? children[0] : children } : {}),
     },
   }),
+  isValidElement: () => false,
 }));
 
 vi.mock("@decky/ui", () => ({
@@ -160,7 +169,7 @@ describe("steamMenu position helpers & onSecondary", () => {
           props: { label: "Store", route: "/store", onFocus: vi.fn(), icon: "S" },
         },
       ];
-      const innerElement: any = { type: () => ({ items: menuItems }) };
+      const innerElement: any = { type: () => ({ props: { children: menuItems } }) };
       const parent: any = {
         type: () => ({ props: { children: { props: { children: [innerElement] } } } }),
         alternate: { type: null as unknown },
@@ -181,7 +190,7 @@ describe("steamMenu position helpers & onSecondary", () => {
 
     it("passes onSecondaryButton and custom secondaryLabel when provided", () => {
       store.set("DECKIFY_MENU_POSITION", "2");
-      const { menuItems, innerElement, parent } = setupMenuTree();
+      const { menuItems, parent } = setupMenuTree();
       const onSecondary = vi.fn();
 
       const unregister = registerSteamMenu({
@@ -194,12 +203,15 @@ describe("steamMenu position helpers & onSecondary", () => {
         secondaryLabel: "Positie wijzigen",
       });
 
-      parent.type();
-      innerElement.type();
+      const patchedResult = parent.type() as any;
+      const patchedInner = patchedResult.props.children.props.children[0];
+      const rendered = patchedInner.type() as any;
+      const renderedItems = rendered.props.children as any[];
 
-      const injected = menuItems.find((el) => el?.key === "deckify-menu:deckify");
+      const injected = renderedItems.find((el) => el?.key === "deckify-menu:deckify");
       expect(injected).toBeDefined();
-      expect(menuItems.indexOf(injected)).toBe(1);
+      expect(renderedItems.indexOf(injected)).toBe(1);
+      expect(menuItems.some((el) => el?.key === "deckify-menu:deckify")).toBe(false);
       expect(injected.props.onSecondaryButton).toBe(onSecondary);
       expect(injected.props.onSecondaryActionDescription).toBe("Positie wijzigen");
 
@@ -207,7 +219,7 @@ describe("steamMenu position helpers & onSecondary", () => {
     });
 
     it("uses 'Change Position' fallback when secondaryLabel is omitted", () => {
-      const { menuItems, innerElement, parent } = setupMenuTree();
+      const { parent } = setupMenuTree();
       const onSecondary = vi.fn();
 
       const unregister = registerSteamMenu({
@@ -219,10 +231,12 @@ describe("steamMenu position helpers & onSecondary", () => {
         onSecondary,
       });
 
-      parent.type();
-      innerElement.type();
+      const patchedResult = parent.type() as any;
+      const patchedInner = patchedResult.props.children.props.children[0];
+      const rendered = patchedInner.type() as any;
+      const renderedItems = rendered.props.children as any[];
 
-      const injected = menuItems.find((el) => el?.key === "deckify-menu:deckify");
+      const injected = renderedItems.find((el) => el?.key === "deckify-menu:deckify");
       expect(injected.props.onSecondaryActionDescription).toBe("Change Position");
       expect(injected.props.onSecondaryButton).toBe(onSecondary);
 

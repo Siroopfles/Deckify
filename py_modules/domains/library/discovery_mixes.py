@@ -521,6 +521,8 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
             pl_img = ""
             pl_total = 0
             pl_owner = ""
+            if is_rate_limit_breaker_open():
+                break
             try:
                 pl_meta = await _exec(
                     _spotify_api_request,
@@ -534,6 +536,8 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
                     pl_img = _image_url(pl_meta.get("images") or [])
                     pl_total = (pl_meta.get("tracks") or {}).get("total", 0)
                     pl_owner = (pl_meta.get("owner") or {}).get("id", "")
+            except SpotifyRateLimitError:
+                break
             except Exception as _exc:
                 decky.logger.debug(f'[discovery:726] suppressed error: {_exc}')
             if pl_name:

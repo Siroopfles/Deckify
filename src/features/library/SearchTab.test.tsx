@@ -301,7 +301,7 @@ describe("SearchTab Search 2.0 idle screen & history", () => {
     expect(onSearchQueryChange).toHaveBeenCalledWith("lofi");
     expect(mockSearchSpotify).toHaveBeenCalledWith("lofi", "track,artist,album,playlist,show,episode", 10, 0);
 
-    const removeBtn = findNodes(lofiPill, (n) => n.type === "span" && n.props?.["aria-label"] === "Remove lofi")[0];
+    const removeBtn = findNodes(tree, (n) => n.props?.["aria-label"] === "Remove lofi")[0];
     (removeBtn.props?.onClick as (e: { stopPropagation: () => void }) => void)({ stopPropagation: vi.fn() });
     expect(onUpdateSearchHistory).toHaveBeenCalledWith(["synthwave"]);
 

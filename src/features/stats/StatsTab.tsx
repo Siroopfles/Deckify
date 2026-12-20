@@ -776,7 +776,6 @@ export const StatsTab: FC<StatsTabProps> = ({
   onFocusTrack,
   onOpenArtist,
   onOpenShow,
-  showToast: _showToast,
 }) => {
   const [timeRange, setTimeRange] = useState<StatsTimeRange>("all_time");
   const { stats, loading, error, loadStats } = useListeningStats(timeRange);

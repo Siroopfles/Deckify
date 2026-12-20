@@ -530,7 +530,11 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         async def fake_exec(fn, *a, **k):
             return fn(*a)
         self.execute.side_effect = fake_exec
-        with patch("subprocess.run") as mock_run:
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("os.access", return_value=True),
+            patch("subprocess.run") as mock_run,
+        ):
             mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
             res = await self.plugin._shutdown_system()
             self.assertTrue(res["ok"])

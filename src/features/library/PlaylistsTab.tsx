@@ -319,33 +319,35 @@ const FolderTreeItem: FC<{
   const isCustom = folder.id.startsWith("folder-");
   return (
     <div style={{ marginLeft: depth * 12, marginBottom: 4 }}>
-      <InteractiveRow
-        data-deckify-list-item="true"
-        data-deckify-label={folder.name || ""}
-        onClick={() => props.onToggleFolder(folder.id)}
-        style={{ marginBottom: 2 }}
-      >
-        {isOpen ? <FaFolderOpen color="var(--deckify-accent, #1DB954)" size={14} /> : <FaFolder color="#aaa" size={14} />}
-        {isRenaming ? (
-          <FolderRenameInline
-            value={props.renameFolderName}
-            onChange={props.onChangeRename}
-            onConfirm={() => void props.onConfirmRename(folder.id)}
-            onCancel={props.onCancelRename}
-          />
-        ) : (
-          <span style={{ fontSize: 13, fontWeight: 600, marginLeft: 8 }}>{folder.name}</span>
-        )}
-        <span style={{ fontSize: 11, opacity: 0.5, marginLeft: "auto" }}>{folder.playlists.length}</span>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+        <InteractiveRow
+          data-deckify-list-item="true"
+          data-deckify-label={folder.name || ""}
+          onClick={() => props.onToggleFolder(folder.id)}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          {isOpen ? <FaFolderOpen color="var(--deckify-accent, #1DB954)" size={14} /> : <FaFolder color="#aaa" size={14} />}
+          {isRenaming ? (
+            <FolderRenameInline
+              value={props.renameFolderName}
+              onChange={props.onChangeRename}
+              onConfirm={() => void props.onConfirmRename(folder.id)}
+              onCancel={props.onCancelRename}
+            />
+          ) : (
+            <span style={{ fontSize: 13, fontWeight: 600, marginLeft: 8 }}>{folder.name}</span>
+          )}
+          <span style={{ fontSize: 11, opacity: 0.5, marginLeft: "auto" }}>{folder.playlists.length}</span>
+        </InteractiveRow>
         {isCustom && !isRenaming && (
-          <div style={{ display: "flex", gap: 6, marginLeft: 8 }}>
+          <>
             <InteractiveRow
               aria-label="Rename folder"
               onClick={(e) => {
                 e?.stopPropagation?.();
                 props.onStartRename(folder.id, folder.name);
               }}
-              style={{ width: "auto", minWidth: "auto", padding: "4px 6px", borderRadius: 4 }}
+              style={{ width: "auto", minWidth: "auto", padding: "4px 6px", borderRadius: 4, flexShrink: 0 }}
             >
               <FaEdit size={11} color="#aaa" />
             </InteractiveRow>
@@ -355,13 +357,13 @@ const FolderTreeItem: FC<{
                 e?.stopPropagation?.();
                 void props.onDeleteFolder(folder.id, folder.name);
               }}
-              style={{ width: "auto", minWidth: "auto", padding: "4px 6px", borderRadius: 4 }}
+              style={{ width: "auto", minWidth: "auto", padding: "4px 6px", borderRadius: 4, flexShrink: 0 }}
             >
               <FaTrash size={11} color="#ff5555" />
             </InteractiveRow>
-          </div>
+          </>
         )}
-      </InteractiveRow>
+      </Focusable>
       {isOpen && (
         <Focusable flow-children="column" style={{ paddingLeft: 8, display: "flex", flexDirection: "column", gap: 2 }}>
           {folder.subfolders?.map((sf) => (
@@ -769,6 +771,7 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
     tabAbortRef.current?.abort();
     const controller = new AbortController();
     tabAbortRef.current = controller;
+    setSmartShuffling(false);
     setSmartShuffleActive(false);
     return () => controller.abort();
   }, [activePlaylist?.id]);
@@ -829,7 +832,12 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
       if (!signal?.aborted) setConfirmDeletePlaylist(null);
     } catch (err) {
       if (signal?.aborted || isAbortError(err)) return;
-      throw err;
+      console.error("[Deckify PlaylistsTab] delete playlist failed:", err);
+      toaster.toast({
+        title: "Deckify",
+        body: err instanceof Error && err.message ? err.message : "Failed to delete playlist. Please try again.",
+        duration: 3500,
+      });
     }
   };
 
@@ -841,7 +849,7 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
     audioFilter, setAudioFilter, audioFilterModalOpen, setAudioFilterModalOpen,
     featuresById, featuresCachedCount, handleOpenAudioFilter, handleResetAllFilters,
     smartShuffling, setSmartShuffling, smartShuffleActive, setSmartShuffleActive,
-    stableTracks, grab, tracksJump, handleConfirmDelete,
+    stableTracks, grab, tracksJump, handleConfirmDelete, tabAbortRef,
   };
 }
 
@@ -853,10 +861,12 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
 
   const handleSmartShuffle = async () => {
     if (!activePlaylist || s.smartShuffling) return;
+    const signal = s.tabAbortRef.current?.signal;
     s.setSmartShuffling(true);
     try {
       const uris = playlistTracks.map((tr) => tr.uri).filter((u): u is string => Boolean(u));
       const res = await rpcClient.smartShufflePlaylist(activePlaylist.id, uris, 86400, true);
+      if (signal?.aborted) return;
       if (res?.ok) {
         s.setSmartShuffleActive(true);
         toaster.toast({
@@ -866,9 +876,10 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
         });
       }
     } catch (err) {
+      if (signal?.aborted) return;
       console.debug("[Deckify PlaylistsTab] smart shuffle failed:", err);
     } finally {
-      s.setSmartShuffling(false);
+      if (!signal?.aborted) s.setSmartShuffling(false);
     }
   };
 

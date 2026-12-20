@@ -274,8 +274,6 @@ export function renderOverlayHudSettingsCard({ status, localSettings, updateSett
       </Focusable>
       {renderToggleRowBadge({ active: romanizeOverlay, label: "Romanize In-Game Overlay", description: "Show romanized lyrics inside the compact in-game HUD overlay.", minHeight: 44, marginBottom: 8, onClick: async () => { showToast(!romanizeOverlay ? "Overlay romanization enabled" : "Overlay romanization disabled"); await updateSetting("romanize_overlay_enabled", !romanizeOverlay); } })}
       <DialogButton
-        onGamepadFocus={() => undefined}
-        onGamepadBlur={() => undefined}
         onClick={async () => {
           try {
             const res = await rpcClient.clearLyricsCache();
@@ -342,9 +340,18 @@ export function renderNotificationsChordsCard({ t, status, localSettings, chords
                     active={activeChannel === opt.value}
                     onClick={async () => {
                       const nextPrefs = { ...(rawPrefs ?? {}), [eventType]: opt.value };
-                      setNotificationChannel(eventType, opt.value);
-                      await updateSetting("notification_channels", nextPrefs);
-                      showToast(`${NOTIFICATION_EVENT_LABELS[eventType]}: ${opt.label}`);
+                      try {
+                        const res = await rpcClient.setSetting("notification_channels", nextPrefs);
+                        if (res && res.ok === false) {
+                          showToast("Failed to save notification channel — please try again.");
+                          return;
+                        }
+                        setNotificationChannel(eventType, opt.value);
+                        showToast(`${NOTIFICATION_EVENT_LABELS[eventType]}: ${opt.label}`);
+                        refreshStatus();
+                      } catch {
+                        showToast("Failed to save notification channel — please try again.");
+                      }
                     }}
                     style={{ fontSize: 10, fontWeight: 700, padding: "4px 8px" }}
                   >

@@ -190,7 +190,8 @@ describe("Phase 49-05: TvSplitView karaoke + romanization (D-12, APP-20..21)", (
     expect(src).toContain("Math.abs(k.timeMs - line.time_ms) <= 1500");
     expect(src).toContain("useMemo(");
     expect(src).toContain('tabIndex={0} style={TV_LYRICS_PANE_STYLE}');
-    expect(src).toContain('setSpectrumReason(undefined)');
+    const sharedSrc = readSource("src/app/tv/tvShared.tsx");
+    expect(sharedSrc).toContain("setSpectrumReason(undefined)");
   });
 });
 
@@ -219,7 +220,7 @@ describe("Phase 49-05: SearchTab voiceLevel leaf isolation (D-06, FE-FEAT-13)", 
     expect(src).toContain("VOICE_LEVEL_ECO_THROTTLE_MS");
     expect(src).toContain("startInFlightRef");
     expect(src).toContain('if (voiceStateRef.current === "listening")');
-    expect(src).toContain("<VoiceLevelMeter active={voice.isListening} />");
+    expect(src).toContain("<VoiceLevelMeter active={voice.isListening} ecoActive={Boolean(props.ecoActive)} />");
   });
 });
 

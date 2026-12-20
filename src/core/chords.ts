@@ -5,8 +5,7 @@ import type { ChordActionId, ChordBindingsMap } from "../contracts/types";
  *
  * Note: `DEFAULT_CHORD_BINDINGS.play_pause` uses `GAMEPAD_BUTTON.OK` (1 = A)
  * rather than the legacy `src/index.tsx` check for button `0` (`GAMEPAD_BUTTON.INVALID`).
- * `GUIDE_BUTTON_IDS` includes both `@decky/ui` `STEAM_GUIDE` / `STEAM_QUICK_MENU` (27/28)
- * and legacy `SELECT` / `START` (13/14) to preserve D-09 compatibility.
+ * `GUIDE_BUTTON_IDS` contains `@decky/ui` `STEAM_GUIDE` and `STEAM_QUICK_MENU` (27/28).
  */
 export const GAMEPAD_BUTTON = {
   INVALID: 0,

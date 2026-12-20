@@ -327,6 +327,8 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
   const dragPositionMsRef = useRef<number | null>(null);
   const suppressNextClickRef = useRef(false);
   const cleanupWindowDragRef = useRef<(() => void) | null>(null);
+  const livePositionMsRef = useRef(livePositionMs);
+  livePositionMsRef.current = livePositionMs;
 
   useEffect(() => () => cleanupWindowDragRef.current?.(), []);
 
@@ -336,7 +338,7 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
     ? Math.min(100, Math.max(0, (effectivePositionMs / durationMs) * 100))
     : 0;
   const commitSeek = (targetMs: number) =>
-    onSeekPlayback ? onSeekPlayback(targetMs) : handleSeekDelta((targetMs - livePositionMs) / 1000);
+    onSeekPlayback ? onSeekPlayback(targetMs) : handleSeekDelta((targetMs - livePositionMsRef.current) / 1000);
 
   const { handleKeyDown, handleGamepadDirection, handlePointerDown, handleClick } = createScrubHandlers(
     { durationMs, hitTargetRef, isDraggingRef, activePointerIdRef, dragPositionMsRef, suppressNextClickRef, cleanupWindowDragRef, setIsScrubbing, setDragPositionMs, commitSeek },

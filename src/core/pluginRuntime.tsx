@@ -1,11 +1,12 @@
 import { showModal } from "@decky/ui";
-import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
 import { DeckifyExpandedModal } from "../app/modal/DeckifyExpandedModal";
 import { BannerTone } from "./bannerBus";
 import {
   dispatchNotification,
+  getNotificationChannel,
   resetNotificationPrefsForTests,
   syncNotificationChannelPrefs,
 } from "./notifications";
@@ -363,8 +364,9 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
     syncRuntimeStatus(curStatus, { syncLiked: likeSeqAtStart === runtimeState.likeRequestSeq });
   }
   if (toastEnabled === false) return;
+  const channel = getNotificationChannel("track_change");
+  if (channel === "off") return;
   const artwork = parsed.artwork_url || parsed.image_url;
-  const channel = silentBannerEnabled !== false ? "silent_banner" : "toast";
   if (channel === "silent_banner") {
     dispatchNotification({
       type: "track_change",
@@ -382,7 +384,26 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
   }
   const resolvedArtwork = await safeRpc(() => resolveProxiedArtworkAsync(artwork));
   if (seq !== trackNotificationSeq) return;
-  showTrackToaster(parsed, resolvedArtwork, toastSoundEnabled);
+  dispatchNotification({
+    type: "track_change",
+    key: `track_change:${dedupTrackId}`,
+    title: parsed.name,
+    text: parsed.artist || "Deckify",
+    duration: 3500,
+    playSound: toastSoundEnabled,
+    ...(toastSoundEnabled ? { sound: 1 } : {}),
+    onClick: openExpandedView,
+    logo: resolvedArtwork ? (
+      <DeckifyImage
+        src={resolvedArtwork}
+        width={48}
+        height={48}
+        style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", display: "block" }}
+      />
+    ) : (
+      <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
+    ),
+  });
 };
 
 const fetchTrackIdFromStatus = async (): Promise<string | undefined> => {
@@ -921,25 +942,4 @@ export const handleSteamosModeChanged = (payload: unknown): void => {
   if (rawMode !== "gamepadui" && rawMode !== "desktop" && rawMode !== "headless") return;
   runtimeState.steamosMode = rawMode;
   steamosModeListeners.forEach((cb) => cb(rawMode));
-};
-
-const showTrackToaster = (meta: TrackMeta, resolvedArtwork: string | null, withSound: boolean) => {
-  toaster.toast({
-    title: meta.name,
-    body: meta.artist ? `${meta.artist}` : "Deckify",
-    duration: 3500,
-    ...(withSound ? { sound: 1 } : {}),
-    playSound: withSound,
-    onClick: openExpandedView,
-    logo: resolvedArtwork ? (
-      <DeckifyImage
-        src={resolvedArtwork}
-        width={48}
-        height={48}
-        style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", display: "block" }}
-      />
-    ) : (
-      <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
-    ),
-  } as unknown as Parameters<typeof toaster.toast>[0]);
 };

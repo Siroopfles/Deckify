@@ -203,7 +203,7 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(resilience.boottime_now(), 0.0)
 
     async def test_dom_14_library_rejects_path_injection_ids(self):
-        from py_modules.domains.library import catalog, playlists
+        from py_modules.domains.library import catalog, playlists, playlists_crud
 
         plugin = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok"))
         for bad_id in ("../me", "abc/def", "abc?foo=bar", "abc#frag", "", None):
@@ -211,11 +211,25 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(r_alb["ok"])
             r_art = await catalog.get_artist_albums(plugin, bad_id)  # type: ignore[arg-type]
             self.assertFalse(r_art["ok"])
+            r_art_info = await catalog.get_artist_info(plugin, bad_id)  # type: ignore[arg-type]
+            self.assertFalse(r_art_info["ok"])
+            r_art_all = await catalog.get_artist_all_tracks(plugin, bad_id)  # type: ignore[arg-type]
+            self.assertFalse(r_art_all["ok"])
             r_pl = await playlists.get_playlist_tracks(plugin, bad_id)  # type: ignore[arg-type]
             self.assertFalse(r_pl["ok"])
+            r_add = await playlists_crud.add_track_to_playlist(plugin, bad_id, "spotify:track:1")  # type: ignore[arg-type]
+            self.assertFalse(r_add["ok"])
+            r_upd = await playlists_crud.update_playlist_details(plugin, bad_id, "Name")  # type: ignore[arg-type]
+            self.assertFalse(r_upd["ok"])
+            r_del = await playlists_crud.delete_playlist(plugin, bad_id)  # type: ignore[arg-type]
+            self.assertFalse(r_del["ok"])
+            r_reord = await playlists_crud.reorder_playlist_tracks(plugin, bad_id, 0, 1)  # type: ignore[arg-type]
+            self.assertFalse(r_reord["ok"])
+            r_rem = await playlists_crud.remove_track_from_playlist(plugin, bad_id, "spotify:track:1")  # type: ignore[arg-type]
+            self.assertFalse(r_rem["ok"])
 
-    def test_dom_15_discovery_cache_profile_isolation(self):
-        from py_modules.domains.library import discovery
+    async def test_dom_15_discovery_cache_profile_isolation(self):
+        from py_modules.domains.library import discovery, discovery_releases
 
         disk = {
             "version": 2,
@@ -230,6 +244,27 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a_entry["mixes"][0]["uri"], "spotify:playlist:secret-a")
         self.assertEqual(b_entry["mixes"][0]["uri"], "spotify:playlist:secret-b")
         self.assertEqual(c_entry, {})
+
+        # Verify get_discovery_feed partitions in-memory _DISCOVERY_CACHE by profile key
+        discovery_releases._DISCOVERY_CACHE.clear()
+        plugin_a = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok-a"), _current_user_id="user-a", _settings={})
+        plugin_b = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok-b"), _current_user_id="user-b", _settings={})
+        with (
+            patch.object(
+                discovery_releases,
+                "_fetch_made_for_you_section",
+                new=AsyncMock(side_effect=[{"made_for_you": [{"id": "a"}]}, {"made_for_you": [{"id": "b"}]}]),
+            ),
+            patch.object(discovery_releases, "_fetch_top_tracks_section", new=AsyncMock(return_value=([], False))),
+            patch.object(discovery_releases, "_fetch_top_artists_section", new=AsyncMock(return_value=([], False))),
+            patch.object(discovery_releases, "_fetch_new_releases_section", new=AsyncMock(return_value=[])),
+        ):
+            res_a = await discovery_releases.get_discovery_feed(plugin_a)
+            res_b = await discovery_releases.get_discovery_feed(plugin_b)
+        self.assertEqual(res_a["made_for_you"][0]["id"], "a")
+        self.assertEqual(res_b["made_for_you"][0]["id"], "b")
+        self.assertIn("made_for_you:user-a:librespot", discovery_releases._DISCOVERY_CACHE)
+        self.assertIn("made_for_you:user-b:librespot", discovery_releases._DISCOVERY_CACHE)
 
     async def test_dom_18_poll_api_loop_survives_exception(self):
         from py_modules.domains.playback import polling
@@ -312,6 +347,38 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(captured_cmds[-1][-1], "100%")
             self.assertTrue(await fader._apply_sink_volume("42", -10.0))
             self.assertEqual(captured_cmds[-1][-1], "0%")
+
+        # Verify set_pa_volume_percent strips LD_LIBRARY_PATH, passes timeout=, and ignores steamwebhelper/Chromium
+        pa_calls: list[tuple[list[str], dict]] = []
+        sink_list_stdout = (
+            "Sink Input #7\n"
+            "\tProperties:\n"
+            '\t\tapplication.process.binary = "steamwebhelper"\n'
+            '\t\tapplication.process.id = "9999"\n'
+            "Sink Input #12\n"
+            "\tProperties:\n"
+            '\t\tapplication.name = "librespot"\n'
+            '\t\tapplication.process.id = "9999"\n'
+        )
+
+        def _fake_pa_run(cmd, **kwargs):
+            pa_calls.append((list(cmd), dict(kwargs)))
+            out = sink_list_stdout if "list" in cmd else ""
+            return SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+        pa_plugin = SimpleNamespace(_process=SimpleNamespace(pid=9999))
+        with (
+            patch.dict(volume.os.environ, {"LD_LIBRARY_PATH": "/bad/decky/lib"}, clear=False),
+            patch.object(volume, "_exec", side_effect=_fake_exec),
+            patch.object(volume.subprocess, "run", side_effect=_fake_pa_run),
+        ):
+            self.assertTrue(await volume.set_pa_volume_percent(pa_plugin, 150))
+        self.assertEqual(len(pa_calls), 2)
+        self.assertNotIn("LD_LIBRARY_PATH", pa_calls[0][1]["env"])
+        self.assertIsNotNone(pa_calls[0][1].get("timeout"))
+        self.assertNotIn("LD_LIBRARY_PATH", pa_calls[1][1]["env"])
+        self.assertIsNotNone(pa_calls[1][1].get("timeout"))
+        self.assertEqual(pa_calls[1][0][-2:], ["12", "100%"])
 
 
 if __name__ == "__main__":

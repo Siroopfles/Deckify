@@ -454,6 +454,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     // Reject/fail RPC -> optimistic highlight rolls back and toast is shown
     resolveRpc({ ok: false, error: "Engine failed" });
     await clickPromise;
+    await Promise.resolve();
     nodes = flattenNodes(renderContent());
     pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true" && textContent(n) === "Chill");
     expect(pill.props.style.color).toBe("#fff");

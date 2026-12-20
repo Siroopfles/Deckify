@@ -11,7 +11,6 @@ import subprocess
 import sys
 import time
 import urllib.parse
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +20,14 @@ from py_modules.core.config import (
     DECK_USER,
     _build_deck_command as _default_build_deck_command,
     _exec as _default_exec,
+)
+from py_modules.core.decky_shim import decky
+from py_modules.core.supervisor import spawn_supervised
+from py_modules.integrations.mpris.dbus_wire import (
+    MPRIS_BUS_NAME,
+    NO_TRACK_PATH,
+    build_mpris_metadata,
+    format_mpris_track_id,
 )
 
 
@@ -35,14 +42,6 @@ def _build_deck_command(*args: Any, **kwargs: Any) -> Any:
 
 def _exec(*args: Any, **kwargs: Any) -> Any:
     return _parent_mpris_attr("_exec", _default_exec)(*args, **kwargs)
-from py_modules.core.decky_shim import decky
-from py_modules.core.supervisor import spawn_supervised
-from py_modules.integrations.mpris.dbus_wire import (
-    MPRIS_BUS_NAME,
-    NO_TRACK_PATH,
-    build_mpris_metadata,
-    format_mpris_track_id,
-)
 
 
 class _ResilienceProxy:
@@ -108,6 +107,7 @@ class MprisBridge:
         self._proxy_available: bool = False
         self._worker_proc: asyncio.subprocess.Process | None = None
         self._worker_reader_task: asyncio.Task | None = None
+        self._worker_stdin_lock = asyncio.Lock()
         self._proxy_proc: subprocess.Popen | None = None
         self._session: Any | None = None
         self._last_emitted_snapshot: dict[str, tuple[str, Any]] | None = None
@@ -483,8 +483,11 @@ class MprisBridge:
         elif self._worker_proc is not None and self._worker_proc.stdin is not None:
             try:
                 payload = json.dumps({"type": "seeked", "position_us": pos_us}) + "\n"
-                self._worker_proc.stdin.write(payload.encode("utf-8"))
-                await self._worker_proc.stdin.drain()
+                async with self._worker_stdin_lock:
+                    proc = self._worker_proc
+                    if proc is not None and proc.stdin is not None:
+                        proc.stdin.write(payload.encode("utf-8"))
+                        await proc.stdin.drain()
             except Exception as _exc:
                 decky.logger.debug(f'[service:917] suppressed error: {_exc}')
 
@@ -568,7 +571,10 @@ class MprisBridge:
                     )
                     + "\n"
                 )
-                self._worker_proc.stdin.write(payload.encode("utf-8"))
-                await self._worker_proc.stdin.drain()
+                async with self._worker_stdin_lock:
+                    proc = self._worker_proc
+                    if proc is not None and proc.stdin is not None:
+                        proc.stdin.write(payload.encode("utf-8"))
+                        await proc.stdin.drain()
             except Exception as _exc:
                 decky.logger.debug(f'[service:1000] suppressed error: {_exc}')

@@ -17,7 +17,19 @@ export const DECKIFY_CSS_TOKENS = `:root {
   --deckify-z-modal: 250;
   --deckify-z-overlay: 9999;
   --deckify-z-banner: 10000;
-  --deckify-scale: clamp(0.875rem, 1vw, 1.35rem);
+  --deckify-scale: 1;
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --deckify-scale: 1.15;
+  }
+}
+
+@media (min-width: 2560px) {
+  :root {
+    --deckify-scale: 1.35;
+  }
 }
 
 @keyframes deckify-skeleton-pulse {
@@ -127,6 +139,6 @@ export function getSemanticThemeVars(): CSSProperties {
     "--deckify-z-modal": 250,
     "--deckify-z-overlay": 9999,
     "--deckify-z-banner": 10000,
-    "--deckify-scale": "clamp(0.875, 1vw, 1.35)",
+    "--deckify-scale": 1,
   } as CSSProperties;
 }

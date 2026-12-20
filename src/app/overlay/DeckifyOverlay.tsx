@@ -214,7 +214,17 @@ function useOverlayActiveLyric(params: {
       return;
     }
 
+    let cancelled = false;
+    const clearPending = () => {
+      if (lyricTimerRef.current) {
+        clearTimeout(lyricTimerRef.current);
+        lyricTimerRef.current = null;
+      }
+    };
+
     const scheduleNext = () => {
+      clearPending();
+      if (cancelled || (typeof document !== "undefined" && document.hidden)) return;
       const effectivePosMs = computeEffectiveLyricPosMs(
         posAnchorRef.current,
         lyricsOffsetMs,
@@ -222,18 +232,30 @@ function useOverlayActiveLyric(params: {
         sinkLatencyOffsetMs,
       );
       const idx = findActiveLyricIndex(syncedLyrics, effectivePosMs);
-      setActiveLineIndex(idx);
       const nextIdx = idx + 1;
       if (nextIdx < syncedLyrics.length) {
         lyricTimerRef.current = setTimeout(scheduleNext, Math.max(16, syncedLyrics[nextIdx].time_ms - effectivePosMs));
       }
+      setActiveLineIndex(idx);
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        clearPending();
+      } else {
+        scheduleNext();
+      }
     };
 
     scheduleNext();
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
     return () => {
-      if (lyricTimerRef.current) {
-        clearTimeout(lyricTimerRef.current);
-        lyricTimerRef.current = null;
+      cancelled = true;
+      clearPending();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
       }
     };
   }, [
@@ -735,7 +757,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
   });
 
   return (
-    <div style={posStyle} className="deckify-ingame-overlay" data-display-mode={displayMode}>
+    <div style={posStyle} className="deckify-ingame-overlay" data-deckify-overlay="true" data-display-mode={displayMode}>
       {renderOverlayCardBody({
         track,
         isPlaying,

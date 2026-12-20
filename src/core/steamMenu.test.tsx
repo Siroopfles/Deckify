@@ -10,7 +10,16 @@ const mockCreateElement = vi.fn((type: unknown, props: Record<string, unknown>) 
 }));
 
 vi.mock("react", () => ({
+  cloneElement: (el: Record<string, unknown>, props?: Record<string, unknown>, children?: unknown) => ({
+    ...el,
+    props: {
+      ...(el.props as Record<string, unknown>),
+      ...(props ?? {}),
+      ...(children !== undefined ? { children } : {}),
+    },
+  }),
   createElement: (type: unknown, props: Record<string, unknown>) => mockCreateElement(type, props),
+  isValidElement: () => false,
   default: {},
 }));
 
@@ -172,28 +181,30 @@ describe("steamMenu", () => {
     expect(parent.type).not.toBe(originalParent);
     expect(alternate.type).toBe(parent.type);
 
-    // Invoke outer wrapper to patch inner element
-    parent.type();
-    expect(innerEl.type).not.toBe(innerFn);
+    // Invoke outer wrapper to return a cloned tree with patched inner element (no in-place mutation)
+    const patchedResult = parent.type() as { props: { children: { props: { children: Array<{ type: () => unknown }> } } } };
+    const patchedInner = patchedResult.props.children.props.children[0];
+    expect(innerEl.type).toBe(innerFn);
+    expect(patchedInner.type).not.toBe(innerFn);
 
-    // Invoke inner wrapper to inject menu items
-    const rendered = innerEl.type() as Array<Record<string, unknown>>;
-    expect(rendered).toBe(items);
+    // Invoke inner wrapper to inject menu items without mutating original array
+    const rendered = patchedInner.type() as Array<Record<string, unknown>>;
+    expect(rendered).not.toBe(items);
 
-    const injected = items.filter((el) => String(el.key || "").startsWith("deckify-menu:"));
+    const injected = rendered.filter((el) => String(el.key || "").startsWith("deckify-menu:"));
     expect(injected.map((el) => el.key)).toEqual([
       "deckify-menu:a",
       "deckify-menu:a-tie",
       "deckify-menu:b",
     ]);
     // Default position is 3 (index 2)
-    expect(items[2]?.key).toBe("deckify-menu:a");
+    expect(rendered[2]?.key).toBe("deckify-menu:a");
     // Secondary action metadata attached only where provided
-    expect((items[2]?.props as Record<string, unknown>).onSecondaryActionDescription).toBe(
+    expect((rendered[2]?.props as Record<string, unknown>).onSecondaryActionDescription).toBe(
       "Change Position",
     );
-    expect((items[2]?.props as Record<string, unknown>).onSecondaryButton).toBe(onSecondary);
-    expect((items[2]?.props as Record<string, unknown>).onGamepadFocus).toBeTypeOf("function");
+    expect((rendered[2]?.props as Record<string, unknown>).onSecondaryButton).toBe(onSecondary);
+    expect((rendered[2]?.props as Record<string, unknown>).onGamepadFocus).toBeTypeOf("function");
 
     // Partial unregister does not tear down while entries remain
     disposeA();
@@ -210,7 +221,8 @@ describe("steamMenu", () => {
     expect(parent.type).toBe(originalParent);
     expect(alternate.type).toBe(originalParent);
     expect(innerEl.type).toBe(innerFn);
-    expect(items.some((el) => String(el.key || "").startsWith("deckify-menu:"))).toBe(false);
+    // CR-09: steamMenu never mutates `items` in-place; disposed wrapper returns original tree
+    expect((patchedInner.type() as Array<Record<string, unknown>>)).toBe(items);
   });
 
   it("supports stored menu positions (1-9), invalid values, localStorage errors, onFocus, and children fallback", () => {
@@ -227,35 +239,36 @@ describe("steamMenu", () => {
     });
 
     const dispose = registerSteamMenu(makeEntry({ id: "pos", label: "Deckify", order: 1 }));
-    parent.type();
+    const patchedResult = parent.type() as { props: { children: { props: { children: Array<{ type: () => Array<Record<string, unknown>> }> } } } };
+    const patchedInner = patchedResult.props.children.props.children[0];
 
     // Position 9 appends after last menu item
     storageMap.set("DECKIFY_MENU_POSITION", "9");
-    innerEl.type();
-    expect(items[items.length - 1]?.key).toBe("deckify-menu:pos");
-    const injectedProps = items[items.length - 1]?.props as Record<string, unknown>;
+    let renderedPos = patchedInner.type();
+    expect(renderedPos[renderedPos.length - 1]?.key).toBe("deckify-menu:pos");
+    const injectedProps = renderedPos[renderedPos.length - 1]?.props as Record<string, unknown>;
     expect(injectedProps.onFocus).toBeTypeOf("function");
     expect(injectedProps.children).toBeDefined();
     expect(injectedProps.icon).toBeUndefined();
 
     // Position beyond array length appends after last menu item
     storageMap.set("DECKIFY_MENU_POSITION", "8");
-    innerEl.type();
-    expect(items[items.length - 1]?.key).toBe("deckify-menu:pos");
+    renderedPos = patchedInner.type();
+    expect(renderedPos[renderedPos.length - 1]?.key).toBe("deckify-menu:pos");
 
     // Out-of-range / NaN falls back to default 3 (index 2)
     storageMap.set("DECKIFY_MENU_POSITION", "99");
-    innerEl.type();
-    expect(items[2]?.key).toBe("deckify-menu:pos");
+    renderedPos = patchedInner.type();
+    expect(renderedPos[2]?.key).toBe("deckify-menu:pos");
 
     // Throwing localStorage falls back cleanly to default 3
     const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
     fakeLocalStorage.getItem.mockImplementationOnce(() => {
       throw new Error("storage blocked");
     });
-    innerEl.type();
+    renderedPos = patchedInner.type();
     expect(debugSpy).toHaveBeenCalled();
-    expect(items[2]?.key).toBe("deckify-menu:pos");
+    expect(renderedPos[2]?.key).toBe("deckify-menu:pos");
 
     dispose();
   });

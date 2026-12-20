@@ -126,6 +126,7 @@ export interface SearchTabProps {
   audioBackend?: string;
   initialFocusedIndex?: number;
   onFocusedIndexChange?: (idx: number) => void;
+  ecoActive?: boolean;
 }
 
 function renderSectionLoadMore(
@@ -1175,6 +1176,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
         <Focusable
           flow-children="horizontal"
           data-testid="voice-search-status-bar"
+          onActivate={voice.isListening ? voice.handleVoiceButtonClick : undefined}
           onClick={voice.isListening ? voice.handleVoiceButtonClick : undefined}
           style={{
             display: "flex",
@@ -1190,7 +1192,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
           <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
             {voice.isListening ? t("voiceSearch.listening") : t("voiceSearch.processing")}
           </span>
-          <VoiceLevelMeter active={voice.isListening} />
+          <VoiceLevelMeter active={voice.isListening} ecoActive={Boolean(props.ecoActive)} />
           {voice.isListening && (
             <span style={{ fontSize: 11, opacity: 0.78, flexShrink: 0 }}>
               {t("voiceSearch.tapToStop")}

@@ -2,6 +2,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 56,
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({
+        index,
+        key: index,
+        start: index * 56,
+        size: 56,
+      })),
+  }),
+}));
+
 interface VNode {
   type: unknown;
   props: Record<string, unknown>;
@@ -108,7 +121,10 @@ function walkNodes(node: unknown, visit: (vnode: VNode) => void): void {
   const v = node as VNode;
   if (v.props && typeof v === "object") {
     visit(v);
-    if (typeof v.type === "function" && v.type.name === "LocalTrackActionModal") {
+    if (
+      typeof v.type === "function" &&
+      (v.type.name === "LocalTrackActionModal" || v.type.name === "VirtualizedLocalTrackList")
+    ) {
       walkNodes((v.type as (p: Record<string, unknown>) => unknown)(v.props), visit);
     }
     if (v.props.children) walkNodes(v.props.children, visit);

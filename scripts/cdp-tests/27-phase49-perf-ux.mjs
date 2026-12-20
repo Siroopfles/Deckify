@@ -57,9 +57,10 @@ export async function run(ctx) {
       const overlayVideo = document.querySelector('[data-testid="overlay-canvas-video"]');
       const tvVideo = document.querySelector('[data-testid="tv-canvas-video"]');
       const overlayRoot =
+        document.querySelector('.deckify-ingame-overlay') ||
+        document.querySelector('[data-deckify-overlay="true"]') ||
         document.querySelector('[data-testid="overlay-lyric-row"]')?.parentElement ||
-        document.querySelector('[data-testid="overlay-progress-bar"]')?.parentElement ||
-        document.querySelector('[data-deckify-overlay="true"]');
+        document.querySelector('[data-testid="overlay-progress-bar"]')?.parentElement;
 
       const checkBlur = (el) => {
         if (!(el instanceof HTMLElement)) return false;
@@ -186,7 +187,7 @@ export async function run(ctx) {
       hasTvRoot: domCheck.hasTvRoot,
       klyricWords: domCheck.klyricWords,
       romanizedLines: domCheck.romanizedLines,
-      ok: true,
+      ok: !domCheck.hasTvRoot || (domCheck.klyricWords >= 0 && domCheck.romanizedLines >= 0 && domCheck.ok),
     };
     tvLayoutCheck = {
       hasTvRoot: domCheck.hasTvRoot,

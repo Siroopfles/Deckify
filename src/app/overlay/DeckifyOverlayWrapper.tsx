@@ -23,6 +23,7 @@ import type {
   TrackMeta,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
+import { useTrackCanvasUrl } from "../../shared/hooks/useTrackCanvasUrl";
 interface SteamOverlayWindow {
   SteamClient?: {
     Window?: {
@@ -283,39 +284,9 @@ function useOverlayCanvasUrl(
   enabled: boolean,
   track: TrackMeta | null,
 ): string | null {
-  const [canvasUrl, setCanvasUrl] = useState<string | null>(null);
   const trackUri =
     track?.uri || (track?.track_id ? `spotify:track:${track.track_id}` : track?.id ? `spotify:track:${track.id}` : "");
-  const activeUriRef = useRef<string>(trackUri);
-  activeUriRef.current = trackUri;
-
-  useEffect(() => {
-    setCanvasUrl(null);
-    if (!enabled || !trackUri) return;
-    let cancelled = false;
-    const targetUri = trackUri;
-    rpcClient
-      .getTrackCanvas(targetUri)
-      .then((res) => {
-        if (cancelled || activeUriRef.current !== targetUri) return;
-        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
-        if (url && url.startsWith("https://")) {
-          setCanvasUrl(url);
-        } else {
-          setCanvasUrl(null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled && activeUriRef.current === targetUri) {
-          setCanvasUrl(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, trackUri]);
-
-  return canvasUrl;
+  return useTrackCanvasUrl(enabled, trackUri);
 }
 
 function resolveDisplayMode(

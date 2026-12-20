@@ -148,6 +148,8 @@ async def _impl__fetch_new_releases_section(token: str) -> list[dict]:
         for a in ((fol_data or {}).get("artists") or {}).get("items") or []:
             if a and a.get("id") and a["id"] not in artist_ids:
                 artist_ids.append(a["id"])
+    except SpotifyRateLimitError:
+        raise
     except Exception as _exc:
         decky.logger.debug(f'[discovery:853] suppressed error: {_exc}')
     if len(artist_ids) < 6:
@@ -158,6 +160,8 @@ async def _impl__fetch_new_releases_section(token: str) -> list[dict]:
             for a in (top_a_data or {}).get("items") or []:
                 if a and a.get("id") and a["id"] not in artist_ids:
                     artist_ids.append(a["id"])
+        except SpotifyRateLimitError:
+            raise
         except Exception as _exc:
             decky.logger.debug(f'[discovery:863] suppressed error: {_exc}')
     for aid in artist_ids[:6]:
@@ -195,6 +199,8 @@ async def _impl__fetch_new_releases_section(token: str) -> list[dict]:
         if e.code not in (403, 404):
             raise
     if not nr_items:
+        if is_rate_limit_breaker_open():
+            raise SpotifyRateLimitError("Rate limit circuit breaker open", retry_after=0.0)
         search_data = await _exec(
             _spotify_api_request,
             "search",
@@ -251,9 +257,14 @@ async def get_discovery_feed(
             return [], False
 
     try:
+        from py_modules.domains.library.discovery import _get_discovery_profile_key
+
+        profile_key = _get_discovery_profile_key(plugin)
         active_backend = str((getattr(plugin, "_settings", {}) or {}).get("audio_backend", "librespot"))
         made_for_you_data, made_for_you_fallback = await _get_section(
-            f"made_for_you:{active_backend}", _STATIC_TTL_SECONDS, lambda: _fetch_made_for_you_section(token, plugin)
+            f"made_for_you:{profile_key}:{active_backend}",
+            _STATIC_TTL_SECONDS,
+            lambda: _fetch_made_for_you_section(token, plugin),
         )
         if isinstance(made_for_you_data, dict):
             made_for_you = list(made_for_you_data.get("made_for_you") or [])
@@ -265,17 +276,19 @@ async def get_discovery_feed(
             blends = []
             dj = None
         top_tracks, reauth_tracks = await _get_section(
-            f"top_tracks:{valid_range}",
+            f"top_tracks:{profile_key}:{valid_range}",
             _TOP_TTL_SECONDS,
             lambda: _fetch_top_tracks_section(plugin, token, valid_range),
         )
         top_artists, reauth_artists = await _get_section(
-            f"top_artists:{valid_range}",
+            f"top_artists:{profile_key}:{valid_range}",
             _TOP_TTL_SECONDS,
             lambda: _fetch_top_artists_section(token, valid_range),
         )
         new_releases, _ = await _get_section(
-            "new_releases", _STATIC_TTL_SECONDS, lambda: _fetch_new_releases_section(token)
+            f"new_releases:{profile_key}",
+            _STATIC_TTL_SECONDS,
+            lambda: _fetch_new_releases_section(token),
         )
         needs_reauth = bool(reauth_tracks or reauth_artists)
 
@@ -427,11 +440,7 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
                     if not pid or not name:
                         continue
                     images = item.get("images") or []
-                    img_url = (
-                        images[0].get("url")
-                        if (isinstance(images, list) and images and isinstance(images[0], dict))
-                        else ""
-                    )
+                    img_url = _image_url(images)
                     desc = _strip_html(item.get("description") or "").strip()
                     tracks_info = item.get("tracks") or {}
                     track_count = int(tracks_info.get("total") or 0) if isinstance(tracks_info, dict) else 0
@@ -448,6 +457,39 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
         except SpotifyRateLimitError as e:
             decky.logger.debug(
                 "get_browse_category_playlists Web API fallback skipped for %s due to rate limit: %s",
+                cid,
+                e,
+            )
+            return {
+                "ok": False,
+                "category_id": cid,
+                "category_name": _strip_html(category_name or "").strip(),
+                "playlists": playlists,
+                "rate_limited": True,
+                "error": str(e),
+            }
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                return {
+                    "ok": False,
+                    "category_id": cid,
+                    "category_name": _strip_html(category_name or "").strip(),
+                    "playlists": playlists,
+                    "rate_limited": True,
+                    "error": str(e),
+                }
+            if e.code in (401, 403):
+                return {
+                    "ok": False,
+                    "category_id": cid,
+                    "category_name": _strip_html(category_name or "").strip(),
+                    "playlists": playlists,
+                    "retryable": False,
+                    "error": str(e),
+                }
+            decky.logger.warning(
+                "get_browse_category_playlists Web API fallback HTTP %s for %s: %s",
+                e.code,
                 cid,
                 e,
             )
@@ -469,6 +511,7 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
 
 _NEW_DROPS_DEFAULT_TTL_S = 86400  # 24 hours (protect Spotify 24h Development Mode quota)
 _NEW_DROPS_MAX_LIVE_FETCHES_PER_RUN = 8
+_NEW_DROPS_MAX_FOLLOWING_PAGES = 20
 _NEW_DROPS_STATUS: dict[str, dict] = {}
 
 
@@ -553,11 +596,13 @@ async def get_new_drops(
     seen_artist_ids: set[str] = set()
     after_cursor: str | None = None
     rate_limited = False
+    following_pages = 0
 
-    while True:
+    while following_pages < _NEW_DROPS_MAX_FOLLOWING_PAGES:
         if is_rate_limit_breaker_open():
             rate_limited = True
             break
+        following_pages += 1
         params: dict[str, str | int] = {"type": "artist", "limit": 50}
         if after_cursor:
             params["after"] = after_cursor
@@ -606,8 +651,9 @@ async def get_new_drops(
     _NEW_DROPS_STATUS[profile_id] = dict(status)
 
     cached_map: dict[str, dict] = {}
-    if store is not None and artist_ids and not force_refresh and hasattr(store, "get_cached_artist_releases"):
+    if store is not None and artist_ids and hasattr(store, "get_cached_artist_releases"):
         try:
+            # Always load cached entries so force_refresh preserves artists #9..N past the live fetch cap.
             cached_map = store.get_cached_artist_releases(artist_ids, max_age_s=max_age_s) or {}
         except Exception as exc:
             decky.logger.debug("New Drops cache read failed: %s", exc)
@@ -626,7 +672,7 @@ async def get_new_drops(
         live_fetches = 0
         for artist in artists:
             aid = artist["id"]
-            if aid in releases_by_artist:
+            if not force_refresh and aid in releases_by_artist:
                 continue
             if live_fetches >= _NEW_DROPS_MAX_LIVE_FETCHES_PER_RUN:
                 break

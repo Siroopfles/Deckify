@@ -175,6 +175,9 @@ function findNodes(
 ): any[] {
   if (!tree) return results;
   if (predicate(tree)) results.push(tree);
+  if (typeof tree.type === "function" && tree.type.name === "OverlayCanvasVideo") {
+    findNodes(tree.type(tree.props), predicate, results);
+  }
   if (tree.props && tree.props.children) {
     const children = Array.isArray(tree.props.children)
       ? tree.props.children
@@ -222,7 +225,7 @@ describe("DeckifyOverlay Component", () => {
       expect(tree.props.style.pointerEvents).toBe("none");
       expect(tree.props.style.position).toBe("fixed");
       expect(tree.props.style.zIndex).toBe(9999);
-      expect(tree.props.style.margin).toBe(16);
+      expect(tree.props.style.margin).toBeUndefined();
     });
 
     it("positions correctly in all 4 corners", () => {
@@ -933,7 +936,7 @@ describe("DeckifyOverlay Component", () => {
       expect(tree.props["data-display-mode"]).toBe("tv-corner");
       expect(tree.props.style.pointerEvents).toBe("none");
       expect(tree.props.style.maxWidth).toBe(420);
-      expect(tree.props.style.margin).toBe(24);
+      expect(tree.props.style.margin).toBeUndefined();
       expect(tree.props.style.top).toBe(24);
       expect(tree.props.style.right).toBe(24);
 
@@ -954,7 +957,7 @@ describe("DeckifyOverlay Component", () => {
       });
       expect(getTree().props["data-display-mode"]).toBe("compact");
       expect(getTree().props.style.maxWidth).toBe(320);
-      expect(getTree().props.style.margin).toBe(16);
+      expect(getTree().props.style.margin).toBeUndefined();
     });
 
     it("bypasses autoHideDurationMs and pause grace period when alwaysVisible is true", () => {

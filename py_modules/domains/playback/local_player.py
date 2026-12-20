@@ -358,8 +358,10 @@ class LocalPlayerManager:
                         "request_id" not in data and ("error" in data or "data" in data)
                     ):
                         return data
-                if time.monotonic() >= deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     break
+                sock.settimeout(remaining)
                 chunk = sock.recv(4096)
                 if not chunk:
                     break

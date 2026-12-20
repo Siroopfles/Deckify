@@ -3,8 +3,6 @@ import { GamepadButton } from "@decky/ui";
 import { TrackItem } from "../../contracts/types";
 
 let rowKeySeq = 0;
-let pendingFocusRafId: number | null = null;
-let pendingScrollRafId: number | null = null;
 
 /**
  * Assigns stable `_rowKey` identifiers to tracks so duplicate URIs or colliding
@@ -73,25 +71,31 @@ function applyRowFocus(rowKey: string): void {
   }
 }
 
-function scheduleRowFocus(rowKey: string): void {
+function scheduleRowFocus(
+  rowKey: string,
+  rafRef: React.MutableRefObject<number | null>,
+): void {
   applyRowFocus(rowKey);
   if (typeof requestAnimationFrame === "undefined") return;
-  if (pendingFocusRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(pendingFocusRafId);
+  if (rafRef.current !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(rafRef.current);
   }
-  pendingFocusRafId = requestAnimationFrame(() => {
-    pendingFocusRafId = null;
+  rafRef.current = requestAnimationFrame(() => {
+    rafRef.current = null;
     applyRowFocus(rowKey);
   });
 }
 
-function scheduleRowScroll(rowKey: string): void {
+function scheduleRowScroll(
+  rowKey: string,
+  rafRef: React.MutableRefObject<number | null>,
+): void {
   if (typeof requestAnimationFrame === "undefined") return;
-  if (pendingScrollRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(pendingScrollRafId);
+  if (rafRef.current !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(rafRef.current);
   }
-  pendingScrollRafId = requestAnimationFrame(() => {
-    pendingScrollRafId = null;
+  rafRef.current = requestAnimationFrame(() => {
+    rafRef.current = null;
     queryRowElement(rowKey)?.scrollIntoView?.({ block: "nearest" });
   });
 }
@@ -165,6 +169,22 @@ export function useGrabMoveOrder({
   const busyRef = useRef<boolean>(false);
   const callbacksRef = useRef({ setItems, onCommit, onCancelToast });
   callbacksRef.current = { setItems, onCommit, onCancelToast };
+  const pendingFocusRafRef = useRef<number | null>(null);
+  const pendingScrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (typeof cancelAnimationFrame !== "function") return;
+      if (pendingFocusRafRef.current !== null) {
+        cancelAnimationFrame(pendingFocusRafRef.current);
+        pendingFocusRafRef.current = null;
+      }
+      if (pendingScrollRafRef.current !== null) {
+        cancelAnimationFrame(pendingScrollRafRef.current);
+        pendingScrollRafRef.current = null;
+      }
+    };
+  }, []);
 
   useGrabCleanupEffect(items, grabbedKeyRef, startGrabIndexRef, setGrabbedKey);
 
@@ -178,7 +198,7 @@ export function useGrabMoveOrder({
     startGrabIndexRef.current = idx;
     grabbedKeyRef.current = rowKey;
     setGrabbedKey(rowKey);
-    scheduleRowFocus(rowKey);
+    scheduleRowFocus(rowKey, pendingFocusRafRef);
   }, []);
 
   const moveGrabbed = useCallback((delta: -1 | 1) => {
@@ -193,8 +213,8 @@ export function useGrabMoveOrder({
     const next = swapItems(current, curIdx, nextIdx);
     itemsRef.current = next;
     callbacksRef.current.setItems?.(next);
-    scheduleRowScroll(key);
-    scheduleRowFocus(key);
+    scheduleRowScroll(key, pendingScrollRafRef);
+    scheduleRowFocus(key, pendingFocusRafRef);
   }, []);
 
   const commitGrab = useCallback(async () => {

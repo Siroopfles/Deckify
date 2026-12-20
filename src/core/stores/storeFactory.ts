@@ -10,17 +10,30 @@ export interface ExternalStore<TState extends object> {
   reset: () => void;
 }
 
+export interface ExternalStoreOptions {
+  ignoreKeys?: readonly string[];
+}
+
 /**
  * Shallow-equality comparison for plain state snapshots.
  * Uses Object.is per own enumerable key so NaN === NaN and -0 !== +0.
  */
-export function shallowEqual<T extends object>(a: T, b: T): boolean {
+export function shallowEqual<T extends object>(
+  a: T,
+  b: T,
+  ignoreKeys?: readonly string[],
+): boolean {
   if (Object.is(a, b)) return true;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
     return false;
   }
-  const keysA = (Object.keys(a) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
-  const keysB = (Object.keys(b) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
+  const ignored = ignoreKeys && ignoreKeys.length > 0 ? new Set(ignoreKeys) : null;
+  const keysA = (Object.keys(a) as Array<keyof T>).filter(
+    (k) => !ignored || !ignored.has(String(k)),
+  );
+  const keysB = (Object.keys(b) as Array<keyof T>).filter(
+    (k) => !ignored || !ignored.has(String(k)),
+  );
   if (keysA.length !== keysB.length) return false;
   for (const key of keysA) {
     if (!Object.prototype.hasOwnProperty.call(b, key) || !Object.is(a[key], b[key])) {
@@ -45,9 +58,11 @@ function cloneShallowState<T extends object>(src: T): T {
  */
 export function createExternalStore<TState extends object>(
   initialState: TState,
+  options?: ExternalStoreOptions,
 ): ExternalStore<TState> {
   let state: TState = cloneShallowState(initialState);
   const listeners = new Set<StoreListener>();
+  const ignoreKeys = options?.ignoreKeys;
 
   const notify = (): void => {
     for (const listener of Array.from(listeners)) {
@@ -70,18 +85,18 @@ export function createExternalStore<TState extends object>(
     setState: (partial) => {
       const patch = typeof partial === "function" ? partial(state) : partial;
       const next = { ...state, ...patch };
-      if (shallowEqual(state, next)) return;
+      if (shallowEqual(state, next, ignoreKeys)) return;
       state = next;
       notify();
     },
     replaceState: (next) => {
-      if (shallowEqual(state, next)) return;
+      if (shallowEqual(state, next, ignoreKeys)) return;
       state = { ...next };
       notify();
     },
     reset: () => {
       const next = cloneShallowState(initialState);
-      if (shallowEqual(state, next)) return;
+      if (shallowEqual(state, next, ignoreKeys)) return;
       state = next;
       notify();
     },

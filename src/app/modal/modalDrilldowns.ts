@@ -7,7 +7,7 @@ import { assignStableRowKeys } from "../../shared/hooks/useGrabMoveOrder";
 import { recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
 import { CollectionActionItem } from "../../shared/components/CollectionActionModal";
 
-import { emitBanner, notifyToast } from "../../core/bannerBus";
+import { dispatchNotification } from "../../core/notifications";
 
 import { applyOptimisticTrackLike } from "./modalDataHelpers";
 
@@ -467,8 +467,7 @@ function useModalQueueHandlers(opts: {
       const rollback = (errText: string) => {
         if (seq !== queueSeqRef.current) return;
         setQueueTracks(prevTracks);
-        notifyToast("queue-reorder-error", () => showToast(errText), "critical");
-        emitBanner({ tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
+        dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
       };
       try {
         const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, (preGrabTracks ?? queueTracks)[fromIndex]?.uid || "", preGrabTracks ?? nextTracks);
@@ -476,7 +475,7 @@ function useModalQueueHandlers(opts: {
         return true;
       } catch { rollback("Failed to reorder queue"); return false; }
     },
-    [queueTracks, queueSeqRef, setQueueTracks, showToast],
+    [queueTracks, queueSeqRef, setQueueTracks],
   );
 
   const handleRemoveQueueTrack = useCallback(async (track: TrackItem, index: number): Promise<void> => {
@@ -486,8 +485,7 @@ function useModalQueueHandlers(opts: {
     const rollback = (errText: string) => {
       if (seq !== queueSeqRef.current) return;
       setQueueTracks(prevTracks);
-      notifyToast("queue-remove-error", () => showToast(errText), "critical");
-      emitBanner({ tone: "error", priority: "critical", key: "queue-remove-error", text: errText });
+      dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "queue-remove-error", text: errText });
     };
     try {
       const res = await rpcClient.removeQueueTrack(index, track.uri || "", track.uid || "", prevTracks);
@@ -531,8 +529,7 @@ function useModalPlaybackModes(opts: {
     const rollback = (errText: string) => {
       if (seq !== likeSeqRef.current) return;
       if (isCurrentTrack) setStatus((prev) => applyOptimisticTrackLike(prev, prevLiked));
-      notifyToast("like-error", () => showToast(errText), "critical");
-      emitBanner({ tone: "error", priority: "critical", key: "like-error", text: errText });
+      dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "like-error", text: errText });
     };
     await executeToggleLikeRequest({ tid, seq, likeSeqRef, showToast, refreshStatus, rollback });
   }, [status, setStatus, showToast, refreshStatus, likeSeqRef]);
@@ -545,8 +542,7 @@ function useModalPlaybackModes(opts: {
     const rollback = (errText: string) => {
       if (seq !== repeatSeqRef.current) return;
       setStatus((prev) => (prev ? { ...prev, repeat_state: current } : prev));
-      notifyToast("repeat-error", () => showToast(errText), "critical");
-      emitBanner({ tone: "error", priority: "critical", key: "repeat-error", text: errText });
+      dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "repeat-error", text: errText });
     };
     try {
       const res = await rpcClient.setRepeat(next, "");
@@ -564,8 +560,7 @@ function useModalPlaybackModes(opts: {
     const rollback = (errText: string) => {
       if (seq !== shuffleSeqRef.current) return;
       setStatus((prev) => (prev ? { ...prev, shuffle_state: prevShuffle } : prev));
-      notifyToast("shuffle-error", () => showToast(errText), "critical");
-      emitBanner({ tone: "error", priority: "critical", key: "shuffle-error", text: errText });
+      dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "shuffle-error", text: errText });
     };
     try {
       const res = await rpcClient.setShuffle(state, "");

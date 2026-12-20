@@ -161,16 +161,12 @@ export function renderHeldBookmarkBanner({ bookmark, reasonLabel, onResume, onDi
     <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 8 }}>{reasonLabel}</div>
     <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
       <DialogButton
-        onGamepadFocus={() => undefined}
-        onGamepadBlur={() => undefined}
         style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12, color: "var(--deckify-accent, #1DB954)" }}
         onClick={onResume}
       >
         Resume Bookmark
       </DialogButton>
       <DialogButton
-        onGamepadFocus={() => undefined}
-        onGamepadBlur={() => undefined}
         style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12 }}
         onClick={onDismiss}
       >
@@ -379,7 +375,18 @@ export function renderOfflineDownloadsList({ items, onRemoveSingle }: {
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
       {items.map((item) => (
-        <InteractiveRow key={item.uri} onClick={() => undefined} style={{ justifyContent: "space-between", gap: 8 }}>
+        <div
+          key={item.uri}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "8px 10px",
+            borderRadius: 6,
+            background: "rgba(255,255,255,0.03)",
+          }}
+        >
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {item.name}
@@ -395,7 +402,7 @@ export function renderOfflineDownloadsList({ items, onRemoveSingle }: {
           >
             Remove Download
           </DeckifyPillButton>
-        </InteractiveRow>
+        </div>
       ))}
     </Focusable>
   );

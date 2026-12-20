@@ -96,6 +96,7 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
     pid = plugin._process.pid
     try:
         env = os.environ.copy()
+        env.pop("LD_LIBRARY_PATH", None)
         env["PULSE_SERVER"] = PULSE_SERVER
 
         def _list_sinks():
@@ -105,19 +106,34 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
                 capture_output=True,
                 text=True,
                 env=env,
+                timeout=2,
             )
 
         result = await _exec(_list_sinks)
         sink_input_id = None
         current_id = None
-        for line in result.stdout.splitlines():
-            line = line.strip()
+        current_is_ignored = False
+        current_pid_match = False
+        for raw_line in result.stdout.splitlines():
+            line = raw_line.strip()
             if line.startswith("Sink Input #"):
-                current_id = line.split("#")[1]
+                if current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
+                    sink_input_id = current_id
+                    break
+                cand = line.split("#", 1)[1].strip()
+                current_id = cand if cand.isdigit() else None
+                current_is_ignored = False
+                current_pid_match = False
+            elif line.startswith(("application.process.binary", "application.name")):
+                low = line.lower()
+                if "steamwebhelper" in low or "chromium" in low:
+                    current_is_ignored = True
             elif "application.process.id" in line and f'"{pid}"' in line:
-                sink_input_id = current_id
-                break
-        if sink_input_id:
+                current_pid_match = True
+        if sink_input_id is None and current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
+            sink_input_id = current_id
+
+        if sink_input_id and sink_input_id.isdigit():
 
             def _set_vol():
                 pactl = shutil.which("pactl") or "/usr/bin/pactl"
@@ -126,6 +142,7 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
                     capture_output=True,
                     text=True,
                     env=env,
+                    timeout=2,
                 )
 
             await _exec(_set_vol)

@@ -13,12 +13,11 @@ from py_modules.core.db import _SQLITE_IDENT_RE as _SQLITE_IDENT_RE
 from py_modules.core.db import SqliteDatabase
 from py_modules.core.db import _safe_pragma_table_info as _safe_pragma_table_info
 from py_modules.core.db import _safe_table_info as _safe_table_info
-from py_modules.core.decky_shim import decky
 from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
 from py_modules.core.storage_cache import StorageCacheMixin
 from py_modules.core.storage_cleaner import StorageCleanerMixin
+from py_modules.core import storage_schema as _storage_schema
 from py_modules.core.storage_schema import (
-    _ACTIVE_STORAGE,
     _ACTIVE_STORAGE_LOCK,
     ALLOWED_OUTBOX_MUTATION_TYPES,
     COALESCE_FLUSH_INTERVAL_S,
@@ -60,6 +59,7 @@ class StorageService(StorageSchemaMixin, StorageCacheMixin, StorageCleanerMixin)
         self._active_profile_id: str = DEFAULT_PROFILE_ID
         self._dirty_cache_touches: dict[str, tuple[str, str | None, int, float, float | None]] = {}
         self._dirty_bookmark: dict[str, Any] | None = None
+        self._dirty_bookmark_profile_id: str | None = None
         self._dirty_bookmark_pending: bool = False
         self._dirty_queue_meta: dict[str, tuple[str, float]] = {}
         self._last_coalesce_flush_mono: float = time.monotonic()
@@ -292,6 +292,12 @@ class StorageService(StorageSchemaMixin, StorageCacheMixin, StorageCleanerMixin)
             conn = self._require_conn()
             with conn:
                 conn.execute("DELETE FROM queue_metadata WHERE key = ?", (key.strip(),))
+
+
+def __getattr__(name: str) -> Any:
+    if name == "_ACTIVE_STORAGE":
+        return _storage_schema._ACTIVE_STORAGE
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [

@@ -1,12 +1,7 @@
 """Discovery feed, browse categories, mixes, recommendations, and search handlers."""
 
-import calendar
-import html
-import re
+import threading
 import time
-import urllib.error
-import urllib.parse
-from datetime import date, timedelta
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
@@ -67,25 +62,29 @@ async def _load_profile_discovery_mixes_cache(plugin) -> dict:
     return _read_profile_discovery_cache(disk_cache if isinstance(disk_cache, dict) else {}, profile_key)
 
 
+_DISCOVERY_CACHE_IO_LOCK = threading.Lock()
+
+
 async def _save_profile_discovery_mixes_cache(plugin, entry: dict) -> None:
     profile_key = _get_discovery_profile_key(plugin)
 
     def _update_disk() -> None:
-        existing = load_discovery_mixes_cache()
-        profiles = (
-            existing.get("profiles")
-            if isinstance(existing, dict) and isinstance(existing.get("profiles"), dict)
-            else {}
-        )
-        profiles = dict(profiles)
-        profiles[profile_key] = dict(entry, profile_id=profile_key)
-        save_discovery_mixes_cache(
-            {
-                "version": 2,
-                "updated_at": int(time.time()),
-                "profiles": profiles,
-            }
-        )
+        with _DISCOVERY_CACHE_IO_LOCK:
+            existing = load_discovery_mixes_cache()
+            profiles = (
+                existing.get("profiles")
+                if isinstance(existing, dict) and isinstance(existing.get("profiles"), dict)
+                else {}
+            )
+            profiles = dict(profiles)
+            profiles[profile_key] = dict(entry, profile_id=profile_key)
+            save_discovery_mixes_cache(
+                {
+                    "version": 2,
+                    "updated_at": int(time.time()),
+                    "profiles": profiles,
+                }
+            )
 
     await _exec(_update_disk)
 
@@ -137,35 +136,18 @@ async def search_spotify(
     if not token:
         return {"ok": False, "error": "Not authenticated"}
     try:
-        try:
-            data = await _exec(
-                _spotify_api_request,
-                "search",
-                token,
-                "GET",
-                {
-                    "q": query,
-                    "type": types,
-                    "limit": final_limit,
-                    "offset": final_offset,
-                },
-            )
-        except Exception as e:
-            if "Invalid limit" in str(e) or "400" in str(e) or "403" in str(e):
-                data = await _exec(
-                    _spotify_api_request,
-                    "search",
-                    token,
-                    "GET",
-                    {
-                        "q": query,
-                        "type": types,
-                        "limit": min(final_limit, 10),
-                        "offset": final_offset,
-                    },
-                )
-            else:
-                raise
+        data = await _exec(
+            _spotify_api_request,
+            "search",
+            token,
+            "GET",
+            {
+                "q": query,
+                "type": types,
+                "limit": final_limit,
+                "offset": final_offset,
+            },
+        )
         if not data:
             return {
                 "ok": True,
@@ -204,16 +186,13 @@ async def search_spotify(
             if not a or not isinstance(a, dict):
                 continue
             images = a.get("images") or []
-            raw_img = (
-                images[0].get("url") if images and isinstance(images, list) and isinstance(images[0], dict) else None
-            )
             a_id = a.get("id", "")
             artists_out.append(
                 {
                     "id": a_id,
                     "name": a.get("name", ""),
                     "uri": a.get("uri", f"spotify:artist:{a_id}"),
-                    "image_url": _image_url(images) or raw_img,
+                    "image_url": _image_url(images),
                 }
             )
         albums_out = []
@@ -345,6 +324,9 @@ async def get_track_recommendations(plugin, seed_track_id: str, limit: int = 25)
             )
         await plugin._annotate_tracks_liked(token, tracks)
         return {"ok": True, "tracks": tracks}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_track_recommendations skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_track_recommendations failed: %s", e)
         return {"ok": False, "error": str(e)}

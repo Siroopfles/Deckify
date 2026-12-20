@@ -1,4 +1,3 @@
-import contextlib
 import copy
 import hashlib
 import heapq
@@ -12,7 +11,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
-from pathlib import Path
 
 from py_modules.core.circuit_breaker import get_breaker
 from py_modules.core.config import _API_SSL_CTX, DECK_HOME, SPOTIFY_API_BASE, SPOTIFY_CDP_PORT
@@ -275,67 +273,72 @@ def _spotify_api_request(
             retry_after=remaining,
         )
 
-    if norm_method in ("PUT", "POST", "DELETE"):
-        with _API_CACHE_LOCK:
-            _CACHE_EPOCH += 1
-            _GET_CACHE.clear()
-
+    probe_settled = False
     cache_key = None
     inflight_entry = None
     is_leader = False
     req_epoch = 0
-    if norm_method == "GET":
-        cache_key = _make_get_cache_key(endpoint, token, params)
-        with _API_CACHE_LOCK:
-            cached = _GET_CACHE.get(cache_key)
-            if cached is not None:
-                expires_at, cached_payload = cached
-                if time.monotonic() < expires_at:
-                    _GET_CACHE.move_to_end(cache_key)
-                    return copy.deepcopy(cached_payload)
-                del _GET_CACHE[cache_key]
-            existing = _INFLIGHT_GETS.get(cache_key)
-            if existing is not None:
-                inflight_entry = existing
-            else:
-                req_epoch = _CACHE_EPOCH
-                inflight_entry = {"event": threading.Event(), "result": None, "error": None, "epoch": req_epoch}
-                _INFLIGHT_GETS[cache_key] = inflight_entry
-                is_leader = True
-
-        if not is_leader and inflight_entry is not None:
-            wait_timeout = 15.0
-            if not inflight_entry["event"].wait(timeout=wait_timeout):
-                raise TimeoutError(f"Timed out waiting for inflight GET {endpoint} ({wait_timeout:.1f}s)")
-            if inflight_entry["error"] is not None:
-                raise _clone_inflight_error(inflight_entry["error"])
-            return copy.deepcopy(inflight_entry["result"])
-
-    url = f"{SPOTIFY_API_BASE}/{endpoint}"
-    if params:
-        url = f"{url}?{urllib.parse.urlencode(params)}"
-    headers = {"Authorization": f"Bearer {token}"}
-    data = None
-    if body is not None:
-        data = json.dumps(body).encode()
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method=norm_method)
-    effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
     try:
+        if norm_method in ("PUT", "POST", "DELETE"):
+            with _API_CACHE_LOCK:
+                _CACHE_EPOCH += 1
+                _GET_CACHE.clear()
+
+        if norm_method == "GET":
+            cache_key = _make_get_cache_key(endpoint, token, params)
+            with _API_CACHE_LOCK:
+                cached = _GET_CACHE.get(cache_key)
+                if cached is not None:
+                    expires_at, cached_payload = cached
+                    if time.monotonic() < expires_at:
+                        _GET_CACHE.move_to_end(cache_key)
+                        return copy.deepcopy(cached_payload)
+                    del _GET_CACHE[cache_key]
+                existing = _INFLIGHT_GETS.get(cache_key)
+                if existing is not None:
+                    inflight_entry = existing
+                else:
+                    req_epoch = _CACHE_EPOCH
+                    inflight_entry = {"event": threading.Event(), "result": None, "error": None, "epoch": req_epoch}
+                    _INFLIGHT_GETS[cache_key] = inflight_entry
+                    is_leader = True
+
+            if not is_leader and inflight_entry is not None:
+                wait_timeout = 15.0
+                if not inflight_entry["event"].wait(timeout=wait_timeout):
+                    raise TimeoutError(f"Timed out waiting for inflight GET {endpoint} ({wait_timeout:.1f}s)")
+                if inflight_entry["error"] is not None:
+                    raise _clone_inflight_error(inflight_entry["error"])
+                return copy.deepcopy(inflight_entry["result"])
+
+        url = f"{SPOTIFY_API_BASE}/{endpoint}"
+        if params:
+            url = f"{url}?{urllib.parse.urlencode(params)}"
+        headers = {"Authorization": f"Bearer {token}"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=headers, method=norm_method)
+        effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
         if not _pace_outgoing_request(priority=effective_priority):
-            raise SpotifyRateLimitError(
+            err_rl = SpotifyRateLimitError(
                 "Spotify API request scheduler timed out waiting for rate-limit slot",
                 retry_after=1.0,
             )
+            if is_leader and inflight_entry is not None:
+                inflight_entry["error"] = err_rl
+            raise err_rl
         if not req.full_url.startswith("https://"):
             raise ValueError(f"Refusing non-HTTPS Spotify API URL: {req.full_url}")
         with _urlopen_no_redirect(req, timeout=10) as resp:  # nosec B310 - validated https:// scheme, no redirects
             prev_failures = 0
-            if not breaker.is_open():
-                with _BREAKER_LOCK:
+            with _BREAKER_LOCK:
+                if not breaker.is_open():
                     prev_failures = _BREAKER_FAILURES
                     _BREAKER_FAILURES = 0
-                breaker.record_success()
+                    breaker.record_success()
+                    probe_settled = True
             if prev_failures > 0:
                 decky.logger.info(
                     "Spotify API circuit breaker closed after %s %s (previous_failures=%d)",
@@ -374,9 +377,10 @@ def _spotify_api_request(
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES += 1
                 failures = _BREAKER_FAILURES
-                exp_backoff = _BREAKER_BASE_SECONDS * (2 ** min(_BREAKER_FAILURES - 1, 6))
-                cooldown = min(_BREAKER_MAX_SECONDS, max(retry_after, exp_backoff))
-            breaker.open_for(cooldown)
+                exp_backoff = min(_BREAKER_MAX_SECONDS, _BREAKER_BASE_SECONDS * (2 ** min(_BREAKER_FAILURES - 1, 6)))
+                cooldown = max(retry_after, exp_backoff)
+                breaker.open_for(cooldown)
+                probe_settled = True
             decky.logger.warning(
                 "Spotify API 429 rate limit on %s %s (retry_after=%.1fs, cooldown=%.1fs, failures=%d) — circuit breaker opened",
                 norm_method,
@@ -394,15 +398,30 @@ def _spotify_api_request(
             raise err_to_raise from e
         if e.code >= 500:
             breaker.record_failure()
+            probe_settled = True
+        else:
+            # Non-429, non-5xx HTTP errors (400/401/403/404) confirm upstream is reachable.
+            with _BREAKER_LOCK:
+                if not breaker.is_open():
+                    _BREAKER_FAILURES = 0
+                    breaker.record_success()
+                    probe_settled = True
         if is_leader and inflight_entry is not None:
             inflight_entry["error"] = err_to_raise
         raise
+    except SpotifyRateLimitError as e:
+        if is_leader and inflight_entry is not None:
+            inflight_entry["error"] = e
+        raise
     except Exception as e:
         breaker.record_failure()
+        probe_settled = True
         if is_leader and inflight_entry is not None:
             inflight_entry["error"] = e
         raise
     finally:
+        if not probe_settled:
+            breaker.release_probe()
         if norm_method == "GET" and is_leader and cache_key is not None and inflight_entry is not None:
             with _API_CACHE_LOCK:
                 if _INFLIGHT_GETS.get(cache_key) is inflight_entry:

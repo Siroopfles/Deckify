@@ -90,6 +90,13 @@ class StorageSchemaMixin:
     def set_active_profile_id(self, profile_id: str | None) -> str:
         cleaned = profile_id.strip() if isinstance(profile_id, str) and profile_id.strip() else DEFAULT_PROFILE_ID
         with self._lock:
+            if (
+                cleaned != self._active_profile_id
+                and self._initialized
+                and self._conn is not None
+                and getattr(self, "_dirty_bookmark_pending", False)
+            ):
+                self.flush_all_coalesced(reason="profile_switch")
             self._active_profile_id = cleaned
             return self._active_profile_id
 

@@ -70,15 +70,23 @@ describe("Phase 49 core HIGH defects (Task 2)", () => {
     expect(bad).toHaveBeenCalledTimes(1);
     expect(good).toHaveBeenCalledTimes(1);
 
-    // Changing only lastSyncedAt must NOT trigger notifications
+    // Generic shallowEqual compares all keys by default; ignoreKeys opts into skipping lastSyncedAt
+    expect(
+      shallowEqual(
+        { count: 1, lastSyncedAt: 100 },
+        { count: 1, lastSyncedAt: 200 },
+        ["lastSyncedAt"],
+      ),
+    ).toBe(true);
     expect(
       shallowEqual(
         { count: 1, lastSyncedAt: 100 },
         { count: 1, lastSyncedAt: 200 },
       ),
-    ).toBe(true);
+    ).toBe(false);
+    // Playback store passes ignoreKeys: ["lastSyncedAt"], generic store triggers notifications
     store.setState({ lastSyncedAt: 999 });
-    expect(good).toHaveBeenCalledTimes(1);
+    expect(good).toHaveBeenCalledTimes(2);
 
     // reset() clones mutable arrays cleanly back to initial contents
     const snapBefore = store.getSnapshot();
@@ -87,8 +95,9 @@ describe("Phase 49 core HIGH defects (Task 2)", () => {
     expect(store.getSnapshot().items).toEqual(["a"]);
   });
 
-  it("theme: registerThemeDocument uses ref-counting and DECKIFY_CSS_TOKENS uses valid clamp units", () => {
-    expect(DECKIFY_CSS_TOKENS).toContain("clamp(0.875rem, 1vw, 1.35rem)");
+  it("theme: registerThemeDocument uses ref-counting and DECKIFY_CSS_TOKENS uses unitless --deckify-scale", () => {
+    expect(DECKIFY_CSS_TOKENS).toContain("--deckify-scale: 1;");
+    expect(DECKIFY_CSS_TOKENS).not.toContain("clamp(0.875, 1vw, 1.35)");
 
     const setProp = vi.fn();
     const fakeDoc = {

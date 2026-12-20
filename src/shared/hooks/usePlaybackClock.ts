@@ -395,10 +395,24 @@ export function usePlaybackClockController(
   ]);
 
   useEffect(() => {
+    // Keep the controller instance stable across React 19 Strict Mode double-effect remounts
+    // so children never stay subscribed to a destroyed/orphaned instance.
+    controllerRef.current?.updateOptions({
+      serverPositionMs,
+      isPlaying,
+      durationMs,
+      trackId,
+      playbackSpeed,
+      driftThresholdMs,
+      suppressServerWindowMs,
+      debounceSeekMs,
+      tickIntervalMs,
+      onSeekCommit,
+    });
     return () => {
       controllerRef.current?.destroy();
-      controllerRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return controllerRef.current;

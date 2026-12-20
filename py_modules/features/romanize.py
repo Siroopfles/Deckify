@@ -9,6 +9,7 @@ Supports:
 
 from __future__ import annotations
 
+import bisect
 import re
 
 from py_modules.features.cjk_tables import (
@@ -364,8 +365,8 @@ def align_romalrc_to_lines(
         song_script = detect_song_script([str(line.get("text", "")) for line in synced_lines])
 
     roma_entries = parse_romalrc(romalrc_text)
+    roma_times = [ms for ms, _ in roma_entries]
     enriched: list[dict] = []
-    roma_idx = 0
     roma_len = len(roma_entries)
 
     for line in synced_lines:
@@ -378,11 +379,9 @@ def align_romalrc_to_lines(
 
         matched_roma: str | None = None
         if roma_entries:
-            # Two-pointer O(N+M) scan over sorted roma_entries
-            while roma_idx < roma_len and roma_entries[roma_idx][0] < time_ms - 250:
-                roma_idx += 1
+            # Binary search handles unsorted synced_lines safely in O(N log M).
+            scan_idx = bisect.bisect_left(roma_times, time_ms - 250)
             best_diff = 251
-            scan_idx = roma_idx
             while scan_idx < roma_len:
                 r_ms, r_text = roma_entries[scan_idx]
                 if r_ms > time_ms + 250:

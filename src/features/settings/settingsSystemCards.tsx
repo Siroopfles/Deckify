@@ -33,6 +33,10 @@ export function useEscapeAndRestoreFocus(
   onCancel: () => void,
 ) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
   useEffect(() => {
     previousFocusRef.current =
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
@@ -47,7 +51,7 @@ export function useEscapeAndRestoreFocus(
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
       }
     };
     if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown, true);
@@ -57,7 +61,7 @@ export function useEscapeAndRestoreFocus(
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
     };
-  }, [modalRef, onCancel]);
+  }, [modalRef]);
 }
 
 export const BulkDeleteConfirmModal: FC<{
@@ -202,6 +206,7 @@ export function useOfflineOutboxActions(opts: {
   const { t } = useTranslation();
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isSyncingOutbox, setIsSyncingOutbox] = useState(false);
+  const isSyncingOutboxRef = useRef(false);
   const reload = useCallback(
     () => fetchCacheAndOutbox(opts.cacheQuotaMb, opts.setCacheUsage, opts.setOutboxState),
     [opts.cacheQuotaMb, opts.setCacheUsage, opts.setOutboxState],
@@ -231,7 +236,8 @@ export function useOfflineOutboxActions(opts: {
     errorMsg: string,
     refreshAfter = false,
   ) => {
-    if (isSyncingOutbox) return;
+    if (isSyncingOutboxRef.current) return;
+    isSyncingOutboxRef.current = true;
     setIsSyncingOutbox(true);
     try {
       const res = await action();
@@ -242,6 +248,7 @@ export function useOfflineOutboxActions(opts: {
     } catch {
       opts.showToast(errorMsg || "Offline queue action failed");
     } finally {
+      isSyncingOutboxRef.current = false;
       setIsSyncingOutbox(false);
     }
   };
@@ -507,13 +514,14 @@ export function useSettingsTabController(props: SettingsTabProps) {
   }, [localSettings, refreshStatus, showToast, status?.settings]);
 
   const handlePhase21Setting = useCallback(async (key: string, value: unknown) => {
+    const previous = localSettings[key] ?? (status?.settings as SettingsMap | undefined)?.[key];
     setLocalSettings((prev) => ({ ...prev, [key]: value }));
     try {
       const res = await rpcClient.setSetting(key, value);
-      if (res && res.ok === false) { showToast("Failed to save setting — please try again."); return; }
+      if (res && res.ok === false) { setLocalSettings((prev) => ({ ...prev, [key]: previous })); showToast("Failed to save setting — please try again."); return; }
       refreshStatus();
-    } catch { showToast("Failed to save setting — please try again."); }
-  }, [refreshStatus, showToast]);
+    } catch { setLocalSettings((prev) => ({ ...prev, [key]: previous })); showToast("Failed to save setting — please try again."); }
+  }, [localSettings, refreshStatus, showToast, status?.settings]);
 
   const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
   const deprecationWarnings = useDeprecationWarnings(isDevMode);

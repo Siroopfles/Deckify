@@ -223,7 +223,7 @@ export const AudioFeaturesFilterModal: FC<AudioFeaturesFilterModalProps> = ({
             {t("audioFeatures.energyLabel", { min: energyMin, max: energyMax })}
           </div>
           <SliderField
-            label={t("audioFeatures.bpmMin")}
+            label="Min Energy"
             value={energyMin}
             min={ENERGY_MIN_BOUND}
             max={ENERGY_MAX_BOUND}
@@ -232,7 +232,7 @@ export const AudioFeaturesFilterModal: FC<AudioFeaturesFilterModalProps> = ({
             onChange={(val) => setEnergyMin(clamp(val, ENERGY_MIN_BOUND, energyMax))}
           />
           <SliderField
-            label={t("audioFeatures.bpmMax")}
+            label="Max Energy"
             value={energyMax}
             min={ENERGY_MIN_BOUND}
             max={ENERGY_MAX_BOUND}

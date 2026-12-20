@@ -413,8 +413,6 @@ export function renderBluetoothProfilesCard({
         </h3>
         <DialogButton
           data-testid="bt-profile-save-current"
-          onGamepadFocus={() => undefined}
-          onGamepadBlur={() => undefined}
           onClick={() => {
             if (!activeBtSink) {
               showToast(tr("audioDsp.btProfilesNoBtSink", "No active Bluetooth audio sink detected"));
@@ -477,8 +475,6 @@ export function renderBluetoothProfilesCard({
                 <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                   <DialogButton
                     data-testid={`bt-profile-calibrate-${profile.prefix}`}
-                    onGamepadFocus={() => undefined}
-                    onGamepadBlur={() => undefined}
                     onClick={() => onCalibrateProfile(profile)}
                     style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
                   >
@@ -486,8 +482,6 @@ export function renderBluetoothProfilesCard({
                   </DialogButton>
                   <DialogButton
                     data-testid={`bt-profile-delete-${profile.prefix}`}
-                    onGamepadFocus={() => undefined}
-                    onGamepadBlur={() => undefined}
                     onClick={() => void onDelete(profile.prefix)}
                     style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
                   >
@@ -671,8 +665,6 @@ export function renderLatencyCalibrationCard({
       </div>
       <DialogButton
         data-testid="latency-calibration-launch-btn"
-        onGamepadFocus={() => undefined}
-        onGamepadBlur={() => undefined}
         onClick={onLaunch}
         style={{ width: "auto", minWidth: "auto", minHeight: 40, padding: "8px 14px", fontSize: 12, fontWeight: 700 }}
       >

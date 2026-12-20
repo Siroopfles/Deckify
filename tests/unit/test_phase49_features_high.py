@@ -243,12 +243,29 @@ def test_local_music_unmounted_root_preserves_index_and_flac_limit():
         assert result["scanned"] == 0
         assert deleted_paths == []
 
-        # Oversized FLAC metadata block (> MAX_FLAC_BLOCK_BYTES) rejected safely
-        flac_path = os.path.join(tmpdir, "huge.flac")
+        # Oversized FLAC metadata block (> MAX_FLAC_BLOCK_BYTES) rejected safely by both parser and scanner.scan()
+        flac_dir = os.path.join(tmpdir, "music")
+        os.makedirs(flac_dir, exist_ok=True)
+        flac_path = os.path.join(flac_dir, "huge.flac")
         oversized_len = (MAX_FLAC_BLOCK_BYTES + 1024).to_bytes(3, "big")
         with open(flac_path, "wb") as f:
             f.write(b"fLaC" + bytes([0x84]) + oversized_len + b"\x00" * 16)
-        assert parse_audio_metadata(flac_path, tmpdir) is None
+        assert parse_audio_metadata(flac_path, flac_dir) is None
+        added_rows: list = []
+
+        class _ScanStorage:
+            def get_local_tracks_index(self):
+                return {}
+
+            def upsert_local_tracks(self, rows):
+                added_rows.extend(rows)
+
+            def delete_local_tracks_by_paths(self, paths):
+                pass
+
+        scan_res = LocalMusicScanner(storage=_ScanStorage(), extra_dirs=[flac_dir]).scan(include_defaults=False)
+        assert scan_res["skipped"] >= 1
+        assert added_rows == []
 
 
 def test_local_music_duplicate_scan_guarded():

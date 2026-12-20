@@ -1,12 +1,9 @@
 """Playlist cleaner analysis, batch deletes, P46-FU-01 undo snapshot trim, and smart shuffle."""
 
-import contextlib
 import random
 import re
-import secrets
 import sys
 import urllib.error
-import urllib.parse
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec as _default_exec
@@ -282,6 +279,9 @@ async def scan_playlist_issues(
         }
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("scan_playlist_issues(%s) rate limited: %s", pid, e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("scan_playlist_issues(%s) failed: %s", pid, e)
         return {"ok": False, "error": str(e)}
@@ -346,6 +346,27 @@ async def clean_playlist_tracks(
             decky.logger.error("clean_playlist_tracks(%s): snapshot save failed: %s", pid, snap_exc)
             return {"ok": False, "error": "Could not save undo snapshot; nothing was removed"}
 
+    def _trim_snapshot() -> None:
+        if (
+            undo_id
+            and removed_so_far > 0
+            and storage is not None
+            and hasattr(storage, "update_cleaner_snapshot_items")
+        ):
+            try:
+                storage.update_cleaner_snapshot_items(
+                    undo_id,
+                    removable[:removed_so_far],
+                    snapshot_id=current_snapshot_id,
+                )
+            except Exception as trim_exc:
+                decky.logger.warning(
+                    "clean_playlist_tracks(%s): failed to trim undo snapshot %s: %s",
+                    pid,
+                    undo_id,
+                    trim_exc,
+                )
+
     removed_so_far = 0
     try:
         use_legacy_tracks = False
@@ -399,25 +420,7 @@ async def clean_playlist_tracks(
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
-        if (
-            undo_id
-            and removed_so_far > 0
-            and storage is not None
-            and hasattr(storage, "update_cleaner_snapshot_items")
-        ):
-            try:
-                storage.update_cleaner_snapshot_items(
-                    undo_id,
-                    removable[:removed_so_far],
-                    snapshot_id=current_snapshot_id,
-                )
-            except Exception as trim_exc:
-                decky.logger.warning(
-                    "clean_playlist_tracks(%s): failed to trim undo snapshot %s: %s",
-                    pid,
-                    undo_id,
-                    trim_exc,
-                )
+        _trim_snapshot()
         return {
             "ok": False,
             "error": _parse_spotify_error(e),
@@ -425,26 +428,19 @@ async def clean_playlist_tracks(
             "partial": removed_so_far > 0,
             "removed_count": removed_so_far,
         }
+    except SpotifyRateLimitError as e:
+        _trim_snapshot()
+        decky.logger.debug("clean_playlist_tracks(%s) rate limited: %s", pid, e)
+        return {
+            "ok": False,
+            "error": str(e),
+            "rate_limited": True,
+            "undo_id": undo_id,
+            "partial": removed_so_far > 0,
+            "removed_count": removed_so_far,
+        }
     except Exception as e:
-        if (
-            undo_id
-            and removed_so_far > 0
-            and storage is not None
-            and hasattr(storage, "update_cleaner_snapshot_items")
-        ):
-            try:
-                storage.update_cleaner_snapshot_items(
-                    undo_id,
-                    removable[:removed_so_far],
-                    snapshot_id=current_snapshot_id,
-                )
-            except Exception as trim_exc:
-                decky.logger.warning(
-                    "clean_playlist_tracks(%s): failed to trim undo snapshot %s: %s",
-                    pid,
-                    undo_id,
-                    trim_exc,
-                )
+        _trim_snapshot()
         decky.logger.error("clean_playlist_tracks(%s) failed: %s", pid, e)
         return {
             "ok": False,
@@ -492,9 +488,29 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
         storage.mark_cleaner_snapshot_restored(clean_undo_id)
         return {"ok": True, "restored_count": 0, "playlist_id": pid, "snapshot_id": ""}
 
+    restored_so_far = 0
+    current_snapshot_id = ""
+
+    def _trim_undo_snapshot() -> None:
+        if (
+            restored_so_far > 0
+            and hasattr(storage, "update_cleaner_snapshot_items")
+        ):
+            try:
+                storage.update_cleaner_snapshot_items(
+                    clean_undo_id,
+                    restorable[restored_so_far:],
+                    snapshot_id=current_snapshot_id,
+                )
+            except Exception as trim_exc:
+                decky.logger.warning(
+                    "undo_playlist_clean(%s): failed to trim snapshot after partial restore: %s",
+                    clean_undo_id,
+                    trim_exc,
+                )
+
     try:
         use_legacy_tracks = False
-        current_snapshot_id = ""
         for idx in range(0, len(uris), _CLEANER_BATCH_LIMIT):
             chunk = uris[idx : idx + _CLEANER_BATCH_LIMIT]
             endpoint = f"playlists/{pid}/{'tracks' if use_legacy_tracks else 'items'}"
@@ -522,6 +538,7 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
                     raise
             if isinstance(res, dict) and res.get("snapshot_id"):
                 current_snapshot_id = str(res["snapshot_id"])
+            restored_so_far += len(chunk)
 
         # Only mark restored after every POST succeeded so failures stay retryable.
         if not storage.mark_cleaner_snapshot_restored(clean_undo_id):
@@ -534,10 +551,21 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
-        return {"ok": False, "error": _parse_spotify_error(e)}
+        _trim_undo_snapshot()
+        return {"ok": False, "error": _parse_spotify_error(e), "restored_count": restored_so_far}
+    except SpotifyRateLimitError as e:
+        _trim_undo_snapshot()
+        decky.logger.debug("undo_playlist_clean(%s) rate limited: %s", clean_undo_id, e)
+        return {
+            "ok": False,
+            "error": str(e),
+            "rate_limited": True,
+            "restored_count": restored_so_far,
+        }
     except Exception as e:
+        _trim_undo_snapshot()
         decky.logger.error("undo_playlist_clean(%s) failed: %s", clean_undo_id, e)
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": str(e), "restored_count": restored_so_far}
 
 
 async def smart_shuffle_playlist(
@@ -608,6 +636,9 @@ async def smart_shuffle_playlist(
             )
         except urllib.error.HTTPError as e:
             return {"ok": False, "error": _parse_spotify_error(e)}
+        except SpotifyRateLimitError as e:
+            decky.logger.debug("smart_shuffle_playlist(%s) rate limited: %s", pid, e)
+            return {"ok": False, "error": str(e), "rate_limited": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 

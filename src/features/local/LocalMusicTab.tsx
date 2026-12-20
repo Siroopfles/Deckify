@@ -194,13 +194,23 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
     kind: "album" | "artist" | "folder";
     key: string;
     label: string;
+    artist?: string;
   } | null>(null);
   const [actionTrack, setActionTrack] = useState<LocalTrackRecord | null>(null);
   const [revealPathOpen, setRevealPathOpen] = useState(false);
+  const loadSeqRef = useRef(0);
+  const queryRef = useRef("");
+  const skipInitialQueryRef = useRef(true);
+
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
 
   const loadLibrary = useCallback(async (searchText: string) => {
+    const seq = ++loadSeqRef.current;
     try {
       const res = await rpcClient.getLocalLibrary("all", searchText);
+      if (seq !== loadSeqRef.current) return;
       if (res?.ok === false) {
         setScanError(String(res.error || ""));
         return;
@@ -210,6 +220,7 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
       setAlbums(Array.isArray(res?.albums) ? (res.albums as LocalAlbumGroup[]) : []);
       setFolders(normalizeFolders(res?.folders));
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setScanError(t("localMusic.scanFailedError"));
     }
   }, [t]);
@@ -230,22 +241,25 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
         setScanError(msg);
         emitToast(msg, showToast);
       } finally {
-        await loadLibrary(query);
+        await loadLibrary(queryRef.current);
         setIsScanning(false);
       }
     },
-    [loadLibrary, query, showToast, t],
+    [loadLibrary, showToast, t],
   );
 
-  // Lazy scan on tab mount (D-08)
+  // Lazy scan on tab mount (D-08) — runScan loads the library in finally
   useEffect(() => {
-    void loadLibrary("");
     void runScan(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-query library when search changes
+  // Re-query library when search changes (skip initial mount since runScan fetches it)
   useEffect(() => {
+    if (skipInitialQueryRef.current) {
+      skipInitialQueryRef.current = false;
+      return;
+    }
     void loadLibrary(query);
   }, [loadLibrary, query]);
 
@@ -338,7 +352,9 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
     if (!drillGroup) return tracks;
     if (drillGroup.kind === "album") {
       return tracks.filter(
-        (tr) => (tr.album || "Unknown Album") === drillGroup.key,
+        (tr) =>
+          (tr.album || "Unknown Album") === drillGroup.key &&
+          (!drillGroup.artist || (tr.artist || "Unknown Artist") === drillGroup.artist),
       );
     }
     if (drillGroup.kind === "artist") {
@@ -377,86 +393,100 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
     const formatLabel = getTrackFormatLabel(track);
 
     return (
-      <InteractiveRow
+      <Focusable
         key={track.path}
-        data-testid="local-track-row"
-        data-deckify-list-item="true"
-        data-deckify-label={title}
-        onFocus={() => onFocusTrack?.(track)}
-        onBlur={() => onFocusTrack?.(null)}
-        onClick={() => void handlePlayTrack(track, list)}
+        flow-children="horizontal"
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 12,
-          padding: "8px 12px",
+          gap: 6,
+          padding: "4px 8px",
           borderRadius: 8,
           background: isActive
             ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.14)"
             : "var(--deckify-surface, rgba(255,255,255,0.04))",
         }}
       >
-        <DeckifyImage
-          src={getCoverSrc(track)}
-          width={36}
-          height={36}
-          style={{ borderRadius: 6, flexShrink: 0 }}
-          fallback={<FaMusic size={14} color="var(--deckify-text-muted, #B8BCBF)" />}
-        />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
+        <InteractiveRow
+          data-testid="local-track-row"
+          data-deckify-list-item="true"
+          data-deckify-label={title}
+          onFocus={() => onFocusTrack?.(track)}
+          onBlur={() => onFocusTrack?.(null)}
+          onClick={() => void handlePlayTrack(track, list)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "4px 4px",
+            borderRadius: 6,
+            background: "transparent",
+          }}
+        >
+          <DeckifyImage
+            src={getCoverSrc(track)}
+            width={36}
+            height={36}
+            style={{ borderRadius: 6, flexShrink: 0 }}
+            fallback={<FaMusic size={14} color="var(--deckify-text-muted, #B8BCBF)" />}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                color: isActive
+                  ? "var(--deckify-accent, #1DB954)"
+                  : "var(--deckify-text, #FFFFFF)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {title}
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 400,
+                color: "var(--deckify-text-muted, #B8BCBF)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {subtitle}
+            </div>
+          </div>
+          <span
             style={{
-              fontSize: 14,
+              fontSize: 12,
               fontWeight: 600,
-              color: isActive
-                ? "var(--deckify-accent, #1DB954)"
-                : "var(--deckify-text, #FFFFFF)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              padding: "2px 6px",
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.16)",
+              color: "var(--deckify-text-muted, #B8BCBF)",
+              flexShrink: 0,
             }}
           >
-            {title}
-          </div>
-          <div
+            {t("localMusic.formatBadge", { format: formatLabel })}
+          </span>
+          <span
             style={{
               fontSize: 12,
               fontWeight: 400,
               color: "var(--deckify-text-muted, #B8BCBF)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              fontVariantNumeric: "tabular-nums",
+              minWidth: 36,
+              textAlign: "right",
+              flexShrink: 0,
             }}
           >
-            {subtitle}
-          </div>
-        </div>
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 600,
-            padding: "2px 6px",
-            borderRadius: 4,
-            border: "1px solid rgba(255,255,255,0.16)",
-            color: "var(--deckify-text-muted, #B8BCBF)",
-            flexShrink: 0,
-          }}
-        >
-          {t("localMusic.formatBadge", { format: formatLabel })}
-        </span>
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 400,
-            color: "var(--deckify-text-muted, #B8BCBF)",
-            fontVariantNumeric: "tabular-nums",
-            minWidth: 36,
-            textAlign: "right",
-            flexShrink: 0,
-          }}
-        >
-          {formatMs(track.duration_ms ?? 0)}
-        </span>
+            {formatMs(track.duration_ms ?? 0)}
+          </span>
+        </InteractiveRow>
         <DeckifyPillButton
           data-testid="local-track-like-btn"
           aria-label={t("localMusic.likeUnavailableToast")}
@@ -479,7 +509,7 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
         >
           <FaEllipsisV size={12} />
         </DeckifyPillButton>
-      </InteractiveRow>
+      </Focusable>
     );
   };
 
@@ -835,7 +865,7 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
               data-deckify-list-item="true"
               data-deckify-label={album.name}
               onClick={() =>
-                setDrillGroup({ kind: "album", key: album.name, label: album.name })
+                setDrillGroup({ kind: "album", key: album.name, label: album.name, artist: album.artist })
               }
               style={{
                 display: "flex",

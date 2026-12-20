@@ -110,6 +110,7 @@ function depsChanged(prev?: unknown[], next?: unknown[]): boolean {
 }
 
 vi.mock("react", () => ({
+  useMemo: (fn: () => unknown) => fn(),
   useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: unknown;

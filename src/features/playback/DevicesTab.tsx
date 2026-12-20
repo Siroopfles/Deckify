@@ -559,6 +559,24 @@ function DevicesListSection({
       />
     );
   }
+  if (!isLoading && remoteDevices.length === 0) {
+    return (
+      <div
+        data-testid="no-remote-devices-message"
+        style={{
+          padding: "12px 14px",
+          borderRadius: 10,
+          background: "rgba(255,255,255,0.04)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          fontSize: 12,
+          opacity: 0.72,
+          lineHeight: 1.4,
+        }}
+      >
+        No other Spotify Connect devices found. Open Spotify on another device on your network to transfer playback.
+      </div>
+    );
+  }
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, maxWidth: "100%" }}>
       {remoteDevices.map((d) => (
@@ -666,7 +684,11 @@ function useWolHosts(hostsProp: WolHostEntry[] | undefined, showToast: (msg: str
   const handleCheck = async (host: WolHostEntry, key: string) => {
     const targetHost =
       host.host ||
-      (host.broadcast_ip && host.broadcast_ip !== "255.255.255.255" ? host.broadcast_ip : host.name);
+      (host.broadcast_ip && host.broadcast_ip !== "255.255.255.255" ? host.broadcast_ip : "");
+    if (!targetHost) {
+      showToast(`No host or IP configured for ${host.name}`);
+      return;
+    }
     setCheckingKey(key);
     try {
       const res = await rpcClient.checkWolHostStatus(targetHost, host.check_port || 22);

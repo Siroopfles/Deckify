@@ -79,7 +79,7 @@ function usePlaylistFormSubmit(
       await withAbortSignal(onSubmit(name.trim(), description.trim()), controller.signal);
     } catch (err) {
       if (controller.signal.aborted || isAbortError(err)) return;
-      throw err;
+      setError(err instanceof Error && err.message ? err.message : "Failed to save playlist. Please try again.");
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

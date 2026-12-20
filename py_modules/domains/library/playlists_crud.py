@@ -1,11 +1,9 @@
 """Playlist CRUD, folder hierarchy, mix toggles, and track mutation handlers."""
 
 import contextlib
-import re
 import secrets
 import sys
 import urllib.error
-import urllib.parse
 
 from py_modules.core.config import SPOTIFY_CDP_PORT, _save_settings as _default_save_settings
 from py_modules.core.decky_shim import decky
@@ -86,13 +84,13 @@ async def _get_current_user_id(plugin, token: str) -> str:
 
 async def add_track_to_playlist(plugin, playlist_id: str, track_uri: str) -> dict:
     """Add a track URI to a playlist via Spotify's /playlists/{id}/items endpoint with CDP fallback."""
-    pid = (playlist_id or "").strip()
-    if pid.startswith("spotify:playlist:"):
-        pid = pid.split(":")[-1]
+    pid = _validate_playlist_id(playlist_id)
+    if not pid:
+        return {"ok": False, "error": "Invalid playlist_id"}
     uri = (track_uri or "").strip()
     if uri and not uri.startswith("spotify:"):
         uri = f"spotify:track:{uri}"
-    if not pid or not uri:
+    if not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
     if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
         enqueue_offline_mutation(
@@ -256,11 +254,9 @@ async def manage_playlist_folder(
 
 async def set_native_playlist_mix(plugin, playlist_id: str, enabled: bool = True, play_now: bool = True) -> dict:
     """Toggle native Spotify playlist mixing via Official Spotify Client CDP PlaylistMixingAPI."""
-    pid = (playlist_id or "").strip()
-    if pid.startswith("spotify:playlist:"):
-        pid = pid.split(":")[-1]
+    pid = _validate_playlist_id(playlist_id)
     if not pid:
-        return {"ok": False, "error": "Missing playlist_id"}
+        return {"ok": False, "error": "Invalid playlist_id"}
     uri = f"spotify:playlist:{pid}"
 
     is_librespot_running = bool(plugin._process and plugin._process.poll() is None)
@@ -340,6 +336,16 @@ def _cleanup_deleted_playlist_refs(plugin, pid: str) -> tuple[list, list]:
             pids = folder.get("playlist_ids")
             if isinstance(pids, list):
                 folder["playlist_ids"] = [x for x in pids if x not in targets]
+            pls = folder.get("playlists")
+            if isinstance(pls, list):
+                folder["playlists"] = [
+                    p
+                    for p in pls
+                    if not (
+                        isinstance(p, dict)
+                        and (p.get("id") in targets or p.get("uri") in targets)
+                    )
+                ]
             nested = folder.get("subfolders")
             if isinstance(nested, list):
                 _clean_folders(nested)
@@ -350,6 +356,10 @@ def _cleanup_deleted_playlist_refs(plugin, pid: str) -> tuple[list, list]:
     folders = settings.get("playlist_folders")
     if isinstance(folders, list):
         _clean_folders(folders)
+
+    folder_tree = settings.get("spotify_folder_tree")
+    if isinstance(folder_tree, list):
+        _clean_folders(folder_tree)
 
     _save_settings(settings)
     return (
@@ -422,9 +432,9 @@ async def update_playlist_details(plugin, playlist_id: str, name: str, descripti
     clean_name = (name or "").strip()
     if not clean_name:
         return {"ok": False, "error": "Playlist name cannot be empty"}
-    pid = _normalize_playlist_id(playlist_id)
+    pid = _validate_playlist_id(playlist_id)
     if not pid:
-        return {"ok": False, "error": "Missing playlist_id"}
+        return {"ok": False, "error": "Invalid playlist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
@@ -463,9 +473,9 @@ async def update_playlist_details(plugin, playlist_id: str, name: str, descripti
 
 async def delete_playlist(plugin, playlist_id: str) -> dict:
     """Delete/unfollow a playlist and clean up pinned_playlists and playlist_folders."""
-    pid = _normalize_playlist_id(playlist_id)
+    pid = _validate_playlist_id(playlist_id)
     if not pid:
-        return {"ok": False, "error": "Missing playlist_id"}
+        return {"ok": False, "error": "Invalid playlist_id"}
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
@@ -504,9 +514,9 @@ async def reorder_playlist_tracks(
     target_uid: str = "",
 ) -> dict:
     """Reorder tracks in a playlist via Web API (/items then /tracks) with CDP fallback."""
-    pid = _normalize_playlist_id(playlist_id)
+    pid = _validate_playlist_id(playlist_id)
     if not pid:
-        return {"ok": False, "error": "Missing playlist_id"}
+        return {"ok": False, "error": "Invalid playlist_id"}
     try:
         src = int(from_index)
         dst = int(to_index)
@@ -578,11 +588,13 @@ async def remove_track_from_playlist(
     uid: str = "",
 ) -> dict:
     """Remove a track URI (or single instance by position/uid) from a playlist."""
-    pid = _normalize_playlist_id(playlist_id)
+    pid = _validate_playlist_id(playlist_id)
+    if not pid:
+        return {"ok": False, "error": "Invalid playlist_id"}
     uri = (track_uri or "").strip()
     if uri and not uri.startswith("spotify:"):
         uri = f"spotify:track:{uri}"
-    if not pid or not uri:
+    if not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
     if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
         dedupe_key = f"playlist:{pid}:track:{uri}"

@@ -12,7 +12,7 @@ import { backendControlPlayback, backendSetRepeat, backendSetShuffle, backendSet
 import { type AudioStreamInfo, type EngineSettings, type SpotifyDevice, type TrackMeta, type TvLayoutOverride } from "../../contracts/types";
 
 import { QamOverlayControls, QamTvLayoutOverride } from "./QamQrLoginPanel";
-import { ButtonClickEvent, gamepadFocusProps } from "./QamPinnedQueueSection";
+import { type ButtonClickEvent, gamepadFocusProps } from "./QamPinnedQueueSection";
 import { QamProgressLeaf, type QamState } from "./QuickAccessMenu";
 
 interface QamTransportRowProps {
@@ -447,6 +447,22 @@ const QamBindGameRow: FC<{ activeGameAppId: number | null; onQuickBind: () => vo
     </PanelSectionRow>
   ) : null;
 
+const QamDeviceDropdownRow: FC<{
+  devices: SpotifyDevice[];
+  activeDeviceId: string | null;
+  onTransfer: (opt: { data: string; label: string }) => void;
+}> = ({ devices, activeDeviceId, onTransfer }) =>
+  devices.length > 0 ? (
+    <PanelSectionRow>
+      <DropdownItem
+        label="Playback Device"
+        rgOptions={devices.map((d) => ({ data: d.id, label: `${d.name}${d.is_active ? " (Active)" : ""}` }))}
+        selectedOption={activeDeviceId || devices.find((d) => d.is_active)?.id || devices[0]?.id}
+        onChange={onTransfer}
+      />
+    </PanelSectionRow>
+  ) : null;
+
 const QamDeviceAndEngineRows: FC<{
   devices: SpotifyDevice[];
   activeDeviceId: string | null;
@@ -458,16 +474,7 @@ const QamDeviceAndEngineRows: FC<{
   onToggleEngine: (enable: boolean) => void;
 }> = ({ devices, activeDeviceId, onTransfer, activeBackend, running, toggling, audioStreamInfo, onToggleEngine }) => (
   <>
-    {devices.length > 0 && (
-      <PanelSectionRow>
-        <DropdownItem
-          label="Playback Device"
-          rgOptions={devices.map((d) => ({ data: d.id, label: `${d.name}${d.is_active ? " (Active)" : ""}` }))}
-          selectedOption={activeDeviceId || devices.find((d) => d.is_active)?.id || devices[0]?.id}
-          onChange={onTransfer}
-        />
-      </PanelSectionRow>
-    )}
+    <QamDeviceDropdownRow devices={devices} activeDeviceId={activeDeviceId} onTransfer={onTransfer} />
     <PanelSectionRow>
       <ToggleField
         label={activeBackend === "spotify_client" ? "Spotify Client" : "librespot Engine"}
@@ -500,16 +507,11 @@ const QamIdleSecondaryControls: FC<{
     {travelRow}
     <QamTvLayoutOverride currentOverride={props.currentTvOverride} onSelect={props.onSelectTvOverride} />
     <QamBindGameRow activeGameAppId={props.activeGameAppId} onQuickBind={props.onQuickBind} />
-    {props.devices.length > 0 && (
-      <PanelSectionRow>
-        <DropdownItem
-          label="Playback Device"
-          rgOptions={props.devices.map((d) => ({ data: d.id, label: `${d.name}${d.is_active ? " (Active)" : ""}` }))}
-          selectedOption={props.activeDeviceId || props.devices.find((d) => d.is_active)?.id || props.devices[0]?.id}
-          onChange={props.onTransfer}
-        />
-      </PanelSectionRow>
-    )}
+    <QamDeviceDropdownRow
+      devices={props.devices}
+      activeDeviceId={props.activeDeviceId}
+      onTransfer={props.onTransfer}
+    />
     <QamOverlayControls settings={props.settings} setSettings={props.setSettings} />
   </>
 );

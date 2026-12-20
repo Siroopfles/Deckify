@@ -1,5 +1,5 @@
 import { FC, useEffect, useState } from "react";
-import { Dropdown, Focusable } from "@decky/ui";
+import { Dropdown, Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { FaRandom, FaStepBackward, FaPlay, FaPause, FaStepForward, FaRedo, FaUndo, FaHeart, FaRegHeart, FaVolumeMute, FaVolumeUp, FaPlus, FaQrcode, FaTv, FaListUl, FaChevronDown, FaChevronUp } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
@@ -384,16 +384,42 @@ export const VolumeBar: FC<{ volume: number; handleVolumeDelta: (delta: number) 
     <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32} aria-label="Volume Down">
       <FaVolumeMute size={12} />
     </RoundBtn>
-    <InteractiveRow
-      onClick={() => {}}
+    <Focusable
+      role="slider"
+      aria-label="Volume"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={volume}
+      onClick={(e) => {
+        const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+        if (!rect || rect.width <= 0) return;
+        const pct = Math.min(100, Math.max(0, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+        handleVolumeDelta(pct - volume);
+      }}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") handleVolumeDelta(-5);
         if (e.key === "ArrowRight") handleVolumeDelta(5);
       }}
-      style={{ flex: 1, height: 10, background: "rgba(255,255,255,0.15)", borderRadius: 5, padding: 0, overflow: "hidden" }}
+      onGamepadDirection={(e: GamepadEvent): boolean => {
+        const btn = e.detail?.button;
+        if (btn === GamepadButton.DIR_LEFT) {
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          handleVolumeDelta(-5);
+          return true;
+        }
+        if (btn === GamepadButton.DIR_RIGHT) {
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          handleVolumeDelta(5);
+          return true;
+        }
+        return false;
+      }}
+      style={{ flex: 1, height: 10, background: "rgba(255,255,255,0.15)", borderRadius: 5, padding: 0, overflow: "hidden", cursor: "pointer" }}
     >
       <div style={{ width: `${volume}%`, height: "100%", background: "var(--deckify-accent, #1DB954)" }} />
-    </InteractiveRow>
+    </Focusable>
     <RoundBtn onClick={() => handleVolumeDelta(5)} size={32} aria-label="Volume Up">
       <FaVolumeUp size={12} />
     </RoundBtn>
@@ -484,13 +510,13 @@ export function renderAiDjButton({
           borderRadius: 999,
           fontSize: 12,
           fontWeight: 700,
-          background: aiDjActive ? "rgba(29, 185, 84, 0.2)" : "rgba(255,255,255,0.1)",
-          border: `1px solid ${aiDjActive ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.2)"}`,
+          background: "rgba(29, 185, 84, 0.2)",
+          border: "1px solid var(--deckify-accent, #1DB954)",
           color: isSpotifyClient ? "#fff" : "rgba(255,255,255,0.55)",
           opacity: isSpotifyClient ? 1 : 0.7,
         }}
       >
-        {aiDjActive ? "Next DJ Vibe" : "AI DJ"}
+        Next DJ Vibe
       </InteractiveRow>
       {!isSpotifyClient && (
         <span style={{ fontSize: 11, opacity: 0.6 }}>Requires Official Spotify Client</span>

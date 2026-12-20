@@ -48,6 +48,7 @@ export const QamProgressLeaf: FC<{
     isPlaying,
     durationMs,
     trackId,
+    playbackSpeed,
     onSeekCommit,
   });
   const durationSec = Math.floor(durationMs / 1000);

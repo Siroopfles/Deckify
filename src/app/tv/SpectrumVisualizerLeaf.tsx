@@ -8,7 +8,7 @@ export { isValidCanvasUrl };
 import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/components/InteractiveRow";
 import { ProgressScrubBar } from "../../features/playback/NowPlayingTab";
 
-import { BURNIN_GUARD_IDLE_MS, CLAMP_2_LINES, ELLIPSIS_ROW_TEXT, SpectrumVisualizer, getVisualizerStyleLabel } from "./TvSplitView";
+import { BURNIN_GUARD_IDLE_MS, CLAMP_2_LINES, ELLIPSIS_ROW_TEXT, SpectrumVisualizer, getVisualizerStyleLabel } from "./tvShared";
 
 export function useBurnInGuard(enabled: boolean) {
   const [isIdleDimmed, setIsIdleDimmed] = useState(false);

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import sqlite3
@@ -12,13 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from py_modules.core.config import CACHE_DIR
-from py_modules.core.decky_shim import decky
-from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.core.storage_schema import (
     ALLOWED_OUTBOX_MUTATION_TYPES,
     COALESCE_FLUSH_INTERVAL_S,
     DEFAULT_CACHE_TTL_SECONDS,
-    DEFAULT_IMAGE_CACHE_BYTES,
     DEFAULT_PROFILE_ID,
     MAX_CACHE_QUOTA_MB,
     MAX_OUTBOX_ROWS,
@@ -34,7 +30,9 @@ class StorageCacheMixin:
     _cache_quota_mb: int
     _dirty_cache_touches: dict[str, tuple[str, str | None, int, float, float | None]]
     _dirty_bookmark: dict[str, Any] | None
+    _dirty_bookmark_profile_id: str | None
     _dirty_bookmark_pending: bool
+    _active_profile_id: str
     _dirty_queue_meta: dict[str, tuple[str, float]]
     _last_coalesce_flush_mono: float
 
@@ -55,6 +53,7 @@ class StorageCacheMixin:
                 if not isinstance(payload, dict):
                     raise ValueError("session_bookmark payload must be a dict")
                 self._dirty_bookmark = dict(payload)
+                self._dirty_bookmark_profile_id = self._active_profile_id
                 self._dirty_bookmark_pending = True
             elif kind in ("cache_touch", "touch_cache_entry"):
                 cache_key = args[0] if len(args) > 0 else kwargs["cache_key"]
@@ -130,7 +129,11 @@ class StorageCacheMixin:
                             payload_json = excluded.payload_json,
                             updated_at = excluded.updated_at
                         """,
-                        (self._active_profile_id, json.dumps(self._dirty_bookmark), wall_now),
+                        (
+                            self._dirty_bookmark_profile_id or self._active_profile_id,
+                            json.dumps(self._dirty_bookmark),
+                            wall_now,
+                        ),
                     )
                 for cache_key, (category, file_path, size_val, ts, expires_at) in self._dirty_cache_touches.items():
                     conn.execute(
@@ -161,6 +164,7 @@ class StorageCacheMixin:
                     )
 
             self._dirty_bookmark = None
+            self._dirty_bookmark_profile_id = None
             self._dirty_bookmark_pending = False
             self._dirty_cache_touches.clear()
             self._dirty_queue_meta.clear()
@@ -269,8 +273,7 @@ class StorageCacheMixin:
             for root in self._allowed_cache_roots():
                 if resolved != root and resolved.is_relative_to(root):
                     rel = resolved.relative_to(root)
-                    safe_target = resolve_safe_cache_path(resolved.parent, resolved.name)
-                    if safe_target == resolved and rel.parts:
+                    if rel.parts:
                         return resolved
         except (OSError, ValueError):
             return None
@@ -498,6 +501,9 @@ class StorageCacheMixin:
             if all(t in ("like_track", "unlike_track") for t in types) or all(
                 t in ("playlist_add", "playlist_remove") for t in types
             ):
+                # Assumption: alternating pairs queued while offline (e.g. like -> unlike)
+                # start from the opposite persisted server state, so cancelling the whole
+                # group restores the prior state; same-endpoint runs collapse to the last entry.
                 if types[0] != types[-1]:
                     ids_to_delete.extend(int(r["id"]) for r in group)
                 else:

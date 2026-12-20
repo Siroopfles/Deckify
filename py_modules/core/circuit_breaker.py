@@ -137,6 +137,12 @@ class CircuitBreaker:
             self._half_open_in_flight = False
             return cooldown
 
+    def release_probe(self) -> None:
+        """Release an in-flight half-open probe slot without altering state or failure count."""
+        with self._lock:
+            if self._state == "half_open" and self._half_open_in_flight:
+                self._half_open_in_flight = False
+
     def reset(self) -> None:
         with self._lock:
             self._state = "closed"

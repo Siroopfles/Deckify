@@ -41,8 +41,8 @@ describe("chords schema and defaults", () => {
     expect(GAMEPAD_BUTTON.STEAM_QUICK_MENU).toBe(28);
 
     expect(CANONICAL_GUIDE_ID).toBe(27);
-    expect([...GUIDE_BUTTON_IDS]).toEqual([27, 28, 13, 14]);
-    expect([...RESERVED_VALVE_TARGET_BUTTONS]).toEqual([3, 5, 6]);
+    expect([...GUIDE_BUTTON_IDS]).toEqual([27, 28]);
+    expect([...RESERVED_VALVE_TARGET_BUTTONS]).toEqual([2, 5, 6]);
     expect(GUIDE_EXPIRY_MS).toBe(4000);
     expect(MAX_CHORD_BUTTONS).toBe(4);
 
@@ -249,7 +249,7 @@ describe("createChordMatcher core matching", () => {
 
     matcher.onButtonUp(3);
     matcher.onButtonUp(23);
-    expect(matcher.onButtonDown(13)).toBeNull();
+    expect(matcher.onButtonDown(28)).toBeNull();
     expect(matcher.onButtonDown(1)).toBe("play_pause");
     expect(onFire).toHaveBeenCalledTimes(4);
     expect(onFire).toHaveBeenLastCalledWith("play_pause");
@@ -290,11 +290,11 @@ describe("createChordMatcher guideHeld expiry", () => {
     vi.useRealTimers();
   });
 
-  it("expires guideHeld automatically at 4000ms via timer and timestamp guard across all guide IDs (27, 28, 13, 14)", () => {
+  it("expires guideHeld automatically at 4000ms via timer and timestamp guard across guide IDs (27, 28)", () => {
     vi.useFakeTimers();
 
     const guideBindings: ChordBindingsMap = { ...DEFAULT_CHORD_BINDINGS, next: [12, 27] };
-    for (const guideId of [27, 28, 13, 14]) {
+    for (const guideId of [27, 28]) {
       const onFire = vi.fn();
       const matcher = createChordMatcher(guideBindings, { onFire });
 

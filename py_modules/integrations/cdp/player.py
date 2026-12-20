@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import urllib.parse
 
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, SPOTIFY_CDP_PORT
 from py_modules.integrations.cdp.client import (
@@ -871,14 +872,22 @@ const extractJamIsHost = (sess, defaultHost) => Boolean(
 
 
 def _validate_jam_join_url(url: object) -> str | None:
-    """Validate Spotify Jam invite URL to allow only https:// URLs (INT-35, T-49-15)."""
+    """Validate Spotify Jam invite URL to allow only clean https:// Spotify URLs (INT-35, T-49-15)."""
     if not isinstance(url, str):
         return None
     cleaned = url.strip()
     if not cleaned:
         return None
-    low = cleaned.lower()
-    if not low.startswith("https://"):
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(cleaned)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https" or parsed.username or parsed.password:
+        return None
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in ("open.spotify.com", "spotify.link") and not host.endswith(".spotify.com"):
         return None
     return cleaned
 

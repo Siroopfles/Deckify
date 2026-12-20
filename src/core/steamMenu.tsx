@@ -1,4 +1,4 @@
-import { createElement, type ReactElement } from "react";
+import { cloneElement, createElement, isValidElement, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { findInReactTree, getReactRoot } from "@decky/ui";
 
 export interface SteamMenuEntry {
@@ -104,18 +104,49 @@ export function setMenuPosition(pos: number): number {
   return clamped;
 }
 
-function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>): unknown {
+function replaceArrayInTree(
+  node: unknown,
+  target: MenuElement[],
+  replacement: MenuElement[],
+  visited = new Set<object>(),
+): { node: unknown; replaced: boolean } {
+  if (node === target) return { node: replacement, replaced: true };
+  if (!node || typeof node !== "object" || visited.has(node)) {
+    return { node, replaced: false };
+  }
+  visited.add(node);
+
+  if (Array.isArray(node)) {
+    let changed = false;
+    const next = node.map((child) => {
+      const res = replaceArrayInTree(child, target, replacement, visited);
+      if (res.replaced) changed = true;
+      return res.node;
+    });
+    return changed ? { node: next, replaced: true } : { node, replaced: false };
+  }
+
+  const props = (node as { props?: Record<string, unknown> }).props;
+  if (props && typeof props === "object" && "children" in props) {
+    const res = replaceArrayInTree(props.children, target, replacement, visited);
+    if (res.replaced) {
+      return {
+        node: isValidElement(node)
+          ? cloneElement(node as ReactElement<Record<string, unknown>>, undefined, res.node as ReactNode)
+          : { ...(node as Record<string, unknown>), props: { ...props, children: res.node } },
+        replaced: true,
+      };
+    }
+  }
+  return { node, replaced: false };
+}
+
+function injectMenuItems(output: unknown, s: State): unknown {
   const items = findInReactTree(
     output,
     (n: unknown) => Array.isArray(n) && n.some(isMenuItem)
   ) as MenuElement[] | null;
   if (!Array.isArray(items)) return output;
-
-  arrays.add(items);
-  if (arrays.size > 32) {
-    const oldest = arrays.values().next().value;
-    if (oldest) arrays.delete(oldest);
-  }
 
   const nextItems = items.filter((item) => !ownedItem(item));
 
@@ -155,10 +186,9 @@ function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>):
       }) as MenuElement
     )
   );
-  // Clone without mutating the original items array in-place (FE-CORE-12)
-  items.length = 0;
-  items.push(...nextItems);
-  return output;
+  // Return a cloned element tree without mutating the original items array in-place (FE-CORE-12)
+  const replaced = replaceArrayInTree(output, items, nextItems);
+  return replaced.replaced ? replaced.node : output;
 }
 
 function install(s: State): boolean {
@@ -173,16 +203,18 @@ function install(s: State): boolean {
   const original: (...args: unknown[]) => unknown = node.return.type;
   let innerOriginal: ((...args: unknown[]) => unknown) | undefined;
   let innerWrapper: ((...args: unknown[]) => unknown) | undefined;
-  const elements = new Set<MenuElement>();
-  const arrays = new Set<MenuElement[]>();
   let disposed = false;
 
   const wrapper = function (this: unknown, ...args: unknown[]) {
     const result = original.apply(this, args) as RenderOutput | null | undefined;
     if (disposed) return result;
     try {
-      const element = result?.props?.children?.props?.children?.[0];
-      if (!element?.type || typeof element.type !== "function") return result;
+      const middle = result?.props?.children;
+      const childrenArr = middle?.props?.children;
+      const element = Array.isArray(childrenArr) ? childrenArr[0] : undefined;
+      if (!result || !middle || !Array.isArray(childrenArr) || !element?.type || typeof element.type !== "function") {
+        return result;
+      }
 
       if (!innerWrapper) {
         innerOriginal = element.type;
@@ -190,7 +222,7 @@ function install(s: State): boolean {
           const innerOut = innerOriginal?.apply(this, innerArgs);
           if (disposed) return innerOut;
           try {
-            return injectMenuItems(innerOut, s, arrays);
+            return injectMenuItems(innerOut, s);
           } catch (err) {
             console.debug("[Deckify Steam Menu] inject error:", err);
             return innerOut;
@@ -199,12 +231,31 @@ function install(s: State): boolean {
       }
 
       if (element.type === innerOriginal) {
-        element.type = innerWrapper;
-        elements.add(element);
-        if (elements.size > 32) {
-          const oldest = elements.values().next().value;
-          if (oldest) elements.delete(oldest);
-        }
+        const clonedElement = isValidElement(element)
+          ? createElement(
+              innerWrapper as unknown as ComponentType<Record<string, unknown>>,
+              {
+                ...(element.props as Record<string, unknown>),
+                ...(element.key != null ? { key: element.key } : {}),
+              },
+            )
+          : ({ ...element, type: innerWrapper } as MenuElement);
+        const nextChildren = [...childrenArr] as unknown as ReactNode[];
+        nextChildren[0] = clonedElement as unknown as ReactNode;
+        const nextMiddle = isValidElement(middle)
+          ? cloneElement(
+              middle as ReactElement<Record<string, unknown>>,
+              undefined,
+              nextChildren,
+            )
+          : { ...middle, props: { ...middle.props, children: nextChildren } };
+        return isValidElement(result)
+          ? cloneElement(
+              result as ReactElement<Record<string, unknown>>,
+              undefined,
+              nextMiddle as unknown as ReactNode,
+            )
+          : { ...result, props: { ...result.props, children: nextMiddle } };
       }
       return result;
     } catch (err) {
@@ -220,16 +271,6 @@ function install(s: State): boolean {
     disposed = true;
     if (parent.type === wrapper) parent.type = original;
     if (parent.alternate?.type === wrapper) parent.alternate.type = original;
-    for (const el of elements) {
-      if (el.type === innerWrapper) el.type = innerOriginal;
-    }
-    elements.clear();
-    for (const items of arrays) {
-      for (let i = items.length - 1; i >= 0; i--) {
-        if (ownedItem(items[i])) items.splice(i, 1);
-      }
-    }
-    arrays.clear();
   };
 
   return true;

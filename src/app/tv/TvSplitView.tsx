@@ -1,6 +1,5 @@
 import { CSSProperties, FC, useEffect, useMemo, useRef, useState } from "react";
-import { addEventListener, removeEventListener } from "@decky/api";
-import { FeatureStatus, JamSessionStatus, SpectrumBandsEvent, StatusResponse, SyncedLine, TrackItem, TvVisualizerStyle, ViewMode, isFeatureActive } from "../../contracts/types";
+import { FeatureStatus, JamSessionStatus, StatusResponse, SyncedLine, TrackItem, TvVisualizerStyle, ViewMode, isFeatureActive } from "../../contracts/types";
 import { useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { isValidCanvasUrl } from "../../shared/components/imagePipeline";
@@ -9,44 +8,23 @@ import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBounda
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { useTranslation } from "../../i18n";
-import { rpcClient } from "../../core/rpcClient";
+import { useTrackCanvasUrl } from "../../shared/hooks/useTrackCanvasUrl";
 import { type KlyricWord, buildLyricLineKey, matchTlyricLine, parseKlyric, parseTlyric, readKlyricWords, readTranslationText } from "../../features/playback/lyricsParsing";
 
 import { TvLeftPane, TvTopBar, TvUpNextPane, useBurnInGuard } from "./SpectrumVisualizerLeaf";
-
-const BAND_COUNT = 16;
-
-const IDLE_SCALE = 0.04;
-
-export const BURNIN_GUARD_IDLE_MS = 5 * 60 * 1000;
-
-export const CLAMP_2_LINES: CSSProperties = {
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  minWidth: 0,
-};
-
-export const ELLIPSIS_ROW_TEXT: CSSProperties = {
-  minWidth: 0,
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-};
-
-const STATUS_PILL_STYLE: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: "4px 12px",
-  borderRadius: 999,
-  background: "#1C1C1C",
-  color: "rgba(255,255,255,0.75)",
-  fontSize: 14,
-  fontWeight: 700,
-  lineHeight: 1.2,
+import {
+  BURNIN_GUARD_IDLE_MS,
+  CLAMP_2_LINES,
+  ELLIPSIS_ROW_TEXT,
+  SpectrumVisualizer,
+  getVisualizerStyleLabel,
+} from "./tvShared";
+export {
+  BURNIN_GUARD_IDLE_MS,
+  CLAMP_2_LINES,
+  ELLIPSIS_ROW_TEXT,
+  SpectrumVisualizer,
+  getVisualizerStyleLabel,
 };
 
 export interface TvSplitViewProps {
@@ -85,167 +63,6 @@ export interface TvSplitViewProps {
   canvasEnabled?: boolean;
   canvasUrl?: string | null;
 }
-
-export function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
-  if (style === "bottom_strip") return "Bottom Strip";
-  if (style === "mirrored_bars") return "Mirrored Bars";
-  return "Left Bars";
-}
-
-function normalizeBands(input: unknown): number[] {
-  if (!Array.isArray(input)) return new Array<number>(BAND_COUNT).fill(0);
-  const out = new Array<number>(BAND_COUNT).fill(0);
-  for (let i = 0; i < BAND_COUNT; i++) {
-    const val = Number(input[i]);
-    out[i] = Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0;
-  }
-  return out;
-}
-
-function getSpectrumGateMessage(
-  reason: SpectrumBandsEvent["reason"] | undefined,
-  animationsSuspended: boolean,
-): string | null {
-  if (animationsSuspended || reason === "eco_mode") {
-    return "Eco-Mode active";
-  }
-  if (reason === "remote_device" || reason === "parec_unavailable") {
-    return "Remote device — local spectrum off";
-  }
-  return null;
-}
-
-const SPECTRUM_ACTIVE_THROTTLE_MS = 16;
-
-const SPECTRUM_ECO_THROTTLE_MS = 66;
-
-interface UseSpectrumBandsOptions {
-  enabled: boolean;
-  isPlaying: boolean;
-  animationsSuspended: boolean;
-}
-
-function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectrumBandsOptions) {
-  const [bands, setBands] = useState<number[]>(() => new Array<number>(BAND_COUNT).fill(0));
-  const [spectrumReason, setSpectrumReason] = useState<SpectrumBandsEvent["reason"] | undefined>(undefined);
-  const lastUpdateRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (!enabled || !isPlaying || animationsSuspended) {
-      setSpectrumReason(undefined);
-      return;
-    }
-    if (typeof document !== "undefined" && document.hidden) return;
-    if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
-
-    let minIntervalMs = SPECTRUM_ACTIVE_THROTTLE_MS;
-    const handler = (payload: SpectrumBandsEvent) => {
-      if (!payload) return;
-      if (typeof document !== "undefined" && document.hidden) return;
-      const now = Date.now();
-      if (payload.reason === "eco_mode") {
-        minIntervalMs = SPECTRUM_ECO_THROTTLE_MS;
-      }
-      if (payload.reason !== undefined) {
-        setSpectrumReason(payload.reason);
-      }
-      if (Array.isArray(payload.bands)) {
-        if (now - lastUpdateRef.current < minIntervalMs) return;
-        lastUpdateRef.current = now;
-        setBands(normalizeBands(payload.bands));
-      }
-    };
-
-    const handleVisibilityChange = () => {
-      if (typeof document !== "undefined" && document.hidden) {
-        setBands(new Array<number>(BAND_COUNT).fill(0));
-      }
-    };
-
-    addEventListener("spectrum_bands", handler);
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
-    return () => {
-      removeEventListener("spectrum_bands", handler);
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange);
-      }
-    };
-  }, [enabled, isPlaying, animationsSuspended]);
-
-  return { bands, spectrumReason };
-}
-
-interface SpectrumVisualizerProps {
-  isPlaying: boolean;
-  enabled: boolean;
-  styleMode: TvVisualizerStyle;
-  animationsSuspended: boolean;
-}
-
-export const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
-  isPlaying,
-  enabled,
-  styleMode,
-  animationsSuspended,
-}) => {
-  const { bands, spectrumReason } = useSpectrumBands({
-    enabled,
-    isPlaying,
-    animationsSuspended,
-  });
-
-  if (!enabled) return null;
-
-  const gateMsg = getSpectrumGateMessage(spectrumReason, animationsSuspended);
-  if (gateMsg) {
-    return (
-      <div
-        data-testid="tv-status-pill"
-        style={{ display: "flex", justifyContent: "center", width: "100%", padding: "4px 0" }}
-      >
-        <span style={STATUS_PILL_STYLE}>{gateMsg}</span>
-      </div>
-    );
-  }
-
-  const isPaused = !isPlaying || spectrumReason === "paused";
-  const isMirrored = styleMode === "mirrored_bars";
-  const barHeight = styleMode === "bottom_strip" ? 36 : 48;
-
-  return (
-    <div
-      data-testid="tv-spectrum-container"
-      style={{
-        width: "100%",
-        height: barHeight,
-        overflow: "hidden",
-        display: "flex",
-        alignItems: isMirrored ? "center" : "flex-end",
-        gap: 4,
-        flexShrink: 0,
-      }}
-    >
-      {bands.map((band, idx) => (
-        <div
-          key={idx}
-          data-testid="spectrum-bar"
-          style={{
-            flex: 1,
-            height: "100%",
-            borderRadius: 2,
-            background: "var(--deckify-accent, #1DB954)",
-            transform: `scaleY(${isPaused ? IDLE_SCALE : Math.max(IDLE_SCALE, band)})`,
-            transformOrigin: isMirrored ? "center" : "bottom",
-            willChange: "transform",
-            transition: "transform 65ms linear",
-          }}
-        />
-      ))}
-    </div>
-  );
-};
 
 function renderDualLyricText(
   text: string,
@@ -598,38 +415,20 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const activeTrack = status?.track_meta ?? status?.track ?? null;
   const trackUri =
     activeTrack?.uri || (activeTrack?.track_id ? `spotify:track:${activeTrack.track_id}` : "");
-  const [fetchedCanvasUrl, setFetchedCanvasUrl] = useState<string | null>(null);
   const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
 
   useEffect(() => {
     setCanvasFailed(false);
-    setFetchedCanvasUrl(null);
   }, [trackUri]);
 
   useEffect(() => {
     setCanvasFailed(false);
   }, [canvasUrlProp]);
 
-  useEffect(() => {
-    if (!effectiveCanvasOptIn || animationsSuspended || canvasUrlProp !== undefined || !trackUri) {
-      setFetchedCanvasUrl(null);
-      return;
-    }
-    let cancelled = false;
-    rpcClient
-      .getTrackCanvas(trackUri)
-      .then((res) => {
-        if (cancelled) return;
-        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
-        setFetchedCanvasUrl(url && isValidCanvasUrl(url) ? url : null);
-      })
-      .catch(() => {
-        if (!cancelled) setFetchedCanvasUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [effectiveCanvasOptIn, animationsSuspended, canvasUrlProp, trackUri]);
+  const fetchedCanvasUrl = useTrackCanvasUrl(
+    effectiveCanvasOptIn && !animationsSuspended && canvasUrlProp === undefined,
+    trackUri,
+  );
 
   const resolvedCanvasUrl =
     effectiveCanvasOptIn && !animationsSuspended && !canvasFailed
@@ -642,7 +441,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       data-active-tab={activeTab}
       onKeyDown={(e) => {
         resetIdleTimer();
-        if (e.key === "Escape" || e.key === "Backspace") {
+        if (e?.key === "Escape" || e?.key === "Backspace") {
           onExitTvMode?.();
         }
       }}
