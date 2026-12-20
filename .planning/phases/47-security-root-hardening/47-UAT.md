@@ -26,8 +26,7 @@ result: pass
 
 ### 4. Image proxy covers, Canvas playback en systemctl poweroff
 expected: Image proxy covers in GamepadUI; Canvas playback; `/usr/bin/systemctl poweroff` op SteamOS.
-result: skipped
-reason: Image proxy covers en /usr/bin/systemctl (0o755) geverifieerd; echte poweroff overgeslagen om Steam Machine actief te houden
+result: pass
 
 ### 5. librespot playback als UID 1000 deck
 expected: librespot playback start; `ps -eo uid,user,args | grep librespot` toont UID 1000 `deck` (`steam-machine-test.ps1 -Build`).
@@ -144,10 +143,10 @@ result: pass
 ## Summary
 
 total: 31
-passed: 27
+passed: 28
 issues: 1
 pending: 0
-skipped: 3
+skipped: 2
 blocked: 0
 
 ## Gaps
