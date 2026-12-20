@@ -131,13 +131,7 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
       if (!steamOverlayActiveRef.current) {
         setGamescopeComposition(1);
       }
-      const interval = setInterval(() => {
-        if (!steamOverlayActiveRef.current) {
-          setGamescopeComposition(1);
-        }
-      }, 500);
       return () => {
-        clearInterval(interval);
         if (!steamOverlayActiveRef.current) {
           setGamescopeComposition(0);
         }
@@ -162,6 +156,8 @@ function useOverlayStatusSync() {
 
   useEffect(() => {
     let mounted = true;
+    let inFlight = false;
+    let ecoPaused = false;
 
     const syncStatus = (s: StatusResponse | null) => {
       if (!mounted || !s) return;
@@ -189,7 +185,22 @@ function useOverlayStatusSync() {
       }
     };
 
-    backendGetStatus().then(syncStatus).catch(() => {});
+    const pollStatusOnce = async () => {
+      if (!mounted || inFlight) return;
+      if (ecoPaused) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      inFlight = true;
+      try {
+        const s = await backendGetStatus();
+        syncStatus(s);
+      } catch (err) {
+        console.debug("Deckify: overlay status poll failed:", err);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void pollStatusOnce();
 
     const unsubMeta = addEventListener<[TrackMeta | null | undefined]>("track_metadata", (meta) => {
       if (!meta) return;
@@ -207,14 +218,21 @@ function useOverlayStatusSync() {
       syncNotificationSettings(st);
       setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
     });
-
-    const poll = setInterval(async () => {
-      try {
-        const s = await backendGetStatus();
-        syncStatus(s);
-      } catch (err) {
-        console.debug("Deckify: overlay status poll failed:", err);
+    const unsubEco = addEventListener<[EcoStatusPayload | null | undefined]>("eco_status_changed", (ev) => {
+      if (!ev) return;
+      ecoPaused = Boolean(ev.animations_suspended || ev.status === "on_battery_active");
+    });
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        void pollStatusOnce();
       }
+    };
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    const poll = setInterval(() => {
+      void pollStatusOnce();
     }, 4000);
 
     return () => {
@@ -223,6 +241,10 @@ function useOverlayStatusSync() {
       removeEventListener("track_metadata", unsubMeta);
       removeEventListener("librespot_event", unsubLibre);
       removeEventListener("settings_changed", unsubSettings);
+      removeEventListener("eco_status_changed", unsubEco);
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
     };
   }, []);
 

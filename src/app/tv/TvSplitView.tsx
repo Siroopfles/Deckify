@@ -144,22 +144,60 @@ function getSpectrumGateMessage(
   return null;
 }
 
-function useSpectrumBands() {
+const SPECTRUM_ACTIVE_THROTTLE_MS = 16;
+const SPECTRUM_ECO_THROTTLE_MS = 66;
+
+interface UseSpectrumBandsOptions {
+  enabled: boolean;
+  isPlaying: boolean;
+  animationsSuspended: boolean;
+}
+
+function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectrumBandsOptions) {
   const [bands, setBands] = useState<number[]>(() => new Array<number>(BAND_COUNT).fill(0));
   const [spectrumReason, setSpectrumReason] = useState<SpectrumBandsEvent["reason"] | undefined>(undefined);
+  const lastUpdateRef = useRef<number>(0);
 
   useEffect(() => {
+    if (!enabled || !isPlaying || animationsSuspended) return;
+    if (typeof document !== "undefined" && document.hidden) return;
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
+
+    let minIntervalMs = SPECTRUM_ACTIVE_THROTTLE_MS;
     const handler = (payload: SpectrumBandsEvent) => {
       if (!payload) return;
-      if (Array.isArray(payload.bands)) setBands(normalizeBands(payload.bands));
-      if (payload.reason !== undefined) setSpectrumReason(payload.reason);
+      if (typeof document !== "undefined" && document.hidden) return;
+      const now = Date.now();
+      if (payload.reason === "eco_mode") {
+        minIntervalMs = SPECTRUM_ECO_THROTTLE_MS;
+      }
+      if (payload.reason !== undefined) {
+        setSpectrumReason(payload.reason);
+      }
+      if (Array.isArray(payload.bands)) {
+        if (now - lastUpdateRef.current < minIntervalMs) return;
+        lastUpdateRef.current = now;
+        setBands(normalizeBands(payload.bands));
+      }
     };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        setBands(new Array<number>(BAND_COUNT).fill(0));
+      }
+    };
+
     addEventListener("spectrum_bands", handler);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
     return () => {
       removeEventListener("spectrum_bands", handler);
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
     };
-  }, []);
+  }, [enabled, isPlaying, animationsSuspended]);
 
   return { bands, spectrumReason };
 }
@@ -199,25 +237,27 @@ function useBurnInGuard(enabled: boolean) {
 }
 
 interface SpectrumVisualizerProps {
-  bands: number[];
   isPlaying: boolean;
   enabled: boolean;
   styleMode: TvVisualizerStyle;
-  reason?: SpectrumBandsEvent["reason"];
   animationsSuspended: boolean;
 }
 
 const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
-  bands,
   isPlaying,
   enabled,
   styleMode,
-  reason,
   animationsSuspended,
 }) => {
+  const { bands, spectrumReason } = useSpectrumBands({
+    enabled,
+    isPlaying,
+    animationsSuspended,
+  });
+
   if (!enabled) return null;
 
-  const gateMsg = getSpectrumGateMessage(reason, animationsSuspended);
+  const gateMsg = getSpectrumGateMessage(spectrumReason, animationsSuspended);
   if (gateMsg) {
     return (
       <div
@@ -229,7 +269,7 @@ const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
     );
   }
 
-  const isPaused = !isPlaying || reason === "paused";
+  const isPaused = !isPlaying || spectrumReason === "paused";
   const isMirrored = styleMode === "mirrored_bars";
   const barHeight = styleMode === "bottom_strip" ? 36 : 48;
 
@@ -425,10 +465,8 @@ interface TvLeftPaneProps {
   status: StatusResponse | null;
   currentPositionMs: number;
   clockController?: unknown;
-  bands: number[];
   visualizerEnabled: boolean;
   visualizerStyle: TvVisualizerStyle;
-  spectrumReason?: SpectrumBandsEvent["reason"];
   animationsSuspended: boolean;
   canvasUrl?: string | null;
   onCanvasError?: () => void;
@@ -459,10 +497,8 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
   status,
   currentPositionMs,
   clockController,
-  bands,
   visualizerEnabled,
   visualizerStyle,
-  spectrumReason,
   animationsSuspended,
   canvasUrl,
   onCanvasError,
@@ -536,11 +572,9 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
       {visualizerStyle !== "bottom_strip" && (
         <div style={{ width: "100%", maxWidth: 360 }}>
           <SpectrumVisualizer
-            bands={bands}
             isPlaying={isPlaying}
             enabled={visualizerEnabled}
             styleMode={visualizerStyle}
-            reason={spectrumReason}
             animationsSuspended={animationsSuspended}
           />
         </div>
@@ -886,7 +920,6 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const effectiveVisualizerEnabled = spectrumActive && visualizerEnabled;
   const effectiveRomanizeEnabled = romanizeActive && romanizeEnabled;
   const { animationsSuspended } = useAccentTheme();
-  const { bands, spectrumReason } = useSpectrumBands();
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
   const { t } = useTranslation();
   const isPlaying = Boolean(status?.is_playing);
@@ -960,9 +993,9 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       />
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
         <TvLeftPane
-          status={status} currentPositionMs={currentPositionMs} clockController={clockController} bands={bands}
+          status={status} currentPositionMs={currentPositionMs} clockController={clockController}
           visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
-          spectrumReason={spectrumReason} animationsSuspended={animationsSuspended}
+          animationsSuspended={animationsSuspended}
           canvasUrl={resolvedCanvasUrl} onCanvasError={() => setCanvasFailed(true)}
           onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
         />
@@ -980,8 +1013,8 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       {spectrumActive && visualizerStyle === "bottom_strip" && (
         <div style={{ width: "100%", flexShrink: 0 }}>
           <SpectrumVisualizer
-            bands={bands} isPlaying={isPlaying} enabled={effectiveVisualizerEnabled}
-            styleMode={visualizerStyle} reason={spectrumReason} animationsSuspended={animationsSuspended}
+            isPlaying={isPlaying} enabled={effectiveVisualizerEnabled}
+            styleMode={visualizerStyle} animationsSuspended={animationsSuspended}
           />
         </div>
       )}

@@ -405,12 +405,18 @@ describe("TvSplitView", () => {
     const mirroredBars = findNodes(mirroredTree, (n) => n.props["data-testid"] === "spectrum-bar");
     expect((mirroredBars[0].props.style as Record<string, unknown>).transformOrigin).toBe("center");
 
-    // Bottom strip style
+    // Bottom strip style (mounts leaf SpectrumVisualizer in a different tree branch)
+    stateValues = [];
+    refValues = [];
+    effectSlots = [];
     const bottomTree = renderView(makeProps({ visualizerStyle: "bottom_strip" }));
     const bottomBars = findNodes(bottomTree, (n) => n.props["data-testid"] === "spectrum-bar");
     expect(bottomBars).toHaveLength(16);
 
-    // Paused -> scaleY(0.04) idle baseline
+    // Paused -> scaleY(0.04) idle baseline (back to left_bars branch)
+    stateValues = [];
+    refValues = [];
+    effectSlots = [];
     const pausedTree = renderView(makeProps({ status: makeStatus({ is_playing: false }) }));
     const pausedBars = findNodes(pausedTree, (n) => n.props["data-testid"] === "spectrum-bar");
     expect((pausedBars[5].props.style as Record<string, unknown>).transform).toBe("scaleY(0.04)");

@@ -1312,10 +1312,10 @@ describe("Phase 20: Configurable Quick-Chords & Silent Confirmations (CHORD-01)"
     renderWrapper();
     expect(mockSetComposition).toHaveBeenLastCalledWith(1, [], 0);
 
-    // Interval re-asserts Notification (1) while visible
+    // Phase 49 APP-10 (D-07): no unconditional 500ms SetComposition(1) IPC loop while visible
     mockSetComposition.mockClear();
     vi.advanceTimersByTime(500);
-    expect(mockSetComposition).toHaveBeenCalledWith(1, [], 0);
+    expect(mockSetComposition).not.toHaveBeenCalled();
 
     // When Steam Overlay/QAM activates, do NOT downgrade to 0 even if banner hides
     (overlayCb as ((pid: number, appId: number, active: boolean) => void) | null)?.(0, 0, true);

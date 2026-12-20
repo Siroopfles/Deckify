@@ -9,6 +9,7 @@ import {
   FaTrash,
   FaUser,
 } from "react-icons/fa";
+import { QRCodeSVG } from "qrcode.react";
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
@@ -147,6 +148,97 @@ const RemoveAccountConfirmModal: FC<RemoveConfirmModalProps> = ({
   );
 };
 
+interface OAuthQrModalProps {
+  landingUrl: string;
+  onClose: () => void;
+}
+
+const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
+  const { t } = useTranslation();
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useEscapeAndRestoreFocus(modalRef, onClose);
+
+  return (
+    <div
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      data-testid="accounts-oauth-qr-modal"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "rgba(0,0,0,0.72)",
+      }}
+    >
+      <Focusable
+        style={{
+          width: 340,
+          maxWidth: "90vw",
+          borderRadius: 10,
+          padding: 20,
+          background: "var(--deckify-surface, #1C1C1C)",
+          border: "1px solid var(--deckify-border, rgba(255,255,255,0.14))",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 14,
+        }}
+      >
+        <h3
+          style={{
+            margin: 0,
+            fontSize: 16,
+            fontWeight: 600,
+            color: "var(--deckify-accent, #1DB954)",
+          }}
+        >
+          {t("accounts.addAccount")}
+        </h3>
+        <div
+          style={{
+            padding: 12,
+            borderRadius: 8,
+            background: "#FFFFFF",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <QRCodeSVG value={landingUrl} size={180} />
+        </div>
+        <div
+          data-testid="accounts-oauth-qr-url"
+          style={{
+            fontSize: 11,
+            opacity: 0.8,
+            wordBreak: "break-all",
+            textAlign: "center",
+            maxWidth: "100%",
+          }}
+        >
+          {landingUrl}
+        </div>
+        <Focusable
+          flow-children="horizontal"
+          style={{ display: "flex", justifyContent: "flex-end", width: "100%", gap: 8 }}
+        >
+          <DeckifyPillButton
+            data-testid="accounts-oauth-qr-close-btn"
+            onClick={onClose}
+            style={{ ...COMPACT_BTN_STYLE, borderRadius: 4 }}
+          >
+            {t("common.close")}
+          </DeckifyPillButton>
+        </Focusable>
+      </Focusable>
+    </div>
+  );
+};
+
 export interface AccountsCardProps {
   showToast: (msg: string) => void;
   onStartAddAccount?: () => void;
@@ -168,6 +260,7 @@ export const AccountsCard: FC<AccountsCardProps> = ({
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [nicknameDraft, setNicknameDraft] = useState("");
   const [removeTarget, setRemoveTarget] = useState<SpotifyProfileSummary | null>(null);
+  const [oauthQrUrl, setOauthQrUrl] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -199,6 +292,7 @@ export const AccountsCard: FC<AccountsCardProps> = ({
       if (payload && typeof payload.active_profile_id === "string") {
         setActiveProfileId(payload.active_profile_id);
       }
+      setOauthQrUrl(null);
     });
     return () => {
       removeEventListener("profiles_changed", unsub);
@@ -293,6 +387,21 @@ export const AccountsCard: FC<AccountsCardProps> = ({
     [loadData, profiles, showToast, t],
   );
 
+  const startQrOAuthFlow = useCallback(async () => {
+    try {
+      const res = await rpcClient.startOAuth("qr", "add_account");
+      const landingUrl =
+        res && typeof res.landing_url === "string" ? res.landing_url.trim() : "";
+      if (res?.ok !== false && landingUrl) {
+        setOauthQrUrl(landingUrl);
+        return;
+      }
+      showToast(String(res?.error || t("accounts.switchFailedToast")));
+    } catch {
+      showToast(t("accounts.switchFailedToast"));
+    }
+  }, [showToast, t]);
+
   const handleAddAccount = useCallback(async () => {
     if (profiles.length >= maxProfiles) {
       showToast(t("accounts.maxAccountsReached"));
@@ -302,12 +411,8 @@ export const AccountsCard: FC<AccountsCardProps> = ({
       onStartAddAccount();
       return;
     }
-    try {
-      await rpcClient.startOAuth("qr", "add_account");
-    } catch {
-      showToast(t("accounts.switchFailedToast"));
-    }
-  }, [maxProfiles, onStartAddAccount, profiles.length, showToast, t]);
+    await startQrOAuthFlow();
+  }, [maxProfiles, onStartAddAccount, profiles.length, showToast, startQrOAuthFlow, t]);
 
   const handleReauth = useCallback(
     async (profile: SpotifyProfileSummary) => {
@@ -315,13 +420,9 @@ export const AccountsCard: FC<AccountsCardProps> = ({
         onReauthAccount(profile);
         return;
       }
-      try {
-        await rpcClient.startOAuth("qr", "add_account");
-      } catch {
-        showToast(t("accounts.switchFailedToast"));
-      }
+      await startQrOAuthFlow();
     },
-    [onReauthAccount, showToast, t],
+    [onReauthAccount, startQrOAuthFlow],
   );
 
   const atLimit = profiles.length >= maxProfiles;
@@ -626,6 +727,13 @@ export const AccountsCard: FC<AccountsCardProps> = ({
           isBusy={isBusy}
           onCancel={() => setRemoveTarget(null)}
           onConfirm={() => void handleConfirmRemove()}
+        />
+      ) : null}
+
+      {oauthQrUrl ? (
+        <OAuthQrModal
+          landingUrl={oauthQrUrl}
+          onClose={() => setOauthQrUrl(null)}
         />
       ) : null}
     </div>
