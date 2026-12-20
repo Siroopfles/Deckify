@@ -82,6 +82,7 @@ function depsChanged(prev: any[] | undefined, next: any[] | undefined): boolean 
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => {
     const idx = stateIdx++;
     if (!(idx in stateSlots)) {

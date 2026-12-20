@@ -290,6 +290,7 @@ function endStatefulHooks() {
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => {
     if (statefulHookMode) {
       const i = statefulIdx++;
@@ -352,7 +353,7 @@ import { ChordBindingsCard } from "./ChordBindingsCard";
 import { CHORD_ACTIONS, DEFAULT_CHORD_BINDINGS } from "../../core/chords";
 import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
-import { __resetPendingSleepShutdownPref } from "./settingsCards";
+import { EcoModeCard, __resetPendingSleepShutdownPref } from "./settingsCards";
 import { StatusResponse } from "../../contracts/types";
 import { setUiLanguage } from "../../i18n";
 
@@ -368,6 +369,7 @@ const CATEGORY_COMPONENTS = new Set<any>([
   AppearanceHudCategory,
   ControlsChordsCategory,
   SystemStorageCategory,
+  EcoModeCard,
 ]);
 
 function expandCategoryNodes(tree: any): any {

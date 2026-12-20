@@ -93,7 +93,18 @@ vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: ()
 vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
 vi.mock("../tv/TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
+  DEFAULT_INTENT_PROTECTION_MS: 1800,
   usePlaybackClock: () => ({ positionMs: 25000, notifySeek: vi.fn(), scrubTo: mockScrubTo, scrubDelta: vi.fn() }),
+  usePlaybackClockController: () => ({
+    positionMs: 25000,
+    getInterpolatedPosition: () => 25000,
+    subscribe: () => () => {},
+    updateOptions: vi.fn(),
+    scrubTo: mockScrubTo,
+    scrubDelta: vi.fn(),
+    seekImmediate: vi.fn(),
+    destroy: vi.fn(),
+  }),
 }));
 vi.mock("react-icons/fa", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -133,6 +144,7 @@ let runEffectsInTest = false;
 let effectCleanups: Array<() => void> = [];
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => {
     const idx = stateIdx++;
     if (!(idx in stateValues)) {

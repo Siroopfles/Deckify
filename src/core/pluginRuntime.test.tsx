@@ -34,11 +34,38 @@ const mockToasterToast = vi.fn();
 
 let capturedPluginFactory: (() => any) | null = null;
 
+function normalizeMockStatus(raw: any) {
+  if (!raw || typeof raw !== "object") return raw;
+  const track =
+    raw.track && typeof raw.track === "object"
+      ? { name: "", artist: "", album: "", duration_ms: 0, ...raw.track }
+      : raw.track ?? null;
+  const track_meta =
+    raw.track_meta && typeof raw.track_meta === "object"
+      ? { name: "", artist: "", album: "", duration_ms: 0, ...raw.track_meta }
+      : raw.track_meta;
+  const isPlaying = Boolean(raw.is_playing);
+  return {
+    state: isPlaying ? "playing" : "idle",
+    seq: 1,
+    device_scope: "local",
+    authenticated: true,
+    librespot_running: true,
+    play_state: isPlaying ? "playing" : null,
+    position_ms: 0,
+    is_playing: isPlaying,
+    volume: null,
+    ...raw,
+    track,
+    ...(track_meta !== undefined ? { track_meta } : {}),
+  };
+}
+
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
     if (name === "handle_app_lifetime_event") return (...args: any[]) => mockHandleAppLifetimeEvent(...args);
     if (name === "trigger_ducking") return (...args: any[]) => mockTriggerDucking(...args);
-    if (name === "get_status") return (...args: any[]) => mockGetStatus(...args);
+    if (name === "get_status") return async (...args: any[]) => normalizeMockStatus(await mockGetStatus(...args));
     if (name === "get_auth_status") return (...args: any[]) => mockGetAuthStatus(...args);
     if (name === "get_devices") return (...args: any[]) => mockGetDevices(...args);
     if (name === "get_ducking_state") return (...args: any[]) => mockGetDuckingState(...args);
@@ -96,11 +123,22 @@ vi.mock("./steamMenu", () => ({
 vi.mock("../app/modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
 vi.mock("../app/overlay/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
 vi.mock("../shared/hooks/usePlaybackClock", () => ({
+  DEFAULT_INTENT_PROTECTION_MS: 1800,
   usePlaybackClock: () => ({
     positionMs: 0,
     notifySeek: vi.fn(),
     scrubDelta: (...args: any[]) => mockScrubDelta(...args),
     scrubTo: (...args: any[]) => mockScrubTo(...args),
+  }),
+  usePlaybackClockController: () => ({
+    positionMs: 0,
+    getInterpolatedPosition: () => 0,
+    subscribe: () => () => {},
+    updateOptions: vi.fn(),
+    scrubDelta: (...args: any[]) => mockScrubDelta(...args),
+    scrubTo: (...args: any[]) => mockScrubTo(...args),
+    seekImmediate: vi.fn(),
+    destroy: vi.fn(),
   }),
 }));
 vi.mock("../shared/components/InteractiveRow", async (importOriginal) => {
@@ -176,6 +214,7 @@ function resetHooks() {
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: any;
     state: any;

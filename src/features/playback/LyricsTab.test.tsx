@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => [typeof init === "function" ? init() : init, vi.fn()],
   useEffect: vi.fn(),
   useRef: (init: any) => ({ current: init }),

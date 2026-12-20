@@ -36,6 +36,7 @@ function resetHookState(active = false): void {
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => {
     if (!hookState.active) return [init, vi.fn()];
     const idx = hookState.cursor++;

@@ -70,6 +70,7 @@ let refIdx = 0;
 let effectCleanups: Array<() => void> = [];
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: any;
     state: any;

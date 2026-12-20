@@ -78,6 +78,7 @@ let stateIdx = 0;
 let effectCallbacks: Array<() => void | (() => void)> = [];
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: <T,>(initial: T | (() => T)) => {
     const idx = stateIdx++;
     if (!(idx in stateSlots)) {

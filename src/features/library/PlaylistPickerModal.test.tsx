@@ -53,6 +53,7 @@ let stateValues: any[] = [];
 let stateIdx = 0;
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => {
     const idx = stateIdx++;
     if (!(idx in stateValues)) {

@@ -71,6 +71,7 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: any;
     state: any;

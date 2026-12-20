@@ -64,6 +64,7 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => {
     const idx = stateIdx++;
     if (!(idx in stateSlots)) {

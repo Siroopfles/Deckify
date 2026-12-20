@@ -34,6 +34,33 @@ const mockToasterToast = vi.fn();
 
 let capturedPluginFactory: (() => any) | null = null;
 
+function normalizeMockStatus(raw: any) {
+  if (!raw || typeof raw !== "object") return raw;
+  const track =
+    raw.track && typeof raw.track === "object"
+      ? { name: "", artist: "", album: "", duration_ms: 0, ...raw.track }
+      : raw.track ?? null;
+  const track_meta =
+    raw.track_meta && typeof raw.track_meta === "object"
+      ? { name: "", artist: "", album: "", duration_ms: 0, ...raw.track_meta }
+      : raw.track_meta;
+  const isPlaying = Boolean(raw.is_playing);
+  return {
+    state: isPlaying ? "playing" : "idle",
+    seq: 1,
+    device_scope: "local",
+    authenticated: true,
+    librespot_running: true,
+    play_state: isPlaying ? "playing" : null,
+    position_ms: 0,
+    is_playing: isPlaying,
+    volume: null,
+    ...raw,
+    track,
+    ...(track_meta !== undefined ? { track_meta } : {}),
+  };
+}
+
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
     if (name === "handle_app_lifetime_event") return (...args: any[]) => mockHandleAppLifetimeEvent(...args);
@@ -173,6 +200,7 @@ function resetHooks() {
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: any;
     state: any;
@@ -301,13 +329,13 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     };
 
     // Case 1: overlay_enabled=true, overlay_lyrics_enabled=false -> no get_lyrics
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
       is_playing: true,
       position_ms: 0,
       duration_ms: 180000,
       settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
+    }));
     renderWrapper();
     await Promise.resolve();
     await Promise.resolve();
@@ -316,7 +344,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(mockGetLyrics).not.toHaveBeenCalled();
 
     // Case 2: enable overlay_lyrics_enabled=true -> calls get_lyrics once, deduplicates across re-renders/polls
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
       is_playing: true,
       position_ms: 4000,
@@ -327,7 +355,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
         overlay_autohide_duration_s: 9,
         overlay_lyrics_offset_ms: 200,
       },
-    });
+    }));
     renderWrapper();
     await Promise.resolve();
     await Promise.resolve();
@@ -360,11 +388,11 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk2", name: "Song B", artist: "Artist B", duration_ms: 120000 },
       is_playing: true,
       settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
+    }));
 
     renderWrapper();
     await Promise.resolve();
@@ -446,11 +474,11 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
       is_playing: true,
       settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    });
+    }));
 
     renderWrapper();
     await Promise.resolve();
@@ -462,11 +490,11 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(settingsChangedHandlers.length).toBeGreaterThan(0);
 
     // Simulate a subsequent 4s poll whose settings payload omits overlay_lyrics_enabled
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
       is_playing: true,
       settings: { overlay_enabled: true },
-    });
+    }));
 
     // Simulate settings_changed event enabling overlay_lyrics_enabled
     settingsChangedHandlers.forEach((handler: any) =>
@@ -496,13 +524,13 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(trackMetaCall).toBeDefined();
     const trackMetaHandler = trackMetaCall[1];
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       settings: {
         toast_enabled: true,
         toast_sound_enabled: true,
         silent_banner_enabled: false,
       },
-    });
+    }));
     await trackMetaHandler({
       track_id: "trk-toast-1",
       name: "Toast Song",
@@ -535,7 +563,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk-off-1", name: "Hidden HUD Track", artist: "Artist" },
       is_playing: true,
       settings: {
@@ -545,7 +573,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
         silent_banner_enabled: true,
         overlay_position: "top-right",
       },
-    });
+    }));
 
     renderWrapper();
     await Promise.resolve();
@@ -562,7 +590,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     });
 
     // silent_banner_position takes precedence over overlay_position even when overlay_enabled is false
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk-off-2", name: "Hidden HUD Track 2", artist: "Artist" },
       is_playing: true,
       settings: {
@@ -573,7 +601,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
         overlay_position: "top-right",
         silent_banner_position: "bottom-left",
       },
-    });
+    }));
     renderWrapper();
     await Promise.resolve();
     await Promise.resolve();
@@ -600,13 +628,13 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(trackMetaCall).toBeDefined();
     const trackMetaHandler = trackMetaCall[1];
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       settings: {
         toast_enabled: true,
         toast_sound_enabled: false,
         silent_banner_enabled: true,
       },
-    });
+    }));
 
     // Uncached cover: get_image stays unresolved; banner still emits immediately with imageUrl: null
     mockGetImage.mockImplementationOnce(() => new Promise(() => {}));
@@ -674,7 +702,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       settings: {
         overlay_enabled: false,
         toast_enabled: false,
@@ -682,7 +710,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
         silent_banner_enabled: true,
         gamepad_chord_bindings: { next: [23, 12] },
       },
-    });
+    }));
 
     renderWrapper();
     await Promise.resolve();
@@ -753,7 +781,7 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: { track_id: "trk-cjk", name: "Yoru ni Kakeru", artist: "YOASOBI", duration_ms: 258000 },
       is_playing: true,
       position_ms: 1000,
@@ -764,7 +792,7 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
         romanize_overlay_enabled: true,
         romanize_display_style: "romanized_only",
       },
-    });
+    }));
 
     renderWrapper();
     await flushMicrotasks();
@@ -822,11 +850,11 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
       return el.type(el.props || {});
     };
 
-    mockGetStatus.mockResolvedValue({
+    mockGetStatus.mockResolvedValue(normalizeMockStatus({
       track: null,
       is_playing: false,
       settings: { overlay_enabled: false, silent_banner_enabled: false },
-    });
+    }));
 
     renderWrapper();
     await flushMicrotasks();

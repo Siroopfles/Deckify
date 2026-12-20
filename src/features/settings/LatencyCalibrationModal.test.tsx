@@ -28,6 +28,7 @@ function cleanupEffects() {
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => {
     const idx = stateCursor++;
     if (!(idx in stateSlots)) {

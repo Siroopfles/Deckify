@@ -172,9 +172,14 @@ describe("fast-check property fuzzing (TEST-03, D-09)", () => {
           expect(err.name).toBe("RpcValidationError");
           expect(err.message).toContain("fuzz_method");
         }
-        await expect(invokeValidated("get_status", StatusResponseSchema)).rejects.toBeInstanceOf(
-          RpcValidationError,
-        );
+        await expect(invokeValidated("get_status", StatusResponseSchema)).resolves.toMatchObject({
+          ok: false,
+          error: {
+            code: "validation_error",
+            retryable: false,
+            message: expect.stringContaining("get_status"),
+          },
+        });
       }),
       { ...FUZZ_PARAMS, numRuns: Math.min(NUM_RUNS, 100) },
     );

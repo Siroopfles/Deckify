@@ -23,6 +23,7 @@ vi.mock("react/jsx-runtime", () => ({
 let stateOverrideQueue: unknown[] = [];
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => {
     const val = stateOverrideQueue.length > 0 ? stateOverrideQueue.shift() : init;
     return [val, vi.fn()];

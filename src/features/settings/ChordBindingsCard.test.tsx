@@ -81,6 +81,7 @@ function createMockEffect(effect: () => void | (() => void), deps?: unknown[]): 
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: createMockState,
   useRef: <T,>(initial: T) => {
     const idx = refIndex++;

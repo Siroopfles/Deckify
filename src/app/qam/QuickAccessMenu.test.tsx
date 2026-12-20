@@ -184,6 +184,7 @@ function depsEqual(prev?: readonly unknown[], next?: readonly unknown[]): boolea
 }
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   Component: class {
     props: any;
     state: any;
@@ -744,10 +745,26 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
     }
   });
 
+function makeValidStatus(overrides: Record<string, unknown> = {}) {
+  return {
+    state: "playing",
+    seq: 1,
+    device_scope: "local",
+    authenticated: true,
+    librespot_running: true,
+    running: true,
+    play_state: "playing",
+    track: null,
+    position_ms: 0,
+    is_playing: true,
+    volume: 50,
+    settings: {},
+    ...overrides,
+  };
+}
+
   it("renders spoken -15s/+15s and speed cycle DialogButton, and syncs playback_speed_changed (POD-01)", async () => {
-    mockGetStatus.mockResolvedValue({
-      running: true,
-      is_playing: true,
+    mockGetStatus.mockResolvedValue(makeValidStatus({
       playback_speed: 1.0,
       position_ms: 30000,
       duration_ms: 1200000,
@@ -758,8 +775,7 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
         media_type: "episode",
         duration_ms: 1200000,
       },
-      settings: {},
-    });
+    }));
 
     await import("../../index");
     const { addEventListener } = await import("@decky/api");
@@ -809,19 +825,17 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
   });
 
   it("renders QAM DJ X progress bar when durationMs <= 0 and track_meta.media_type === 'dj_interlude' (DISC-04)", async () => {
-    mockGetStatus.mockResolvedValue({
-      running: true,
-      is_playing: true,
+    mockGetStatus.mockResolvedValue(makeValidStatus({
       position_ms: 0,
       duration_ms: 0,
       track_meta: {
         name: "DJ X Intro",
         artist: "DJ X",
+        album: "",
         media_type: "dj_interlude",
         duration_ms: 0,
       },
-      settings: {},
-    });
+    }));
 
     await import("../../index");
     const plugin = capturedPluginFactory!();
@@ -929,10 +943,10 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
     mockGetFeatureStatuses.mockResolvedValue({
       ok: true,
       features: [
-        { feature_id: "spectrum", enabled: true, running: false, quarantined: true, error_count: 3, last_error: "crash" },
+        { feature_id: "spectrum", label: "Spectrum", enabled: true, running: false, quarantined: true, last_error: "crash" },
       ],
     });
-    mockGetStatus.mockResolvedValue({ running: true, is_playing: false });
+    mockGetStatus.mockResolvedValue(makeValidStatus({ state: "paused", play_state: "paused", is_playing: false }));
 
     await import("../../index");
     const { showModal } = await import("@decky/ui");

@@ -31,6 +31,7 @@ vi.mock("react/jsx-runtime", () => ({
 }));
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, vi.fn()],
   useEffect: () => {},
   useRef: (init: any) => ({ current: init }),

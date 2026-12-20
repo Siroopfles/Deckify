@@ -54,6 +54,7 @@ let stateIdx = 0;
 let lastEffectDeps: any[] | undefined;
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: any) => {
     const idx = stateIdx++;
     if (!(idx in stateValues)) {
@@ -82,9 +83,11 @@ function expandTree(node: any): any {
   if (typeof node.type === "function" && node.type !== DeckifyImage) {
     // Give each child component its own isolated state slot so DiscoveryTab's stateValues[0..3] stay untouched
     const savedStateIdx = stateIdx;
+    const savedEffectDeps = lastEffectDeps;
     stateIdx = 100;
     const rendered = node.type(node.props);
     stateIdx = savedStateIdx;
+    lastEffectDeps = savedEffectDeps;
     return expandTree(rendered);
   }
   if (node.props?.children !== undefined) {

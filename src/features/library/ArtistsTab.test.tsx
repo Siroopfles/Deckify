@@ -46,6 +46,7 @@ vi.mock("../../shared/components/InteractiveRow", () => ({
 }));
 
 vi.mock("react", () => ({
+  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
   useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, vi.fn()],
   useEffect: vi.fn(),
   useMemo: <T,>(fn: () => T) => fn(),
