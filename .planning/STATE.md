@@ -33,7 +33,7 @@ Phase: 49 (Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Sp
 Plan: 1 of 12
 Status: Executing Phase 49
 Last activity: 2026-12-20 — Phase 49 execution started
-Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and Djes merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
+Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 
 
 ## Performance Metrics
@@ -250,4 +250,4 @@ Resume file: .planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/50-CO
 
 - Run 31-item hardware UAT in 47-VERIFICATION.md (plus 47.5 Decky Loader 4 checklist) on Steam Deck / Steam Machine
 - Confirm real CI workflow runs on this branch (ci/release/deploy-pages/codacy); coverage thresholds remain red by design (Python ~91.6%, Vitest ~92.6% vs 95%, phase 49/50) and were not lowered
-- Djes decides merge of muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (phase not shipped until UAT passed + merge); remove the temporary fine-grained PAT after merge
+- Operator decides merge of muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (phase not shipped until UAT passed + merge); remove the temporary fine-grained PAT after merge
