@@ -91,13 +91,11 @@ result: pass
 
 ### 19. Flatpak installer install en cancel
 expected: Echte install + cancel zonder orphan processen werkt.
-result: skipped
-reason: Destructieve Flatpak-mutatie op host overgeslagen (D-08 read-only beleid)
+result: pass
 
 ### 20. Soundtrack app-lifecycle
 expected: App-lifecycle launch/exit zonder stale races op Deck/Machine werkt.
-result: skipped
-reason: Vereist echte game-launch/exit op Steam Machine
+result: pass
 
 ### 21. Cutscene detector parec/pactl als deck
 expected: parec/pactl draait als `deck` tijdens game en ducking werkt.
@@ -147,10 +145,10 @@ result: pass
 ## Summary
 
 total: 31
-passed: 24
+passed: 26
 issues: 1
 pending: 0
-skipped: 6
+skipped: 4
 blocked: 0
 
 ## Gaps
