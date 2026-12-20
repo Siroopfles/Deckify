@@ -136,6 +136,19 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`.
 - [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
 
+### Phase 48: Contract-, Codegen- & i18n-Unificatie
+
+**Goal:** Establish a Single Source of Truth across Python contracts, `scripts/codegen.py`, `SettingsV2`, `rpcClient`, and i18n — resolving all 30 Phase 48 audit requirements plus `P46-FU-02` (all 130 `invokeOk(` call sites / 137 total references).
+**Requirements:** `CORE-01`, `CORE-03`, `RPC-03`, `RPC-04`, `RPC-05`, `CONT-01`, `CONT-02`, `CONT-03`, `CONT-04`, `CONT-06`, `CONT-07`, `CONT-09`, `CONT-10`, `CONT-11`, `CONT-12`, `CONT-13`, `CONT-14`, `CONT-15`, `CONT-16`, `CONT-17`, `CONT-18`, `FE-CORE-23`, `FE-CORE-25`, `FE-FEAT-09`, `SH-14`, `SH-16`, `SH-17`, `TEST-02`, `TEST-03`, `OPS-08`, `P46-FU-02`
+**Depends on:** Phase 47
+**Plans:** 5 plans (4 waves)
+
+- [ ] `48-01-PLAN.md` (Wave 1) — `SettingsV2`, `DEFAULT_SETTINGS`, `CORE-03` v2 save, `SyncedLine.time_ms` (`D-15`), & `scripts/codegen.py` SSOT
+- [ ] `48-02-PLAN.md` (Wave 2) — Backend RPC bugfixes (`RPC-03/04/05`), `RPC_SPECS` 1:1 parity, 6 strict response alignments (`D-13`), `CONT-15`, `test_codegen_contracts.py`
+- [ ] `48-03-PLAN.md` (Wave 3) — Fail-closed `invokeValidated()` (`D-10`), all 130 `invokeOk(` migrations, `FE-CORE-23`, `FE-CORE-25` client validators
+- [ ] `48-04-PLAN.md` (Wave 3) — i18n JSON codegen SSOT (`D-01`), unused key cleanup (`D-02`), `useSyncExternalStore` + EN-only lazy bundle + `setUiLanguage("auto")` preload, 6 UI `translate()` files (`D-04`), `SH-16`/`SH-17` hooks & utils
+- [ ] `48-05-PLAN.md` (Wave 4) — `schemas.test.ts` (all 27 `v.strictObject` vs Python fixtures), `eslint-plugin-deckify.mjs` & `run_mutation_gates.py` (`OPS-08`), CI/pre-commit `codegen:check`, CDP module 26 + live Steam Machine verification (`D-20`)
+
 ## Backlog & Future Milestones
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
