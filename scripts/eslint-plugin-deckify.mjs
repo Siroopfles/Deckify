@@ -82,30 +82,33 @@ const deckifyPlugin = {
         },
       },
       create(context) {
+        function checkTranslationCall(node) {
+          const firstArg = node.arguments[0];
+          if (!firstArg) return;
+
+          let key = null;
+          if (firstArg.type === "Literal" && typeof firstArg.value === "string") {
+            key = firstArg.value;
+          } else if (
+            firstArg.type === "TemplateLiteral" &&
+            firstArg.expressions.length === 0 &&
+            firstArg.quasis.length === 1
+          ) {
+            key = firstArg.quasis[0].value.cooked;
+          }
+
+          if (key !== null && !VALID_I18N_KEYS.has(key)) {
+            context.report({
+              node: firstArg,
+              messageId: "unknownKey",
+              data: { key },
+            });
+          }
+        }
+
         return {
-          "CallExpression[callee.name='t']"(node) {
-            const firstArg = node.arguments[0];
-            if (!firstArg) return;
-
-            let key = null;
-            if (firstArg.type === "Literal" && typeof firstArg.value === "string") {
-              key = firstArg.value;
-            } else if (
-              firstArg.type === "TemplateLiteral" &&
-              firstArg.expressions.length === 0 &&
-              firstArg.quasis.length === 1
-            ) {
-              key = firstArg.quasis[0].value.cooked;
-            }
-
-            if (key !== null && !VALID_I18N_KEYS.has(key)) {
-              context.report({
-                node: firstArg,
-                messageId: "unknownKey",
-                data: { key },
-              });
-            }
-          },
+          "CallExpression[callee.name='t']": checkTranslationCall,
+          "CallExpression[callee.type='MemberExpression'][callee.property.name='t']": checkTranslationCall,
         };
       },
     },
@@ -121,10 +124,14 @@ const deckifyPlugin = {
         },
       },
       create(context) {
+        function reportRow(node) {
+          context.report({ node, messageId: "banRow" });
+        }
+
         return {
-          "JSXAttribute[name.name='flow-children'][value.value='row']"(node) {
-            context.report({ node, messageId: "banRow" });
-          },
+          "JSXAttribute[name.name='flow-children'][value.value='row']": reportRow,
+          "JSXAttribute[name.name='flow-children'][value.type='JSXExpressionContainer'][value.expression.value='row']":
+            reportRow,
         };
       },
     },

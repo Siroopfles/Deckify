@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -80,35 +81,78 @@ def validate_config(root: Path, min_score: float = 80.0) -> tuple[bool, list[str
     return (len(errors) == 0, errors)
 
 
+def _resolve_command(name: str, fallback: list[str] | None = None) -> list[str]:
+    """Resolve a CLI executable safely across POSIX and Windows."""
+    resolved = shutil.which(name)
+    if resolved:
+        return [resolved]
+    if sys.platform == "win32":
+        resolved_cmd = shutil.which(f"{name}.cmd")
+        if resolved_cmd:
+            return [resolved_cmd]
+    if fallback is not None:
+        return fallback
+    raise FileNotFoundError(f"Required command not found on PATH: {name}")
+
+
 def parse_mutmut_score(output: str) -> float | None:
-    """Parse mutation score percentage from `mutmut results` output."""
+    """Parse mutation score percentage from `mutmut results` output.
+
+    Does NOT count timeouts as killed mutants.
+    """
     killed = 0
     survived = 0
     timeout = 0
+    suspicious = 0
+    skipped = 0
+
     for line in output.splitlines():
-        low = line.lower()
-        if "killed" in low:
-            m = re.search(r"(\d+)\s+killed|killed[^0-9]*(\d+)", low)
+        low = line.lower().strip()
+        if not low:
+            continue
+
+        # Summary count patterns (mutmut v2/v3)
+        for pattern, bucket in (
+            (r"(\d+)\s+killed|killed\s*[:=]\s*(\d+)", "killed"),
+            (r"(\d+)\s+survived|survived\s*[:=]\s*(\d+)", "survived"),
+            (r"(\d+)\s+timeout|timeout\s*[:=]\s*(\d+)", "timeout"),
+            (r"(\d+)\s+suspicious|suspicious\s*[:=]\s*(\d+)", "suspicious"),
+            (r"(\d+)\s+skipped|skipped\s*[:=]\s*(\d+)", "skipped"),
+        ):
+            m = re.search(pattern, low)
             if m:
-                killed += int(m.group(1) or m.group(2))
-        if "survived" in low:
-            m = re.search(r"(\d+)\s+survived|survived[^0-9]*(\d+)", low)
-            if m:
-                survived += int(m.group(1) or m.group(2))
-        if "timeout" in low:
-            m = re.search(r"(\d+)\s+timeout|timeout[^0-9]*(\d+)", low)
-            if m:
-                timeout += int(m.group(1) or m.group(2))
-    total = killed + survived + timeout
+                val = int(m.group(1) or m.group(2))
+                if bucket == "killed":
+                    killed += val
+                elif bucket == "survived":
+                    survived += val
+                elif bucket == "timeout":
+                    timeout += val
+                elif bucket == "suspicious":
+                    suspicious += val
+                elif bucket == "skipped":
+                    skipped += val
+
+    # Per-mutant status lines (e.g. `mod.fn__mutmut_1: killed`)
+    if killed == 0 and survived == 0 and timeout == 0 and suspicious == 0:
+        for line in output.splitlines():
+            low = line.lower().strip()
+            if re.search(r":\s*killed$", low):
+                killed += 1
+            elif re.search(r":\s*survived$", low):
+                survived += 1
+            elif re.search(r":\s*timeout$", low):
+                timeout += 1
+            elif re.search(r":\s*suspicious$", low):
+                suspicious += 1
+            elif re.search(r":\s*skipped$", low):
+                skipped += 1
+
+    # Exclude skipped; timeouts and suspicious count in denominator, NOT as killed.
+    total = killed + survived + timeout + suspicious
     if total == 0:
-        # Fallback: look for emoji/status lines from mutmut v2/v3
-        killed_lines = sum(1 for ln in output.splitlines() if ": killed" in ln.lower())
-        survived_lines = sum(1 for ln in output.splitlines() if ": survived" in ln.lower())
-        total = killed_lines + survived_lines
-        if total == 0:
-            return None
-        return (killed_lines / total) * 100.0
-    return ((killed + timeout) / total) * 100.0
+        return None
+    return (killed / total) * 100.0
 
 
 def run_gates(root: Path, min_score: float) -> int:
@@ -119,14 +163,17 @@ def run_gates(root: Path, min_score: float) -> int:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
 
+    mutmut_cmd = _resolve_command("mutmut", fallback=[sys.executable, "-m", "mutmut"])
+    pnpm_cmd = _resolve_command("pnpm")
+
     print("[mutation] Running Python mutmut...")
-    mut_run = subprocess.run(["mutmut", "run"], cwd=root, check=False)
+    mut_run = subprocess.run([*mutmut_cmd, "run"], cwd=root, check=False)
     if mut_run.returncode not in (0, 2):
         print(f"ERROR: mutmut run failed with exit code {mut_run.returncode}", file=sys.stderr)
         return 1
 
     mut_res = subprocess.run(
-        ["mutmut", "results"],
+        [*mutmut_cmd, "results"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -149,7 +196,7 @@ def run_gates(root: Path, min_score: float) -> int:
         return 1
 
     print("[mutation] Running TypeScript Stryker...")
-    stryker_run = subprocess.run(["pnpm", "exec", "stryker", "run"], cwd=root, check=False)
+    stryker_run = subprocess.run([*pnpm_cmd, "exec", "stryker", "run"], cwd=root, check=False)
     if stryker_run.returncode != 0:
         print(
             f"ERROR: Stryker mutation gate failed with exit code {stryker_run.returncode}",

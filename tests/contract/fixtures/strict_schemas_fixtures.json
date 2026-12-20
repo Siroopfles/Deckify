@@ -1,0 +1,1187 @@
+{
+  "RpcErrorSchema": {
+    "valid": {
+      "code": "network_error",
+      "message": "Request failed",
+      "retryable": true,
+      "details": {
+        "status": 503
+      }
+    },
+    "invalid_extra_key": {
+      "code": "network_error",
+      "message": "Request failed",
+      "retryable": true,
+      "details": {
+        "status": 503
+      },
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "RpcEnvelopeSchema": {
+    "valid": {
+      "ok": false,
+      "data": null,
+      "error": {
+        "code": "network_error",
+        "message": "Request failed",
+        "retryable": true,
+        "details": {
+          "status": 503
+        }
+      }
+    },
+    "invalid_extra_key": {
+      "ok": false,
+      "data": null,
+      "error": {
+        "code": "network_error",
+        "message": "Request failed",
+        "retryable": true,
+        "details": {
+          "status": 503
+        }
+      },
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "RpcResultSchema": {
+    "valid": {
+      "ok": true,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "FeatureStatusSchema": {
+    "valid": {
+      "feature_id": "mpris",
+      "label": "MPRIS",
+      "enabled": true,
+      "running": true,
+      "quarantined": false,
+      "last_error": null
+    },
+    "invalid_extra_key": {
+      "feature_id": "mpris",
+      "label": "MPRIS",
+      "enabled": true,
+      "running": true,
+      "quarantined": false,
+      "last_error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "PlaybackIntentSchema": {
+    "valid": {
+      "action": "play",
+      "source": "qam",
+      "position_ms": 0,
+      "device_id": "dev1"
+    },
+    "invalid_extra_key": {
+      "action": "play",
+      "source": "qam",
+      "position_ms": 0,
+      "device_id": "dev1",
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "PlaybackStateSchema": {
+    "valid": {
+      "state": "playing",
+      "seq": 42,
+      "device_scope": "local",
+      "is_playing": true,
+      "position_ms": 12000,
+      "duration_ms": 180000,
+      "boot_id": "boot-1",
+      "error_message": null
+    },
+    "invalid_extra_key": {
+      "state": "playing",
+      "seq": 42,
+      "device_scope": "local",
+      "is_playing": true,
+      "position_ms": 12000,
+      "duration_ms": 180000,
+      "boot_id": "boot-1",
+      "error_message": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "StatusResponseSchema": {
+    "valid": {
+      "state": "playing",
+      "seq": 42,
+      "device_scope": "local",
+      "authenticated": true,
+      "librespot_running": true,
+      "play_state": "playing",
+      "track": {
+        "name": "Track",
+        "artist": "Artist",
+        "album": "Album",
+        "duration_ms": 180000,
+        "track_id": "abc123",
+        "id": null,
+        "artwork_url": null,
+        "image_url": null,
+        "uri": null,
+        "is_liked": null,
+        "artist_id": null,
+        "album_id": null,
+        "media_type": null,
+        "description": null
+      },
+      "position_ms": 12000,
+      "is_playing": true,
+      "volume": 75,
+      "spotify_client_running": null,
+      "running": null,
+      "audio_backend": "librespot",
+      "track_meta": null,
+      "duration_ms": null,
+      "shuffle_state": false,
+      "repeat_state": "off",
+      "is_liked": null,
+      "context_uri": null,
+      "active_device": {
+        "id": "dev1",
+        "name": "Steam Deck",
+        "type": "Computer",
+        "is_active": true,
+        "volume_percent": 75,
+        "is_restricted": null,
+        "supports_volume": null
+      },
+      "device_name": null,
+      "audio_stream_info": null,
+      "engine_settings": null,
+      "settings": null,
+      "sleep_timer": null,
+      "dock_status": null,
+      "resilience_status": null,
+      "mpris_status": null,
+      "eco_status": null,
+      "active_game_app_id": null,
+      "active_game_override": null,
+      "playback_speed": null,
+      "ai_dj_active": null,
+      "ai_dj_speaking": null,
+      "travel_mode_enabled": null,
+      "travel_mode_manual": null,
+      "travel_mode_auto_enabled": null,
+      "travel_mode_show_when_online": null,
+      "offline_min_free_gb": null,
+      "offline_storage_path": null,
+      "jam_session": null,
+      "tv_context": null,
+      "stats_tracking_enabled": null,
+      "boot_id": null,
+      "error_message": null,
+      "binary_found": true,
+      "last_event": {
+        "type": "state"
+      }
+    },
+    "invalid_extra_key": {
+      "state": "playing",
+      "seq": 42,
+      "device_scope": "local",
+      "authenticated": true,
+      "librespot_running": true,
+      "play_state": "playing",
+      "track": {
+        "name": "Track",
+        "artist": "Artist",
+        "album": "Album",
+        "duration_ms": 180000,
+        "track_id": "abc123",
+        "id": null,
+        "artwork_url": null,
+        "image_url": null,
+        "uri": null,
+        "is_liked": null,
+        "artist_id": null,
+        "album_id": null,
+        "media_type": null,
+        "description": null
+      },
+      "position_ms": 12000,
+      "is_playing": true,
+      "volume": 75,
+      "spotify_client_running": null,
+      "running": null,
+      "audio_backend": "librespot",
+      "track_meta": null,
+      "duration_ms": null,
+      "shuffle_state": false,
+      "repeat_state": "off",
+      "is_liked": null,
+      "context_uri": null,
+      "active_device": {
+        "id": "dev1",
+        "name": "Steam Deck",
+        "type": "Computer",
+        "is_active": true,
+        "volume_percent": 75,
+        "is_restricted": null,
+        "supports_volume": null
+      },
+      "device_name": null,
+      "audio_stream_info": null,
+      "engine_settings": null,
+      "settings": null,
+      "sleep_timer": null,
+      "dock_status": null,
+      "resilience_status": null,
+      "mpris_status": null,
+      "eco_status": null,
+      "active_game_app_id": null,
+      "active_game_override": null,
+      "playback_speed": null,
+      "ai_dj_active": null,
+      "ai_dj_speaking": null,
+      "travel_mode_enabled": null,
+      "travel_mode_manual": null,
+      "travel_mode_auto_enabled": null,
+      "travel_mode_show_when_online": null,
+      "offline_min_free_gb": null,
+      "offline_storage_path": null,
+      "jam_session": null,
+      "tv_context": null,
+      "stats_tracking_enabled": null,
+      "boot_id": null,
+      "error_message": null,
+      "binary_found": true,
+      "last_event": {
+        "type": "state"
+      },
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "DuckingStateSchema": {
+    "valid": {
+      "is_ducked": false,
+      "effective_volume": 75,
+      "base_volume": 75,
+      "duck_reasons": [],
+      "has_game_override": false
+    },
+    "invalid_extra_key": {
+      "is_ducked": false,
+      "effective_volume": 75,
+      "base_volume": 75,
+      "duck_reasons": [],
+      "has_game_override": false,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "AudioSettingsSchema": {
+    "valid": {
+      "device_name": "",
+      "device_name_customized": false,
+      "audio_backend": "librespot",
+      "audio_quality": "320",
+      "bitrate": 320,
+      "bit_perfect_clock": true,
+      "normalisation": true,
+      "normalisation_gain_type": "track",
+      "normalisation_pregain": 0.0,
+      "auto_ducking": true,
+      "auto_ducking_volume": 30,
+      "duck_fade_down_duration": 1.0,
+      "duck_fade_up_duration": 1.5,
+      "ducking_mode": "proportional",
+      "ducking_proportional_pct": 50,
+      "voice_ducking_enabled": true,
+      "voice_ducking_volume": 25,
+      "voice_ducking_hold_delay": 1.2,
+      "eq_preset": "flat",
+      "eq_custom_bands": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "eq_preamp_mode": "auto",
+      "eq_preamp_db": 0.0,
+      "bluetooth_audio_profiles": {},
+      "audio_latency_offset_ms": 0,
+      "sink_latency_offsets": {},
+      "auto_mute_on_overlay": false,
+      "auto_mute_action": "fade_mute",
+      "cutscene_auto_pause_enabled": false,
+      "cutscene_action": "pause",
+      "cutscene_threshold_db": -22.0,
+      "cutscene_hold_ms": 1500,
+      "cutscene_resume_ms": 2500,
+      "cutscene_duck_pct": 85,
+      "dock_auto_switch_enabled": false,
+      "dock_target_sink": "auto",
+      "dock_respect_bluetooth": true,
+      "dock_pause_on_undock": false,
+      "dock_toast_enabled": true,
+      "auto_pause_on_sink_loss": true,
+      "voice_search_enabled": false,
+      "voice_search_binary_path": "",
+      "voice_search_model": "base",
+      "voice_search_language": "auto",
+      "voice_search_mic_source": ""
+    },
+    "invalid_extra_key": {
+      "device_name": "",
+      "device_name_customized": false,
+      "audio_backend": "librespot",
+      "audio_quality": "320",
+      "bitrate": 320,
+      "bit_perfect_clock": true,
+      "normalisation": true,
+      "normalisation_gain_type": "track",
+      "normalisation_pregain": 0.0,
+      "auto_ducking": true,
+      "auto_ducking_volume": 30,
+      "duck_fade_down_duration": 1.0,
+      "duck_fade_up_duration": 1.5,
+      "ducking_mode": "proportional",
+      "ducking_proportional_pct": 50,
+      "voice_ducking_enabled": true,
+      "voice_ducking_volume": 25,
+      "voice_ducking_hold_delay": 1.2,
+      "eq_preset": "flat",
+      "eq_custom_bands": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "eq_preamp_mode": "auto",
+      "eq_preamp_db": 0.0,
+      "bluetooth_audio_profiles": {},
+      "audio_latency_offset_ms": 0,
+      "sink_latency_offsets": {},
+      "auto_mute_on_overlay": false,
+      "auto_mute_action": "fade_mute",
+      "cutscene_auto_pause_enabled": false,
+      "cutscene_action": "pause",
+      "cutscene_threshold_db": -22.0,
+      "cutscene_hold_ms": 1500,
+      "cutscene_resume_ms": 2500,
+      "cutscene_duck_pct": 85,
+      "dock_auto_switch_enabled": false,
+      "dock_target_sink": "auto",
+      "dock_respect_bluetooth": true,
+      "dock_pause_on_undock": false,
+      "dock_toast_enabled": true,
+      "auto_pause_on_sink_loss": true,
+      "voice_search_enabled": false,
+      "voice_search_binary_path": "",
+      "voice_search_model": "base",
+      "voice_search_language": "auto",
+      "voice_search_mic_source": "",
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "OverlaySettingsSchema": {
+    "valid": {
+      "overlay_enabled": false,
+      "overlay_position": "top-right",
+      "overlay_autohide": false,
+      "overlay_show_progress": false,
+      "overlay_lyrics_enabled": false,
+      "overlay_lyrics_offset_ms": 0,
+      "overlay_autohide_duration_s": 6,
+      "romanize_lyrics_enabled": false,
+      "romanize_display_style": "dual",
+      "romanize_overlay_enabled": false,
+      "lyrics_karaoke_enabled": true,
+      "lyrics_translation_enabled": false,
+      "audio_features_badges_enabled": true,
+      "audio_features_key_format": "standard",
+      "audio_features_external_fallback": false,
+      "toast_enabled": true,
+      "toast_sound_enabled": false,
+      "toast_position": "top-right",
+      "silent_banner_enabled": true,
+      "silent_banner_position": "top-right",
+      "accent_theme": "spotify_green",
+      "ui_language": "auto",
+      "show_controller_hints": true,
+      "tv_auto_activate_mode": "off",
+      "tv_visualizer_enabled": true,
+      "tv_visualizer_style": "left_bars",
+      "tv_burnin_guard_enabled": false,
+      "tv_layout_override": "auto",
+      "tv_mini_hud_mode": "auto",
+      "tv_mini_hud_always_visible": false,
+      "canvas_enabled": false,
+      "canvas_overlay_enabled": false
+    },
+    "invalid_extra_key": {
+      "overlay_enabled": false,
+      "overlay_position": "top-right",
+      "overlay_autohide": false,
+      "overlay_show_progress": false,
+      "overlay_lyrics_enabled": false,
+      "overlay_lyrics_offset_ms": 0,
+      "overlay_autohide_duration_s": 6,
+      "romanize_lyrics_enabled": false,
+      "romanize_display_style": "dual",
+      "romanize_overlay_enabled": false,
+      "lyrics_karaoke_enabled": true,
+      "lyrics_translation_enabled": false,
+      "audio_features_badges_enabled": true,
+      "audio_features_key_format": "standard",
+      "audio_features_external_fallback": false,
+      "toast_enabled": true,
+      "toast_sound_enabled": false,
+      "toast_position": "top-right",
+      "silent_banner_enabled": true,
+      "silent_banner_position": "top-right",
+      "accent_theme": "spotify_green",
+      "ui_language": "auto",
+      "show_controller_hints": true,
+      "tv_auto_activate_mode": "off",
+      "tv_visualizer_enabled": true,
+      "tv_visualizer_style": "left_bars",
+      "tv_burnin_guard_enabled": false,
+      "tv_layout_override": "auto",
+      "tv_mini_hud_mode": "auto",
+      "tv_mini_hud_always_visible": false,
+      "canvas_enabled": false,
+      "canvas_overlay_enabled": false,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "PlaybackSettingsSchema": {
+    "valid": {
+      "spotify_client_id": "",
+      "gapless": true,
+      "crossfade_seconds": 0,
+      "autoplay": true,
+      "preferred_podcast_speed": 1.0,
+      "sleep_timer_fade_enabled": true,
+      "sleep_timer_fade_duration": 30,
+      "resilience_auto_resume": true,
+      "resilience_bookmark_expiry_hours": 12,
+      "resilience_bookmark_never_expires": false,
+      "resilience_toast_enabled": true,
+      "resilience_prompt_held_enabled": true,
+      "playlist_folders": [],
+      "spotify_folder_tree": [],
+      "pinned_playlists": [],
+      "search_history": []
+    },
+    "invalid_extra_key": {
+      "spotify_client_id": "",
+      "gapless": true,
+      "crossfade_seconds": 0,
+      "autoplay": true,
+      "preferred_podcast_speed": 1.0,
+      "sleep_timer_fade_enabled": true,
+      "sleep_timer_fade_duration": 30,
+      "resilience_auto_resume": true,
+      "resilience_bookmark_expiry_hours": 12,
+      "resilience_bookmark_never_expires": false,
+      "resilience_toast_enabled": true,
+      "resilience_prompt_held_enabled": true,
+      "playlist_folders": [],
+      "spotify_folder_tree": [],
+      "pinned_playlists": [],
+      "search_history": [],
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "FeaturesSettingsSchema": {
+    "valid": {
+      "feature_kill_switches": {
+        "cdp_bridge": true,
+        "spectrum": true,
+        "eco": true,
+        "soundtrack": true,
+        "mpris": true,
+        "equalizer": true,
+        "dock": true,
+        "romanize": true,
+        "stats": true,
+        "backup": true,
+        "input_chords": true,
+        "sleep_timer": true
+      },
+      "safe_mode_active": false,
+      "safe_mode_snapshot": null,
+      "mpris_enabled": true,
+      "mpris_auto_proxy": true,
+      "eco_mode_enabled": true,
+      "eco_timeout_minutes": 15,
+      "eco_sleep_spotify_client": false,
+      "travel_mode_enabled": false,
+      "travel_mode_manual": false,
+      "travel_mode_auto_enabled": true,
+      "travel_mode_show_when_online": false,
+      "offline_min_free_gb": 3.0,
+      "offline_storage_path": "",
+      "local_music_dirs": [],
+      "cache_quota_mb": 500,
+      "stats_tracking_enabled": true,
+      "onboarding_completed": false,
+      "wol_hosts": [],
+      "ha_enabled": false,
+      "ha_webhook_url": "",
+      "ha_mqtt_host": "",
+      "ha_mqtt_port": 1883,
+      "ha_mqtt_topic": "deckify/events",
+      "ha_allow_non_local": false,
+      "ha_privacy_redact": false
+    },
+    "invalid_extra_key": {
+      "feature_kill_switches": {
+        "cdp_bridge": true,
+        "spectrum": true,
+        "eco": true,
+        "soundtrack": true,
+        "mpris": true,
+        "equalizer": true,
+        "dock": true,
+        "romanize": true,
+        "stats": true,
+        "backup": true,
+        "input_chords": true,
+        "sleep_timer": true
+      },
+      "safe_mode_active": false,
+      "safe_mode_snapshot": null,
+      "mpris_enabled": true,
+      "mpris_auto_proxy": true,
+      "eco_mode_enabled": true,
+      "eco_timeout_minutes": 15,
+      "eco_sleep_spotify_client": false,
+      "travel_mode_enabled": false,
+      "travel_mode_manual": false,
+      "travel_mode_auto_enabled": true,
+      "travel_mode_show_when_online": false,
+      "offline_min_free_gb": 3.0,
+      "offline_storage_path": "",
+      "local_music_dirs": [],
+      "cache_quota_mb": 500,
+      "stats_tracking_enabled": true,
+      "onboarding_completed": false,
+      "wol_hosts": [],
+      "ha_enabled": false,
+      "ha_webhook_url": "",
+      "ha_mqtt_host": "",
+      "ha_mqtt_port": 1883,
+      "ha_mqtt_topic": "deckify/events",
+      "ha_allow_non_local": false,
+      "ha_privacy_redact": false,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "ChordsSettingsSchema": {
+    "valid": {
+      "gamepad_chords_enabled": true,
+      "desktop_chords_opt_in": false,
+      "gamepad_chord_bindings": {},
+      "trigger_nav_enabled": true,
+      "trigger_seek_seconds": 10,
+      "trigger_page_size": 15
+    },
+    "invalid_extra_key": {
+      "gamepad_chords_enabled": true,
+      "desktop_chords_opt_in": false,
+      "gamepad_chord_bindings": {},
+      "trigger_nav_enabled": true,
+      "trigger_seek_seconds": 10,
+      "trigger_page_size": 15,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "SoundtracksSettingsSchema": {
+    "valid": {
+      "game_audio_profiles": {},
+      "active_game_override_snapshot": null,
+      "soundtrack_launch_debounce": 3.5,
+      "soundtrack_exit_debounce": 3.0,
+      "soundtrack_unbound_policy": "keep_playing",
+      "soundtrack_default_playlist": "",
+      "soundtrack_default_mode": "remember_position"
+    },
+    "invalid_extra_key": {
+      "game_audio_profiles": {},
+      "active_game_override_snapshot": null,
+      "soundtrack_launch_debounce": 3.5,
+      "soundtrack_exit_debounce": 3.0,
+      "soundtrack_unbound_policy": "keep_playing",
+      "soundtrack_default_playlist": "",
+      "soundtrack_default_mode": "remember_position",
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "SettingsV2Schema": {
+    "valid": {
+      "schema_version": 2,
+      "audio": {
+        "device_name": "",
+        "device_name_customized": false,
+        "audio_backend": "librespot",
+        "audio_quality": "320",
+        "bitrate": 320,
+        "bit_perfect_clock": true,
+        "normalisation": true,
+        "normalisation_gain_type": "track",
+        "normalisation_pregain": 0.0,
+        "auto_ducking": true,
+        "auto_ducking_volume": 30,
+        "duck_fade_down_duration": 1.0,
+        "duck_fade_up_duration": 1.5,
+        "ducking_mode": "proportional",
+        "ducking_proportional_pct": 50,
+        "voice_ducking_enabled": true,
+        "voice_ducking_volume": 25,
+        "voice_ducking_hold_delay": 1.2,
+        "eq_preset": "flat",
+        "eq_custom_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "eq_preamp_mode": "auto",
+        "eq_preamp_db": 0.0,
+        "bluetooth_audio_profiles": {},
+        "audio_latency_offset_ms": 0,
+        "sink_latency_offsets": {},
+        "auto_mute_on_overlay": false,
+        "auto_mute_action": "fade_mute",
+        "cutscene_auto_pause_enabled": false,
+        "cutscene_action": "pause",
+        "cutscene_threshold_db": -22.0,
+        "cutscene_hold_ms": 1500,
+        "cutscene_resume_ms": 2500,
+        "cutscene_duck_pct": 85,
+        "dock_auto_switch_enabled": false,
+        "dock_target_sink": "auto",
+        "dock_respect_bluetooth": true,
+        "dock_pause_on_undock": false,
+        "dock_toast_enabled": true,
+        "auto_pause_on_sink_loss": true,
+        "voice_search_enabled": false,
+        "voice_search_binary_path": "",
+        "voice_search_model": "base",
+        "voice_search_language": "auto",
+        "voice_search_mic_source": ""
+      },
+      "overlay": {
+        "overlay_enabled": false,
+        "overlay_position": "top-right",
+        "overlay_autohide": false,
+        "overlay_show_progress": false,
+        "overlay_lyrics_enabled": false,
+        "overlay_lyrics_offset_ms": 0,
+        "overlay_autohide_duration_s": 6,
+        "romanize_lyrics_enabled": false,
+        "romanize_display_style": "dual",
+        "romanize_overlay_enabled": false,
+        "lyrics_karaoke_enabled": true,
+        "lyrics_translation_enabled": false,
+        "audio_features_badges_enabled": true,
+        "audio_features_key_format": "standard",
+        "audio_features_external_fallback": false,
+        "toast_enabled": true,
+        "toast_sound_enabled": false,
+        "toast_position": "top-right",
+        "silent_banner_enabled": true,
+        "silent_banner_position": "top-right",
+        "accent_theme": "spotify_green",
+        "ui_language": "auto",
+        "show_controller_hints": true,
+        "tv_auto_activate_mode": "off",
+        "tv_visualizer_enabled": true,
+        "tv_visualizer_style": "left_bars",
+        "tv_burnin_guard_enabled": false,
+        "tv_layout_override": "auto",
+        "tv_mini_hud_mode": "auto",
+        "tv_mini_hud_always_visible": false,
+        "canvas_enabled": false,
+        "canvas_overlay_enabled": false
+      },
+      "playback": {
+        "spotify_client_id": "",
+        "gapless": true,
+        "crossfade_seconds": 0,
+        "autoplay": true,
+        "preferred_podcast_speed": 1.0,
+        "sleep_timer_fade_enabled": true,
+        "sleep_timer_fade_duration": 30,
+        "resilience_auto_resume": true,
+        "resilience_bookmark_expiry_hours": 12,
+        "resilience_bookmark_never_expires": false,
+        "resilience_toast_enabled": true,
+        "resilience_prompt_held_enabled": true,
+        "playlist_folders": [],
+        "spotify_folder_tree": [],
+        "pinned_playlists": [],
+        "search_history": []
+      },
+      "features": {
+        "feature_kill_switches": {
+          "cdp_bridge": true,
+          "spectrum": true,
+          "eco": true,
+          "soundtrack": true,
+          "mpris": true,
+          "equalizer": true,
+          "dock": true,
+          "romanize": true,
+          "stats": true,
+          "backup": true,
+          "input_chords": true,
+          "sleep_timer": true
+        },
+        "safe_mode_active": false,
+        "safe_mode_snapshot": null,
+        "mpris_enabled": true,
+        "mpris_auto_proxy": true,
+        "eco_mode_enabled": true,
+        "eco_timeout_minutes": 15,
+        "eco_sleep_spotify_client": false,
+        "travel_mode_enabled": false,
+        "travel_mode_manual": false,
+        "travel_mode_auto_enabled": true,
+        "travel_mode_show_when_online": false,
+        "offline_min_free_gb": 3.0,
+        "offline_storage_path": "",
+        "local_music_dirs": [],
+        "cache_quota_mb": 500,
+        "stats_tracking_enabled": true,
+        "onboarding_completed": false,
+        "wol_hosts": [],
+        "ha_enabled": false,
+        "ha_webhook_url": "",
+        "ha_mqtt_host": "",
+        "ha_mqtt_port": 1883,
+        "ha_mqtt_topic": "deckify/events",
+        "ha_allow_non_local": false,
+        "ha_privacy_redact": false
+      },
+      "chords": {
+        "gamepad_chords_enabled": true,
+        "desktop_chords_opt_in": false,
+        "gamepad_chord_bindings": {},
+        "trigger_nav_enabled": true,
+        "trigger_seek_seconds": 10,
+        "trigger_page_size": 15
+      },
+      "soundtracks": {
+        "game_audio_profiles": {},
+        "active_game_override_snapshot": null,
+        "soundtrack_launch_debounce": 3.5,
+        "soundtrack_exit_debounce": 3.0,
+        "soundtrack_unbound_policy": "keep_playing",
+        "soundtrack_default_playlist": "",
+        "soundtrack_default_mode": "remember_position"
+      }
+    },
+    "invalid_extra_key": {
+      "schema_version": 2,
+      "audio": {
+        "device_name": "",
+        "device_name_customized": false,
+        "audio_backend": "librespot",
+        "audio_quality": "320",
+        "bitrate": 320,
+        "bit_perfect_clock": true,
+        "normalisation": true,
+        "normalisation_gain_type": "track",
+        "normalisation_pregain": 0.0,
+        "auto_ducking": true,
+        "auto_ducking_volume": 30,
+        "duck_fade_down_duration": 1.0,
+        "duck_fade_up_duration": 1.5,
+        "ducking_mode": "proportional",
+        "ducking_proportional_pct": 50,
+        "voice_ducking_enabled": true,
+        "voice_ducking_volume": 25,
+        "voice_ducking_hold_delay": 1.2,
+        "eq_preset": "flat",
+        "eq_custom_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "eq_preamp_mode": "auto",
+        "eq_preamp_db": 0.0,
+        "bluetooth_audio_profiles": {},
+        "audio_latency_offset_ms": 0,
+        "sink_latency_offsets": {},
+        "auto_mute_on_overlay": false,
+        "auto_mute_action": "fade_mute",
+        "cutscene_auto_pause_enabled": false,
+        "cutscene_action": "pause",
+        "cutscene_threshold_db": -22.0,
+        "cutscene_hold_ms": 1500,
+        "cutscene_resume_ms": 2500,
+        "cutscene_duck_pct": 85,
+        "dock_auto_switch_enabled": false,
+        "dock_target_sink": "auto",
+        "dock_respect_bluetooth": true,
+        "dock_pause_on_undock": false,
+        "dock_toast_enabled": true,
+        "auto_pause_on_sink_loss": true,
+        "voice_search_enabled": false,
+        "voice_search_binary_path": "",
+        "voice_search_model": "base",
+        "voice_search_language": "auto",
+        "voice_search_mic_source": ""
+      },
+      "overlay": {
+        "overlay_enabled": false,
+        "overlay_position": "top-right",
+        "overlay_autohide": false,
+        "overlay_show_progress": false,
+        "overlay_lyrics_enabled": false,
+        "overlay_lyrics_offset_ms": 0,
+        "overlay_autohide_duration_s": 6,
+        "romanize_lyrics_enabled": false,
+        "romanize_display_style": "dual",
+        "romanize_overlay_enabled": false,
+        "lyrics_karaoke_enabled": true,
+        "lyrics_translation_enabled": false,
+        "audio_features_badges_enabled": true,
+        "audio_features_key_format": "standard",
+        "audio_features_external_fallback": false,
+        "toast_enabled": true,
+        "toast_sound_enabled": false,
+        "toast_position": "top-right",
+        "silent_banner_enabled": true,
+        "silent_banner_position": "top-right",
+        "accent_theme": "spotify_green",
+        "ui_language": "auto",
+        "show_controller_hints": true,
+        "tv_auto_activate_mode": "off",
+        "tv_visualizer_enabled": true,
+        "tv_visualizer_style": "left_bars",
+        "tv_burnin_guard_enabled": false,
+        "tv_layout_override": "auto",
+        "tv_mini_hud_mode": "auto",
+        "tv_mini_hud_always_visible": false,
+        "canvas_enabled": false,
+        "canvas_overlay_enabled": false
+      },
+      "playback": {
+        "spotify_client_id": "",
+        "gapless": true,
+        "crossfade_seconds": 0,
+        "autoplay": true,
+        "preferred_podcast_speed": 1.0,
+        "sleep_timer_fade_enabled": true,
+        "sleep_timer_fade_duration": 30,
+        "resilience_auto_resume": true,
+        "resilience_bookmark_expiry_hours": 12,
+        "resilience_bookmark_never_expires": false,
+        "resilience_toast_enabled": true,
+        "resilience_prompt_held_enabled": true,
+        "playlist_folders": [],
+        "spotify_folder_tree": [],
+        "pinned_playlists": [],
+        "search_history": []
+      },
+      "features": {
+        "feature_kill_switches": {
+          "cdp_bridge": true,
+          "spectrum": true,
+          "eco": true,
+          "soundtrack": true,
+          "mpris": true,
+          "equalizer": true,
+          "dock": true,
+          "romanize": true,
+          "stats": true,
+          "backup": true,
+          "input_chords": true,
+          "sleep_timer": true
+        },
+        "safe_mode_active": false,
+        "safe_mode_snapshot": null,
+        "mpris_enabled": true,
+        "mpris_auto_proxy": true,
+        "eco_mode_enabled": true,
+        "eco_timeout_minutes": 15,
+        "eco_sleep_spotify_client": false,
+        "travel_mode_enabled": false,
+        "travel_mode_manual": false,
+        "travel_mode_auto_enabled": true,
+        "travel_mode_show_when_online": false,
+        "offline_min_free_gb": 3.0,
+        "offline_storage_path": "",
+        "local_music_dirs": [],
+        "cache_quota_mb": 500,
+        "stats_tracking_enabled": true,
+        "onboarding_completed": false,
+        "wol_hosts": [],
+        "ha_enabled": false,
+        "ha_webhook_url": "",
+        "ha_mqtt_host": "",
+        "ha_mqtt_port": 1883,
+        "ha_mqtt_topic": "deckify/events",
+        "ha_allow_non_local": false,
+        "ha_privacy_redact": false
+      },
+      "chords": {
+        "gamepad_chords_enabled": true,
+        "desktop_chords_opt_in": false,
+        "gamepad_chord_bindings": {},
+        "trigger_nav_enabled": true,
+        "trigger_seek_seconds": 10,
+        "trigger_page_size": 15
+      },
+      "soundtracks": {
+        "game_audio_profiles": {},
+        "active_game_override_snapshot": null,
+        "soundtrack_launch_debounce": 3.5,
+        "soundtrack_exit_debounce": 3.0,
+        "soundtrack_unbound_policy": "keep_playing",
+        "soundtrack_default_playlist": "",
+        "soundtrack_default_mode": "remember_position"
+      },
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "StartEngineResultSchema": {
+    "valid": {
+      "ok": true,
+      "error": null,
+      "pid": 1234,
+      "audio_backend": "librespot",
+      "message": "started"
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "error": null,
+      "pid": 1234,
+      "audio_backend": "librespot",
+      "message": "started",
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "AuthStatusResultSchema": {
+    "valid": {
+      "authenticated": true,
+      "needs_reauth": false
+    },
+    "invalid_extra_key": {
+      "authenticated": true,
+      "needs_reauth": false,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "StartOAuthResultSchema": {
+    "valid": {
+      "ok": true,
+      "landing_url": "http://127.0.0.1:8888/login",
+      "redirect_uri": "http://127.0.0.1:8888/callback",
+      "purpose": "login",
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "landing_url": "http://127.0.0.1:8888/login",
+      "redirect_uri": "http://127.0.0.1:8888/callback",
+      "purpose": "login",
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "SeekResultSchema": {
+    "valid": {
+      "ok": true,
+      "position_ms": 30000,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "position_ms": 30000,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "ShuffleResultSchema": {
+    "valid": {
+      "ok": true,
+      "shuffle_state": true,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "shuffle_state": true,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "RepeatResultSchema": {
+    "valid": {
+      "ok": true,
+      "repeat_state": "context",
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "repeat_state": "context",
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "SettingMutationResultSchema": {
+    "valid": {
+      "ok": true,
+      "settings": {
+        "ui_language": "en"
+      },
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "settings": {
+        "ui_language": "en"
+      },
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "DuckingMutationResultSchema": {
+    "valid": {
+      "ok": true,
+      "is_ducked": true,
+      "ducked": true,
+      "skipped": null,
+      "effective_volume": 25,
+      "has_game_override": false,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "is_ducked": true,
+      "ducked": true,
+      "skipped": null,
+      "effective_volume": 25,
+      "has_game_override": false,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "LyricsResultSchema": {
+    "valid": {
+      "ok": true,
+      "synced_lyrics": "[00:01.00] Hello",
+      "plain_lyrics": "Hello",
+      "source": "lrclib",
+      "cached": true,
+      "romanized_lines": [
+        {
+          "time_ms": 1000,
+          "text": "Hello world",
+          "romanized": "Hello",
+          "translation": "Hallo",
+          "words": null
+        }
+      ],
+      "romanized_plain": [
+        "Hello"
+      ],
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "synced_lyrics": "[00:01.00] Hello",
+      "plain_lyrics": "Hello",
+      "source": "lrclib",
+      "cached": true,
+      "romanized_lines": [
+        {
+          "time_ms": 1000,
+          "text": "Hello world",
+          "romanized": "Hello",
+          "translation": "Hallo",
+          "words": null
+        }
+      ],
+      "romanized_plain": [
+        "Hello"
+      ],
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "LyricsOffsetResultSchema": {
+    "valid": {
+      "ok": true,
+      "offset_ms": 150
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "offset_ms": 150,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "PlaybackSpeedResultSchema": {
+    "valid": {
+      "ok": true,
+      "speed": 1.25,
+      "unsupported_backend": false,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "speed": 1.25,
+      "unsupported_backend": false,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  },
+  "TravelModeResultSchema": {
+    "valid": {
+      "ok": true,
+      "success": true,
+      "travel_mode_enabled": false,
+      "travel_mode_auto_enabled": true,
+      "error": null
+    },
+    "invalid_extra_key": {
+      "ok": true,
+      "success": true,
+      "travel_mode_enabled": false,
+      "travel_mode_auto_enabled": true,
+      "error": null,
+      "__unexpected_extra_key__": "boom"
+    }
+  }
+}

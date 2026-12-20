@@ -95,6 +95,8 @@ jobs:
         run: mypy py_modules/contracts py_modules/core
       - name: Check test parity
         run: python3 scripts/check_test_parity.py
+      - name: Check generated contracts & i18n locales
+        run: pnpm run codegen:check
       - name: Run pytest pyramid with >= 95% core coverage
         run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov=py_modules/core --cov=py_modules/contracts --cov=py_modules/domains --cov-fail-under=95
       - name: Run PR hypothesis fuzz & chaos tests

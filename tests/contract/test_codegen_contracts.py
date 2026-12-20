@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +13,13 @@ from main import Plugin
 from py_modules.contracts.rpc import RPC_SPECS
 from py_modules.contracts.settings import SettingsV2
 from py_modules.core.config import DEFAULT_SETTINGS
+from scripts.codegen import _parse_ts_locale
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS_DIR = REPO_ROOT / "contracts"
+TS_LOCALES_DIR = REPO_ROOT / "src" / "i18n" / "locales"
+PY_LOCALES_DIR = REPO_ROOT / "py_modules" / "assets" / "locales"
+FE_RPC_DIR = REPO_ROOT / "src" / "core" / "rpc"
 
 
 def _collect_refs(node: Any, out: list[str]) -> None:
@@ -129,3 +134,84 @@ def test_rpc_schema_methods_match_rpc_specs() -> None:
         entry = methods[name]
         assert entry["args"] == list(spec.args), f"methods[{name}].args mismatch"
         assert entry["return_type"] == spec.return_type, f"methods[{name}].return_type mismatch"
+
+
+def test_i18n_ts_and_json_locales_are_in_sync() -> None:
+    ts_files = sorted(TS_LOCALES_DIR.glob("*.ts"))
+    json_files = sorted(PY_LOCALES_DIR.glob("*.json"))
+    ts_stems = [p.stem for p in ts_files]
+    json_stems = [p.stem for p in json_files]
+    assert ts_stems == json_stems, f"Locale file mismatch: ts={ts_stems}, json={json_stems}"
+    assert len(ts_files) >= 9, f"Expected >=9 locales, found {len(ts_files)}"
+
+    for ts_path, json_path in zip(ts_files, json_files):
+        ts_dict = _parse_ts_locale(ts_path)
+        json_dict = json.loads(json_path.read_text(encoding="utf-8"))
+        assert ts_dict == json_dict, (
+            f"Locale drift detected between {ts_path.name} and {json_path.name}; "
+            "run `pnpm run codegen` to regenerate."
+        )
+
+
+def _camel_to_snake(name: str) -> str:
+    s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+
+
+def test_frontend_rpc_modules_have_no_invoke_ok_and_aligned_params() -> None:
+    rpc_files = sorted(FE_RPC_DIR.glob("*.ts"))
+    assert rpc_files, "Expected TypeScript files under src/core/rpc/"
+
+    invoke_ok_hits: list[str] = []
+    param_mismatches: list[str] = []
+    plugin_methods = {
+        name: [
+            p.name
+            for p in inspect.signature(obj).parameters.values()
+            if p.name != "self"
+        ]
+        for name, obj in inspect.getmembers(Plugin)
+        if not name.startswith("_") and callable(obj)
+    }
+
+    # JS/TS reserved words that cannot be used directly as parameter identifiers
+    reserved_aliases = {("create_playlist", "public"): "is_public"}
+
+    fn_re = re.compile(
+        r"export\s+function\s+(\w+)\s*\(([^)]*)\)[^{]*\{\s*return\s+invokeValidated(?:<[^>]+>)?\([^,]+,\s*\"(\w+)\"",
+        re.MULTILINE | re.DOTALL,
+    )
+
+    for path in rpc_files:
+        text = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"\binvokeOk\s*\(", text):
+            # Ignore the function definition itself inside base.ts
+            if path.name == "base.ts" and "export function invokeOk" in text[max(0, m.start() - 25) : m.end() + 5]:
+                continue
+            line_no = text.count("\n", 0, m.start()) + 1
+            invoke_ok_hits.append(f"{path.name}:{line_no}")
+
+        if path.name in ("base.ts", "index.ts", "validators.ts"):
+            continue
+
+        for m in fn_re.finditer(text):
+            fe_fn, raw_params, rpc_name = m.group(1), m.group(2), m.group(3)
+            if rpc_name not in plugin_methods:
+                continue
+            be_params = plugin_methods[rpc_name]
+            fe_params = []
+            for part in raw_params.split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                ident = part.split(":", 1)[0].split("=", 1)[0].rstrip("?").strip()
+                if ident:
+                    fe_params.append(_camel_to_snake(ident))
+            expected = [reserved_aliases.get((rpc_name, p), p) for p in be_params]
+            if fe_params != expected:
+                param_mismatches.append(
+                    f"{path.name}:{fe_fn} -> {rpc_name}: fe={fe_params}, be={expected}"
+                )
+
+    assert not invoke_ok_hits, f"Remaining invokeOk( call sites found: {invoke_ok_hits}"
+    assert not param_mismatches, f"RPC parameter name mismatches: {param_mismatches}"
