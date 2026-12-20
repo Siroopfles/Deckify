@@ -154,7 +154,20 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 **Goal:** Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races, leaks & edge cases (`CORE`, `RPC`, `INT`, `DOM`, `FEAT`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components (`src/index.tsx`, `DeckifyExpandedModal.tsx`, `SettingsTab`/features) — resolving all 142 Phase 49 audit requirements plus `P46-FU-01`.
 **Requirements:** `CORE-06`, `CORE-08`, `CORE-10`, `RPC-08..10`, `INT-04..09`, `INT-12..13`, `INT-19..20`, `INT-23`, `INT-25..28`, `INT-30..41`, `DOM-08..09`, `DOM-12`, `DOM-14..15`, `DOM-17..37`, `FEAT-12`, `FEAT-14..15`, `FEAT-17`, `FEAT-20..30`, `FE-CORE-05`, `FE-CORE-07..09`, `FE-CORE-11..16`, `FE-CORE-18..22`, `FE-CORE-24`, `FE-CORE-26..28`, `APP-05..06`, `APP-10..21`, `APP-23..24`, `APP-26..29`, `FE-FEAT-03..05`, `FE-FEAT-10..25`, `SH-01`, `SH-06..13`, `SH-15`, `P46-FU-01`
 **Depends on:** Phase 48
-**Plans:** TBD (run `/gsd-plan-phase 49` to generate waves)
+**Plans:** 12 plans (6 waves)
+
+- [ ] `49-01-PLAN.md` (Wave 1) — Backend CRITICAL fixes (`INT-04..09`: `_CACHE_LOCK` split, D-Bus unmarshaller framing/depth, MPRIS async teardown & leaks)
+- [ ] `49-02-PLAN.md` (Wave 1) — Frontend CRITICAL fixes (`FE-CORE-05`, `APP-05/06/10`, `FE-FEAT-03..05`, `SH-01`: multi-gamepad `vgp_onbuttonup`, `steamMenu` dispose, OAuth QR `landing_url`, spectrum leaf, idle `SetComposition(1)`, `useRef` abort, YRC parse, volume `0`)
+- [ ] `49-03-PLAN.md` (Wave 2) — Backend Integrations & Domains HIGH (`INT-12/13/19/20/23/25..28`, `DOM-08/09/12/14/15/17..20`, hard 100% `pactl` cap `D-11`)
+- [ ] `49-04-PLAN.md` (Wave 2) — Backend Features HIGH & Frontend Core/Shared HIGH (`FEAT-12/14/15/17`, `FE-CORE-07..09/11..13`, `SH-06..13`)
+- [ ] `49-05-PLAN.md` (Wave 2) — App Surfaces & Frontend Features HIGH + storms (`APP-11..21/23..24`, `FE-FEAT-10..22`: `usePlaybackClock`/`voiceLevel` leaf isolation, video/blur pause, strict `findLocalDeckDevice`, dual karaoke+romanization, `Cancel`-first confirm modals)
+- [ ] `49-06-PLAN.md` (Wave 3) — Backend Core & Integrations MEDIUM (`CORE-06/08/10`, `INT-30..37`, dedicated LRCLIB circuit breaker `D-17`)
+- [ ] `49-07-PLAN.md` (Wave 3) — Backend Domains MEDIUM, `P46-FU-01` (`D-02`) & Features MEDIUM (`DOM-21..30`, `FEAT-20..27`, EQ-only `keep_playing` `D-17`)
+- [ ] `49-08-PLAN.md` (Wave 3) — Frontend Core, App, Features & Shared MEDIUM (`FE-CORE-14..16/18..22/24/26`, `APP-26..28`, `FE-FEAT-23..24`, `SH-15`, single-channel notification dedup `D-13`)
+- [ ] `49-09-PLAN.md` (Wave 4) — Backend >700-line monolith splits with re-export barrels (`storage.py`, `settings_rpc.py`, `playlists.py`, `discovery.py`, `client.py`, `service.py`, `D-04/D-05/D-10`)
+- [ ] `49-10-PLAN.md` (Wave 4) — Frontend >700-line god-component splits with re-export barrels (`DeckifyExpandedModal.tsx`, `settingsCards.tsx`, `QuickAccessMenu.tsx`, P2 tabs, `D-04/D-05/D-06`)
+- [ ] `49-11-PLAN.md` (Wave 5) — All LOW items (`RPC-08..10`, `INT-38..41`, `DOM-31..37`, `FEAT-28..30`, `FE-CORE-27..28`, `APP-29`, `FE-FEAT-25`)
+- [ ] `49-12-PLAN.md` (Wave 6) — Modular CDP test `27-phase49-perf-ux.mjs`, `pnpm run cdp:bundle`, full offline verification pyramid & rate-limit-safe live Steam Machine check (`D-03/D-09`)
 
 ## Backlog & Future Milestones
 
