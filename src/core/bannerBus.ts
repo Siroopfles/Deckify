@@ -2,6 +2,38 @@ export type BannerTone = "accent" | "error" | "neutral";
 export type BannerPriority = "critical" | "normal" | "low";
 
 export const BANNER_DEDUP_WINDOW_MS = 4000;
+export const MAX_RECENT_NOTIFICATION_KEYS = 100;
+
+function monotonicNow(): number {
+  if (typeof performance !== "undefined" && typeof performance.now === "function") {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+function pruneAndSetRecent(
+  map: Map<string, { at: number; priority: number }>,
+  key: string,
+  entry: { at: number; priority: number },
+  now: number,
+): void {
+  if (map.has(key)) {
+    map.delete(key);
+  }
+  if (map.size >= MAX_RECENT_NOTIFICATION_KEYS) {
+    for (const [k, v] of Array.from(map.entries())) {
+      if (now - v.at >= BANNER_DEDUP_WINDOW_MS) {
+        map.delete(k);
+      }
+    }
+    while (map.size >= MAX_RECENT_NOTIFICATION_KEYS) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+  }
+  map.set(key, entry);
+}
 
 const PRIORITY_RANK: Record<BannerPriority, number> = {
   low: 1,
@@ -36,7 +68,7 @@ export function emitBanner(
   input: string | Omit<BannerPayload, "id">,
 ): BannerPayload | null {
   const inputObj = typeof input === "string" ? { text: input } : input;
-  const now = Date.now();
+  const now = monotonicNow();
   const tone: BannerTone = inputObj.tone ?? "accent";
   const priority: BannerPriority =
     inputObj.priority ?? (tone === "error" ? "critical" : "normal");
@@ -62,7 +94,7 @@ export function emitBanner(
     return null;
   }
 
-  recentBannerKeys.set(dedupKey, { at: now, priority: rank });
+  pruneAndSetRecent(recentBannerKeys, dedupKey, { at: now, priority: rank }, now);
   activeBanner = { at: now, priority: rank };
   seq += 1;
 
@@ -88,7 +120,7 @@ export function notifyToast(
   fn: () => void,
   priority: BannerPriority = "normal",
 ): boolean {
-  const now = Date.now();
+  const now = monotonicNow();
   const rank = PRIORITY_RANK[priority];
   const recent = recentToastKeys.get(key);
   if (
@@ -98,7 +130,7 @@ export function notifyToast(
   ) {
     return false;
   }
-  recentToastKeys.set(key, { at: now, priority: rank });
+  pruneAndSetRecent(recentToastKeys, key, { at: now, priority: rank }, now);
   fn();
   return true;
 }

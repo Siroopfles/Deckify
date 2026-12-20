@@ -1,6 +1,13 @@
 import { CSSProperties, FC, RefObject, useState, useEffect, useCallback, useRef } from "react";
 import { DialogButton, DropdownItem, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { addEventListener, removeEventListener } from "@decky/api";
+import {
+  DEFAULT_NOTIFICATION_CHANNELS,
+  NOTIFICATION_EVENT_LABELS,
+  setNotificationChannel,
+  type NotificationChannel,
+  type NotificationEventType,
+} from "../../core/notifications";
 import { rpcClient } from "../../core/rpcClient";
 import { nowMs } from "../../core/time";
 import { FaSlidersH, FaClock, FaPowerOff, FaPlug, FaBluetooth, FaPalette, FaLeaf, FaTrashAlt, FaWifi, FaHdd, FaTv } from "react-icons/fa";
@@ -2323,6 +2330,40 @@ export function renderNotificationsChordsCard({ t, status, localSettings, chords
           </InteractiveRow>
         ))}
       </Focusable>
+      <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.85, marginTop: 4, marginBottom: 4 }}>Notification Channels (One Channel Per Event)</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+        {(Object.keys(DEFAULT_NOTIFICATION_CHANNELS) as NotificationEventType[]).map((eventType) => {
+          const rawPrefs = (localSettings.notification_channels ?? rs?.notification_channels) as Partial<Record<NotificationEventType, NotificationChannel>> | undefined;
+          const activeChannel: NotificationChannel = rawPrefs?.[eventType] ?? DEFAULT_NOTIFICATION_CHANNELS[eventType];
+          const options: Array<{ value: NotificationChannel; label: string }> = [
+            { value: "silent_banner", label: "Banner" },
+            { value: "toast", label: "Toast" },
+            { value: "off", label: "Off" },
+          ];
+          return (
+            <div key={eventType} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 11, opacity: 0.9, flex: 1 }}>{NOTIFICATION_EVENT_LABELS[eventType]}</span>
+              <Focusable flow-children="horizontal" style={{ display: "flex", gap: 4 }}>
+                {options.map((opt) => (
+                  <InteractiveRow
+                    key={opt.value}
+                    active={activeChannel === opt.value}
+                    onClick={async () => {
+                      const nextPrefs = { ...(rawPrefs ?? {}), [eventType]: opt.value };
+                      setNotificationChannel(eventType, opt.value);
+                      await updateSetting("notification_channels", nextPrefs);
+                      showToast(`${NOTIFICATION_EVENT_LABELS[eventType]}: ${opt.label}`);
+                    }}
+                    style={{ fontSize: 10, fontWeight: 700, padding: "4px 8px" }}
+                  >
+                    {opt.label}
+                  </InteractiveRow>
+                ))}
+              </Focusable>
+            </div>
+          );
+        })}
+      </div>
       {renderToggleRowBadge({ active: chordsEnabled, label: "Gamepad Quick Chords", description: "Hold STEAM or (...) + D-Pad: Left/Right (Skip), Up/Down (Volume), A (Play/Pause)", onClick: async () => { await rpcClient.setSetting("gamepad_chords_enabled", !chordsEnabled); showToast(!chordsEnabled ? "Gamepad chords enabled" : "Gamepad chords disabled"); refreshStatus(); } })}
       {chordsActive && (
         <>

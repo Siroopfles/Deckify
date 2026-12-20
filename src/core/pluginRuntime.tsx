@@ -3,7 +3,12 @@ import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
 import { DeckifyExpandedModal } from "../app/modal/DeckifyExpandedModal";
-import { emitBanner, notifyToast, BannerTone } from "./bannerBus";
+import { BannerTone } from "./bannerBus";
+import {
+  dispatchNotification,
+  resetNotificationPrefsForTests,
+  syncNotificationChannelPrefs,
+} from "./notifications";
 import {
   CHORD_ACTIONS,
   DEFAULT_CHORD_BINDINGS,
@@ -148,12 +153,19 @@ let cachedAccentTheme: AccentThemeMode = "spotify_green";
 let lastPinnedIndex = -1;
 let pinnedCycleSeq = 0;
 let trackNotificationSeq = 0;
+let lyricsToggleSeq = 0;
+let lastThemeSyncKey = "";
 let volumeChordChain: Promise<void> = Promise.resolve();
 let lastToastTrackId = "";
 let lastAudioSinkEventKey = "";
 let lastAudioSinkEventAt = 0;
 
 export const applyThemeBusSync = () => {
+  const nextKey = `${cachedAccentTheme}|${runtimeState.cachedArtworkUrl ?? ""}|${runtimeState.cachedAnimationsSuspended ? 1 : 0}`;
+  if (nextKey === lastThemeSyncKey) {
+    return;
+  }
+  lastThemeSyncKey = nextKey;
   void syncThemeFromState({
     accentTheme: cachedAccentTheme,
     artworkUrl: runtimeState.cachedArtworkUrl,
@@ -176,6 +188,10 @@ const syncBooleanNotificationSettings = (settings: Partial<EngineSettings>): voi
 export const syncNotificationSettings = (settings?: Partial<EngineSettings> | null) => {
   if (!settings || typeof settings !== "object") return;
   syncBooleanNotificationSettings(settings);
+  syncNotificationChannelPrefs(
+    (settings as { notification_channels?: unknown }).notification_channels,
+    silentBannerEnabled,
+  );
   if (Array.isArray(settings.pinned_playlists)) {
     cachedPinnedPlaylists = [...settings.pinned_playlists];
     if (lastPinnedIndex >= cachedPinnedPlaylists.length) {
@@ -251,20 +267,14 @@ export const syncLibrespotEvent = (ev: unknown): void => {
 };
 
 export const notifyMessage = (text: string, tone: BannerTone = "accent") => {
-  if (silentBannerEnabled !== false) {
-    emitBanner({ text, tone, replace: true });
-    return;
-  }
-  try {
-    toaster.toast({
-      title: "Deckify",
-      body: text,
-      duration: 2500,
-      playSound: false,
-    } as unknown as Parameters<typeof toaster.toast>[0]);
-  } catch (err) {
-    console.debug("Deckify: notifyMessage toast failed:", err);
-  }
+  dispatchNotification({
+    type: "chord_action",
+    text,
+    tone,
+    replace: true,
+    duration: 2500,
+    playSound: false,
+  });
 };
 
 export const resetModuleRuntimeState = () => {
@@ -289,9 +299,12 @@ export const resetModuleRuntimeState = () => {
   runtimeState.likeRequestSeq = 0;
   pinnedCycleSeq = 0;
   trackNotificationSeq = 0;
+  lyricsToggleSeq = 0;
+  lastThemeSyncKey = "";
   volumeChordChain = Promise.resolve();
   lastToastTrackId = "";
   runtimeState.steamosMode = "gamepadui";
+  resetNotificationPrefsForTests();
   setChordRecordingActive(false);
   setModalOpenState(false);
 };
@@ -351,16 +364,20 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
   }
   if (toastEnabled === false) return;
   const artwork = parsed.artwork_url || parsed.image_url;
-  if (silentBannerEnabled !== false) {
-    emitBanner({
+  const channel = silentBannerEnabled !== false ? "silent_banner" : "toast";
+  if (channel === "silent_banner") {
+    dispatchNotification({
+      type: "track_change",
+      key: `track_change:${dedupTrackId}`,
+      title: parsed.name,
       text: parsed.name,
       secondaryText: parsed.artist || undefined,
       imageUrl: resolveCachedArtworkSync(artwork),
       tone: "accent",
+      onBannerChime: toastSoundEnabled
+        ? () => playNotificationChime(runtimeState.cachedVolume)
+        : undefined,
     });
-    if (toastSoundEnabled) {
-      playNotificationChime(runtimeState.cachedVolume);
-    }
     return;
   }
   const resolvedArtwork = await safeRpc(() => resolveProxiedArtworkAsync(artwork));
@@ -382,6 +399,9 @@ const commitLikeToggle = async (
 ): Promise<void> => {
   const res = await safeRpc(() => backendToggleLike(tid, nextLiked));
   if (seq !== runtimeState.likeRequestSeq) return;
+  const currentTid = extractTrackId(cachedTrackMeta);
+  // FE-CORE-18: do not roll back cachedIsLiked onto a different track if user skipped mid-flight
+  if (currentTid && currentTid !== tid) return;
   if (!res?.ok) {
     runtimeState.cachedIsLiked = prevLiked;
     notifyMessage("Couldn't update Liked Songs — try again", "error");
@@ -444,7 +464,9 @@ const handlePinnedCycleChord = async (): Promise<void> => {
 const handleToggleLyricsChord = async (): Promise<void> => {
   const prevLyrics = runtimeState.cachedOverlayLyricsEnabled;
   const nextLyrics = !prevLyrics;
+  const seq = ++lyricsToggleSeq;
   const res = await safeRpc(() => backendSetSetting("overlay_lyrics_enabled", nextLyrics));
+  if (seq !== lyricsToggleSeq) return;
   if (res?.ok) {
     runtimeState.cachedOverlayLyricsEnabled = nextLyrics;
     notifyMessage(
@@ -847,15 +869,15 @@ export const handleAudioSinkEvent = (payload: unknown) => {
   lastAudioSinkEventKey = dedupeKey;
   lastAudioSinkEventAt = now;
 
-  try {
-    toaster.toast({
-      title: "Deckify",
-      body: message,
-      duration: 3500,
-    });
-  } catch (err) {
-    console.warn("Deckify: audio_sink_event toast failed:", err);
-  }
+  dispatchNotification({
+    type: "audio_sink",
+    key: `audio_sink:${dedupeKey}`,
+    title: "Deckify",
+    text: message,
+    tone: eventType === "disconnected" ? "neutral" : "accent",
+    duration: 3500,
+    replace: true,
+  });
 };
 
 export const steamosModeListeners = new Set<(mode: "gamepadui" | "desktop" | "headless") => void>();
@@ -874,35 +896,23 @@ export const handleOfflineOutboxReady = (payload: unknown): void => {
     void backendReplayOfflineMutations().catch(() => {});
   };
 
-  emitBanner({
+  // FE-CORE-19 (D-13): route strictly through ONE channel (never both banner and toast)
+  dispatchNotification({
+    type: "offline_sync",
     key: "offline_sync_prompt",
+    title: "Deckify",
     text: promptText,
     secondaryText: "Sync",
     tone: "accent",
     priority: "normal",
     replace: true,
+    duration: 5000,
+    onClick: triggerSync,
     action: {
       label: "Sync",
       onAction: triggerSync,
     },
   });
-
-  notifyToast(
-    "offline_sync_prompt",
-    () => {
-      try {
-        toaster.toast({
-          title: "Deckify",
-          body: promptText,
-          duration: 5000,
-          onClick: triggerSync,
-        });
-      } catch (err) {
-        console.warn("Deckify: offline_outbox_ready toast failed:", err);
-      }
-    },
-    "normal",
-  );
 };
 
 export const handleSteamosModeChanged = (payload: unknown): void => {

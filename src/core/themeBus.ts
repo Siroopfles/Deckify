@@ -23,11 +23,19 @@ let currentAnimationsSuspended = false;
 let activeRequestId = 0;
 const subscribers = new Set<() => void>();
 const registeredDocuments = new Map<Document, number>();
+const lastAppliedCssSignature = new WeakMap<Document, string>();
+
+export const DECKIFY_SURFACE_HOVER_VALUE = "rgba(255, 255, 255, 0.12)";
+export const DECKIFY_TEXT_MUTED_VALUE = "var(--gpSystemLightGrey, #B8BCBF)";
 
 function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: boolean): void {
   ensureDeckifyStyles(doc);
   const style = doc.documentElement?.style;
   if (!style) {
+    return;
+  }
+  const signature = `${accent.hex}|${accent.rgb}|${suspended ? 1 : 0}`;
+  if (lastAppliedCssSignature.get(doc) === signature) {
     return;
   }
   style.setProperty("--deckify-accent", accent.hex);
@@ -37,6 +45,10 @@ function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: b
     suspended ? "none" : ACCENT_TRANSITION_NORMAL,
   );
   style.setProperty("--deckify-focus-ring", `2px solid ${accent.hex}`);
+  // FE-CORE-22: ensure --deckify-surface-hover never collides with --deckify-text-muted
+  style.setProperty("--deckify-surface-hover", DECKIFY_SURFACE_HOVER_VALUE);
+  style.setProperty("--deckify-text-muted", DECKIFY_TEXT_MUTED_VALUE);
+  lastAppliedCssSignature.set(doc, signature);
 }
 
 function applyCssVariables(accent: AccentColor, suspended: boolean): void {
@@ -142,7 +154,7 @@ export async function syncThemeFromState(input: ThemeSyncInput): Promise<void> {
     commitThemeState(currentAccent, suspended);
   }
 
-  let dataUri: string | null = null;
+  let dataUri: string | null;
   try {
     dataUri = await resolveArtworkDataUri(artworkUrl);
   } catch (err) {
@@ -158,7 +170,7 @@ export async function syncThemeFromState(input: ThemeSyncInput): Promise<void> {
     return;
   }
 
-  let extracted: AccentColor = CLASSIC_SPOTIFY_GREEN;
+  let extracted: AccentColor;
   try {
     extracted = await extractAccentFromDataUri(dataUri, artworkUrl);
   } catch (err) {
@@ -224,10 +236,17 @@ export function useAccentTheme(): { accent: AccentColor; animationsSuspended: bo
   return state;
 }
 
+export function cancelPendingThemeSync(): void {
+  activeRequestId++;
+}
+
 export function resetThemeBusForTest(): void {
   activeRequestId++;
   currentAccent = CLASSIC_SPOTIFY_GREEN;
   currentAnimationsSuspended = false;
   subscribers.clear();
   registeredDocuments.clear();
+  if (typeof document !== "undefined") {
+    lastAppliedCssSignature.delete(document);
+  }
 }

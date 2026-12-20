@@ -46,7 +46,7 @@ export const GUIDE_BUTTON_IDS = [
   GAMEPAD_BUTTON.STEAM_QUICK_MENU,
 ] as const;
 export const RESERVED_VALVE_TARGET_BUTTONS = [
-  GAMEPAD_BUTTON.SECONDARY,
+  GAMEPAD_BUTTON.CANCEL,
   GAMEPAD_BUTTON.BUMPER_LEFT,
   GAMEPAD_BUTTON.BUMPER_RIGHT,
 ] as const;
@@ -169,6 +169,7 @@ export type ChordValidationResult =
 export interface ChordMatcherOptions {
   getNow?: () => number;
   onFire?: (actionId: ChordActionId) => void;
+  onRelease?: (actionId: ChordActionId) => void;
 }
 
 export interface ChordMatcher {
@@ -454,8 +455,8 @@ function handleMatcherButtonDown(
       bindingContainsButton(entry.buttons, btn) &&
       isBindingSatisfied(entry.buttons, state.held, state.guideHeld),
   );
-  const winner = candidates[0];
-  if (!winner || state.disarmed.has(winner.actionId)) return null;
+  const winner = candidates.find((c) => !state.disarmed.has(c.actionId));
+  if (!winner) return null;
   for (const c of candidates) {
     if (c.buttons.every((b) => bindingContainsButton(winner.buttons, b))) {
       state.disarmed.add(c.actionId);
@@ -465,7 +466,11 @@ function handleMatcherButtonDown(
   return winner.actionId;
 }
 
-function handleMatcherButtonUp(state: MatcherState, btn: number): void {
+function handleMatcherButtonUp(
+  state: MatcherState,
+  btn: number,
+  onRelease?: (actionId: ChordActionId) => void,
+): void {
   if (state.disposed || !isValidButtonId(btn)) return;
   state.held.delete(btn);
   state.heldSince.delete(btn);
@@ -481,6 +486,7 @@ function handleMatcherButtonUp(state: MatcherState, btn: number): void {
       (isGuideButton(btn) && !state.guideHeld && btns.includes(CANONICAL_GUIDE_ID))
     ) {
       state.disarmed.delete(actionId);
+      onRelease?.(actionId);
     }
   }
 }
@@ -507,7 +513,7 @@ export function createChordMatcher(
   return {
     onButtonDown: (btn: number, nowOverride?: number) =>
       handleMatcherButtonDown(state, btn, nowOverride ?? getNow(), opts?.onFire),
-    onButtonUp: (btn: number) => handleMatcherButtonUp(state, btn),
+    onButtonUp: (btn: number) => handleMatcherButtonUp(state, btn, opts?.onRelease),
     setBindings: (bindings: ChordBindingsMap) => {
       const next = buildSortedBindings(bindings);
       state.byAction = next.byAction;
