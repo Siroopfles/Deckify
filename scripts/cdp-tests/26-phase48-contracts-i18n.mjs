@@ -146,14 +146,17 @@ export async function run(ctx) {
         };
       }
 
-      // Read-only fallback check: confirm Settings UI renders localized text without error.
+      // Read-only fallback check: require Appearance tab and language selector to be present.
       const selectEl = document.querySelector('[data-testid="settings-ui-language-select"]');
+      const selectorPresent = Boolean(hasAppearanceTab && selectEl);
       return {
-        ok: true,
-        status: "PASS",
-        mode: selectEl ? "dom-select-present" : "settings-rendered",
+        ok: selectorPresent,
+        status: selectorPresent ? "PASS" : "SKIP",
+        mode: selectEl ? "dom-select-present" : "selector-missing",
         hasAppearanceTab,
-        note: "Direct setUiLanguage hook is not exposed in production bundle; verified Settings language section renders cleanly without console errors.",
+        note: selectorPresent
+          ? "Direct setUiLanguage hook is not exposed in production bundle; verified Appearance tab and language selector render cleanly without console errors."
+          : "Direct setUiLanguage hook is not exposed and language selector could not be located in the DOM.",
       };
     }, openedAppearance);
 
