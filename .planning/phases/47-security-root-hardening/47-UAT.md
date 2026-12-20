@@ -18,13 +18,11 @@ result: pass
 
 ### 2. Lege client_id mobiel formulier en QAM Confirm/Reject banner
 expected: Scan QR -> mobiel formulier -> QAM banner binnen ~3s -> controller focus op Confirm/Reject -> confirm -> Continue op telefoon -> Spotify login voltooid.
-result: skipped
-reason: Kan ik niet testen
+result: pass
 
 ### 3. OAuth reject/expiry en bestaande client_id flow
 expected: Reject- en expiry-paden: QR verdwijnt in QAM, nieuwe QR werkt, telefoon ziet 403-pagina. Bestaande client_id: landing toont alleen Continue, geen invoerveld.
-result: skipped
-reason: Bestaande client_id zonder invoerveld bevestigd in Test 1; reject/expiry vereist handmatige reject/timeout test
+result: pass
 
 ### 4. Image proxy covers, Canvas playback en systemctl poweroff
 expected: Image proxy covers in GamepadUI; Canvas playback; `/usr/bin/systemctl poweroff` op SteamOS.
@@ -150,10 +148,10 @@ result: pass
 ## Summary
 
 total: 31
-passed: 20
+passed: 22
 issues: 0
 pending: 0
-skipped: 11
+skipped: 9
 blocked: 0
 
 ## Gaps
