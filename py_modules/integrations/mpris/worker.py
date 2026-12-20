@@ -28,6 +28,8 @@ async def _run_worker_main() -> None:
         sys.stdout.write(json.dumps(cmd) + "\n")
         sys.stdout.flush()
 
+    session: MprisDbusSession | None = None
+    writer: asyncio.StreamWriter | None = None
     try:
         reader, writer = await asyncio.open_unix_connection(sock_path)
         session = MprisDbusSession(reader, writer, on_command=_on_cmd)
@@ -35,6 +37,13 @@ async def _run_worker_main() -> None:
         sys.stdout.write(json.dumps({"type": "registered", "ok": True}) + "\n")
         sys.stdout.flush()
     except Exception as e:
+        if session is not None:
+            await session.close()
+        elif writer is not None:
+            try:
+                writer.close()
+            except Exception:
+                pass
         sys.stdout.write(json.dumps({"type": "registered", "ok": False, "error": str(e)}) + "\n")
         sys.stdout.flush()
         return

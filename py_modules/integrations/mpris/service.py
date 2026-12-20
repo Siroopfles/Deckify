@@ -48,6 +48,7 @@ from py_modules.integrations.mpris.dbus_wire import (
     MSG_METHOD_RETURN,
     MSG_SIGNAL,
     NO_TRACK_PATH,
+    DbusProtocolError,
     build_mpris_metadata,
     format_mpris_track_id,
     pack_dbus_message,
@@ -157,24 +158,28 @@ class MprisDbusSession:
 
     async def register(self) -> None:
         """Authenticate, start reader loop, call Hello, and RequestName for MPRIS_BUS_NAME."""
-        await self.authenticate()
-        self._reader_task = spawn_supervised(self, "mpris_dbus_reader", self.run)
-        hello_res = await self.call_method(DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello")
-        self.unique_name = str(hello_res[0]) if hello_res else ""
-        # Flags: ALLOW_REPLACEMENT (1) | REPLACE_EXISTING (2) | DO_NOT_QUEUE (4) = 0x7
-        req_res = await self.call_method(
-            DBUS_IFACE,
-            DBUS_OBJECT_PATH,
-            DBUS_IFACE,
-            "RequestName",
-            signature="su",
-            args=[MPRIS_BUS_NAME, 0x7],
-        )
-        reply_code = req_res[0] if req_res else 0
-        # 1 = PRIMARY_OWNER, 4 = ALREADY_OWNER
-        if reply_code not in (1, 4):
-            raise RuntimeError(f"RequestName({MPRIS_BUS_NAME}) returned code {reply_code}")
-        self.bus_registered = True
+        try:
+            await self.authenticate()
+            self._reader_task = spawn_supervised(self, "mpris_dbus_reader", self.run)
+            hello_res = await self.call_method(DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello")
+            self.unique_name = str(hello_res[0]) if hello_res else ""
+            # Flags: ALLOW_REPLACEMENT (1) | REPLACE_EXISTING (2) | DO_NOT_QUEUE (4) = 0x7
+            req_res = await self.call_method(
+                DBUS_IFACE,
+                DBUS_OBJECT_PATH,
+                DBUS_IFACE,
+                "RequestName",
+                signature="su",
+                args=[MPRIS_BUS_NAME, 0x7],
+            )
+            reply_code = req_res[0] if req_res else 0
+            # 1 = PRIMARY_OWNER, 4 = ALREADY_OWNER
+            if reply_code not in (1, 4):
+                raise RuntimeError(f"RequestName({MPRIS_BUS_NAME}) returned code {reply_code}")
+            self.bus_registered = True
+        except BaseException:
+            await self.close()
+            raise
 
     def get_position_us(self) -> int:
         if self._playback_status == "Playing":
@@ -499,9 +504,12 @@ class MprisDbusSession:
                     msg = await read_dbus_message_from_stream(self.reader)
                 except asyncio.IncompleteReadError:
                     break
+                except DbusProtocolError as e:
+                    decky.logger.warning(f"MprisDbusSession protocol framing error, closing stream: {e}")
+                    break
                 except (struct.error, ValueError) as e:
-                    decky.logger.warning(f"MprisDbusSession malformed frame: {e}")
-                    continue
+                    decky.logger.warning(f"MprisDbusSession malformed frame, closing stream: {e}")
+                    break
 
                 mtype = msg["type"]
                 if mtype == MSG_METHOD_RETURN:
@@ -530,12 +538,25 @@ class MprisDbusSession:
 
     async def close(self) -> None:
         self.bus_registered = False
-        if self._reader_task and not self._reader_task.done():
-            self._reader_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._reader_task
-        with contextlib.suppress(Exception):
-            self.writer.close()
+        reader_task = self._reader_task
+        self._reader_task = None
+        current_task = asyncio.current_task()
+        try:
+            if reader_task is not None and reader_task is not current_task and not reader_task.done():
+                reader_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await reader_task
+        finally:
+            for fut in list(self._pending.values()):
+                if not fut.done():
+                    fut.set_exception(ConnectionError("D-Bus session closed"))
+            self._pending.clear()
+            with contextlib.suppress(Exception):
+                self.writer.close()
+            wait_closed = getattr(self.writer, "wait_closed", None)
+            if callable(wait_closed):
+                with contextlib.suppress(asyncio.TimeoutError, Exception):
+                    await asyncio.wait_for(wait_closed(), timeout=1.0)
 
 
 _VALID_SPOTIFY_URI_TYPES = ("track", "album", "playlist", "artist", "episode", "show")
@@ -647,35 +668,78 @@ class MprisBridge:
         await self.sync_from_plugin()
         await self._emit_status()
 
+    async def _terminate_async_proc(self, proc: asyncio.subprocess.Process, timeout: float = 2.0) -> None:
+        """Terminate and reap an asyncio subprocess without leaking zombies."""
+        with contextlib.suppress(Exception):
+            if proc.stdin:
+                proc.stdin.close()
+        with contextlib.suppress(ProcessLookupError, Exception):
+            proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=timeout)
+        except (asyncio.TimeoutError, Exception):
+            with contextlib.suppress(ProcessLookupError, Exception):
+                proc.kill()
+            with contextlib.suppress(asyncio.TimeoutError, Exception):
+                await asyncio.wait_for(proc.wait(), timeout=timeout)
+
+    async def _terminate_popen_async(self, proc: subprocess.Popen, timeout: float = 2.0) -> None:
+        """Terminate and reap a blocking subprocess.Popen off the asyncio event loop."""
+        with contextlib.suppress(ProcessLookupError, Exception):
+            proc.terminate()
+        try:
+            await asyncio.to_thread(proc.wait, timeout=timeout)
+        except (subprocess.TimeoutExpired, Exception):
+            with contextlib.suppress(ProcessLookupError, Exception):
+                proc.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired, Exception):
+                await asyncio.to_thread(proc.wait, timeout=timeout)
+
     async def _start_worker(self) -> None:
+        proc: asyncio.subprocess.Process | None = None
         try:
             worker_script = str(Path(__file__).resolve().with_name("worker.py"))
             cmd, env = _build_deck_command(["python3", worker_script, "--worker"])
             env.pop("LD_LIBRARY_PATH", None)
-            self._worker_proc = await asyncio.create_subprocess_exec(
+            proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
                 env=env,
             )
-            if self._worker_proc.stdout is not None:
+            self._worker_proc = proc
+            registered_ok = False
+            if proc.stdout is not None:
                 try:
-                    raw_line = await asyncio.wait_for(self._worker_proc.stdout.readline(), timeout=5.0)
+                    raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=5.0)
                     if raw_line:
                         info = json.loads(raw_line.decode("utf-8").strip())
-                        self._bus_registered = bool(info.get("ok"))
+                        registered_ok = bool(info.get("ok"))
                 except Exception as e:
                     decky.logger.warning("MPRIS worker handshake failed: %s", e)
-                    self._bus_registered = False
-                self._worker_reader_task = spawn_supervised(
-                    self,
-                    "mpris_worker_reader",
-                    self._read_worker_loop,
-                )
+                    registered_ok = False
+
+            if not registered_ok:
+                self._bus_registered = False
+                self._running = False
+                self._worker_proc = None
+                await self._terminate_async_proc(proc)
+                return
+
+            self._bus_registered = True
+            self._worker_reader_task = spawn_supervised(
+                self,
+                "mpris_worker_reader",
+                self._read_worker_loop,
+            )
         except Exception as e:
             decky.logger.warning("Failed to spawn MPRIS UID 1000 worker: %s", e)
             self._bus_registered = False
+            self._running = False
+            if proc is not None:
+                self._worker_proc = None
+                await self._terminate_async_proc(proc)
 
     async def _read_worker_loop(self) -> None:
         if self._worker_proc is None or self._worker_proc.stdout is None:
@@ -697,6 +761,7 @@ class MprisBridge:
             decky.logger.debug("MPRIS worker reader exited: %s", e)
         finally:
             self._bus_registered = False
+            self._running = False
 
     async def _start_inprocess_session(self) -> None:
         sock_path = _parse_unix_bus_socket(DBUS_SESSION_BUS_ADDRESS)
@@ -709,16 +774,27 @@ class MprisBridge:
             or not hasattr(asyncio, "open_unix_connection")
         ):
             self._bus_registered = False
+            self._running = False
             return
+        session: MprisDbusSession | None = None
+        writer: asyncio.StreamWriter | None = None
         try:
             reader, writer = await asyncio.open_unix_connection(sock_path)
             session = MprisDbusSession(reader, writer, on_command=self.handle_dbus_command)
             await session.register()
             self._session = session
             self._bus_registered = session.bus_registered
+            if not self._bus_registered:
+                self._running = False
         except Exception as e:
             decky.logger.warning("In-process MPRIS D-Bus session failed: %s", e)
             self._bus_registered = False
+            self._running = False
+            if session is not None:
+                await session.close()
+            elif writer is not None:
+                with contextlib.suppress(Exception):
+                    writer.close()
 
     async def stop(self) -> None:
         self._running = False
@@ -729,18 +805,13 @@ class MprisBridge:
                 await self._worker_reader_task
             self._worker_reader_task = None
         if self._worker_proc is not None:
-            try:
-                if self._worker_proc.stdin:
-                    self._worker_proc.stdin.close()
-                self._worker_proc.terminate()
-                await asyncio.wait_for(self._worker_proc.wait(), timeout=2.0)
-            except Exception:
-                with contextlib.suppress(Exception):
-                    self._worker_proc.kill()
+            proc = self._worker_proc
             self._worker_proc = None
+            await self._terminate_async_proc(proc)
         if self._session is not None:
-            await self._session.close()
+            session = self._session
             self._session = None
+            await session.close()
         await self._stop_mpris_proxy()
         await self._emit_status()
 
@@ -786,13 +857,9 @@ class MprisBridge:
 
     async def _stop_mpris_proxy(self) -> None:
         if self._proxy_proc is not None:
-            try:
-                self._proxy_proc.terminate()
-                self._proxy_proc.wait(timeout=2.0)
-            except Exception:
-                with contextlib.suppress(Exception):
-                    self._proxy_proc.kill()
+            proc = self._proxy_proc
             self._proxy_proc = None
+            await self._terminate_popen_async(proc)
         self._proxy_running = False
         self._proxy_managed = False
 
