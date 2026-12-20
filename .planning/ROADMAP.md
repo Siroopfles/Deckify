@@ -149,6 +149,13 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] `48-04-PLAN.md` (Wave 3) — i18n JSON codegen SSOT (`D-01`), unused key cleanup (`D-02`), `useSyncExternalStore` + EN-only lazy bundle + `setUiLanguage("auto")` preload, 6 UI `translate()` files (`D-04`), `SH-16`/`SH-17` hooks & utils
 - [ ] `48-05-PLAN.md` (Wave 4) — `schemas.test.ts` (all 27 `v.strictObject` vs Python fixtures), `eslint-plugin-deckify.mjs` & `run_mutation_gates.py` (`OPS-08`), CI/pre-commit `codegen:check`, CDP module 26 + live Steam Machine verification (`D-20`)
 
+### Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits
+
+**Goal:** Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races, leaks & edge cases (`CORE`, `RPC`, `INT`, `DOM`, `FEAT`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components (`src/index.tsx`, `DeckifyExpandedModal.tsx`, `SettingsTab`/features) — resolving all 142 Phase 49 audit requirements plus `P46-FU-01`.
+**Requirements:** `CORE-06`, `CORE-08`, `CORE-10`, `RPC-08..10`, `INT-04..09`, `INT-12..13`, `INT-19..20`, `INT-23`, `INT-25..28`, `INT-30..41`, `DOM-08..09`, `DOM-12`, `DOM-14..15`, `DOM-17..37`, `FEAT-12`, `FEAT-14..15`, `FEAT-17`, `FEAT-20..30`, `FE-CORE-05`, `FE-CORE-07..09`, `FE-CORE-11..16`, `FE-CORE-18..22`, `FE-CORE-24`, `FE-CORE-26..28`, `APP-05..06`, `APP-10..21`, `APP-23..24`, `APP-26..29`, `FE-FEAT-03..05`, `FE-FEAT-10..25`, `SH-01`, `SH-06..13`, `SH-15`, `P46-FU-01`
+**Depends on:** Phase 48
+**Plans:** TBD (run `/gsd-plan-phase 49` to generate waves)
+
 ## Backlog & Future Milestones
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
