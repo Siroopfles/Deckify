@@ -16,6 +16,9 @@ export interface ExternalStore<TState extends object> {
  */
 export function shallowEqual<T extends object>(a: T, b: T): boolean {
   if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+    return false;
+  }
   const keysA = (Object.keys(a) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
   const keysB = (Object.keys(b) as Array<keyof T>).filter((k) => k !== "lastSyncedAt");
   if (keysA.length !== keysB.length) return false;

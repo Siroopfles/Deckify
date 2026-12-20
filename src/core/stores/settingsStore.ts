@@ -28,11 +28,19 @@ export function setSettingsSnapshot(settings: Partial<EngineSettings> | null): v
 }
 
 export function patchSettings(patch: Partial<EngineSettings>): void {
-  settingsStore.setState((prev) => ({
-    settings: { ...(prev.settings ?? {}), ...patch },
-    loaded: true,
-    error: null,
-  }));
+  settingsStore.setState((prev) => {
+    if (prev.settings !== null && prev.loaded && prev.error === null) {
+      const keys = Object.keys(patch) as Array<keyof EngineSettings>;
+      if (keys.every((k) => Object.is(prev.settings![k], patch[k]))) {
+        return {};
+      }
+    }
+    return {
+      settings: { ...(prev.settings ?? {}), ...patch },
+      loaded: true,
+      error: null,
+    };
+  });
 }
 
 export function setSettingsSaving(saving: boolean): void {

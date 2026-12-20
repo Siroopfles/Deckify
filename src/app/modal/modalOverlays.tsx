@@ -380,6 +380,7 @@ export function renderModalPillsOverlay({
           fontSize: 13,
           fontWeight: 700,
           color: "var(--deckify-accent, #1DB954)",
+          pointerEvents: "none",
           boxShadow: "0 8px 24px rgba(0,0,0,0.7)",
           zIndex: 200,
         }}

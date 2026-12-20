@@ -36,16 +36,19 @@ export function navigateModalMode(mode: ViewMode): void {
 }
 
 export function navigateModalBack(): ViewMode {
-  const prev = modalNavStore.getSnapshot();
-  if (prev.history.length === 0) {
-    return prev.activeMode;
-  }
-  const nextHistory = prev.history.slice(0, -1);
-  const target = prev.history[prev.history.length - 1];
-  modalNavStore.setState({
-    activeMode: target,
-    previousMode: nextHistory.length > 0 ? nextHistory[nextHistory.length - 1] : null,
-    history: nextHistory,
+  let target: ViewMode = modalNavStore.getSnapshot().activeMode;
+  modalNavStore.setState((prev) => {
+    if (prev.history.length === 0) {
+      target = prev.activeMode;
+      return {};
+    }
+    const nextHistory = prev.history.slice(0, -1);
+    target = prev.history[prev.history.length - 1];
+    return {
+      activeMode: target,
+      previousMode: nextHistory.length > 0 ? nextHistory[nextHistory.length - 1] : null,
+      history: nextHistory,
+    };
   });
   return target;
 }
