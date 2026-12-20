@@ -119,6 +119,8 @@ export const StatusResponseSchema = v.strictObject({
   stats_tracking_enabled: v.optional(v.nullable(v.boolean())),
   boot_id: v.optional(v.nullable(v.string())),
   error_message: v.optional(v.nullable(v.string())),
+  binary_found: v.optional(v.nullable(v.boolean())),
+  last_event: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
 });
 
 export const PlaylistItemSchema = v.looseObject({
@@ -388,6 +390,8 @@ export const StartEngineResultSchema = v.strictObject({
   ok: v.boolean(),
   error: v.optional(v.nullable(v.string())),
   pid: v.optional(v.nullable(v.number())),
+  audio_backend: v.optional(v.nullable(v.string())),
+  message: v.optional(v.nullable(v.string())),
 });
 
 export const AuthStatusResultSchema = v.strictObject({
@@ -399,6 +403,7 @@ export const StartOAuthResultSchema = v.strictObject({
   ok: v.boolean(),
   landing_url: v.optional(v.nullable(v.string())),
   redirect_uri: v.optional(v.nullable(v.string())),
+  purpose: v.optional(v.nullable(v.string())),
   error: v.optional(v.nullable(v.string())),
 });
 
@@ -489,6 +494,8 @@ export const SettingMutationResultSchema = v.strictObject({
 export const DuckingMutationResultSchema = v.strictObject({
   ok: v.boolean(),
   is_ducked: v.optional(v.nullable(v.boolean())),
+  ducked: v.optional(v.nullable(v.boolean())),
+  skipped: v.optional(v.nullable(v.string())),
   effective_volume: v.optional(v.nullable(v.number())),
   has_game_override: v.optional(v.nullable(v.boolean())),
   error: v.optional(v.nullable(v.string())),
@@ -519,6 +526,7 @@ export const PlaybackSpeedResultSchema = v.strictObject({
 
 export const TravelModeResultSchema = v.strictObject({
   ok: v.boolean(),
+  success: v.optional(v.nullable(v.boolean())),
   travel_mode_enabled: v.optional(v.nullable(v.boolean())),
   travel_mode_auto_enabled: v.optional(v.nullable(v.boolean())),
   error: v.optional(v.nullable(v.string())),

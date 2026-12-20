@@ -132,3 +132,5 @@ class StatusResponse:
     stats_tracking_enabled: bool | None = None
     boot_id: str | None = None
     error_message: str | None = None
+    binary_found: bool | None = None
+    last_event: dict[str, Any] | None = None

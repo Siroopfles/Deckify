@@ -28,6 +28,26 @@
               "type": "null"
             }
           ]
+        },
+        "audio_backend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -68,6 +88,16 @@
           ]
         },
         "redirect_uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purpose": {
           "anyOf": [
             {
               "type": "string"
@@ -658,6 +688,26 @@
             }
           ]
         },
+        "ducked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "effective_volume": {
           "anyOf": [
             {
@@ -908,6 +958,16 @@
       "properties": {
         "ok": {
           "type": "boolean"
+        },
+        "success": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "travel_mode_enabled": {
           "anyOf": [
@@ -2006,7 +2066,7 @@
       "name": "bind_current_music_to_game",
       "args": [
         "int",
-        "str | None"
+        "str"
       ],
       "return_type": "RpcResult"
     },
@@ -2107,8 +2167,8 @@
     "create_profile_backup": {
       "name": "create_profile_backup",
       "args": [
-        "str | None",
-        "str | None",
+        "str",
+        "str",
         "dict[str, Any] | None"
       ],
       "return_type": "GenericOkResult"
@@ -2138,7 +2198,7 @@
       "name": "delete_profile_backup",
       "args": [
         "str",
-        "str | None"
+        "str"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2256,7 +2316,7 @@
       "name": "get_browse_category_playlists",
       "args": [
         "str",
-        "str | None"
+        "str"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2289,7 +2349,7 @@
       "name": "get_discovery_feed",
       "args": [
         "str",
-        "bool | None"
+        "bool"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2335,7 +2395,7 @@
     "get_installed_games": {
       "name": "get_installed_games",
       "args": [
-        "bool | None"
+        "bool"
       ],
       "return_type": "list[dict[str, Any]]"
     },
@@ -2380,9 +2440,9 @@
         "str",
         "str",
         "int",
-        "int | None",
-        "str | None",
-        "bool | None"
+        "int",
+        "str",
+        "bool"
       ],
       "return_type": "LyricsResult"
     },
@@ -2425,7 +2485,8 @@
       "args": [
         "str",
         "int",
-        "bool"
+        "bool",
+        "int"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2505,6 +2566,11 @@
         "str",
         "int"
       ],
+      "return_type": "GenericOkResult"
+    },
+    "get_sleep_timer_status": {
+      "name": "get_sleep_timer_status",
+      "args": [],
       "return_type": "GenericOkResult"
     },
     "get_spotify_client_auth_status": {
@@ -2595,7 +2661,7 @@
     "list_profile_backups": {
       "name": "list_profile_backups",
       "args": [
-        "str | None"
+        "str"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2615,7 +2681,8 @@
         "str",
         "str",
         "str",
-        "str"
+        "str",
+        "list[dict[str, Any]] | None"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2629,7 +2696,7 @@
     "play_ai_dj": {
       "name": "play_ai_dj",
       "args": [
-        "str | None"
+        "str"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2641,20 +2708,32 @@
       ],
       "return_type": "GenericOkResult"
     },
+    "play_track": {
+      "name": "play_track",
+      "args": [
+        "str | None",
+        "str | None",
+        "list[str] | None",
+        "int",
+        "int | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
     "play_tracks": {
       "name": "play_tracks",
       "args": [
         "str | None",
         "str | None",
         "list[str] | None",
-        "int"
+        "int",
+        "int | None"
       ],
       "return_type": "GenericOkResult"
     },
     "preview_eq_bands": {
       "name": "preview_eq_bands",
       "args": [
-        "list[int]"
+        "list[float]"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2662,7 +2741,7 @@
       "name": "preview_profile_backup",
       "args": [
         "str",
-        "str | None"
+        "str"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2730,7 +2809,7 @@
         "int",
         "str",
         "str",
-        "list[Any]"
+        "list[dict[str, Any]] | None"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2758,8 +2837,6 @@
         "str",
         "int",
         "int",
-        "int",
-        "str",
         "str",
         "str"
       ],
@@ -2770,7 +2847,8 @@
       "args": [
         "int",
         "int",
-        "list[Any]"
+        "str",
+        "list[dict[str, Any]] | None"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2794,8 +2872,8 @@
       "args": [
         "str",
         "str",
-        "str | None",
-        "bool | None"
+        "str",
+        "bool"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2864,7 +2942,7 @@
         "str",
         "str",
         "int",
-        "int | None"
+        "int"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2903,7 +2981,7 @@
     "set_eq_bands": {
       "name": "set_eq_bands",
       "args": [
-        "list[int]"
+        "list[float]"
       ],
       "return_type": "GenericOkResult"
     },
@@ -2919,6 +2997,15 @@
       "name": "set_feature_enabled",
       "args": [
         "str",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_native_mix": {
+      "name": "set_native_mix",
+      "args": [
+        "str",
+        "bool",
         "bool"
       ],
       "return_type": "GenericOkResult"
@@ -3006,7 +3093,7 @@
       "name": "set_travel_mode",
       "args": [
         "bool",
-        "bool | None",
+        "bool",
         "bool | None"
       ],
       "return_type": "TravelModeResult"
@@ -3030,7 +3117,8 @@
       "args": [
         "str",
         "list[str] | None",
-        "int"
+        "int",
+        "bool"
       ],
       "return_type": "GenericOkResult"
     },
@@ -3043,7 +3131,7 @@
       "name": "start_oauth",
       "args": [
         "str",
-        "str | None"
+        "str"
       ],
       "return_type": "StartOAuthResult"
     },
@@ -3114,6 +3202,14 @@
       "args": [],
       "return_type": "GenericOkResult"
     },
+    "toggle_like": {
+      "name": "toggle_like",
+      "args": [
+        "str",
+        "bool | None"
+      ],
+      "return_type": "ToggleLikeResult"
+    },
     "toggle_like_track": {
       "name": "toggle_like_track",
       "args": [
@@ -3142,7 +3238,7 @@
       "name": "trigger_ducking",
       "args": [
         "bool",
-        "str | None",
+        "str",
         "int | None"
       ],
       "return_type": "DuckingMutationResult"

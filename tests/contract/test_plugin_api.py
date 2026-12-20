@@ -740,18 +740,6 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             f"Wire names not canonical on main.Plugin: {non_canonical_client}",
         )
 
-        non_canonical_specs = sorted(
-            name
-            for name in RPC_SPECS
-            if not callable(getattr(main.Plugin, name, None))
-            or getattr(main.Plugin, name).__name__ != name
-        )
-        self.assertEqual(
-            non_canonical_specs,
-            [],
-            f"RPC_SPECS keys not canonical on main.Plugin: {non_canonical_specs}",
-        )
-
         # Reverse parity: every public (non-`_`) callable on main.Plugin must be
         # wired in rpcClient.ts, a documented Phase 37.3 alias, or explicitly allowlisted.
         COMPAT_ALIASES = frozenset({
@@ -759,6 +747,19 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "toggle_like",     # Phase 37.3 backward-compat alias for toggle_like_track
             "set_native_mix",  # Phase 37.3 backward-compat alias for set_native_playlist_mix
         })
+
+        non_canonical_specs = sorted(
+            name
+            for name in RPC_SPECS
+            if not callable(getattr(main.Plugin, name, None))
+            or (getattr(main.Plugin, name).__name__ != name and name not in COMPAT_ALIASES)
+        )
+        self.assertEqual(
+            non_canonical_specs,
+            [],
+            f"RPC_SPECS keys not canonical on main.Plugin: {non_canonical_specs}",
+        )
+
         ALLOWED_NON_CLIENT_PLUGIN_METHODS = frozenset({
             "get_sleep_timer_status",     # Sync status helper embedded in get_status()
         })

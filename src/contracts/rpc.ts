@@ -118,6 +118,8 @@ export interface StatusResponse {
   stats_tracking_enabled?: boolean | null;
   boot_id?: string | null;
   error_message?: string | null;
+  binary_found?: boolean | null;
+  last_event?: Record<string, unknown> | null;
 }
 
 export interface PlaylistItem {
@@ -387,6 +389,8 @@ export interface StartEngineResult {
   ok: boolean;
   error?: string | null;
   pid?: number | null;
+  audio_backend?: string | null;
+  message?: string | null;
 }
 
 export interface AuthStatusResult {
@@ -398,6 +402,7 @@ export interface StartOAuthResult {
   ok: boolean;
   landing_url?: string | null;
   redirect_uri?: string | null;
+  purpose?: string | null;
   error?: string | null;
 }
 
@@ -488,6 +493,8 @@ export interface SettingMutationResult {
 export interface DuckingMutationResult {
   ok: boolean;
   is_ducked?: boolean | null;
+  ducked?: boolean | null;
+  skipped?: string | null;
   effective_volume?: number | null;
   has_game_override?: boolean | null;
   error?: string | null;
@@ -518,6 +525,7 @@ export interface PlaybackSpeedResult {
 
 export interface TravelModeResult {
   ok: boolean;
+  success?: boolean | null;
   travel_mode_enabled?: boolean | null;
   travel_mode_auto_enabled?: boolean | null;
   error?: string | null;
