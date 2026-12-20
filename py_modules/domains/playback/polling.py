@@ -5,7 +5,7 @@ import contextlib
 import urllib.error
 
 from py_modules.core import resilience
-from py_modules.core.circuit_breaker import get_breaker
+from py_modules.core.circuit_breaker import get_breaker, get_lrclib_breaker
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
@@ -57,6 +57,11 @@ def _apply_fsm_event(self, **kwargs):
     if fsm is None:
         return None
     return fsm.apply_event(audio_backend=_poll_audio_backend(self), **kwargs)
+
+
+def is_lrclib_breaker_open() -> bool:
+    """Return True when the dedicated LRCLIB circuit breaker is open (D-17, DOM-29)."""
+    return get_lrclib_breaker().is_open()
 
 
 async def _pause_for_rate_limit(self) -> bool:
@@ -118,14 +123,18 @@ async def _fetch_me_player(self, token):
     if getattr(self, "_bookmark_manager", None):
         await self._bookmark_manager.on_poll_network_result(True)
 
-    try:
-        offline_cache = await _m("_exec", _exec)(_cdp_cache.load_offline_downloads_cache)
-        if isinstance(offline_cache, dict) and any(
-            isinstance(v, dict) and v.get("offline_state") == "downloading" for v in offline_cache.values()
-        ):
-            await self._get_offline_status()
-    except Exception as e:
-        decky.logger.debug("Active download disk check failed: %s", e)
+    now_mono = monotonic_now()
+    last_offline_check = float(getattr(self, "_poll_offline_check_mono", 0.0) or 0.0)
+    if (now_mono - last_offline_check) >= 30.0:
+        self._poll_offline_check_mono = now_mono
+        try:
+            offline_cache = await _m("_exec", _exec)(_cdp_cache.load_offline_downloads_cache)
+            if isinstance(offline_cache, dict) and any(
+                isinstance(v, dict) and v.get("offline_state") == "downloading" for v in offline_cache.values()
+            ):
+                await self._get_offline_status()
+        except Exception as e:
+            decky.logger.debug("Active download disk check failed: %s", e)
     return None, data
 
 
@@ -328,7 +337,7 @@ async def _track_change_bookkeeping(self, item, track_id) -> None:
             decky.logger.debug("Track-change play_history record failed: %s", exc)
     if storage is not None and hasattr(storage, "flush_all_coalesced"):
         try:
-            storage.flush_all_coalesced(reason="track_change")
+            await _m("_exec", _exec)(lambda: storage.flush_all_coalesced(reason="track_change"))
         except Exception as exc:
             decky.logger.debug("Track-change coalesced flush failed: %s", exc)
     if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):

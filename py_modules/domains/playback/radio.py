@@ -367,7 +367,8 @@ async def _tier3_top_tracks(st: _RadioState) -> None:
 
 async def _tier3_name_search(st: _RadioState) -> None:
     """Step C (part 2): artist/seed name track search when the pool is thin."""
-    search_query = f"artist:{st.resolved_artist_name}" if st.resolved_artist_name else st.resolved_seed_name
+    clean_artist = str(st.resolved_artist_name or "").replace('"', "").strip()
+    search_query = f'artist:"{clean_artist}"' if clean_artist else st.resolved_seed_name
     if not search_query:
         return
     try:
@@ -458,7 +459,12 @@ async def start_radio(
     if not clean_id:
         return {"ok": False, "error": "Invalid radio seed ID"}
 
-    norm_uri = (seed_uri or "").strip() or f"spotify:{norm_type}:{clean_id}"
+    raw_seed_uri = (seed_uri or "").strip()
+    if raw_seed_uri:
+        parts = raw_seed_uri.split(":")
+        if len(parts) != 3 or parts[0] != "spotify" or parts[1] not in ("track", "artist", "album") or not parts[2]:
+            return {"ok": False, "error": "Invalid radio seed URI"}
+    norm_uri = raw_seed_uri or f"spotify:{norm_type}:{clean_id}"
     safe_id = urllib.parse.quote(clean_id, safe="")
 
     token = await plugin._ensure_token()

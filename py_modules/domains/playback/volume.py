@@ -804,7 +804,7 @@ async def get_ducking_state_rpc(plugin) -> dict:
     return {
         "is_ducked": plugin._volume_fader.is_ducked,
         "effective_volume": plugin._volume_fader.effective_volume,
-        "base_volume": plugin._poll_volume or 80,
+        "base_volume": 80 if plugin._poll_volume is None else plugin._poll_volume,
         "duck_reasons": list(plugin._volume_fader._duck_reasons),
         "has_game_override": getattr(plugin._volume_fader, "has_game_override", False) is True,
     }

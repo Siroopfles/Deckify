@@ -322,33 +322,46 @@ class LocalPlayerManager:
         self._started_mono = None
 
     def _send_mpv_ipc(self, command: list[Any], timeout: float = 0.5) -> dict[str, Any] | None:
-        """Send a single JSON IPC command to mpv over its Unix domain socket."""
+        """Send a single JSON IPC command to mpv and match the reply by request_id (DOM-28)."""
         sock_path = self._ipc_socket_path
         if not sock_path or not hasattr(socket, "AF_UNIX") or not os.path.exists(sock_path):
             return None
         sock: socket.socket | None = None
+        req_id = getattr(self, "_mpv_req_seq", 0) + 1
+        self._mpv_req_seq = req_id
         try:
             sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             sock.settimeout(timeout)
             sock.connect(sock_path)
-            payload = (json.dumps({"command": command}) + "\n").encode("utf-8")
+            payload = (json.dumps({"command": command, "request_id": req_id}) + "\n").encode("utf-8")
             sock.sendall(payload)
             buf = b""
-            while b"\n" not in buf and len(buf) < _IPC_READ_LIMIT:
+            deadline = time.monotonic() + max(0.05, float(timeout))
+            while len(buf) < _IPC_READ_LIMIT:
+                while b"\n" in buf:
+                    raw_line, buf = buf.split(b"\n", 1)
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        data = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(data, dict):
+                        continue
+                    # Ignore interleaved asynchronous mpv events until our matching reply arrives.
+                    if "event" in data and data.get("request_id") != req_id:
+                        continue
+                    if data.get("request_id") == req_id or (
+                        "request_id" not in data and ("error" in data or "data" in data)
+                    ):
+                        return data
+                if time.monotonic() >= deadline:
+                    break
                 chunk = sock.recv(4096)
                 if not chunk:
                     break
                 buf += chunk
-            for line in buf.decode("utf-8", errors="replace").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    data = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(data, dict) and ("error" in data or "data" in data or data.get("event") == "end-file"):
-                    return data
             return None
         except OSError as exc:
             decky.logger.debug("mpv IPC failed for %s: %s", command[0] if command else "?", exc)
@@ -509,11 +522,15 @@ class LocalPlayerManager:
 
         if queue_paths is not None:
             self.queue_paths = [str(p) for p in queue_paths if p]
-            if file_path in self.queue_paths:
+            if 0 <= self.queue_index < len(self.queue_paths) and self.queue_paths[self.queue_index] == file_path:
+                pass
+            elif file_path in self.queue_paths:
                 self.queue_index = self.queue_paths.index(file_path)
             else:
                 self.queue_paths.insert(0, file_path)
                 self.queue_index = 0
+        elif 0 <= self.queue_index < len(self.queue_paths) and self.queue_paths[self.queue_index] == file_path:
+            pass
         elif file_path in self.queue_paths:
             self.queue_index = self.queue_paths.index(file_path)
         else:

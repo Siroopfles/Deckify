@@ -151,9 +151,15 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
         if e.code == 404 and action == "play":
             return await plugin._auto_transfer_and_play(token, device_id)
         if e.code == 404:
+            if fsm is not None and hasattr(fsm, "clear_user_intent"):
+                fsm.clear_user_intent()
             return {"ok": False, "error": "No active device — connect via Spotify app first"}
+        if fsm is not None and hasattr(fsm, "clear_user_intent"):
+            fsm.clear_user_intent()
         return {"ok": False, "error": _parse_spotify_error(e)}
     except Exception as e:
+        if fsm is not None and hasattr(fsm, "clear_user_intent"):
+            fsm.clear_user_intent()
         decky.logger.error("control_playback(%s) failed: %s", action, e)
         return {"ok": False, "error": str(e)}
 
@@ -163,12 +169,17 @@ async def seek_playback(plugin, position_ms: int, device_id: str = "") -> dict:
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
-    position_ms = max(0, int(position_ms))
+    if isinstance(position_ms, bool):
+        return {"ok": False, "error": "Invalid position_ms"}
+    try:
+        position_ms = max(0, int(position_ms))
+    except (TypeError, ValueError, OverflowError):
+        return {"ok": False, "error": "Invalid position_ms"}
     params: dict = {"position_ms": position_ms}
     if device_id:
         params["device_id"] = device_id
+    fsm = get_playback_fsm(plugin)
     try:
-        fsm = get_playback_fsm(plugin)
         if fsm is not None:
             fsm.record_user_intent("seek", target_position_ms=position_ms, ttl_s=1.8)
         await _exec(_spotify_api_request, "me/player/seek", token, "PUT", params)
@@ -179,10 +190,14 @@ async def seek_playback(plugin, position_ms: int, device_id: str = "") -> dict:
             await mpris_bridge.notify_seeked(position_ms)
         return {"ok": True, "position_ms": position_ms}
     except urllib.error.HTTPError as e:
+        if fsm is not None and hasattr(fsm, "clear_user_intent"):
+            fsm.clear_user_intent()
         if e.code == 404:
             return {"ok": False, "error": "No active device found"}
         return {"ok": False, "error": _parse_spotify_error(e)}
     except Exception as e:
+        if fsm is not None and hasattr(fsm, "clear_user_intent"):
+            fsm.clear_user_intent()
         decky.logger.error("seek_playback(%d) failed: %s", position_ms, e)
         return {"ok": False, "error": str(e)}
 
@@ -388,6 +403,13 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
                 plugin._track_meta["is_liked"] = target_liked
                 await decky.emit("track_metadata", plugin._track_meta)
         return {"ok": True, "queued": True, "track_id": target_id, "is_liked": target_liked}
+
+    if not token:
+        return {
+            "ok": False,
+            "error": "Offline mode: local storage unavailable" if offline else "Not authenticated",
+            "offline": bool(offline),
+        }
 
     method = "PUT" if target_liked else "DELETE"
     try:
