@@ -1,4 +1,4 @@
-import { CSSProperties, ReactNode, useState } from "react";
+import { CSSProperties, ReactNode, useRef, useState } from "react";
 import { DialogButton, Focusable } from "@decky/ui";
 
 export function focusHalo(focused: boolean) {
@@ -121,6 +121,13 @@ export function InteractiveRow({
 }: InteractiveRowProps) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const lastActivateAtRef = useRef(0);
+  const handleActivate = (e?: ClickEventLike) => {
+    const now = Date.now();
+    if (now - lastActivateAtRef.current < 80) return;
+    lastActivateAtRef.current = now;
+    onClick(e);
+  };
   const showFocus = focused && !suppressFocusHalo;
   const showHighlight = (focused || hovered) && !suppressFocusHalo;
   return (
@@ -132,8 +139,8 @@ export function InteractiveRow({
       data-row-key={dataRowKey}
       data-testid={dataTestId}
       data-deckify-focused={showFocus ? "true" : undefined}
-      onClick={onClick}
-      onActivate={onClick}
+      onClick={handleActivate}
+      onActivate={handleActivate}
       onFocus={() => {
         setFocused(true);
         onFocus?.();
@@ -168,8 +175,8 @@ export function InteractiveRow({
           ? "rgba(255,255,255,0.18)"
           : "rgba(255,255,255,0.03)",
         cursor: "pointer",
-        ...focusHalo(showHighlight),
         ...style,
+        ...focusHalo(showHighlight),
       }}
     >
       {children}

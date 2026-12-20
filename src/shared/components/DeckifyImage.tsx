@@ -151,14 +151,6 @@ export function DeckifyImage({
     );
   }
 
-  if (fallback) {
-    return (
-      <div style={{ width, height, display: "flex", alignItems: "center", justifyContent: "center", ...style }}>
-        {fallback}
-      </div>
-    );
-  }
-
   if (isLoading) {
     return (
       <div
@@ -175,6 +167,14 @@ export function DeckifyImage({
           ...style,
         }}
       />
+    );
+  }
+
+  if (fallback) {
+    return (
+      <div style={{ width, height, display: "flex", alignItems: "center", justifyContent: "center", ...style }}>
+        {fallback}
+      </div>
     );
   }
 

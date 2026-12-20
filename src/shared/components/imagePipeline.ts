@@ -211,7 +211,13 @@ export class ImageRequestQueue {
         started = true;
         signal?.removeEventListener("abort", onAbort);
         this.activeCount++;
-        task()
+        let promise: Promise<T>;
+        try {
+          promise = Promise.resolve(task());
+        } catch (err) {
+          promise = Promise.reject(err);
+        }
+        promise
           .then(resolve)
           .catch(reject)
           .finally(() => {

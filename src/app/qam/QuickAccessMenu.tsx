@@ -138,14 +138,47 @@ const QAM_CARD_STYLE: CSSProperties = {
   border: "1px solid rgba(255, 255, 255, 0.10)",
 };
 
+/**
+ * Validates OAuth QR landing URLs (APP-27, T-49-21).
+ * Permits https:// URLs and loopback http://127.0.0.1 / http://localhost URLs only.
+ * Rejects javascript:, data:, file:, embedded credentials, control chars, and backslashes.
+ */
+export function isSafeQrLandingUrl(raw: unknown): boolean {
+  if (typeof raw !== "string" || raw.length === 0) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password) return false;
+  if (parsed.protocol === "https:") return true;
+  if (
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick }) => {
   const [focused, setFocused] = useState(false);
+  const lastTriggerRef = useRef(0);
+  const handleTrigger = () => {
+    const now = Date.now();
+    if (now - lastTriggerRef.current < 80) return;
+    lastTriggerRef.current = now;
+    onClick();
+  };
 
   return (
     <Focusable
       noFocusRing
-      onClick={onClick}
-      onActivate={onClick}
+      onClick={handleTrigger}
+      onActivate={handleTrigger}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onGamepadFocus={() => setFocused(true)}
@@ -1864,7 +1897,12 @@ function useQamEngineActions(
       if (enable) {
         const res = await backendStart();
         if (!res.ok) throw new Error(res.error || "Failed to start audio engine");
-      } else await backendStop();
+      } else {
+        const res = await backendStop();
+        if (res && res.ok === false) {
+          throw new Error(res.error || "Failed to stop audio engine");
+        }
+      }
       await refreshStatus();
     } catch (err: unknown) {
       s.setError(getErrorMessage(err));
@@ -1979,10 +2017,13 @@ function useQamOutboxAndSettingsActions(
   const handleStartLogin = async () => {
     try {
       const res = await backendStartOAuth("qr");
-      if (res.ok && res.landing_url) {
+      if (res.ok && res.landing_url && isSafeQrLandingUrl(res.landing_url)) {
         s.pendingClientIdConfirmedRef.current = false;
         s.setPendingClientId(null);
         s.setQrUrl(res.landing_url);
+      } else if (res.ok && res.landing_url) {
+        console.warn("[Deckify QAM] rejected unsafe OAuth landing_url");
+        toaster.toast({ title: "Deckify", body: "Invalid login URL received from backend.", duration: 3500 });
       }
     } catch (err: unknown) { console.debug("[Deckify QAM] startOAuth failed", err); }
   };

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, FC } from "react";
-import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener } from "@decky/api";
+import { dispatchNotification } from "../../core/notifications";
 import { DeckifyOverlay } from "./DeckifyOverlay";
 import { PocketModeOverlay } from "./PocketModeOverlay";
 import { SilentBanner } from "./SilentBanner";
@@ -114,11 +115,16 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
           ev.action === "restored"
             ? `Audio profile restored (${label} disconnected)`
             : `Audio profile applied: ${label}`;
-        try {
-          toaster.toast({ title: "Deckify", body, duration: 3000 });
-        } catch (err) {
-          console.debug("Deckify: BT profile toast unavailable:", err);
-        }
+        // FE-CORE-19 (D-13): route through single-channel notification router
+        dispatchNotification({
+          type: "bt_profile_switch",
+          key: `bt_profile:${ev.action ?? "event"}:${label}`,
+          title: "Deckify",
+          text: body,
+          tone: ev.action === "restored" ? "neutral" : "accent",
+          duration: 3000,
+          replace: true,
+        });
       },
     );
     return () => {
