@@ -106,7 +106,8 @@ def _decode_id3_text(payload: bytes) -> str:
         decoded = raw.decode(encoding, errors="replace")
     except (LookupError, UnicodeDecodeError):
         return ""
-    parts = [p.strip() for p in decoded.split("\x00") if p.strip()]
+    parts = [p.replace("\ufeff", "").strip() for p in decoded.split("\x00")]
+    parts = [p for p in parts if p]
     return ", ".join(parts)
 
 
@@ -246,15 +247,25 @@ def _parse_id3v2_frames(
             pos += frame_size
             frame_id = frame_id_raw.decode("latin-1", errors="ignore")
             if frame_id == "TT2":
-                fields.setdefault("title", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("title", val)
             elif frame_id == "TP1":
-                fields.setdefault("artist", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("artist", val)
             elif frame_id == "TAL":
-                fields.setdefault("album", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("album", val)
             elif frame_id == "TRK":
-                fields.setdefault("track", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("track", val)
             elif frame_id == "TYE":
-                fields.setdefault("year", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("year", val)
             elif frame_id == "PIC":
                 _consider_cover(_extract_pic_cover(payload))
         else:
@@ -312,15 +323,25 @@ def _parse_id3v2_frames(
                     payload = _remove_unsync(payload)
 
             if frame_id == "TIT2":
-                fields.setdefault("title", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("title", val)
             elif frame_id == "TPE1":
-                fields.setdefault("artist", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("artist", val)
             elif frame_id == "TPE2":
-                fields.setdefault("album_artist", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("album_artist", val)
             elif frame_id == "TALB":
-                fields.setdefault("album", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("album", val)
             elif frame_id == "TRCK":
-                fields.setdefault("track", _decode_id3_text(payload))
+                val = _decode_id3_text(payload)
+                if val:
+                    fields.setdefault("track", val)
             elif frame_id in ("TDRC", "TYER"):
                 text = _decode_id3_text(payload)
                 if text:

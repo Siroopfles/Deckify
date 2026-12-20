@@ -13,6 +13,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -174,7 +175,8 @@ class LocalPlayerManager:
         self._started_mono: float | None = None
         self._accumulated_ms: int = 0
         self._last_error: str | None = None
-        self._metadata_lookup: dict[str, dict[str, Any]] = {}
+        self._metadata_lookup: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._max_metadata_lookup: int = 512
 
     def _allowed_roots(self) -> list[str]:
         if self._allowed_roots_override is not None:
@@ -519,6 +521,9 @@ class LocalPlayerManager:
         self.can_seek = decoder == "mpv"
         if isinstance(track_meta, dict):
             self._metadata_lookup[file_path] = dict(track_meta)
+            self._metadata_lookup.move_to_end(file_path)
+            while len(self._metadata_lookup) > self._max_metadata_lookup:
+                self._metadata_lookup.popitem(last=False)
 
         if queue_paths is not None:
             self.queue_paths = [str(p) for p in queue_paths if p]

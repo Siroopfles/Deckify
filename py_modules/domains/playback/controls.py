@@ -88,6 +88,23 @@ async def auto_transfer_and_play(plugin, token: str, device_id: str = "", play: 
         return {"ok": False, "error": "No active device — connect via Spotify app first"}
 
 
+async def _maybe_wake_for_playback(plugin, *, check_running: bool = True) -> bool:
+    """Wake the power governor engine if sleeping (or optionally stopped). Returns True if woken."""
+    power_gov = getattr(plugin, "_power_governor", None)
+    if power_gov is None:
+        return False
+    is_sleeping = bool(getattr(power_gov, "engine_sleeping", False))
+    if check_running:
+        is_running = plugin._is_engine_running() if hasattr(plugin, "_is_engine_running") else True
+        if is_sleeping or not is_running:
+            await power_gov.wake_for_playback()
+            return True
+    elif is_sleeping:
+        await power_gov.wake_for_playback()
+        return True
+    return False
+
+
 async def control_playback(plugin, action: str, device_id: str = "") -> dict:
     """Control playback actions (play, pause, play_pause, next, previous)."""
     decky.logger.info("control_playback: action=%s device_id=%s", action, device_id)
@@ -115,11 +132,8 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
         local_player = get_local_player(plugin)
         if local_player is not None:
             await local_player.pause_if_active()
-    power_gov = getattr(plugin, "_power_governor", None)
-    if action == "play" and power_gov is not None:
-        is_running = plugin._is_engine_running() if hasattr(plugin, "_is_engine_running") else True
-        if getattr(power_gov, "engine_sleeping", False) or not is_running:
-            await power_gov.wake_for_playback()
+    if action == "play":
+        await _maybe_wake_for_playback(plugin, check_running=True)
     try:
         fsm = get_playback_fsm(plugin)
         if fsm is not None:
@@ -615,9 +629,7 @@ async def play_tracks(
     local_player = get_local_player(plugin)
     if local_player is not None:
         await local_player.pause_if_active()
-    power_gov = getattr(plugin, "_power_governor", None)
-    if power_gov is not None and getattr(power_gov, "engine_sleeping", False):
-        await power_gov.wake_for_playback()
+    await _maybe_wake_for_playback(plugin, check_running=False)
 
     async def _try_transfer(play_flag: bool) -> dict:
         try:

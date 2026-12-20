@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
 import uuid
@@ -134,7 +135,7 @@ class PlaybackStateMachine:
                 "error_message": self._error_message,
                 "reason": self._reason,
                 "source": self._last_source,
-                "track": dict(self._track) if isinstance(self._track, dict) else self._track,
+                "track": copy.deepcopy(self._track) if isinstance(self._track, dict) else self._track,
                 "device_name": self._device_name,
                 "audio_backend": self._audio_backend,
             }
@@ -281,11 +282,12 @@ class PlaybackStateMachine:
                 changed = True
 
             if track is not None and track != self._track:
-                self._track = dict(track)
+                self._track = copy.deepcopy(track)
                 changed = True
 
             if device_name is not None and device_name != self._device_name:
                 self._device_name = device_name
+                changed = True
 
             if position_ms is not None:
                 self._position_ms = max(0, int(position_ms))

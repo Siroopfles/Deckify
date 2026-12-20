@@ -373,7 +373,7 @@ def align_romalrc_to_lines(
         text = str(line.get("text", ""))
 
         if not has_cjk(text):
-            enriched.append({"time_ms": time_ms, "text": text, "romanized": None})
+            enriched.append({**line, "time_ms": time_ms, "text": text, "romanized": None})
             continue
 
         matched_roma: str | None = None
@@ -396,7 +396,7 @@ def align_romalrc_to_lines(
         if matched_roma is None:
             matched_roma = romanize_line(text, song_script=song_script)
 
-        enriched.append({"time_ms": time_ms, "text": text, "romanized": matched_roma})
+        enriched.append({**line, "time_ms": time_ms, "text": text, "romanized": matched_roma})
 
     return enriched
 

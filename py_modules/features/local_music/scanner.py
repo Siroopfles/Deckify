@@ -38,17 +38,19 @@ def is_path_within_roots(candidate: Path, resolved_roots: list[Path]) -> Path | 
 def _normalize_cached_index(raw: Any) -> dict[str, tuple[int, float]]:
     """Normalize duck-typed storage index output into {path: (size_bytes, mtime)}."""
     index: dict[str, tuple[int, float]] = {}
+    if not raw:
+        return index
     if isinstance(raw, dict):
         items = raw.items()
         for path, val in items:
             if isinstance(val, dict):
-                index[str(path)] = (int(val.get("size_bytes", -1)), float(val.get("mtime", -1.0)))
+                index[str(path)] = (int(val.get("size_bytes") or -1), float(val.get("mtime") or -1.0))
             elif isinstance(val, (tuple, list)) and len(val) >= 2:
                 index[str(path)] = (int(val[0]), float(val[1]))
     elif isinstance(raw, list):
         for row in raw:
             if isinstance(row, dict) and row.get("path"):
-                index[str(row["path"])] = (int(row.get("size_bytes", -1)), float(row.get("mtime", -1.0)))
+                index[str(row["path"])] = (int(row.get("size_bytes") or -1), float(row.get("mtime") or -1.0))
     return index
 
 
