@@ -27,8 +27,56 @@ interface GamepadWindowLike {
 }
 
 interface VgpButtonEventLike {
-  detail?: { button?: unknown } | unknown;
+  detail?: {
+    button?: unknown;
+    controllerIndex?: number | string;
+    gamepadIndex?: number | string;
+    controllerId?: number | string;
+    id?: number | string;
+  } | unknown;
   button?: unknown;
+}
+
+function getController(
+  controllers: Map<string, TriggerController>,
+  controllerId: string,
+): TriggerController {
+  let controller = controllers.get(controllerId);
+  if (!controller) {
+    controller = new TriggerController();
+    controllers.set(controllerId, controller);
+  }
+  return controller;
+}
+
+function resetAllControllers(controllers: Map<string, TriggerController>): void {
+  for (const controller of controllers.values()) {
+    controller.reset();
+  }
+}
+
+function extractVgpControllerId(e: unknown): string {
+  const ev = e as VgpButtonEventLike | null | undefined;
+  const detail = ev?.detail;
+  if (detail && typeof detail === "object") {
+    const d = detail as {
+      controllerIndex?: number | string;
+      gamepadIndex?: number | string;
+      controllerId?: number | string;
+      id?: number | string;
+    };
+    const cid = d.controllerIndex ?? d.gamepadIndex ?? d.controllerId ?? d.id;
+    if (cid !== undefined && cid !== null && cid !== "") {
+      return `vgp:${String(cid)}`;
+    }
+  }
+  return "vgp:default";
+}
+
+function extractVgpTriggerSide(btn: unknown): TriggerSide | null {
+  if (btn === 7 || btn === "L2" || btn === "TRIGGER_LEFT") return "L2";
+  if (btn === 8 || btn === "R2" || btn === "TRIGGER_RIGHT") return "R2";
+  return null;
 }
 
 function isTextInputFocused(): boolean {
@@ -38,7 +86,7 @@ function isTextInputFocused(): boolean {
 }
 
 function pollGamepadsOnce(
-  controller: TriggerController,
+  controllers: Map<string, TriggerController>,
   onTrigger: (side: TriggerSide) => void,
 ): void {
   try {
@@ -48,6 +96,7 @@ function pollGamepadsOnce(
     for (let i = 0; i < gamepads.length; i++) {
       const gp = gamepads[i];
       if (!gp?.connected) continue;
+      const controller = getController(controllers, `gp:${gp.index ?? i}`);
       const l2Val = gp.buttons?.[6]?.value ?? 0;
       const r2Val = gp.buttons?.[7]?.value ?? 0;
       if (controller.processTrigger("L2", l2Val, now)) onTrigger("L2");
@@ -75,28 +124,35 @@ function extractVgpButton(e: unknown): unknown {
 }
 
 function subscribeFocusNavInput(
-  controller: TriggerController,
+  controllers: Map<string, TriggerController>,
   dispatchAction: (action: ModalButtonAction, e?: TriggerActionEventLike) => void,
-  handleTriggerValue: (side: TriggerSide, value: number) => void,
+  handleTriggerValue: (controllerId: string, side: TriggerSide, value: number) => void,
   unregisters: Array<(() => void) | { Unregister?: () => void } | undefined>,
 ): void {
   const win = typeof window !== "undefined" ? (window as unknown as GamepadWindowLike) : undefined;
-  const src = win?.FocusNavController?.m_rgGamepadInputSources?.[0];
-  if (src?.RegisterForGamepadButtonDown) {
-    unregisters.push(src.RegisterForGamepadButtonDown((btn: number) => {
-      if (btn === 3) dispatchAction("X");
-      else if (btn === 4) dispatchAction("Y");
-      else if (btn === 5) dispatchAction("L1");
-      else if (btn === 6) dispatchAction("R1");
-      else if (btn === 7) handleTriggerValue("L2", 1.0);
-      else if (btn === 8) handleTriggerValue("R2", 1.0);
-    }));
-  }
-  if (src?.RegisterForGamepadButtonUp) {
-    unregisters.push(src.RegisterForGamepadButtonUp((btn: number) => {
-      if (btn === 7) controller.processTrigger("L2", 0.0, Date.now());
-      else if (btn === 8) controller.processTrigger("R2", 0.0, Date.now());
-    }));
+  const sources = win?.FocusNavController?.m_rgGamepadInputSources;
+  if (!Array.isArray(sources) || sources.length === 0) return;
+
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
+    if (!src) continue;
+    const controllerId = `focus:${i}`;
+    if (src.RegisterForGamepadButtonDown) {
+      unregisters.push(src.RegisterForGamepadButtonDown((btn: number) => {
+        if (btn === 3) dispatchAction("X");
+        else if (btn === 4) dispatchAction("Y");
+        else if (btn === 5) dispatchAction("L1");
+        else if (btn === 6) dispatchAction("R1");
+        else if (btn === 7) handleTriggerValue(controllerId, "L2", 1.0);
+        else if (btn === 8) handleTriggerValue(controllerId, "R2", 1.0);
+      }));
+    }
+    if (src.RegisterForGamepadButtonUp) {
+      unregisters.push(src.RegisterForGamepadButtonUp((btn: number) => {
+        if (btn === 7) getController(controllers, controllerId).processTrigger("L2", 0.0, Date.now());
+        else if (btn === 8) getController(controllers, controllerId).processTrigger("R2", 0.0, Date.now());
+      }));
+    }
   }
 }
 
@@ -112,28 +168,31 @@ function mapKeyDownToAction(e: KeyboardEvent): ModalButtonAction | null {
 function cleanupTriggerListeners(params: {
   rafId: number | null;
   unregisters: Array<(() => void) | { Unregister?: () => void } | undefined>;
-  handleVgpButton: (e: Event) => void;
+  handleVgpButtonDown: (e: Event) => void;
+  handleVgpButtonUp: (e: Event) => void;
   handleKeyDown: (e: KeyboardEvent) => void;
-  controller: TriggerController;
+  controllers: Map<string, TriggerController>;
 }): void {
-  const { rafId, unregisters, handleVgpButton, handleKeyDown, controller } = params;
+  const { rafId, unregisters, handleVgpButtonDown, handleVgpButtonUp, handleKeyDown, controllers } = params;
   if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
   for (const unsub of unregisters) {
     if (typeof unsub === "function") unsub();
     else if (unsub && typeof unsub.Unregister === "function") unsub.Unregister();
   }
   if (typeof window !== "undefined") {
-    window.removeEventListener("vgp_onbuttondown", handleVgpButton);
+    window.removeEventListener("vgp_onbuttondown", handleVgpButtonDown);
+    window.removeEventListener("vgp_onbuttonup", handleVgpButtonUp);
     window.removeEventListener("keydown", handleKeyDown);
   }
-  controller.reset();
+  resetAllControllers(controllers);
+  controllers.clear();
 }
 
 /**
  * Modal-scoped controller navigation hook.
- * Subscribes to FocusNavController.m_rgGamepadInputSources[0], a guarded
- * navigator.getGamepads() rAF polling loop, and window vgp_onbuttondown/keydown
- * fallbacks with 80ms per-action deduplication.
+ * Tracks controller state per source ID across FocusNavController.m_rgGamepadInputSources,
+ * a guarded navigator.getGamepads() rAF polling loop, and window
+ * vgp_onbuttondown / vgp_onbuttonup / keydown fallbacks with 80ms per-action deduplication.
  * All listeners and rAF loops are strictly cleaned up on unmount.
  */
 export function useTriggerNavigation({
@@ -159,7 +218,7 @@ export function useTriggerNavigation({
 
   useEffect(() => {
     let active = true;
-    const controller = new TriggerController();
+    const controllers = new Map<string, TriggerController>();
     const unregisters: Array<(() => void) | { Unregister?: () => void } | undefined> = [];
     let rafId: number | null = null;
 
@@ -174,31 +233,43 @@ export function useTriggerNavigation({
       onActionRef.current(action, e);
     };
 
-    const handleTriggerValue = (side: TriggerSide, value: number) => {
+    const handleTriggerValue = (controllerId: string, side: TriggerSide, value: number) => {
       if (!isTriggerActive()) {
-        controller.reset();
+        resetAllControllers(controllers);
         return;
       }
+      const controller = getController(controllers, controllerId);
       if (controller.processTrigger(side, value, Date.now())) onTriggerRef.current(side);
     };
 
-    subscribeFocusNavInput(controller, dispatchAction, handleTriggerValue, unregisters);
+    subscribeFocusNavInput(controllers, dispatchAction, handleTriggerValue, unregisters);
 
     const hasGamepadsApi = typeof navigator !== "undefined" && typeof navigator.getGamepads === "function";
     const pollGamepads = () => {
       if (!active) return;
-      if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controller, (s) => onTriggerRef.current(s));
-      else if (!isTriggerActive()) controller.reset();
+      if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controllers, (s) => onTriggerRef.current(s));
+      else if (!isTriggerActive()) resetAllControllers(controllers);
       if (active && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
     };
     if (hasGamepadsApi && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
 
-    const handleVgpButton = (e: Event) => {
+    const handleVgpButtonDown = (e: Event) => {
       const btn = extractVgpButton(e);
       const mappedAction = VGP_ACTION_MAP.get(btn);
-      if (mappedAction) dispatchAction(mappedAction, e);
-      else if (btn === 7 || btn === "L2" || btn === "TRIGGER_LEFT") handleTriggerValue("L2", 1.0);
-      else if (btn === 8 || btn === "R2" || btn === "TRIGGER_RIGHT") handleTriggerValue("R2", 1.0);
+      if (mappedAction) {
+        dispatchAction(mappedAction, e);
+        return;
+      }
+      const side = extractVgpTriggerSide(btn);
+      if (side) handleTriggerValue(extractVgpControllerId(e), side, 1.0);
+    };
+
+    const handleVgpButtonUp = (e: Event) => {
+      const btn = extractVgpButton(e);
+      const side = extractVgpTriggerSide(btn);
+      if (side) {
+        getController(controllers, extractVgpControllerId(e)).processTrigger(side, 0.0, Date.now());
+      }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -208,13 +279,21 @@ export function useTriggerNavigation({
     };
 
     if (typeof window !== "undefined") {
-      window.addEventListener("vgp_onbuttondown", handleVgpButton);
+      window.addEventListener("vgp_onbuttondown", handleVgpButtonDown);
+      window.addEventListener("vgp_onbuttonup", handleVgpButtonUp);
       window.addEventListener("keydown", handleKeyDown);
     }
 
     return () => {
       active = false;
-      cleanupTriggerListeners({ rafId, unregisters, handleVgpButton, handleKeyDown, controller });
+      cleanupTriggerListeners({
+        rafId,
+        unregisters,
+        handleVgpButtonDown,
+        handleVgpButtonUp,
+        handleKeyDown,
+        controllers,
+      });
     };
   }, []);
 }

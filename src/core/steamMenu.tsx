@@ -174,8 +174,10 @@ function install(s: State): boolean {
   let innerWrapper: ((...args: unknown[]) => unknown) | undefined;
   const elements = new Set<MenuElement>();
   const arrays = new Set<MenuElement[]>();
+  let disposed = false;
 
   const wrapper = function (this: unknown, ...args: unknown[]) {
+    if (disposed) return original.apply(this, args);
     const result = original.apply(this, args) as RenderOutput | null | undefined;
     const element = result?.props?.children?.props?.children?.[0];
     if (!element?.type || typeof element.type !== "function") return result;
@@ -183,6 +185,7 @@ function install(s: State): boolean {
     if (!innerWrapper) {
       innerOriginal = element.type;
       innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
+        if (disposed) return innerOriginal?.apply(this, innerArgs);
         return injectMenuItems(innerOriginal?.apply(this, innerArgs), s, arrays);
       };
     }
@@ -202,6 +205,7 @@ function install(s: State): boolean {
   if (parent.alternate) parent.alternate.type = wrapper;
 
   s.dispose = () => {
+    disposed = true;
     if (parent.type === wrapper) parent.type = original;
     if (parent.alternate?.type === wrapper) parent.alternate.type = original;
     for (const el of elements) {
