@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
 import { FeatureStatus, normalizeFeatureStatuses } from "../../contracts/types";
@@ -7,6 +7,16 @@ const backendGetFeatureStatuses = rpcClient.getFeatureStatuses;
 
 export function useFeatureStatuses(externalStatuses?: FeatureStatus[]) {
   const [featureStatuses, setFeatureStatuses] = useState<FeatureStatus[]>(() => externalStatuses ?? []);
+  const mountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      fetchSeqRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (externalStatuses !== undefined) {
@@ -15,10 +25,11 @@ export function useFeatureStatuses(externalStatuses?: FeatureStatus[]) {
   }, [externalStatuses]);
 
   const refreshFeatureStatuses = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const res = await backendGetFeatureStatuses();
       const next = normalizeFeatureStatuses(res);
-      if (next.length > 0) {
+      if (mountedRef.current && seq === fetchSeqRef.current && next.length > 0) {
         setFeatureStatuses(next);
       }
       return next;

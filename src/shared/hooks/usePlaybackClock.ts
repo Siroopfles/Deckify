@@ -64,6 +64,7 @@ export class PlaybackClockController {
   private lastSeekTime: number | null = null;
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private activeTickIntervalMs: number | null = null;
   private listeners: Set<() => void> = new Set();
 
   constructor(options: PlaybackClockOptions) {
@@ -174,9 +175,17 @@ export class PlaybackClockController {
       return;
     }
 
-    // D-05: Post-seek suppression window
+    // D-05: Post-seek suppression window applies only to positionMs, never swallowing isPlaying/trackId changes (SH-09)
+    const playStateChanged = options.isPlaying !== this.isPlaying;
     if (this.lastSeekTime !== null && now - this.lastSeekTime < this.suppressServerWindowMs) {
-      if (speedChanged) {
+      if (playStateChanged) {
+        this.basePosition = this.getInterpolatedPosition(now);
+        this.syncTime = now;
+        this.lastSampleTime = now;
+        this.isPlaying = options.isPlaying;
+        this.syncTicker();
+        this.notify();
+      } else if (speedChanged) {
         this.notify();
       }
       return;
@@ -184,10 +193,13 @@ export class PlaybackClockController {
 
     // Do not overwrite user position if scrubbing
     if (this.isScrubbing) {
+      if (playStateChanged) {
+        this.isPlaying = options.isPlaying;
+        this.syncTicker();
+      }
       return;
     }
 
-    const playStateChanged = options.isPlaying !== this.isPlaying;
     this.trackId = options.trackId;
     this.isPlaying = options.isPlaying;
 
@@ -204,7 +216,7 @@ export class PlaybackClockController {
       this.notify();
     }
 
-    this.startTicker();
+    this.syncTicker();
   }
 
   public scrubTo(targetMs: number): void {
@@ -271,12 +283,29 @@ export class PlaybackClockController {
     }
   }
 
+  private syncTicker(): void {
+    if (!this.isPlaying) {
+      if (this.tickTimer) {
+        clearInterval(this.tickTimer);
+        this.tickTimer = null;
+        this.activeTickIntervalMs = null;
+      }
+      return;
+    }
+    if (this.tickTimer !== null && this.activeTickIntervalMs === this.tickIntervalMs) {
+      return;
+    }
+    this.startTicker();
+  }
+
   private startTicker(): void {
     if (this.tickTimer) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
+      this.activeTickIntervalMs = null;
     }
     if (this.isPlaying) {
+      this.activeTickIntervalMs = this.tickIntervalMs;
       this.tickTimer = setInterval(() => {
         if (!this.isScrubbing) {
           this.notify();
@@ -293,6 +322,7 @@ export class PlaybackClockController {
     if (this.tickTimer) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
+      this.activeTickIntervalMs = null;
     }
     this.listeners.clear();
   }
@@ -324,18 +354,33 @@ export function usePlaybackClockController(
   }
 
   useEffect(() => {
-    controllerRef.current?.updateOptions({
-      serverPositionMs,
-      isPlaying,
-      durationMs,
-      trackId,
-      playbackSpeed,
-      driftThresholdMs,
-      suppressServerWindowMs,
-      debounceSeekMs,
-      tickIntervalMs,
-      onSeekCommit,
-    });
+    if (!controllerRef.current) {
+      controllerRef.current = new PlaybackClockController({
+        serverPositionMs,
+        isPlaying,
+        durationMs,
+        trackId,
+        playbackSpeed,
+        driftThresholdMs,
+        suppressServerWindowMs,
+        debounceSeekMs,
+        tickIntervalMs,
+        onSeekCommit,
+      });
+    } else {
+      controllerRef.current.updateOptions({
+        serverPositionMs,
+        isPlaying,
+        durationMs,
+        trackId,
+        playbackSpeed,
+        driftThresholdMs,
+        suppressServerWindowMs,
+        debounceSeekMs,
+        tickIntervalMs,
+        onSeekCommit,
+      });
+    }
   }, [
     serverPositionMs,
     isPlaying,

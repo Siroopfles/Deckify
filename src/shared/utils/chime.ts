@@ -24,6 +24,14 @@ function scheduleChimeNote(ctx: AudioContext, note: ChimeNoteOptions): void {
   gain.gain.exponentialRampToValueAtTime(0.0001, note.startTime + note.durationSec);
   osc.connect(gain);
   gain.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // Ignore disconnect errors if context was already closed
+    }
+  };
   osc.start(note.startTime);
   osc.stop(note.startTime + note.durationSec);
 }
@@ -42,7 +50,7 @@ export function playNotificationChime(volumePercent: number): void {
     const AudioCtx = getAudioContextConstructor();
     if (!AudioCtx) return;
 
-    if (!cachedAudioContext) {
+    if (!cachedAudioContext || cachedAudioContext.state === "closed") {
       cachedAudioContext = new AudioCtx();
     }
     const ctx = cachedAudioContext;

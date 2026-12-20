@@ -253,8 +253,13 @@ function mergePolledStatus(params: {
 export function usePlaybackStatus() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const authoritativeRef = useRef<StatusResponse | null>(null);
+  const statusRef = useRef<StatusResponse | null>(null);
+  statusRef.current = status;
   const intentDeadlineRef = useRef<number>(0);
   const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef<boolean>(true);
+  const inFlightRef = useRef<boolean>(false);
+  const pollGenRef = useRef<number>(0);
 
   const clearIntentProtection = useCallback(() => {
     intentDeadlineRef.current = 0;
@@ -271,6 +276,7 @@ export function usePlaybackStatus() {
       setStatus((prev) => ({ ...(prev ?? createBaseStatus()), ...patch }));
       // Silent rollback on timeout if no authoritative seq advances before window expires
       intentTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current) return;
         intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
         if (authoritativeRef.current) setStatus(authoritativeRef.current);
@@ -280,20 +286,27 @@ export function usePlaybackStatus() {
   );
 
   const refreshStatus = useCallback(async () => {
+    if (inFlightRef.current || !mountedRef.current) return;
+    inFlightRef.current = true;
+    const gen = ++pollGenRef.current;
     try {
       const s = await backendGetStatus();
-      if (!s) return;
-      setStatus((prev) =>
-        mergePolledStatus({
-          prev,
-          incoming: s,
-          authoritativeRef,
-          intentDeadlineRef,
-          clearIntentProtection,
-        }),
-      );
+      if (!s || !mountedRef.current || gen !== pollGenRef.current) return;
+      const merged = mergePolledStatus({
+        prev: statusRef.current,
+        incoming: s,
+        authoritativeRef,
+        intentDeadlineRef,
+        clearIntentProtection,
+      });
+      if (merged) {
+        statusRef.current = merged;
+        setStatus(merged);
+      }
     } catch {
       /* ignore transient poll failures */
+    } finally {
+      inFlightRef.current = false;
     }
   }, [clearIntentProtection]);
 
@@ -303,24 +316,31 @@ export function usePlaybackStatus() {
   });
 
   useEffect(() => {
-    refreshStatus();
-    const id = setInterval(refreshStatus, 1500);
+    mountedRef.current = true;
+    void refreshStatus();
+    const id = setInterval(() => {
+      void refreshStatus();
+    }, 1500);
     const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
-      setStatus((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        if (next && shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
-          authoritativeRef.current = next;
-          const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
-          const seqAdvanced =
-            typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
-          if (bootChanged || seqAdvanced) {
-            clearIntentProtection();
-          }
+      if (!mountedRef.current) return;
+      const prev = statusRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (!next) return;
+      if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
+        authoritativeRef.current = next;
+        const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
+        const seqAdvanced =
+          typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
+        if (bootChanged || seqAdvanced) {
+          clearIntentProtection();
         }
-        return next;
-      });
+      }
+      statusRef.current = next;
+      setStatus(next);
     });
     return () => {
+      mountedRef.current = false;
+      pollGenRef.current += 1;
       clearInterval(id);
       cleanupEvents();
       clearIntentProtection();

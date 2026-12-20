@@ -176,8 +176,12 @@ function cleanupTriggerListeners(params: {
   const { rafId, unregisters, handleVgpButtonDown, handleVgpButtonUp, handleKeyDown, controllers } = params;
   if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
   for (const unsub of unregisters) {
-    if (typeof unsub === "function") unsub();
-    else if (unsub && typeof unsub.Unregister === "function") unsub.Unregister();
+    try {
+      if (typeof unsub === "function") unsub();
+      else if (unsub && typeof unsub.Unregister === "function") unsub.Unregister();
+    } catch {
+      // Ignore unregister errors from stale SteamOS input sources
+    }
   }
   if (typeof window !== "undefined") {
     window.removeEventListener("vgp_onbuttondown", handleVgpButtonDown);
@@ -217,6 +221,9 @@ export function useTriggerNavigation({
   });
 
   useEffect(() => {
+    if (!enabled || suppressed) {
+      return;
+    }
     let active = true;
     const controllers = new Map<string, TriggerController>();
     const unregisters: Array<(() => void) | { Unregister?: () => void } | undefined> = [];
@@ -295,5 +302,5 @@ export function useTriggerNavigation({
         controllers,
       });
     };
-  }, []);
+  }, [enabled, suppressed]);
 }

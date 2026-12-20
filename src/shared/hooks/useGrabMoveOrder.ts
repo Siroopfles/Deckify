@@ -209,10 +209,15 @@ export function useGrabMoveOrder({
     const { onCommit: commitFn, setItems: setItemsFn } = callbacksRef.current;
     if (startIdx < 0 || endIdx < 0 || startIdx === endIdx || !commitFn) return;
     busyRef.current = true;
+    const snapshot = preGrabSnapshotRef.current;
     try {
-      if ((await commitFn(startIdx, endIdx, current, preGrabSnapshotRef.current)) === false) {
-        setItemsFn?.(preGrabSnapshotRef.current);
+      if ((await commitFn(startIdx, endIdx, current, snapshot)) === false) {
+        itemsRef.current = snapshot;
+        setItemsFn?.(snapshot);
       }
+    } catch {
+      itemsRef.current = snapshot;
+      setItemsFn?.(snapshot);
     } finally {
       busyRef.current = false;
     }
