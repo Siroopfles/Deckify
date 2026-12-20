@@ -574,30 +574,61 @@ def _render_types_ts(all_classes: dict[str, type], root: Path = ROOT) -> str | N
 
 
 def _parse_ts_locale(ts_path: Path) -> dict[str, Any]:
-    """Parse a canonical `src/i18n/locales/*.ts` object literal via Node vm."""
-    src = ts_path.read_text(encoding="utf-8")
-    m = re.search(
-        r"export const \w+(?:\s*:\s*[^=]+)?\s*=\s*(\{.*\})(?:\s+as\s+const)?\s*;\s*$",
-        src,
-        re.S,
-    )
-    if not m:
-        raise ValueError(f"Could not extract locale object literal from {ts_path}")
-    obj_src = m.group(1)
-    # Run in an isolated Node vm context with no host globals.
+    """Parse a canonical `src/i18n/locales/*.ts` object literal via TypeScript AST (no code execution)."""
     js = (
-        "const vm = require('node:vm');"
-        "let raw = '';"
-        "process.stdin.setEncoding('utf8');"
-        "process.stdin.on('data', (c) => (raw += c));"
-        "process.stdin.on('end', () => {"
-        "  const val = vm.runInNewContext('(' + raw + ')', Object.create(null), { timeout: 2000 });"
-        "  process.stdout.write(JSON.stringify(val));"
+        "const fs = require('node:fs');"
+        "const ts = require('typescript');"
+        "const filePath = process.argv[1];"
+        "const sourceText = fs.readFileSync(filePath, 'utf8');"
+        "const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);"
+        "function unwrap(expr) {"
+        "  while (ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr) || ts.isParenthesizedExpression(expr)) {"
+        "    expr = expr.expression;"
+        "  }"
+        "  return expr;"
+        "}"
+        "function propName(node) {"
+        "  if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) return node.text;"
+        "  throw new Error('Unsupported property key kind: ' + node.kind);"
+        "}"
+        "function evalLiteral(expr) {"
+        "  const node = unwrap(expr);"
+        "  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;"
+        "  if (ts.isNumericLiteral(node)) return Number(node.text);"
+        "  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;"
+        "  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;"
+        "  if (node.kind === ts.SyntaxKind.NullKeyword) return null;"
+        "  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)) {"
+        "    return -Number(node.operand.text);"
+        "  }"
+        "  if (ts.isArrayLiteralExpression(node)) return node.elements.map(evalLiteral);"
+        "  if (ts.isObjectLiteralExpression(node)) {"
+        "    const obj = {};"
+        "    for (const p of node.properties) {"
+        "      if (!ts.isPropertyAssignment(p)) throw new Error('Unsupported property node kind: ' + p.kind);"
+        "      obj[propName(p.name)] = evalLiteral(p.initializer);"
+        "    }"
+        "    return obj;"
+        "  }"
+        "  throw new Error('Unsupported locale expression kind: ' + node.kind);"
+        "}"
+        "let found = null;"
+        "ts.forEachChild(sf, (stmt) => {"
+        "  if (found !== null) return;"
+        "  if (ts.isVariableStatement(stmt) && stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {"
+        "    for (const decl of stmt.declarationList.declarations) {"
+        "      if (decl.initializer) {"
+        "        const init = unwrap(decl.initializer);"
+        "        if (ts.isObjectLiteralExpression(init)) { found = evalLiteral(init); break; }"
+        "      }"
+        "    }"
+        "  }"
         "});"
+        "if (found === null) { throw new Error('No exported object literal found in ' + filePath); }"
+        "process.stdout.write(JSON.stringify(found));"
     )
     out = subprocess.check_output(
-        ["node", "-e", js],
-        input=obj_src,
+        ["node", "-e", js, str(ts_path)],
         text=True,
         encoding="utf-8",
     )
