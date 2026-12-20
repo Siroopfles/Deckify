@@ -394,8 +394,9 @@ def _extract_pinned_archive(archive_path: str, out_dir: str) -> str | None:
                     return "archive_rejected:nested_member"
                 if not _PINNED_MEMBER_RE.match(base):
                     # Other build/bin payloads (whisper-server, quantize,
-                    # ...) are not installed; skip regular files only.
-                    if member.isfile():
+                    # libparakeet.so symlinks, ...) are not installed; skip
+                    # regular files and symlinks only.
+                    if member.isfile() or member.issym():
                         continue
                     return "archive_rejected:non_regular_member"
                 if base in files or base in links:
@@ -419,8 +420,15 @@ def _extract_pinned_archive(archive_path: str, out_dir: str) -> str | None:
                 return "archive_rejected:no_libwhisper"
             if not any(n.startswith("libggml-cpu") for n in files):
                 return "archive_rejected:no_ggml_cpu_backend"
-            for target in links.values():
-                if target not in files:
+            for start in links:
+                cur = links[start]
+                seen = {start}
+                while cur in links:
+                    if cur in seen:
+                        return "archive_rejected:symlink_target_missing"
+                    seen.add(cur)
+                    cur = links[cur]
+                if cur not in files:
                     return "archive_rejected:symlink_target_missing"
             os.makedirs(out_dir, exist_ok=False)
             total = 0

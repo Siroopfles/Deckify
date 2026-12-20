@@ -653,3 +653,39 @@ def test_intent_bounds_long_transcript() -> None:
     result = parse_voice_intent("play " + "x" * 5000)
     assert result["intent"] == "play"
     assert len(result["query"]) <= 200
+
+
+def test_security_install_binary_skips_unlisted_symlinks_and_chains(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = _make_pinned_tarball(
+        {
+            "whisper-cli": b"cli",
+            "libwhisper.so.1.9.4": b"libwhisper",
+            "libggml-cpu-haswell.so": b"cpu",
+            "libparakeet.so.1.9.4": b"parakeet",
+        },
+        links={
+            "libwhisper.so.1": "libwhisper.so.1.9.4",
+            "libwhisper.so": "libwhisper.so.1",
+            "libparakeet.so.1": "libparakeet.so.1.9.4",
+            "libparakeet.so": "libparakeet.so.1",
+        },
+    )
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(voice_models.common, "CACHE_DIR", str(cache))
+    monkeypatch.setattr(
+        voice_models,
+        "PINNED_WHISPER_CLI_URL",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/"
+        "b5130/whisper-bin-ubuntu-x64.tar.gz",
+    )
+    monkeypatch.setattr(
+        voice_models, "PINNED_WHISPER_CLI_SHA256", hashlib.sha256(payload).hexdigest()
+    )
+    res = install_binary(opener=lambda req, timeout=120.0: _FakeHttpResponse(payload))
+    assert res["ok"] is True
+    assert os.readlink(cache / "voice_bin" / "libwhisper.so") == "libwhisper.so.1"
+    assert os.readlink(cache / "voice_bin" / "libwhisper.so.1") == "libwhisper.so.1.9.4"
+    assert not (cache / "voice_bin" / "libparakeet.so").exists()
+    assert not (cache / "voice_bin" / "libparakeet.so.1").exists()
