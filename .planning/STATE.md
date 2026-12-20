@@ -6,10 +6,10 @@ current_phase: 47
 current_phase_name: security & `_root` hardening
 status: verifying
 stopped_at: Phase 47.5 (Decky Loader 4 / @decky/ui 5) code-complete on muse/phase-47-verify-47-01 — ui ^5.0.4 + api ^1.2.0, gates green (Vitest 734/734), hardware-UAT pending; Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
-last_updated: "2026-12-17T08:22:59Z"
-last_activity: 2026-12-17
-last_activity_desc: Phase 47.5 tasks 1-3 executed 2026-12-17 (Decky 4/ui 5 bump, gates green, UAT pending); final gap-closure 2026-12-17 — workflows landed via fine-grained PAT, voice SHA-256 confirmed vs GitHub asset digest, frontend gates green (test 730/730, typecheck/lint/build/codegen pass), TOCTOU connection-pinning pushed
-state_head: dbb83c71e7426174185ac0866e931fabfc1547e9
+last_updated: "2026-12-20"
+last_activity: 2026-12-20
+last_activity_desc: Antigravity independent review 2026-12-20 of trial branch at 3574a66c: verdict merge with minor fixes after hardware UAT, no blockers/majors; the three minors (script +x modes, stale planning metadata, 231a1f4 attribution note) fixed in the commits following 3574a66c; hardware UAT + Djes merge decision still open
+state_head: 3574a66c395351c189cbbb34cf155a8858498409
 progress:
   total_phases: 2
   completed_phases: 1
@@ -32,7 +32,8 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 Phase: 47 — security & `_root` hardening
 Plan: 06 of 06 complete + 02-GAP
 Status: Human-needed — VERIFICATION 9/9 decisions, 57/57 REQ code/test level; hardware UAT open, awaiting review/merge
-Last activity: 2026-12-17 — final gap-closure pushed (cad1b5e3 workflows, 14266c62 voice, c9b90fe9/ebfea0dd TOCTOU/ruff, 19807566 frontend gates); UAT/review open
+Last activity: 2026-12-20 — Antigravity review of head 3574a66c: merge with minor fixes after hardware UAT (no blockers/majors); minors fixed in follow-up commits on this branch
+Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and Djes merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 
 
 ## Performance Metrics
@@ -236,12 +237,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-17T08:22:59Z
-Stopped at: Phase 47 gap-closure re-verification complete locally (gaps_found, unpushed) on Muse trial branch; plans 01-05 (5 of 6) + 02-GAP complete, 47-06 partial; next is digest re-confirmation, voice/proxy/ruff push, frontend-gates resume, Djes manual workflow commit, hardware UAT, review/merge
+Last session: 2026-12-20
+Stopped at: Phase 47 + 47.5 code-complete on Muse trial branch; final gap-closure landed 2026-12-17 (workflows cad1b5e3 via PAT, voice pin 14266c62 digest-confirmed, TOCTOU c9b90fe9, frontend gates 19807566); Antigravity independent review 2026-12-20 at head 3574a66c: merge with minor fixes after hardware UAT, no blockers/majors; three review minors fixed in the commits following 3574a66c (script +x modes, this metadata sync, 231a1f4 attribution note)
 Resume file: .planning/phases/47-security-root-hardening/47-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Once GitHub allowed again, in order: (1) re-confirm voice SHA-256 vs GitHub asset digest/attestation, (2) push voice + proxy/TOCTOU + ruff commits atomically, (3) resume frontend gates per ~/workspace/deckify-frontend-gates-evidence.md (sequential fetch, pnpm install --frozen-lockfile, test/typecheck/lint/build/codegen:check), (4) Djes manually commits the four files from ~/workspace/deckify-47-06-workflows/ (Muse app lacks workflows permission structurally), (5) final re-verification
-- Run 31-item hardware UAT in 47-VERIFICATION.md
-- Review muse/phase-47-verify-47-01 and decide merge into gsd/phase-47-security-root-hardening (phase not shipped until gaps closed + UAT passed)
+- Run 31-item hardware UAT in 47-VERIFICATION.md (plus 47.5 Decky Loader 4 checklist) on Steam Deck / Steam Machine
+- Confirm real CI workflow runs on this branch (ci/release/deploy-pages/codacy); coverage thresholds remain red by design (Python ~91.6%, Vitest ~92.6% vs 95%, phase 49/50) and were not lowered
+- Djes decides merge of muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (phase not shipped until UAT passed + merge); remove the temporary fine-grained PAT after merge
