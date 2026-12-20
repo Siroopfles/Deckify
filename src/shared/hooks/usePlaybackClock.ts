@@ -466,7 +466,7 @@ function useClockScrubActions(params: ClockScrubParams) {
       if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
       seekTimerRef.current = setTimeout(() => commitSeek(clamped), debounceSeekMs);
     },
-    [durationMs, debounceSeekMs, commitSeek, lastSeekTimeRef, setIsScrubbing, setScrubPositionMs]
+    [durationMs, debounceSeekMs, commitSeek, lastSeekTimeRef, seekTimerRef, setIsScrubbing, setScrubPositionMs]
   );
 
   const scrubDelta = useCallback(
@@ -485,14 +485,14 @@ function useClockScrubActions(params: ClockScrubParams) {
       }
       commitSeek(targetMs);
     },
-    [commitSeek]
+    [commitSeek, seekTimerRef]
   );
 
   useEffect(() => {
     return () => {
       if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
     };
-  }, []);
+  }, [seekTimerRef]);
 
   return { scrubTo, scrubDelta, seekImmediate };
 }
@@ -613,6 +613,7 @@ function useClockServerSync(params: ClockSyncParams) {
     prevTrackIdRef,
     prevIsPlayingRef,
     lastSeekTimeRef,
+    seekTimerRef,
     setIsScrubbing,
     setScrubPositionMs,
     setDisplayPositionMs,
