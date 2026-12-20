@@ -65,8 +65,7 @@ severity: major
 
 ### 13. local_player/mpv met 0o700 IPC socket
 expected: Lokale audio uit Music/SD speelt af, IPC socket in `0o700` dir verbindt als `deck`, queue/play_next werkt en URL-paden worden geweigerd.
-result: skipped
-reason: /usr/bin/mpv niet geïnstalleerd op deze Steam Machine
+result: pass
 
 ### 14. Backup create en restore
 expected: Echte create/restore (replace + merge) werkt; HA webhook/token blijft behouden; Downloads-pad is correct.
@@ -145,10 +144,10 @@ result: pass
 ## Summary
 
 total: 31
-passed: 26
+passed: 27
 issues: 1
 pending: 0
-skipped: 4
+skipped: 3
 blocked: 0
 
 ## Gaps
