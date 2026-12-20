@@ -397,7 +397,7 @@ function renderStatsTopTracksList({
                   {track.name}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {`${track.artist || "Unknown"} · ${formatListeningDuration(track.ms)} · ${track.play_count} plays`}
+                  {`${track.artist || "Unknown"} · ${formatListeningDuration(track.ms)} · ${Number.isFinite(track.play_count) ? track.play_count : 0} plays`}
                 </div>
               </div>
             </InteractiveRow>
@@ -448,7 +448,7 @@ function renderStatsTopArtistsList({
               {artist.name}
             </div>
             <div style={{ fontSize: 12, opacity: 0.65 }}>
-              {`${formatListeningDuration(artist.ms)} · ${artist.play_count} plays`}
+              {`${formatListeningDuration(artist.ms)} · ${Number.isFinite(artist.play_count) ? artist.play_count : 0} plays`}
             </div>
           </div>
         </InteractiveRow>
@@ -497,7 +497,7 @@ function renderStatsPodcastsSection({
                   {show.name}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.65 }}>
-                  {`Show · ${formatListeningDuration(show.ms)} · ${show.play_count} plays`}
+                  {`Show · ${formatListeningDuration(show.ms)} · ${Number.isFinite(show.play_count) ? show.play_count : 0} plays`}
                 </div>
               </div>
             </InteractiveRow>

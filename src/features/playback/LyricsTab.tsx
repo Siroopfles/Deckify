@@ -576,8 +576,8 @@ export const LyricsTab: FC<LyricsTabProps> = ({
       onToggleKaraoke();
     } else {
       setLocalKaraoke(next);
+      void Promise.resolve(rpcClient.setSetting("lyrics_karaoke_enabled", next)).catch(() => {});
     }
-    void Promise.resolve(rpcClient.setSetting("lyrics_karaoke_enabled", next)).catch(() => {});
   };
 
   const handleToggleTranslation = () => {
@@ -586,8 +586,8 @@ export const LyricsTab: FC<LyricsTabProps> = ({
       onToggleTranslation();
     } else {
       setLocalTranslation(next);
+      void Promise.resolve(rpcClient.setSetting("lyrics_translation_enabled", next)).catch(() => {});
     }
-    void Promise.resolve(rpcClient.setSetting("lyrics_translation_enabled", next)).catch(() => {});
   };
 
   const controllerRef = useRef<AbortController | null>(null);

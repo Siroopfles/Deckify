@@ -213,7 +213,10 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
       flatpakStatus?.state === "installing" ||
       flatpakStatus?.state === "checking",
   );
-  const flatpakPercent = Math.max(0, Math.min(100, Math.round(Number(flatpakStatus?.percent ?? 0))));
+  const rawFlatpakPercent = Number(flatpakStatus?.percent ?? 0);
+  const flatpakPercent = Number.isFinite(rawFlatpakPercent)
+    ? Math.max(0, Math.min(100, Math.round(rawFlatpakPercent)))
+    : 0;
 
   const handleSelectLocale = (nextLocale: SupportedLocale) => {
     setUiLanguage(nextLocale);

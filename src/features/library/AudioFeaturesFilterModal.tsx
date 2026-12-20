@@ -23,6 +23,7 @@ export interface AudioFeaturesFilterModalProps {
 const BPM_STEP = 5;
 
 function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
   return Math.max(min, Math.min(max, val));
 }
 

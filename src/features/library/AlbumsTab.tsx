@@ -1,4 +1,4 @@
-import { FC, RefObject } from "react";
+import { FC, RefObject, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaCompactDisc, FaPlay, FaThumbtack } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
@@ -42,8 +42,6 @@ export interface AlbumsTabProps {
   initialFocusedIndex?: number;
   onFocusedIndexChange?: (idx: number) => void;
 }
-
-let activeAlbumRadioController: AbortController | null = null;
 
 function TravelModeEmptyNotice() {
   return (
@@ -101,12 +99,15 @@ function renderAlbumListRow({
   );
 }
 
-function makeSafeAlbumRadio(onStartAlbumRadio?: (album: AlbumItem) => unknown) {
+function makeSafeAlbumRadio(
+  controllerRef: RefObject<AbortController | null>,
+  onStartAlbumRadio?: (album: AlbumItem) => unknown,
+) {
   if (!onStartAlbumRadio) return undefined;
   return (album: AlbumItem) => {
-    activeAlbumRadioController?.abort();
+    controllerRef.current?.abort();
     const controller = new AbortController();
-    activeAlbumRadioController = controller;
+    controllerRef.current = controller;
     void withAbortSignal(Promise.resolve(onStartAlbumRadio(album)), controller.signal).catch((err) => {
       if (!controller.signal.aborted && !isAbortError(err)) {
         console.error("[Deckify AlbumsTab] Album radio error:", err);
@@ -123,6 +124,13 @@ export const AlbumsTab: FC<AlbumsTabProps> = (props) => {
     offlineDownloads, onToggleOfflineDownload, initialFocusedIndex, onFocusedIndexChange,
   } = props;
   const { t } = useTranslation();
+  const albumRadioControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      albumRadioControllerRef.current?.abort();
+      albumRadioControllerRef.current = null;
+    };
+  }, []);
   const visibleAlbums = travelModeEnabled
     ? savedAlbums.filter((alb) => getItemOfflineInfo(alb, offlineDownloads).state === "downloaded")
     : savedAlbums;
@@ -144,7 +152,7 @@ export const AlbumsTab: FC<AlbumsTabProps> = (props) => {
         {renderAlbumDetail({
           activeAlbum, albumTracks, loadingContent, onCloseAlbum, onPlayTrack, onToggleLike,
           onOpenActions, onFocusTrack, pinnedUris, onTogglePin,
-          onStartAlbumRadio: makeSafeAlbumRadio(onStartAlbumRadio),
+          onStartAlbumRadio: makeSafeAlbumRadio(albumRadioControllerRef, onStartAlbumRadio),
           offlineDownloads, onToggleOfflineDownload,
           tracksListRef: tracksJump.virtualListRef,
           tracksFocusedIndex: tracksJump.focusedIndex,

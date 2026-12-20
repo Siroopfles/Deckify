@@ -575,7 +575,22 @@ function DevicesListSection({
   );
 }
 
-function parseWolHosts(raw: unknown): WolHostEntry[] {
+const WOL_MAC_RE = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
+const WOL_IPV4_RE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+export function isValidWolMac(raw: unknown): raw is string {
+  return typeof raw === "string" && WOL_MAC_RE.test(raw.trim());
+}
+
+export function isValidWolIpv4(raw: unknown): raw is string {
+  return typeof raw === "string" && WOL_IPV4_RE.test(raw.trim());
+}
+
+export function isValidWolPort(raw: unknown): raw is number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 65535;
+}
+
+export function parseWolHosts(raw: unknown): WolHostEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: WolHostEntry[] = [];
   for (const item of raw) {
@@ -583,15 +598,19 @@ function parseWolHosts(raw: unknown): WolHostEntry[] {
     const rec = item as Record<string, unknown>;
     const mac = typeof rec.mac === "string" ? rec.mac.trim() : "";
     const name = typeof rec.name === "string" ? rec.name.trim() : mac;
-    if (!mac) continue;
+    if (!isValidWolMac(mac)) continue;
+    const rawBroadcast = typeof rec.broadcast_ip === "string" ? rec.broadcast_ip.trim() : "";
+    const broadcast_ip = isValidWolIpv4(rawBroadcast) ? rawBroadcast : "255.255.255.255";
+    const port = isValidWolPort(rec.port) ? rec.port : 9;
+    const check_port = isValidWolPort(rec.check_port) ? rec.check_port : 22;
     out.push({
       id: typeof rec.id === "string" ? rec.id : undefined,
       name: name || mac,
       mac,
-      broadcast_ip: typeof rec.broadcast_ip === "string" && rec.broadcast_ip.trim() ? rec.broadcast_ip.trim() : "255.255.255.255",
-      port: typeof rec.port === "number" && Number.isFinite(rec.port) ? rec.port : 9,
+      broadcast_ip,
+      port,
       host: typeof rec.host === "string" && rec.host.trim() ? rec.host.trim() : undefined,
-      check_port: typeof rec.check_port === "number" && Number.isFinite(rec.check_port) ? rec.check_port : 22,
+      check_port,
     });
   }
   return out;
