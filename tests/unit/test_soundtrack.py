@@ -350,13 +350,13 @@ class TestSettingsSanitize(unittest.TestCase):
 
 class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        from test_token_refresh import main
+        import main
 
         self.main = main
         self.plugin = main.Plugin()
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._settings["game_audio_profiles"] = {}
-        self.enterContext(patch.object(main, "_save_settings"))
+        self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     async def test_save_get_delete_via_rpc(self):
@@ -413,12 +413,12 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
         self.plugin._access_token = "t"
         self.plugin._token_expires_at = 9999999999
         self.plugin._token_refresh_lock = asyncio.Lock()
-        with patch.object(self.main, "_exec", new_callable=AsyncMock) as ex:
+        with patch("py_modules.core.process._exec_impl", new_callable=AsyncMock) as ex:
             await self.plugin.play_tracks(context_uri=PL_A, offset_uri="spotify:track:x", position_ms=12345)
         body = ex.await_args.args[-1]
         self.assertEqual(body["position_ms"], 12345)
         self.assertEqual(body["offset"], {"uri": "spotify:track:x"})
-        with patch.object(self.main, "_exec", new_callable=AsyncMock) as ex:
+        with patch("py_modules.core.process._exec_impl", new_callable=AsyncMock) as ex:
             await self.plugin.play_tracks(context_uri=PL_A)
         self.assertNotIn("position_ms", ex.await_args.args[-1])
 

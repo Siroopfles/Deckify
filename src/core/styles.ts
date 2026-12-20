@@ -28,6 +28,67 @@ export const DECKIFY_CSS_TOKENS = `:root {
     opacity: 0.85;
   }
 }
+
+/* Reusable Deckify layout and typography utility classes (D-08 / DEBT-08) */
+.deckify-flex-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.deckify-flex-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.deckify-flex-between {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.deckify-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deckify-muted {
+  color: var(--deckify-text-muted, #B8BCBF);
+}
+
+.deckify-card {
+  background: var(--deckify-surface, #1A222C);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.deckify-lyric-line {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.5;
+}
+
+.deckify-lyric-line-active {
+  color: var(--deckify-accent, #1DB954);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.deckify-lyric-translation {
+  font-size: 0.82em;
+  color: var(--deckify-text-muted, rgba(255, 255, 255, 0.62));
+  margin-top: 2px;
+}
+
+.deckify-section-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--deckify-text-muted, rgba(255, 255, 255, 0.68));
+}
 `;
 
 /**

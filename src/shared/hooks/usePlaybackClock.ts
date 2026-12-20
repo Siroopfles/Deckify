@@ -1,4 +1,5 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
+import { nowMs } from "../../core/time";
 
 /**
  * Returns variable scrub step duration based on total track duration (D-03):
@@ -58,14 +59,14 @@ export class PlaybackClockController {
 
   private isScrubbing = false;
   private scrubPosition = 0;
-  private lastSeekTime = 0;
+  private lastSeekTime: number | null = null;
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private listeners: Set<() => void> = new Set();
 
   constructor(options: PlaybackClockOptions) {
     this.basePosition = Math.max(0, options.serverPositionMs);
-    this.syncTime = Date.now();
+    this.syncTime = nowMs();
     this.isPlaying = options.isPlaying;
     this.durationMs = options.durationMs;
     this.trackId = options.trackId;
@@ -92,7 +93,7 @@ export class PlaybackClockController {
     }
   }
 
-  public getInterpolatedPosition(now = Date.now()): number {
+  public getInterpolatedPosition(now = nowMs()): number {
     const elapsed = this.isPlaying
       ? Math.max(0, now - this.syncTime) * this.playbackSpeed
       : 0;
@@ -115,7 +116,7 @@ export class PlaybackClockController {
   }
 
   public updateOptions(options: PlaybackClockOptions): void {
-    const now = Date.now();
+    const now = nowMs();
     this.onSeekCommit = options.onSeekCommit;
     this.durationMs = options.durationMs;
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
@@ -134,7 +135,7 @@ export class PlaybackClockController {
     }
 
     // D-05: Post-seek suppression window
-    if (now - this.lastSeekTime < this.suppressServerWindowMs) {
+    if (this.lastSeekTime !== null && now - this.lastSeekTime < this.suppressServerWindowMs) {
       if (speedChanged) {
         this.notify();
       }
@@ -173,7 +174,7 @@ export class PlaybackClockController {
 
     this.isScrubbing = true;
     this.scrubPosition = clamped;
-    this.lastSeekTime = Date.now();
+    this.lastSeekTime = nowMs();
     this.notify();
 
     if (this.seekTimer) {
@@ -204,7 +205,7 @@ export class PlaybackClockController {
   }
 
   private commitSeek(targetMs: number): void {
-    const now = Date.now();
+    const now = nowMs();
     this.isScrubbing = false;
     this.basePosition = targetMs;
     this.syncTime = now;
@@ -217,15 +218,15 @@ export class PlaybackClockController {
         if (result && typeof (result as Promise<void>).then === "function") {
           void (result as Promise<void>).then(
             () => {
-              this.lastSeekTime = Date.now();
+              this.lastSeekTime = nowMs();
             },
             () => {
-              // Safe execution
+              console.debug("[Deckify PlaybackClock] seek commit rejected");
             },
           );
         }
-      } catch {
-        // Safe execution
+      } catch (err) {
+        console.debug("[Deckify PlaybackClock] seek commit threw:", err);
       }
     }
   }
@@ -359,7 +360,7 @@ interface ClockScrubParams {
   getInterpolatedPosition: () => number;
   basePositionRef: MutableRefObject<number>;
   syncTimeRef: MutableRefObject<number>;
-  lastSeekTimeRef: MutableRefObject<number>;
+  lastSeekTimeRef: MutableRefObject<number | null>;
   onSeekCommitRef: MutableRefObject<((targetMs: number) => Promise<void> | void) | undefined>;
   setIsScrubbing: (v: boolean) => void;
   setScrubPositionMs: (v: number) => void;
@@ -385,7 +386,7 @@ function useClockScrubActions(params: ClockScrubParams) {
 
   const commitSeek = useCallback(
     (targetMs: number) => {
-      const now = Date.now();
+      const now = nowMs();
       const clamped = clampPosition(targetMs, durationMs);
 
       setIsScrubbing(false);
@@ -400,15 +401,15 @@ function useClockScrubActions(params: ClockScrubParams) {
           if (result && typeof (result as Promise<void>).then === "function") {
             void (result as Promise<void>).then(
               () => {
-                lastSeekTimeRef.current = Date.now();
+                lastSeekTimeRef.current = nowMs();
               },
               () => {
-                /* ignore */
+                console.debug("[Deckify PlaybackClock] scrub seek commit rejected");
               },
             );
           }
-        } catch {
-          /* ignore */
+        } catch (err) {
+          console.debug("[Deckify PlaybackClock] scrub seek commit threw:", err);
         }
       }
     },
@@ -418,7 +419,7 @@ function useClockScrubActions(params: ClockScrubParams) {
   const scrubTo = useCallback(
     (targetMs: number) => {
       const clamped = clampPosition(targetMs, durationMs);
-      lastSeekTimeRef.current = Date.now();
+      lastSeekTimeRef.current = nowMs();
       setIsScrubbing(true);
       setScrubPositionMs(clamped);
       if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
@@ -470,7 +471,7 @@ interface ClockSyncParams {
   speedRef: MutableRefObject<number>;
   prevTrackIdRef: MutableRefObject<string | null | undefined>;
   prevIsPlayingRef: MutableRefObject<boolean>;
-  lastSeekTimeRef: MutableRefObject<number>;
+  lastSeekTimeRef: MutableRefObject<number | null>;
   setDisplayPositionMs: (v: number) => void;
 }
 
@@ -495,7 +496,7 @@ function useClockServerSync(params: ClockSyncParams) {
   } = params;
 
   useEffect(() => {
-    const now = Date.now();
+    const now = nowMs();
     const speedChanged = Math.abs(safeSpeed - speedRef.current) > 0.001;
     if (speedChanged && !isScrubbing) {
       const anchoredPos = getInterpolatedPosition();
@@ -507,7 +508,12 @@ function useClockServerSync(params: ClockSyncParams) {
       speedRef.current = safeSpeed;
     }
 
-    if (now - lastSeekTimeRef.current < suppressServerWindowMs || isScrubbing) return;
+    if (
+      (lastSeekTimeRef.current !== null && now - lastSeekTimeRef.current < suppressServerWindowMs) ||
+      isScrubbing
+    ) {
+      return;
+    }
 
     const trackChanged = trackId !== prevTrackIdRef.current;
     const playStateChanged = isPlaying !== prevIsPlayingRef.current;
@@ -558,11 +564,11 @@ export function usePlaybackClock({
 }: PlaybackClockOptions): UsePlaybackClockResult {
   const safeSpeed = normalizePlaybackSpeed(playbackSpeed);
   const basePositionRef = useRef<number>(serverPositionMs);
-  const syncTimeRef = useRef<number>(Date.now());
+  const syncTimeRef = useRef<number>(nowMs());
   const speedRef = useRef<number>(safeSpeed);
   const prevTrackIdRef = useRef<string | null | undefined>(trackId);
   const prevIsPlayingRef = useRef<boolean>(isPlaying);
-  const lastSeekTimeRef = useRef<number>(0);
+  const lastSeekTimeRef = useRef<number | null>(null);
   const onSeekCommitRef = useRef(onSeekCommit);
   onSeekCommitRef.current = onSeekCommit;
 
@@ -571,7 +577,7 @@ export function usePlaybackClock({
   const [displayPositionMs, setDisplayPositionMs] = useState<number>(serverPositionMs);
 
   const getInterpolatedPosition = useCallback(() => {
-    const now = Date.now();
+    const now = nowMs();
     const elapsed = isPlaying
       ? Math.max(0, now - syncTimeRef.current) * speedRef.current
       : 0;

@@ -8,7 +8,9 @@ import shutil
 import struct
 import time
 
-from py_modules.core.config import _build_deck_command, decky
+from py_modules.core.config import _build_deck_command
+from py_modules.core.decky_shim import decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import resolve_spotify_sink_input_ids
 
 FFT_SIZE = 1024
@@ -133,8 +135,9 @@ class SpectrumAnalyzer:
         try:
             res = decky.emit("spectrum_bands", payload)
             if asyncio.iscoroutine(res):
-                task = asyncio.create_task(res)
-                task.add_done_callback(self._on_emit_done)
+                task = spawn_supervised(self, "spectrum_emit", lambda _c=res: _c)
+                if task is not None:
+                    task.add_done_callback(self._on_emit_done)
         except Exception:
             if asyncio.iscoroutine(res):
                 res.close()
@@ -147,8 +150,8 @@ class SpectrumAnalyzer:
             exc = task.exception()
             if exc is not None:
                 decky.logger.debug(f"spectrum_bands emit failed: {exc}")
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[spectrum:152] suppressed error: {_exc}')
 
     def _collect_spotify_pids(self) -> set[str]:
         pids: set[str] = set()
@@ -189,7 +192,7 @@ class SpectrumAnalyzer:
 
         if self._task is None or self._task.done():
             self._active = True
-            self._task = asyncio.create_task(self._capture_loop())
+            self._task = spawn_supervised(self, "spectrum_capture", self._capture_loop)
 
     async def _terminate_proc(self) -> None:
         """Terminate parec deterministically within <100ms (SIGTERM 50ms + SIGKILL 40ms)."""
@@ -204,10 +207,10 @@ class SpectrumAnalyzer:
             try:
                 proc.kill()
                 await asyncio.wait_for(proc.wait(), timeout=0.04)
-            except Exception:
-                pass
-        except Exception:
-            pass
+            except Exception as _exc:
+                decky.logger.debug(f'[spectrum:209] suppressed error: {_exc}')
+        except Exception as _exc:
+            decky.logger.debug(f'[spectrum:211] suppressed error: {_exc}')
 
     async def stop(self, reason: str = "closed") -> None:
         """Cancel capture loop, terminate parec in <100ms, and emit idle baseline."""
@@ -224,8 +227,8 @@ class SpectrumAnalyzer:
                 await task
             except asyncio.CancelledError:
                 pass
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[spectrum:229] suppressed error: {_exc}')
 
         await self._terminate_proc()
         self._last_bands = [0.0] * NUM_BANDS

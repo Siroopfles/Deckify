@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHORD_ACTIONS,
   DEFAULT_CHORD_BINDINGS,
   GAMEPAD_BUTTON,
   SOFT_CONFLICT_SHORTCUTS,
@@ -106,5 +107,17 @@ describe("chords collision registry", () => {
       expect(res.reason).toBe("duplicate");
       expect(res.conflictActionId).toBe("previous");
     }
+  });
+
+  it("registers voice_search chord action unbound by default", () => {
+    const action = CHORD_ACTIONS.find((a) => a.id === "voice_search");
+    expect(action).toBeDefined();
+    expect(DEFAULT_CHORD_BINDINGS.voice_search).toEqual([]);
+  });
+
+  it("registers pocket_mode chord action unbound by default", () => {
+    const action = CHORD_ACTIONS.find((a) => a.id === "pocket_mode");
+    expect(action).toBeDefined();
+    expect(DEFAULT_CHORD_BINDINGS.pocket_mode).toEqual([]);
   });
 });

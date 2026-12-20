@@ -7,6 +7,7 @@ import socket
 import time
 import urllib.error
 import urllib.parse
+from collections import OrderedDict
 
 from py_modules.core.config import ALLOWED_PLAYBACK_SPEEDS, _save_settings
 from py_modules.core.decky_shim import decky
@@ -25,6 +26,7 @@ from py_modules.integrations.cdp import (
     client as cdp_client,
 )
 from py_modules.integrations.spotify.client import (
+    SpotifyRateLimitError,
     _parse_spotify_error,
     _spotify_api_request,
 )
@@ -107,6 +109,12 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
 
     method, endpoint = action_map[action]
     params = {"device_id": device_id} if device_id else None
+    if action == "play":
+        from py_modules.domains.playback.local_player import get_local_player
+
+        local_player = get_local_player(plugin)
+        if local_player is not None:
+            await local_player.pause_if_active()
     power_gov = getattr(plugin, "_power_governor", None)
     if action == "play" and power_gov is not None:
         is_running = plugin._is_engine_running() if hasattr(plugin, "_is_engine_running") else True
@@ -207,6 +215,9 @@ async def set_shuffle(plugin, state: bool, device_id: str = "") -> dict:
         if e.code == 404:
             return {"ok": False, "error": "No active device found"}
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("set_shuffle(%s) skipped due to rate limit: %s", state, e)
+        return {"ok": False, "error": str(e)}
     except Exception as e:
         decky.logger.error("set_shuffle(%s) failed: %s", state, e)
         return {"ok": False, "error": str(e)}
@@ -245,6 +256,30 @@ async def set_repeat(plugin, state: str, device_id: str = "") -> dict:
         return {"ok": False, "error": str(e)}
 
 
+_LIKED_CACHE_MAX_ENTRIES = 500
+_LIKED_CACHE_TTL_S = 300
+
+
+def _set_liked_cache_entry(plugin, track_id: str, liked: bool, now: float | None = None) -> None:
+    """Write liked status via plugin._set_cached_liked or a bounded OrderedDict LRU fallback."""
+    current = time.time() if now is None else now
+    set_liked = getattr(plugin, "_set_cached_liked", None)
+    if callable(set_liked):
+        set_liked(track_id, liked, current)
+        return
+    cache = getattr(plugin, "_liked_cache", None)
+    if not isinstance(cache, OrderedDict):
+        cache = OrderedDict(cache.items()) if isinstance(cache, dict) else OrderedDict()
+        plugin._liked_cache = cache
+    expired = [k for k, (ts, _) in list(cache.items()) if (current - ts) >= _LIKED_CACHE_TTL_S]
+    for k in expired:
+        cache.pop(k, None)
+    cache[track_id] = (current, bool(liked))
+    cache.move_to_end(track_id)
+    while len(cache) > _LIKED_CACHE_MAX_ENTRIES:
+        cache.popitem(last=False)
+
+
 async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[str, bool]:
     """Batch-check saved status via Spotify's /me/library/contains endpoint with cache."""
     raw_ids = [str(tid).strip().split(":")[-1] for tid in track_ids if tid and str(tid).strip()]
@@ -255,7 +290,6 @@ async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[s
     missing_ids: list[str] = []
     now = time.time()
     get_liked = getattr(plugin, "_get_cached_liked", None)
-    set_liked = getattr(plugin, "_set_cached_liked", None)
     for tid in clean_ids:
         if callable(get_liked):
             cached_flag = get_liked(tid, now)
@@ -285,10 +319,7 @@ async def check_tracks_liked(plugin, token: str, track_ids: list[str]) -> dict[s
                 for tid, flag in zip(chunk, res, strict=False):
                     b_flag = bool(flag)
                     result[tid] = b_flag
-                    if callable(set_liked):
-                        set_liked(tid, b_flag, now)
-                    else:
-                        plugin._liked_cache[tid] = (now, b_flag)
+                    _set_liked_cache_entry(plugin, tid, b_flag, now)
         except Exception as e:
             decky.logger.warning("me/library/contains check failed: %s", e)
     return result
@@ -306,6 +337,14 @@ async def annotate_tracks_liked(plugin, token: str, tracks: list[dict]) -> None:
 async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = None) -> dict:
     """Save or remove track from user's Liked Songs library."""
     target_id = (track_id or plugin._poll_track_id or "").strip()
+    track_meta = getattr(plugin, "_track_meta", None) or {}
+    from py_modules.domains.playback.local_player import get_local_player
+
+    local_player = get_local_player(plugin)
+    if target_id.startswith("local:") or (
+        not track_id and (track_meta.get("is_local") or (local_player is not None and local_player.is_active))
+    ):
+        return {"ok": False, "error": "Not available for local files", "local": True}
     if target_id.startswith("spotify:track:"):
         target_id = target_id.split(":")[-1]
     if not target_id:
@@ -334,7 +373,6 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
     else:
         target_liked = bool(liked)
 
-    set_liked = getattr(plugin, "_set_cached_liked", None)
     if offline and get_active_storage() is not None:
         mutation_type = "like_track" if target_liked else "unlike_track"
         enqueue_offline_mutation(
@@ -343,10 +381,7 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
             {"track_id": target_id, "liked": target_liked},
         )
         now = time.time()
-        if callable(set_liked):
-            set_liked(target_id, target_liked, now)
-        else:
-            plugin._liked_cache[target_id] = (now, target_liked)
+        _set_liked_cache_entry(plugin, target_id, target_liked, now)
         if target_id == plugin._poll_track_id:
             plugin._is_liked = target_liked
             if plugin._track_meta:
@@ -364,10 +399,7 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
             {"uris": f"spotify:track:{target_id}"},
         )
         now = time.time()
-        if callable(set_liked):
-            set_liked(target_id, target_liked, now)
-        else:
-            plugin._liked_cache[target_id] = (now, target_liked)
+        _set_liked_cache_entry(plugin, target_id, target_liked, now)
         if target_id == plugin._poll_track_id:
             plugin._is_liked = target_liked
             if plugin._track_meta:
@@ -387,10 +419,7 @@ async def toggle_like_track(plugin, track_id: str = "", liked: bool | None = Non
                         target_liked,
                     )
                     if isinstance(cdp_res, dict) and cdp_res.get("ok"):
-                        if callable(set_liked):
-                            set_liked(target_id, target_liked)
-                        else:
-                            plugin._liked_cache[target_id] = (time.time(), target_liked)
+                        _set_liked_cache_entry(plugin, target_id, target_liked)
                         if target_id == plugin._poll_track_id:
                             plugin._is_liked = target_liked
                             if plugin._track_meta:
@@ -559,6 +588,11 @@ async def play_tracks(
         body["uris"] = [str(offset_uri).strip()]
     if body and position_ms is not None and int(position_ms) > 0:
         body["position_ms"] = int(position_ms)
+    from py_modules.domains.playback.local_player import get_local_player
+
+    local_player = get_local_player(plugin)
+    if local_player is not None:
+        await local_player.pause_if_active()
     power_gov = getattr(plugin, "_power_governor", None)
     if power_gov is not None and getattr(power_gov, "engine_sleeping", False):
         await power_gov.wake_for_playback()
@@ -758,6 +792,9 @@ async def get_devices(plugin) -> dict:
             "engine_running": engine_running,
             "engine_sleeping": engine_sleeping,
         }
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_devices skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e)}
     except Exception as e:
         decky.logger.error("get_devices failed: %s", e)
         return {"ok": False, "error": str(e)}

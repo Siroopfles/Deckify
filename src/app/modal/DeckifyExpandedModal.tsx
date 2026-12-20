@@ -28,7 +28,6 @@ import {
   isFeatureActive,
 } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
-import { parseLrc } from "../../utils";
 import { computeListJump } from "../../shared/utils/listNavigation";
 import { isSpokenContent } from "../../shared/utils/playback";
 import { assignStableRowKeys } from "../../shared/hooks/useGrabMoveOrder";
@@ -38,7 +37,9 @@ import { Sidebar } from "../../shared/components/Sidebar";
 import { focusHalo } from "../../shared/components/InteractiveRow";
 import { TrackActionModal, recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
 import { CollectionActionItem, CollectionActionModal } from "../../shared/components/CollectionActionModal";
+import { FolderPickerModal, movePlaylistToFolder } from "../../shared/components/FolderPickerModal";
 import { JamQrModal } from "../../shared/components/JamQrModal";
+import { OnboardingWizardModal, type OnboardingAudioQuality, type OnboardingEngine } from "../../features/onboarding/OnboardingWizardModal";
 import { OfflineTogglePayload } from "../../shared/components/OfflineStatusUI";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
 import { TvSplitView } from "../tv/TvSplitView";
@@ -53,7 +54,9 @@ import { AlbumsTab } from "../../features/library/AlbumsTab";
 import { ArtistsTab } from "../../features/library/ArtistsTab";
 import { RecentTab } from "../../features/library/RecentTab";
 import { PodcastsTab } from "../../features/library/PodcastsTab";
+import { LocalMusicTab } from "../../features/local/LocalMusicTab";
 import { StatsTab } from "../../features/stats/StatsTab";
+import { setLastSettingsCategory } from "../../features/settings/settingsRegistry";
 import { SearchTab } from "../../features/library/SearchTab";
 import { QueueTab } from "../../features/playback/QueueTab";
 import { DevicesTab } from "../../features/playback/DevicesTab";
@@ -62,7 +65,11 @@ import { SettingsTab } from "../../features/settings/SettingsTab";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { emitBanner, notifyToast } from "../../core/bannerBus";
-import { clearImageCache } from "../../shared/components/imagePipeline";
+import {
+  clearImageCache,
+  imgMemoryCache,
+  safeCssBackgroundImage,
+} from "../../shared/components/imagePipeline";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { ActionLegendBar, type ActionLegendItem } from "../../shared/components/ActionLegendBar";
 import { useTranslation } from "../../i18n";
@@ -77,115 +84,14 @@ const ModalRootAny = ModalRoot as ComponentType<Record<string, unknown>>;
 type NavEl = HTMLDivElement & { __deckifyNavAttached?: boolean };
 type StoppableEvent = Event & { stopImmediatePropagation?: () => void };
 
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-interface JamResponseShape {
-  join_url?: string | null;
-  active?: boolean | null;
-  guest_count?: number | null;
-  is_host?: boolean | null;
-  guests?: JamSessionStatus["guests"];
-  error?: string | null;
-}
-
-function toJamSessionState(res: JamResponseShape): JamSessionStatus {
-  return {
-    active: Boolean(res.join_url && (res.active ?? true)),
-    join_url: res.join_url,
-    guest_count: res.guest_count ?? undefined,
-    is_host: res.is_host ?? undefined,
-    guests: res.guests,
-    error: res.error,
-  };
-}
-
-interface LocalDeviceCandidate {
-  id: string;
-  name?: string | null;
-  is_active?: boolean;
-}
-
-function findLocalDeckDevice<T extends LocalDeviceCandidate>(
-  devices: T[],
-  targetName: string,
-): T | undefined {
-  const normalized = targetName.trim().toLowerCase();
-  return (
-    devices.find((d) => d.name?.trim().toLowerCase() === normalized) ||
-    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-    devices.find((d) => !d.is_active)
-  );
-}
-
-function applyOptimisticTrackLike(
-  prev: StatusResponse | null,
-  liked: boolean,
-): StatusResponse | null {
-  if (!prev) return prev;
-  return {
-    ...prev,
-    is_liked: liked,
-    track: prev.track ? { ...prev.track, is_liked: liked } : prev.track,
-    track_meta: prev.track_meta ? { ...prev.track_meta, is_liked: liked } : prev.track_meta,
-  };
-}
-
-interface LyricsResponseShape {
-  ok?: boolean;
-  source?: string | null;
-  cached?: boolean | null;
-  synced_lyrics?: string | null;
-  plain_lyrics?: string | null;
-  romanized_lines?: SyncedLine[] | null;
-  romanized_plain?: (string | null)[] | null;
-}
-
-interface LyricsSetters {
-  setLyricsSource: (s: string | null) => void;
-  setLyricsCached: (c: boolean) => void;
-  setSyncedLyrics: (l: SyncedLine[]) => void;
-  setPlainLyrics: (p: string | null) => void;
-  setPlainRomanizedLines: (r: (string | null)[] | null) => void;
-  showToast: (msg: string) => void;
-}
-
-function applyLyricsResponse(
-  res: LyricsResponseShape,
-  keepExistingOnFailure: boolean,
-  s: LyricsSetters,
-): void {
-  if (!res.ok) {
-    if (keepExistingOnFailure) {
-      s.showToast("Offline or source unavailable — keeping cached lyrics.");
-    } else {
-      s.setSyncedLyrics([]);
-      s.setPlainLyrics(null);
-      s.setPlainRomanizedLines(null);
-      s.setLyricsCached(false);
-    }
-    return;
-  }
-  s.setLyricsSource(res.source || "Auto");
-  s.setLyricsCached(Boolean(res.cached));
-  if (res.synced_lyrics) {
-    const lines = res.romanized_lines && res.romanized_lines.length > 0 ? res.romanized_lines : parseLrc(res.synced_lyrics);
-    s.setSyncedLyrics(lines);
-    s.setPlainLyrics(null);
-    s.setPlainRomanizedLines(null);
-  } else if (res.plain_lyrics) {
-    s.setPlainLyrics(res.plain_lyrics);
-    s.setPlainRomanizedLines(res.romanized_plain ?? null);
-    s.setSyncedLyrics([]);
-  } else if (keepExistingOnFailure) {
-    s.showToast("Offline or source unavailable — keeping cached lyrics.");
-  } else {
-    s.setSyncedLyrics([]);
-    s.setPlainLyrics(null);
-    s.setPlainRomanizedLines(null);
-  }
-}
+import {
+  type LyricsSetters,
+  applyLyricsResponse,
+  applyOptimisticTrackLike,
+  findLocalDeckDevice,
+  getErrorMessage,
+  toJamSessionState,
+} from "./modalDataHelpers";
 
 function findCollectionPlaylistTarget(
   allUserPlaylists: PlaylistItem[],
@@ -499,9 +405,28 @@ export const SEEK_ACCUMULATION_WINDOW_MS = 600;
 
 const FULL_BLEED = {
   width: "96vw",
+  minWidth: "96vw",
+  maxWidth: "96vw",
   marginLeft: "calc((100% - 96vw) / 2)",
   boxSizing: "border-box" as const,
 };
+
+function clearSteamDialogChrome(el: HTMLDivElement | null): void {
+  if (!el || typeof el.closest !== "function") return;
+  const dialog = el.closest(".DialogContent") as HTMLElement | null;
+  if (!dialog) return;
+  dialog.style.background = "transparent";
+  dialog.style.boxShadow = "none";
+  dialog.style.border = "none";
+  dialog.style.padding = "0";
+  dialog.style.maxWidth = "none";
+  dialog.style.width = "100%";
+  const inner = dialog.querySelector(".DialogContent_InnerWidth") as HTMLElement | null;
+  if (inner) {
+    inner.style.maxWidth = "none";
+    inner.style.width = "100%";
+  }
+}
 
 function escapeCssAttr(val: string): string {
   if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
@@ -695,6 +620,14 @@ function renderJamQrOverlay(props: React.ComponentProps<typeof JamQrModal> & { o
   return <JamQrModal {...jamProps} />;
 }
 
+export function shouldAutoShowOnboarding(status: StatusResponse | null | undefined): boolean {
+  if (!status) return false;
+  const completed = Boolean(
+    (status.settings as Record<string, unknown> | undefined)?.onboarding_completed,
+  );
+  return !completed && !status.authenticated;
+}
+
 function renderCollectionActionOverlay(opts: {
   actionCollection: PinnedPlaylistItem | null;
   pinnedUris: Set<string>;
@@ -702,6 +635,7 @@ function renderCollectionActionOverlay(opts: {
   offlineDownloads: Record<string, OfflineDownloadItem>;
   allUserPlaylists: PlaylistItem[];
   setActionCollection: (v: PinnedPlaylistItem | null) => void;
+  setFolderPickerCollection: (v: CollectionActionItem | null) => void;
   setMode: (v: ViewMode) => void;
   setPendingEditPlaylist: (v: PlaylistItem | null) => void;
   setPendingDeletePlaylist: (v: PlaylistItem | null) => void;
@@ -742,6 +676,10 @@ function renderCollectionActionOverlay(opts: {
           image_url: col.image_url,
           isDownloaded,
         });
+      }}
+      onMoveToFolder={(col: CollectionActionItem) => {
+        opts.setActionCollection(null);
+        opts.setFolderPickerCollection(col);
       }}
       onEditPlaylist={(col: CollectionActionItem) => openPlaylistCrud(col, opts.setPendingEditPlaylist)}
       onDeletePlaylist={(col: CollectionActionItem) => openPlaylistCrud(col, opts.setPendingDeletePlaylist)}
@@ -818,6 +756,15 @@ function useModalUiState(status: StatusResponse | null | undefined) {
   isCrudModalOpenRef.current = isCrudModalOpen;
   const [pendingEditPlaylist, setPendingEditPlaylist] = useState<PlaylistItem | null>(null);
   const [pendingDeletePlaylist, setPendingDeletePlaylist] = useState<PlaylistItem | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const onboardingCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!status || onboardingCheckedRef.current) return;
+    onboardingCheckedRef.current = true;
+    if (shouldAutoShowOnboarding(status)) {
+      setShowOnboarding(true);
+    }
+  }, [status]);
   const focusedIndexRef = useRef<number>(0);
   const grabCancelRef = useRef<(() => boolean) | null>(null);
   const grabCommitRef = useRef<(() => Promise<void> | void) | null>(null);
@@ -833,6 +780,7 @@ function useModalUiState(status: StatusResponse | null | undefined) {
     tileSearchMode, setTileSearchMode, searchHistory, setSearchHistory,
     focusedHistoryQuery, setFocusedHistoryQuery,
     isGrabbing, setIsGrabbing, isGrabbingRef, isCrudModalOpen, setIsCrudModalOpen, isCrudModalOpenRef,
+    showOnboarding, setShowOnboarding,
     pendingEditPlaylist, setPendingEditPlaylist, pendingDeletePlaylist, setPendingDeletePlaylist,
     focusedIndexRef, grabCancelRef, grabCommitRef, queueGrabTriggerRef, playlistGrabTriggerRef,
     ...featureUi,
@@ -840,7 +788,7 @@ function useModalUiState(status: StatusResponse | null | undefined) {
 }
 
 interface ModalLibraryLoadersCtx {
-  likedTracksLength: number;
+  likedTracksLengthRef: React.MutableRefObject<number>;
   isGrabbingRef: React.MutableRefObject<boolean>;
   setFolders: React.Dispatch<React.SetStateAction<FolderItem[]>>;
   setAllUserPlaylists: React.Dispatch<React.SetStateAction<PlaylistItem[]>>;
@@ -857,7 +805,7 @@ interface ModalLibraryLoadersCtx {
 
 function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
   const {
-    likedTracksLength, isGrabbingRef, setFolders, setAllUserPlaylists,
+    likedTracksLengthRef, isGrabbingRef, setFolders, setAllUserPlaylists,
     setLikedTracks, setLikedTotal, setSavedAlbums, setFollowedArtists,
     setRecentlyPlayed, setSavedEpisodes, setSavedShows, setQueueTracks, setLoadingContent,
   } = ctx;
@@ -874,14 +822,14 @@ function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
   const loadLikedTracks = useCallback(async (more = false) => {
     setLoadingContent(true);
     try {
-      const res = await rpcClient.getLikedTracks(more ? likedTracksLength : 0, false);
+      const res = await rpcClient.getLikedTracks(more ? likedTracksLengthRef.current : 0, false);
       if (res.ok && res.tracks) {
         setLikedTracks((prev) => (more ? [...prev, ...res.tracks!] : res.tracks!));
         if (res.total) setLikedTotal(res.total);
       }
     } catch (err: unknown) { console.debug("[Deckify Modal] loadLikedTracks failed", err); }
     setLoadingContent(false);
-  }, [likedTracksLength, setLikedTracks, setLikedTotal, setLoadingContent]);
+  }, [likedTracksLengthRef, setLikedTracks, setLikedTotal, setLoadingContent]);
 
   const loadAlbums = useCallback(async () => {
     setLoadingContent(true);
@@ -1160,7 +1108,7 @@ function useModalPlaylistHandlers(opts: {
       setPlaylistTracks(nextTracks);
       try {
         const res = await rpcClient.reorderPlaylistTracks(
-          playlistId, fromIndex, toIndex, 1, "", prevTracks[fromIndex]?.uid || "", prevTracks[toIndex]?.uid || "",
+          playlistId, fromIndex, toIndex, "", prevTracks[fromIndex]?.uri || "",
         );
         if (!res?.ok) { setPlaylistTracks(prevTracks); showToast(res?.error || "Failed to reorder playlist"); return false; }
         return true;
@@ -1290,7 +1238,7 @@ function useModalQueueHandlers(opts: {
         emitBanner({ tone: "error", priority: "critical", key: "queue-reorder-error", text: errText });
       };
       try {
-        const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, preGrabTracks ?? nextTracks);
+        const res = await rpcClient.reorderQueueTrack(fromIndex, toIndex, (preGrabTracks ?? queueTracks)[fromIndex]?.uid || "", preGrabTracks ?? nextTracks);
         if (!res?.ok) { rollback(res?.error || "Failed to reorder queue"); return false; }
         return true;
       } catch { rollback("Failed to reorder queue"); return false; }
@@ -1903,7 +1851,9 @@ function useModalOfflineSync(opts: {
         for (const item of res.items) if (item?.uri) next[item.uri] = item;
         setOfflineDownloads(next);
       }
-    } catch { /* non-fatal */ }
+    } catch (err) {
+      console.debug("[Deckify] loadOfflineDownloads failed:", err);
+    }
   }, [setOfflineDownloads]);
 
   useEffect(() => { void loadOfflineDownloads(); }, [loadOfflineDownloads]);
@@ -2310,6 +2260,7 @@ function renderModalCatalogTabs(
     artists: React.ComponentProps<typeof ArtistsTab>;
     recent: React.ComponentProps<typeof RecentTab>;
     episodes: React.ComponentProps<typeof PodcastsTab>;
+    local: React.ComponentProps<typeof LocalMusicTab>;
     stats: React.ComponentProps<typeof StatsTab>;
   },
 ): React.ReactNode {
@@ -2317,6 +2268,7 @@ function renderModalCatalogTabs(
   if (mode === "artists") return <ArtistsTab {...props.artists} />;
   if (mode === "recent") return <RecentTab {...props.recent} />;
   if (mode === "episodes") return <PodcastsTab {...props.episodes} />;
+  if (mode === "local") return <LocalMusicTab {...props.local} />;
   if (mode === "stats" && statsActive) return <StatsTab {...props.stats} />;
   return null;
 }
@@ -2340,10 +2292,7 @@ function renderModalToolTabs(
   return null;
 }
 
-function useModalCoreState(closeModal?: () => void) {
-  const closeModalRef = useRef(closeModal);
-  closeModalRef.current = closeModal;
-  useEffect(() => () => { closeModalRef.current?.(); }, []);
+function useModalCoreState() {
   const [mode, setMode] = useState<ViewMode>("now_playing");
   const playback = usePlaybackStatus();
   const availableModesRef = useRef<{ list: ViewMode[] }>({ list: [...ALL_MODES] });
@@ -2557,31 +2506,33 @@ function renderModalShellRoot(opts: {
   const { closeModal, attachNav, mode, tvModeActive, accent, animationsSuspended, artwork, children } = opts;
   return (
     <ModalRootAny closeModal={closeModal} onCancel={closeModal} bAllowFullSize>
-      <div ref={attachNav} style={{ display: "contents" }}>
-        <div
-          data-testid="deckify-modal-shell"
-          data-active-tab={mode}
-          data-tv-mode={tvModeActive ? "true" : "false"}
-          style={{
-            ...getSemanticThemeVars(),
-            ...getThemeCssVars(accent, animationsSuspended),
-            ...FULL_BLEED,
-            height: "84vh",
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: 14,
-            background: "var(--deckify-bg, #121212)",
-            color: "var(--deckify-text, #fff)",
-            overflow: "hidden",
-            boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            position: "relative",
-            zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
-          }}
-        >
-          {renderModalAmbientGlow(artwork)}
-          {children}
-        </div>
+      <div
+        ref={(el: HTMLDivElement | null) => {
+          clearSteamDialogChrome(el);
+          attachNav(el);
+        }}
+        data-testid="deckify-modal-shell"
+        data-active-tab={mode}
+        data-tv-mode={tvModeActive ? "true" : "false"}
+        style={{
+          ...getSemanticThemeVars(),
+          ...getThemeCssVars(accent, animationsSuspended),
+          ...FULL_BLEED,
+          height: "84vh",
+          display: "flex",
+          flexDirection: "column",
+          borderRadius: 14,
+          background: "var(--deckify-bg, #121212)",
+          color: "var(--deckify-text, #fff)",
+          overflow: "hidden",
+          boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          position: "relative",
+          zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
+        }}
+      >
+        {renderModalAmbientGlow(artwork)}
+        {children}
       </div>
     </ModalRootAny>
   );
@@ -2637,8 +2588,10 @@ function useModalDataRuntime(core: ReturnType<typeof useModalCoreState>) {
     setPillMsg: ui.setPillMsg,
   });
   const pushNavHistory = useModalPushNavHistory(refs);
+  const likedTracksLengthRef = useRef(lib.likedTracks.length);
+  likedTracksLengthRef.current = lib.likedTracks.length;
   const loaders = useModalLibraryLoaders({
-    likedTracksLength: lib.likedTracks.length,
+    likedTracksLengthRef,
     isGrabbingRef: ui.isGrabbingRef,
     setFolders: lib.setFolders,
     setAllUserPlaylists: lib.setAllUserPlaylists,
@@ -2831,7 +2784,14 @@ interface ModalBundle {
 
 function renderBundleTvSection(b: ModalBundle) {
   const { core, data, lyrTv, act, navRt } = b;
-  const blocked = Boolean(core.drill.actionTrack || core.drill.actionCollection || core.ui.jamModalOpen || core.ui.pendingEngineSwitchDownload);
+  const blocked = Boolean(
+    core.drill.actionTrack ||
+    core.drill.actionCollection ||
+    core.drill.folderPickerCollection ||
+    core.ui.jamModalOpen ||
+    core.ui.pendingEngineSwitchDownload ||
+    core.ui.showOnboarding,
+  );
   return renderTvSplitSection({
     blocked, t: navRt.t, status: core.playback.status, currentPositionMs: core.playback.currentPositionMs,
     clockController: core.playback.clock, trackOffsetMs: core.lyr.trackOffsetMs, queueTracks: core.lib.queueTracks,
@@ -2928,6 +2888,13 @@ function renderBundlePlaylistLikedTabs(b: ModalBundle) {
 function renderBundleCatalogTabs(b: ModalBundle) {
   const { core, data, act, navRt } = b;
   return renderModalCatalogTabs(core.mode, isFeatureActive(navRt.featureStatuses, "stats"), {
+    local: {
+      showToast: data.toast.showToast,
+      onOpenSettingsFolders: () => {
+        setLastSettingsCategory("general");
+        core.setMode("engine");
+      },
+    },
     albums: {
       savedAlbums: core.lib.savedAlbums, activeAlbum: core.drill.activeAlbum, albumTracks: core.drill.albumTracks,
       loadingContent: core.lib.loadingContent, onOpenAlbum: data.colOpen.handleOpenAlbum,
@@ -2983,6 +2950,7 @@ function buildEngineTabProps(b: ModalBundle): React.ComponentProps<typeof Settin
     offlineStoragePath: st?.offline_storage_path ?? st?.settings?.offline_storage_path,
     onReloadOfflineDownloads: data.offlineSync.loadOfflineDownloads,
     featureStatuses: navRt.featureStatuses, onFeatureToggled: navRt.setFeatureStatuses,
+    onLaunchOnboarding: () => core.ui.setShowOnboarding(true),
   };
 }
 
@@ -3056,11 +3024,74 @@ function renderBundleOverlays(b: ModalBundle) {
     renderCollectionActionOverlay({
       actionCollection: core.drill.actionCollection, pinnedUris: act.pinnedUris, pinnedCount: act.pinnedPlaylists.length,
       offlineDownloads: core.ui.offlineDownloads, allUserPlaylists: core.lib.allUserPlaylists,
-      setActionCollection: core.drill.setActionCollection, setMode: core.setMode,
+      setActionCollection: core.drill.setActionCollection, setFolderPickerCollection: core.drill.setFolderPickerCollection,
+      setMode: core.setMode,
       setPendingEditPlaylist: core.ui.setPendingEditPlaylist, setPendingDeletePlaylist: core.ui.setPendingDeletePlaylist,
       onPlayTrack: act.pb.handlePlayTrack, onTogglePin: act.folderPin.handleTogglePin,
       onToggleOfflineDownload: data.offline.handleToggleOfflineDownload,
     }),
+    core.drill.folderPickerCollection && (() => {
+      const col = core.drill.folderPickerCollection;
+      const playlistId = col.id || col.uri.split(":").pop() || "";
+      const currentFolder = core.lib.folders.find((f) => (f.playlist_ids ?? []).includes(playlistId));
+      return (
+        <FolderPickerModal
+          key="folder-picker-overlay"
+          playlistId={playlistId}
+          playlistName={col.name}
+          folders={core.lib.folders}
+          currentFolderId={currentFolder?.id ?? null}
+          onClose={() => core.drill.setFolderPickerCollection(null)}
+          onSelectMove={async (targetFolderId) => {
+            const res = await movePlaylistToFolder({
+              playlistId,
+              currentFolderId: currentFolder?.id ?? null,
+              targetFolderId,
+              folders: core.lib.folders,
+            });
+            if (res?.ok) {
+              const targetName = targetFolderId
+                ? (core.lib.folders.find((f) => f.id === targetFolderId)?.name ?? targetFolderId)
+                : navRt.t("folderPicker.rootNoFolder");
+              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: targetName }));
+              await data.loaders.loadFolders();
+              core.drill.setFolderPickerCollection(null);
+            } else {
+              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
+            }
+          }}
+          onCreateAndMove={async (folderName) => {
+            const res = await movePlaylistToFolder({
+              playlistId,
+              currentFolderId: currentFolder?.id ?? null,
+              newFolderName: folderName,
+              folders: core.lib.folders,
+            });
+            if (res?.ok) {
+              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: folderName }));
+              await data.loaders.loadFolders();
+              core.drill.setFolderPickerCollection(null);
+            } else {
+              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
+            }
+          }}
+        />
+      );
+    })(),
+    core.ui.showOnboarding && (
+      <OnboardingWizardModal
+        key="onboarding-wizard-overlay"
+        isAuthenticated={Boolean(core.playback.status?.authenticated)}
+        initialEngine={(data.audioBackend === "spotify_client" ? "spotify_client" : "librespot") as OnboardingEngine}
+        initialDynamicGlow={(core.playback.status?.settings as Record<string, unknown> | undefined)?.accent_theme !== "spotify"}
+        initialVolume={typeof core.playback.status?.volume === "number" ? core.playback.status.volume : 70}
+        initialAudioQuality={((core.playback.status?.settings as Record<string, unknown> | undefined)?.audio_quality as OnboardingAudioQuality | undefined) ?? "320"}
+        initialAutoDucking={(core.playback.status?.settings as Record<string, unknown> | undefined)?.auto_ducking !== false}
+        onClose={() => core.ui.setShowOnboarding(false)}
+        onCompleted={() => core.playback.refreshStatus()}
+        showToast={data.toast.showToast}
+      />
+    ),
     renderJamQrOverlay({
       open: core.ui.jamModalOpen, audioBackend: data.audioBackend, jamSession: core.ui.jamSession,
       shareUri: t?.uri || (t?.id ? `spotify:track:${t.id}` : null),
@@ -3080,7 +3111,14 @@ function renderBundleOverlays(b: ModalBundle) {
 
 function renderDeckifyModalBundle(b: ModalBundle) {
   const { core, data, navRt } = b;
-  const blocked = Boolean(core.drill.actionTrack || core.drill.actionCollection || core.ui.jamModalOpen || core.ui.pendingEngineSwitchDownload);
+  const blocked = Boolean(
+    core.drill.actionTrack ||
+    core.drill.actionCollection ||
+    core.drill.folderPickerCollection ||
+    core.ui.jamModalOpen ||
+    core.ui.pendingEngineSwitchDownload ||
+    core.ui.showOnboarding,
+  );
   return renderModalShellRoot({
     closeModal: b.closeModal, attachNav: navRt.attachNav, mode: core.mode, tvModeActive: core.ui.tvModeActive,
     accent: navRt.accent, animationsSuspended: navRt.animationsSuspended,
@@ -3106,6 +3144,12 @@ function renderDeckifyModalBundle(b: ModalBundle) {
 }
 
 function renderModalAmbientGlow(artwork?: string | null) {
+  // APP-03: validate + quote before CSS url(...); remote artwork only via
+  // its cached Base64 proxy data URI, never a raw external URL (CEF CSP).
+  const backgroundImage = safeCssBackgroundImage(
+    artwork,
+    artwork ? imgMemoryCache.get(artwork) : null,
+  );
   return [
     <div
       key="ambient-base"
@@ -3119,7 +3163,7 @@ function renderModalAmbientGlow(artwork?: string | null) {
         zIndex: 0,
       }}
     />,
-    artwork ? (
+    backgroundImage ? (
       <div
         key="ambient-art"
         style={{
@@ -3129,7 +3173,7 @@ function renderModalAmbientGlow(artwork?: string | null) {
           width: 480,
           height: 480,
           borderRadius: "50%",
-          backgroundImage: `url(${artwork})`,
+          backgroundImage,
           backgroundSize: "cover",
           filter: "blur(90px) saturate(200%)",
           opacity: 0.22,
@@ -3349,6 +3393,7 @@ function useModalDrilldownState() {
   const [artistAlbums, setArtistAlbums] = useState<AlbumItem[]>([]);
   const [actionTrack, setActionTrack] = useState<TrackItem | null>(null);
   const [actionCollection, setActionCollection] = useState<PinnedPlaylistItem | null>(null);
+  const [folderPickerCollection, setFolderPickerCollection] = useState<CollectionActionItem | null>(null);
   const [showAddToPlaylistModal, setShowAddToPlaylistModal] = useState(false);
   const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
   return {
@@ -3361,6 +3406,7 @@ function useModalDrilldownState() {
     artistAlbums, setArtistAlbums,
     actionTrack, setActionTrack,
     actionCollection, setActionCollection,
+    folderPickerCollection, setFolderPickerCollection,
     showAddToPlaylistModal, setShowAddToPlaylistModal,
     playlistPickerOpen, setPlaylistPickerOpen,
   };
@@ -3425,7 +3471,7 @@ function useModalLyricsState() {
 }
 
 export const DeckifyExpandedModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => {
-  const core = useModalCoreState(closeModal);
+  const core = useModalCoreState();
   const data = useModalDataRuntime(core);
   const lyrTv = useModalLyricsTvRuntime(core, data);
   const act = useModalActionsRuntime(core, data);

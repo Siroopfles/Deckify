@@ -108,9 +108,9 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "mock-refresh-token"
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
         self.execute.return_value = {"ok": True}
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ------------------------------------------------------------------------
@@ -602,7 +602,7 @@ class TestTier1FeatureCoverage(unittest.IsolatedAsyncioTestCase):
             "syncedLyrics": "[00:12.00] In the end",
             "plainLyrics": "In the end",
         }
-        with patch.object(main, "_exec", new_callable=AsyncMock) as mock_exec:
+        with patch("py_modules.core.process._exec_impl", new_callable=AsyncMock) as mock_exec:
             mock_exec.return_value = {
                 "ok": True,
                 "synced_lyrics": mock_resp["syncedLyrics"],
@@ -841,9 +841,9 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._last_event = {"event": "playing", "position_ms": 0}
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
         self.execute.return_value = {"ok": True}
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
 
     # --- R1 Boundaries ---
     def test_r1_b1_deploy_script_handles_dashboard_only_flag(self):
@@ -1083,9 +1083,9 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
     def test_r6_b5_resolution_selection_from_images_array(self):
         """R6.B5: Image URL extractor picks medium or first available thumbnail."""
         images = [
-            {"url": "https://large.jpg", "height": 640},
-            {"url": "https://medium.jpg", "height": 300},
-            {"url": "https://small.jpg", "height": 64},
+            {"url": "https://i.scdn.co/image/large.jpg", "height": 640},
+            {"url": "https://i.scdn.co/image/medium.jpg", "height": 300},
+            {"url": "https://i.scdn.co/image/small.jpg", "height": 64},
         ]
         chosen = main._image_url(images)
         self.assertTrue(bool(chosen))
@@ -1144,7 +1144,7 @@ class TestTier2BoundaryAndCornerCases(unittest.IsolatedAsyncioTestCase):
 
     async def test_r8_b4_lrclib_http_500_or_timeout_handled_without_crash(self):
         """R8.B4: LRCLIB HTTP 500 or timeout returns ok: False without raising exception."""
-        with patch.object(main, "_exec", new_callable=AsyncMock) as mock_exec:
+        with patch("py_modules.core.process._exec_impl", new_callable=AsyncMock) as mock_exec:
             mock_exec.side_effect = Exception("LRCLIB 500 Internal Error")
             res = await self.plugin.get_lyrics("Song", "Artist")
         self.assertFalse(res.get("ok"))
@@ -1321,9 +1321,9 @@ class TestTier3CrossFeatureCombinations(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._last_event = {"event": "playing", "position_ms": 0}
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
         self.execute.return_value = {"ok": True}
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
 
     async def test_tier3_r4_chunked_likes_and_r10_controller_like_toggle(self):
         """Pair 1: R4 (Chunked Likes) + R10 (Universal Like Indicator & Controller X Shortcut)."""
@@ -1443,9 +1443,9 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "user-refresh-token"
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
         self.execute.return_value = {"ok": True}
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
 
     async def test_tier4_scenario1_music_discovery_and_playback_flow(self):
         """
@@ -1709,8 +1709,8 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(res8.get("ok"))
 
     def test_ducking_settings_tab_card_ui(self):
-        """src/components/tabs/SettingsTab.tsx must contain Smooth Audio Ducking Engine card and voice controls."""
-        content = read_project_file("src/features/settings/SettingsTab.tsx")
+        """src/features/settings/settingsCards.tsx must contain Smooth Audio Ducking Engine card and voice controls."""
+        content = read_project_file("src/features/settings/settingsCards.tsx")
         self.assertIn("Smooth Audio Ducking Engine", content)
         self.assertIn("Fade Down Speed", content)
         self.assertIn("Fade Up Speed", content)
@@ -1764,7 +1764,11 @@ class TestTier4RealWorldScenarios(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Non-Steam", tab)
         self.assertIn("PlaylistPickerModal", tab)
         runtime_tsx = (
-            read_project_file("src/core/pluginRuntime.tsx") + "\n" + read_project_file("src/core/rpcClient.ts")
+            read_project_file("src/core/pluginRuntime.tsx")
+            + "\n"
+            + read_project_file("src/core/rpcClient.ts")
+            + "\n"
+            + read_project_file("src/core/rpc/settings.ts")
         )
         qam_tsx = read_project_file("src/app/qam/QuickAccessMenu.tsx")
         self.assertIn("handle_app_lifetime_event", runtime_tsx)
@@ -1867,7 +1871,7 @@ class TestPhase10OverlaySettings(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.plugin = main.Plugin()
         self.plugin._settings = dict(common.DEFAULT_SETTINGS)
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     def test_default_settings_include_overlay_lyrics_keys(self):

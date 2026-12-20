@@ -5,6 +5,8 @@ const mockTransferPlayback = vi.fn();
 const mockPullPlaybackToDeck = vi.fn();
 const mockSetDeviceVolume = vi.fn();
 const mockStartLibrespot = vi.fn();
+const mockSendWolPacket = vi.fn();
+const mockCheckWolHostStatus = vi.fn();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
@@ -13,6 +15,8 @@ vi.mock("@decky/api", () => ({
     if (name === "pull_playback_to_deck") return (...args: any[]) => mockPullPlaybackToDeck(...args);
     if (name === "set_device_volume") return (...args: any[]) => mockSetDeviceVolume(...args);
     if (name === "start_librespot") return (...args: any[]) => mockStartLibrespot(...args);
+    if (name === "send_wol_packet") return (...args: any[]) => mockSendWolPacket(...args);
+    if (name === "check_wol_host_status") return (...args: any[]) => mockCheckWolHostStatus(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
 }));
@@ -175,6 +179,8 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
     mockPullPlaybackToDeck.mockResolvedValue({ ok: true });
     mockSetDeviceVolume.mockResolvedValue({ ok: true, volume_percent: 65 });
     mockStartLibrespot.mockResolvedValue({ ok: true });
+    mockSendWolPacket.mockResolvedValue({ ok: true });
+    mockCheckWolHostStatus.mockResolvedValue({ ok: true, reachable: true, method: "tcp" });
   });
 
   afterEach(() => {
@@ -566,5 +572,51 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
     expect(endBtn).toHaveLength(1);
     endBtn[0].props.onClick();
     expect(onEndJam).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Wake-on-LAN empty state when no hosts are configured", async () => {
+    mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
+    stateSlots = [];
+    effectSlots = [];
+    stateIdx = 0;
+    effectIdx = 0;
+    const tree = resolveTree(DevicesTab({ showToast: vi.fn(), wolHosts: [] }));
+    const section = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-devices-section");
+    expect(section).toHaveLength(1);
+    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "wol-empty-state")).toHaveLength(1);
+    expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
+  });
+
+  it("renders Wake-on-LAN host rows with horizontal Wake and Check buttons and dispatches RPCs", async () => {
+    mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
+    const showToast = vi.fn();
+    const wolHosts = [
+      { id: "pc-1", name: "Steam Machine", mac: "AA:BB:CC:DD:EE:FF", broadcast_ip: "192.168.1.255", port: 9, host: "192.168.1.42", check_port: 22 },
+    ];
+    stateSlots = [];
+    effectSlots = [];
+    stateIdx = 0;
+    effectIdx = 0;
+    const tree = resolveTree(DevicesTab({ showToast, wolHosts }));
+
+    const row = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-host-row-pc-1");
+    expect(row).toHaveLength(1);
+    expect(textContent(row[0])).toContain("Steam Machine");
+    expect(textContent(row[0])).toContain("AA:BB:CC:DD:EE:FF");
+
+    const horizGroup = findNodes(
+      row[0],
+      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.["flow-children"] === "horizontal",
+    );
+    expect(horizGroup.length).toBeGreaterThanOrEqual(1);
+    expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
+
+    const wakeBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-wake-btn-pc-1")[0];
+    await wakeBtn.props.onClick();
+    expect(mockSendWolPacket).toHaveBeenCalledWith("AA:BB:CC:DD:EE:FF", "192.168.1.255", 9);
+
+    const checkBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-check-btn-pc-1")[0];
+    await checkBtn.props.onClick();
+    expect(mockCheckWolHostStatus).toHaveBeenCalledWith("192.168.1.42", 22);
   });
 });

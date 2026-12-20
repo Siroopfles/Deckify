@@ -15,7 +15,12 @@ import {
   setChordRecordingActive,
   type ChordMatcher,
 } from "./chords";
-import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
+import {
+  fetchWithQueueAndCache,
+  imgMemoryCache,
+  isSafeDirectImageUrl,
+  isSafeFetchableImageUrl,
+} from "../shared/components/imagePipeline";
 import { DeckifyImage } from "../shared/components/DeckifyImage";
 import { playNotificationChime } from "../shared/utils/chime";
 import { syncThemeFromState } from "./themeBus";
@@ -33,6 +38,7 @@ import type {
 export const runtimeState = {
   currentRunningAppId: null as number | null,
   bigOpen: false,
+  qamOpen: false,
   cachedIsLiked: false,
   cachedVolume: 50,
   cachedContextUri: null as string | null,
@@ -47,6 +53,9 @@ export const backendStop = rpcClient.stopLibrespot;
 export const backendGetStatus = rpcClient.getStatus;
 export const backendStartOAuth = rpcClient.startOAuth;
 export const backendGetAuthStatus = rpcClient.getAuthStatus;
+export const backendGetPendingClientId = rpcClient.getPendingClientId;
+export const backendConfirmPendingClientId = rpcClient.confirmPendingClientId;
+export const backendRejectPendingClientId = rpcClient.rejectPendingClientId;
 export const backendControlPlayback = rpcClient.controlPlayback;
 export const backendSetVolume = rpcClient.setVolume;
 export const backendSeekPlayback = rpcClient.seekPlayback;
@@ -461,6 +470,31 @@ const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
     case "toggle_lyrics":
       await handleToggleLyricsChord();
       break;
+    case "voice_search": {
+      // Non-focus-stealing chord trigger (T-43-10): SilentBanner only, no modal.
+      try {
+        const res = await rpcClient.startVoiceSearch("chord");
+        if (res && res.ok === false) {
+          notifyMessage(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "Microphone or whisper-cli unavailable",
+            "neutral",
+          );
+        } else if (res?.action === "stopping") {
+          notifyMessage("Processing...", "neutral");
+        }
+      } catch {
+        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
+      }
+      break;
+    }
+    case "pocket_mode": {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+      }
+      break;
+    }
   }
 };
 
@@ -693,6 +727,30 @@ export const setupChordListener = (): (() => void) | null => {
       subscribeFrontendInput();
     };
     const resumeEventSub = addEventListener<[unknown]>("deck_resumed", handleResume);
+    const voiceStateSub = addEventListener<[{ state?: string; source?: string; action?: string; query?: string; reason?: string }]>("voice_search_state", (payload) => {
+      if (disposed || !payload || typeof payload !== "object" || payload.source !== "chord") return;
+      if (payload.state === "listening") {
+        notifyMessage("Listening...", "accent");
+      } else if (payload.state === "transcribing" || payload.state === "routing") {
+        notifyMessage("Processing...", "neutral");
+      } else if (payload.action === "empty") {
+        notifyMessage("No speech detected", "neutral");
+      } else if (payload.reason === "unavailable") {
+        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
+      } else if (payload.action === "played") {
+        notifyMessage(payload.query ? `Playing ${payload.query}` : "Playing", "accent");
+      } else if (payload.action === "pause") {
+        notifyMessage("Playback paused", "accent");
+      } else if (payload.action === "resume") {
+        notifyMessage("Playback resumed", "accent");
+      } else if (payload.action === "next") {
+        notifyMessage("Skipped to next track", "accent");
+      } else if (payload.action === "previous") {
+        notifyMessage("Returned to previous track", "accent");
+      } else if (payload.action === "like") {
+        notifyMessage("Added to Liked Songs", "accent");
+      }
+    });
     const steamResumeHandle = registerSteamResumeListener(win, handleResume);
 
     return () => {
@@ -700,6 +758,7 @@ export const setupChordListener = (): (() => void) | null => {
       teardownFrontendInput();
       removeEventListener("controller_input", backendInputSub);
       removeEventListener("deck_resumed", resumeEventSub);
+      removeEventListener("voice_search_state", voiceStateSub);
       unregisterHandle(steamResumeHandle);
       matcher.dispose();
       if (activeChordMatcher === matcher) activeChordMatcher = null;
@@ -710,23 +769,32 @@ export const setupChordListener = (): (() => void) | null => {
   }
 };
 
-const resolveCachedArtworkSync = (artwork?: string | null): string | null => {
+export const resolveCachedArtworkSync = (artwork?: string | null): string | null => {
   if (typeof artwork !== "string" || artwork.length === 0) return null;
-  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+  // FE-CORE-17: exact-hostname loopback + raster data URIs only; prefix
+  // bypasses (127.0.0.1.evil.com) and SVG/HTML data URIs are rejected,
+  // never rendered and never sent to the backend proxy.
+  if (isSafeDirectImageUrl(artwork)) {
     return artwork;
   }
+  if (!isSafeFetchableImageUrl(artwork)) return null;
   const cached = imgMemoryCache.get(artwork);
   if (cached) return cached;
-  void fetchWithQueueAndCache(artwork);
+  void fetchWithQueueAndCache(artwork).catch(() => null);
   return null;
 };
 
-const resolveProxiedArtworkAsync = async (artwork?: string | null): Promise<string | null> => {
+export const resolveProxiedArtworkAsync = async (
+  artwork?: string | null,
+): Promise<string | null> => {
   if (typeof artwork !== "string" || artwork.length === 0) return null;
-  if (artwork.startsWith("data:") || artwork.startsWith("http://127.0.0.1")) {
+  if (isSafeDirectImageUrl(artwork)) {
     return artwork;
   }
-  return imgMemoryCache.get(artwork) ?? (await fetchWithQueueAndCache(artwork));
+  if (!isSafeFetchableImageUrl(artwork)) return null;
+  const cached = imgMemoryCache.get(artwork);
+  if (cached) return cached;
+  return fetchWithQueueAndCache(artwork).catch(() => null);
 };
 
 export const handleAudioSinkEvent = (payload: unknown) => {

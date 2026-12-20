@@ -127,8 +127,8 @@ async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
             if alb_data:
                 album_img = _image_url(alb_data.get("images") or [])
                 album_name = alb_data.get("name", "")
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[catalog:130] suppressed error: {_exc}')
 
         data = await _exec(
             _spotify_api_request,

@@ -35,6 +35,7 @@ export const EQ_PRESET_CURVES: Record<Exclude<EqualizerPreset, "custom">, number
   vocal: [-2, -1.5, -1, 0, 1.5, 3.5, 4.5, 3.5, 1.5, 0],
   gaming: [2.5, 2, 0.5, -2.5, -3.5, -3, -1.5, 1, 2.5, 2],
   deck_speakers: [0, 1.5, 4, 2.5, -2, 0, 1.5, 3, 3.5, 2],
+  tv_soundbar: [2.5, 3.0, 2.0, 0.5, 0.0, 1.5, 2.5, 2.0, 1.0, 0.5],
   late_night: [4, 3.5, 2, 0, -0.5, -1, -1.5, -1, 2, 3],
 };
 

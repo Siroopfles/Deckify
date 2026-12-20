@@ -43,6 +43,14 @@ class AppContext:
         """Convenience accessor for the registered DeprecationRegistry."""
         return self.services.get("deprecations")
 
+    @property
+    def supervisor(self) -> Any:
+        """Convenience accessor for the registered TaskSupervisor."""
+        sup = self.services.get("supervisor")
+        if sup is not None:
+            return sup
+        return getattr(self.plugin, "_supervisor", None) if self.plugin is not None else None
+
     def get_service(self, name: str, default: Any = None) -> Any:
         """Retrieve a registered domain or feature service by name."""
         return self.services.get(name, default)
@@ -58,6 +66,25 @@ def resolve_plugin_ctx(plugin_or_ctx: Any) -> tuple[Any, AppContext | None]:
     if isinstance(plugin_or_ctx, AppContext):
         return plugin_or_ctx.plugin, plugin_or_ctx
     return plugin_or_ctx, getattr(plugin_or_ctx, "_ctx", None)
+
+
+def resolve_dep(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:
+    """Resolve a runtime dependency via AppContext DI, falling back to default.
+
+    Checks (in order):
+    1. ``ctx.services[name]`` or attribute ``name`` on ``ctx`` (when available)
+    2. ``default``
+    """
+    if plugin_or_ctx is not None:
+        _, ctx = resolve_plugin_ctx(plugin_or_ctx)
+        if ctx is not None:
+            if name in ctx.services:
+                return ctx.services[name]
+            if hasattr(ctx, name):
+                val = getattr(ctx, name)
+                if val is not None:
+                    return val
+    return default
 
 
 def is_feature_enabled(ctx: AppContext | None, feature_id: str) -> bool:

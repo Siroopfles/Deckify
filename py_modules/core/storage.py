@@ -5,19 +5,25 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import secrets
 import sqlite3
 import threading
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.config import CACHE_DIR
+from py_modules.core.db import _SQLITE_IDENT_RE as _SQLITE_IDENT_RE
+from py_modules.core.db import SqliteDatabase
+from py_modules.core.db import _safe_pragma_table_info as _safe_pragma_table_info
+from py_modules.core.db import _safe_table_info as _safe_table_info
 from py_modules.core.decky_shim import decky
+from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
+from py_modules.core.migrations import apply_migrations
 from py_modules.core.paths import resolve_safe_cache_path
 
-SCHEMA_VERSION = 2
+DEFAULT_PROFILE_ID = "default"
 DEFAULT_CACHE_QUOTA_MB = 500
 MIN_CACHE_QUOTA_MB = 250
 MAX_CACHE_QUOTA_MB = 1024
@@ -78,8 +84,10 @@ class StorageService:
             self._clamp_quota_mb(cache_quota_mb) if cache_quota_mb is not None else DEFAULT_CACHE_QUOTA_MB
         )
         self._lock = threading.RLock()
+        self._db = SqliteDatabase(self._db_path, lock=self._lock)
         self._conn: sqlite3.Connection | None = None
         self._initialized = False
+        self._active_profile_id: str = DEFAULT_PROFILE_ID
         self._dirty_cache_touches: dict[str, tuple[str, str | None, int, float, float | None]] = {}
         self._dirty_bookmark: dict[str, Any] | None = None
         self._dirty_bookmark_pending: bool = False
@@ -92,6 +100,34 @@ class StorageService:
     def db_path(self) -> str:
         return self._db_path
 
+    def get_active_profile_id(self) -> str:
+        with self._lock:
+            return self._active_profile_id
+
+    def set_active_profile_id(self, profile_id: str | None) -> str:
+        cleaned = profile_id.strip() if isinstance(profile_id, str) and profile_id.strip() else DEFAULT_PROFILE_ID
+        with self._lock:
+            self._active_profile_id = cleaned
+            return self._active_profile_id
+
+    def _resolve_profile_id(self, profile_id: str | None) -> str:
+        if isinstance(profile_id, str) and profile_id.strip():
+            return profile_id.strip()
+        return self._active_profile_id
+
+    @staticmethod
+    def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        return row is not None
+
+    @staticmethod
+    def _table_has_column(conn: sqlite3.Connection, table_name: str, column_name: str) -> bool:
+        rows = _safe_table_info(conn, table_name)
+        return any(str(r["name"]) == column_name for r in rows)
+
     def __enter__(self) -> StorageService:
         if not self._initialized:
             self.initialize()
@@ -101,160 +137,20 @@ class StorageService:
         self.close()
 
     def _connect_and_verify(self) -> sqlite3.Connection:
-        parent = os.path.dirname(self._db_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        if os.path.isfile(self._db_path) and os.path.getsize(self._db_path) > 0:
-            with open(self._db_path, "rb") as f:
-                header = f.read(16)
-            if header != b"SQLite format 3\x00":
-                raise sqlite3.DatabaseError("Invalid SQLite file header")
-        conn = sqlite3.connect(self._db_path, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA foreign_keys=ON")
-            row = conn.execute("PRAGMA quick_check").fetchone()
-            if row is None or str(row[0]).lower() != "ok":
-                raise sqlite3.DatabaseError(f"PRAGMA quick_check failed: {row[0] if row else 'empty'}")
-        except Exception:
-            with contextlib.suppress(Exception):
-                conn.close()
-            raise
-        return conn
+        return self._db.connect_and_verify()
 
     def _quarantine_db_files(self) -> None:
-        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        for suffix in ("", "-wal", "-shm"):
-            target = f"{self._db_path}{suffix}"
-            if os.path.exists(target):
-                quarantine_corrupt_file(target, suffix_ts=ts)
+        self._db.quarantine_db_files()
 
     def _apply_migrations(self, conn: sqlite3.Connection) -> None:
-        with conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS schema_migrations (
-                    version INTEGER PRIMARY KEY,
-                    applied_at REAL NOT NULL
-                )
-                """
-            )
-            row = conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-            current_version = int(row["v"]) if row is not None and row["v"] is not None else 0
-
-            if current_version < 1:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS listening_stats_daily (
-                        date_key TEXT PRIMARY KEY,
-                        music_ms INTEGER NOT NULL DEFAULT 0,
-                        podcast_ms INTEGER NOT NULL DEFAULT 0,
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS lyrics_offsets (
-                        track_id TEXT PRIMARY KEY,
-                        offset_ms INTEGER NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS queue_metadata (
-                        key TEXT PRIMARY KEY,
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS session_bookmarks (
-                        id INTEGER PRIMARY KEY CHECK (id = 1),
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS cache_index (
-                        cache_key TEXT PRIMARY KEY,
-                        category TEXT NOT NULL,
-                        file_path TEXT,
-                        size_bytes INTEGER NOT NULL,
-                        last_accessed_at REAL NOT NULL,
-                        expires_at REAL
-                    )
-                    """
-                )
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_cat_lru ON cache_index (category, last_accessed_at)")
-                conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_index (expires_at)")
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (1, time.time()),
-                )
-
-            if current_version < 2:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS offline_mutation_outbox (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        mutation_type TEXT NOT NULL,
-                        resource_key TEXT NOT NULL,
-                        payload_json TEXT NOT NULL,
-                        created_at REAL NOT NULL,
-                        status TEXT NOT NULL DEFAULT 'pending',
-                        attempts INTEGER NOT NULL DEFAULT 0,
-                        last_error TEXT,
-                        http_status INTEGER
-                    )
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON offline_mutation_outbox (status, created_at)"  # noqa: E501
-                )
-                conn.execute(
-                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (2, time.time()),
-                )
+        apply_migrations(conn)
 
     def initialize(self) -> None:
         """Open SQLite WAL connection, verify integrity (quarantining corrupt DBs), and apply migrations."""
         with self._lock:
             if self._conn is not None and self._initialized:
                 return
-            try:
-                conn = self._connect_and_verify()
-            except (sqlite3.DatabaseError, OSError) as exc:
-                with contextlib.suppress(Exception):
-                    decky.logger.warning(
-                        f"[StorageService] Corrupt or unreadable database at {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
-                    )
-                self._quarantine_db_files()
-                conn = self._connect_and_verify()
-
-            try:
-                self._apply_migrations(conn)
-            except sqlite3.DatabaseError as exc:
-                with contextlib.suppress(Exception):
-                    conn.close()
-                with contextlib.suppress(Exception):
-                    decky.logger.warning(
-                        f"[StorageService] Schema migration failed on {self._db_path}: {exc}; quarantining and reinitializing."  # noqa: E501
-                    )
-                self._quarantine_db_files()
-                conn = self._connect_and_verify()
-                self._apply_migrations(conn)
-
+            conn = self._db.initialize()
             self._conn = conn
             self._initialized = True
 
@@ -271,88 +167,81 @@ class StorageService:
             if self._conn is not None:
                 with contextlib.suppress(Exception):
                     self.flush_all_coalesced(reason="unload")
-                with contextlib.suppress(sqlite3.Error):
-                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                with contextlib.suppress(sqlite3.Error):
-                    self._conn.close()
+                self._db.close()
                 self._conn = None
                 self._initialized = False
 
     def execute_pragma(self, pragma_name: str) -> Any:
         """Read a SQLite PRAGMA value (allowed fixed set for diagnostics/testing)."""
-        allowed = {"journal_mode", "synchronous", "busy_timeout", "foreign_keys", "quick_check"}
-        if pragma_name not in allowed:
-            raise ValueError(f"Unsupported pragma: {pragma_name}")
-        with self._lock:
-            conn = self._require_conn()
-            row = conn.execute(f"PRAGMA {pragma_name}").fetchone()
-            return row[0] if row is not None else None
+        return self._db.execute_pragma(pragma_name)
 
     def list_tables(self) -> list[str]:
         """Return all user table names in the database."""
-        with self._lock:
-            conn = self._require_conn()
-            rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = ? ORDER BY name",
-                ("table",),
-            ).fetchall()
-            return [str(r["name"]) for r in rows]
+        return self._db.list_tables()
 
     # ------------------------------------------------------------------
-    # Lyrics Offsets
+    # Lyrics Offsets (namespaced by profile_id in v3)
     # ------------------------------------------------------------------
 
-    def get_lyrics_offset(self, track_id: str) -> int:
+    def get_lyrics_offset(self, track_id: str, *, profile_id: str | None = None) -> int:
         if not isinstance(track_id, str) or not track_id.strip():
             return 0
         tid = track_id.strip()
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             row = conn.execute(
-                "SELECT offset_ms FROM lyrics_offsets WHERE track_id = ?",
-                (tid,),
+                "SELECT offset_ms FROM lyrics_offsets WHERE profile_id = ? AND track_id = ?",
+                (pid, tid),
             ).fetchone()
             return int(row["offset_ms"]) if row is not None else 0
 
-    def set_lyrics_offset(self, track_id: str, offset_ms: int) -> int:
+    def set_lyrics_offset(self, track_id: str, offset_ms: int, *, profile_id: str | None = None) -> int:
         if not isinstance(track_id, str) or not track_id.strip():
             raise ValueError("track_id must be a non-empty string")
         tid = track_id.strip()
         val = int(offset_ms)
         now = time.time()
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
                 if val == 0:
-                    conn.execute("DELETE FROM lyrics_offsets WHERE track_id = ?", (tid,))
+                    conn.execute("DELETE FROM lyrics_offsets WHERE profile_id = ? AND track_id = ?", (pid, tid))
                 else:
                     conn.execute(
                         """
-                        INSERT INTO lyrics_offsets (track_id, offset_ms, updated_at)
-                        VALUES (?, ?, ?)
-                        ON CONFLICT(track_id) DO UPDATE SET
+                        INSERT INTO lyrics_offsets (profile_id, track_id, offset_ms, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(profile_id, track_id) DO UPDATE SET
                             offset_ms = excluded.offset_ms,
                             updated_at = excluded.updated_at
                         """,
-                        (tid, val, now),
+                        (pid, tid, val, now),
                     )
         return val
 
-    def get_all_lyrics_offsets(self) -> dict[str, int]:
+    def get_all_lyrics_offsets(self, *, profile_id: str | None = None) -> dict[str, int]:
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
-            rows = conn.execute("SELECT track_id, offset_ms FROM lyrics_offsets").fetchall()
+            rows = conn.execute(
+                "SELECT track_id, offset_ms FROM lyrics_offsets WHERE profile_id = ?",
+                (pid,),
+            ).fetchall()
             return {str(r["track_id"]): int(r["offset_ms"]) for r in rows if int(r["offset_ms"]) != 0}
 
     # ------------------------------------------------------------------
-    # Listening Stats
+    # Listening Stats (namespaced by profile_id in v3)
     # ------------------------------------------------------------------
 
-    def get_stats_payload(self) -> dict[str, Any]:
+    def get_stats_payload(self, *, profile_id: str | None = None) -> dict[str, Any]:
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             rows = conn.execute(
-                "SELECT date_key, payload_json FROM listening_stats_daily ORDER BY date_key ASC"
+                "SELECT date_key, payload_json FROM listening_stats_daily WHERE profile_id = ? ORDER BY date_key ASC",
+                (pid,),
             ).fetchall()
             days: dict[str, Any] = {}
             for row in rows:
@@ -362,15 +251,16 @@ class StorageService:
                     continue
             return {"version": 1, "days": days}
 
-    def save_stats_payload(self, payload: dict[str, Any]) -> None:
+    def save_stats_payload(self, payload: dict[str, Any], *, profile_id: str | None = None) -> None:
         days = payload.get("days") if isinstance(payload, dict) else {}
         if not isinstance(days, dict):
             days = {}
         now = time.time()
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
-                conn.execute("DELETE FROM listening_stats_daily")
+                conn.execute("DELETE FROM listening_stats_daily WHERE profile_id = ?", (pid,))
                 for date_key, day_val in days.items():
                     if not isinstance(date_key, str) or not isinstance(day_val, dict):
                         continue
@@ -378,22 +268,24 @@ class StorageService:
                     podcast_ms = int(day_val.get("podcast_ms", 0) or 0)
                     conn.execute(
                         """
-                        INSERT INTO listening_stats_daily (date_key, music_ms, podcast_ms, payload_json, updated_at)
-                        VALUES (?, ?, ?, ?, ?)
+                        INSERT INTO listening_stats_daily
+                            (profile_id, date_key, music_ms, podcast_ms, payload_json, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         """,
-                        (date_key, music_ms, podcast_ms, json.dumps(day_val), now),
+                        (pid, date_key, music_ms, podcast_ms, json.dumps(day_val), now),
                     )
 
     # ------------------------------------------------------------------
-    # Session Bookmarks
+    # Session Bookmarks (namespaced by profile_id in v3)
     # ------------------------------------------------------------------
 
-    def get_session_bookmark(self) -> dict[str, Any] | None:
+    def get_session_bookmark(self, *, profile_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             row = conn.execute(
-                "SELECT payload_json FROM session_bookmarks WHERE id = ?",
-                (1,),
+                "SELECT payload_json FROM session_bookmarks WHERE profile_id = ?",
+                (pid,),
             ).fetchone()
             if row is None:
                 return None
@@ -403,28 +295,69 @@ class StorageService:
             except (ValueError, TypeError):
                 return None
 
-    def save_session_bookmark(self, payload: dict[str, Any]) -> None:
+    def save_session_bookmark(self, payload: dict[str, Any], *, profile_id: str | None = None) -> None:
         now = time.time()
         raw = json.dumps(payload)
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
                 conn.execute(
                     """
-                    INSERT INTO session_bookmarks (id, payload_json, updated_at)
+                    INSERT INTO session_bookmarks (profile_id, payload_json, updated_at)
                     VALUES (?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
+                    ON CONFLICT(profile_id) DO UPDATE SET
                         payload_json = excluded.payload_json,
                         updated_at = excluded.updated_at
                     """,
-                    (1, raw, now),
+                    (pid, raw, now),
                 )
 
-    def clear_session_bookmark(self) -> None:
+    def clear_session_bookmark(self, *, profile_id: str | None = None) -> None:
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute("DELETE FROM session_bookmarks WHERE profile_id = ?", (pid,))
+
+    def delete_profile_data(self, profile_id: str) -> dict[str, int]:
+        """Delete all per-profile rows for profile_id without affecting other profiles or local_tracks."""
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("profile_id must be a non-empty string")
+        pid = profile_id.strip()
         with self._lock:
             conn = self._require_conn()
             with conn:
-                conn.execute("DELETE FROM session_bookmarks WHERE id = ?", (1,))
+                outbox_del = conn.execute(
+                    "DELETE FROM offline_mutation_outbox WHERE profile_id = ?", (pid,)
+                ).rowcount
+                stats_del = conn.execute(
+                    "DELETE FROM listening_stats_daily WHERE profile_id = ?", (pid,)
+                ).rowcount
+                offsets_del = conn.execute(
+                    "DELETE FROM lyrics_offsets WHERE profile_id = ?", (pid,)
+                ).rowcount
+                bookmark_del = conn.execute(
+                    "DELETE FROM session_bookmarks WHERE profile_id = ?", (pid,)
+                ).rowcount
+                snapshots_del = conn.execute(
+                    "DELETE FROM playlist_cleaner_snapshots WHERE profile_id = ?", (pid,)
+                ).rowcount
+                history_del = conn.execute(
+                    "DELETE FROM play_history WHERE profile_id = ?", (pid,)
+                ).rowcount
+                releases_del = conn.execute(
+                    "DELETE FROM artist_releases_cache WHERE profile_id = ?", (pid,)
+                ).rowcount
+            return {
+                "outbox": int(outbox_del or 0),
+                "stats": int(stats_del or 0),
+                "lyrics_offsets": int(offsets_del or 0),
+                "session_bookmarks": int(bookmark_del or 0),
+                "playlist_cleaner_snapshots": int(snapshots_del or 0),
+                "play_history": int(history_del or 0),
+                "artist_releases_cache": int(releases_del or 0),
+            }
 
     # ------------------------------------------------------------------
     # Queue Metadata (and generic JSON state blobs)
@@ -554,13 +487,13 @@ class StorageService:
                 if self._dirty_bookmark_pending and self._dirty_bookmark is not None:
                     conn.execute(
                         """
-                        INSERT INTO session_bookmarks (id, payload_json, updated_at)
+                        INSERT INTO session_bookmarks (profile_id, payload_json, updated_at)
                         VALUES (?, ?, ?)
-                        ON CONFLICT(id) DO UPDATE SET
+                        ON CONFLICT(profile_id) DO UPDATE SET
                             payload_json = excluded.payload_json,
                             updated_at = excluded.updated_at
                         """,
-                        (1, json.dumps(self._dirty_bookmark), wall_now),
+                        (self._active_profile_id, json.dumps(self._dirty_bookmark), wall_now),
                     )
                 for cache_key, (category, file_path, size_val, ts, expires_at) in self._dirty_cache_touches.items():
                     conn.execute(
@@ -686,8 +619,6 @@ class StorageService:
             roots.append(Path(CACHE_DIR).resolve())
         if self._cache_root:
             roots.append(Path(self._cache_root).resolve())
-        else:
-            roots.append(Path(self._db_path).resolve().parent)
         return tuple(roots)
 
     def _is_safe_cache_file(self, file_path: str | None) -> Path | None:
@@ -907,10 +838,10 @@ class StorageService:
                                     conn.execute(
                                         """
                                         INSERT OR IGNORE INTO listening_stats_daily
-                                            (date_key, music_ms, podcast_ms, payload_json, updated_at)
-                                        VALUES (?, ?, ?, ?, ?)
+                                            (profile_id, date_key, music_ms, podcast_ms, payload_json, updated_at)
+                                        VALUES (?, ?, ?, ?, ?, ?)
                                         """,
-                                        (date_key, music_ms, podcast_ms, json.dumps(day_val), now),
+                                        (DEFAULT_PROFILE_ID, date_key, music_ms, podcast_ms, json.dumps(day_val), now),
                                     )
                         elif fname == "lyrics_offsets.json":
                             if not isinstance(raw, dict):
@@ -924,20 +855,21 @@ class StorageService:
                                     if ival != 0:
                                         conn.execute(
                                             """
-                                            INSERT OR IGNORE INTO lyrics_offsets (track_id, offset_ms, updated_at)
-                                            VALUES (?, ?, ?)
+                                            INSERT OR IGNORE INTO lyrics_offsets
+                                                (profile_id, track_id, offset_ms, updated_at)
+                                            VALUES (?, ?, ?, ?)
                                             """,
-                                            (track_id.strip(), ival, now),
+                                            (DEFAULT_PROFILE_ID, track_id.strip(), ival, now),
                                         )
                         elif fname == "session_bookmark.json":
                             if not isinstance(raw, dict):
                                 raise ValueError("session_bookmark.json must be a dict")
                             conn.execute(
                                 """
-                                INSERT OR IGNORE INTO session_bookmarks (id, payload_json, updated_at)
+                                INSERT OR IGNORE INTO session_bookmarks (profile_id, payload_json, updated_at)
                                 VALUES (?, ?, ?)
                                 """,
-                                (1, json.dumps(raw), now),
+                                (DEFAULT_PROFILE_ID, json.dumps(raw), now),
                             )
                         elif fname in ("discovery_mixes.json", "offline_downloads.json"):
                             meta_key = fname[:-5]  # strip .json
@@ -971,8 +903,13 @@ class StorageService:
                 payload = {}
         except (ValueError, TypeError):
             payload = {}
+        try:
+            row_profile_id = str(row["profile_id"] or DEFAULT_PROFILE_ID)
+        except (IndexError, KeyError):
+            row_profile_id = DEFAULT_PROFILE_ID
         return {
             "id": int(row["id"]),
+            "profile_id": row_profile_id,
             "mutation_type": str(row["mutation_type"]),
             "resource_key": str(row["resource_key"]),
             "payload": payload,
@@ -984,25 +921,40 @@ class StorageService:
         }
 
     @staticmethod
-    def _compact_outbox_unlocked(conn: sqlite3.Connection) -> dict[str, int]:
-        rows = conn.execute(
-            """
-            SELECT id, mutation_type, resource_key, created_at
-            FROM offline_mutation_outbox
-            WHERE status = 'pending'
-            ORDER BY created_at ASC, id ASC
-            """
-        ).fetchall()
+    def _compact_outbox_unlocked(conn: sqlite3.Connection, profile_id: str | None = None) -> dict[str, int]:
+        if profile_id is not None:
+            rows = conn.execute(
+                """
+                SELECT id, profile_id, mutation_type, resource_key, created_at
+                FROM offline_mutation_outbox
+                WHERE status = 'pending' AND profile_id = ?
+                ORDER BY created_at ASC, id ASC
+                """,
+                (profile_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, profile_id, mutation_type, resource_key, created_at
+                FROM offline_mutation_outbox
+                WHERE status = 'pending'
+                ORDER BY created_at ASC, id ASC
+                """
+            ).fetchall()
 
-        grouped: dict[str, list[sqlite3.Row]] = {}
+        grouped: dict[tuple[str, str], list[sqlite3.Row]] = {}
         for row in rows:
-            grouped.setdefault(str(row["resource_key"]), []).append(row)
+            grouped.setdefault((str(row["profile_id"]), str(row["resource_key"])), []).append(row)
 
         ids_to_delete: list[int] = []
         for _, group in grouped.items():
             if len(group) < 2:
                 continue
             types = [str(r["mutation_type"]) for r in group]
+            if any(t not in ALLOWED_OUTBOX_MUTATION_TYPES for t in types):
+                # DOM-04 (47-03): unknown/future mutation types are preserved
+                # for manual inspection, never compacted away.
+                continue
             if all(t in ("like_track", "unlike_track") for t in types) or all(
                 t in ("playlist_add", "playlist_remove") for t in types
             ):
@@ -1021,9 +973,15 @@ class StorageService:
                 [(mid,) for mid in ids_to_delete],
             )
 
-        remaining_row = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM offline_mutation_outbox WHERE status = 'pending'"
-        ).fetchone()
+        if profile_id is not None:
+            remaining_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM offline_mutation_outbox WHERE status = 'pending' AND profile_id = ?",
+                (profile_id,),
+            ).fetchone()
+        else:
+            remaining_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM offline_mutation_outbox WHERE status = 'pending'"
+            ).fetchone()
         remaining = int(remaining_row["cnt"]) if remaining_row is not None else 0
         return {"removed": len(ids_to_delete), "remaining": remaining}
 
@@ -1033,6 +991,8 @@ class StorageService:
         resource_key: str,
         payload: dict[str, Any] | None = None,
         created_at: float | None = None,
+        *,
+        profile_id: str | None = None,
     ) -> int:
         if not isinstance(mutation_type, str) or mutation_type not in ALLOWED_OUTBOX_MUTATION_TYPES:
             raise ValueError(f"Unsupported outbox mutation_type: {mutation_type!r}")
@@ -1043,6 +1003,7 @@ class StorageService:
         ts = float(created_at) if created_at is not None else time.time()
 
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
                 cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM offline_mutation_outbox").fetchone()
@@ -1056,10 +1017,10 @@ class StorageService:
                 cur = conn.execute(
                     """
                     INSERT INTO offline_mutation_outbox
-                        (mutation_type, resource_key, payload_json, created_at, status, attempts)
-                    VALUES (?, ?, ?, ?, 'pending', 0)
+                        (profile_id, mutation_type, resource_key, payload_json, created_at, status, attempts)
+                    VALUES (?, ?, ?, ?, ?, 'pending', 0)
                     """,
-                    (mutation_type, key, payload_json, ts),
+                    (pid, mutation_type, key, payload_json, ts),
                 )
                 return int(cur.lastrowid or 0)
 
@@ -1067,42 +1028,47 @@ class StorageService:
         self,
         status: str | None = None,
         limit: int = 200,
+        *,
+        profile_id: str | None = None,
     ) -> list[dict[str, Any]]:
         safe_limit = max(1, min(int(limit), MAX_OUTBOX_ROWS))
         if status is not None and status not in ("pending", "failed"):
             raise ValueError(f"Invalid outbox status filter: {status!r}")
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             if status is not None:
                 rows = conn.execute(
                     """
-                    SELECT id, mutation_type, resource_key, payload_json, created_at,
+                    SELECT id, profile_id, mutation_type, resource_key, payload_json, created_at,
                            status, attempts, last_error, http_status
                     FROM offline_mutation_outbox
-                    WHERE status = ?
+                    WHERE profile_id = ? AND status = ?
                     ORDER BY created_at ASC, id ASC
                     LIMIT ?
                     """,
-                    (status, safe_limit),
+                    (pid, status, safe_limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
                     """
-                    SELECT id, mutation_type, resource_key, payload_json, created_at,
+                    SELECT id, profile_id, mutation_type, resource_key, payload_json, created_at,
                            status, attempts, last_error, http_status
                     FROM offline_mutation_outbox
+                    WHERE profile_id = ?
                     ORDER BY created_at ASC, id ASC
                     LIMIT ?
                     """,
-                    (safe_limit,),
+                    (pid, safe_limit),
                 ).fetchall()
             return [self._row_to_outbox_dict(r) for r in rows]
 
-    def compact_outbox_mutations(self) -> dict[str, int]:
+    def compact_outbox_mutations(self, *, profile_id: str | None = None) -> dict[str, int]:
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
-                return self._compact_outbox_unlocked(conn)
+                return self._compact_outbox_unlocked(conn, profile_id=pid)
 
     def mark_outbox_failed(
         self,
@@ -1157,31 +1123,35 @@ class StorageService:
                 )
                 return cur.rowcount > 0
 
-    def clear_outbox_mutations(self, status: str | None = None) -> int:
+    def clear_outbox_mutations(self, status: str | None = None, *, profile_id: str | None = None) -> int:
         if status is not None and status not in ("pending", "failed"):
             raise ValueError(f"Invalid outbox status filter: {status!r}")
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             with conn:
                 if status is not None:
                     cur = conn.execute(
-                        "DELETE FROM offline_mutation_outbox WHERE status = ?",
-                        (status,),
+                        "DELETE FROM offline_mutation_outbox WHERE profile_id = ? AND status = ?",
+                        (pid, status),
                     )
                 else:
-                    cur = conn.execute("DELETE FROM offline_mutation_outbox")
+                    cur = conn.execute("DELETE FROM offline_mutation_outbox WHERE profile_id = ?", (pid,))
                 return int(cur.rowcount)
 
-    def get_outbox_summary(self, limit: int = 200) -> dict[str, Any]:
+    def get_outbox_summary(self, limit: int = 200, *, profile_id: str | None = None) -> dict[str, Any]:
         safe_limit = max(1, min(int(limit), MAX_OUTBOX_ROWS))
         with self._lock:
+            pid = self._resolve_profile_id(profile_id)
             conn = self._require_conn()
             counts = conn.execute(
                 """
                 SELECT status, COUNT(*) AS cnt
                 FROM offline_mutation_outbox
+                WHERE profile_id = ?
                 GROUP BY status
-                """
+                """,
+                (pid,),
             ).fetchall()
             pending_count = 0
             failed_count = 0
@@ -1192,25 +1162,25 @@ class StorageService:
                     failed_count = int(row["cnt"])
             pending_rows = conn.execute(
                 """
-                SELECT id, mutation_type, resource_key, payload_json, created_at,
+                SELECT id, profile_id, mutation_type, resource_key, payload_json, created_at,
                        status, attempts, last_error, http_status
                 FROM offline_mutation_outbox
-                WHERE status = 'pending'
+                WHERE profile_id = ? AND status = 'pending'
                 ORDER BY created_at ASC, id ASC
                 LIMIT ?
                 """,
-                (safe_limit,),
+                (pid, safe_limit),
             ).fetchall()
             failed_rows = conn.execute(
                 """
-                SELECT id, mutation_type, resource_key, payload_json, created_at,
+                SELECT id, profile_id, mutation_type, resource_key, payload_json, created_at,
                        status, attempts, last_error, http_status
                 FROM offline_mutation_outbox
-                WHERE status = 'failed'
+                WHERE profile_id = ? AND status = 'failed'
                 ORDER BY created_at ASC, id ASC
                 LIMIT ?
                 """,
-                (safe_limit,),
+                (pid, safe_limit),
             ).fetchall()
             return {
                 "pending_count": pending_count,
@@ -1218,3 +1188,437 @@ class StorageService:
                 "pending_items": [self._row_to_outbox_dict(r) for r in pending_rows],
                 "failed_items": [self._row_to_outbox_dict(r) for r in failed_rows],
             }
+
+    # ------------------------------------------------------------------
+    # Shared Local Music Library (Schema v3, LOCAL-01)
+    # ------------------------------------------------------------------
+
+    def get_local_tracks_index(self) -> dict[str, tuple[float, int]]:
+        """Return mapping of path -> (mtime, size_bytes) for incremental scanning."""
+        with self._lock:
+            conn = self._require_conn()
+            rows = conn.execute("SELECT path, mtime, size_bytes FROM local_tracks").fetchall()
+            return {str(r["path"]): (float(r["mtime"]), int(r["size_bytes"])) for r in rows}
+
+    def upsert_local_tracks(self, rows: list[dict[str, Any]]) -> int:
+        """Insert or update shared local_tracks metadata rows."""
+        if not rows:
+            return 0
+        now = time.time()
+        params: list[tuple[Any, ...]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            path = str(row.get("path") or "").strip()
+            if not path:
+                continue
+            params.append(
+                (
+                    path,
+                    str(row.get("root_dir") or ""),
+                    str(row.get("title") or os.path.splitext(os.path.basename(path))[0]),
+                    str(row.get("artist") or ""),
+                    str(row.get("album") or ""),
+                    str(row.get("album_artist") or ""),
+                    int(row.get("track_number") or 0),
+                    int(row.get("year") or 0),
+                    int(row.get("duration_ms") or 0),
+                    str(row.get("format") or ""),
+                    int(row.get("size_bytes") or 0),
+                    float(row.get("mtime") or 0.0),
+                    row.get("cover_key") if row.get("cover_key") else None,
+                    float(row.get("updated_at") or now),
+                )
+            )
+        if not params:
+            return 0
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.executemany(
+                    """
+                    INSERT INTO local_tracks (
+                        path, root_dir, title, artist, album, album_artist,
+                        track_number, year, duration_ms, format, size_bytes,
+                        mtime, cover_key, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(path) DO UPDATE SET
+                        root_dir = excluded.root_dir,
+                        title = excluded.title,
+                        artist = excluded.artist,
+                        album = excluded.album,
+                        album_artist = excluded.album_artist,
+                        track_number = excluded.track_number,
+                        year = excluded.year,
+                        duration_ms = excluded.duration_ms,
+                        format = excluded.format,
+                        size_bytes = excluded.size_bytes,
+                        mtime = excluded.mtime,
+                        cover_key = excluded.cover_key,
+                        updated_at = excluded.updated_at
+                    """,
+                    params,
+                )
+            return len(params)
+
+    def list_local_tracks(self, query: str = "") -> list[dict[str, Any]]:
+        """List shared local tracks, optionally filtered by case-insensitive substring query."""
+        q = str(query or "").strip().lower()
+        with self._lock:
+            conn = self._require_conn()
+            if q:
+                pattern = f"%{q}%"
+                rows = conn.execute(
+                    """
+                    SELECT path, root_dir, title, artist, album, album_artist,
+                           track_number, year, duration_ms, format, size_bytes,
+                           mtime, cover_key, updated_at
+                    FROM local_tracks
+                    WHERE lower(title) LIKE ?
+                       OR lower(artist) LIKE ?
+                       OR lower(album) LIKE ?
+                       OR lower(path) LIKE ?
+                    ORDER BY lower(artist) ASC, lower(album) ASC, track_number ASC, lower(title) ASC
+                    """,
+                    (pattern, pattern, pattern, pattern),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT path, root_dir, title, artist, album, album_artist,
+                           track_number, year, duration_ms, format, size_bytes,
+                           mtime, cover_key, updated_at
+                    FROM local_tracks
+                    ORDER BY lower(artist) ASC, lower(album) ASC, track_number ASC, lower(title) ASC
+                    """
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def delete_local_tracks_by_paths(self, paths: list[str] | set[str]) -> int:
+        """Delete local_tracks rows for the given file paths."""
+        clean = [(str(p),) for p in paths if p]
+        if not clean:
+            return 0
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                cur = conn.executemany("DELETE FROM local_tracks WHERE path = ?", clean)
+                return int(cur.rowcount or 0)
+
+    # ------------------------------------------------------------------
+    # Phase 41: Playlist Cleaner Snapshots (Schema v4, LIB-01 / D-04)
+    # ------------------------------------------------------------------
+
+    def save_cleaner_snapshot(
+        self,
+        playlist_id: str,
+        removed_items: list[dict[str, Any]],
+        snapshot_id: str = "",
+        profile_id: str | None = None,
+    ) -> str:
+        """Persist a one-time undo snapshot for a playlist clean operation and return undo_id."""
+        clean_playlist_id = str(playlist_id or "").strip()
+        if not clean_playlist_id:
+            raise ValueError("playlist_id must be a non-empty string")
+        undo_id = secrets.token_hex(8)
+        raw_items = json.dumps(list(removed_items or []))
+        now = time.time()
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO playlist_cleaner_snapshots (
+                        undo_id, profile_id, playlist_id, snapshot_id,
+                        removed_items_json, restored, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, 0, ?)
+                    """,
+                    (undo_id, pid, clean_playlist_id, str(snapshot_id or ""), raw_items, now),
+                )
+        return undo_id
+
+    def get_cleaner_snapshot(self, undo_id: str, profile_id: str | None = None) -> dict[str, Any] | None:
+        """Return a cleaner snapshot scoped to the active or given profile_id, or None."""
+        clean_undo_id = str(undo_id or "").strip()
+        if not clean_undo_id:
+            return None
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            row = conn.execute(
+                """
+                SELECT undo_id, profile_id, playlist_id, snapshot_id,
+                       removed_items_json, restored, created_at
+                FROM playlist_cleaner_snapshots
+                WHERE undo_id = ? AND profile_id = ?
+                """,
+                (clean_undo_id, pid),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                removed_items = json.loads(row["removed_items_json"])
+                if not isinstance(removed_items, list):
+                    removed_items = []
+            except (ValueError, TypeError):
+                removed_items = []
+            return {
+                "undo_id": str(row["undo_id"]),
+                "profile_id": str(row["profile_id"]),
+                "playlist_id": str(row["playlist_id"]),
+                "snapshot_id": str(row["snapshot_id"] or ""),
+                "removed_items": removed_items,
+                "restored": bool(row["restored"]),
+                "created_at": float(row["created_at"]),
+            }
+
+    def mark_cleaner_snapshot_restored(self, undo_id: str, profile_id: str | None = None) -> bool:
+        """Atomically mark a snapshot restored (0 -> 1); returns True only on first claim."""
+        clean_undo_id = str(undo_id or "").strip()
+        if not clean_undo_id:
+            return False
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                cur = conn.execute(
+                    """
+                    UPDATE playlist_cleaner_snapshots
+                    SET restored = 1
+                    WHERE undo_id = ? AND profile_id = ? AND restored = 0
+                    """,
+                    (clean_undo_id, pid),
+                )
+                return int(cur.rowcount or 0) == 1
+
+    # ------------------------------------------------------------------
+    # Phase 41: Audio Features Cache (Schema v4, LIB-03 / D-09)
+    # ------------------------------------------------------------------
+
+    def get_cached_audio_features(self, track_ids: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        """Return cached audio features (including negative-cache entries) keyed by track_id."""
+        clean_ids = list({str(tid).strip() for tid in (track_ids or []) if str(tid or "").strip()})
+        if not clean_ids:
+            return {}
+        result: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            conn = self._require_conn()
+            for idx in range(0, len(clean_ids), 500):
+                batch = clean_ids[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT track_id, source, bpm, energy, pitch_class, mode, found, updated_at
+                    FROM audio_features_cache
+                    WHERE track_id IN ({placeholders})
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    tuple(batch),
+                ).fetchall()
+                for row in rows:
+                    tid = str(row["track_id"])
+                    result[tid] = {
+                        "track_id": tid,
+                        "source": str(row["source"] or ""),
+                        "bpm": float(row["bpm"]) if row["bpm"] is not None else None,
+                        "energy": float(row["energy"]) if row["energy"] is not None else None,
+                        "pitch_class": int(row["pitch_class"]) if row["pitch_class"] is not None else None,
+                        "mode": int(row["mode"]) if row["mode"] is not None else None,
+                        "found": bool(row["found"]),
+                        "updated_at": float(row["updated_at"]),
+                    }
+        return result
+
+    def upsert_audio_features(self, rows: list[dict[str, Any]]) -> None:
+        """Insert or update cached audio features rows (supports negative caching with found=False)."""
+        if not rows:
+            return
+        now = time.time()
+        params: list[tuple[Any, ...]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            tid = str(row.get("track_id") or "").strip()
+            if not tid:
+                continue
+            bpm = float(row["bpm"]) if row.get("bpm") is not None else None
+            energy = float(row["energy"]) if row.get("energy") is not None else None
+            pitch_class = int(row["pitch_class"]) if row.get("pitch_class") is not None else None
+            mode = int(row["mode"]) if row.get("mode") is not None else None
+            found = 1 if row.get("found", True) else 0
+            params.append(
+                (
+                    tid,
+                    str(row.get("source") or ""),
+                    bpm,
+                    energy,
+                    pitch_class,
+                    mode,
+                    found,
+                    float(row.get("updated_at") or now),
+                )
+            )
+        if not params:
+            return
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                conn.executemany(
+                    """
+                    INSERT INTO audio_features_cache (
+                        track_id, source, bpm, energy, pitch_class, mode, found, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(track_id) DO UPDATE SET
+                        source = excluded.source,
+                        bpm = excluded.bpm,
+                        energy = excluded.energy,
+                        pitch_class = excluded.pitch_class,
+                        mode = excluded.mode,
+                        found = excluded.found,
+                        updated_at = excluded.updated_at
+                    """,
+                    params,
+                )
+
+    # ------------------------------------------------------------------
+    # Phase 41: Play History for Smart Shuffle (Schema v4, LIB-04 / D-11)
+    # ------------------------------------------------------------------
+
+    def record_track_play(
+        self,
+        track_id: str,
+        track_uri: str,
+        played_at: float | None = None,
+        profile_id: str | None = None,
+    ) -> None:
+        """Record a played track event for the active or given profile_id."""
+        uri = str(track_uri or "").strip()
+        tid = str(track_id or "").strip()
+        if not uri and tid:
+            uri = tid if tid.startswith("spotify:") else f"spotify:track:{tid}"
+        if not uri:
+            return
+        ts = float(played_at if played_at is not None else time.time())
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO play_history (profile_id, track_id, track_uri, played_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (pid, tid, uri, ts),
+                )
+
+    def get_recent_play_history(
+        self,
+        track_uris: list[str] | set[str],
+        window_s: float = 86400,
+        profile_id: str | None = None,
+    ) -> dict[str, float]:
+        """Return {track_uri: last_played_at} for tracks played within window_s for the active profile."""
+        clean_uris = list({str(u).strip() for u in (track_uris or []) if str(u or "").strip()})
+        if not clean_uris:
+            return {}
+        cutoff = time.time() - max(0.0, float(window_s))
+        result: dict[str, float] = {}
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            for idx in range(0, len(clean_uris), 500):
+                batch = clean_uris[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT track_uri, MAX(played_at) AS last_played_at
+                    FROM play_history
+                    WHERE profile_id = ? AND played_at >= ? AND track_uri IN ({placeholders})
+                    GROUP BY track_uri
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    (pid, cutoff, *batch),
+                ).fetchall()
+                for row in rows:
+                    result[str(row["track_uri"])] = float(row["last_played_at"])
+        return result
+
+    # ------------------------------------------------------------------
+    # Phase 41: Artist Releases Cache for New Drops (Schema v4, LIB-04 / D-14)
+    # ------------------------------------------------------------------
+
+    def get_cached_artist_releases(
+        self,
+        artist_ids: list[str] | set[str],
+        max_age_s: float = 21600,
+        profile_id: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Return non-expired cached artist releases keyed by artist_id for the active profile."""
+        clean_ids = list({str(aid).strip() for aid in (artist_ids or []) if str(aid or "").strip()})
+        if not clean_ids:
+            return {}
+        cutoff = time.time() - max(0.0, float(max_age_s))
+        result: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            for idx in range(0, len(clean_ids), 500):
+                batch = clean_ids[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT artist_id, artist_name, releases_json, checked_at
+                    FROM artist_releases_cache
+                    WHERE profile_id = ? AND checked_at >= ? AND artist_id IN ({placeholders})
+                    """,  # nosec B608 - placeholders are generated '?' tokens only
+                    (pid, cutoff, *batch),
+                ).fetchall()
+                for row in rows:
+                    aid = str(row["artist_id"])
+                    try:
+                        releases = json.loads(row["releases_json"])
+                        if not isinstance(releases, list):
+                            releases = []
+                    except (ValueError, TypeError):
+                        releases = []
+                    result[aid] = {
+                        "artist_id": aid,
+                        "artist_name": str(row["artist_name"] or ""),
+                        "releases": releases,
+                        "checked_at": float(row["checked_at"]),
+                    }
+        return result
+
+    def upsert_artist_releases(
+        self,
+        artist_id: str,
+        artist_name: str,
+        releases: list[dict[str, Any]],
+        checked_at: float | None = None,
+        profile_id: str | None = None,
+    ) -> None:
+        """Insert or update cached New Drops releases for an artist scoped to profile_id."""
+        clean_aid = str(artist_id or "").strip()
+        if not clean_aid:
+            return
+        raw_releases = json.dumps(list(releases or []))
+        ts = float(checked_at if checked_at is not None else time.time())
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO artist_releases_cache (
+                        profile_id, artist_id, artist_name, releases_json, checked_at
+                    )
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(profile_id, artist_id) DO UPDATE SET
+                        artist_name = excluded.artist_name,
+                        releases_json = excluded.releases_json,
+                        checked_at = excluded.checked_at
+                    """,
+                    (pid, clean_aid, str(artist_name or ""), raw_releases, ts),
+                )

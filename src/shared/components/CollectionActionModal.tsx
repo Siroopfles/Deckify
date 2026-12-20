@@ -1,10 +1,12 @@
 import { FC, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import {
+  FaBroom,
   FaCheckCircle,
   FaCompactDisc,
   FaDownload,
   FaEdit,
+  FaFolderOpen,
   FaHeart,
   FaListUl,
   FaPlay,
@@ -33,6 +35,8 @@ export interface CollectionActionModalProps {
   onPlay: (collection: CollectionActionItem) => void;
   onTogglePin: (collection: CollectionActionItem) => void;
   onToggleOfflineDownload?: (collection: CollectionActionItem) => void;
+  onMoveToFolder?: (collection: CollectionActionItem) => void;
+  onCleanPlaylist?: (collection: CollectionActionItem) => void;
   onEditPlaylist?: (collection: CollectionActionItem) => void;
   onDeletePlaylist?: (collection: CollectionActionItem) => void;
   returnFocusTarget?: HTMLElement | null;
@@ -131,20 +135,26 @@ function renderCollectionActionRows(params: {
   isDownloading: boolean;
   isPlaylist: boolean;
   isEditablePlaylist: boolean;
+  canCleanPlaylist: boolean;
   pinLabel: string;
   offlineLabel: string;
+  moveToFolderLabel: string;
+  cleanPlaylistLabel: string;
   closeLabel: string;
   onClose: () => void;
   onPlay: (c: CollectionActionItem) => void;
   onTogglePin: (c: CollectionActionItem) => void;
   onToggleOfflineDownload?: (c: CollectionActionItem) => void;
+  onMoveToFolder?: (c: CollectionActionItem) => void;
+  onCleanPlaylist?: (c: CollectionActionItem) => void;
   onEditPlaylist?: (c: CollectionActionItem) => void;
   onDeletePlaylist?: (c: CollectionActionItem) => void;
 }) {
   const {
     collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-    isEditablePlaylist, pinLabel, offlineLabel, closeLabel, onClose, onPlay,
-    onTogglePin, onToggleOfflineDownload, onEditPlaylist, onDeletePlaylist,
+    isEditablePlaylist, canCleanPlaylist, pinLabel, offlineLabel, moveToFolderLabel,
+    cleanPlaylistLabel, closeLabel, onClose, onPlay,
+    onTogglePin, onToggleOfflineDownload, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
   } = params;
   return (
     <Focusable
@@ -181,6 +191,26 @@ function renderCollectionActionRows(params: {
           <span>{offlineLabel}</span>
         </InteractiveRow>
       )}
+      {isPlaylist && onMoveToFolder && (
+        <InteractiveRow
+          data-testid="collection-move-to-folder"
+          onClick={() => { onMoveToFolder(collection); onClose(); }}
+          style={{ gap: 10 }}
+        >
+          <FaFolderOpen size={12} />
+          <span>{moveToFolderLabel}</span>
+        </InteractiveRow>
+      )}
+      {canCleanPlaylist && onCleanPlaylist && (
+        <InteractiveRow
+          data-testid="collection-action-clean-playlist"
+          onClick={() => { onCleanPlaylist(collection); onClose(); }}
+          style={{ gap: 10 }}
+        >
+          <FaBroom size={12} />
+          <span>{cleanPlaylistLabel}</span>
+        </InteractiveRow>
+      )}
       {isEditablePlaylist && (
         <InteractiveRow onClick={() => { onEditPlaylist?.(collection); onClose(); }} style={{ gap: 10 }}>
           <FaEdit size={12} />
@@ -210,6 +240,8 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
   onPlay,
   onTogglePin,
   onToggleOfflineDownload,
+  onMoveToFolder,
+  onCleanPlaylist,
   onEditPlaylist,
   onDeletePlaylist,
   returnFocusTarget,
@@ -222,6 +254,7 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
   const pinLabel = isPinned ? "Unpin from QAM" : atLimit ? "Max 4 Pinned — Unpin One First" : "Pin to QAM";
   const isPlaylist = collection.type === "playlist";
   const isEditablePlaylist = isPlaylist && collection.is_editable !== false;
+  const canCleanPlaylist = isPlaylist && collection.is_editable === true;
   const isDownloaded = offlineState === "downloaded";
   const isDownloading = offlineState === "downloading";
   const offlineLabel = getCollectionOfflineLabel(offlineState, offlineProgress);
@@ -237,8 +270,11 @@ export const CollectionActionModal: FC<CollectionActionModalProps> = ({
     >
       {renderCollectionActionRows({
         collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-        isEditablePlaylist, pinLabel, offlineLabel, closeLabel: t("common.close"),
-        onClose, onPlay, onTogglePin, onToggleOfflineDownload, onEditPlaylist, onDeletePlaylist,
+        isEditablePlaylist, canCleanPlaylist, pinLabel, offlineLabel,
+        moveToFolderLabel: t("folderPicker.moveToFolder"),
+        cleanPlaylistLabel: t("playlistCleaner.menuEntry"),
+        closeLabel: t("common.close"),
+        onClose, onPlay, onTogglePin, onToggleOfflineDownload, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
       })}
     </div>
   );

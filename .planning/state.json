@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.8.0-beta.7",
+  "milestone": "v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening",
   "phases": [
     {
       "number": "1",
@@ -227,12 +227,57 @@
       "number": "37.4.1",
       "name": "Address tech debt: audit metadata & unused RPC methods",
       "status": "complete"
+    },
+    {
+      "number": "38",
+      "name": "CI Strict Quality Gates & PR #29 Closure",
+      "status": "complete"
+    },
+    {
+      "number": "39",
+      "name": "UI/UX Revamp, Settings Overhaul & QAM Polish",
+      "status": "complete"
+    },
+    {
+      "number": "40",
+      "name": "Local Music Library & Multi-Account Switcher",
+      "status": "complete"
+    },
+    {
+      "number": "41",
+      "name": "Playlist Studio, Discovery, Lyrics & Podcasts",
+      "status": "complete"
+    },
+    {
+      "number": "42",
+      "name": "Audio DSP 2.0, Bluetooth Profiles & Smart Ducking",
+      "status": "complete"
+    },
+    {
+      "number": "43",
+      "name": "Offline Voice Search",
+      "status": "complete"
+    },
+    {
+      "number": "44",
+      "name": "TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations",
+      "status": "complete"
+    },
+    {
+      "number": "45",
+      "name": "Safe Mode Recovery, Layout Portability & Live Verification",
+      "status": "complete"
+    },
+    {
+      "number": "45.1",
+      "name": "Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup",
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 47)",
+    "reason": "Phase 2 of 6 — needs a plan"
   },
-  "updated_at": "2026-12-13T12:53:10.716Z"
+  "updated_at": "2026-12-15T18:23:16.833Z"
 }

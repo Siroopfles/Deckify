@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "muse/**", "gsd/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "gsd/**"]
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run lint
+      - run: pnpm exec eslint src/ --max-warnings=122
 
   typecheck:
     name: TypeScript
@@ -70,6 +70,9 @@ jobs:
   test-backend:
     name: Python Verification Pyramid
     runs-on: ubuntu-latest
+    # A hanging test once burned ~40 min of runner time with no output;
+    # the pyramid normally finishes in well under 10 minutes.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

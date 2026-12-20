@@ -3,6 +3,7 @@
 import json
 
 from py_modules.core.config import SPOTIFY_CDP_PORT
+from py_modules.core.decky_shim import decky
 from py_modules.integrations.cdp.client import (
     _REGISTRY_PREAMBLE_JS,
     DEFAULT_CDP_TIMEOUT,
@@ -88,8 +89,8 @@ def cdp_fetch_folder_tree(
             return res
         if isinstance(res, dict) and res.get("ok") and isinstance(res.get("tree"), list):
             return res["tree"]
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[library:91] suppressed error: {_exc}')
     return None
 
 

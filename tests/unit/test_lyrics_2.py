@@ -37,7 +37,10 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
             with (
                 patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
-                patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+                patch(
+                    "py_modules.integrations.spotify.client._urlopen_no_redirect",
+                    return_value=mock_resp,
+                ) as mock_urlopen,
             ):
                 res1 = spotify._fetch_lyrics_sync(
                     "My Song",
@@ -98,7 +101,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
             with (
                 patch.object(spotify, "_fetch_spotify_cdp_lyrics", return_value=None),
-                patch("urllib.request.urlopen", side_effect=[resp1, resp2]),
+                patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=[resp1, resp2]),
             ):
                 res1 = spotify._fetch_lyrics_sync("Track", "Artist", 180, track_id="trackRefresh1")
                 self.assertTrue(res1["ok"])
@@ -123,7 +126,8 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
             with (
                 patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
                 patch(
-                    "urllib.request.urlopen", side_effect=HTTPError("https://lrclib.net", 404, "Not Found", {}, None)
+                    "py_modules.integrations.spotify.client._urlopen_no_redirect",
+                    side_effect=HTTPError("https://lrclib.net", 404, "Not Found", {}, None),
                 ),
                 patch("py_modules.integrations.spotify.client._fetch_netease_lyrics", return_value=None),
                 patch("py_modules.integrations.spotify.client._fetch_musixmatch_lyrics", return_value=None),
@@ -148,7 +152,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
             with (
                 patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
-                patch("urllib.request.urlopen", return_value=mock_resp),
+                patch("py_modules.integrations.spotify.client._urlopen_no_redirect", return_value=mock_resp),
             ):
                 res = spotify._fetch_lyrics_sync(
                     "Song:Name?*",
@@ -214,7 +218,10 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
 
             with (
                 patch("py_modules.integrations.spotify.client._fetch_spotify_cdp_lyrics", return_value=None),
-                patch("urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+                patch(
+                    "py_modules.integrations.spotify.client._urlopen_no_redirect",
+                    return_value=mock_resp,
+                ) as mock_urlopen,
             ):
                 res1 = spotify._fetch_lyrics_sync("Compat Song", "Compat Artist", 180)
                 self.assertTrue(res1["ok"])
@@ -269,7 +276,7 @@ class Lyrics2CacheAndOffsetsTests(unittest.TestCase):
                     return search_resp
                 return lyric_resp
 
-            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=fake_urlopen):
                 res1 = spotify._fetch_lyrics_sync(
                     "Arigatou",
                     "JP Artist",

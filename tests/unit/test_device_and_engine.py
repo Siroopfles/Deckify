@@ -1,5 +1,7 @@
+import asyncio
 import json
 import os
+import socket
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -84,7 +86,13 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     def test_shutdown_system_sync(self):
         with patch("subprocess.Popen") as mock_popen:
             device.shutdown_system_sync()
-            mock_popen.assert_called_once_with(["systemctl", "poweroff"], shell=False)
+            # 47-04: absolute systemctl path, fixed argv, sanitized env
+            # (no LD_LIBRARY_PATH) instead of a bare PATH-resolved name.
+            mock_popen.assert_called_once()
+            argv = mock_popen.call_args[0][0]
+            self.assertEqual(argv, ["/usr/bin/systemctl", "poweroff"])
+            self.assertFalse(mock_popen.call_args[1]["shell"])
+            self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1]["env"])
 
     async def test_suspend_resume_monitor_lifecycle(self):
         on_sleep = AsyncMock()
@@ -105,8 +113,12 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
     async def test_suspend_resume_monitor_loop_busctl_missing(self):
         monitor = device.SuspendResumeMonitor()
         monitor._running = True
-        with patch("os.path.exists", return_value=False):
-            await monitor._monitor_loop()
+        # The loop probes candidates with isfile/access (47-04 absolute
+        # binaries); patching os.path.exists left the real busctl in place
+        # and this test hung forever in `busctl monitor` on hosts/CI with
+        # busctl installed.
+        with patch("os.path.isfile", return_value=False), patch("os.access", return_value=False):
+            await asyncio.wait_for(monitor._monitor_loop(), timeout=5)
             # Exits cleanly when busctl is missing
 
     async def test_suspend_resume_monitor_loop_events(self):
@@ -124,7 +136,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
             b"",
         ])
 
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec", return_value=mock_proc), \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             # Run one iteration of the outer loop then stop
@@ -145,7 +157,7 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
             b"PrepareForSleep: false\n",
             b"",
         ])
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec", return_value=mock_proc2), \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep2:
             async def stop2(*args, **kwargs):
@@ -253,7 +265,15 @@ class ImagesModuleTests(unittest.IsolatedAsyncioTestCase):
             handler.redirect_request(req, None, 302, "Found", {}, "https://evil.com/bad.png")
 
     def test_fetch_spotify_image_size_limit(self):
-        with patch("urllib.request.build_opener") as mock_opener_cls:
+        # 47-02: pinned fetch resolves DNS and requires public answers;
+        # mock resolution + cache miss instead of touching real DNS/disk.
+        public_dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+        with patch("urllib.request.build_opener") as mock_opener_cls, \
+             patch(
+                 "py_modules.integrations.images.proxy.socket.getaddrinfo",
+                 return_value=public_dns,
+             ), \
+             patch("os.path.isfile", return_value=False):
             mock_opener = MagicMock()
             mock_resp = MagicMock()
             mock_resp.headers = MagicMock()
@@ -366,3 +386,71 @@ Sink Input #15
 
         for good in ("@DEFAULT_SINK@", "alsa_output.pci-0000_04_00.6.acp5x", "bluez_output.AA_BB_CC.1"):
             self.assertTrue(engine._is_valid_sink_name(good), f"Expected valid: {good!r}")
+
+
+class LifecycleNonBlockingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_lifecycle_nonblocking_kill(self):
+        import asyncio
+        import subprocess
+        import time
+
+        from py_modules.domains.audio import lifecycle
+
+        def _make_slow_proc(pid: int, sleep_s: float = 0.2, timeout_first: bool = False):
+            calls = {"wait": 0}
+            proc = MagicMock()
+            proc.pid = pid
+            proc.poll.return_value = None
+
+            def slow_wait(timeout=None):
+                calls["wait"] += 1
+                time.sleep(sleep_s)
+                if timeout_first and calls["wait"] == 1:
+                    raise subprocess.TimeoutExpired(cmd="fake", timeout=timeout or 0)
+                return 0
+
+            proc.wait.side_effect = slow_wait
+            return proc
+
+        fake_self = SimpleNamespace(
+            _spotify_client_process=_make_slow_proc(101, 0.2),
+            _kwin_process=_make_slow_proc(102, 0.2),
+            _virtual_display=":99",
+            _process=_make_slow_proc(103, 0.15, timeout_first=True),
+            _clear_pid=Mock(),
+        )
+        sp_proc = fake_self._spotify_client_process
+        kw_proc = fake_self._kwin_process
+        ls_proc = fake_self._process
+
+        ticks = 0
+        done = asyncio.Event()
+
+        async def ticker():
+            nonlocal ticks
+            while not done.is_set():
+                ticks += 1
+                await asyncio.sleep(0.02)
+
+        with (
+            patch.object(lifecycle, "_build_deck_command", return_value=(["true"], {})),
+            patch("subprocess.run", return_value=SimpleNamespace(returncode=0)),
+        ):
+            ticker_task = asyncio.create_task(ticker())
+            try:
+                await lifecycle._kill_spotify_client(fake_self)
+                await lifecycle._kill_librespot(fake_self)
+            finally:
+                done.set()
+                await ticker_task
+
+        self.assertGreater(ticks, 0, "Event loop was blocked during process teardown")
+        self.assertIsNone(fake_self._spotify_client_process)
+        self.assertIsNone(fake_self._kwin_process)
+        self.assertIsNone(fake_self._virtual_display)
+        self.assertIsNone(fake_self._process)
+        sp_proc.terminate.assert_called_once()
+        kw_proc.terminate.assert_called_once()
+        ls_proc.terminate.assert_called_once()
+        ls_proc.kill.assert_called_once()
+        fake_self._clear_pid.assert_called_once()

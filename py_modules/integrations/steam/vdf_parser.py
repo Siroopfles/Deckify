@@ -180,11 +180,11 @@ def _steam_roots() -> list[str]:
 
 
 def _read_text(path: str) -> str:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            return f.read()
-    except OSError:
+    """Bounded, symlink-refusing text read for VDF/appmanifest files (INT-22)."""
+    data = _read_bounded_vdf(path)
+    if data is None:
         return ""
+    return data.decode("utf-8", errors="replace")
 
 
 def parse_libraryfolders_vdf(content: str) -> list[str]:
@@ -244,8 +244,40 @@ _GRID_EXTENSIONS_MIME = (
 )
 
 
-def _read_image_data_uri(file_path: str) -> str:
-    if not file_path or os.path.islink(file_path) or not os.path.isfile(file_path):
+_ICON_ALLOWED_ROOTS = (DECK_HOME, "/run/media/deck")
+_SYSTEM_PATH_PREFIXES = ("/etc", "/root", "/proc", "/sys", "/var", "/usr")
+
+
+def _icon_path_allowed(file_path: str, extra_roots: tuple[str, ...] = ()) -> bool:
+    """Canonical containment for icon reads (INT-22).
+
+    Icons may live in the deck home or on a mounted SD card (plus the
+    Steam config dir the caller already resolved); system trees are never
+    readable through a crafted shortcuts.vdf icon_path, and a symlinked
+    parent directory cannot escape the allowed roots.
+    """
+    try:
+        real = os.path.realpath(file_path)
+    except (OSError, ValueError):
+        return False
+    if any(real == prefix or real.startswith(prefix + os.sep) for prefix in _SYSTEM_PATH_PREFIXES):
+        return False
+    for root in (*extra_roots, *_ICON_ALLOWED_ROOTS):
+        if not root:
+            continue
+        real_root = os.path.realpath(root)
+        if real == real_root or real.startswith(real_root + os.sep):
+            return True
+    return False
+
+
+def _read_image_data_uri(file_path: str, extra_roots: tuple[str, ...] = ()) -> str:
+    if (
+        not file_path
+        or os.path.islink(file_path)
+        or not os.path.isfile(file_path)
+        or not _icon_path_allowed(file_path, extra_roots)
+    ):
         return ""
     lower_path = file_path.lower()
     mime = next((m for ext, m in _GRID_EXTENSIONS_MIME if lower_path.endswith(ext)), "")
@@ -279,11 +311,13 @@ def _resolve_non_steam_grid_cover(config_dir: str, app_id: int, icon_path: str =
     if os.path.isdir(grid_dir):
         for suffix in (f"{app_id}p", str(app_id)):
             for ext, _ in _GRID_EXTENSIONS_MIME:
-                uri = _read_image_data_uri(os.path.join(grid_dir, f"{suffix}{ext}"))
+                uri = _read_image_data_uri(
+                    os.path.join(grid_dir, f"{suffix}{ext}"), extra_roots=(config_dir,)
+                )
                 if uri:
                     return uri
     if icon_path:
-        uri = _read_image_data_uri(icon_path)
+        uri = _read_image_data_uri(icon_path, extra_roots=(config_dir,))
         if uri:
             return uri
     return ""

@@ -6,10 +6,12 @@ import shutil
 import subprocess
 import time
 import urllib.error
+from typing import Any
 
 from py_modules.core.config import _save_settings
 from py_modules.core.decky_shim import PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import (
     _parse_pactl_sink_inputs,
     _set_pactl_sink_input,
@@ -196,8 +198,8 @@ async def refresh_audio_stream_info(plugin) -> None:
             timeout=4,
         )
         plugin._audio_stream_info = _parse_pactl_sink_inputs(res.stdout)
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[volume:200] suppressed error: {_exc}')
 
 
 async def get_audio_sinks(plugin=None) -> dict:
@@ -217,6 +219,7 @@ async def get_audio_sinks(plugin=None) -> dict:
 
         return {
             "ok": True,
+            "has_acp5x": any("acp5x" in str(s.get("name", "")).lower() for s in sinks if isinstance(s, dict)),
             "sinks": [
                 {
                     "name": s["name"],
@@ -271,7 +274,7 @@ def cosine_ease(progress: float) -> float:
 class VolumeFader:
     """Asynchronous non-blocking volume fader using cosine easing over PipeWire sink inputs."""
 
-    def __init__(self, plugin):
+    def __init__(self, plugin: Any) -> None:
         self.plugin = plugin
         self._fade_task: asyncio.Task | None = None
         self._fade_seq: int = 0
@@ -376,6 +379,9 @@ class VolumeFader:
                 game_duck_factor = min(1.0, fixed_vol / max(1.0, base_spotify_vol))
             in_game_factor = ceiling_factor * game_duck_factor
 
+        if "overlay" in self._duck_reasons:
+            return 0.0
+
         final_factor = in_game_factor
         if "voice" in self._duck_reasons:
             if settings.get("ducking_mode", "proportional") == "proportional":
@@ -386,6 +392,15 @@ class VolumeFader:
                 base_spotify_vol = float(getattr(self.plugin, "_poll_volume", 80) or 80)
                 voice_factor = min(1.0, voice_vol / max(1.0, base_spotify_vol))
             final_factor = min(in_game_factor, voice_factor)
+
+        if "cutscene" in self._duck_reasons:
+            raw_pct = settings.get("cutscene_duck_pct", 85)
+            try:
+                cutscene_pct = max(50, min(95, int(raw_pct)))
+            except (TypeError, ValueError, OverflowError):
+                cutscene_pct = 85
+            cutscene_factor = ceiling_factor * max(0.05, 1.0 - cutscene_pct / 100.0)
+            final_factor = min(final_factor, cutscene_factor)
 
         return baseline_sink_vol * final_factor
 
@@ -462,6 +477,10 @@ class VolumeFader:
         target_sink_vol = self._compute_target_sink_volume()
         await self.fade_to(target_sink_vol, duration)
 
+    async def set_duck_reason(self, reason: str, active: bool) -> None:
+        """Toggle a named duck reason (e.g. 'overlay', 'cutscene') while respecting sleep lock."""
+        await self.set_ducking(bool(active), reason=str(reason))
+
     async def start_sleep_fade(self, duration_sec: float) -> None:
         """Acquire sleep priority lock and fade sink volume to 0%, awaiting completion."""
         self._sleep_locked = True
@@ -506,7 +525,11 @@ class VolumeFader:
         if my_seq != self._fade_seq:
             return
 
-        self._fade_task = asyncio.create_task(self._execute_fade(target_sink_volume, duration_sec))
+        self._fade_task = spawn_supervised(
+            self,
+            "volume_fade",
+            lambda: self._execute_fade(target_sink_volume, duration_sec),
+        )
 
     async def _execute_fade(self, target_vol: float, duration_sec: float) -> None:
         start_vol = self._current_sink_volume
@@ -586,7 +609,7 @@ class VoiceActivityDetector:
 
     def start(self):
         if self._worker_task is None or self._worker_task.done():
-            self._worker_task = asyncio.create_task(self._poll_loop())
+            self._worker_task = spawn_supervised(self.fader, "voice_duck_poll", self._poll_loop)
 
     async def stop(self):
         if self._worker_task and not self._worker_task.done():
@@ -766,3 +789,48 @@ async def get_ducking_state_rpc(plugin) -> dict:
         "duck_reasons": list(plugin._volume_fader._duck_reasons),
         "has_game_override": getattr(plugin._volume_fader, "has_game_override", False) is True,
     }
+
+
+async def set_overlay_muted_rpc(plugin, active: bool) -> dict:
+    """Handle external overlay / Alt-Tab auto-mute (DSP-03)."""
+    is_active = bool(active)
+    settings = getattr(plugin, "_settings", None) or {}
+    global_enabled = bool(settings.get("auto_mute_on_overlay", False))
+
+    override: bool | None = None
+    soundtrack_mgr = getattr(plugin, "_soundtrack_manager", None)
+    if soundtrack_mgr is not None:
+        active_app_id = getattr(soundtrack_mgr, "_active_game_app_id", None)
+        if active_app_id is not None and hasattr(soundtrack_mgr, "get_profile"):
+            profile = soundtrack_mgr.get_profile(active_app_id)
+            if isinstance(profile, dict):
+                raw_ov = profile.get("auto_mute_overlay_override")
+                if isinstance(raw_ov, bool):
+                    override = raw_ov
+
+    effective_enabled = override if override is not None else global_enabled
+    if is_active and not effective_enabled:
+        return {"ok": True, "muted": False, "reason": "disabled"}
+
+    action = str(settings.get("auto_mute_action", "fade_mute") or "fade_mute")
+    if action not in ("fade_mute", "pause"):
+        action = "fade_mute"
+
+    if action == "pause":
+        ctrl = getattr(plugin, "control_playback", None)
+        if is_active:
+            plugin._paused_by_overlay = True
+            if callable(ctrl):
+                await ctrl("pause")
+            return {"ok": True, "muted": True, "action": "pause"}
+        if getattr(plugin, "_paused_by_overlay", False) is True:
+            plugin._paused_by_overlay = False
+            if callable(ctrl):
+                await ctrl("play")
+            return {"ok": True, "muted": False, "action": "pause", "resumed": True}
+        return {"ok": True, "muted": False, "action": "pause", "resumed": False}
+
+    if not hasattr(plugin, "_volume_fader") or not plugin._volume_fader:
+        plugin._volume_fader = VolumeFader(plugin)
+    await plugin._volume_fader.set_duck_reason("overlay", is_active)
+    return {"ok": True, "muted": is_active, "action": "fade_mute"}

@@ -653,12 +653,16 @@ class TestOfflineCoverage(unittest.IsolatedAsyncioTestCase):
         with (
             mock.patch.object(offline, "_exec", side_effect=_exec_sync),
             mock.patch.object(
-                offline.engine, "configure_offline_storage_path", return_value={"success": True, "path": "/tmp/ok"}
+                offline.engine,
+                "configure_offline_storage_path",
+                return_value={"success": True, "path": "/home/deck/offline"}
             ),
             mock.patch.object(offline, "check_disk_guardrail", return_value={"allowed": True, "free_gb": 50.0}),
             mock.patch.object(offline, "_save_settings"),
         ):
-            res = await offline.set_offline_storage_path(plugin, "/tmp/ok")
+            # 47-03/D-07: only canonical paths under /home/deck or
+            # /run/media/deck are accepted; /tmp is refused before configure.
+            res = await offline.set_offline_storage_path(plugin, "/home/deck/offline")
             self.assertTrue(res["ok"])
 
     async def test_travel_mode_and_outbox_errors(self) -> None:
@@ -708,11 +712,17 @@ class TestOfflineCoverage(unittest.IsolatedAsyncioTestCase):
 
         fake_st.list_outbox_mutations.return_value = [
             {"id": 1, "mutation_type": "like_track", "payload": {"track_id": "t1"}},
-            {"id": 2, "mutation_type": "playlist_add", "payload": {"playlist_id": "p1", "track_uri": "u"}},
+            # 47-03/DOM-04: payloads are strictly validated before replay,
+            # so track_uri must be a real spotify:track:<id> URI.
+            {
+                "id": 2,
+                "mutation_type": "playlist_add",
+                "payload": {"playlist_id": "p1", "track_uri": "spotify:track:abc123"},
+            },
             {
                 "id": 3,
                 "mutation_type": "playlist_remove",
-                "payload": {"playlist_id": "p1", "track_uri": "u", "position": 0},
+                "payload": {"playlist_id": "p1", "track_uri": "spotify:track:abc123", "position": 0},
             },
             {"id": 4, "mutation_type": "lyrics_offset", "payload": {"track_id": "t1", "offset_ms": 250}},
         ]

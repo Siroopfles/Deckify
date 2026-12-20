@@ -38,6 +38,7 @@ const SEED_PRESET_ROWS: SeedBarItem[][] = [
   [
     { kind: "preset", key: "gaming", label: "Gaming Balance" },
     { kind: "preset", key: "deck_speakers", label: "Deck Speakers" },
+    { kind: "preset", key: "tv_soundbar", label: "TV / Soundbar" },
     { kind: "preset", key: "late_night", label: "Late Night" },
     { kind: "reset", label: "Reset to Flat" },
   ],
@@ -51,6 +52,9 @@ export interface GameEqModalProps {
   initialBands?: number[] | null;
   seedBands?: number[];
   isRunningGame?: boolean;
+  hasAcp5x?: boolean;
+  autoMuteOverlayOverride?: boolean | null;
+  onAutoMuteOverlayOverrideChange?: (val: boolean | null) => void;
   showToast?: (msg: string) => void;
   onSave: (bands: number[]) => GameEqSaveResult | Promise<GameEqSaveResult>;
   onClose?: () => void;
@@ -266,14 +270,18 @@ function renderPresetSeedBar(
   activeSeedKey: string | null,
   onCopyPreset: (key: SeedPresetKey) => void,
   onResetFlat: () => void,
-  focus: BtnFocusHandlers
+  focus: BtnFocusHandlers,
+  hasAcp5x?: boolean,
 ) {
+  const rows = SEED_PRESET_ROWS.map((row) =>
+    row.filter((item) => !(hasAcp5x === false && item.kind === "preset" && item.key === "deck_speakers")),
+  );
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.3, opacity: 0.85 }}>
         Copy from Preset
       </div>
-      {SEED_PRESET_ROWS.map((row, rowIdx) => (
+      {rows.map((row, rowIdx) => (
         <Focusable
           key={rowIdx}
           flow-children="horizontal"
@@ -561,6 +569,9 @@ export const GameEqModal: FC<GameEqModalProps> = ({
   initialBands,
   seedBands,
   isRunningGame = false,
+  hasAcp5x,
+  autoMuteOverlayOverride = null,
+  onAutoMuteOverlayOverrideChange,
   showToast,
   onSave,
   onClose,
@@ -620,8 +631,31 @@ export const GameEqModal: FC<GameEqModalProps> = ({
         })}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
-          {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus)}
+          {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus, hasAcp5x)}
           {renderEqBandFaders({ bands, onBandChange: handleBandChange })}
+          {onAutoMuteOverlayOverrideChange && (
+            <div data-testid="game-eq-overlay-auto-mute-override" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.3, opacity: 0.85 }}>
+                {t("audioDsp.overlayAutoMuteGameOverride")}
+              </div>
+              <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+                {[
+                  { value: null as boolean | null, label: t("audioDsp.overlayAutoMuteDefault") },
+                  { value: true as boolean | null, label: t("audioDsp.overlayAutoMuteOn") },
+                  { value: false as boolean | null, label: t("audioDsp.overlayAutoMuteOff") },
+                ].map((opt) => (
+                  <InteractiveRow
+                    key={String(opt.value)}
+                    active={autoMuteOverlayOverride === opt.value}
+                    onClick={() => onAutoMuteOverlayOverrideChange(opt.value)}
+                    style={{ flex: 1, minHeight: 38, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+                  >
+                    {opt.label}
+                  </InteractiveRow>
+                ))}
+              </Focusable>
+            </div>
+          )}
           {renderModalFooter(handleDiscard, handleSave, btnFocus)}
         </div>
       </Focusable>

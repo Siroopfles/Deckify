@@ -25,12 +25,25 @@ import {
 import { useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { isValidCanvasUrl } from "../../shared/components/imagePipeline";
+
+export { isValidCanvasUrl };
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { SkeletonLyrics } from "../../shared/components/SkeletonLoader";
 import { DeckifyPillButton, InteractiveRow, RoundBtn } from "../../shared/components/InteractiveRow";
 import { ProgressScrubBar } from "../../features/playback/NowPlayingTab";
 import { useClockPosition, type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
 import { useTranslation } from "../../i18n";
+import { rpcClient } from "../../core/rpcClient";
+import {
+  type KlyricWord,
+  buildLyricLineKey,
+  matchTlyricLine,
+  parseKlyric,
+  parseTlyric,
+  readKlyricWords,
+  readTranslationText,
+} from "../../features/playback/lyricsParsing";
 
 const BAND_COUNT = 16;
 const IDLE_SCALE = 0.04;
@@ -74,6 +87,10 @@ export interface TvSplitViewProps {
   syncedLyrics: SyncedLine[];
   plainLyrics?: string | null;
   plainRomanizedLines?: (string | null)[] | null;
+  klyricRaw?: string | null;
+  tlyricRaw?: string | null;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   romanizeEnabled: boolean;
@@ -94,6 +111,8 @@ export interface TvSplitViewProps {
   onExitTvMode: () => void;
   activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
+  canvasEnabled?: boolean;
+  canvasUrl?: string | null;
 }
 
 function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
@@ -288,6 +307,8 @@ interface TvTopBarProps {
   onExitTvMode: () => void;
   activeTab?: ViewMode;
   featureStatuses?: FeatureStatus[];
+  canvasEnabled?: boolean;
+  canvasUrl?: string | null;
 }
 
 const TvTopBar: FC<TvTopBarProps> = ({
@@ -409,6 +430,8 @@ interface TvLeftPaneProps {
   visualizerStyle: TvVisualizerStyle;
   spectrumReason?: SpectrumBandsEvent["reason"];
   animationsSuspended: boolean;
+  canvasUrl?: string | null;
+  onCanvasError?: () => void;
   onControl: (action: "play_pause" | "next" | "previous") => void;
   onToggleLike: (trackId?: string) => void;
   onSeek: (timeMs: number) => void;
@@ -441,6 +464,8 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
   visualizerStyle,
   spectrumReason,
   animationsSuspended,
+  canvasUrl,
+  onCanvasError,
   onControl,
   onToggleLike,
   onSeek,
@@ -457,6 +482,11 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
     onSeekDelta,
   });
 
+  // APP-22: exact Spotify Canvas CDN allowlist, not any https:// origin.
+  const showCanvasVideo = Boolean(
+    canvasUrl && isValidCanvasUrl(canvasUrl) && !animationsSuspended,
+  );
+
   return (
     <div
       data-testid="tv-left-pane"
@@ -471,16 +501,38 @@ const TvLeftPane: FC<TvLeftPaneProps> = ({
         padding: "8px 16px",
       }}
     >
-      <DeckifyImage
-        src={track.artwork_url || track.image_url}
-        width={260}
-        height={260}
-        style={{
-          borderRadius: 16,
-          boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
-          flexShrink: 0,
-        }}
-      />
+      {showCanvasVideo && canvasUrl ? (
+        <video
+          data-testid="tv-canvas-video"
+          src={canvasUrl}
+          width={260}
+          height={260}
+          muted
+          loop
+          autoPlay
+          playsInline
+          onError={onCanvasError}
+          style={{
+            width: 260,
+            height: 260,
+            borderRadius: 16,
+            objectFit: "cover",
+            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
+            flexShrink: 0,
+          }}
+        />
+      ) : (
+        <DeckifyImage
+          src={track.artwork_url || track.image_url}
+          width={260}
+          height={260}
+          style={{
+            borderRadius: 16,
+            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
+            flexShrink: 0,
+          }}
+        />
+      )}
       {visualizerStyle !== "bottom_strip" && (
         <div style={{ width: "100%", maxWidth: 360 }}>
           <SpectrumVisualizer
@@ -513,6 +565,10 @@ interface TvLyricsSectionProps {
   syncedLyrics: SyncedLine[];
   plainLyrics?: string | null;
   plainRomanizedLines?: (string | null)[] | null;
+  klyricRaw?: string | null;
+  tlyricRaw?: string | null;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   currentPositionMs?: number;
@@ -555,10 +611,41 @@ const TV_LYRICS_PANE_STYLE: CSSProperties = {
   gap: 12,
 };
 
+function renderTvKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
+  return (
+    <span>
+      {words.map((word, idx) => {
+        const endMs = word.start_ms + Math.max(0, word.duration_ms);
+        const isDone = effectivePosMs >= endMs;
+        const isActive = effectivePosMs >= word.start_ms && effectivePosMs < endMs;
+        const color = isDone || isActive
+          ? "var(--deckify-accent, #1DB954)"
+          : "var(--deckify-text, #FFFFFF)";
+        return (
+          <span
+            key={`${word.start_ms}-${word.text}-${idx}`}
+            data-testid="tv-klyric-word"
+            style={{
+              color,
+              opacity: isDone || isActive ? 1 : 0.72,
+            }}
+          >
+            {word.text}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   syncedLyrics,
   plainLyrics,
   plainRomanizedLines,
+  klyricRaw,
+  tlyricRaw,
+  karaokeEnabled = true,
+  translationEnabled = true,
   loadingLyrics,
   currentLineIndex,
   currentPositionMs = 0,
@@ -572,8 +659,14 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     currentPositionMs,
   );
+  const parsedKlyricLines = klyricRaw ? parseKlyric(klyricRaw) : [];
+  const effectiveSyncedLyrics: SyncedLine[] = syncedLyrics.length > 0
+    ? syncedLyrics
+    : parsedKlyricLines.map((k) => ({ timeMs: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine);
+  const tlyricLines = tlyricRaw ? parseTlyric(tlyricRaw) : [];
+  const effectivePosMs = livePositionMs - trackOffsetMs;
   const effectiveLineIndex = computeEffectiveLineIndex({
-    syncedLyrics,
+    syncedLyrics: effectiveSyncedLyrics,
     currentLineIndex,
     clockController,
     livePositionMs,
@@ -588,7 +681,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
     }
   }, [effectiveLineIndex, animationsSuspended]);
 
-  const hasSynced = syncedLyrics.length > 0;
+  const hasSynced = effectiveSyncedLyrics.length > 0;
   const plainLines = !hasSynced && plainLyrics ? plainLyrics.split("\n") : [];
 
   return (
@@ -596,13 +689,23 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
       {loadingLyrics && !hasSynced && plainLines.length === 0 && (
         <SkeletonLyrics />
       )}
-      {syncedLyrics.map((line, idx) => {
+      {effectiveSyncedLyrics.map((line, idx) => {
         const isCurrent = idx === effectiveLineIndex;
+        const inlineWords = readKlyricWords(line);
+        const words = karaokeEnabled && isCurrent && inlineWords.length > 0
+          ? inlineWords
+          : karaokeEnabled && isCurrent && parsedKlyricLines[idx]?.words?.length
+            ? parsedKlyricLines[idx].words
+            : [];
+        const translation = translationEnabled
+          ? (readTranslationText(line) ?? (tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.timeMs) : null))
+          : null;
         return (
           <div
-            key={`${line.timeMs}-${idx}`}
+            key={buildLyricLineKey(line.timeMs, line.text, idx)}
             ref={isCurrent ? activeLineRef : undefined}
             data-active={isCurrent ? "true" : "false"}
+            className={isCurrent ? "deckify-lyric-line deckify-lyric-line-active" : "deckify-lyric-line"}
             style={{
               fontSize: isCurrent ? "calc(24px * var(--deckify-scale, 1))" : "calc(18px * var(--deckify-scale, 1))",
               fontWeight: isCurrent ? 700 : 400,
@@ -612,13 +715,30 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
               wordBreak: "break-word",
             }}
           >
-            {renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
+            {words.length > 0
+              ? renderTvKaraokeWords(words, effectivePosMs)
+              : renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)}
+            {translation && (
+              <div
+                data-testid="tv-tlyric-line"
+                className="deckify-lyric-translation"
+                style={{
+                  fontSize: "0.78em",
+                  fontWeight: 400,
+                  color: "var(--deckify-text-muted, rgba(255,255,255,0.62))",
+                  marginTop: 2,
+                }}
+              >
+                {translation}
+              </div>
+            )}
           </div>
         );
       })}
       {plainLines.map((line, idx) => (
         <div
-          key={idx}
+          key={buildLyricLineKey(idx, line, idx)}
+          className="deckify-lyric-line"
           style={{ fontSize: 18, fontWeight: 400, lineHeight: 1.5, color: "rgba(255,255,255,0.82)", overflowWrap: "anywhere", wordBreak: "break-word" }}
         >
           {renderDualLyricText(line, plainRomanizedLines?.[idx], romanizeEnabled, romanizeDisplayStyle)}
@@ -684,6 +804,10 @@ interface TvRightPaneProps {
   syncedLyrics: SyncedLine[];
   plainLyrics?: string | null;
   plainRomanizedLines?: (string | null)[] | null;
+  klyricRaw?: string | null;
+  tlyricRaw?: string | null;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   currentPositionMs?: number;
@@ -700,6 +824,10 @@ const TvRightPane: FC<TvRightPaneProps> = ({
   syncedLyrics,
   plainLyrics,
   plainRomanizedLines,
+  klyricRaw,
+  tlyricRaw,
+  karaokeEnabled,
+  translationEnabled,
   loadingLyrics,
   currentLineIndex,
   currentPositionMs,
@@ -710,7 +838,10 @@ const TvRightPane: FC<TvRightPaneProps> = ({
   animationsSuspended,
   onPlayQueueItem,
 }) => {
-  const hasLyrics = syncedLyrics.length > 0 || Boolean(plainLyrics && plainLyrics.trim());
+  const hasLyrics =
+    syncedLyrics.length > 0 ||
+    Boolean(klyricRaw && klyricRaw.trim()) ||
+    Boolean(plainLyrics && plainLyrics.trim());
   const showLyricsRegion = Boolean(loadingLyrics) || hasLyrics;
   const visibleQueue = queueTracks.slice(0, showLyricsRegion ? 4 : 10);
 
@@ -721,6 +852,10 @@ const TvRightPane: FC<TvRightPaneProps> = ({
           syncedLyrics={syncedLyrics}
           plainLyrics={plainLyrics}
           plainRomanizedLines={plainRomanizedLines}
+          klyricRaw={klyricRaw}
+          tlyricRaw={tlyricRaw}
+          karaokeEnabled={karaokeEnabled}
+          translationEnabled={translationEnabled}
           loadingLyrics={loadingLyrics}
           currentLineIndex={currentLineIndex}
           currentPositionMs={currentPositionMs}
@@ -739,11 +874,12 @@ const TvRightPane: FC<TvRightPaneProps> = ({
 export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const {
     status, currentPositionMs, clockController, trackOffsetMs, queueTracks, syncedLyrics, plainLyrics,
-    plainRomanizedLines, loadingLyrics = false, currentLineIndex,
+    plainRomanizedLines, klyricRaw, tlyricRaw, karaokeEnabled, translationEnabled, loadingLyrics = false, currentLineIndex,
     romanizeEnabled, romanizeDisplayStyle = "dual", visualizerEnabled,
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
     onSeek, onSeekDelta, onPlayQueueItem, onToggleRomanize, onToggleVisualizer,
     onCycleVisualizerStyle, onOpenJamModal, onExitTvMode, activeTab, featureStatuses,
+    canvasEnabled, canvasUrl: canvasUrlProp,
   } = props;
   const spectrumActive = isFeatureActive(featureStatuses, "spectrum");
   const romanizeActive = isFeatureActive(featureStatuses, "romanize");
@@ -754,6 +890,42 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
   const { t } = useTranslation();
   const isPlaying = Boolean(status?.is_playing);
+  const effectiveCanvasOptIn = Boolean(canvasEnabled ?? status?.settings?.canvas_enabled);
+  const activeTrack = status?.track_meta ?? status?.track ?? null;
+  const trackUri =
+    activeTrack?.uri || (activeTrack?.track_id ? `spotify:track:${activeTrack.track_id}` : "");
+  const [fetchedCanvasUrl, setFetchedCanvasUrl] = useState<string | null>(null);
+  const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCanvasFailed(false);
+  }, [canvasUrlProp, fetchedCanvasUrl, trackUri]);
+
+  useEffect(() => {
+    if (!effectiveCanvasOptIn || animationsSuspended || canvasUrlProp !== undefined || !trackUri) {
+      setFetchedCanvasUrl(null);
+      return;
+    }
+    let cancelled = false;
+    rpcClient
+      .getTrackCanvas(trackUri)
+      .then((res) => {
+        if (cancelled) return;
+        const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
+        setFetchedCanvasUrl(url && isValidCanvasUrl(url) ? url : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedCanvasUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveCanvasOptIn, animationsSuspended, canvasUrlProp, trackUri]);
+
+  const resolvedCanvasUrl =
+    effectiveCanvasOptIn && !animationsSuspended && !canvasFailed
+      ? (canvasUrlProp !== undefined ? canvasUrlProp : fetchedCanvasUrl)
+      : null;
 
   return (
     <div
@@ -791,11 +963,13 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
           status={status} currentPositionMs={currentPositionMs} clockController={clockController} bands={bands}
           visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
           spectrumReason={spectrumReason} animationsSuspended={animationsSuspended}
+          canvasUrl={resolvedCanvasUrl} onCanvasError={() => setCanvasFailed(true)}
           onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
         />
         <TvRightPane
           queueTracks={queueTracks} syncedLyrics={syncedLyrics} plainLyrics={plainLyrics}
-          plainRomanizedLines={plainRomanizedLines} loadingLyrics={loadingLyrics}
+          plainRomanizedLines={plainRomanizedLines} klyricRaw={klyricRaw} tlyricRaw={tlyricRaw}
+          karaokeEnabled={karaokeEnabled} translationEnabled={translationEnabled} loadingLyrics={loadingLyrics}
           currentLineIndex={currentLineIndex} currentPositionMs={currentPositionMs}
           clockController={clockController} trackOffsetMs={trackOffsetMs}
           romanizeEnabled={effectiveRomanizeEnabled}

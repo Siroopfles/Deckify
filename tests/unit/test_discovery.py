@@ -114,7 +114,7 @@ class TestDiscoveryTracer(unittest.IsolatedAsyncioTestCase):
 
     def test_circuit_breaker_opens_fast_fails_and_resets(self):
         err_429 = _http_error(429, {"Retry-After": "2"})
-        with patch.object(spotify.urllib.request, "urlopen", side_effect=err_429) as mock_open:
+        with patch.object(spotify, "_urlopen_no_redirect", side_effect=err_429) as mock_open:
             with self.assertRaises(spotify.SpotifyRateLimitError) as ctx1:
                 spotify._spotify_api_request("me/top/tracks", "tok")
             self.assertGreaterEqual(ctx1.exception.retry_after, 5.0)
@@ -125,7 +125,7 @@ class TestDiscoveryTracer(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(mock_open.call_count, 1)
 
         spotify._reset_rate_limit_breaker()
-        with patch.object(spotify.urllib.request, "urlopen", return_value=_mock_http_response({"ok": True})):
+        with patch.object(spotify, "_urlopen_no_redirect", return_value=_mock_http_response({"ok": True})):
             res = spotify._spotify_api_request("me/top/tracks", "tok")
             self.assertEqual(res, {"ok": True})
 
@@ -387,7 +387,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
         with patch.object(spotify.time, "monotonic", side_effect=lambda: now[0]):
             for exp in expected:
                 with patch.object(
-                    spotify.urllib.request, "urlopen", side_effect=_http_error(429, {"Retry-After": "1"})
+                    spotify, "_urlopen_no_redirect", side_effect=_http_error(429, {"Retry-After": "1"})
                 ):
                     with self.assertRaises(spotify.SpotifyRateLimitError) as ctx:
                         spotify._spotify_api_request("me/playlists", "tok")
@@ -397,7 +397,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
             # Larger Retry-After (e.g. 120.5 float) capped at 60.0
             spotify._reset_rate_limit_breaker()
             with patch.object(
-                spotify.urllib.request, "urlopen", side_effect=_http_error(429, {"Retry-After": "120.5"})
+                spotify, "_urlopen_no_redirect", side_effect=_http_error(429, {"Retry-After": "120.5"})
             ):
                 with self.assertRaises(spotify.SpotifyRateLimitError) as ctx_f:
                     spotify._spotify_api_request("me/playlists", "tok")
@@ -406,7 +406,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
             # Malformed Retry-After falls back safely to 1.0 (so 5.0 base backoff applies)
             spotify._reset_rate_limit_breaker()
             with patch.object(
-                spotify.urllib.request, "urlopen", side_effect=_http_error(429, {"Retry-After": "not-a-num"})
+                spotify, "_urlopen_no_redirect", side_effect=_http_error(429, {"Retry-After": "not-a-num"})
             ):
                 with self.assertRaises(spotify.SpotifyRateLimitError) as ctx_bad:
                     spotify._spotify_api_request("me/playlists", "tok")
@@ -422,7 +422,7 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
             except spotify.SpotifyRateLimitError as e:
                 errors.append(e.retry_after)
 
-        with patch.object(spotify.urllib.request, "urlopen", side_effect=_http_error(429, {"Retry-After": "2"})):
+        with patch.object(spotify, "_urlopen_no_redirect", side_effect=_http_error(429, {"Retry-After": "2"})):
             threads = [threading.Thread(target=worker) for _ in range(8)]
             for t in threads:
                 t.start()
@@ -1149,9 +1149,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
 
 class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
     async def test_poll_playback_ai_dj_interlude_and_get_status(self):
-        import test_token_refresh
-
-        main_mod = test_token_refresh.main
+        import main as main_mod
 
         plugin = main_mod.Plugin()
         plugin._settings = dict(common.DEFAULT_SETTINGS)
@@ -1170,7 +1168,7 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "context": {"uri": "spotify:playlist:37i9dQZF1EYkqdzj48dyYq"},
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok = await plugin._poll_playback()
@@ -1203,8 +1201,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "is_dj_interlude": True,
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=unknown_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_state),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=unknown_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok2 = await plugin._poll_playback()
@@ -1215,9 +1213,7 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plugin._context_uri, "spotify:dj:session1")
 
     async def test_poll_playback_emits_dj_x_interlude_metadata_when_context_already_dj(self):
-        import test_token_refresh
-
-        main_mod = test_token_refresh.main
+        import main as main_mod
 
         plugin = main_mod.Plugin()
         plugin._settings = dict(common.DEFAULT_SETTINGS)
@@ -1249,8 +1245,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_state) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_state) as mock_cdp,
             patch.object(main_mod.decky, "emit", new=emit_mock),
         ):
             ok = await plugin._poll_playback()
@@ -1269,9 +1265,7 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(meta_call.args[1]["image_url"], "https://i.scdn.co/image/djx_art")
 
     async def test_poll_playback_preserves_ai_dj_and_catches_later_interludes(self):
-        import test_token_refresh
-
-        main_mod = test_token_refresh.main
+        import main as main_mod
 
         plugin = main_mod.Plugin()
         plugin._settings = dict(common.DEFAULT_SETTINGS)
@@ -1316,8 +1310,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "position_ms": 12000,
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=normal_track_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_normal),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=normal_track_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_normal),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok1 = await plugin._poll_playback()
@@ -1343,8 +1337,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=normal_track_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_later_interlude),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=normal_track_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_later_interlude),
             patch.object(main_mod.decky, "emit", new=emit_mock),
         ):
             ok2 = await plugin._poll_playback()
@@ -1367,9 +1361,7 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(playing_events[0]["duration_ms"], 22000)
 
     async def test_poll_playback_clears_dj_x_and_emits_ai_dj_state_when_track_starts(self):
-        import test_token_refresh
-
-        main_mod = test_token_refresh.main
+        import main as main_mod
 
         plugin = main_mod.Plugin()
         plugin._settings = dict(common.DEFAULT_SETTINGS)
@@ -1409,8 +1401,8 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
             "subtitle": "Up next: Electric Feel",
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=interlude_payload),
-            patch.object(main_mod, "_cdp_get_player_state", return_value=cdp_interlude),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=interlude_payload),
+            patch("py_modules.domains.playback.polling._cdp_get_player_state", return_value=cdp_interlude),
             patch.object(main_mod.decky, "emit", new=AsyncMock()),
         ):
             ok1 = await plugin._poll_playback()
@@ -1438,10 +1430,9 @@ class TestAiDjPollAndStatus(unittest.IsolatedAsyncioTestCase):
         }
         emit_mock = AsyncMock()
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=music_payload),
-            patch.object(
-                main_mod,
-                "_cdp_get_player_state",
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=music_payload),
+            patch(
+                "py_modules.domains.playback.polling._cdp_get_player_state",
                 side_effect=AssertionError("should not query CDP for valid track with ctx"),
             ),
             patch.object(main_mod.decky, "emit", new=emit_mock),

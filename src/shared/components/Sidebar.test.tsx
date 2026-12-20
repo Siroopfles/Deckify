@@ -219,7 +219,10 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
     expect(onSelectMode).toHaveBeenCalledWith("stats");
   });
 
-  it("renders Dutch navigation labels and Back to Steam (B) when setUiLanguage('nl') is active", () => {
+  it("renders Dutch navigation labels and Back to Steam (B) when setUiLanguage('nl') is active", async () => {
+    const { LOCALE_DICTIONARIES, clearLoadedLocales } = await import("../../i18n");
+    const { nl } = await import("../../i18n/locales/nl");
+    LOCALE_DICTIONARIES.nl = nl;
     setUiLanguage("nl");
     try {
       const tree: any = Sidebar({
@@ -238,6 +241,7 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
       expect(hasLabel("Terug naar Steam (B)")).toBe(true);
     } finally {
       setUiLanguage("auto");
+      clearLoadedLocales();
     }
   });
 });

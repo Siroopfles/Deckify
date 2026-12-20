@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class DeviceNameTests(unittest.IsolatedAsyncioTestCase):
@@ -12,6 +12,7 @@ class DeviceNameTests(unittest.IsolatedAsyncioTestCase):
         self.directory = self.enterContext(tempfile.TemporaryDirectory())
         self.settings_file = Path(self.directory, "settings.json")
         self.enterContext(patch.object(main, "SETTINGS_FILE", str(self.settings_file)))
+        self.enterContext(patch("py_modules.core.config.SETTINGS_FILE", str(self.settings_file)))
 
     def test_existing_settings_preserve_custom_names_and_credentials(self):
         for saved_name, expected in [("Steam Deck", ""), ("Living Room", "Living Room"), ("", "")]:

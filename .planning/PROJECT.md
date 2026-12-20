@@ -10,33 +10,21 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.8.0-beta.6 — Industry Standards Modernization & Beta Readiness (shipped 2026-12-13)
-- **Previous Baseline:** v0.7 (0.1 feature-complete baseline) — Studio, Living Room TV, Offline Travel & Ultimate Immersion (shipped 2026-12-03)
-- **Codebase Health:** Modular TypeScript frontend (`src/`, 134 files, 60,896 LOC) and Python backend (`main.py` + `py_modules/`, 82 files, 30,725 LOC), 0 production ESLint warnings, 0 drifted contract files, 0 dangling transitional shims, 12/12 phases verified and Nyquist compliant (55/55 requirements, 6/6 E2E flows).
+- **Current Version:** v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features (shipped & archived 2026-12-15, tag `v0.9.0-beta.1`, Phases 39–45.1)
+- **Previous Baseline:** v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure (shipped 2026-12-13, PR #29 merged into `main`)
+- **Audit Baseline:** Principal-level code audit (`Deckify Complete Audit Report.md`) scored **4.9 / 10** overall across 12 maps (272 findings), establishing the remediation target for `v0.9.0-beta.2` before 1.0.
 
-## Current Milestone: v0.8.0-beta.7 CI Strict Quality Gates & PR #29 Closure
+## Current Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
 
-**Goal:** Get every CI quality gate on PR #29 100% green with zero relaxed thresholds so `v0.8.0-beta.7` can be merged into `main` immediately, ahead of the `v0.9.0-beta.1` UI/Settings revamp and feature milestone.
+**Goal:** Resolve all 272 findings across all 12 maps from `Deckify Complete Audit Report.md` with zero omissions, plus close the 8 deferred UAT/verification items from `v0.9.0-beta.1` (Phases 39, 41, 42, 44, 45).
 
 **Target features:**
-- Restore strict `ruff` (`select = ["E", "F", "I", "UP", "B", "SIM"]`) and resolve all findings
-- Resolve all `mypy --strict` errors in `py_modules/contracts` and `py_modules/core`
-- Achieve `>= 95%` Vitest global coverage (`lines`, `functions`, `statements`) with real tests
-- Fix `scripts/check_test_parity.py` archived baseline path and pass `pytest --cov-fail-under=95` + `fuzz/chaos`
-- Restore full Bandit SARIF upload (remove `-ll` filter) and triage `note`-level alerts
-- Merge PR #29 cleanly into `main`
-
-## Next Milestone (Queued: v0.9.0-beta.1)
-
-After PR #29 merges, open **`v0.9.0-beta.1`** for the full UI/UX revamp, Settings overhaul, and next-gen features:
-- Full UI/UX revamp & QOL + complete Settings categorization/search (live Steam Machine CDP testing) + Phase 999.1 QAM UX/styling + First-Run Onboarding Wizard + Steam Menu `Y` position switch + Move playlist to folder UI + Cache & Storage dashboard
-- `LOCAL-01` (MP3/FLAC local library + pure-stdlib ID3/FLAC metadata & Base64 cover proxy), `MULTI-01` (multi-account switcher), `VOICE-01` (offline push-to-talk voice search)
-- Playlist Duplicate & Dead-Track Cleaner (**always with confirm modal; test on a dedicated test playlist only**)
-- In-Playlist search/sort/filter, BPM/Energy/Key badges & filter, Smart Shuffle (24h no-repeat), Release Radar / New Drops, Podcast chapters, NetEase `klyric`/`tlyric`
-- Phase 999.2 EQ (manual preamp override + `TV / Soundbar` preset), Bluetooth Auto-Switching Audio Profiles (configurable per device), Per-Game Auto-Mute on Alt-Tab/Overlay, Cutscene Auto-Pause (audio-peak), Live Audio Latency Calibration Helper
-- TV Corner Mini-HUD, Spotify Canvas (CDP + toggle), Pocket Mode, Wake-on-LAN / Steam Machine Companion, Webhook/MQTT (Home Assistant), 1-click Spotify Flatpak installer
-- Diagnostic-gated Safe Mode Recovery Toggle (detects whether a feature caused an issue with clear guidance) + Per-Device Layout Export/Import
-- Pending todo: Decky Loader breakage after Steam update (`2026-11-21`)
+- **Phase 46 — Stop de Bloeding:** Critical data-loss, unintended shutdown, infinite loops, lockout traps, and release/CI integrity fixes (`FE-CORE-01..04,06,10`, `FE-FEAT-01,06..08`, `OPS-01..02,07`, `TEST-01`, `SH-02`, `APP-01..02,04,07..09`)
+- **Phase 47 — Security & `_root`-Hardening:** Backend, frontend, script, and supply-chain security hardening (SSRF, command/CSS/path injection, symlink protection, privilege separation, default-deny validation)
+- **Phase 48 — Contract-, Codegen- & i18n-Unificatie:** Single Source of Truth codegen (`DEFAULT_SETTINGS`, `RPC_SPECS`, JSON Schema `$ref`s, Valibot constraints, `settingsMeta.ts`, TS types) and i18n parity
+- **Phase 49 — Performance, Batterijduur, SteamOS UX & God-Component Splits:** Eliminate render/IPC storms, polish audio/lyrics/gamepad UX, and decompose god-components
+- **Phase 50 — Testsuite-Herbouw, CI-Gates, Docs & Site-Sync:** Replace test theater with real contract/VCR/RTL tests, tighten CI coverage/compliance gates, and sync docs/site/ADRs
+- **Phase 51 — Deferred `v0.9.0-beta.1` UAT & Verification Closure:** Close `42/44/45-UAT.md` and `39/41/42/44/45-VERIFICATION.md` on the hardened codebase
 
 ## Requirements
 
@@ -88,8 +76,7 @@ After PR #29 merges, open **`v0.9.0-beta.1`** for the full UI/UX revamp, Setting
 
 ### Active
 
-- `v0.8.0-beta.7`: `CI-01`..`CI-05` (strict `ruff`, `mypy --strict`, Vitest 95% coverage, `check_test_parity.py` + pytest 95% + fuzz/chaos, Bandit SARIF triage & PR #29 closure)
-- Queued for `v0.9.0-beta.1`: `LOCAL-01`, `MULTI-01`, `VOICE-01`, Full UI/Settings Revamp, Playlist Cleaner (confirm modal + test playlist), Bluetooth Audio Profiles, Diagnostic Safe Mode, TV Mini-HUD, Canvas, Pocket Mode, WoL, MQTT, Flatpak installer, EQ 999.2, QAM 999.1
+- `v0.9.0-beta.2`: Complete Principal-Level Audit Remediation — all 272 findings across 12 maps (`CORE`, `RPC`, `INT`, `DOM`, `FEAT`, `CONT`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`, `TEST`, `OPS`) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`). See `.planning/REQUIREMENTS.md` and `.planning/ROADMAP.md`.
 
 ### Out of Scope
 
@@ -161,4 +148,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-13 after starting v0.8.0-beta.7 milestone*
+*Last updated: 2026-12-15 after starting v0.9.0-beta.2 milestone*

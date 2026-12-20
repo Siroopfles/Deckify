@@ -1,16 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.8.0-beta.7
-milestone_name: "CI Strict Quality Gates & PR #29 Closure"
-status: planning
-last_updated: "2026-12-13T12:53:10.702Z"
-last_activity: 2026-12-13
+milestone: v0.9.0-beta.2
+milestone_name: Audit Remediation & 1.0 Hardening
+current_phase: 47
+current_phase_name: security & `_root` hardening
+status: verifying
+stopped_at: Phase 47.5 (Decky Loader 4 / @decky/ui 5) code-complete on muse/phase-47-verify-47-01 — ui ^5.0.4 + api ^1.2.0, gates green (Vitest 734/734), hardware-UAT pending; Phase 47 code-complete on muse/phase-47-verify-47-01 — all 6 plans + 02-GAP done, gaps closed (workflows via PAT cad1b5e3, voice digest confirmed+pushed, frontend gates 730/730 green, TOCTOU pinned); 57/57 REQ satisfied code/test level, 9/9 decisions; awaiting 31-item hardware UAT + Djes review/merge (trial branch, not shipped)
+last_updated: "2026-12-20"
+last_activity: 2026-12-20
+last_activity_desc: Antigravity independent review 2026-12-20 of trial branch at 3574a66c: verdict merge with minor fixes after hardware UAT, no blockers/majors; the three minors (script +x modes, stale planning metadata, 231a1f4 attribution note) fixed in the commits following 3574a66c; hardware UAT + Djes merge decision still open
+state_head: 3574a66c395351c189cbbb34cf155a8858498409
 progress:
-  total_phases: 0
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_phases: 2
+  completed_phases: 1
+  total_plans: 11
+  completed_plans: 11
+  percent: 100
 ---
 
 # Project State
@@ -20,20 +25,21 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Planning next milestone
+**Current focus:** Phase 47 + 47.5 code-complete; hardware UAT (47: 31 items, 47.5: Decky 4 checklist) + Djes review/merge decision (not shipped)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-13 — Milestone v0.8.0-beta.7 started
+Phase: 47 — security & `_root` hardening
+Plan: 06 of 06 complete + 02-GAP
+Status: Human-needed — VERIFICATION 9/9 decisions, 57/57 REQ code/test level; hardware UAT open, awaiting review/merge
+Last activity: 2026-12-20 — Antigravity review of head 3574a66c: merge with minor fixes after hardware UAT (no blockers/majors); minors fixed in follow-up commits on this branch
+Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and Djes merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed (prior milestones): 207 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7, 66 in v0.8.0-beta.6)
+- Total plans completed (prior milestones): 214 (7 in v0.4, 22 in v0.5, 14 in v0.6, 98 in v0.7, 66 in v0.8.0-beta.6, 7 in v0.8.0-beta.7)
 - Active milestone: None (awaiting `/gsd-new-milestone`)
 
 **By Phase:**
@@ -51,6 +57,10 @@ Last activity: 2026-12-13 — Milestone v0.8.0-beta.7 started
 | 37.2 | 1 | - | - |
 | 37.3 | 1 | - | - |
 | 37.4.1 | 2 | - | - |
+| 40 | 6 | - | - |
+| 43 | 5 | - | - |
+| 45.1 | 8 | - | - |
+| 46 | 5 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -112,6 +122,9 @@ Last activity: 2026-12-13 — Milestone v0.8.0-beta.7 started
 | Phase 37.2 P01 | 9 min | 3 tasks | 9 files |
 | Phase 37.3 P01 | 12min | 3 tasks | 6 files |
 | Phase 37.4 P01 | 62min | 3 tasks | 74 files |
+| Phase 45.1 P07 | 12min | 3 tasks | 6 files |
+| Phase 45.1 P07 | 12min | 3 tasks | 6 files |
+| Phase 45.1 P08 | 6m | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -168,6 +181,9 @@ Recent decisions affecting `v0.8.0-beta.6`:
 - [Phase 37.1]: Promoted 31, 32, 36, 37, and 37.1 VALIDATION.md to status: validated / nyquist_compliant: true after all 8 automated verification gates passed.
 - [Phase 37.2]: Exposed Plugin.get_deprecation_warnings under @rpc_safe, fixed synchronous dock_sw.start() watchdog call, and closed factory_reset/clearOfflineOutbox/pyproject.toml audit warnings
 - [Phase 37.3]: Preserved backward-compatible main.py class aliases while enforcing 1:1 canonical rpcClient.ts <-> RPC_SPECS <-> main.Plugin alignment
+- [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
+- [Phase 45.1]: 45.1-07: orchestrator functions receive main.* deps (decky/settings/exec) via delegators to preserve test monkeypatches
+- [Phase 45.1]: 45.1-08: Removed all 4 sys.modules.get('main') fallbacks from py_modules/core and migrated tests to patch owning modules (_save_settings_impl, _exec_impl, polling.*, oauth_server._ensure_ssl_cert)
 
 ### Pending Todos
 
@@ -186,6 +202,7 @@ None yet.
 - Phase 37.3 inserted after Phase 37: Close gap: rpcClient toggle_like and set_native_mix RPC names (URGENT)
 - Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
 - Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
+- Phase 45.1 inserted after Phase 45: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup (URGENT)
 
 ### Quick Tasks Completed
 
@@ -193,6 +210,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261203-u7s | Fix 3 priority UI review findings and 6 minor recommendations from Phase 32 UI-REVIEW | 2026-12-03 | 1d1e676 | [261203-u7s-fix-3-priority-ui-review-findings-and-6-](.planning/quick/261203-u7s-fix-3-priority-ui-review-findings-and-6-) |
 | 2 | Add Phase 34 COVERAGE.md no-external-api declaration | 2026-12-06 | f94ab8b | — |
+| 3 | Raise bundle budget to 1.75 MB & wrap 3 E501 lines in test_playlist_cleaner.py | 2026-12-13 | 59811b7 | [20261213-bundle-budget-e501](.planning/quick/20261213-bundle-budget-e501) |
 
 ## Deferred Items
 
@@ -202,6 +220,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | Phase 42: `42-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| uat_gaps | Phase 44: `44-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| uat_gaps | Phase 45: `45-UAT.md` (1 pending scenario — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 39: `39-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 41: `41-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 42: `42-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 44: `44-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
+| verification_gaps | Phase 45: `45-VERIFICATION.md` (pickup in next milestone) | human_needed | 2026-12-15 | v0.9.0-beta.1 |
 | debug_sessions | `deckify-css-tokens-and-legend-b-hint` | diagnosed (resolved in Phase 35-07) | 2026-12-13 | v0.8.0-beta.6 |
 | debug_sessions | `phase-37-cdp-and-rpc-gaps` | diagnosed (resolved in Phase 37-08/37-09) | 2026-12-13 | v0.8.0-beta.6 |
 | debug_sessions | `ui-language-switch-not-updating-ui` | diagnosed (resolved in Phase 35-08) | 2026-12-13 | v0.8.0-beta.6 |
@@ -211,10 +237,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-13T10:55:00.000Z
-Stopped at: Phase 37.4.1 complete — all phases complete
-Resume file: None
+Last session: 2026-12-20
+Stopped at: Phase 47 + 47.5 code-complete on Muse trial branch; final gap-closure landed 2026-12-17 (workflows cad1b5e3 via PAT, voice pin 14266c62 digest-confirmed, TOCTOU c9b90fe9, frontend gates 19807566); Antigravity independent review 2026-12-20 at head 3574a66c: merge with minor fixes after hardware UAT, no blockers/majors; three review minors fixed in the commits following 3574a66c (script +x modes, this metadata sync, 231a1f4 attribution note)
+Resume file: .planning/phases/47-security-root-hardening/47-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Run 31-item hardware UAT in 47-VERIFICATION.md (plus 47.5 Decky Loader 4 checklist) on Steam Deck / Steam Machine
+- Confirm real CI workflow runs on this branch (ci/release/deploy-pages/codacy); coverage thresholds remain red by design (Python ~91.6%, Vitest ~92.6% vs 95%, phase 49/50) and were not lowered
+- Djes decides merge of muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (phase not shipped until UAT passed + merge); remove the temporary fine-grained PAT after merge

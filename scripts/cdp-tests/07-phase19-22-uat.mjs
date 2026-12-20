@@ -139,13 +139,25 @@ export async function run(ctx) {
     activeTag: devActiveTag,
   };
 
-  // 3. SettingsTab (Phase 19 EQ & Crossfade controls without horizontal overflow)
+  // 3. SettingsTab (Phase 19 EQ & Crossfade controls across Phase 39 categories without horizontal overflow)
   await ctx.openModalTab("Settings", 600);
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-audio_dsp"]')?.click();
+  });
+  await sleep(350);
   const setMetrics = await ctx.getContentPaneMetrics();
-  const { allPresent: settingsLabelsPresent, matches: settingsMatches } = await ctx.checkBodyText("bpm", {
+  const eqCheck = await ctx.checkBodyText("bpm", {
     hasEqualizer: ["Equalizer", "EQ"],
+  });
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-playback_engine"]')?.click();
+  });
+  await sleep(350);
+  const cfCheck = await ctx.checkBodyText("bpm", {
     hasCrossfade: "Crossfade",
   });
+  const settingsLabelsPresent = eqCheck.allPresent && cfCheck.allPresent;
+  const settingsMatches = { ...eqCheck.matches, ...cfCheck.matches };
 
   const settings = {
     noHorizontalOverflow: setMetrics.noHorizOverflow,

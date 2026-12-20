@@ -5,7 +5,9 @@ import contextlib
 import shutil
 import subprocess
 
-from py_modules.core.config import _build_deck_command, _exec, decky
+from py_modules.core.config import _build_deck_command, _exec
+from py_modules.core.decky_shim import decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import _get_pactl_sinks
 from py_modules.domains.playback import volume
 from py_modules.features.equalizer import EQ_SINK_NAME
@@ -161,7 +163,7 @@ class DockAudioSwitcher:
         if self._running and self._monitor_task is not None and not self._monitor_task.done():
             return
         self._running = True
-        self._monitor_task = asyncio.create_task(self._monitor_loop())
+        self._monitor_task = spawn_supervised(self, "dock_monitor", self._monitor_loop)
 
     async def stop(self) -> None:
         """Stop the hotplug monitor and cancel any pending debounce timer."""
@@ -175,8 +177,8 @@ class DockAudioSwitcher:
             try:
                 self._proc.terminate()
                 await self._proc.wait()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[dock:179] suppressed error: {_exc}')
             self._proc = None
         if self._monitor_task:
             self._monitor_task.cancel()
@@ -198,7 +200,7 @@ class DockAudioSwitcher:
             except Exception as err:
                 decky.logger.warning("Dock debounced evaluation error: %s", err)
 
-        self._debounce_task = asyncio.create_task(_debounced())
+        self._debounce_task = spawn_supervised(self, "dock_debounce_eval", _debounced)
 
     async def _monitor_loop(self) -> None:
         """Supervise `pactl subscribe` for sink/server hotplug events with bounded backoff."""
@@ -485,6 +487,12 @@ class DockAudioSwitcher:
             self._active_sink = new_active
         else:
             self._active_sink = self._resolve_current_active_sink(default_sink)
+        bt_mgr = getattr(self._plugin, "_bt_profile_manager", None)
+        if bt_mgr is not None and hasattr(bt_mgr, "on_sink_state_changed"):
+            try:
+                await bt_mgr.on_sink_state_changed(sinks, default_sink)
+            except Exception as err:
+                decky.logger.warning("BT profile switch failed during sink transition: %s", err)
         return paused_on_sink_loss
 
     async def evaluate_now(self) -> None:
@@ -606,6 +614,7 @@ def build_tv_hardware_context(
         "is_steam_machine": is_steam_machine,
         "is_tv_connected": is_tv_connected,
         "has_external_tv_sink": has_external_tv_sink,
+        "has_acp5x": has_internal_acp5x,
         "hardware_label": hardware_label,
     }
 

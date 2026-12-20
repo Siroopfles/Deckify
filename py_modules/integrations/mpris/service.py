@@ -21,8 +21,9 @@ from py_modules.core.config import (
     DECK_USER,
     _build_deck_command,
     _exec,
-    decky,
 )
+from py_modules.core.decky_shim import decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.mpris.dbus_wire import (
     DBUS_IFACE,
     DBUS_INTROSPECTABLE_IFACE,
@@ -157,7 +158,7 @@ class MprisDbusSession:
     async def register(self) -> None:
         """Authenticate, start reader loop, call Hello, and RequestName for MPRIS_BUS_NAME."""
         await self.authenticate()
-        self._reader_task = asyncio.create_task(self.run())
+        self._reader_task = spawn_supervised(self, "mpris_dbus_reader", self.run)
         hello_res = await self.call_method(DBUS_IFACE, DBUS_OBJECT_PATH, DBUS_IFACE, "Hello")
         self.unique_name = str(hello_res[0]) if hello_res else ""
         # Flags: ALLOW_REPLACEMENT (1) | REPLACE_EXISTING (2) | DO_NOT_QUEUE (4) = 0x7
@@ -667,7 +668,11 @@ class MprisBridge:
                 except Exception as e:
                     decky.logger.warning("MPRIS worker handshake failed: %s", e)
                     self._bus_registered = False
-                self._worker_reader_task = asyncio.create_task(self._read_worker_loop())
+                self._worker_reader_task = spawn_supervised(
+                    self,
+                    "mpris_worker_reader",
+                    self._read_worker_loop,
+                )
         except Exception as e:
             decky.logger.warning("Failed to spawn MPRIS UID 1000 worker: %s", e)
             self._bus_registered = False
@@ -755,8 +760,8 @@ class MprisBridge:
                 self._proxy_running = True
                 self._proxy_managed = False
                 return
-        except Exception:
-            pass
+        except Exception as _exc:
+            decky.logger.debug(f'[service:763] suppressed error: {_exc}')
 
         auto_proxy = bool(getattr(self._plugin, "_settings", {}).get("mpris_auto_proxy", True))
         if (
@@ -871,6 +876,8 @@ class MprisBridge:
                     await fader.fade_to(target_sink_vol, 0.15)
             elif prop == "Shuffle":
                 shuf = bool(val)
+                if shuf == bool(getattr(self._plugin, "_shuffle_state", False)):
+                    return
                 self._plugin._shuffle_state = shuf
                 await self._plugin.set_shuffle(shuf)
                 await self.sync_from_plugin()
@@ -878,6 +885,8 @@ class MprisBridge:
                 loop_s = str(val)
                 if loop_s in ("None", "Track", "Playlist"):
                     mapped = {"None": "off", "Track": "track", "Playlist": "context"}[loop_s]
+                    if mapped == str(getattr(self._plugin, "_repeat_state", "off")):
+                        return
                     self._plugin._repeat_state = mapped
                     await self._plugin.set_repeat(mapped)
                     await self.sync_from_plugin()
@@ -905,8 +914,8 @@ class MprisBridge:
                 payload = json.dumps({"type": "seeked", "position_us": pos_us}) + "\n"
                 self._worker_proc.stdin.write(payload.encode("utf-8"))
                 await self._worker_proc.stdin.drain()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[service:917] suppressed error: {_exc}')
 
     async def sync_from_plugin(self) -> None:
         if not resilience.is_local_device_active(self._plugin):
@@ -988,5 +997,5 @@ class MprisBridge:
                 )
                 self._worker_proc.stdin.write(payload.encode("utf-8"))
                 await self._worker_proc.stdin.drain()
-            except Exception:
-                pass
+            except Exception as _exc:
+                decky.logger.debug(f'[service:1000] suppressed error: {_exc}')

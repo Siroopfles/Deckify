@@ -167,6 +167,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
       "vocal",
       "gaming",
       "deck_speakers",
+      "tv_soundbar",
       "late_night",
       "custom"
     ],
@@ -176,6 +177,110 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "audio",
     "key": "eq_custom_bands",
     "default": null
+  },
+  "audio.eq_preamp_mode": {
+    "section": "audio",
+    "key": "eq_preamp_mode",
+    "default": "auto",
+    "options": [
+      "auto",
+      "manual"
+    ],
+    "description": "Equalizer preamp mode (auto negative headroom or manual override)"
+  },
+  "audio.eq_preamp_db": {
+    "section": "audio",
+    "key": "eq_preamp_db",
+    "default": 0.0,
+    "min": -12.0,
+    "max": 6.0,
+    "step": 0.5,
+    "description": "Manual equalizer preamp gain (dB)"
+  },
+  "audio.bluetooth_audio_profiles": {
+    "section": "audio",
+    "key": "bluetooth_audio_profiles",
+    "default": null
+  },
+  "audio.audio_latency_offset_ms": {
+    "section": "audio",
+    "key": "audio_latency_offset_ms",
+    "default": 0,
+    "min": -500,
+    "max": 500,
+    "step": 10,
+    "description": "Global audio latency offset for lyrics/HUD timing (ms)"
+  },
+  "audio.sink_latency_offsets": {
+    "section": "audio",
+    "key": "sink_latency_offsets",
+    "default": null
+  },
+  "audio.auto_mute_on_overlay": {
+    "section": "audio",
+    "key": "auto_mute_on_overlay",
+    "default": false
+  },
+  "audio.auto_mute_action": {
+    "section": "audio",
+    "key": "auto_mute_action",
+    "default": "fade_mute",
+    "options": [
+      "fade_mute",
+      "pause"
+    ],
+    "description": "Action when external overlay or Alt-Tab occurs"
+  },
+  "audio.cutscene_auto_pause_enabled": {
+    "section": "audio",
+    "key": "cutscene_auto_pause_enabled",
+    "default": false
+  },
+  "audio.cutscene_action": {
+    "section": "audio",
+    "key": "cutscene_action",
+    "default": "pause",
+    "options": [
+      "pause",
+      "duck"
+    ],
+    "description": "Action on sustained cutscene game audio peaks"
+  },
+  "audio.cutscene_threshold_db": {
+    "section": "audio",
+    "key": "cutscene_threshold_db",
+    "default": -22.0,
+    "min": -48.0,
+    "max": -6.0,
+    "step": 1.0,
+    "description": "Game audio peak threshold for cutscene detection (dB)"
+  },
+  "audio.cutscene_hold_ms": {
+    "section": "audio",
+    "key": "cutscene_hold_ms",
+    "default": 1500,
+    "min": 500,
+    "max": 5000,
+    "step": 100,
+    "description": "Peak hold duration before triggering cutscene action (ms)"
+  },
+  "audio.cutscene_resume_ms": {
+    "section": "audio",
+    "key": "cutscene_resume_ms",
+    "default": 2500,
+    "min": 1000,
+    "max": 10000,
+    "step": 250,
+    "description": "Quiet window before auto-resuming after cutscene (ms)"
+  },
+  "audio.cutscene_duck_pct": {
+    "section": "audio",
+    "key": "cutscene_duck_pct",
+    "default": 85,
+    "min": 50,
+    "max": 95,
+    "step": 5,
+    "description": "Strong duck attenuation percentage for cutscene action"
   },
   "audio.dock_auto_switch_enabled": {
     "section": "audio",
@@ -207,6 +312,37 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "auto_pause_on_sink_loss",
     "default": true,
     "description": "Auto-pause playback when active Bluetooth/HDMI/USB audio output disconnects"
+  },
+  "audio.voice_search_enabled": {
+    "section": "audio",
+    "key": "voice_search_enabled",
+    "default": false
+  },
+  "audio.voice_search_binary_path": {
+    "section": "audio",
+    "key": "voice_search_binary_path",
+    "default": ""
+  },
+  "audio.voice_search_model": {
+    "section": "audio",
+    "key": "voice_search_model",
+    "default": "base",
+    "options": [
+      "tiny",
+      "base",
+      "small"
+    ],
+    "description": "Whisper GGML model size"
+  },
+  "audio.voice_search_language": {
+    "section": "audio",
+    "key": "voice_search_language",
+    "default": "auto"
+  },
+  "audio.voice_search_mic_source": {
+    "section": "audio",
+    "key": "voice_search_mic_source",
+    "default": ""
   },
   "overlay.overlay_enabled": {
     "section": "overlay",
@@ -276,6 +412,36 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "overlay.romanize_overlay_enabled": {
     "section": "overlay",
     "key": "romanize_overlay_enabled",
+    "default": false
+  },
+  "overlay.lyrics_karaoke_enabled": {
+    "section": "overlay",
+    "key": "lyrics_karaoke_enabled",
+    "default": true
+  },
+  "overlay.lyrics_translation_enabled": {
+    "section": "overlay",
+    "key": "lyrics_translation_enabled",
+    "default": false
+  },
+  "overlay.audio_features_badges_enabled": {
+    "section": "overlay",
+    "key": "audio_features_badges_enabled",
+    "default": true
+  },
+  "overlay.audio_features_key_format": {
+    "section": "overlay",
+    "key": "audio_features_key_format",
+    "default": "standard",
+    "options": [
+      "standard",
+      "camelot"
+    ],
+    "description": "Musical key notation format"
+  },
+  "overlay.audio_features_external_fallback": {
+    "section": "overlay",
+    "key": "audio_features_external_fallback",
     "default": false
   },
   "overlay.toast_enabled": {
@@ -394,6 +560,32 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     ],
     "description": "TV Split-View layout override"
   },
+  "overlay.tv_mini_hud_mode": {
+    "section": "overlay",
+    "key": "tv_mini_hud_mode",
+    "default": "auto",
+    "options": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "description": "TV Corner Mini-HUD mode"
+  },
+  "overlay.tv_mini_hud_always_visible": {
+    "section": "overlay",
+    "key": "tv_mini_hud_always_visible",
+    "default": false
+  },
+  "overlay.canvas_enabled": {
+    "section": "overlay",
+    "key": "canvas_enabled",
+    "default": false
+  },
+  "overlay.canvas_overlay_enabled": {
+    "section": "overlay",
+    "key": "canvas_overlay_enabled",
+    "default": false
+  },
   "playback.spotify_client_id": {
     "section": "playback",
     "key": "spotify_client_id",
@@ -504,6 +696,16 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "feature_kill_switches",
     "default": null
   },
+  "features.safe_mode_active": {
+    "section": "features",
+    "key": "safe_mode_active",
+    "default": false
+  },
+  "features.safe_mode_snapshot": {
+    "section": "features",
+    "key": "safe_mode_snapshot",
+    "default": null
+  },
   "features.mpris_enabled": {
     "section": "features",
     "key": "mpris_enabled",
@@ -567,6 +769,11 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "offline_storage_path",
     "default": ""
   },
+  "features.local_music_dirs": {
+    "section": "features",
+    "key": "local_music_dirs",
+    "default": null
+  },
   "features.cache_quota_mb": {
     "section": "features",
     "key": "cache_quota_mb",
@@ -580,6 +787,55 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "features",
     "key": "stats_tracking_enabled",
     "default": true
+  },
+  "features.onboarding_completed": {
+    "section": "features",
+    "key": "onboarding_completed",
+    "default": false
+  },
+  "features.wol_hosts": {
+    "section": "features",
+    "key": "wol_hosts",
+    "default": null
+  },
+  "features.ha_enabled": {
+    "section": "features",
+    "key": "ha_enabled",
+    "default": false
+  },
+  "features.ha_webhook_url": {
+    "section": "features",
+    "key": "ha_webhook_url",
+    "default": ""
+  },
+  "features.ha_mqtt_host": {
+    "section": "features",
+    "key": "ha_mqtt_host",
+    "default": ""
+  },
+  "features.ha_mqtt_port": {
+    "section": "features",
+    "key": "ha_mqtt_port",
+    "default": 1883,
+    "min": 1,
+    "max": 65535,
+    "step": 1,
+    "description": "Home Assistant MQTT broker port"
+  },
+  "features.ha_mqtt_topic": {
+    "section": "features",
+    "key": "ha_mqtt_topic",
+    "default": "deckify/events"
+  },
+  "features.ha_allow_non_local": {
+    "section": "features",
+    "key": "ha_allow_non_local",
+    "default": false
+  },
+  "features.ha_privacy_redact": {
+    "section": "features",
+    "key": "ha_privacy_redact",
+    "default": false
   },
   "chords.gamepad_chords_enabled": {
     "section": "chords",

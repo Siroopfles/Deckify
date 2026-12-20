@@ -261,3 +261,62 @@ class TaskSupervisor:
         self._stop_event = None
         self._ready_event = None
         self._shutting_down = False
+
+
+def _resolve_supervisor(target: Any) -> TaskSupervisor | None:
+    """Resolve a TaskSupervisor from an AppContext, Plugin, subsystem, or TaskSupervisor."""
+    if target is None:
+        return None
+    if isinstance(target, TaskSupervisor):
+        return target
+    sup = getattr(target, "supervisor", None)
+    if isinstance(sup, TaskSupervisor):
+        return sup
+    sup = getattr(target, "_supervisor", None)
+    if isinstance(sup, TaskSupervisor):
+        return sup
+    ctx = getattr(target, "_ctx", None)
+    if ctx is not None:
+        sup = getattr(ctx, "supervisor", None)
+        if isinstance(sup, TaskSupervisor):
+            return sup
+    plugin = getattr(target, "_plugin", None)
+    if plugin is not None:
+        sup = getattr(plugin, "_supervisor", None)
+        if isinstance(sup, TaskSupervisor):
+            return sup
+        p_ctx = getattr(plugin, "_ctx", None)
+        if p_ctx is not None:
+            sup = getattr(p_ctx, "supervisor", None)
+            if isinstance(sup, TaskSupervisor):
+                return sup
+    return None
+
+
+def spawn_supervised(
+    target: Any,
+    name: str,
+    coro_factory: Callable[[], Coroutine[Any, Any, Any]],
+    *,
+    restart: bool = False,
+    base_backoff_s: float = 1.0,
+    max_backoff_s: float = 30.0,
+    loop: asyncio.AbstractEventLoop | None = None,
+) -> asyncio.Task[Any] | None:
+    """Spawn a task via TaskSupervisor when attached, with fallback for standalone unit tests.
+
+    Always accepts a zero-arg coroutine factory so TaskSupervisor can retry/quarantine cleanly.
+    """
+    sup = _resolve_supervisor(target)
+    if sup is not None:
+        return sup.spawn(
+            name,
+            coro_factory,
+            restart=restart,
+            base_backoff_s=base_backoff_s,
+            max_backoff_s=max_backoff_s,
+        )
+    coro = coro_factory()
+    if loop is not None:
+        return loop.create_task(coro, name=name)
+    return asyncio.create_task(coro, name=name)

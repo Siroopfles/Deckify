@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
-import { de } from "./locales/de";
+import type { LocaleResult } from "../contracts/rpc";
 import { en } from "./locales/en";
-import { es } from "./locales/es";
-import { fr } from "./locales/fr";
-import { ja } from "./locales/ja";
-import { ko } from "./locales/ko";
-import { nl } from "./locales/nl";
-import { ptBR } from "./locales/pt-BR";
-import { zhCN } from "./locales/zh-CN";
 import type {
   PluralPrefix,
   SupportedLocale,
@@ -36,17 +29,16 @@ export const SUPPORTED_LOCALES: readonly SupportedLocale[] = [
   "pt-BR",
 ] as const;
 
-export const LOCALE_DICTIONARIES: Record<SupportedLocale, TranslationDictionary> = {
+/**
+ * In-memory locale dictionary cache.
+ * Only `en` is bundled inline (D-10, DEBT-08); non-English locales are loaded
+ * on demand via the backend `get_locale(code)` RPC.
+ */
+export const LOCALE_DICTIONARIES: Partial<Record<SupportedLocale, TranslationDictionary>> = {
   en,
-  nl,
-  de,
-  fr,
-  es,
-  ja,
-  "zh-CN": zhCN,
-  ko,
-  "pt-BR": ptBR,
 };
+
+const inFlightLocales = new Map<SupportedLocale, Promise<TranslationDictionary>>();
 
 const STEAM_LANGUAGE_MAP: Record<string, SupportedLocale> = {
   english: "en",
@@ -93,6 +85,12 @@ interface SteamWindowLike {
 
 let currentUiLanguage: UiLanguageSetting = "auto";
 const subscribers = new Set<() => void>();
+
+function notifySubscribers(): void {
+  for (const cb of subscribers) {
+    cb();
+  }
+}
 
 function normalizeLanguageTag(raw: string | undefined | null): SupportedLocale | null {
   if (typeof raw !== "string") {
@@ -143,6 +141,61 @@ function isSupportedLocale(value: string): value is SupportedLocale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }
 
+export function isLocaleLoaded(locale: SupportedLocale): boolean {
+  return Boolean(LOCALE_DICTIONARIES[locale]);
+}
+
+export function clearLoadedLocales(): void {
+  for (const key of Object.keys(LOCALE_DICTIONARIES) as SupportedLocale[]) {
+    if (key !== "en") {
+      delete LOCALE_DICTIONARIES[key];
+    }
+  }
+  inFlightLocales.clear();
+}
+
+export async function loadLocale(locale: SupportedLocale): Promise<TranslationDictionary> {
+  if (!isSupportedLocale(locale) || locale === "en") {
+    return en;
+  }
+  const cached = LOCALE_DICTIONARIES[locale];
+  if (cached) {
+    return cached;
+  }
+  const existing = inFlightLocales.get(locale);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async (): Promise<TranslationDictionary> => {
+    try {
+      const { callable } = await import("@decky/api");
+      const fetchLocale = callable<[string], LocaleResult>("get_locale");
+      const res = await fetchLocale(locale);
+      if (
+        res &&
+        res.ok &&
+        res.dictionary &&
+        typeof res.dictionary === "object" &&
+        !Array.isArray(res.dictionary)
+      ) {
+        const dict = res.dictionary as unknown as TranslationDictionary;
+        LOCALE_DICTIONARIES[locale] = dict;
+        notifySubscribers();
+        return dict;
+      }
+    } catch {
+      // Fall back gracefully to English when backend RPC is unavailable.
+    } finally {
+      inFlightLocales.delete(locale);
+    }
+    return en;
+  })();
+
+  inFlightLocales.set(locale, task);
+  return task;
+}
+
 export function setUiLanguage(lang: UiLanguageSetting | string): void {
   const next: UiLanguageSetting =
     lang === "auto" || isSupportedLocale(lang) ? lang : "auto";
@@ -150,9 +203,11 @@ export function setUiLanguage(lang: UiLanguageSetting | string): void {
     return;
   }
   currentUiLanguage = next;
-  for (const cb of subscribers) {
-    cb();
+  const resolved = getResolvedLocale();
+  if (resolved !== "en" && !LOCALE_DICTIONARIES[resolved]) {
+    void loadLocale(resolved);
   }
+  notifySubscribers();
 }
 
 export function getUiLanguage(): UiLanguageSetting {
@@ -257,11 +312,70 @@ export function translate(
   return interpolate(template, params);
 }
 
+interface LocaleCallbacks {
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  formatPlural: (
+    prefix: PluralPrefix,
+    count: number,
+    params?: Record<string, string | number>,
+  ) => string;
+}
+
+interface TranslationHandle extends LocaleCallbacks {
+  locale: SupportedLocale;
+  uiLanguage: UiLanguageSetting;
+  setUiLanguage: (lang: UiLanguageSetting | string) => void;
+}
+
+const localeCallbacksCache = new Map<SupportedLocale, LocaleCallbacks>();
+const translationHandleCache = new Map<string, TranslationHandle>();
+
+function getLocaleCallbacks(locale: SupportedLocale): LocaleCallbacks {
+  let cached = localeCallbacksCache.get(locale);
+  if (!cached) {
+    cached = {
+      t: (key: TranslationKey, params?: Record<string, string | number>) =>
+        translate(key, params, locale),
+      formatPlural: (
+        prefix: PluralPrefix,
+        count: number,
+        params?: Record<string, string | number>,
+      ) => formatPlural(prefix, count, params, locale),
+    };
+    localeCallbacksCache.set(locale, cached);
+  }
+  return cached;
+}
+
+function getTranslationHandle(
+  locale: SupportedLocale,
+  uiLanguage: UiLanguageSetting,
+): TranslationHandle {
+  const cacheKey = `${locale}:${uiLanguage}`;
+  let cached = translationHandleCache.get(cacheKey);
+  if (!cached) {
+    const { t, formatPlural: plural } = getLocaleCallbacks(locale);
+    cached = {
+      t,
+      formatPlural: plural,
+      locale,
+      uiLanguage,
+      setUiLanguage,
+    };
+    translationHandleCache.set(cacheKey, cached);
+  }
+  return cached;
+}
+
 export function useTranslation() {
   const [uiLanguage, setLocalLang] = useState<UiLanguageSetting>(currentUiLanguage);
+  const [, setLocaleRevision] = useState<number>(0);
 
   useEffect(() => {
-    const onChange = () => setLocalLang(currentUiLanguage);
+    const onChange = () => {
+      setLocalLang(currentUiLanguage);
+      setLocaleRevision((r) => r + 1);
+    };
     subscribers.add(onChange);
     return () => {
       subscribers.delete(onChange);
@@ -271,20 +385,11 @@ export function useTranslation() {
   const locale: SupportedLocale =
     uiLanguage === "auto" ? detectSteamLocale() : uiLanguage;
 
-  const t = (key: TranslationKey, params?: Record<string, string | number>) =>
-    translate(key, params, locale);
+  useEffect(() => {
+    if (locale !== "en" && !LOCALE_DICTIONARIES[locale]) {
+      void loadLocale(locale);
+    }
+  }, [locale]);
 
-  const plural = (
-    prefix: PluralPrefix,
-    count: number,
-    params?: Record<string, string | number>,
-  ) => formatPlural(prefix, count, params, locale);
-
-  return {
-    t,
-    formatPlural: plural,
-    locale,
-    uiLanguage,
-    setUiLanguage,
-  };
+  return getTranslationHandle(locale, uiLanguage);
 }

@@ -8,6 +8,7 @@ export interface SteamMenuEntry {
   icon: ReactElement;
   order: number;
   onSecondary?: () => void;
+  secondaryLabel?: string;
 }
 
 interface State {
@@ -75,14 +76,32 @@ function isMenuItem(e: unknown): e is MenuElement {
   );
 }
 
-function getMenuPosition(): number {
-  let position = 3;
+export function getMenuPosition(): number {
+  let raw: string | null;
   try {
-    position = Number(localStorage.getItem("DECKIFY_MENU_POSITION") || 3);
+    raw = localStorage.getItem("DECKIFY_MENU_POSITION");
   } catch (err) {
     console.debug("[Deckify Steam Menu] localStorage unavailable:", err);
+    return 3;
   }
-  return !Number.isFinite(position) || position < 1 || position > 9 ? 3 : position;
+  if (raw === null || raw.trim() === "") return 3;
+  const position = Number(raw);
+  if (!Number.isFinite(position)) return 3;
+  const intPos = Math.trunc(position);
+  return intPos < 1 || intPos > 9 ? 3 : intPos;
+}
+
+export function setMenuPosition(pos: number): number {
+  const numeric = Number(pos);
+  const clamped = !Number.isFinite(numeric)
+    ? 3
+    : Math.min(9, Math.max(1, Math.trunc(numeric)));
+  try {
+    localStorage.setItem("DECKIFY_MENU_POSITION", String(clamped));
+  } catch (err) {
+    console.debug("[Deckify Steam Menu] localStorage write failed:", err);
+  }
+  return clamped;
 }
 
 function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>): unknown {
@@ -128,7 +147,7 @@ function injectMenuItems(output: unknown, s: State, arrays: Set<MenuElement[]>):
           : { onFocus: template.props?.onFocus }),
         ...(entry.onSecondary
           ? {
-              onSecondaryActionDescription: "Change Position",
+              onSecondaryActionDescription: entry.secondaryLabel || "Change Position",
               onSecondaryButton: entry.onSecondary,
             }
           : {}),

@@ -456,7 +456,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.plugin.play_tracks.assert_awaited_once()
 
     async def test_plugin_resilience_rpcs_and_status_integration(self):
-        from test_token_refresh import main
+        import main
 
         plugin = main.Plugin()
         plugin._settings = dict(main.DEFAULT_SETTINGS)
@@ -473,7 +473,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(status["settings"]["resilience_auto_resume"])
         self.assertEqual(status["settings"]["resilience_bookmark_expiry_hours"], 12)
 
-        with patch.object(main, "_save_settings"):
+        with patch("py_modules.core.config._save_settings_impl"):
             res_set = await plugin.set_setting("resilience_bookmark_expiry_hours", 8)
             self.assertTrue(res_set["ok"])
             self.assertEqual(plugin._settings["resilience_bookmark_expiry_hours"], 8)
@@ -539,7 +539,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         self.plugin.play_tracks.assert_not_awaited()
 
         # 4. _poll_playback updates _active_device before snapshot_from_state and passes was_playing=False for remote
-        from test_token_refresh import main
+        import main
 
         p = main.Plugin()
         p._settings = dict(main.DEFAULT_SETTINGS)
@@ -567,7 +567,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
             },
         }
         with patch.object(main.decky, "emit", new_callable=AsyncMock), \
-             patch.object(main, "_exec", AsyncMock(return_value=player_payload)):
+             patch("py_modules.core.process._exec_impl", AsyncMock(return_value=player_payload)):
             ok = await p._poll_playback()
         self.assertTrue(ok)
         self.assertEqual(p._active_device["id"], "phone1")

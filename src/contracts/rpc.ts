@@ -41,6 +41,7 @@ export interface TrackMeta {
   artist_id?: string | null;
   album_id?: string | null;
   media_type?: string | null;
+  description?: string | null;
 }
 
 export interface SpotifyDevice {
@@ -198,6 +199,8 @@ export interface SyncedLine {
   timeMs: number;
   text: string;
   romanized?: string | null;
+  translation?: string | null;
+  words?: Record<string, unknown>[] | null;
 }
 
 export interface ChordBindingsMap {
@@ -209,6 +212,7 @@ export interface ChordBindingsMap {
   toggle_like?: number[] | null;
   cycle_pinned?: number[] | null;
   toggle_lyrics?: number[] | null;
+  pocket_mode?: number[] | null;
 }
 
 export interface DuckingState {
@@ -238,14 +242,32 @@ export interface AudioSettings {
   voice_ducking_enabled?: boolean;
   voice_ducking_volume?: number;
   voice_ducking_hold_delay?: number;
-  eq_preset?: "flat" | "bass" | "vocal" | "gaming" | "deck_speakers" | "late_night" | "custom";
+  eq_preset?: "flat" | "bass" | "vocal" | "gaming" | "deck_speakers" | "tv_soundbar" | "late_night" | "custom";
   eq_custom_bands?: number[];
+  eq_preamp_mode?: "auto" | "manual";
+  eq_preamp_db?: number;
+  bluetooth_audio_profiles?: Record<string, Record<string, unknown>>;
+  audio_latency_offset_ms?: number;
+  sink_latency_offsets?: Record<string, number>;
+  auto_mute_on_overlay?: boolean;
+  auto_mute_action?: "fade_mute" | "pause";
+  cutscene_auto_pause_enabled?: boolean;
+  cutscene_action?: "pause" | "duck";
+  cutscene_threshold_db?: number;
+  cutscene_hold_ms?: number;
+  cutscene_resume_ms?: number;
+  cutscene_duck_pct?: number;
   dock_auto_switch_enabled?: boolean;
   dock_target_sink?: string;
   dock_respect_bluetooth?: boolean;
   dock_pause_on_undock?: boolean;
   dock_toast_enabled?: boolean;
   auto_pause_on_sink_loss?: boolean;
+  voice_search_enabled?: boolean;
+  voice_search_binary_path?: string;
+  voice_search_model?: "tiny" | "base" | "small";
+  voice_search_language?: string;
+  voice_search_mic_source?: string;
 }
 
 export interface OverlaySettings {
@@ -259,6 +281,11 @@ export interface OverlaySettings {
   romanize_lyrics_enabled?: boolean;
   romanize_display_style?: "dual" | "romanized_only";
   romanize_overlay_enabled?: boolean;
+  lyrics_karaoke_enabled?: boolean;
+  lyrics_translation_enabled?: boolean;
+  audio_features_badges_enabled?: boolean;
+  audio_features_key_format?: "standard" | "camelot";
+  audio_features_external_fallback?: boolean;
   toast_enabled?: boolean;
   toast_sound_enabled?: boolean;
   toast_position?: string;
@@ -272,6 +299,10 @@ export interface OverlaySettings {
   tv_visualizer_style?: "left_bars" | "bottom_strip" | "mirrored_bars";
   tv_burnin_guard_enabled?: boolean;
   tv_layout_override?: "auto" | "tv" | "handheld";
+  tv_mini_hud_mode?: "auto" | "on" | "off";
+  tv_mini_hud_always_visible?: boolean;
+  canvas_enabled?: boolean;
+  canvas_overlay_enabled?: boolean;
 }
 
 export interface PlaybackSettings {
@@ -295,6 +326,8 @@ export interface PlaybackSettings {
 
 export interface FeaturesSettings {
   feature_kill_switches?: Record<string, boolean>;
+  safe_mode_active?: boolean;
+  safe_mode_snapshot?: Record<string, boolean> | null;
   mpris_enabled?: boolean;
   mpris_auto_proxy?: boolean;
   eco_mode_enabled?: boolean;
@@ -306,8 +339,18 @@ export interface FeaturesSettings {
   travel_mode_show_when_online?: boolean;
   offline_min_free_gb?: number;
   offline_storage_path?: string;
+  local_music_dirs?: string[];
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
+  onboarding_completed?: boolean;
+  wol_hosts?: Record<string, unknown>[];
+  ha_enabled?: boolean;
+  ha_webhook_url?: string;
+  ha_mqtt_host?: string;
+  ha_mqtt_port?: number;
+  ha_mqtt_topic?: string;
+  ha_allow_non_local?: boolean;
+  ha_privacy_redact?: boolean;
 }
 
 export interface ChordsSettings {
@@ -354,6 +397,14 @@ export interface StartOAuthResult {
   ok: boolean;
   landing_url?: string | null;
   redirect_uri?: string | null;
+  error?: string | null;
+}
+
+export interface PendingClientIdResult {
+  ok: boolean;
+  pending?: boolean | null;
+  masked_client_id?: string | null;
+  expires_in_seconds?: number | null;
   error?: string | null;
 }
 
@@ -481,4 +532,129 @@ export interface QueueResult {
 export interface FeatureStatusesResult {
   ok?: boolean | null;
   features?: FeatureStatus[] | null;
+}
+
+export interface LocalLibraryResult {
+  ok: boolean;
+  tracks?: Record<string, unknown>[] | null;
+  artists?: Record<string, unknown>[] | null;
+  albums?: Record<string, unknown>[] | null;
+  folders?: Record<string, unknown>[] | null;
+  error?: string | null;
+}
+
+export interface ProfilesResult {
+  ok: boolean;
+  active_profile_id?: string | null;
+  profiles?: Record<string, unknown>[] | null;
+  max_profiles?: number | null;
+  error?: string | null;
+}
+
+export interface SteamUsersResult {
+  ok: boolean;
+  users?: Record<string, unknown>[] | null;
+  error?: string | null;
+}
+
+export interface LatencyOffsetResult {
+  ok: boolean;
+  offset_ms?: number | null;
+  error?: string | null;
+}
+
+export interface VoiceSearchStatusResult {
+  ok: boolean;
+  enabled?: boolean | null;
+  available?: boolean | null;
+  reason?: string | null;
+  state?: string | null;
+  error?: string | null;
+}
+
+export interface TrackCanvasResult {
+  ok: boolean;
+  canvas_url?: string | null;
+  fallback?: boolean | null;
+  reason?: string | null;
+  error?: string | null;
+}
+
+export interface PocketModeStatusResult {
+  ok: boolean;
+  active?: boolean | null;
+  error?: string | null;
+}
+
+export interface HaSecretsResult {
+  ok: boolean;
+  has_webhook_token?: boolean | null;
+  has_mqtt_credentials?: boolean | null;
+  error?: string | null;
+}
+
+export interface HaStatusResult {
+  ok: boolean;
+  enabled?: boolean | null;
+  has_webhook_token?: boolean | null;
+  has_mqtt_credentials?: boolean | null;
+  webhook_configured?: boolean | null;
+  mqtt_configured?: boolean | null;
+  allow_non_local?: boolean | null;
+  privacy_redact?: boolean | null;
+  error?: string | null;
+}
+
+export interface SafeModeCheck {
+  id: string;
+  name: string;
+  ok: boolean;
+  status: string;
+  detail: string;
+  affected_features?: string[] | null;
+  evidence?: string[] | null;
+}
+
+export interface SafeModeDiagnosticsResult {
+  ok: boolean;
+  healthy?: boolean | null;
+  checks?: SafeModeCheck[] | null;
+  failing_features?: string[] | null;
+  safe_mode_active?: boolean | null;
+  has_snapshot?: boolean | null;
+  snapshot_features?: Record<string, boolean> | null;
+  error?: string | null;
+}
+
+export interface SafeModeStatusResult {
+  ok: boolean;
+  safe_mode_active?: boolean | null;
+  has_snapshot?: boolean | null;
+  snapshot_features?: Record<string, boolean> | null;
+  quarantined_features?: string[] | null;
+  error?: string | null;
+}
+
+export interface MprisStatusResult {
+  ok?: boolean | null;
+  enabled?: boolean | null;
+  running?: boolean | null;
+  error?: string | null;
+}
+
+export interface ResilienceStatusResult {
+  ok?: boolean | null;
+  error?: string | null;
+}
+
+export interface TvContextResult {
+  ok?: boolean | null;
+  error?: string | null;
+}
+
+export interface LocaleResult {
+  ok: boolean;
+  code?: string | null;
+  dictionary?: Record<string, unknown> | null;
+  error?: string | null;
 }

@@ -37,6 +37,7 @@ class TestEqualizerHelpers(unittest.TestCase):
             "vocal",
             "gaming",
             "deck_speakers",
+            "tv_soundbar",
             "late_night",
             "custom",
         }
@@ -107,6 +108,35 @@ class TestEqualizerHelpers(unittest.TestCase):
         self.assertIn('"eq_band_0:Gain" 5.0', params)
         self.assertIn('"eq_band_1:Gain" 6.0', params)
         self.assertIn('"eq_band_9:Gain" 1.0', params)
+
+    def test_manual_preamp_and_clipping_warning(self):
+        bands = [4.0] + [0.0] * 9
+        # Auto mode default
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands), -4.0)
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands, preamp_mode="auto", preamp_db=5.0), -4.0)
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="auto", preamp_db=5.0))
+
+        # Manual clamp & invalid input guards
+        self.assertEqual(equalizer.clamp_preamp_db(-15.0), -12.0)
+        self.assertEqual(equalizer.clamp_preamp_db(10.0), 6.0)
+        self.assertEqual(equalizer.clamp_preamp_db(float("nan")), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(float("inf")), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(True), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db("bad"), 0.0)
+        self.assertEqual(equalizer.clamp_preamp_db(2.36), 2.4)
+
+        # Manual mode + soft clipping warning (no hard clamp)
+        self.assertEqual(equalizer.resolve_effective_preamp_db(bands, preamp_mode="manual", preamp_db=3.0), 3.0)
+        self.assertTrue(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=3.0))
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=-4.0))
+        self.assertFalse(equalizer.is_clipping_warning(bands, preamp_mode="manual", preamp_db=-6.0))
+
+        # Config and pw-cli reflect manual preamp multiplier
+        expected_mult = round(10.0 ** (3.0 / 20.0), 6)
+        conf = equalizer.generate_filter_chain_conf(bands, preamp_mode="manual", preamp_db=3.0)
+        self.assertIn(f'"Mult" = {expected_mult}', conf)
+        params = equalizer.build_pw_cli_params(bands, preamp_mode="manual", preamp_db=3.0)
+        self.assertIn(f'"eq_preamp:Mult" {expected_mult}', params)
 
 
 class TestCommonSettingsEQ(unittest.TestCase):
@@ -211,7 +241,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(os.path.exists(self.conf_path))
             mock_popen.assert_called_once()
             popen_cmd = mock_popen.call_args[0][0]
-            self.assertIn("pipewire", popen_cmd)
+            self.assertIn("/usr/bin/pipewire", popen_cmd)
             self.assertIn("-c", popen_cmd)
             self.assertIn(self.conf_path, popen_cmd)
             self.assertNotIn("LD_LIBRARY_PATH", mock_popen.call_args[1].get("env", {}))
@@ -223,11 +253,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(pw_cli_calls), 1)
             self.assertIn("222", pw_cli_calls[0])
 
-            # Now switch to flat -> true bypass teardown
-            res_flat = await self.mgr.apply_preset("flat")
+            # Now switch to flat -> true bypass teardown (process-group kill)
+            with patch("os.killpg") as mock_killpg, patch("os.getpgid", return_value=5555):
+                res_flat = await self.mgr.apply_preset("flat")
             self.assertTrue(res_flat["ok"])
             self.assertTrue(res_flat["bypassed"])
-            fake_proc.terminate.assert_called_once()
+            mock_killpg.assert_called_once()
             self.assertIsNone(self.mgr._process)
             self.assertIsNone(self.mgr._node_id)
             self.assertFalse(os.path.exists(self.mgr.pid_path))
@@ -405,16 +436,27 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             mock_apply.assert_awaited_once_with("custom", custom_bands=[2.5] * 10)
 
     async def test_eq_pid_lifecycle_and_cleanup_stale_process(self):
+        import builtins
+        import io
+
+        orig_open = builtins.open
+        conf = os.path.abspath(self.mgr.conf_path)
+
+        def fake_open(path, mode="r", *args, **kwargs):
+            if path == "/proc/98765/cmdline":
+                return io.BytesIO(f"/usr/bin/pipewire\x00-c\x00{conf}\x00".encode())
+            return orig_open(path, mode, *args, **kwargs)
+
         with open(self.mgr.pid_path, "w", encoding="utf-8") as f:
             f.write("98765")
         with (
             patch("os.kill") as mock_kill,
+            patch("builtins.open", side_effect=fake_open),
             patch.object(self.mgr, "_fallback_to_hardware_sink", new_callable=AsyncMock) as mock_fb,
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_awaited_once()
-            self.assertEqual(mock_kill.call_args_list[0][0], (98765, 0))
-            self.assertEqual(mock_kill.call_args_list[1][0], (98765, 15))
+            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 15)])
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
         # Corrupted 0 / -1 PIDs must never call os.kill
@@ -451,7 +493,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
-            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
+            mock_kill.assert_not_called()  # never signal a foreign/system process
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
         # 2. Matching pipewire process -> fallback and send SIGTERM
@@ -460,7 +502,8 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
 
         def fake_open_pipewire(path, mode="r", *args, **kwargs):
             if path == cmdline_target:
-                return io.BytesIO(b"pipewire\x00-c\x00/home/deck/.config/deckify/eq-filter-chain.conf\x00")
+                conf = os.path.abspath(self.mgr.conf_path)
+                return io.BytesIO(f"/usr/bin/pipewire\x00-c\x00{conf}\x00".encode())
             return orig_open(path, mode, *args, **kwargs)
 
         with (
@@ -473,7 +516,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             mock_fb.assert_awaited_once()
             self.assertEqual(
                 mock_kill.call_args_list,
-                [unittest.mock.call(98765, 0), unittest.mock.call(98765, 15)],
+                [unittest.mock.call(98765, 15)],
             )
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
@@ -494,7 +537,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         ):
             await self.mgr.cleanup_stale_process()
             mock_fb.assert_not_awaited()
-            self.assertEqual(mock_kill.call_args_list, [unittest.mock.call(98765, 0)])
+            mock_kill.assert_not_called()  # never signal a foreign/system process
             self.assertFalse(os.path.exists(self.mgr.pid_path))
 
     async def test_clear_ephemeral_override_flat_migrates_sink_before_stop(self):
@@ -725,7 +768,7 @@ class TestSinkIsolationAndVolumeEQ(unittest.IsolatedAsyncioTestCase):
             mock_emit.assert_awaited_once_with("eq_preset_changed", {"preset": "vocal"})
 
 
-from test_token_refresh import main  # noqa: E402
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
@@ -825,6 +868,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch("os.path.isfile", return_value=True),
             patch("os.makedirs"),
             patch("subprocess.Popen", return_value=fake_proc),
@@ -894,6 +939,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new_callable=AsyncMock),
             patch.object(self.plugin, "_configure_pipewire_clock", new_callable=AsyncMock),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch("os.path.isfile", return_value=True),
             patch("os.makedirs"),
             patch("subprocess.Popen", return_value=fake_proc),
@@ -942,6 +989,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
             patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch.object(self.plugin, "_write_pid"),
             patch.object(self.plugin, "_start_monitor"),
             patch.object(main.os.path, "isfile", return_value=True),
@@ -964,6 +1013,8 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
             patch.object(self.plugin, "_kill_spotify_client", new=AsyncMock()),
             patch.object(self.plugin, "_configure_pipewire_clock", new=AsyncMock()),
             patch.object(self.plugin, "_kill_stale_librespot"),
+            patch("py_modules.domains.audio.lifecycle._prepare_librespot_cache_dir"),
+            patch("py_modules.domains.audio.lifecycle._prepare_onevent_socket_dir"),
             patch.object(self.plugin, "_write_pid"),
             patch.object(self.plugin, "_start_monitor"),
             patch.object(main.os.path, "isfile", return_value=True),
@@ -983,6 +1034,50 @@ class TestMainEqualizerIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertIn("libpipewire-module-filter-chain", conf)
         self.assertNotIn("quantum", conf.lower())
         self.assertNotIn("node.latency", conf.lower())
+
+    async def test_bt_profile_baseline_and_game_override_priority(self):
+        self.plugin._settings["eq_preset"] = "vocal"
+        self.plugin._settings["eq_preamp_mode"] = "auto"
+        self.plugin._settings["eq_preamp_db"] = 0.0
+        mgr = equalizer.EqualizerManager(self.plugin)
+        applied: list[tuple[str, list[float] | None, str, float | None]] = []
+
+        async def fake_apply(preset, custom_bands=None):
+            mode, db = mgr.get_effective_preamp()
+            applied.append((preset, custom_bands, mode, db))
+            return {"ok": True, "preset": preset}
+
+        with patch.object(mgr, "apply_preset", side_effect=fake_apply):
+            # 1. BT profile applies immediately when no game override is active
+            bt_bands = [3.0, 2.0] + [0.0] * 8
+            ok = await mgr.set_bt_profile_override("custom", bt_bands, preamp_mode="manual", preamp_db=-2.0)
+            self.assertTrue(ok)
+            self.assertEqual(mgr.get_effective_preamp(), ("manual", -2.0))
+            self.assertEqual(applied[-1], ("custom", bt_bands, "manual", -2.0))
+
+            # 2. Game ephemeral override takes precedence over BT profile
+            await mgr.apply_ephemeral_preset("gaming", app_id=1091500, app_name="Cyberpunk 2077")
+            self.assertTrue(mgr.has_ephemeral_override)
+            self.assertEqual(applied[-1][0], "gaming")
+
+            # 3. BT reconnect while game is active defers live apply (returns False)
+            new_bt_bands = [5.0, 4.0] + [0.0] * 8
+            deferred = await mgr.set_bt_profile_override(
+                "tv_soundbar", new_bt_bands, preamp_mode="manual", preamp_db=-3.0
+            )
+            self.assertFalse(deferred)
+            self.assertEqual(applied[-1][0], "gaming")
+
+            # 4. Game exit restores BT profile EQ/preamp instead of global "vocal"
+            await mgr.clear_ephemeral_override()
+            self.assertFalse(mgr.has_ephemeral_override)
+            self.assertEqual(applied[-1], ("tv_soundbar", new_bt_bands, "manual", -3.0))
+
+            # 5. BT disconnect restores global EQ and global preamp
+            restored = await mgr.clear_bt_profile_override()
+            self.assertTrue(restored)
+            self.assertEqual(mgr.get_effective_preamp(), ("auto", 0.0))
+            self.assertEqual(applied[-1], ("vocal", None, "auto", 0.0))
 
 
 if __name__ == "__main__":

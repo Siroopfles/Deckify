@@ -55,6 +55,8 @@ describe("chords schema and defaults", () => {
       "toggle_like",
       "cycle_pinned",
       "toggle_lyrics",
+      "voice_search",
+      "pocket_mode",
     ]);
 
     expect(DEFAULT_CHORD_BINDINGS).toEqual({
@@ -66,6 +68,8 @@ describe("chords schema and defaults", () => {
       toggle_like: [],
       cycle_pinned: [],
       toggle_lyrics: [],
+      voice_search: [],
+      pocket_mode: [],
     });
   });
 });

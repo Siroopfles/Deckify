@@ -6,6 +6,7 @@ import os
 import time
 
 from py_modules.core.decky_shim import decky
+from py_modules.core.supervisor import spawn_supervised
 
 DEFAULT_SYSFS_POWER_SUPPLY = "/sys/class/power_supply"
 DOCKED_STATUSES = frozenset({"docked", "bluetooth_held", "manual_override"})
@@ -119,7 +120,7 @@ class PowerGovernor:
         if self._running:
             return
         self._running = True
-        self._monitor_task = asyncio.create_task(self._monitor_loop())
+        self._monitor_task = spawn_supervised(self, "eco_monitor", self._monitor_loop)
 
     async def stop(self) -> None:
         """Stop the background power-supply supervision loop."""
@@ -173,9 +174,9 @@ class PowerGovernor:
         try:
             res = decky.emit("eco_status_changed", status_dict)
             if asyncio.iscoroutine(res):
-                asyncio.create_task(res)
-        except Exception:
-            pass
+                spawn_supervised(self, "eco_status_emit", lambda _c=res: _c)
+        except Exception as _exc:
+            decky.logger.debug(f'[eco:178] suppressed error: {_exc}')
 
     async def evaluate_now(self) -> dict:
         """Evaluate sysfs battery, dock state, active game, and idle sleep timeout."""

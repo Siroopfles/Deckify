@@ -69,6 +69,8 @@ vi.mock("@decky/ui", () => ({
   DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
   Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
   TextField: (props: any) => ({ type: "TextField", props }),
+  Dropdown: (props: any) => ({ type: "Dropdown", props }),
+  SliderField: (props: any) => ({ type: "SliderField", props }),
   GamepadButton: { DIR_UP: 9, DIR_DOWN: 10 },
 }));
 
@@ -221,7 +223,7 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
       onRemovePlaylistTrack,
     });
     const tree1 = expandTree(PlaylistsTab(props));
-    const filterField = findNodes(tree1, (n) => n.type === TextField && n.props.label === "Filter tracks")[0];
+    const filterField = findNodes(tree1, (n) => n.type === TextField && n.props["data-testid"] === "playlist-search-input")[0];
     filterField.props.onChange({ target: { value: "Beta" } });
 
     stateIdx = 0;
@@ -258,16 +260,15 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
       activePlaylist: { id: "pl-1", name: "My Playlist", uri: "spotify:playlist:pl-1", is_editable: true },
     });
     const detailTree1 = expandTree(PlaylistsTab(detailProps));
-    const trField = findNodes(detailTree1, (n) => n.type === TextField && n.props.label === "Filter tracks")[0];
+    const trField = findNodes(detailTree1, (n) => n.type === TextField && n.props["data-testid"] === "playlist-search-input")[0];
     trField.props.onChange({ target: { value: "zzzz" } });
 
     stateIdx = 0;
     refIdx = 0;
     const detailEmpty = expandTree(PlaylistsTab(detailProps));
-    const trText = collectText(detailEmpty);
-    expect(trText).toContain("No tracks match");
-    expect(trText).toContain("zzzz");
-    expect(trText).toContain("Clear the track filter to view all songs.");
+    const emptyBox = findNodes(detailEmpty, (n) => n.props?.["data-testid"] === "track-filter-empty")[0];
+    expect(emptyBox).toBeDefined();
+    expect(findNodes(emptyBox, (n) => n.props?.["data-testid"] === "playlist-filter-empty-reset")[0]).toBeDefined();
   });
 
   it("sets initial focus on Cancel in PlaylistDeleteConfirmModal", () => {
@@ -496,7 +497,7 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
     stateIdx = 0;
     refIdx = 0;
     const clearedTree = expandTree(PlaylistsTab(props));
-    const trField = findNodes(clearedTree, (n) => n.type === TextField && n.props.label === "Filter tracks")[0];
+    const trField = findNodes(clearedTree, (n) => n.type === TextField && n.props["data-testid"] === "playlist-search-input")[0];
     trField.props.onChange({ target: { value: "Solar Dawn" } });
     stateIdx = 0;
     refIdx = 0;
@@ -523,29 +524,30 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
     });
 
     const tree1 = expandTree(PlaylistsTab(props));
-    const sortBar = findNodes(tree1, (n) => n.props?.["data-testid"] === "track-sort-bar")[0];
+    const sortBar = findNodes(tree1, (n) => n.props?.["data-testid"] === "track-filter-sort-bar")[0];
     expect(sortBar).toBeDefined();
     expect(sortBar.props["flow-children"]).toBe("horizontal");
-    const sortChips = findNodes(sortBar, (n) => n.type === InteractiveRow);
-    expect(sortChips.map((c) => collectText(c).trim())).toEqual([
-      "Custom Order",
-      "Title",
-      "Artist",
-      "Album",
-      "Duration",
-      "Date Added",
+    const sortWrap = findNodes(sortBar, (n) => n.props?.["data-testid"] === "playlist-sort-select")[0];
+    expect(sortWrap).toBeDefined();
+    const dropdown1 = findNodes(sortWrap, (n) => n.type === "Dropdown")[0];
+    expect(dropdown1.props.rgOptions.map((o: any) => o.data)).toEqual([
+      "custom",
+      "title",
+      "artist",
+      "added_at",
+      "duration",
     ]);
 
-    const selectSort = (label: string, currentTree: any) => {
-      const bar = findNodes(currentTree, (n) => n.props?.["data-testid"] === "track-sort-bar")[0];
-      const chip = findNodes(bar, (n) => n.type === InteractiveRow && collectText(n).trim() === label)[0];
-      chip.props.onClick();
+    const selectSort = (data: string, currentTree: any) => {
+      const bar = findNodes(currentTree, (n) => n.props?.["data-testid"] === "playlist-sort-select")[0];
+      const dd = findNodes(bar, (n) => n.type === "Dropdown")[0];
+      dd.props.onChange({ data });
       stateIdx = 0;
       refIdx = 0;
       return expandTree(PlaylistsTab(props));
     };
 
-    const titleTree = selectSort("Title", tree1);
+    const titleTree = selectSort("title", tree1);
     const titleRows = findNodes(titleTree, (n) => n.type === TrackRowItem);
     expect(titleRows.map((r) => r.props.track.name)).toEqual(["Alpha", "Bravo", "Charlie"]);
     expect(titleRows.map((r) => r.props.index)).toEqual([1, 2, 0]);
@@ -559,20 +561,17 @@ describe("PlaylistsTab Phase 27 CRUD, filtering, ownership & Grab/Move (27-04)",
     const afterBlockedGrabTree = expandTree(PlaylistsTab(props));
     expect(onGrabStateChange).toHaveBeenLastCalledWith(false);
 
-    const artistTree = selectSort("Artist", afterBlockedGrabTree);
+    const artistTree = selectSort("artist", afterBlockedGrabTree);
     expect(findNodes(artistTree, (n) => n.type === TrackRowItem).map((r) => r.props.track.artist)).toEqual(["Amy", "Ben", "Zed"]);
 
-    const albumTree = selectSort("Album", artistTree);
-    expect(findNodes(albumTree, (n) => n.type === TrackRowItem).map((r) => r.props.track.album)).toEqual(["Earth", "Moon", "Sun"]);
-
-    const durationTree = selectSort("Duration", albumTree);
+    const durationTree = selectSort("duration", artistTree);
     expect(findNodes(durationTree, (n) => n.type === TrackRowItem).map((r) => r.props.track.duration_ms)).toEqual([120000, 200000, 300000]);
 
-    const addedTree = selectSort("Date Added", durationTree);
-    expect(findNodes(addedTree, (n) => n.type === TrackRowItem).map((r) => r.props.track.id)).toEqual(["t2", "t3", "t1"]);
+    const addedTree = selectSort("added_at", durationTree);
+    expect(findNodes(addedTree, (n) => n.type === TrackRowItem).map((r) => r.props.track.id)).toEqual(["t1", "t3", "t2"]);
 
     // Restoring Custom Order re-enables canReorder
-    const customTree = selectSort("Custom Order", addedTree);
+    const customTree = selectSort("custom", addedTree);
     const customRows = findNodes(customTree, (n) => n.type === TrackRowItem);
     expect(customRows.map((r) => r.props.track.id)).toEqual(["t1", "t2", "t3"]);
     expect(customRows.every((r) => r.props.canReorder === true)).toBe(true);

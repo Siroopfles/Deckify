@@ -7,7 +7,9 @@
 - ✅ **v0.6: Audio DSP, Docked Flow & System Resilience** — Phases 13-18.1 (shipped 2026-11-18) — [Full Archive](.planning/milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7: Studio, Living Room TV, Offline Travel & Ultimate Immersion** — Phases 19-30.1 (shipped 2026-12-03) — [Full Archive](.planning/milestones/v0.7-ROADMAP.md)
 - ✅ **v0.8.0-beta.6: Industry Standards Modernization & Beta Readiness** — Phases 31-37.4.1 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.6-ROADMAP.md)
-- 🚧 **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (in progress)
+- ✅ **v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure** — Phase 38 (shipped 2026-12-13) — [Full Archive](.planning/milestones/v0.8.0-beta.7-ROADMAP.md)
+- ✅ **v0.9.0-beta.1: UI/UX Revamp, Settings Overhaul & Next-Gen Features** — Phases 39-45.1 (shipped 2026-12-15) — [Full Archive](.planning/milestones/v0.9.0-beta.1-ROADMAP.md)
+- 🚧 **v0.9.0-beta.2: Audit Remediation & 1.0 Hardening** — Phases 46-51 (in progress)
 
 ## Phases
 
@@ -96,41 +98,45 @@
 
 </details>
 
-## Active Milestone: v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure
+<details>
+<summary>✅ v0.8.0-beta.7: CI Strict Quality Gates & PR #29 Closure (Phase 38) — SHIPPED 2026-12-13</summary>
 
-- [ ] **Phase 38: CI Strict Quality Gates & PR #29 Closure** — Restore all strict lint/type/coverage/SAST gates without relaxing thresholds and get PR #29 100% green for merge into `main`.
+- [x] **Phase 38: CI Strict Quality Gates & PR #29 Closure** (7/7 plans) — Restored strict `ruff`/`mypy`/coverage/SAST gates, fixed 2 CI-only Hypothesis fuzz failures, aligned GitHub Ruleset `28869787` (`Python Verification Pyramid`), and merged PR #29 into `main` (completed 2026-12-13)
 
-### Phase 38: CI Strict Quality Gates & PR #29 Closure
+*Archived in:* [.planning/milestones/v0.8.0-beta.7-ROADMAP.md](.planning/milestones/v0.8.0-beta.7-ROADMAP.md)
 
-**Goal:** Resolve all remaining CI failures on PR #29 strictly (zero relaxed thresholds) so `v0.8.0-beta.7` can be merged into `main` immediately before opening `v0.9.0-beta.1`.
-**Depends on:** Nothing
-**Requirements:** CI-01, CI-02, CI-03, CI-04, CI-05
-**Success Criteria:**
-1. `ruff check .` passes with the full `select = ["E", "F", "I", "UP", "B", "SIM"]` rule set and zero temporary ignores in `pyproject.toml`.
-2. `mypy py_modules/contracts py_modules/core` passes with `strict = true`.
-3. `pnpm exec vitest run --coverage` passes with `>= 95%` global `lines`, `functions`, and `statements` coverage in `vitest.config.ts`.
-4. `scripts/check_test_parity.py`, `pytest --cov-fail-under=95`, and `pytest -m "fuzz or chaos"` all pass in CI.
-5. Bandit SARIF upload runs without the `-ll` filter and all PR #29 checks are green and ready to merge.
-**Plans:** 7 plans
+</details>
 
-Plans:
-- [ ] 38-01-PLAN.md — Wave 1: Mechanical CI config, test-parity baseline path, Bandit `-ll` removal & `B607` triage, `cjk_tables.py` dedup, full `ruff` rule set (CI-01, CI-04, CI-05)
-- [ ] 38-02-PLAN.md — Wave 2: Scoped `mypy` strict flags override fix + resolve all 139 errors in `py_modules/contracts` and `py_modules/core` (CI-02)
-- [ ] 38-03-PLAN.md — Wave 2: Frontend Vitest `>= 95%` coverage (`steamMenu.test.tsx`, `themeBus.test.ts`, expanded `rpcClient.test.ts` & `pluginRuntime.test.tsx`) (CI-03)
-- [ ] 38-05-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/library` (CI-04)
-- [ ] 38-06-PLAN.md — Wave 2: Backend coverage boost for `py_modules/domains/playback` and `py_modules/domains/audio` (CI-04)
-- [ ] 38-04-PLAN.md — Wave 3: Fix 3 legacy e2e assertions + `py_modules/core` coverage boost + full `pytest --cov-fail-under=95` & `fuzz or chaos` gate (CI-04)
-- [ ] 38-07-PLAN.md — Wave 4: Full local gate run, push to `origin` (`Siroopfles/Deckify`), confirm all 18 non-skipped PR #29 checks pass (CI-01..CI-05)
+<details>
+<summary>✅ v0.9.0-beta.1: UI/UX Revamp, Settings Overhaul & Next-Gen Features (Phases 39-45.1) — SHIPPED 2026-12-15</summary>
+
+- [x] **Phase 39: UI/UX Revamp, Settings Overhaul & QAM Polish** (5/5 plans) — Categorized/searchable `SettingsTab`, Cache & Storage dashboard, First-Run Onboarding Wizard, Steam Menu `Y` switch, Move-to-Folder UI, and QAM styling polish (`UI-01`..`UI-06`).
+- [x] **Phase 40: Local Music Library & Multi-Account Switcher** (6/6 plans) — Pure-stdlib MP3/FLAC library browser (`~/Music` & Steam soundtracks) with Base64 cover-art proxy, plus isolated multi-account Spotify profile switcher (`LOCAL-01`, `MULTI-01`). (completed 2026-12-13)
+- [x] **Phase 41: Playlist Studio, Discovery, Lyrics & Podcasts** (6/6 plans) — Playlist Duplicate & Dead-Track Cleaner, in-playlist search/sort/filter, BPM/Energy/Key badges, Smart Shuffle, Release Radar / New Drops, podcast chapters, and NetEase `klyric`/`tlyric` (`LIB-01`..`LIB-05`).
+- [x] **Phase 42: Audio DSP 2.0, Bluetooth Profiles & Smart Ducking** (5/5 plans) — EQ preamp + `TV / Soundbar` preset, per-device Bluetooth Audio Profiles, Auto-Mute, Cutscene Auto-Pause, and Live Audio Latency Calibration Helper (`DSP-01`..`DSP-05`).
+- [x] **Phase 43: Offline Voice Search** (5/5 plans) — Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone with local-only processing and graceful fallback (`VOICE-01`). (completed 2026-12-14)
+- [x] **Phase 44: TV Immersion, Canvas, Pocket Mode & Ecosystem Integrations** (6/6 plans) — TV Corner Mini-HUD, Spotify Canvas via CDP, Pocket Mode, Wake-on-LAN, Webhook/MQTT (Home Assistant), and 1-click Spotify Flatpak installer (`ECO-01`..`ECO-06`).
+- [x] **Phase 45: Safe Mode Recovery, Layout Portability & Live Verification** (5/5 plans) — Diagnostic-gated Safe Mode Recovery Toggle, Per-Device Layout Export/Import, and live Steam Machine CDP/SSH verification (`SAFE-01`, `SAFE-02`, `LIVE-01`). (completed 2026-12-14)
+- [x] **Phase 45.1: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup** (8/8 plans, INSERTED) — Bugfixes, localization, `sys.modules.get("main")` removal, and cleanup (completed 2026-12-15)
+
+*Archived in:* [.planning/milestones/v0.9.0-beta.1-ROADMAP.md](.planning/milestones/v0.9.0-beta.1-ROADMAP.md)
+
+</details>
+
+## Active Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
+
+Source: [Deckify Complete Audit Report.md](../Deckify%20Complete%20Audit%20Report.md) (272 findings across 12 maps, baseline **4.9 / 10**) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`).
+Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.md) (**280** checkboxes, 0 missing).
+
+- [x] **Phase 46: Stop de Bloeding — Data-Loss, Shutdown, Loops & Release-Integriteit** (27 items) — Fix destructive RPC contract swaps (`setSleepTimer`, `restoreProfileBackup`, `reorderPlaylistTracks`, `reorderQueueTrack`, `startRadio`), `release.yml`/`stryker.config.json`/`settings.json`/`test_codegen_contracts.py`, infinite loops (`useTranslation`, `onSwitched`, `closeModal`, `loadLikedTracks`, `createStoreHook`), `factory_reset`, `PlaylistCleanerModal`, `sleep_timer`, and Pocket Mode / Onboarding lockout traps. (completed 2026-12-15)
+- [ ] **Phase 47: Security & `_root`-Hardening** (57 items) — Harden backend `_root` execution, SSRF/DNS-rebinding, command/path/SQL/CSS injection, symlink protection, OAuth CSRF/XSS, `local_player`, `equalizer`, `voice`, `ha_emitter`, `wol`, `backup`, default-deny `settings_rpc` validation, frontend URL/MIME allowlists, and shell/PowerShell/GitHub Actions supply-chain security.
+- [ ] **Phase 47.5: Decky Loader 4 / @decky/ui 5-compatibiliteit** (INSERTED) — @decky/ui ^5.0.4 + @decky/api ^1.2.0 bump, export/props-verificatie en entry/tabs-patching-check uitgevoerd op code-niveau (2026-12-17, muse/phase-47-verify-47-01, zie phases/47.5-decky-ui-5/47.5-01-SUMMARY.md); hardware-UAT op Decky 4.0.0 + SteamOS 3.9.8 en Decky 3.3.1-bevestiging nog pending.
+- [ ] **Phase 48: Contract-, Codegen- & i18n-Unificatie** (30 items) — Single Source of Truth codegen (`DEFAULT_SETTINGS` with all 23 missing `SettingsV2` keys, `default_factory()` in `settingsMeta.ts`, transitive `$ref`s in `rpc.schema.json`, `FieldMeta`/`int`/`finite` Valibot constraints, 6 `v.strictObject` responses, `RPC_SPECS` arities, TS types), `schemas.test.ts`, `useSyncExternalStore` i18n, and ESLint AST fixes.
+- [ ] **Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits** (142 items) — Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races & edge cases (`INT`, `DOM`, `FEAT`, `CORE`, `RPC`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components.
+- [ ] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`.
+- [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
 
 ## Backlog & Future Milestones
-
-See [.planning/IDEAS.md](.planning/IDEAS.md) for the full **Deckify Master Feature & Upgrade Plan** (queued for **`v0.9.0-beta.1`**):
-- **UI/UX Revamp & Settings Overhaul**: Categorized/searchable Settings, QOL revamp, live Steam Machine CDP verification.
-- **LOCAL-01**: Local MP3/FLAC file library browser (`/home/deck/Music` & Steam soundtracks).
-- **VOICE-01**: Offline push-to-talk voice search (`"Play Synthwave"`) on Steam Deck microphone.
-- **MULTI-01**: Multi-account Spotify profile switcher in `SettingsTab` for shared family Steam Decks.
-- **Playlist Duplicate & Dead-Track Cleaner**: Always with confirm modal; test on dedicated test playlist only.
-- **Bluetooth Auto-Switching Audio Profiles**, **Diagnostic-Gated Safe Mode**, **TV Corner Mini-HUD**, **Spotify Canvas**, **Pocket Mode**, **Wake-on-LAN**, **Webhook/MQTT**, **Flatpak Installer**, **First-Run Onboarding Wizard**.
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

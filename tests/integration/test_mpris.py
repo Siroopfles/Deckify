@@ -524,7 +524,7 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             os.path.join(tmpdir, "settings.json")
             with (
-                patch.object(main, "_save_settings") as mock_save,
+                patch("py_modules.core.config._save_settings_impl") as mock_save,
                 patch.object(p._mpris_bridge, "on_settings_changed", AsyncMock()) as mock_chg,
             ):
                 res = await p.set_setting("mpris_enabled", False)

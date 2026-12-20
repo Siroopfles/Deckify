@@ -229,6 +229,8 @@ function cloneDefaultBindings(): Record<string, number[]> {
     toggle_like: [...DEFAULT_CHORD_BINDINGS.toggle_like],
     cycle_pinned: [...DEFAULT_CHORD_BINDINGS.cycle_pinned],
     toggle_lyrics: [...DEFAULT_CHORD_BINDINGS.toggle_lyrics],
+    voice_search: [...DEFAULT_CHORD_BINDINGS.voice_search],
+    pocket_mode: [...DEFAULT_CHORD_BINDINGS.pocket_mode],
   };
 }
 
@@ -334,7 +336,7 @@ describe("ChordBindingsCard layout, defaults, and SteamOS DialogButton overrides
         n.props["flow-children"] === "horizontal" &&
         (n.props.style as Record<string, unknown>)?.justifyContent === "space-between",
     );
-    expect(rows.length).toBe(8);
+    expect(rows.length).toBe(10);
     expect(rows.map((r) => CHORD_ACTIONS.find((a) => findText(r).includes(a.label))?.id)).toEqual(
       CHORD_ACTIONS.map((a) => a.id),
     );
@@ -351,7 +353,7 @@ describe("ChordBindingsCard layout, defaults, and SteamOS DialogButton overrides
       tree,
       (n) => n.type === DialogButton || n.type === "DialogButton",
     );
-    expect(allButtons.length).toBe(25);
+    expect(allButtons.length).toBe(31);
     for (const btn of allButtons) {
       const style = btn.props.style as Record<string, unknown>;
       expect(style.width).toBe("auto");
@@ -361,7 +363,7 @@ describe("ChordBindingsCard layout, defaults, and SteamOS DialogButton overrides
       tree,
       (n) => n.type === "div" && (n.props.style as Record<string, unknown>)?.flex === 1,
     );
-    expect(leftColumns.length).toBe(8);
+    expect(leftColumns.length).toBe(10);
     for (const col of leftColumns) {
       expect((col.props.style as Record<string, unknown>).minWidth).toBe(0);
     }
@@ -544,7 +546,7 @@ describe("ChordBindingsCard Clear/Reset, disabled state, and Reset All", () => {
         n.props["flow-children"] === "horizontal" &&
         (n.props.style as Record<string, unknown>)?.justifyContent === "space-between",
     );
-    expect(rows.length).toBe(8);
+    expect(rows.length).toBe(10);
     expect((rows[0].props.style as Record<string, unknown>).opacity).toBe(0.5);
     expect(findButton(getTree(), "Record Chord", 0).props.disabled).toBe(true);
   });

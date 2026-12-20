@@ -90,6 +90,13 @@ vi.mock("../../features/playback/QueueTab", () => ({ QueueTab: () => ({ type: "Q
 vi.mock("../../features/playback/LyricsTab", () => ({ LyricsTab: (props: any) => ({ type: "LyricsTab", props }) }));
 vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: () => ({ type: "SoundtracksTab", props: {} }) }));
 vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: () => ({ type: "SettingsTab", props: {} }) }));
+vi.mock("../../features/onboarding/OnboardingWizardModal", () => ({
+  OnboardingWizardModal: (props: any) => ({ type: "OnboardingWizardModal", props }),
+}));
+vi.mock("../../shared/components/FolderPickerModal", () => ({
+  FolderPickerModal: (props: any) => ({ type: "FolderPickerModal", props }),
+  movePlaylistToFolder: vi.fn().mockResolvedValue({ ok: true }),
+}));
 vi.mock("../tv/TvSplitView", () => ({ TvSplitView: (props: any) => ({ type: "TvSplitView", props }) }));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({ positionMs: 25000, notifySeek: vi.fn(), scrubTo: mockScrubTo, scrubDelta: vi.fn() }),
@@ -177,7 +184,7 @@ vi.mock("../../shared/components/VirtualList", () => ({
   }),
 }));
 
-import { DeckifyExpandedModal, SEEK_ACCUMULATION_WINDOW_MS } from "./DeckifyExpandedModal";
+import { DeckifyExpandedModal, SEEK_ACCUMULATION_WINDOW_MS, shouldAutoShowOnboarding } from "./DeckifyExpandedModal";
 import { PlaylistsTab } from "../../features/library/PlaylistsTab";
 import { NowPlayingTab } from "../../features/playback/NowPlayingTab";
 import { PodcastsTab } from "../../features/library/PodcastsTab";
@@ -707,6 +714,16 @@ describe("Phase 24: Podcast smart-skip, playback speed, and show drill-down (POD
     expect(episodesPodcastNode.props.activeShow.id).toBe("show-1");
     expect(episodesPodcastNode.props.showEpisodes).toHaveLength(1);
     expect(episodesPodcastNode.props.showEpisodes[0].id).toBe("ep-10");
+  });
+
+  it("auto-shows onboarding only when status is loaded, onboarding_completed is falsy, and unauthenticated", () => {
+    expect(shouldAutoShowOnboarding(null)).toBe(false);
+    expect(shouldAutoShowOnboarding(undefined)).toBe(false);
+    expect(shouldAutoShowOnboarding({ authenticated: false, settings: { onboarding_completed: true } } as any)).toBe(false);
+    expect(shouldAutoShowOnboarding({ authenticated: true, settings: { onboarding_completed: false } } as any)).toBe(false);
+    expect(shouldAutoShowOnboarding({ authenticated: true } as any)).toBe(false);
+    expect(shouldAutoShowOnboarding({ authenticated: false, settings: {} } as any)).toBe(true);
+    expect(shouldAutoShowOnboarding({ authenticated: false, settings: { onboarding_completed: false } } as any)).toBe(true);
   });
 });
 

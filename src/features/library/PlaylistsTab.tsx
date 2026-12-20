@@ -8,9 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { toaster } from "@decky/api";
 import { Focusable, TextField } from "@decky/ui";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
+import { rpcClient } from "../../core/rpcClient";
 import { stripHtmlTags } from "./DiscoveryTab";
+import { AudioFeaturesFilterModal } from "./AudioFeaturesFilterModal";
+import { PlaylistCleanerModal } from "./PlaylistCleanerModal";
 import {
   FaCheck,
   FaEdit,
@@ -39,6 +43,19 @@ import {
 import { useTranslation } from "../../i18n";
 import { EmptyStateBox } from "../../shared/components/EmptyStateBox";
 import { SkeletonList } from "../../shared/components/SkeletonLoader";
+import {
+  AudioFeaturesEntry,
+  AudioFilterState,
+  DEFAULT_AUDIO_FILTER,
+  TrackFilterSortBar,
+  TrackSortDir,
+  TrackSortField,
+  extractTrackId,
+  filterAndSortTracks,
+  getSessionTrackSort,
+  isAudioFilterActive,
+  setSessionTrackSort,
+} from "../../shared/components/TrackFilterSortBar";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
 import { VirtualList, VirtualListHandle } from "../../shared/components/VirtualList";
 import { useVirtualListJump } from "../../shared/hooks/useVirtualListJump";
@@ -85,7 +102,9 @@ export interface PlaylistsTabProps {
   onModalStateChange?: (open: boolean) => void;
   pendingEditPlaylist?: PlaylistItem | null;
   pendingDeletePlaylist?: PlaylistItem | null;
+  pendingCleanPlaylist?: PlaylistItem | null;
   onClearPendingPlaylistAction?: () => void;
+  onRefreshPlaylist?: (playlist: PlaylistItem) => void;
   travelModeEnabled?: boolean;
   onExitTravelMode?: () => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
@@ -291,7 +310,7 @@ export const PlaylistDeleteConfirmModal: FC<PlaylistDeleteConfirmModalProps> = (
 
 type PlaylistMetaFilter = "all" | "editable" | "followed" | "collaborative" | "pinned";
 type TrackMetaFilter = "all" | "liked";
-export type PlaylistTrackSort = "custom" | "title" | "artist" | "album" | "duration" | "added_at";
+export type PlaylistTrackSort = TrackSortField;
 
 const OVERVIEW_META_CHIPS: ReadonlyArray<{ id: PlaylistMetaFilter; label: string }> = [
   { id: "all", label: "All" },
@@ -305,35 +324,6 @@ const TRACK_META_CHIPS: ReadonlyArray<{ id: TrackMetaFilter; label: string }> = 
   { id: "all", label: "All" },
   { id: "liked", label: "Liked" },
 ];
-
-const TRACK_SORT_CHIPS: ReadonlyArray<{ id: PlaylistTrackSort; label: string }> = [
-  { id: "custom", label: "Custom Order" },
-  { id: "title", label: "Title" },
-  { id: "artist", label: "Artist" },
-  { id: "album", label: "Album" },
-  { id: "duration", label: "Duration" },
-  { id: "added_at", label: "Date Added" },
-];
-
-const TRACK_SORT_COMPARATORS: Record<
-  Exclude<PlaylistTrackSort, "custom">,
-  (a: TrackItem, b: TrackItem) => number
-> = {
-  title: (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }),
-  artist: (a, b) => (a.artist || "").localeCompare(b.artist || "", undefined, { sensitivity: "base" }),
-  album: (a, b) => (a.album || "").localeCompare(b.album || "", undefined, { sensitivity: "base" }),
-  duration: (a, b) => (a.duration_ms || 0) - (b.duration_ms || 0),
-  added_at: (a, b) => (b.added_at ? Date.parse(b.added_at) || 0 : 0) - (a.added_at ? Date.parse(a.added_at) || 0 : 0),
-};
-
-function compareTracksBySort(
-  a: { t: TrackItem; originalIndex: number },
-  b: { t: TrackItem; originalIndex: number },
-  sortBy: PlaylistTrackSort,
-): number {
-  const cmp = sortBy === "custom" ? 0 : TRACK_SORT_COMPARATORS[sortBy](a.t, b.t);
-  return cmp !== 0 ? cmp : a.originalIndex - b.originalIndex;
-}
 
 function renderMetaFilterBar<T extends string>({
   chips,
@@ -645,10 +635,14 @@ type PlaylistDetailHeaderProps = {
   trackCount: number;
   audioBackend: AudioBackend;
   mixingBusy: boolean;
+  smartShuffleActive: boolean;
+  smartShuffling: boolean;
+  smartShuffleLabel: string;
   pinnedUris?: Set<string>;
   offlineInfo: ReturnType<typeof getItemOfflineInfo>;
   onClosePlaylist: () => void;
   onPlayTrack: (uri: string, contextUri?: string) => void;
+  onSmartShuffle: () => void;
   onTogglePin?: (item: PinnedPlaylistItem) => void;
   onToggleMix: () => void;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
@@ -682,6 +676,29 @@ function renderPlaylistDetailHeader(props: PlaylistDetailHeaderProps) {
           style={{ ...PILL_BTN_STYLE, marginLeft: "auto", background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 16px" }}
         >
           <FaPlay size={11} /> Play
+        </InteractiveRow>
+        <InteractiveRow
+          data-testid="smart-shuffle-btn"
+          onClick={() => {
+            if (!props.smartShuffling) props.onSmartShuffle();
+          }}
+          style={{
+            ...PILL_BTN_STYLE,
+            minHeight: 40,
+            padding: "8px 14px",
+            fontSize: 12,
+            fontWeight: 600,
+            opacity: props.smartShuffling ? 0.6 : 1,
+            border: props.smartShuffleActive
+              ? "1px solid var(--deckify-accent, #1DB954)"
+              : "1px solid rgba(255,255,255,0.1)",
+            background: props.smartShuffleActive
+              ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
+              : "var(--deckify-surface, rgba(255,255,255,0.06))",
+            color: props.smartShuffleActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+          }}
+        >
+          <FaMagic size={11} /> {props.smartShuffleLabel}
         </InteractiveRow>
         {props.onToggleOfflineDownload && (
           <OfflineDownloadButton
@@ -851,11 +868,23 @@ type PlaylistDetailViewProps = {
   trackFilter: string;
   trackMetaFilter: TrackMetaFilter;
   trackSortBy: PlaylistTrackSort;
+  trackSortDir: TrackSortDir;
+  audioFilter: AudioFilterState;
+  featuresById: Record<string, AudioFeaturesEntry>;
+  smartShuffleActive: boolean;
+  smartShuffling: boolean;
+  smartShuffleLabel: string;
+  emptyFilteredLabel: string;
+  resetFiltersLabel: string;
   editingPlaylist: PlaylistItem | null;
   grabbedKey: string | null;
   onTrackFilterChange: (val: string) => void;
   onTrackMetaFilterChange: (val: TrackMetaFilter) => void;
   onTrackSortChange: (val: PlaylistTrackSort) => void;
+  onTrackSortDirToggle: () => void;
+  onOpenAudioFilter: () => void;
+  onResetAllFilters: () => void;
+  onSmartShuffle: () => void;
   onClosePlaylist: () => void;
   onPlayTrack: (uri: string, contextUri?: string, allUris?: string[], startIdx?: number) => void;
   onTogglePin?: (item: PinnedPlaylistItem) => void;
@@ -881,26 +910,32 @@ type PlaylistDetailViewProps = {
 };
 
 function renderPlaylistDetailView(props: PlaylistDetailViewProps) {
-  const { activePlaylist, stableTracks, trackFilter, trackMetaFilter, trackSortBy } = props;
+  const { activePlaylist, stableTracks, trackFilter, trackMetaFilter, trackSortBy, trackSortDir, audioFilter, featuresById } = props;
   const offlineInfo = getItemOfflineInfo({ ...activePlaylist, uri: props.playlistUri }, props.offlineDownloads);
   const trackQuery = trackFilter.trim().toLowerCase();
-  const isTrackFilterActive = trackQuery !== "" || trackMetaFilter !== "all";
+  const audioActive = isAudioFilterActive(audioFilter);
+  const isTrackFilterActive = trackQuery !== "" || trackMetaFilter !== "all" || audioActive;
   const isPlaylistEditable = activePlaylist.is_editable !== false;
-  const filteredTracks = stableTracks
-    .map((t, originalIndex) => ({ t, originalIndex }))
-    .filter(({ t }) => {
-      if (trackMetaFilter === "liked" && !t.is_liked) return false;
-      return matchesQuery(t.name, trackQuery) || matchesQuery(t.artist, trackQuery) || matchesQuery(t.album, trackQuery);
-    });
-  const indexedTracks =
-    trackSortBy === "custom" ? filteredTracks : [...filteredTracks].sort((a, b) => compareTracksBySort(a, b, trackSortBy));
+  const originalIndexMap = new Map<TrackItem, number>();
+  stableTracks.forEach((t, idx) => originalIndexMap.set(t, idx));
+  const indexedTracks = filterAndSortTracks(stableTracks, {
+    query: trackQuery,
+    sortBy: trackSortBy,
+    sortDir: trackSortDir,
+    metaFilter: trackMetaFilter,
+    audioFilter,
+    featuresById,
+  }).map((t) => ({ t, originalIndex: originalIndexMap.get(t) ?? 0 }));
 
   return (
     <div>
       {renderPlaylistDetailHeader({
         activePlaylist, playlistUri: props.playlistUri, trackCount: props.playlistTracks.length,
-        audioBackend: props.audioBackend, mixingBusy: props.mixingBusy, pinnedUris: props.pinnedUris,
+        audioBackend: props.audioBackend, mixingBusy: props.mixingBusy,
+        smartShuffleActive: props.smartShuffleActive, smartShuffling: props.smartShuffling,
+        smartShuffleLabel: props.smartShuffleLabel, pinnedUris: props.pinnedUris,
         offlineInfo, onClosePlaylist: props.onClosePlaylist, onPlayTrack: props.onPlayTrack,
+        onSmartShuffle: props.onSmartShuffle,
         onTogglePin: props.onTogglePin, onToggleMix: props.onToggleMix, onToggleOfflineDownload: props.onToggleOfflineDownload,
       })}
       {renderPlaylistManageBar(isPlaylistEditable, props.onStartEdit, props.onRequestDelete)}
@@ -912,20 +947,46 @@ function renderPlaylistDetailView(props: PlaylistDetailViewProps) {
           onCancel={props.onCancelEdit}
         />
       )}
-      <div style={{ marginBottom: 8 }}>
-        <TextField label="Filter tracks" value={trackFilter} onChange={(e) => props.onTrackFilterChange(e.target.value)} />
-      </div>
+      <TrackFilterSortBar
+        query={trackFilter}
+        onQueryChange={props.onTrackFilterChange}
+        sortBy={trackSortBy}
+        sortDir={trackSortDir}
+        onSortByChange={props.onTrackSortChange}
+        onSortDirToggle={props.onTrackSortDirToggle}
+        onOpenAudioFilter={props.onOpenAudioFilter}
+        audioFilterActive={audioActive}
+        onResetAll={props.onResetAllFilters}
+      />
       {renderMetaFilterBar({
         chips: TRACK_META_CHIPS, activeId: trackMetaFilter, onSelect: props.onTrackMetaFilterChange,
         testId: "track-meta-filter-bar",
-        onClear: isTrackFilterActive ? () => { props.onTrackFilterChange(""); props.onTrackMetaFilterChange("all"); } : undefined,
+        onClear: isTrackFilterActive ? props.onResetAllFilters : undefined,
       })}
-      {renderMetaFilterBar({ chips: TRACK_SORT_CHIPS, activeId: trackSortBy, onSelect: props.onTrackSortChange, testId: "track-sort-bar" })}
       {props.loadingContent ? (
         <SkeletonList count={8} />
       ) : indexedTracks.length === 0 && isTrackFilterActive ? (
-        <div data-testid="track-filter-empty" style={{ textAlign: "center", padding: "32px 16px", opacity: 0.6, fontSize: 13 }}>
-          No tracks match{trackFilter.trim() ? ` "${trackFilter.trim()}"` : " this filter"}. Clear the track filter to view all songs.
+        <div
+          data-testid="track-filter-empty"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 12,
+            textAlign: "center",
+            padding: "32px 16px",
+            color: "var(--deckify-text-muted, #B8BCBF)",
+            fontSize: 14,
+          }}
+        >
+          <span>{props.emptyFilteredLabel}</span>
+          <InteractiveRow
+            data-testid="playlist-filter-empty-reset"
+            onClick={props.onResetAllFilters}
+            style={{ width: "auto", minWidth: "auto", minHeight: 36, padding: "8px 16px", borderRadius: 8, background: "rgba(255,255,255,0.08)", fontSize: 12, fontWeight: 600 }}
+          >
+            {props.resetFiltersLabel}
+          </InteractiveRow>
         </div>
       ) : indexedTracks.length === 0 ? (
         <EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />
@@ -1192,26 +1253,34 @@ function usePendingPlaylistEffects({
   activePlaylistId,
   pendingEditPlaylist,
   pendingDeletePlaylist,
+  pendingCleanPlaylist,
   onClearPendingPlaylistAction,
   onModalStateChange,
   confirmDeletePlaylist,
+  cleanerPlaylist,
+  audioFilterModalOpen,
   setEditingPlaylist,
   setConfirmDeletePlaylist,
+  setCleanerPlaylist,
   setTrackFilter,
   setTrackMetaFilter,
-  setTrackSortBy,
+  setAudioFilter,
 }: {
   activePlaylistId?: string;
   pendingEditPlaylist?: PlaylistItem | null;
   pendingDeletePlaylist?: PlaylistItem | null;
+  pendingCleanPlaylist?: PlaylistItem | null;
   onClearPendingPlaylistAction?: () => void;
   onModalStateChange?: (open: boolean) => void;
   confirmDeletePlaylist: PlaylistItem | null;
+  cleanerPlaylist: PlaylistItem | null;
+  audioFilterModalOpen: boolean;
   setEditingPlaylist: Dispatch<SetStateAction<PlaylistItem | null>>;
   setConfirmDeletePlaylist: Dispatch<SetStateAction<PlaylistItem | null>>;
+  setCleanerPlaylist: Dispatch<SetStateAction<PlaylistItem | null>>;
   setTrackFilter: Dispatch<SetStateAction<string>>;
   setTrackMetaFilter: Dispatch<SetStateAction<TrackMetaFilter>>;
-  setTrackSortBy: Dispatch<SetStateAction<PlaylistTrackSort>>;
+  setAudioFilter: Dispatch<SetStateAction<AudioFilterState>>;
 }) {
   useEffect(() => {
     if (pendingEditPlaylist && pendingEditPlaylist.is_editable !== false) {
@@ -1228,30 +1297,60 @@ function usePendingPlaylistEffects({
   }, [pendingDeletePlaylist, onClearPendingPlaylistAction, setConfirmDeletePlaylist]);
 
   useEffect(() => {
-    onModalStateChange?.(Boolean(confirmDeletePlaylist));
-  }, [confirmDeletePlaylist, onModalStateChange]);
+    if (pendingCleanPlaylist && pendingCleanPlaylist.is_editable === true) {
+      setCleanerPlaylist(pendingCleanPlaylist);
+      onClearPendingPlaylistAction?.();
+    }
+  }, [pendingCleanPlaylist, onClearPendingPlaylistAction, setCleanerPlaylist]);
 
+  useEffect(() => {
+    onModalStateChange?.(Boolean(confirmDeletePlaylist || cleanerPlaylist || audioFilterModalOpen));
+  }, [confirmDeletePlaylist, cleanerPlaylist, audioFilterModalOpen, onModalStateChange]);
+
+  // D-07: Reset search text & filters when switching playlists while PRESERVING session sort order & direction.
   useEffect(() => {
     setTrackFilter("");
     setTrackMetaFilter("all");
-    setTrackSortBy("custom");
+    setAudioFilter(DEFAULT_AUDIO_FILTER);
     setEditingPlaylist(null);
-  }, [activePlaylistId, setTrackFilter, setTrackMetaFilter, setTrackSortBy, setEditingPlaylist]);
+  }, [activePlaylistId, setTrackFilter, setTrackMetaFilter, setAudioFilter, setEditingPlaylist]);
 }
 
 function usePlaylistsTabState(props: PlaylistsTabProps) {
   const { activePlaylist, playlistTracks } = props;
   const [editingPlaylist, setEditingPlaylist] = useState<PlaylistItem | null>(null);
   const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState<PlaylistItem | null>(null);
+  const [cleanerPlaylist, setCleanerPlaylist] = useState<PlaylistItem | null>(null);
   const [trackFilter, setTrackFilter] = useState("");
   const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
-  const [trackSortBy, setTrackSortBy] = useState<PlaylistTrackSort>("custom");
+  const [trackSortBy, setTrackSortByState] = useState<PlaylistTrackSort>(() => getSessionTrackSort().sortBy);
+  const [trackSortDir, setTrackSortDirState] = useState<TrackSortDir>(() => getSessionTrackSort().sortDir);
+  const [audioFilter, setAudioFilter] = useState<AudioFilterState>(DEFAULT_AUDIO_FILTER);
+  const [audioFilterModalOpen, setAudioFilterModalOpen] = useState(false);
+  const [featuresById, setFeaturesById] = useState<Record<string, AudioFeaturesEntry>>({});
+  const [featuresCachedCount, setFeaturesCachedCount] = useState(0);
+  const [smartShuffling, setSmartShuffling] = useState(false);
+  const [smartShuffleActive, setSmartShuffleActive] = useState(false);
   const tabAbortRef = useRef<AbortController | null>(null);
+
+  const setTrackSortBy = (next: PlaylistTrackSort) => {
+    setSessionTrackSort({ sortBy: next });
+    setTrackSortByState(next);
+  };
+
+  const toggleTrackSortDir = () => {
+    setTrackSortDirState((prev) => {
+      const next: TrackSortDir = prev === "asc" ? "desc" : "asc";
+      setSessionTrackSort({ sortDir: next });
+      return next;
+    });
+  };
 
   useEffect(() => {
     tabAbortRef.current?.abort();
     const controller = new AbortController();
     tabAbortRef.current = controller;
+    setSmartShuffleActive(false);
     return () => controller.abort();
   }, [activePlaylist?.id]);
 
@@ -1262,7 +1361,7 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
       !activePlaylist || !props.onReorderPlaylistTrack ? true : props.onReorderPlaylistTrack(activePlaylist.id, fromIndex, toIndex, nextTracks, preGrabSnapshot),
   });
   useGrabWiring({
-    activePlaylist, isTrackFilterActive: trackFilter.trim() !== "" || trackMetaFilter !== "all",
+    activePlaylist, isTrackFilterActive: trackFilter.trim() !== "" || trackMetaFilter !== "all" || isAudioFilterActive(audioFilter),
     trackSortBy, stableTracks, grabTriggerRef: props.grabTriggerRef, grabCancelRef: props.grabCancelRef,
     grabCommitRef: props.grabCommitRef, enterGrabMode: grab.enterGrabMode, cancelGrab: grab.cancelGrab,
     commitGrab: grab.commitGrab, grabbedKey: grab.grabbedKey, onGrabStateChange: props.onGrabStateChange,
@@ -1274,10 +1373,34 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
   });
   usePendingPlaylistEffects({
     activePlaylistId: activePlaylist?.id, pendingEditPlaylist: props.pendingEditPlaylist,
-    pendingDeletePlaylist: props.pendingDeletePlaylist, onClearPendingPlaylistAction: props.onClearPendingPlaylistAction,
-    onModalStateChange: props.onModalStateChange, confirmDeletePlaylist,
-    setEditingPlaylist, setConfirmDeletePlaylist, setTrackFilter, setTrackMetaFilter, setTrackSortBy,
+    pendingDeletePlaylist: props.pendingDeletePlaylist, pendingCleanPlaylist: props.pendingCleanPlaylist,
+    onClearPendingPlaylistAction: props.onClearPendingPlaylistAction,
+    onModalStateChange: props.onModalStateChange, confirmDeletePlaylist, cleanerPlaylist, audioFilterModalOpen,
+    setEditingPlaylist, setConfirmDeletePlaylist, setCleanerPlaylist, setTrackFilter, setTrackMetaFilter, setAudioFilter,
   });
+
+  const handleOpenAudioFilter = () => {
+    setAudioFilterModalOpen(true);
+    const ids = stableTracks.map(extractTrackId).filter(Boolean);
+    if (ids.length === 0) return;
+    void rpcClient
+      .getAudioFeatures(ids)
+      .then((res) => {
+        if (!res?.ok || !res.features || typeof res.features !== "object") return;
+        const map = res.features as Record<string, AudioFeaturesEntry>;
+        setFeaturesById(map);
+        setFeaturesCachedCount(Number(res.cached_count ?? Object.keys(map).length));
+      })
+      .catch(() => {
+        // Graceful degradation per D-09
+      });
+  };
+
+  const handleResetAllFilters = () => {
+    setTrackFilter("");
+    setTrackMetaFilter("all");
+    setAudioFilter(DEFAULT_AUDIO_FILTER);
+  };
 
   const handleConfirmDelete = async () => {
     if (!confirmDeletePlaylist) return;
@@ -1293,7 +1416,12 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
 
   return {
     editingPlaylist, setEditingPlaylist, confirmDeletePlaylist, setConfirmDeletePlaylist,
-    trackFilter, setTrackFilter, trackMetaFilter, setTrackMetaFilter, trackSortBy, setTrackSortBy,
+    cleanerPlaylist, setCleanerPlaylist,
+    trackFilter, setTrackFilter, trackMetaFilter, setTrackMetaFilter,
+    trackSortBy, setTrackSortBy, trackSortDir, toggleTrackSortDir,
+    audioFilter, setAudioFilter, audioFilterModalOpen, setAudioFilterModalOpen,
+    featuresById, featuresCachedCount, handleOpenAudioFilter, handleResetAllFilters,
+    smartShuffling, setSmartShuffling, smartShuffleActive, setSmartShuffleActive,
     stableTracks, grab, tracksJump, handleConfirmDelete,
   };
 }
@@ -1303,6 +1431,27 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
   const { t } = useTranslation();
   const s = usePlaylistsTabState(props);
   const playlistUri = activePlaylist ? activePlaylist.uri || (activePlaylist.id ? `spotify:playlist:${activePlaylist.id}` : "") : "";
+
+  const handleSmartShuffle = async () => {
+    if (!activePlaylist || s.smartShuffling) return;
+    s.setSmartShuffling(true);
+    try {
+      const uris = playlistTracks.map((tr) => tr.uri).filter((u): u is string => Boolean(u));
+      const res = await rpcClient.smartShufflePlaylist(activePlaylist.id, uris, 86400, true);
+      if (res?.ok) {
+        s.setSmartShuffleActive(true);
+        toaster.toast({
+          title: "Deckify",
+          body: res.used_fallback ? t("smartShuffle.fallbackToast") : t("smartShuffle.activeToast"),
+          duration: 3500,
+        });
+      }
+    } catch (err) {
+      console.debug("[Deckify PlaylistsTab] smart shuffle failed:", err);
+    } finally {
+      s.setSmartShuffling(false);
+    }
+  };
 
   return (
     <div>
@@ -1324,8 +1473,17 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
           activePlaylist, playlistUri, playlistTracks, stableTracks: s.stableTracks,
           loadingContent: props.loadingContent, audioBackend: props.audioBackend, mixingBusy: props.mixingBusy,
           pinnedUris: props.pinnedUris, trackFilter: s.trackFilter, trackMetaFilter: s.trackMetaFilter,
-          trackSortBy: s.trackSortBy, editingPlaylist: s.editingPlaylist, grabbedKey: s.grab.grabbedKey,
-          onTrackFilterChange: s.setTrackFilter, onTrackMetaFilterChange: s.setTrackMetaFilter, onTrackSortChange: s.setTrackSortBy,
+          trackSortBy: s.trackSortBy, trackSortDir: s.trackSortDir,
+          audioFilter: s.audioFilter, featuresById: s.featuresById,
+          smartShuffleActive: s.smartShuffleActive, smartShuffling: s.smartShuffling,
+          smartShuffleLabel: t("smartShuffle.label"),
+          emptyFilteredLabel: t("playlistFilter.emptyFiltered"),
+          resetFiltersLabel: t("playlistFilter.resetFilters"),
+          editingPlaylist: s.editingPlaylist, grabbedKey: s.grab.grabbedKey,
+          onTrackFilterChange: s.setTrackFilter, onTrackMetaFilterChange: s.setTrackMetaFilter,
+          onTrackSortChange: s.setTrackSortBy, onTrackSortDirToggle: s.toggleTrackSortDir,
+          onOpenAudioFilter: s.handleOpenAudioFilter, onResetAllFilters: s.handleResetAllFilters,
+          onSmartShuffle: () => void handleSmartShuffle(),
           onClosePlaylist: props.onClosePlaylist, onPlayTrack: props.onPlayTrack, onTogglePin: props.onTogglePin,
           onToggleMix: props.onToggleMix, onToggleLike: props.onToggleLike, onOpenActions: props.onOpenActions,
           onFocusTrack: props.onFocusTrack, onStartEdit: () => s.setEditingPlaylist(activePlaylist),
@@ -1342,6 +1500,23 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
       )}
       {s.confirmDeletePlaylist && (
         <PlaylistDeleteConfirmModal playlist={s.confirmDeletePlaylist} onConfirm={s.handleConfirmDelete} onCancel={() => s.setConfirmDeletePlaylist(null)} />
+      )}
+      {s.cleanerPlaylist && (
+        <PlaylistCleanerModal
+          playlistId={s.cleanerPlaylist.id}
+          playlistName={s.cleanerPlaylist.name}
+          onClose={() => s.setCleanerPlaylist(null)}
+          onCleaned={() => props.onRefreshPlaylist?.(s.cleanerPlaylist!)}
+        />
+      )}
+      {s.audioFilterModalOpen && (
+        <AudioFeaturesFilterModal
+          value={s.audioFilter}
+          cachedCount={s.featuresCachedCount}
+          totalCount={s.stableTracks.length}
+          onApply={s.setAudioFilter}
+          onClose={() => s.setAudioFilterModalOpen(false)}
+        />
       )}
     </div>
   );

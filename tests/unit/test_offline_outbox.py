@@ -35,20 +35,20 @@ from py_modules.domains.playback import lyrics as lyrics_mod
 
 class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
     def test_schema_v2_fresh_and_v1_migration(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 2)
+        self.assertGreaterEqual(SCHEMA_VERSION, 3)
         with tempfile.TemporaryDirectory() as tmp:
-            # 1. Fresh DB creates v2 table and index
+            # 1. Fresh DB creates v3 tables and index
             fresh_path = os.path.join(tmp, "fresh.db")
             st = StorageService(fresh_path)
             try:
                 self.assertIn("offline_mutation_outbox", st.list_tables())
                 with st._lock:
                     row = st._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-                    self.assertEqual(int(row["v"]), 2)
+                    self.assertGreaterEqual(int(row["v"]), 3)
             finally:
                 st.close()
 
-            # 2. Existing v1 DB migrates idempotently to v2
+            # 2. Existing v1 DB migrates idempotently to v3
             v1_path = os.path.join(tmp, "v1.db")
             conn = sqlite3.connect(v1_path)
             with conn:
@@ -72,7 +72,7 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
                 self.assertEqual(migrated.get_lyrics_offset("t1"), 300)
                 with migrated._lock:
                     row = migrated._require_conn().execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-                    self.assertEqual(int(row["v"]), 2)
+                    self.assertGreaterEqual(int(row["v"]), 3)
             finally:
                 migrated.close()
 
@@ -326,6 +326,84 @@ class TestOfflineOutboxReplayAndWiring(unittest.IsolatedAsyncioTestCase):
             finally:
                 set_active_storage(None)
                 st.close()
+
+
+class TestOutboxHardening4703(unittest.IsolatedAsyncioTestCase):
+    """47-03 task 2 (DOM-04): unknown types preserved, IDs validated/quoted."""
+
+    async def test_unknown_mutation_preserved_and_path_injection_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = StorageService(os.path.join(tmp, "deckify.db"))
+            set_active_storage(st)
+            plugin = _FakePlugin(travel_mode=False)
+            try:
+                # Unknown rows can only arrive from a newer Deckify's DB
+                # (enqueue allowlist rejects them here): insert directly.
+                with st._lock:
+                    conn = st._require_conn()
+                    pid = st._resolve_profile_id(None)
+                    with conn:
+                        conn.execute(
+                            "INSERT INTO offline_mutation_outbox "
+                            "(profile_id, mutation_type, resource_key, payload_json, "
+                            "created_at, status, attempts) VALUES (?, ?, ?, ?, ?, 'pending', 0)",
+                            (pid, "unknown_future_op", "future:1", '{"x": 1}', 1.0),
+                        )
+                enqueue_offline_mutation(
+                    "playlist_add",
+                    "playlist:evil",
+                    {"playlist_id": "../me/player", "track_uri": "spotify:track:abc123"},
+                    created_at=2.0,
+                )
+                enqueue_offline_mutation(
+                    "like_track", "track:evil", {"track_id": "../../me"}, created_at=3.0
+                )
+                enqueue_offline_mutation(
+                    "playlist_add",
+                    "playlist:good",
+                    {"playlist_id": "good123", "track_uri": "spotify:track:abc123"},
+                    created_at=4.0,
+                )
+                calls = []
+
+                def fake_api(endpoint, token, method="GET", params=None, body=None):
+                    calls.append((method, endpoint))
+                    return {}
+
+                with (
+                    mock.patch.object(offline_mod, "_spotify_api_request", side_effect=fake_api),
+                    mock.patch.object(offline_mod.decky, "emit", new=mock.AsyncMock()),
+                ):
+                    res = await replay_offline_mutations(plugin)
+
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["replayed"], 1)
+                self.assertEqual(res["failed"], 3)
+                self.assertEqual(res["pending"], 0)
+                # Only the valid mutation reached the API, with a clean path.
+                self.assertEqual(calls, [("POST", "playlists/good123/items")])
+                state = get_offline_outbox_state()
+                failed_types = sorted(i["mutation_type"] for i in state["failed_items"])
+                self.assertEqual(
+                    failed_types, ["like_track", "playlist_add", "unknown_future_op"]
+                )
+                unknown = [
+                    i for i in state["failed_items"] if i["mutation_type"] == "unknown_future_op"
+                ][0]
+                self.assertIn("preserved", unknown["last_error"])
+            finally:
+                set_active_storage(None)
+                st.close()
+
+    def test_spotify_id_validation(self) -> None:
+        self.assertEqual(offline_mod._validated_spotify_id("abc123"), "abc123")
+        for bad in ("../me/player", "a/b", "a?x=1", "", "a b", "x" * 65, None):
+            self.assertIsNone(offline_mod._validated_spotify_id(bad), bad)
+        self.assertIsNone(offline_mod._validated_spotify_uri("spotify:track:../me"))
+        self.assertEqual(
+            offline_mod._validated_spotify_uri("spotify:episode:abc123"),
+            "spotify:episode:abc123",
+        )
 
 
 if __name__ == "__main__":

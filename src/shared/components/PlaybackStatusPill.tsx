@@ -101,6 +101,8 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
   const displayLabel =
     state === "error" && reason && reason.trim().length > 0
       ? `Playback error: ${reason.trim()}. Check your Spotify connection or press Retry Connection.`
+      : state === "reconnecting" && reason === "rate_limited"
+      ? "Rate limited — pausing\u2026"
       : meta.label;
 
   return (

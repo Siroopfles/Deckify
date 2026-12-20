@@ -258,5 +258,52 @@ class TestNonSteamHardening(unittest.TestCase):
         self.assertIsNone(vdf_parser.match_non_steam_game(0x80009999, title="Unknown", exe="/bin/nope", games=games))
 
 
+class TestVdfHardening47_02(unittest.TestCase):
+    """INT-22: symlink/system icon_path rejection and bounded text reads."""
+
+    def test_icon_path_system_and_symlink_rejected(self):
+        self.assertEqual(vdf_parser._read_image_data_uri("/etc/passwd.png"), "")
+        self.assertEqual(vdf_parser._read_image_data_uri("/root/icon.png"), "")
+        with tempfile.TemporaryDirectory() as root:
+            target = os.path.join(root, "real.png")
+            with open(target, "wb") as f:
+                f.write(b"\x89PNG")
+            link = os.path.join(root, "link.png")
+            os.symlink(target, link)
+            self.assertEqual(vdf_parser._read_image_data_uri(link, extra_roots=(root,)), "")
+            # Symlinked parent directory escaping the allowed root.
+            outside = tempfile.mkdtemp()
+            try:
+                with open(os.path.join(outside, "icon.png"), "wb") as f:
+                    f.write(b"\x89PNG")
+                dir_link = os.path.join(root, "escape")
+                os.symlink(outside, dir_link)
+                self.assertEqual(
+                    vdf_parser._read_image_data_uri(
+                        os.path.join(dir_link, "icon.png"), extra_roots=(root,)
+                    ),
+                    "",
+                )
+            finally:
+                import shutil
+
+                shutil.rmtree(outside, ignore_errors=True)
+            # Positive: icon inside the allowed root is read.
+            uri = vdf_parser._read_image_data_uri(target, extra_roots=(root,))
+            self.assertTrue(uri.startswith("data:image/png;base64,"))
+
+    def test_read_text_bounded_and_symlink_refusing(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "libraryfolders.vdf")
+            with open(path, "w") as f:
+                f.write(LIB_VDF)
+            self.assertIn("libraryfolders", vdf_parser._read_text(path))
+            link = os.path.join(root, "link.vdf")
+            os.symlink(path, link)
+            self.assertEqual(vdf_parser._read_text(link), "")
+            with patch.object(vdf_parser, "_MAX_VDF_BYTES", 4):
+                self.assertEqual(vdf_parser._read_text(path), "")
+
+
 if __name__ == "__main__":
     unittest.main()

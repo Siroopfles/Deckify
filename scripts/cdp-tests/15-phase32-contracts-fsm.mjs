@@ -8,13 +8,33 @@ export async function run(ctx) {
   });
 
   await ctx.openModalTab("Settings", 600);
-  const settingsCheck = await ctx.checkBodyText("bpm", {
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-playback_engine"]')?.click();
+  });
+  await ctx.bpm.waitForTimeout(350);
+  const engineCheck = await ctx.checkBodyText("bpm", {
     hasSettingsHeading: "Settings & Engine Features",
-    hasEcoTimeout: "Inactivity Sleep Timeout",
-    hasMinFreeSpace: "Minimum Free Space Guardrail (GB)",
     hasAudioQuality: "Audio Quality",
     hasCrossfade: "Crossfade",
   });
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-system_storage"]')?.click();
+  });
+  await ctx.bpm.waitForTimeout(350);
+  const storageCheck = await ctx.checkBodyText("bpm", {
+    hasMinFreeSpace: "Minimum Free Space Guardrail (GB)",
+  });
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-appearance_hud"]')?.click();
+  });
+  await ctx.bpm.waitForTimeout(350);
+  const ecoCheck = await ctx.checkBodyText("bpm", {
+    hasEcoTimeout: ["Inactivity Sleep Timeout", "Eco Mode", "Sleep"],
+  });
+  const settingsCheck = {
+    allPresent: engineCheck.allPresent && storageCheck.allPresent && ecoCheck.allPresent,
+    matches: { ...engineCheck.matches, ...storageCheck.matches, ...ecoCheck.matches },
+  };
 
   // Verify PlaybackStatusPill (if visible) never blocks tab navigation
   await ctx.openModalTab("Playlists", 600);

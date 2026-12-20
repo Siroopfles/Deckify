@@ -33,6 +33,7 @@ export type ViewMode =
   | "artists"
   | "recent"
   | "episodes"
+  | "local"
   | "stats"
   | "search"
   | "queue"
@@ -50,6 +51,7 @@ export const ALL_MODES: ViewMode[] = [
   "artists",
   "recent",
   "episodes",
+  "local",
   "stats",
   "search",
   "queue",
@@ -65,6 +67,7 @@ export type EqualizerPreset =
   | "vocal"
   | "gaming"
   | "deck_speakers"
+  | "tv_soundbar"
   | "late_night"
   | "custom";
 
@@ -308,7 +311,9 @@ export type ChordActionId =
   | "volume_down"
   | "toggle_like"
   | "cycle_pinned"
-  | "toggle_lyrics";
+  | "toggle_lyrics"
+  | "voice_search"
+  | "pocket_mode";
 
 export type ChordBindingsMap = Partial<Record<ChordActionId, number[]>>;
 
@@ -353,6 +358,19 @@ export interface EngineSettings {
   ui_language?: string;
   eq_preset?: EqualizerPreset;
   eq_custom_bands?: number[];
+  eq_preamp_mode?: "auto" | "manual";
+  eq_preamp_db?: number;
+  bluetooth_audio_profiles?: Record<string, BluetoothAudioProfile>;
+  audio_latency_offset_ms?: number;
+  sink_latency_offsets?: Record<string, number>;
+  auto_mute_on_overlay?: boolean;
+  auto_mute_action?: "fade_mute" | "pause";
+  cutscene_auto_pause_enabled?: boolean;
+  cutscene_action?: "pause" | "duck";
+  cutscene_threshold_db?: number;
+  cutscene_hold_ms?: number;
+  cutscene_resume_ms?: number;
+  cutscene_duck_pct?: number;
   spotify_client_installed?: boolean;
   duck_fade_down_duration?: number;
   duck_fade_up_duration?: number;
@@ -402,6 +420,10 @@ export interface EngineSettings {
   tv_visualizer_enabled?: boolean;
   tv_visualizer_style?: TvVisualizerStyle;
   tv_burnin_guard_enabled?: boolean;
+  tv_mini_hud_mode?: "auto" | "on" | "off";
+  tv_mini_hud_always_visible?: boolean;
+  canvas_enabled?: boolean;
+  canvas_overlay_enabled?: boolean;
   stats_tracking_enabled?: boolean;
 }
 
@@ -496,6 +518,19 @@ export interface StatusResponse {
   jam_session?: JamSessionStatus | null;
   tv_context?: TvContextInfo | null;
   stats_tracking_enabled?: boolean;
+  has_acp5x?: boolean;
+  effective_latency_offset_ms?: number;
+}
+
+export interface BluetoothAudioProfile {
+  prefix: string;
+  display_name?: string;
+  eq_preset?: EqualizerPreset | null;
+  eq_custom_bands?: number[] | null;
+  eq_preamp_mode?: "auto" | "manual" | null;
+  eq_preamp_db?: number | null;
+  target_volume?: number | null;
+  latency_offset_ms?: number | null;
 }
 
 export interface GameAudioProfile {
@@ -542,6 +577,7 @@ export interface SoundtrackProfile {
   eq_preset?: EqualizerPreset | null;
   eq_custom_bands?: number[] | null;
   ducking_level_override?: number | null;
+  auto_mute_overlay_override?: boolean | null;
   last_track_uri?: string;
   last_position_ms?: number;
 }

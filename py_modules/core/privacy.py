@@ -34,9 +34,13 @@ def _resolve_paths(
     settings_path: str | None = None,
 ) -> dict[str, str]:
     cfg_dir = config_dir or decky.DECKY_PLUGIN_SETTINGS_DIR
+    resolved_tokens = tokens_path or os.path.join(cfg_dir, "tokens.json")
     return {
         "config_dir": cfg_dir,
-        "tokens_path": tokens_path or os.path.join(cfg_dir, "tokens.json"),
+        "tokens_path": resolved_tokens,
+        "tokens_migrated_bak_path": f"{resolved_tokens}.migrated.bak",
+        "profiles_path": os.path.join(cfg_dir, "profiles.json"),
+        "profiles_dir": os.path.join(cfg_dir, "profiles"),
         "settings_path": settings_path or os.path.join(cfg_dir, "settings.json"),
         "db_path": db_path or os.path.join(cfg_dir, "deckify.db"),
         "cache_dir": cache_dir or os.path.join(DECK_HOME, ".cache", "deckify"),
@@ -91,6 +95,11 @@ def get_local_data_inventory(
     db_bytes = sum(_file_size(p) for p in db_files)
 
     tokens_bytes = _file_size(tokens_path)
+    cfg_dir = resolved.get("config_dir") or os.path.dirname(tokens_path)
+    profiles_path = resolved.get("profiles_path") or os.path.join(cfg_dir, "profiles.json")
+    profiles_dir = resolved.get("profiles_dir") or os.path.join(cfg_dir, "profiles")
+    tokens_bak_path = resolved.get("tokens_migrated_bak_path") or f"{tokens_path}.migrated.bak"
+    profiles_bytes = _file_size(profiles_path) + _file_size(tokens_bak_path) + _dir_size(profiles_dir)
     settings_bytes = _file_size(settings_path)
     cache_bytes = _dir_size(resolved_cache)
     backups_bytes = _dir_size(resolved_backups)
@@ -99,6 +108,11 @@ def get_local_data_inventory(
         "path": tokens_path,
         "exists": os.path.exists(tokens_path),
         "bytes": tokens_bytes,
+    }
+    profiles_entry = {
+        "path": profiles_dir,
+        "exists": os.path.exists(profiles_path) or os.path.isdir(profiles_dir) or os.path.exists(tokens_bak_path),
+        "bytes": profiles_bytes,
     }
     settings_entry = {
         "path": settings_path,
@@ -121,9 +135,10 @@ def get_local_data_inventory(
         "bytes": backups_bytes,
     }
 
-    total_bytes = tokens_bytes + settings_bytes + db_bytes + cache_bytes + backups_bytes
+    total_bytes = tokens_bytes + profiles_bytes + settings_bytes + db_bytes + cache_bytes + backups_bytes
     return {
         "tokens": tokens_entry,
+        "profiles": profiles_entry,
         "settings": settings_entry,
         "database": db_entry,
         "cache": cache_entry,
@@ -163,14 +178,14 @@ async def factory_reset(
     """Stop runtime tasks, release StorageService, and wipe local user data."""
     had_storage = plugin is not None and getattr(plugin, "_storage", None) is not None
     if plugin is not None:
-        stop_librespot = getattr(plugin, "_stop_librespot", None)
+        stop_librespot = getattr(plugin, "stop_librespot", None)
         if callable(stop_librespot):
             try:
                 res = stop_librespot()
                 if inspect.isawaitable(res):
                     await res
             except Exception as exc:
-                decky.logger.warning("factory_reset: _stop_librespot failed: %s", exc)
+                decky.logger.warning("factory_reset: stop_librespot failed: %s", exc)
 
         for task_attr in ("_poll_task", "_api_poll_task"):
             task = getattr(plugin, task_attr, None)
@@ -218,6 +233,19 @@ async def factory_reset(
 
     cleared: list[str] = []
     _safe_unlink(resolved["tokens_path"], cleared)
+    cfg_dir = resolved.get("config_dir") or os.path.dirname(resolved["tokens_path"])
+    tokens_bak_path = resolved.get("tokens_migrated_bak_path") or f"{resolved['tokens_path']}.migrated.bak"
+    profiles_path = resolved.get("profiles_path") or os.path.join(cfg_dir, "profiles.json")
+    profiles_dir = resolved.get("profiles_dir") or os.path.join(cfg_dir, "profiles")
+    _safe_unlink(tokens_bak_path, cleared)
+    _safe_unlink(profiles_path, cleared)
+    if profiles_dir and os.path.abspath(profiles_dir) != os.path.abspath(os.sep):
+        if os.path.islink(profiles_dir):
+            os.unlink(profiles_dir)
+            cleared.append(profiles_dir)
+        elif os.path.isdir(profiles_dir):
+            shutil.rmtree(profiles_dir)
+            cleared.append(profiles_dir)
     _safe_unlink(resolved["settings_path"], cleared)
     _safe_unlink(f"{resolved['settings_path']}.v1.bak", cleared)
 
@@ -239,7 +267,16 @@ async def factory_reset(
 
     if plugin is not None:
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
-        plugin._tokens = {}
+        plugin._access_token = None
+        plugin._refresh_token = None
+        if hasattr(plugin, "_token_expires"):
+            plugin._token_expires = 0
+        profiles_mgr = getattr(plugin, "_profiles_manager", None)
+        if profiles_mgr is not None:
+            if hasattr(profiles_mgr, "_profiles"):
+                profiles_mgr._profiles = {}
+            if hasattr(profiles_mgr, "_active_profile_id"):
+                profiles_mgr._active_profile_id = None
         if had_storage and paths is None:
             try:
                 fresh_storage = StorageService(db_path=resolved["db_path"])

@@ -8,8 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main  # noqa: F401
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains.audio import engine
@@ -233,11 +232,14 @@ class TestOfflineDownloads(unittest.TestCase):
             with open(prefs_file, "w", encoding="utf-8") as f:
                 f.write("audio.gapless_v2=true\n")
 
+            from pathlib import Path
+
             runner = MagicMock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
             res = engine.configure_offline_storage_path(
                 target,
                 runner=runner,
                 config_dir=config_dir,
+                allowed_roots=(Path(tmpdir),),  # test-only root; prod is D-07
             )
             self.assertTrue(res["success"])
             self.assertEqual(res["path"], os.path.abspath(target))
@@ -245,7 +247,7 @@ class TestOfflineDownloads(unittest.TestCase):
             runner.assert_called_once()
             cmd_arg = runner.call_args[0][0]
             self.assertIsInstance(cmd_arg, list)
-            self.assertIn("flatpak", cmd_arg)
+            self.assertIn("/usr/bin/flatpak", cmd_arg)
             self.assertIn("override", cmd_arg)
             self.assertIn("--user", cmd_arg)
             self.assertIn(f"--filesystem={os.path.abspath(target)}", cmd_arg)
@@ -307,7 +309,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
             }
         }
         with (
-            patch.object(main, "_spotify_api_request", return_value=None),
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=None),
             patch.object(cdp_cache, "load_offline_downloads_cache", return_value=cache_data),
             patch.object(
                 cdp_offline,
@@ -331,7 +333,7 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
     async def test_set_travel_mode_persists_and_updates_status(self):
         plugin = self._make_plugin()
         with (
-            patch.object(main, "_save_settings") as mock_save,
+            patch("py_modules.core.config._save_settings_impl") as mock_save,
             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             res = await plugin.set_travel_mode(enabled=True, manual=True)
@@ -686,3 +688,37 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOfflineStorageHardening4703(unittest.TestCase):
+    """47-03 task 2 (DOM-03/D-07): canonical offline_storage_path guard."""
+
+    def test_rejects_system_and_outside_paths(self):
+        for bad in ("/etc/deckify", "/etc", "/root/music", "/usr/share/x", "/var/tmp/x", "/tmp/x"):
+            ok, resolved, err = engine.validate_offline_storage_path(bad)
+            self.assertFalse(ok, bad)
+            self.assertEqual(resolved, "")
+            self.assertTrue(err)
+
+    def test_rejects_symlink_escape_to_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            link = os.path.join(td, "escape")
+            os.symlink("/root", link)
+            from pathlib import Path
+
+            ok, _, _ = engine.validate_offline_storage_path(
+                os.path.join(link, "music"), allowed_roots=(Path(td),)
+            )
+            self.assertFalse(ok)
+
+    def test_accepts_canonical_inside_allowed_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            from pathlib import Path
+
+            target = os.path.join(td, "sd", "offline")
+            ok, resolved, err = engine.validate_offline_storage_path(
+                target, allowed_roots=(Path(td),)
+            )
+            self.assertTrue(ok, err)
+            self.assertEqual(resolved, os.path.realpath(target))
+            self.assertTrue(os.path.isdir(resolved))

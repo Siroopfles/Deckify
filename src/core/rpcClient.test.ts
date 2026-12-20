@@ -72,6 +72,8 @@ import {
   backendStart,
 } from "./pluginRuntime";
 import * as v from "valibot";
+import { DEFAULT_RPC_TIMEOUT_MS } from "./rpc/base";
+import { withAbortSignal } from "./coalesce";
 
 const VALID_STATUS = {
   state: "playing",
@@ -336,6 +338,53 @@ describe("rpcClient contract validation", () => {
     }
   });
 
+  it("redacts raw RPC payload (Valibot .input) from console.warn in production mode (FE-CORE-10)", async () => {
+    setStrictValidationOverride(false);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockCallableHandlers.set("get_status", async () => ({ ...VALID_STATUS, seq: undefined, state: "bogus_state", access_token: "SECRET-TOKEN-123" }));
+    await rpcClient.getStatus();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warnSpy.mock.calls[0]);
+    expect(logged).not.toContain("SECRET-TOKEN-123");
+    expect(logged).not.toContain("bogus_state");
+  });
+
+  it("rejects with RpcTimeoutError when the callable hangs (FE-CORE-10)", async () => {
+    vi.useFakeTimers();
+    try {
+      setStrictValidationOverride(false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let resolveLate!: (v: unknown) => void;
+      mockCallableHandlers.set("get_status", () => new Promise((r) => { resolveLate = r; }));
+      const p = rpcClient.getStatus();
+      const assertion = expect(p).rejects.toThrow(/timed out/);
+      await vi.advanceTimersByTimeAsync(DEFAULT_RPC_TIMEOUT_MS + 10);
+      await assertion;
+      expect(vi.getTimerCount()).toBe(0);
+      // Late invalid settlement after timeout must not emit console.warn
+      resolveLate({ bogus: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("withAbortSignal ignores late settlements after abort and removes the listener (FE-CORE-10)", async () => {
+    const controller = new AbortController();
+    let resolveLate!: (v: string) => void;
+    const late = new Promise<string>((r) => { resolveLate = r; });
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const wrapped = withAbortSignal(late, controller.signal);
+    controller.abort();
+    await expect(wrapped).rejects.toMatchObject({ name: "AbortError" });
+    resolveLate("late");
+    await Promise.resolve();
+    expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
+    await expect(wrapped).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("dispatches all invokeOk RPC wrappers with expected method names, args, and optional arg variants", async () => {
     const okCases: Array<{
       wire: string;
@@ -343,7 +392,7 @@ describe("rpcClient contract validation", () => {
       args: unknown[];
     }> = [
       { wire: "add_to_queue", call: () => rpcClient.addToQueue("spotify:track:1", "librespot"), args: ["spotify:track:1", "librespot"] },
-      { wire: "reorder_queue_track", call: () => rpcClient.reorderQueueTrack(0, 2, []), args: [0, 2, []] },
+      { wire: "reorder_queue_track", call: () => rpcClient.reorderQueueTrack(0, 2, "uid1", [{ uri: "u" }] as never), args: [0, 2, "uid1", [{ uri: "u" }]] },
       { wire: "remove_queue_track", call: () => rpcClient.removeQueueTrack(1, "spotify:track:2", "librespot", []), args: [1, "spotify:track:2", "librespot", []] },
       { wire: "clear_queue", call: () => rpcClient.clearQueue(), args: [] },
       { wire: "add_track_to_playlist", call: () => rpcClient.addTrackToPlaylist("pl1", "spotify:track:1"), args: ["pl1", "spotify:track:1"] },
@@ -351,7 +400,7 @@ describe("rpcClient contract validation", () => {
       { wire: "create_playlist", call: () => rpcClient.createPlaylist("Mix", true, "desc"), args: ["Mix", true, "desc"] },
       { wire: "update_playlist_details", call: () => rpcClient.updatePlaylistDetails("pl1", "New", "d"), args: ["pl1", "New", "d"] },
       { wire: "delete_playlist", call: () => rpcClient.deletePlaylist("pl1"), args: ["pl1"] },
-      { wire: "reorder_playlist_tracks", call: () => rpcClient.reorderPlaylistTracks("pl1", 0, 2, 1, "s", "u", "down"), args: ["pl1", 0, 2, 1, "s", "u", "down"] },
+      { wire: "reorder_playlist_tracks", call: () => rpcClient.reorderPlaylistTracks("pl1", 0, 2, "s", "spotify:track:u"), args: ["pl1", 0, 2, "s", "spotify:track:u"] },
       { wire: "manage_playlist_folder", call: () => rpcClient.managePlaylistFolder("create", "f1", "Favs", "pl1"), args: ["create", "f1", "Favs", "pl1"] },
       { wire: "get_playlist_folders", call: () => rpcClient.getPlaylistFolders(), args: [] },
       { wire: "get_playlists", call: () => rpcClient.getPlaylists(0), args: [0] },
@@ -384,6 +433,7 @@ describe("rpcClient contract validation", () => {
       { wire: "preview_profile_backup", call: () => rpcClient.previewProfileBackup("b.json", "backups"), args: ["b.json", "backups"] },
       { wire: "preview_profile_backup", call: () => rpcClient.previewProfileBackup("b.json"), args: ["b.json"] },
       { wire: "restore_profile_backup", call: () => rpcClient.restoreProfileBackup("b.json", "merge", "backups", true), args: ["b.json", "merge", "backups", true] },
+      { wire: "restore_profile_backup", call: () => rpcClient.restoreProfileBackup("b.json", "merge", "backups"), args: ["b.json", "merge", "backups", false] },
       { wire: "delete_profile_backup", call: () => rpcClient.deleteProfileBackup("b.json", "backups"), args: ["b.json", "backups"] },
       { wire: "delete_profile_backup", call: () => rpcClient.deleteProfileBackup("b.json"), args: ["b.json"] },
       { wire: "factory_reset", call: () => rpcClient.factoryReset(true), args: [true] },
@@ -393,6 +443,9 @@ describe("rpcClient contract validation", () => {
       { wire: "get_audio_sinks", call: () => rpcClient.getAudioSinks(), args: [] },
       { wire: "set_audio_sink", call: () => rpcClient.setAudioSink("alsa_output"), args: ["alsa_output"] },
       { wire: "set_sleep_timer", call: () => rpcClient.setSleepTimer(30, false, true), args: [30, false, true] },
+      { wire: "set_sleep_timer", call: () => rpcClient.setSleepTimer(null, false, true), args: [null, false, true] },
+      { wire: "set_sleep_timer", call: () => rpcClient.setSleepTimer(15), args: [15, false, false] },
+      { wire: "start_radio", call: () => rpcClient.startRadio("track", "id1", "spotify:track:id1", "Name", "Artist"), args: ["track", "id1", "spotify:track:id1", "Name", "Artist"] },
       { wire: "remove_all_offline_downloads", call: () => rpcClient.removeAllOfflineDownloads(), args: [] },
       { wire: "set_offline_storage_path", call: () => rpcClient.setOfflineStoragePath("/run/media/sd"), args: ["/run/media/sd"] },
       { wire: "set_feature_enabled", call: () => rpcClient.setFeatureEnabled("eco", false), args: ["eco", false] },
@@ -401,6 +454,27 @@ describe("rpcClient contract validation", () => {
       { wire: "clear_all_cache", call: () => rpcClient.clearAllCache(), args: [] },
       { wire: "dismiss_failed_outbox_items", call: () => rpcClient.dismissFailedOutboxItems(), args: [] },
       { wire: "reset_listening_stats", call: () => rpcClient.resetListeningStats(), args: [] },
+      // Phase 40: Local Music Library & Multi-Account Switcher
+      { wire: "scan_local_music", call: () => rpcClient.scanLocalMusic(), args: [false] },
+      { wire: "scan_local_music", call: () => rpcClient.scanLocalMusic(true), args: [true] },
+      { wire: "get_local_library", call: () => rpcClient.getLocalLibrary(), args: ["all", ""] },
+      { wire: "get_local_library", call: () => rpcClient.getLocalLibrary("albums", "synth"), args: ["albums", "synth"] },
+      { wire: "play_local_track", call: () => rpcClient.playLocalTrack("/music/a.mp3"), args: ["/music/a.mp3", null] },
+      { wire: "play_local_track", call: () => rpcClient.playLocalTrack("/music/a.mp3", ["/music/b.flac"]), args: ["/music/a.mp3", ["/music/b.flac"]] },
+      { wire: "control_local_playback", call: () => rpcClient.controlLocalPlayback("pause"), args: ["pause", null] },
+      { wire: "control_local_playback", call: () => rpcClient.controlLocalPlayback("seek", 12000), args: ["seek", 12000] },
+      { wire: "queue_local_track_next", call: () => rpcClient.queueLocalTrackNext("/music/b.flac"), args: ["/music/b.flac"] },
+      { wire: "refresh_local_track_metadata", call: () => rpcClient.refreshLocalTrackMetadata("/music/a.mp3"), args: ["/music/a.mp3"] },
+      { wire: "add_local_music_folder", call: () => rpcClient.addLocalMusicFolder("/run/media/sd/music"), args: ["/run/media/sd/music"] },
+      { wire: "remove_local_music_folder", call: () => rpcClient.removeLocalMusicFolder("/run/media/sd/music"), args: ["/run/media/sd/music"] },
+      { wire: "get_profiles", call: () => rpcClient.getProfiles(), args: [] },
+      { wire: "switch_profile", call: () => rpcClient.switchProfile("p-2"), args: ["p-2"] },
+      { wire: "remove_profile", call: () => rpcClient.removeProfile("p-2"), args: ["p-2"] },
+      { wire: "rename_profile", call: () => rpcClient.renameProfile("p-2", "Living Room"), args: ["p-2", "Living Room"] },
+      { wire: "get_steam_users", call: () => rpcClient.getSteamUsers(), args: [] },
+      { wire: "link_profile_to_steam_user", call: () => rpcClient.linkProfileToSteamUser("p-2"), args: ["p-2", null] },
+      { wire: "link_profile_to_steam_user", call: () => rpcClient.linkProfileToSteamUser("p-2", "76561198000000001"), args: ["p-2", "76561198000000001"] },
+      { wire: "notify_active_steam_user", call: () => rpcClient.notifyActiveSteamUser("76561198000000001"), args: ["76561198000000001"] },
     ];
 
     for (const tc of okCases) {

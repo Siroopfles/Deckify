@@ -17,8 +17,12 @@ export async function run(ctx) {
   });
   await ctx.qam.screenshot({ path: "test-results/cdp/phase36-qam.png" }).catch(() => null);
 
-  // 2. Open Full-Screen Modal Settings tab and inspect Phase 36 controls
+  // 2. Open Full-Screen Modal Settings tab -> System & Storage and inspect Phase 36 controls
   await ctx.openModalTab("Settings", 900);
+  await ctx.bpm.evaluate(() => {
+    document.querySelector('[data-testid="settings-category-pill-system_storage"]')?.click();
+  });
+  await ctx.bpm.waitForTimeout(350);
   const settingsCheck = await ctx.bpm.evaluate(() => {
     const shell = document.querySelector('[data-testid="deckify-modal-shell"]');
     const tvToggleBtn = document.querySelector('[data-testid="modal-tv-toggle-btn"]');

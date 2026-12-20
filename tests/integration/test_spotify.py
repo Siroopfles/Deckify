@@ -22,8 +22,7 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
-from test_token_refresh import main  # noqa: E402
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.core import resilience  # noqa: E402
 from py_modules.integrations.spotify import client as spotify  # noqa: E402
 
@@ -33,7 +32,7 @@ class _FakeResponse:
         self._payload = payload
         self.status = status
 
-    def read(self) -> bytes:
+    def read(self, amt: int = -1) -> bytes:  # 47-02: bounded reads pass a size
         if self._payload is None:
             return b""
         return json.dumps(self._payload).encode("utf-8")
@@ -62,7 +61,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
                 return _FakeResponse({"tracks": {"items": [{"id": "t1"}]}})
             return _FakeResponse(None, status=204)
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=fake_urlopen):
             res1 = spotify._spotify_api_request("search", "tok-1", "GET", {"q": "lofi", "type": "track"})
             res2 = spotify._spotify_api_request("search", "tok-1", "GET", {"type": "track", "q": "lofi"})
             self.assertEqual(res1, res2)
@@ -102,7 +101,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             except Exception as exc:
                 errors.append(exc)
 
-        with patch("urllib.request.urlopen", side_effect=slow_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=slow_urlopen):
             threads = [threading.Thread(target=worker) for _ in range(4)]
             for t in threads:
                 t.start()
@@ -124,7 +123,7 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             fp=io.BytesIO(b""),
         )
         with (
-            patch("urllib.request.urlopen", side_effect=err),
+            patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=err),
             self.assertRaises(spotify.SpotifyRateLimitError) as ctx,
         ):
             spotify._spotify_api_request("me/player", "tok-429", "GET")
@@ -175,8 +174,11 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         plugin._ensure_token = AsyncMock(return_value="tok-123")
 
         with (
-            patch.object(main, "_cdp_get_player_state", return_value={"ok": True, "is_playing": False}) as mock_cdp,
-            patch.object(main, "_spotify_api_request") as mock_api,
+            patch(
+                "py_modules.domains.playback.polling._cdp_get_player_state",
+                return_value={"ok": True, "is_playing": False},
+            ) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request") as mock_api,
         ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)
@@ -186,8 +188,8 @@ class TestPollIntervalAndLoopBackoff(unittest.IsolatedAsyncioTestCase):
         # Now open breaker and verify Web API is skipped even when playing
         plugin._poll_play_state = "playing"
         with (
-            patch.object(main, "is_rate_limit_breaker_open", return_value=True),
-            patch.object(main, "_spotify_api_request") as mock_api,
+            patch("py_modules.domains.playback.polling.is_rate_limit_breaker_open", return_value=True),
+            patch("py_modules.domains.playback.polling._spotify_api_request") as mock_api,
         ):
             ok = await plugin._poll_playback()
         self.assertTrue(ok)

@@ -16,14 +16,10 @@ sys.modules.setdefault(
         emit=AsyncMock(),
     ),
 )
+import main  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.core import config as common  # noqa: E402
 from py_modules.domains import playback as rpc_playback  # noqa: E402
 from py_modules.domains.playback import controls as playback_controls  # noqa: E402
-
-try:
-    from test_token_refresh import main
-except ImportError:
-    from tests.test_token_refresh import main
 
 
 class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
@@ -94,7 +90,7 @@ class TestPinnedPlaylists(unittest.IsolatedAsyncioTestCase):
             for i in range(4)
         ]
         with (
-            patch.object(main, "_save_settings") as mock_save,
+            patch("py_modules.core.config._save_settings_impl") as mock_save,
             patch.object(main.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             res = await plugin.set_setting("pinned_playlists", four_items)

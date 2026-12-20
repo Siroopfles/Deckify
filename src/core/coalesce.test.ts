@@ -53,6 +53,47 @@ describe("coalesce utilities", () => {
       vi.advanceTimersByTime(300);
       expect(fn).toHaveBeenCalledTimes(1);
     });
+
+    it("test_coalesce_rejected_promise_handled", async () => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        const asyncReject = vi.fn(async () => {
+          throw new Error("async boom");
+        });
+        const syncThrow = vi.fn(() => {
+          throw new Error("sync boom");
+        });
+
+        const trailingAsync = createTrailingCoalescer<number>(50, asyncReject);
+        trailingAsync.trigger(1);
+        vi.advanceTimersByTime(50);
+
+        const trailingSync = createTrailingCoalescer<number>(50, syncThrow);
+        trailingSync.trigger(2);
+        trailingSync.flush();
+
+        const stepAsync = createStepAccumulator(50, asyncReject);
+        stepAsync.step(1);
+        vi.advanceTimersByTime(50);
+
+        const stepSync = createStepAccumulator(50, syncThrow);
+        stepSync.step(1);
+        vi.advanceTimersByTime(50);
+
+        vi.useRealTimers();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(asyncReject).toHaveBeenCalledTimes(2);
+        expect(syncThrow).toHaveBeenCalledTimes(2);
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", onUnhandled);
+      }
+    });
   });
 
   describe("createStepAccumulator (D-06)", () => {

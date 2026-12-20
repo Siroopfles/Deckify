@@ -7,7 +7,8 @@ Do not edit manually; run `py scripts/generate_licenses.py` (or `python3 scripts
 
 | Package | Version(s) | License | Author | Homepage |
 | --- | --- | --- | --- | --- |
-| `@decky/api` | `1.1.3` | LGPL-2.1 | SteamDeckHomebrew Team | https://github.com/SteamDeckHomebrew/loader-api#readme |
+| `@decky/api` | `1.2.0` | LGPL-2.1 | SteamDeckHomebrew Team | https://github.com/SteamDeckHomebrew/loader-api#readme |
+| `@decky/ui` | `5.0.4` | LGPL-2.1 | SteamDeckHomebrew Team | https://github.com/SteamDeckHomebrew/decky-frontend-lib#readme |
 | `@tanstack/react-virtual` | `3.14.32` | MIT | Tanner Linsley | https://tanstack.com/virtual |
 | `@tanstack/virtual-core` | `3.19.17` | MIT | Tanner Linsley | https://tanstack.com/virtual |
 | `js-tokens` | `4.0.0` | MIT | Simon Lydell | https://github.com/lydell/js-tokens#readme |

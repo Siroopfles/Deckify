@@ -12,6 +12,7 @@ export const EQ_PRESET_LABELS: Record<EqualizerPreset, string> = {
   vocal: "Vocal Clarity",
   gaming: "Gaming Balance",
   deck_speakers: "Deck Speakers",
+  tv_soundbar: "TV / Soundbar",
   late_night: "Late Night",
   custom: "Custom",
 };

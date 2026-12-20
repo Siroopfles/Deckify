@@ -82,6 +82,7 @@ vi.mock("react-icons/fa", () => {
   });
   return {
     FaSpotify: icon("FaSpotify"),
+    FaMoon: icon("FaMoon"),
     FaRandom: icon("FaRandom"),
     FaStepBackward: icon("FaStepBackward"),
     FaPlay: icon("FaPlay"),

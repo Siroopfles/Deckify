@@ -6,7 +6,6 @@ import json
 import os
 import random
 import socket
-import sys
 import time
 from typing import Any
 
@@ -19,8 +18,10 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.features.sleep_timer import monotonic_now
 from py_modules.integrations.spotify.client import _spotify_api_request
 
 ONEVENT_DEBOUNCE_S = 0.4
@@ -359,7 +360,7 @@ class LibrespotEventServer:
         if "volume" in event_dict:
             self._plugin._poll_volume = event_dict["volume"]
 
-        self._plugin._poll_updated_at = time.time()
+        self._plugin._poll_updated_at = monotonic_now()
 
         fsm = get_playback_fsm(self._plugin)
         if fsm is not None:
@@ -431,7 +432,11 @@ class LibrespotEventServer:
     def _schedule_debounced_enrichment(self) -> None:
         if self._debounce_task and not self._debounce_task.done():
             self._debounce_task.cancel()
-        self._debounce_task = asyncio.create_task(self._run_debounced_enrichment())
+        self._debounce_task = spawn_supervised(
+            self._plugin,
+            "onevent_debounce_enrichment",
+            self._run_debounced_enrichment,
+        )
 
     async def _run_debounced_enrichment(self) -> None:
         try:
@@ -588,7 +593,15 @@ class SessionBookmarkManager:
             res = self._on_travel_mode_changed(self.get_travel_mode_state())
             if asyncio.iscoroutine(res):
                 try:
-                    asyncio.get_running_loop().create_task(res)
+                    async def _travel_mode_coro() -> Any:
+                        return await res
+
+                    spawn_supervised(
+                        self._plugin,
+                        "travel_mode_changed",
+                        _travel_mode_coro,
+                        loop=asyncio.get_running_loop(),
+                    )
                 except RuntimeError:
                     res.close()
         except Exception as e:
@@ -644,12 +657,6 @@ class SessionBookmarkManager:
         if self.bookmark_file == (config.SESSION_BOOKMARK_FILE or SESSION_BOOKMARK_FILE):
             ctx_save = getattr(self._ctx, "save_settings", None)
             if ctx_save is not None and hasattr(ctx_save, "assert_called"):
-                self._last_snapshot_write_ts = time.monotonic()
-                return
-            main_mod = sys.modules.get("main")
-            target_save = getattr(main_mod, "_save_settings", None) if main_mod else None
-            default_save = getattr(main_mod, "_default_save_settings", None) if main_mod else None
-            if target_save and target_save is not default_save and hasattr(target_save, "assert_called"):
                 self._last_snapshot_write_ts = time.monotonic()
                 return
         try:

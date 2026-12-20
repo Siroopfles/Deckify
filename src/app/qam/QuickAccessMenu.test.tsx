@@ -28,6 +28,7 @@ const mockToggleLike = vi.fn().mockResolvedValue({ ok: true, is_liked: true });
 const mockGetTrackLyricsOffset = vi.fn().mockResolvedValue({ ok: true, offset_ms: 0 });
 const mockSetPlaybackSpeed = vi.fn().mockResolvedValue({ ok: true, speed: 1.25 });
 const mockSetTravelMode = vi.fn().mockResolvedValue({ ok: true, travel_mode_enabled: true });
+const mockGetFeatureStatuses = vi.fn().mockResolvedValue({ ok: true, features: [] });
 const mockScrubDelta = vi.fn();
 const mockScrubTo = vi.fn();
 const mockToasterToast = vi.fn();
@@ -55,6 +56,7 @@ vi.mock("@decky/api", () => ({
     if (name === "get_track_lyrics_offset") return (...args: any[]) => mockGetTrackLyricsOffset(...args);
     if (name === "set_playback_speed") return (...args: any[]) => mockSetPlaybackSpeed(...args);
     if (name === "set_travel_mode") return (...args: any[]) => mockSetTravelMode(...args);
+    if (name === "get_feature_statuses") return (...args: any[]) => mockGetFeatureStatuses(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
   addEventListener: vi.fn(() => vi.fn()),
@@ -88,7 +90,11 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../../core/steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../../core/steamMenu", () => ({
+  registerSteamMenu: vi.fn(() => vi.fn()),
+  getMenuPosition: vi.fn(() => 3),
+  setMenuPosition: vi.fn((pos: number) => pos),
+}));
 vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
 vi.mock("../overlay/DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
@@ -125,6 +131,9 @@ vi.mock("react-icons/fa", () => {
     FaPlus: Icon,
     FaCompactDisc: Icon,
     FaChevronDown: Icon,
+    FaMicrophone: Icon,
+    FaMicrophoneSlash: Icon,
+    FaStop: Icon,
     FaChevronRight: Icon,
     FaMoon: Icon,
   };
@@ -154,10 +163,24 @@ vi.mock("react/jsx-runtime", () => ({
 let hookValues: any[] = [];
 let hookIdx = 0;
 let effectCleanups: Array<() => void> = [];
+let memoValues: Array<{ value: any; deps?: readonly unknown[] }> = [];
+let memoIdx = 0;
+let cbValues: Array<{ fn: any; deps?: readonly unknown[] }> = [];
+let cbIdx = 0;
+let trackCallbacksInTest = false;
 function resetHooks() {
   hookValues = [];
   hookIdx = 0;
   effectCleanups = [];
+  memoValues = [];
+  memoIdx = 0;
+  cbValues = [];
+  cbIdx = 0;
+  trackCallbacksInTest = false;
+}
+function depsEqual(prev?: readonly unknown[], next?: readonly unknown[]): boolean {
+  if (!prev || !next || prev.length !== next.length) return false;
+  return prev.every((item, i) => Object.is(item, next[i]));
 }
 
 vi.mock("react", () => ({
@@ -194,7 +217,27 @@ vi.mock("react", () => ({
       effectCleanups.push(cleanup);
     }
   },
-  useCallback: (fn: any) => fn,
+  useCallback: (fn: any, deps?: readonly unknown[]) => {
+    if (!trackCallbacksInTest) return fn;
+    const i = cbIdx++;
+    const prev = cbValues[i];
+    if (prev && depsEqual(prev.deps, deps)) {
+      return prev.fn;
+    }
+    cbValues[i] = { fn, deps };
+    return fn;
+  },
+  useMemo: (fn: any, deps?: readonly unknown[]) => {
+    if (!trackCallbacksInTest) return fn();
+    const i = memoIdx++;
+    const prev = memoValues[i];
+    if (prev && depsEqual(prev.deps, deps)) {
+      return prev.value;
+    }
+    const value = fn();
+    memoValues[i] = { value, deps };
+    return value;
+  },
 }));
 
 import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
@@ -342,10 +385,12 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const tree = renderContent();
     const nodes = flattenNodes(tree);
     const strip = nodes.find(
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.overflowX === "auto"
+      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal" && n.props?.style?.flexWrap === "wrap"
     );
     expect(strip).toBeDefined();
-    expect(strip.props.style.padding).toBe("4px 4px");
+    expect(strip.props.style.padding).toBe("2px 2px");
+    expect(strip.props.style.maxWidth).toBe("100%");
+    expect(strip.props.style.boxSizing).toBe("border-box");
 
     const pills = flattenNodes(strip).filter((n) => n.props?.["data-deckify-pinned-pill"] === "true");
     expect(pills.length).toBe(4);
@@ -359,8 +404,8 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const images = flattenNodes(strip).filter((n) => n.type === "DeckifyImage");
     expect(images.length).toBe(4);
     expect(images[0].props.src).toBe("https://i.scdn.co/1.jpg");
-    expect(images[0].props.width).toBe(20);
-    expect(images[0].props.height).toBe(20);
+    expect(images[0].props.width).toBe(18);
+    expect(images[0].props.height).toBe(18);
 
     // No raw <img> tags for i.scdn.co
     const rawImgs = flattenNodes(strip).filter((n) => n.type === "img");
@@ -369,7 +414,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     const labelSpan = flattenNodes(pills[0]).find((n) => n.type === "span");
     expect(labelSpan.props.style.textOverflow).toBe("ellipsis");
     expect(labelSpan.props.style.whiteSpace).toBe("nowrap");
-    expect(pills[0].props.style.maxWidth).toBe(140);
+    expect(pills[0].props.style.maxWidth).toBe(132);
 
     plugin.onDismount?.();
   });
@@ -535,7 +580,7 @@ describe("src/index.tsx GameSessions AppLifetime & QAM Pinned Playlists", () => 
     pill = nodes.find((n) => n.props?.["data-deckify-pinned-pill"] === "true");
     expect(pill.props["data-focused"]).toBe("true");
     expect(pill.props.style.boxShadow).toContain("0 0 0 2px #fff");
-    expect(pill.props.style.border).toBe("1px solid #fff");
+    expect(pill.props.style.border).toBe("1px solid var(--deckify-focus-ring, #fff)");
 
     // Simulate gamepad blur
     pill.props.onGamepadBlur();
@@ -633,7 +678,7 @@ describe("Phase 21: QAM Accent Theme CSS Vars (G-21-1, G-21-2)", () => {
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
     resetThemeBusForTest();
   });
@@ -695,7 +740,7 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
   });
 
@@ -851,6 +896,106 @@ describe("Phase 24, 26, 28: QAM Podcast Speed/Seek, DJ Interlude Progress, and T
       (n) => n.type === "ToggleField" && n.props?.label === "Offline / Travel Mode"
     );
     expect(travelToggle.props.checked).toBe(false);
+
+    plugin.onDismount?.();
+  });
+
+  it("hides QAM quarantine banner when no feature is quarantined (SAFE-01)", async () => {
+    mockGetFeatureStatuses.mockResolvedValue({
+      ok: true,
+      features: [
+        { feature_id: "spectrum", enabled: true, running: true, quarantined: false, error_count: 0, last_error: null },
+      ],
+    });
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: false });
+
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    const nodes = flattenNodes(renderContent());
+    expect(nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-banner")).toBeUndefined();
+    plugin.onDismount?.();
+  });
+
+  it("renders QAM quarantine banner when a feature is quarantined and links to Safe Mode (SAFE-01)", async () => {
+    mockGetFeatureStatuses.mockResolvedValue({
+      ok: true,
+      features: [
+        { feature_id: "spectrum", enabled: true, running: false, quarantined: true, error_count: 3, last_error: "crash" },
+      ],
+    });
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: false });
+
+    await import("../../index");
+    const { showModal } = await import("@decky/ui");
+    (showModal as any).mockClear();
+    const plugin = capturedPluginFactory!();
+    const renderContent = () => {
+      hookIdx = 0;
+      return plugin.content.type({});
+    };
+
+    renderContent();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    const nodes = flattenNodes(renderContent());
+    const banner = nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-banner");
+    expect(banner).toBeDefined();
+    const actionBtn = nodes.find((n) => n.props?.["data-testid"] === "qam-quarantine-action-btn");
+    expect(actionBtn).toBeDefined();
+    actionBtn.props.onClick();
+    expect(showModal).toHaveBeenCalledTimes(1);
+    plugin.onDismount?.();
+  });
+
+  it("passes a referentially stable onSwitched callback to QamProfileSwitcher across re-renders (APP-04)", async () => {
+    resetHooks();
+    trackCallbacksInTest = true;
+    mockGetStatus.mockResolvedValue({ running: true, is_playing: true });
+
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+
+    const findProfileSwitcher = (node: any): any => {
+      if (!node || typeof node !== "object") return undefined;
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findProfileSwitcher(child);
+          if (found) return found;
+        }
+        return undefined;
+      }
+      if (typeof node.type === "function" && node.props && typeof node.props.onSwitched === "function") {
+        return node;
+      }
+      return findProfileSwitcher(node.props?.children);
+    };
+
+    const renderRoot = () => {
+      hookIdx = 0;
+      cbIdx = 0;
+      memoIdx = 0;
+      return plugin.content.type({});
+    };
+
+    const tree1 = renderRoot();
+    const switcher1 = findProfileSwitcher(tree1);
+    expect(switcher1).toBeDefined();
+    const firstOnSwitched = switcher1.props.onSwitched;
+
+    const tree2 = renderRoot();
+    const switcher2 = findProfileSwitcher(tree2);
+    expect(switcher2).toBeDefined();
+    expect(switcher2.props.onSwitched).toBe(firstOnSwitched);
 
     plugin.onDismount?.();
   });

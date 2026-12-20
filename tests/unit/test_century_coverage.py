@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -11,8 +12,7 @@ import urllib.request
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.domains.audio import device, engine
 from py_modules.integrations.images import proxy as images
 from py_modules.integrations.spotify import client as spotify
@@ -27,17 +27,23 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = time.time() + 3600
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._sse = MagicMock()
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── py_modules/images.py ───────────────────────────────────
 
     def test_images_full_coverage(self):
+        # 47-02: image fetch resolves + pins DNS and requires globally
+        # routable answers, so mock resolution instead of hitting real DNS.
+        public_dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+        private_dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.10", 443))]
+
         # 1. _ImageRedirectHandler.redirect_request
         handler = images._ImageRedirectHandler()
         req = urllib.request.Request("https://i.scdn.co/image/old")
-        with patch.object(urllib.request.HTTPRedirectHandler, "redirect_request", return_value="ok"):
+        with patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=public_dns), \
+             patch.object(urllib.request.HTTPRedirectHandler, "redirect_request", return_value="ok"):
             res = handler.redirect_request(req, None, 302, "Found", {}, "https://i.scdn.co/image/new")
             self.assertEqual(res, "ok")
 
@@ -49,7 +55,9 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         mock_resp_unsupported = MagicMock()
         mock_resp_unsupported.headers.get_content_type.return_value = "text/html"
         mock_resp_unsupported.__enter__.return_value = mock_resp_unsupported
-        with patch("urllib.request.build_opener") as mock_opener:
+        with patch("urllib.request.build_opener") as mock_opener, \
+             patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=public_dns), \
+             patch("os.path.isfile", return_value=False):
             mock_opener.return_value.open.return_value = mock_resp_unsupported
             with self.assertRaises(RuntimeError) as ctx:
                 images._fetch_spotify_image("https://i.scdn.co/image/test_unsupported_fmt")
@@ -60,7 +68,9 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         mock_resp_large.headers.get_content_type.return_value = "image/jpeg"
         mock_resp_large.read.return_value = b"A" * (images.MAX_IMAGE_BYTES + 2)
         mock_resp_large.__enter__.return_value = mock_resp_large
-        with patch("urllib.request.build_opener") as mock_opener:
+        with patch("urllib.request.build_opener") as mock_opener, \
+             patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=public_dns), \
+             patch("os.path.isfile", return_value=False):
             mock_opener.return_value.open.return_value = mock_resp_large
             with self.assertRaises(RuntimeError) as ctx:
                 images._fetch_spotify_image("https://i.scdn.co/image/test_unsupported_fmt")
@@ -71,13 +81,22 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         mock_resp_ok.headers.get_content_type.return_value = "image/png"
         mock_resp_ok.read.return_value = b"PNGDATA"
         mock_resp_ok.__enter__.return_value = mock_resp_ok
-        with patch("urllib.request.build_opener") as mock_opener:
+        with patch("urllib.request.build_opener") as mock_opener, \
+             patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=public_dns), \
+             patch("os.path.isfile", return_value=False):
             mock_opener.return_value.open.return_value = mock_resp_ok
             ctype, body = images._fetch_spotify_image("https://i.scdn.co/image/test")
             self.assertEqual(ctype, "image/png")
             self.assertEqual(body, b"PNGDATA")
 
-        # 6. _proxy_folder_tree_images with non-dict folder item
+        # 6. SSRF: allowlisted host resolving to a private address is refused
+        with patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=private_dns), \
+             patch("os.path.isfile", return_value=False):
+            with self.assertRaises(ValueError) as ctx:
+                images._fetch_spotify_image("https://i.scdn.co/image/rebound")
+            self.assertIn("non-public", str(ctx.exception))
+
+        # 7. _proxy_folder_tree_images with non-dict folder item
         tree = [None, "invalid", {"id": "f1", "playlists": [{"id": "p1", "image_url": "https://i.scdn.co/image/1"}]}]
         res_tree = images._proxy_folder_tree_images(tree)
         self.assertEqual(len(res_tree), 1)
@@ -88,7 +107,12 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         # 1. _spotify_api_request with body and empty response body
         mock_resp = MagicMock(status=200, read=MagicMock(return_value=b"   "))
         mock_resp.__enter__.return_value = mock_resp
-        with patch("urllib.request.urlopen", return_value=mock_resp):
+        # 47-02: API calls go through the no-redirect opener, not urlopen
+        # (patching urlopen left this test hitting the real network).
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect",
+            return_value=mock_resp,
+        ):
             res = spotify._spotify_api_request("test", "token", method="POST", body={"val": 1})
             self.assertIsNone(res)
 
@@ -107,7 +131,7 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             mon._running = False
 
         with (
-            patch("os.path.exists", return_value=True),
+            patch("os.path.isfile", return_value=True), patch("os.access", return_value=True),
             patch("asyncio.create_subprocess_exec", side_effect=Exception("DBus failed")),
             patch("asyncio.sleep", side_effect=mock_sleep),
         ):
@@ -116,7 +140,11 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(call_count, 1)
 
         # Cover line 132 (EOF break) and line 157 (CancelledError break)
-        with patch("os.path.exists", return_value=True), patch("asyncio.create_subprocess_exec") as mock_exec:
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("os.access", return_value=True),
+            patch("asyncio.create_subprocess_exec") as mock_exec,
+        ):
             proc = MagicMock()
             proc.stdout.readline = AsyncMock(return_value=b"")
             mock_exec.side_effect = [proc, asyncio.CancelledError()]
@@ -427,10 +455,10 @@ class CenturyCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._access_token = "valid"
 
         # 22. start_oauth ssl failure & OSError
-        with patch.object(main, "_ensure_ssl_cert", return_value=(None, "No SSL")):
+        with patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(None, "No SSL")):
             self.assertFalse((await self.plugin.start_oauth())["ok"])
         with (
-            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(MagicMock(), None)),
             patch("asyncio.start_server", side_effect=OSError("Port bound")),
         ):
             self.assertFalse((await self.plugin.start_oauth())["ok"])

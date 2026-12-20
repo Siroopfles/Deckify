@@ -52,8 +52,6 @@ class TestCodegenContracts(unittest.TestCase):
     def test_codegen_check_passes_when_synced_and_fails_on_drift(self) -> None:
         import scripts.codegen as codegen
 
-        # Ensure disk is synced first
-        codegen.write_all()
         proc_ok = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "codegen.py"), "--check"],
             cwd=str(ROOT),

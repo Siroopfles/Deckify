@@ -18,7 +18,7 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # OAuth query parameters (e.g. ?code=...&code_verifier=...)
     (
         re.compile(
-            r"([?&](?:code|code_verifier|access_token|refresh_token|client_secret|spotify_client_id)=)([^&\s\"']+)",
+            r"([?&](?:code|code_verifier|access_token|refresh_token|client_secret|spotify_client_id|ha_webhook_token|ha_mqtt_password)=)([^&\s\"']+)",
             re.IGNORECASE,
         ),
         rf"\1{_REDACTED}",
@@ -31,7 +31,7 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # JSON / key-value secret fields
     (
         re.compile(
-            r"([\"']?(?:access_token|refresh_token|code_verifier|client_secret|spotify_client_id)[\"']?\s*[:=]\s*[\"']?)([^\"'\s&,}\]]+)",
+            r"([\"']?(?:access_token|refresh_token|code_verifier|client_secret|spotify_client_id|ha_webhook_token|ha_mqtt_username|ha_mqtt_password|password)[\"']?\s*[:=]\s*[\"']?)([^\"'\s&,}\]]+)",
             re.IGNORECASE,
         ),
         rf"\1{_REDACTED}",
@@ -102,6 +102,27 @@ class SecureRotatingFileHandler(RotatingFileHandler):
             os.chmod(self.baseFilename, 0o600)
 
 
+def _attach_redaction_filters(target: Any) -> None:
+    """Idempotently attach CorrelationIdFilter and RedactingFilter to a logger and its handlers."""
+    if target is None:
+        return
+    add_filter = getattr(target, "addFilter", None)
+    if callable(add_filter):
+        existing = list(getattr(target, "filters", None) or ())
+        if not any(isinstance(f, CorrelationIdFilter) for f in existing):
+            add_filter(CorrelationIdFilter())
+        if not any(isinstance(f, RedactingFilter) for f in existing):
+            add_filter(RedactingFilter())
+    for existing_handler in list(getattr(target, "handlers", None) or ()):
+        h_add = getattr(existing_handler, "addFilter", None)
+        if callable(h_add):
+            h_filters = list(getattr(existing_handler, "filters", None) or ())
+            if not any(isinstance(f, CorrelationIdFilter) for f in h_filters):
+                h_add(CorrelationIdFilter())
+            if not any(isinstance(f, RedactingFilter) for f in h_filters):
+                h_add(RedactingFilter())
+
+
 def setup_logging(
     log_dir: str,
     max_bytes: int = 5 * 1024 * 1024,
@@ -130,5 +151,15 @@ def setup_logging(
         if target_logger.level == logging.NOTSET:
             target_logger.setLevel(logging.INFO)
         target_logger.addHandler(handler)
+
+    # Also attach redaction filters directly to decky.logger (CORE-05)
+    with contextlib.suppress(Exception):
+        import decky as _decky_mod
+
+        _attach_redaction_filters(getattr(_decky_mod, "logger", None))
+    with contextlib.suppress(Exception):
+        from py_modules.core.decky_shim import decky as _shim_decky
+
+        _attach_redaction_filters(getattr(_shim_decky, "logger", None))
 
     return handler

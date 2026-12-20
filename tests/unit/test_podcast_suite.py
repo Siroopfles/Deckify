@@ -2,11 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-try:
-    from test_token_refresh import main as main_mod
-except ImportError:
-    from tests.test_token_refresh import main as main_mod
-
+import main as main_mod  # noqa: E402  (decky stub: tests/conftest.py)
 from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains import playback as rpc_playback
@@ -179,8 +175,10 @@ class TestPodcastPollAndShowEpisodes(unittest.IsolatedAsyncioTestCase):
             },
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=ep_payload),
-            patch.object(main_mod, "_cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=ep_payload),
+            patch(
+                "py_modules.domains.playback.polling._cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}
+            ) as mock_cdp,
             patch.object(main_mod.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             await plugin._poll_playback()
@@ -218,8 +216,10 @@ class TestPodcastPollAndShowEpisodes(unittest.IsolatedAsyncioTestCase):
             },
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=music_payload),
-            patch.object(main_mod, "_cdp_set_playback_speed", return_value={"ok": True, "speed": 1.0}) as mock_cdp,
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=music_payload),
+            patch(
+                "py_modules.domains.playback.polling._cdp_set_playback_speed", return_value={"ok": True, "speed": 1.0}
+            ) as mock_cdp,
             patch.object(main_mod.decky, "emit", new_callable=AsyncMock) as mock_emit,
         ):
             await plugin._poll_playback()
@@ -245,8 +245,10 @@ class TestPodcastPollAndShowEpisodes(unittest.IsolatedAsyncioTestCase):
             },
         }
         with (
-            patch.object(main_mod, "_spotify_api_request", return_value=ep_payload),
-            patch.object(main_mod, "_cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}) as mock_cdp2,
+            patch("py_modules.domains.playback.polling._spotify_api_request", return_value=ep_payload),
+            patch(
+                "py_modules.domains.playback.polling._cdp_set_playback_speed", return_value={"ok": True, "speed": 1.5}
+            ) as mock_cdp2,
             patch.object(main_mod.decky, "emit", new_callable=AsyncMock) as mock_emit2,
         ):
             await plugin._poll_playback()

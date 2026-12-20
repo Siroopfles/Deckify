@@ -71,7 +71,7 @@ vi.mock("../../shared/components/VirtualList", () => ({
 }));
 
 import { Focusable } from "@decky/ui";
-import { QueueTab } from "./QueueTab";
+import { QueueTab, escapeCssAttrValue } from "./QueueTab";
 import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { TrackRowItem } from "../../shared/components/TrackRowItem";
 import { useGrabMoveOrder } from "../../shared/hooks/useGrabMoveOrder";
@@ -617,7 +617,9 @@ describe("useGrabMoveOrder hook", () => {
       // Removing first row focuses next row (q:1:track2)
       removeBtns[0].props.onClick();
       expect(onRemoveQueueTrack).toHaveBeenCalledWith(keyedQueue[0], 0);
-      expect(querySelectorMock).toHaveBeenCalledWith('[data-row-key="q:1:track2"]');
+      expect(querySelectorMock).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[data-row-key="q\\?:1\\?:track2"\]$/),
+      );
       expect(focusMock).toHaveBeenCalledTimes(1);
 
       // Removing last row focuses previous row (q:1:track2)
@@ -625,7 +627,9 @@ describe("useGrabMoveOrder hook", () => {
       focusMock.mockClear();
       removeBtns[2].props.onClick();
       expect(onRemoveQueueTrack).toHaveBeenCalledWith(keyedQueue[2], 2);
-      expect(querySelectorMock).toHaveBeenCalledWith('[data-row-key="q:1:track2"]');
+      expect(querySelectorMock).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[data-row-key="q\\?:1\\?:track2"\]$/),
+      );
       expect(focusMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
@@ -689,5 +693,29 @@ describe("QueueTab onOpenActions (Phase 25 RADIO-01)", () => {
     optionsBtn.props.onClick();
     expect(onOpenActions).toHaveBeenCalledTimes(1);
     expect(onOpenActions).toHaveBeenCalledWith(currentlyPlaying);
+  });
+});
+
+describe("47-05 FE-FEAT-02 QueueTab CSS.escape selector", () => {
+  it("escapes attribute-selector injection in row keys", () => {
+    const evil = 'foo"] , body[x="';
+    const escaped = escapeCssAttrValue(evil);
+    expect(escaped).not.toContain('"]');
+    expect(escaped).toContain('\\"');
+    // The built selector stays a single attribute selector.
+    const selector = `[data-row-key="${escaped}"]`;
+    expect(selector.startsWith('[data-row-key="')).toBe(true);
+    expect(selector.endsWith('"]')).toBe(true);
+  });
+
+  it("uses CSS.escape when available", () => {
+    const original = (globalThis as any).CSS;
+    (globalThis as any).CSS = { escape: (v: string) => `escaped:${v}` };
+    try {
+      expect(escapeCssAttrValue("q:1")).toBe("escaped:q:1");
+    } finally {
+      if (original === undefined) delete (globalThis as any).CSS;
+      else (globalThis as any).CSS = original;
+    }
   });
 });

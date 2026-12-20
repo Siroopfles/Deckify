@@ -42,6 +42,7 @@ export const TrackMetaSchema = v.looseObject({
   artist_id: v.optional(v.nullable(v.string())),
   album_id: v.optional(v.nullable(v.string())),
   media_type: v.optional(v.nullable(v.string())),
+  description: v.optional(v.nullable(v.string())),
 });
 
 export const SpotifyDeviceSchema = v.looseObject({
@@ -199,6 +200,8 @@ export const SyncedLineSchema = v.looseObject({
   timeMs: v.number(),
   text: v.string(),
   romanized: v.optional(v.nullable(v.string())),
+  translation: v.optional(v.nullable(v.string())),
+  words: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
 });
 
 export const ChordBindingsMapSchema = v.looseObject({
@@ -210,6 +213,7 @@ export const ChordBindingsMapSchema = v.looseObject({
   toggle_like: v.optional(v.nullable(v.array(v.number()))),
   cycle_pinned: v.optional(v.nullable(v.array(v.number()))),
   toggle_lyrics: v.optional(v.nullable(v.array(v.number()))),
+  pocket_mode: v.optional(v.nullable(v.array(v.number()))),
 });
 
 export const DuckingStateSchema = v.strictObject({
@@ -239,14 +243,32 @@ export const AudioSettingsSchema = v.strictObject({
   voice_ducking_enabled: v.optional(v.boolean()),
   voice_ducking_volume: v.optional(v.number()),
   voice_ducking_hold_delay: v.optional(v.number()),
-  eq_preset: v.optional(v.picklist(["flat", "bass", "vocal", "gaming", "deck_speakers", "late_night", "custom"])),
+  eq_preset: v.optional(v.picklist(["flat", "bass", "vocal", "gaming", "deck_speakers", "tv_soundbar", "late_night", "custom"])),
   eq_custom_bands: v.optional(v.array(v.number())),
+  eq_preamp_mode: v.optional(v.picklist(["auto", "manual"])),
+  eq_preamp_db: v.optional(v.number()),
+  bluetooth_audio_profiles: v.optional(v.record(v.string(), v.record(v.string(), v.unknown()))),
+  audio_latency_offset_ms: v.optional(v.number()),
+  sink_latency_offsets: v.optional(v.record(v.string(), v.number())),
+  auto_mute_on_overlay: v.optional(v.boolean()),
+  auto_mute_action: v.optional(v.picklist(["fade_mute", "pause"])),
+  cutscene_auto_pause_enabled: v.optional(v.boolean()),
+  cutscene_action: v.optional(v.picklist(["pause", "duck"])),
+  cutscene_threshold_db: v.optional(v.number()),
+  cutscene_hold_ms: v.optional(v.number()),
+  cutscene_resume_ms: v.optional(v.number()),
+  cutscene_duck_pct: v.optional(v.number()),
   dock_auto_switch_enabled: v.optional(v.boolean()),
   dock_target_sink: v.optional(v.string()),
   dock_respect_bluetooth: v.optional(v.boolean()),
   dock_pause_on_undock: v.optional(v.boolean()),
   dock_toast_enabled: v.optional(v.boolean()),
   auto_pause_on_sink_loss: v.optional(v.boolean()),
+  voice_search_enabled: v.optional(v.boolean()),
+  voice_search_binary_path: v.optional(v.string()),
+  voice_search_model: v.optional(v.picklist(["tiny", "base", "small"])),
+  voice_search_language: v.optional(v.string()),
+  voice_search_mic_source: v.optional(v.string()),
 });
 
 export const OverlaySettingsSchema = v.strictObject({
@@ -260,6 +282,11 @@ export const OverlaySettingsSchema = v.strictObject({
   romanize_lyrics_enabled: v.optional(v.boolean()),
   romanize_display_style: v.optional(v.picklist(["dual", "romanized_only"])),
   romanize_overlay_enabled: v.optional(v.boolean()),
+  lyrics_karaoke_enabled: v.optional(v.boolean()),
+  lyrics_translation_enabled: v.optional(v.boolean()),
+  audio_features_badges_enabled: v.optional(v.boolean()),
+  audio_features_key_format: v.optional(v.picklist(["standard", "camelot"])),
+  audio_features_external_fallback: v.optional(v.boolean()),
   toast_enabled: v.optional(v.boolean()),
   toast_sound_enabled: v.optional(v.boolean()),
   toast_position: v.optional(v.string()),
@@ -273,6 +300,10 @@ export const OverlaySettingsSchema = v.strictObject({
   tv_visualizer_style: v.optional(v.picklist(["left_bars", "bottom_strip", "mirrored_bars"])),
   tv_burnin_guard_enabled: v.optional(v.boolean()),
   tv_layout_override: v.optional(v.picklist(["auto", "tv", "handheld"])),
+  tv_mini_hud_mode: v.optional(v.picklist(["auto", "on", "off"])),
+  tv_mini_hud_always_visible: v.optional(v.boolean()),
+  canvas_enabled: v.optional(v.boolean()),
+  canvas_overlay_enabled: v.optional(v.boolean()),
 });
 
 export const PlaybackSettingsSchema = v.strictObject({
@@ -296,6 +327,8 @@ export const PlaybackSettingsSchema = v.strictObject({
 
 export const FeaturesSettingsSchema = v.strictObject({
   feature_kill_switches: v.optional(v.record(v.string(), v.boolean())),
+  safe_mode_active: v.optional(v.boolean()),
+  safe_mode_snapshot: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
   mpris_enabled: v.optional(v.boolean()),
   mpris_auto_proxy: v.optional(v.boolean()),
   eco_mode_enabled: v.optional(v.boolean()),
@@ -307,8 +340,18 @@ export const FeaturesSettingsSchema = v.strictObject({
   travel_mode_show_when_online: v.optional(v.boolean()),
   offline_min_free_gb: v.optional(v.number()),
   offline_storage_path: v.optional(v.string()),
+  local_music_dirs: v.optional(v.array(v.string())),
   cache_quota_mb: v.optional(v.number()),
   stats_tracking_enabled: v.optional(v.boolean()),
+  onboarding_completed: v.optional(v.boolean()),
+  wol_hosts: v.optional(v.array(v.record(v.string(), v.unknown()))),
+  ha_enabled: v.optional(v.boolean()),
+  ha_webhook_url: v.optional(v.string()),
+  ha_mqtt_host: v.optional(v.string()),
+  ha_mqtt_port: v.optional(v.number()),
+  ha_mqtt_topic: v.optional(v.string()),
+  ha_allow_non_local: v.optional(v.boolean()),
+  ha_privacy_redact: v.optional(v.boolean()),
 });
 
 export const ChordsSettingsSchema = v.strictObject({
@@ -355,6 +398,14 @@ export const StartOAuthResultSchema = v.strictObject({
   ok: v.boolean(),
   landing_url: v.optional(v.nullable(v.string())),
   redirect_uri: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const PendingClientIdResultSchema = v.looseObject({
+  ok: v.boolean(),
+  pending: v.optional(v.nullable(v.boolean())),
+  masked_client_id: v.optional(v.nullable(v.string())),
+  expires_in_seconds: v.optional(v.nullable(v.number())),
   error: v.optional(v.nullable(v.string())),
 });
 
@@ -482,4 +533,129 @@ export const QueueResultSchema = v.looseObject({
 export const FeatureStatusesResultSchema = v.looseObject({
   ok: v.optional(v.nullable(v.boolean())),
   features: v.optional(v.nullable(v.array(FeatureStatusSchema))),
+});
+
+export const LocalLibraryResultSchema = v.looseObject({
+  ok: v.boolean(),
+  tracks: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  artists: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  albums: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  folders: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ProfilesResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active_profile_id: v.optional(v.nullable(v.string())),
+  profiles: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  max_profiles: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SteamUsersResultSchema = v.looseObject({
+  ok: v.boolean(),
+  users: v.optional(v.nullable(v.array(v.record(v.string(), v.unknown())))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const LatencyOffsetResultSchema = v.looseObject({
+  ok: v.boolean(),
+  offset_ms: v.optional(v.nullable(v.number())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const VoiceSearchStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  enabled: v.optional(v.nullable(v.boolean())),
+  available: v.optional(v.nullable(v.boolean())),
+  reason: v.optional(v.nullable(v.string())),
+  state: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const TrackCanvasResultSchema = v.looseObject({
+  ok: v.boolean(),
+  canvas_url: v.optional(v.nullable(v.string())),
+  fallback: v.optional(v.nullable(v.boolean())),
+  reason: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const PocketModeStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  active: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const HaSecretsResultSchema = v.looseObject({
+  ok: v.boolean(),
+  has_webhook_token: v.optional(v.nullable(v.boolean())),
+  has_mqtt_credentials: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const HaStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  enabled: v.optional(v.nullable(v.boolean())),
+  has_webhook_token: v.optional(v.nullable(v.boolean())),
+  has_mqtt_credentials: v.optional(v.nullable(v.boolean())),
+  webhook_configured: v.optional(v.nullable(v.boolean())),
+  mqtt_configured: v.optional(v.nullable(v.boolean())),
+  allow_non_local: v.optional(v.nullable(v.boolean())),
+  privacy_redact: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SafeModeCheckSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  ok: v.boolean(),
+  status: v.string(),
+  detail: v.string(),
+  affected_features: v.optional(v.nullable(v.array(v.string()))),
+  evidence: v.optional(v.nullable(v.array(v.string()))),
+});
+
+export const SafeModeDiagnosticsResultSchema = v.looseObject({
+  ok: v.boolean(),
+  healthy: v.optional(v.nullable(v.boolean())),
+  checks: v.optional(v.nullable(v.array(SafeModeCheckSchema))),
+  failing_features: v.optional(v.nullable(v.array(v.string()))),
+  safe_mode_active: v.optional(v.nullable(v.boolean())),
+  has_snapshot: v.optional(v.nullable(v.boolean())),
+  snapshot_features: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const SafeModeStatusResultSchema = v.looseObject({
+  ok: v.boolean(),
+  safe_mode_active: v.optional(v.nullable(v.boolean())),
+  has_snapshot: v.optional(v.nullable(v.boolean())),
+  snapshot_features: v.optional(v.nullable(v.record(v.string(), v.boolean()))),
+  quarantined_features: v.optional(v.nullable(v.array(v.string()))),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const MprisStatusResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  enabled: v.optional(v.nullable(v.boolean())),
+  running: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const ResilienceStatusResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const TvContextResultSchema = v.looseObject({
+  ok: v.optional(v.nullable(v.boolean())),
+  error: v.optional(v.nullable(v.string())),
+});
+
+export const LocaleResultSchema = v.looseObject({
+  ok: v.boolean(),
+  code: v.optional(v.nullable(v.string())),
+  dictionary: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+  error: v.optional(v.nullable(v.string())),
 });

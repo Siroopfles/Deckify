@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 sys.path.insert(0, os.path.dirname(__file__))
 import contextlib
 
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
@@ -21,8 +21,8 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "valid-refresh"
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── OAuth Connection Routing ───────────────────────────────
@@ -37,7 +37,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
 
         # 2. Bad request line (< 2 parts)
         reader_bad = MagicMock()
-        reader_bad.read = AsyncMock(return_value=b"GARBAGE\r\n")
+        reader_bad.read = AsyncMock(side_effect=[b"GARBAGE\r\n", b""])
         writer_bad = MagicMock()
         writer_bad.write = MagicMock()
         writer_bad.drain = AsyncMock()
@@ -72,13 +72,25 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
             await self.plugin._handle_oauth_connection(reader_auth, writer_auth)
             m_auth.assert_awaited_once_with("client_id=123", writer_auth)
 
-        # 6. /landing page route
+        # 6. /landing page route (47-02/D-04: nonce-gated; without a valid
+        # session nonce the landing page is 403 and never rendered)
+        reader_no_nonce = MagicMock()
+        reader_no_nonce.read = AsyncMock(return_value=b"GET / HTTP/1.1\r\n\r\n")
+        writer_no_nonce = MagicMock()
+        writer_no_nonce.write = MagicMock()
+        writer_no_nonce.drain = AsyncMock()
+        with patch.object(self.plugin, "_send_landing_page", new_callable=AsyncMock) as m_land:
+            await self.plugin._handle_oauth_connection(reader_no_nonce, writer_no_nonce)
+            m_land.assert_not_awaited()
+            self.assertIn(b"403 Forbidden", writer_no_nonce.write.call_args[0][0])
+
+        self.plugin._oauth_session_nonce = "test-nonce"
         reader_land = MagicMock()
-        reader_land.read = AsyncMock(return_value=b"GET / HTTP/1.1\r\n\r\n")
+        reader_land.read = AsyncMock(return_value=b"GET /?nonce=test-nonce HTTP/1.1\r\n\r\n")
         writer_land = MagicMock()
         with patch.object(self.plugin, "_send_landing_page", new_callable=AsyncMock) as m_land:
             await self.plugin._handle_oauth_connection(reader_land, writer_land)
-            m_land.assert_awaited_once_with(writer_land)
+            m_land.assert_awaited_once_with(writer_land, "test-nonce")
 
     # ── System Wake Gap Detection in Monitor Process ───────────
 
@@ -94,7 +106,9 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
                 return times.pop(0)
             raise asyncio.CancelledError()
 
-        with patch("time.time", side_effect=fake_time), \
+        fake_time_mod = MagicMock()
+        fake_time_mod.monotonic.side_effect = fake_time
+        with patch("py_modules.domains.audio.lifecycle.time", fake_time_mod), \
              patch("asyncio.sleep", new_callable=AsyncMock), \
              patch.object(self.plugin, "_kill_librespot", new_callable=AsyncMock) as m_kill, \
              patch.object(self.plugin, "start_librespot", new_callable=AsyncMock) as m_start:
@@ -121,7 +135,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
         # 2. Write Spotify client prefs
         with tempfile.TemporaryDirectory() as tmpdir:
             config_dir = os.path.join(tmpdir, "spotify_config")
-            with patch.object(main, "SPOTIFY_CLIENT_CONFIG_DIR", config_dir):
+            with patch("py_modules.domains.audio.lifecycle.SPOTIFY_CLIENT_CONFIG_DIR", config_dir):
                 self.plugin._settings["audio_quality"] = "lossless"
                 self.plugin._settings["gapless"] = True
                 self.plugin._settings["normalisation"] = True
@@ -158,7 +172,7 @@ class PluginFullCoverageTests(unittest.IsolatedAsyncioTestCase):
     def test_pid_file_lifecycle(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             pid_file = os.path.join(tmpdir, "test.pid")
-            with patch.object(main, "LIBRESPOT_PID_FILE", pid_file):
+            with patch("py_modules.domains.audio.lifecycle.LIBRESPOT_PID_FILE", pid_file):
                 main.Plugin._write_pid(4321)
                 self.assertTrue(os.path.isfile(pid_file))
                 with open(pid_file) as f:

@@ -1,5 +1,6 @@
 import { FC, ReactNode, useState, useEffect, useRef, useCallback } from "react";
 import { Focusable, TextField } from "@decky/ui";
+import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
 import {
@@ -13,11 +14,14 @@ import {
   FaHeadphones,
   FaHeart,
   FaLeaf,
+  FaMicrophone,
+  FaMicrophoneSlash,
   FaMoon,
   FaMusic,
   FaPodcast,
   FaRocket,
   FaStar,
+  FaStop,
 } from "react-icons/fa";
 import {
   AlbumItem,
@@ -1488,6 +1492,142 @@ function renderIdleSearchView(params: {
   );
 }
 
+interface VoiceSearchStatusSnapshot {
+  enabled: boolean;
+  available: boolean;
+  state: string;
+  reason?: string | null;
+  engine?: string | null;
+}
+
+interface VoiceSearchStatePayload {
+  state?: string;
+  source?: string;
+  action?: string;
+  query?: string;
+  fallback?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+interface VoiceSearchLevelPayload {
+  level?: number;
+}
+
+function useVoiceSearch(params: {
+  onSearchQuery: (query: string) => void;
+  showToast?: (msg: string) => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { onSearchQuery, showToast, t } = params;
+  const [voiceStatus, setVoiceStatus] = useState<VoiceSearchStatusSnapshot>({
+    enabled: false,
+    available: false,
+    state: "idle",
+  });
+  const [voiceState, setVoiceState] = useState<string>("idle");
+  const [voiceLevel, setVoiceLevel] = useState<number>(0);
+  const [isLocalFallback, setIsLocalFallback] = useState<boolean>(false);
+
+  const onSearchQueryRef = useRef(onSearchQuery);
+  onSearchQueryRef.current = onSearchQuery;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  useEffect(() => {
+    let cancelled = false;
+    const statusPromise = rpcClient.getVoiceSearchStatus?.();
+    if (statusPromise && typeof statusPromise.then === "function") {
+      void statusPromise
+        .then((res) => {
+          if (cancelled || !res || typeof res !== "object") return;
+          setVoiceStatus({
+            enabled: Boolean(res.enabled),
+            available: Boolean(res.available),
+            state: typeof res.state === "string" ? res.state : "idle",
+            reason: typeof res.reason === "string" ? res.reason : null,
+            engine: typeof res.engine === "string" ? res.engine : null,
+          });
+          if (typeof res.state === "string") setVoiceState(res.state);
+        })
+        .catch(() => {
+          // Keep graceful unavailable default if backend RPC fails.
+        });
+    }
+
+    if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const stateSub = addEventListener<[VoiceSearchStatePayload]>("voice_search_state", (payload) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      const nextState = typeof payload.state === "string" ? payload.state : "idle";
+      setVoiceState(nextState);
+      setVoiceStatus((prev) => ({ ...prev, state: nextState }));
+      if (nextState === "idle" || nextState === "error") {
+        setVoiceLevel(0);
+      }
+      if (payload.fallback === true || payload.source === "local") {
+        setIsLocalFallback(true);
+      } else if (payload.action === "search" && payload.source === "spotify") {
+        setIsLocalFallback(false);
+      }
+      if (payload.action === "search" && typeof payload.query === "string" && payload.query.trim()) {
+        onSearchQueryRef.current(payload.query.trim());
+      } else if (payload.action === "empty") {
+        showToastRef.current?.(tRef.current("voiceSearch.noSpeech"));
+      } else if (payload.reason === "unavailable") {
+        showToastRef.current?.(`${tRef.current("voiceSearch.unavailable")} — ${tRef.current("voiceSearch.unavailableHint")}`);
+      }
+    });
+
+    const levelSub = addEventListener<[VoiceSearchLevelPayload]>("voice_search_level", (payload) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      const raw = typeof payload.level === "number" && Number.isFinite(payload.level) ? payload.level : 0;
+      setVoiceLevel(Math.max(0, Math.min(1, raw)));
+    });
+
+    return () => {
+      cancelled = true;
+      removeEventListener("voice_search_state", stateSub);
+      removeEventListener("voice_search_level", levelSub);
+    };
+  }, []);
+
+  const isUnavailable = !voiceStatus.available || !voiceStatus.enabled;
+  const isListening = voiceState === "listening";
+  const isProcessing = voiceState === "transcribing" || voiceState === "routing";
+
+  const handleVoiceButtonClick = useCallback(() => {
+    if (isUnavailable) {
+      showToastRef.current?.(`${tRef.current("voiceSearch.unavailable")} — ${tRef.current("voiceSearch.unavailableHint")}`);
+      return;
+    }
+    if (isListening) {
+      void rpcClient.stopVoiceSearch?.()?.catch(() => {});
+      return;
+    }
+    void rpcClient.startVoiceSearch?.("ui")?.catch(() => {
+      showToastRef.current?.(tRef.current("voiceSearch.unavailableHint"));
+    });
+  }, [isListening, isUnavailable]);
+
+  return {
+    voiceStatus,
+    voiceState,
+    voiceLevel,
+    isUnavailable,
+    isListening,
+    isProcessing,
+    isLocalFallback,
+    handleVoiceButtonClick,
+  };
+}
+
 export const SearchTab: FC<SearchTabProps> = (props) => {
   const ctrl = useSearchController(props);
   const { onFocusHistoryPill } = props;
@@ -1495,6 +1635,15 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
   const browseCategories = useBrowseCategories(hasQuery, props.travelModeEnabled, props.audioBackend);
   const categoryDrillDown = useCategoryDrillDown(hasQuery);
   const { t } = useTranslation();
+
+  const voice = useVoiceSearch({
+    onSearchQuery: (query) => {
+      ctrl.setTileSearchMode(false);
+      ctrl.setSearchQuery(query);
+    },
+    showToast: props.showToast,
+    t,
+  });
 
   useVirtualListJump({
     labels: (ctrl.searchResults.tracks || []).map((tr) => tr.name || ""),
@@ -1523,14 +1672,109 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
         />
       )}
       <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 14 }}>{t("tabs.search")}</h2>
-      <TextField
-        label={props.travelModeEnabled ? "Filter downloaded items..." : "Search tracks, artists, albums, playlists..."}
-        value={ctrl.searchQuery}
-        onChange={(e) => {
-          ctrl.setTileSearchMode(false);
-          ctrl.setSearchQuery(e.target.value);
-        }}
-      />
+      <Focusable
+        flow-children="horizontal"
+        style={{ display: "flex", alignItems: "flex-end", gap: 8 }}
+      >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <TextField
+            label={props.travelModeEnabled ? "Filter downloaded items..." : "Search tracks, artists, albums, playlists..."}
+            value={ctrl.searchQuery}
+            onChange={(e) => {
+              ctrl.setTileSearchMode(false);
+              ctrl.setSearchQuery(e.target.value);
+            }}
+          />
+        </div>
+        <InteractiveRow
+          data-testid="voice-search-mic-btn"
+          aria-label={voice.isUnavailable ? t("voiceSearch.unavailable") : voice.isListening ? t("voiceSearch.tapToStop") : t("voiceSearch.title")}
+          onClick={voice.handleVoiceButtonClick}
+          style={{
+            width: 44,
+            minWidth: 44,
+            minHeight: 40,
+            justifyContent: "center",
+            borderRadius: 8,
+            marginBottom: 4,
+            opacity: voice.isUnavailable ? 0.45 : 1,
+            background: voice.isListening
+              ? "rgba(229, 72, 77, 0.24)"
+              : "rgba(255, 255, 255, 0.08)",
+            border: voice.isListening
+              ? "1px solid rgba(229, 72, 77, 0.65)"
+              : "1px solid rgba(255, 255, 255, 0.14)",
+            color: voice.isListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
+            flexShrink: 0,
+          }}
+        >
+          {voice.isListening ? (
+            <FaStop size={14} />
+          ) : voice.isUnavailable ? (
+            <FaMicrophoneSlash size={15} />
+          ) : (
+            <FaMicrophone size={15} />
+          )}
+        </InteractiveRow>
+      </Focusable>
+      {(voice.isListening || voice.isProcessing) && (
+        <Focusable
+          flow-children="horizontal"
+          data-testid="voice-search-status-bar"
+          onClick={voice.isListening ? voice.handleVoiceButtonClick : undefined}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            marginTop: 8,
+            padding: "8px 12px",
+            borderRadius: 8,
+            background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.12)",
+            border: "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
+            {voice.isListening ? t("voiceSearch.listening") : t("voiceSearch.processing")}
+          </span>
+          <div
+            data-testid="voice-search-level-meter"
+            style={{
+              flex: 1,
+              height: 6,
+              borderRadius: 3,
+              overflow: "hidden",
+              background: "rgba(255, 255, 255, 0.12)",
+            }}
+          >
+            <div
+              style={{
+                width: `${Math.round(voice.voiceLevel * 100)}%`,
+                height: "100%",
+                background: "var(--deckify-accent, #1DB954)",
+                transition: "width 80ms linear",
+              }}
+            />
+          </div>
+          {voice.isListening && (
+            <span style={{ fontSize: 11, opacity: 0.78, flexShrink: 0 }}>
+              {t("voiceSearch.tapToStop")}
+            </span>
+          )}
+        </Focusable>
+      )}
+      {voice.isLocalFallback && (
+        <div
+          data-testid="voice-search-local-badge"
+          style={{
+            marginTop: 8,
+            fontSize: 11,
+            fontWeight: 600,
+            color: "#FFD54F",
+          }}
+        >
+          {t("voiceSearch.offlineFallback")}
+        </div>
+      )}
       {!ctrl.searchQuery.trim() ? (
         renderIdleSearchView({ ctrl, props, browseCategories, categoryDrillDown, handlers })
       ) : (

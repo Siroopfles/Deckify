@@ -103,6 +103,7 @@ function renderSidebarNavMenu(params: {
         <SidebarBtn id="artists" label={t("tabs.artists")} icon={<FaUser size={12} />} active={mode === "artists"} onSelect={onSelectMode} />
         <SidebarBtn id="recent" label={t("tabs.recent")} icon={<FaHistory size={12} />} active={mode === "recent"} onSelect={onSelectMode} />
         <SidebarBtn id="episodes" label={t("tabs.podcasts")} icon={<FaPodcast size={12} />} active={mode === "episodes"} onSelect={onSelectMode} />
+        <SidebarBtn id="local" label={t("localMusic.tabTitle")} icon={<FaFolder size={12} />} active={mode === "local"} onSelect={onSelectMode} />
         {isFeatureActive(featureStatuses, "stats") && (
           <SidebarBtn id="stats" label={t("tabs.deckWrapped")} icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
         )}

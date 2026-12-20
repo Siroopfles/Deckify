@@ -13,8 +13,8 @@ from py_modules.core.config import (
     SPOTIFY_CLIENT_CONFIG_DIR,
     SPOTIFY_FLATPAK_ID,
     _build_deck_command,
-    decky,
 )
+from py_modules.core.decky_shim import decky
 from py_modules.integrations.cdp import library as _cdp_library
 from py_modules.integrations.cdp import player as _cdp_player
 
@@ -60,6 +60,8 @@ def _update_spotify_prefs_content(
 
 
 _SINK_NAME_RE = re.compile(r"^[A-Za-z0-9._:@/+=-]+$")
+_PACTL_BIN = "/usr/bin/pactl"
+_FLATPAK_BIN = "/usr/bin/flatpak"
 
 
 def _is_valid_sink_name(sink_name: str) -> bool:
@@ -83,8 +85,41 @@ def _is_denied_ui_stream(low: str) -> bool:
     )
 
 
+_SINK_IDENTITY_KEYS = ("application.name", "node.name", "application.process.binary")
+
+
+def _sink_identity_values(low: str) -> set[str]:
+    """Exact quoted identity values from a pactl block (lowercased).
+
+    Binary paths reduce to their basename; structured node names such as
+    ``alsa_playback.librespot`` also yield the trailing component.
+    """
+    values: set[str] = set()
+    for line in low.splitlines():
+        stripped = line.strip()
+        for key in _SINK_IDENTITY_KEYS:
+            if stripped.startswith(key):
+                m = re.search(r'"([^"]*)"', stripped)
+                if not m:
+                    continue
+                val = m.group(1).strip()
+                if not val:
+                    continue
+                values.add(val)
+                values.add(os.path.basename(val))
+                if "." in val:
+                    values.add(val.rsplit(".", 1)[-1])
+    return values
+
+
 def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
-    """Parse `pactl list sink-inputs` output for active Spotify or librespot audio stream details."""
+    """Parse `pactl list sink-inputs` output for active Spotify or librespot audio stream details.
+
+    DOM-11: identity fields must match exactly (application.name /
+    node.name / application.process.binary basename); a media title or
+    other free-text field merely containing "spotify"/"librespot" never
+    qualifies, and steamwebhelper/Chromium streams are always excluded.
+    """
     if not stdout:
         return None
     blocks = re.split(r"(?=Sink Input #\d+)", stdout)
@@ -95,8 +130,9 @@ def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
         low = block.lower()
         if _is_denied_ui_stream(low):
             continue
-        is_spotify = "com.spotify.client" in low or '"spotify"' in low
-        is_librespot = "librespot" in low
+        identity = _sink_identity_values(low)
+        is_spotify = bool(identity & {"com.spotify.client", "spotify"})
+        is_librespot = "librespot" in identity
         if not (is_spotify or is_librespot):
             continue
         spec_m = re.search(r"Sample Specification:\s*([^\r\n]+)", block)
@@ -142,7 +178,7 @@ def _parse_pactl_sink_inputs(stdout: str) -> dict | None:
 def _get_pactl_sinks() -> list[dict]:
     """Retrieve available audio output sinks via pactl."""
     try:
-        cmd, env = _build_deck_command(["pactl", "list", "short", "sinks"])
+        cmd, env = _build_deck_command([_PACTL_BIN, "list", "short", "sinks"])
         env.pop("LD_LIBRARY_PATH", None)
         proc = subprocess.run(
             cmd,
@@ -171,21 +207,19 @@ def _get_pactl_sinks() -> list[dict]:
         return []
 
 
-_SPOTIFY_SINK_ALLOWLIST = ("librespot", "spotify", "com.spotify.client", "deckify_eq_out", "effect_output.deckify_eq")
+_SPOTIFY_SINK_ALLOWLIST = (
+    "librespot",
+    "spotify",
+    "com.spotify.client",
+    "deckify_local_player",
+    "deckify_eq_out",
+    "effect_output.deckify_eq",
+)
 _EQ_OUTPUT_TOKENS = ("deckify_eq_out", "effect_output.deckify_eq")
 
 
 def _is_eq_output_block(low: str) -> bool:
-    return any(
-        (
-            "application.name" in line
-            or "media.name" in line
-            or "node.name" in line
-            or "application.process.binary" in line
-        )
-        and any(tok in line for tok in _EQ_OUTPUT_TOKENS)
-        for line in low.splitlines()
-    )
+    return bool(_sink_identity_values(low) & set(_EQ_OUTPUT_TOKENS))
 
 
 def resolve_spotify_sink_input_ids(
@@ -231,27 +265,28 @@ def resolve_spotify_sink_input_ids(
     matched: list[str] = []
     seen: set[str] = set()
 
-    # Pass 1: exact PID priority (skipped when targeting eq_output_only)
-    if pids and not eq_output_only:
+    # Pass 1: exact verified-PID priority (skipped when eq_output_only).
+    # DOM-11: only application.process.id counts -- a PID appearing in a
+    # title/property value must never match -- and PIDs must be > 1.
+    verified_pids = {
+        str(p).strip()
+        for p in (pids or set())
+        if str(p).strip().isdigit() and int(str(p).strip()) > 1
+    }
+    if verified_pids and not eq_output_only:
         for sink_id, block, _ in filtered_blocks:
-            if any(f'"{p}"' in block for p in pids if p) and sink_id not in seen:
+            m = re.search(r'application\.process\.id\s*=\s*"(\d+)"', block)
+            if m and m.group(1) in verified_pids and sink_id not in seen:
                 seen.add(sink_id)
                 matched.append(sink_id)
 
-    # Pass 2: allowlist fallback on remaining filtered blocks
+    # Pass 2: exact identity allowlist fallback on remaining blocks
     for sink_id, _, low in filtered_blocks:
         if sink_id in seen:
             continue
-        for line in low.splitlines():
-            if (
-                "application.name" in line
-                or "media.name" in line
-                or "node.name" in line
-                or "application.process.binary" in line
-            ) and any(token in line for token in _SPOTIFY_SINK_ALLOWLIST):
-                seen.add(sink_id)
-                matched.append(sink_id)
-                break
+        if _sink_identity_values(low) & set(_SPOTIFY_SINK_ALLOWLIST):
+            seen.add(sink_id)
+            matched.append(sink_id)
 
     return matched
 
@@ -267,7 +302,7 @@ def _set_pactl_sink_input(
         return False
     target = target_sink.strip()
     try:
-        cmd, env = _build_deck_command(["pactl", "list", "sink-inputs"])
+        cmd, env = _build_deck_command([_PACTL_BIN, "list", "sink-inputs"])
         env.pop("LD_LIBRARY_PATH", None)
         proc = subprocess.run(
             cmd,
@@ -291,7 +326,7 @@ def _set_pactl_sink_input(
         for input_id in ids:
             if not input_id.isdigit():
                 continue
-            move_cmd, move_env = _build_deck_command(["pactl", "move-sink-input", input_id, target])
+            move_cmd, move_env = _build_deck_command([_PACTL_BIN, "move-sink-input", input_id, target])
             move_env.pop("LD_LIBRARY_PATH", None)
             m_proc = subprocess.run(
                 move_cmd,
@@ -306,7 +341,13 @@ def _set_pactl_sink_input(
         return False
 
 
+def _is_valid_cdp_port(port) -> bool:
+    return isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535
+
+
 def _cdp_get_page_target(port: int = SPOTIFY_CDP_PORT, target_title: str | None = None) -> dict | None:
+    if not _is_valid_cdp_port(port):
+        return None
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as resp:  # nosec B310 - fixed localhost CDP endpoint
             targets = json.loads(resp.read())
@@ -334,10 +375,29 @@ def _cdp_call(
     if not target or not target.get("webSocketDebuggerUrl"):
         return None
     ws_url = target["webSocketDebuggerUrl"]
+    if not isinstance(ws_url, str) or any(c in ws_url for c in ("\r", "\n", " ", "\x00")):
+        return None
     parsed = urllib.parse.urlparse(ws_url)
-    host = parsed.hostname or "127.0.0.1"
-    ws_port = parsed.port or port
+    # DOM-11: raw WebSocket target must be ws:// loopback only -- a
+    # compromised/redirected /json response must not aim the raw socket
+    # (with CDP payloads) at a LAN or internet host.
+    if parsed.scheme != "ws" or parsed.hostname not in ("127.0.0.1", "localhost"):
+        decky.logger.warning("Refusing non-loopback CDP WebSocket target")
+        return None
+    if parsed.username or parsed.password or parsed.fragment:
+        return None
+    try:
+        ws_port = parsed.port or port
+    except ValueError:
+        return None
+    if not _is_valid_cdp_port(ws_port):
+        return None
+    host = parsed.hostname
     path = parsed.path or "/"
+    if not path.startswith("/") or "\\" in path:
+        return None
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
     sock = socket.create_connection((host, ws_port), timeout=timeout)
     try:
         key = base64.b64encode(os.urandom(16)).decode("ascii")
@@ -430,8 +490,8 @@ def _cdp_call(
                             msg = json.loads(full_data.decode("utf-8", errors="replace"))
                             if msg.get("id") == 1:
                                 return msg.get("result")
-                        except Exception:
-                            pass
+                        except Exception as _exc:
+                            decky.logger.debug(f'[engine:440] suppressed error: {_exc}')
             chunk = sock.recv(65536)
             if not chunk:
                 break
@@ -497,8 +557,8 @@ def get_spotify_client_auth_status(port: int = SPOTIFY_CDP_PORT) -> dict:
                 "logged_in": val.get("logged_in", False),
                 "auth_url": val.get("auth_url"),
             }
-    except Exception:
-        pass
+    except Exception as _exc:
+        decky.logger.debug(f'[engine:507] suppressed error: {_exc}')
     return {"ok": False, "running": False, "logged_in": False, "auth_url": None}
 
 
@@ -536,8 +596,19 @@ def _cdp_set_playback_speed(speed: float, port: int = SPOTIFY_CDP_PORT) -> dict:
     return _cdp_player.cdp_set_playback_speed(speed, port=port, eval_fn=_cdp_evaluate)
 
 
-def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:
-    """Validate an absolute offline storage directory path and verify writeability."""
+def validate_offline_storage_path(
+    path: str, allowed_roots: tuple | None = None
+) -> tuple[bool, str, str]:
+    """Validate an offline storage directory (DOM-03/D-07) and verify writeability.
+
+    Only canonical (realpath) locations inside /home/deck or
+    /run/media/deck are accepted; symlinks escaping into system dirs
+    (/etc, /usr, /var, /root, /proc, /sys, ...) are rejected via
+    resolve_allowed_user_dir. ``allowed_roots`` exists for tests only;
+    production callers always use the D-07 roots.
+    """
+    from py_modules.core.paths import resolve_allowed_user_dir
+
     raw = str(path or "").strip()
     if not raw:
         return False, "", "Offline storage path cannot be empty"
@@ -546,13 +617,30 @@ def validate_offline_storage_path(path: str) -> tuple[bool, str, str]:
     expanded = os.path.expanduser(raw)
     if not os.path.isabs(expanded):
         return False, "", "Offline storage path must be an absolute path"
-    resolved = os.path.abspath(expanded)
+    try:
+        resolved_path = resolve_allowed_user_dir(
+            expanded, allowed_roots=allowed_roots, must_exist=False
+        )
+    except ValueError as e:
+        return False, "", f"Offline storage path is outside allowed directories: {e}"
+    resolved = str(resolved_path)
     try:
         os.makedirs(resolved, exist_ok=True)
+        # Re-check after creation: a raced symlink swap must not redirect
+        # the write probe (or later downloads) outside the allowed roots.
+        if str(resolve_allowed_user_dir(resolved, allowed_roots=allowed_roots)) != resolved:
+            return False, "", "Offline storage path changed during validation"
         probe_file = os.path.join(resolved, f".deckify_write_test_{os.getpid()}")
-        with open(probe_file, "w", encoding="utf-8") as f:
-            f.write("ok")
-        os.remove(probe_file)
+        fd = os.open(
+            probe_file,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        try:
+            os.write(fd, b"ok")
+        finally:
+            os.close(fd)
+            os.remove(probe_file)
     except Exception as e:
         return False, "", f"Offline storage path is not writable: {e}"
     return True, resolved, ""
@@ -582,13 +670,14 @@ def configure_offline_storage_path(
     path: str,
     runner=subprocess.run,
     config_dir: str | None = None,
+    allowed_roots: tuple | None = None,
 ) -> dict:
     """Validate offline storage path, grant Flatpak filesystem override, and update Spotify prefs."""
-    ok, resolved, err = validate_offline_storage_path(path)
+    ok, resolved, err = validate_offline_storage_path(path, allowed_roots=allowed_roots)
     if not ok:
         return {"success": False, "error": err}
 
-    cmd, env = _build_deck_command(["flatpak", "override", "--user", f"--filesystem={resolved}", SPOTIFY_FLATPAK_ID])
+    cmd, env = _build_deck_command([_FLATPAK_BIN, "override", "--user", f"--filesystem={resolved}", SPOTIFY_FLATPAK_ID])
     try:
         proc = runner(cmd, env=env, capture_output=True, text=True, timeout=10)
         if getattr(proc, "returncode", 1) != 0:

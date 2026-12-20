@@ -92,7 +92,14 @@ import {
   OPTIONAL_FEATURE_IDS,
   OPTIONAL_FEATURE_LABELS,
 } from "../../src/contracts/types";
-import { SettingsTab } from "../../src/features/settings/SettingsTab";
+import { SettingsTab, type SettingsTabProps } from "../../src/features/settings/SettingsTab";
+import { SETTINGS_CATEGORIES, getLastSettingsCategory, setLastSettingsCategory } from "../../src/features/settings/settingsRegistry";
+import { GeneralCategory } from "../../src/features/settings/GeneralCategory";
+import { PlaybackEngineCategory } from "../../src/features/settings/PlaybackEngineCategory";
+import { AudioDspCategory } from "../../src/features/settings/AudioDspCategory";
+import { AppearanceHudCategory } from "../../src/features/settings/AppearanceHudCategory";
+import { ControlsChordsCategory } from "../../src/features/settings/ControlsChordsCategory";
+import { SystemStorageCategory } from "../../src/features/settings/SystemStorageCategory";
 import { BackupManagerCard } from "../../src/features/settings/BackupManagerCard";
 import { ChordBindingsCard } from "../../src/features/settings/ChordBindingsCard";
 import { Sidebar, SidebarBtn } from "../../src/shared/components/Sidebar";
@@ -135,16 +142,53 @@ function collectText(tree: any): string {
   return "";
 }
 
+const CATEGORY_COMPONENTS = new Set<any>([
+  GeneralCategory,
+  PlaybackEngineCategory,
+  AudioDspCategory,
+  AppearanceHudCategory,
+  ControlsChordsCategory,
+  SystemStorageCategory,
+]);
+
+function expandCategoryNodes(tree: any): any {
+  if (!tree) return tree;
+  if (Array.isArray(tree)) return tree.map(expandCategoryNodes);
+  if (typeof tree === "object" && CATEGORY_COMPONENTS.has(tree.type)) {
+    return expandCategoryNodes(tree.type(tree.props));
+  }
+  if (typeof tree === "object" && tree.props && tree.props.children) {
+    const children = Array.isArray(tree.props.children)
+      ? tree.props.children.map(expandCategoryNodes)
+      : expandCategoryNodes(tree.props.children);
+    return { ...tree, props: { ...tree.props, children } };
+  }
+  return tree;
+}
+
+function renderAllSettingsCategories(props: SettingsTabProps): any {
+  const prev = getLastSettingsCategory();
+  try {
+    return SETTINGS_CATEGORIES.map((cat) => {
+      setLastSettingsCategory(cat.id);
+      return expandCategoryNodes(SettingsTab(props));
+    });
+  } finally {
+    setLastSettingsCategory(prev);
+  }
+}
+
 describe("Phase 31 FeatureRegistry kill-switches & quarantine UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setLastSettingsCategory("general");
     mockSetFeatureEnabled.mockResolvedValue({ ok: true });
     mockGetFeatureStatuses.mockResolvedValue(makeStatuses());
   });
 
   it("renders all 12 OPTIONAL_FEATURE_IDS toggles under Modules / Advanced and calls set_feature_enabled on toggle", async () => {
     const statuses = makeStatuses();
-    const tree = SettingsTab({
+    const tree = renderAllSettingsCategories({
       status: { ok: true, settings: {} } as any,
       refreshStatus: vi.fn(),
       showToast: vi.fn(),
@@ -172,7 +216,7 @@ describe("Phase 31 FeatureRegistry kill-switches & quarantine UI", () => {
       mpris: { enabled: false, running: false, quarantined: true, last_error: "boom" },
     });
 
-    const tree = SettingsTab({
+    const tree = renderAllSettingsCategories({
       status: { ok: true, settings: {} } as any,
       refreshStatus: vi.fn(),
       showToast: vi.fn(),

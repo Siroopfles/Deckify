@@ -1,7 +1,7 @@
 """Library, catalog, lyrics, and audio-state contracts."""
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from py_modules.contracts.common import contract
 
@@ -121,6 +121,8 @@ class SyncedLine:
     timeMs: int
     text: str
     romanized: str | None = None
+    translation: str | None = None
+    words: list[dict[str, Any]] | None = None
 
 
 @contract(passthrough=True)
@@ -136,6 +138,7 @@ class ChordBindingsMap:
     toggle_like: list[int] | None = None
     cycle_pinned: list[int] | None = None
     toggle_lyrics: list[int] | None = None
+    pocket_mode: list[int] | None = None
 
 
 @contract(passthrough=False)

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -16,8 +16,8 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._refresh_token = "valid-refresh"
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── Startup & Teardown ─────────────────────────────────────
@@ -180,7 +180,7 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._dashboard_server = MagicMock()
         # 1. start_oauth
         with (
-            patch.object(main, "_ensure_ssl_cert", return_value=(MagicMock(), None)),
+            patch("py_modules.integrations.spotify.oauth_server._ensure_ssl_cert", return_value=(MagicMock(), None)),
             patch("asyncio.start_server", new_callable=AsyncMock) as mock_srv,
         ):
             res = await self.plugin.start_oauth()
@@ -214,8 +214,12 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             "refresh_token": "new-refresh",
             "expires_in": 3600,
         }
+        # 47-02/D-04: a callback without live state/PKCE is rejected
+        # fail-closed; set up the in-progress flow start_oauth would create.
+        self.plugin._oauth_state = "test-state"
+        self.plugin._pkce_verifier = "test-verifier"
         with patch.object(self.plugin, "_start_api_poll"):
-            await self.plugin._handle_oauth_callback("code=my_auth_code", writer)
+            await self.plugin._handle_oauth_callback("code=my_auth_code&state=test-state", writer)
             self.assertEqual(self.plugin._access_token, "new-token")
             ok_written = writer.write.call_args[0][0]
             self.assertIn(b"Authorization Successful", ok_written)
@@ -269,9 +273,14 @@ class PluginLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(supervisor_ref.tracked_task_names, [])
 
     async def test_all_public_rpc_methods_wrapped_with_rpc_safe(self):
-        public_methods = [
-            name for name, member in vars(main.Plugin).items() if not name.startswith("_") and callable(member)
-        ]
+        seen: dict[str, object] = {}
+        for cls in main.Plugin.__mro__:
+            if cls is object:
+                continue
+            for name, member in vars(cls).items():
+                if not name.startswith("_") and callable(member) and name not in seen:
+                    seen[name] = member
+        public_methods = list(seen.keys())
         self.assertGreater(len(public_methods), 80)
         unwrapped = [
             name for name in public_methods if getattr(getattr(main.Plugin, name), "__wrapped__", None) is None

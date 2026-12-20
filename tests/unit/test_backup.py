@@ -72,6 +72,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 "refresh_token": "SECRET_REFRESH",
                 "token_expires_at": 9999999999,
                 "spotify_client_id": "SECRET_CLIENT_ID",
+                "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/SECRET_HOOK",
                 "active_game_override_snapshot": {"app_id": 1091500},
                 "spotify_folder_tree": [{"id": "transient"}],
                 "eq_custom_bands": [3.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
@@ -98,6 +99,7 @@ class ProfileBackupManagerTests(unittest.TestCase):
             exported_settings = data["settings"]
             for secret_key in backup.REDACTED_SETTING_KEYS:
                 self.assertNotIn(secret_key, exported_settings)
+            self.assertNotIn("SECRET_HOOK", json.dumps(data))
             self.assertEqual(exported_settings["eq_custom_bands"][0], 3.0)
             self.assertEqual(exported_settings["pinned_playlists"][0]["uri"], "spotify:playlist:1")
             self.assertEqual(exported_settings["playlist_folders"][0]["id"], "f1")
@@ -161,16 +163,25 @@ class ProfileBackupManagerTests(unittest.TestCase):
                 "token_expires_at": 123456,
                 "spotify_client_id": "LOCAL_CLIENT",
                 "active_game_override_snapshot": {"app_id": 42},
+                "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/LOCAL_HOOK",
+                "ha_mqtt_password": "LOCAL_MQTT_PW",
             }
             res = mgr.restore_backup(fname, current, mode="replace")
             self.assertTrue(res["ok"])
-            self.assertEqual(res["warnings"], [])
+            # /tmp offline paths are refused now (FEAT-19): fallback warning.
+            self.assertTrue(any("Offline storage path" in w for w in res["warnings"]))
+            self.assertEqual(res["settings"]["offline_storage_path"], common.SPOTIFY_CLIENT_CACHE_DIR)
             restored = res["settings"]
             self.assertEqual(restored["access_token"], "LOCAL_ACCESS")
             self.assertEqual(restored["refresh_token"], "LOCAL_REFRESH")
             self.assertEqual(restored["token_expires_at"], 123456)
             self.assertEqual(restored["spotify_client_id"], "LOCAL_CLIENT")
             self.assertEqual(restored["active_game_override_snapshot"], {"app_id": 42})
+            self.assertEqual(
+                restored["ha_webhook_url"],
+                "http://192.168.1.10:8123/api/webhook/LOCAL_HOOK",
+            )
+            self.assertEqual(restored["ha_mqtt_password"], "LOCAL_MQTT_PW")
             self.assertEqual(restored["eq_custom_bands"][0], 12.0)
             self.assertEqual(restored["eq_custom_bands"][1], -12.0)
             self.assertEqual(res["lyrics_offsets"], {"trkA": 10000, "trkC": -300})
@@ -500,6 +511,273 @@ class ProfileBackupManagerTests(unittest.TestCase):
             )
             self.assertFalse(v1_refused["ok"])
             self.assertEqual(v1_refused["error"], "version_mismatch")
+
+    def test_layout_backup_allow_list_tv_keys_and_checksum(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            settings = {
+                **dict(common.DEFAULT_SETTINGS),
+                "access_token": "SECRET_ACCESS",
+                "refresh_token": "SECRET_REFRESH",
+                "ha_webhook_token": "SECRET_HA_TOKEN",
+                "dock_target_sink": "alsa_output.pci-deck-speaker",
+                "offline_storage_path": "/home/deck/offline",
+                "audio_backend": "spotifyd",
+                "device_name": "Living Room Steam Machine",
+                "device_name_customized": True,
+                "scopes_version": 9,
+                "eq_preset": "rock",
+                "eq_custom_bands": [5.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "game_audio_profiles": {"1091500": {"app_id": 1091500, "app_name": "Cyberpunk 2077"}},
+                "tv_layout_override": "tv",
+                "tv_auto_activate_mode": "always",
+                "overlay_position": "bottom-right",
+                "accent_theme": "blue",
+                "ui_language": "nl",
+                "pinned_playlists": [{"uri": "spotify:playlist:1", "name": "Favs", "type": "playlist"}],
+            }
+            res = mgr.create_backup(
+                settings,
+                deckify_version="0.9.0",
+                source_device="Steam Machine",
+                scope="layout",
+                ui_state={"steam_menu_position": 4, "ignored_key": "nope"},
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["scope"], "layout")
+            self.assertEqual(res["ui_state"], {"steam_menu_position": 4})
+
+            fpath = os.path.join(backups_dir, res["filename"])
+            with open(fpath, encoding="utf-8") as f:
+                data = json.load(f)
+
+            self.assertEqual(data["scope"], "layout")
+            self.assertEqual(data["schema_version"], backup.BACKUP_SCHEMA_VERSION)
+            self.assertNotIn("lyrics_offsets", data)
+            self.assertNotIn("listening_stats", data)
+            self.assertEqual(data["ui_state"], {"steam_menu_position": 4})
+
+            exported = data["settings"]
+            self.assertEqual(exported["tv_layout_override"], "tv")
+            self.assertEqual(exported["tv_auto_activate_mode"], "always")
+            self.assertEqual(exported["overlay_position"], "bottom-right")
+            self.assertEqual(exported["accent_theme"], "blue")
+            self.assertEqual(exported["ui_language"], "nl")
+            self.assertEqual(exported["pinned_playlists"][0]["uri"], "spotify:playlist:1")
+            for key in exported:
+                self.assertIn(key, backup.LAYOUT_PROFILE_SETTING_KEYS)
+            for protected_key in backup.LAYOUT_PROTECTED_LOCAL_KEYS:
+                self.assertNotIn(protected_key, exported)
+            self.assertNotIn("eq_preset", exported)
+            self.assertNotIn("game_audio_profiles", exported)
+
+            body = {k: v for k, v in data.items() if k != "sha256"}
+            self.assertEqual(backup._compute_backup_sha256(body), data["sha256"])
+
+            listed = mgr.list_backups()
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["scope"], "layout")
+            self.assertTrue(listed[0]["checksum_valid"])
+
+    def test_sanitize_ui_state_drops_invalid_values_and_unknown_keys(self):
+        self.assertEqual(backup._sanitize_ui_state(None), {})
+        self.assertEqual(backup._sanitize_ui_state("not-a-dict"), {})
+        self.assertEqual(backup._sanitize_ui_state({"steam_menu_position": 1}), {"steam_menu_position": 1})
+        self.assertEqual(backup._sanitize_ui_state({"steam_menu_position": 9}), {"steam_menu_position": 9})
+        for bad in (0, -1, 10, True, False, "4", 4.5, None):
+            self.assertEqual(backup._sanitize_ui_state({"steam_menu_position": bad}), {})
+        self.assertEqual(
+            backup._sanitize_ui_state({"steam_menu_position": 3, "extra": "drop"}),
+            {"steam_menu_position": 3},
+        )
+
+    def test_layout_preview_and_restore_ignore_injected_protected_keys_and_sync_ui_state(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            fname = "deckify-backup-20261214-120000-layout.json"
+            os.makedirs(backups_dir, exist_ok=True)
+            payload = self._seal_v2(
+                {
+                    "scope": "layout",
+                    "created_at": "2026-12-14T12:00:00+00:00",
+                    "settings": {
+                        "tv_layout_override": "tv",
+                        "tv_auto_activate_mode": "always",
+                        "overlay_position": "bottom-left",
+                        "access_token": "EVIL_TOKEN",
+                        "ha_webhook_token": "EVIL_WEBHOOK",
+                        "dock_target_sink": "alsa_output.evil",
+                        "offline_storage_path": "/tmp/evil",
+                        "audio_backend": "evil_backend",
+                        "eq_preset": "rock",
+                    },
+                    "ui_state": {"steam_menu_position": 6, "unknown": 123},
+                }
+            )
+            with open(os.path.join(backups_dir, fname), "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+
+            current = {
+                **dict(common.DEFAULT_SETTINGS),
+                "access_token": "LOCAL_ACCESS",
+                "ha_webhook_token": "LOCAL_HA_TOKEN",
+                "dock_target_sink": "alsa_output.hdmi-stereo",
+                "offline_storage_path": "/home/deck/ssd",
+                "audio_backend": "librespot",
+                "eq_preset": "flat",
+                "tv_layout_override": "handheld",
+                "tv_auto_activate_mode": "never",
+                "overlay_position": "top-left",
+            }
+            preview = mgr.preview_profile_backup(fname, current_settings=current)
+            self.assertTrue(preview["ok"])
+            self.assertEqual(preview["scope"], "layout")
+            self.assertTrue(preview["checksum_valid"])
+            self.assertEqual(preview["ui_state"], {"steam_menu_position": 6})
+            changed_keys = {item["key"]: item for item in preview["changed_layout_keys"]}
+            self.assertEqual(
+                changed_keys["tv_layout_override"],
+                {"key": "tv_layout_override", "current": "handheld", "incoming": "tv"},
+            )
+            self.assertEqual(
+                changed_keys["tv_auto_activate_mode"],
+                {"key": "tv_auto_activate_mode", "current": "never", "incoming": "always"},
+            )
+            self.assertIn("access_token", preview["protected_local_keys"])
+            self.assertIn("dock_target_sink", preview["protected_local_keys"])
+            self.assertIn("offline_storage_path", preview["protected_local_keys"])
+            self.assertIn("ha_webhook_token", preview["protected_local_keys"])
+
+            restored = mgr.restore_backup(
+                fname,
+                current_settings=current,
+                current_offsets={"trk1": 150},
+                mode="merge",
+            )
+            self.assertTrue(restored["ok"])
+            self.assertEqual(restored["scope"], "layout")
+            self.assertEqual(restored["applied_ui_state"], {"steam_menu_position": 6})
+            self.assertIsNotNone(restored["safety_backup_filename"])
+            self.assertIn("-pre-import", restored["safety_backup_filename"])
+            self.assertEqual(restored["lyrics_offsets"], {"trk1": 150})
+            self.assertIn("access_token", restored["ignored_keys"])
+            self.assertIn("dock_target_sink", restored["ignored_keys"])
+            self.assertIn("eq_preset", restored["ignored_keys"])
+
+            next_settings = restored["settings"]
+            self.assertEqual(next_settings["tv_layout_override"], "tv")
+            self.assertEqual(next_settings["tv_auto_activate_mode"], "always")
+            self.assertEqual(next_settings["overlay_position"], "bottom-left")
+            # Protected local keys and non-layout keys remain untouched
+            self.assertEqual(next_settings["access_token"], "LOCAL_ACCESS")
+            self.assertEqual(next_settings["ha_webhook_token"], "LOCAL_HA_TOKEN")
+            self.assertEqual(next_settings["dock_target_sink"], "alsa_output.hdmi-stereo")
+            self.assertEqual(next_settings["offline_storage_path"], "/home/deck/ssd")
+            self.assertEqual(next_settings["audio_backend"], "librespot")
+            self.assertEqual(next_settings["eq_preset"], "flat")
+
+    def test_layout_tamper_rejected_invalid_scope_rejected_and_legacy_defaults_to_full(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            os.makedirs(backups_dir, exist_ok=True)
+
+            bad_create = mgr.create_backup(dict(common.DEFAULT_SETTINGS), scope="evil")
+            self.assertFalse(bad_create["ok"])
+            self.assertIn("scope", bad_create["error"])
+
+            # Invalid scope inside file
+            bad_fname = "deckify-backup-20261214-120001.json"
+            bad_payload = self._seal_v2({"scope": "evil", "settings": {}})
+            with open(os.path.join(backups_dir, bad_fname), "w", encoding="utf-8") as f:
+                json.dump(bad_payload, f)
+            self.assertFalse(mgr.preview_profile_backup(bad_fname)["ok"])
+            self.assertFalse(mgr.restore_backup(bad_fname, current_settings=dict(common.DEFAULT_SETTINGS))["ok"])
+
+            # Tampered layout backup rejected
+            tampered_fname = "deckify-backup-20261214-120002-layout.json"
+            tampered_payload = self._seal_v2({
+                "scope": "layout",
+                "settings": {"overlay_position": "top-left"},
+            })
+            tampered_payload["settings"]["overlay_position"] = "bottom-right"
+            with open(os.path.join(backups_dir, tampered_fname), "w", encoding="utf-8") as f:
+                json.dump(tampered_payload, f)
+            refused = mgr.restore_backup(tampered_fname, current_settings=dict(common.DEFAULT_SETTINGS))
+            self.assertFalse(refused["ok"])
+            self.assertEqual(refused["error"], "checksum_mismatch")
+
+            # Legacy v2 backup without `scope` field defaults to "full"
+            legacy_fname = "deckify-backup-20261214-120003.json"
+            legacy_payload = self._seal_v2({
+                "settings": {"eq_preset": "bass"},
+                "lyrics_offsets": {"trk1": 200},
+                "listening_stats": {"version": 1, "days": {}},
+            })
+            legacy_payload.pop("scope", None)
+            legacy_payload["sha256"] = backup._compute_backup_sha256(
+                {k: v for k, v in legacy_payload.items() if k != "sha256"}
+            )
+            with open(os.path.join(backups_dir, legacy_fname), "w", encoding="utf-8") as f:
+                json.dump(legacy_payload, f)
+
+            legacy_preview = mgr.preview_profile_backup(legacy_fname)
+            self.assertTrue(legacy_preview["ok"])
+            self.assertEqual(legacy_preview["scope"], "full")
+            self.assertTrue(legacy_preview["checksum_valid"])
+
+            legacy_restore = mgr.restore_backup(
+                legacy_fname, current_settings=dict(common.DEFAULT_SETTINGS), mode="replace"
+            )
+            self.assertTrue(legacy_restore["ok"])
+            self.assertEqual(legacy_restore["scope"], "full")
+            self.assertEqual(legacy_restore["settings"]["eq_preset"], "bass")
+            self.assertEqual(legacy_restore["lyrics_offsets"], {"trk1": 200})
+
+
+    def test_verify_envelope_strict_int_and_unhashable_folder_ids(self):
+        for bad_version in (2.0, True, "2", None):
+            payload = {"schema_version": bad_version, "settings": {}}
+            payload["sha256"] = backup._compute_backup_sha256(payload)
+            _valid, mismatch, _raw = backup.ProfileBackupManager._verify_envelope(payload)
+            self.assertTrue(mismatch, bad_version)
+        merged = backup._merge_playlist_folders(
+            [{"id": ["unhashable"], "name": "A"}],
+            [{"id": {"x": 1}, "name": "B"}, {"id": "f1", "name": "C"}, {"id": "f1", "name": "dup"}],
+        )
+        self.assertEqual([f["name"] for f in merged], ["A", "B", "C"])
+
+    def test_symlinked_backup_target_refused_and_no_temp_pollution(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, backups_dir = self._make_managers(tmp_dir)
+            os.makedirs(backups_dir, exist_ok=True)
+            outside = os.path.join(tmp_dir, "outside.json")
+            with open(outside, "w", encoding="utf-8") as fh:
+                fh.write("{}")
+            link = os.path.join(backups_dir, "deckify-backup-20261201-120000.json")
+            os.symlink(outside, link)
+            with self.assertRaises(ValueError):
+                backup._write_json_0600(link, {"x": 1})
+            with open(outside, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "{}")
+            # Restore through the symlink is refused (O_NOFOLLOW/read guard).
+            res = mgr.restore_backup(
+                "deckify-backup-20261201-120000.json",
+                dict(common.DEFAULT_SETTINGS),
+                mode="replace",
+            )
+            self.assertFalse(res["ok"])
+            # In-memory sanitize leaves no validate temp / .v1.bak behind.
+            mgr._sanitize_imported_settings({"eq_preset": "custom"})
+            leftovers = [n for n in os.listdir(backups_dir) if "validate" in n or n.endswith(".v1.bak")]
+            self.assertEqual(leftovers, [])
+
+    def test_downloads_dir_is_deck_home_and_tag_capped(self):
+        self.assertEqual(backup.DOWNLOADS_DIR, os.path.join(backup.DECK_HOME, "Downloads"))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _, mgr, _ = self._make_managers(tmp_dir)
+            res = mgr.create_backup(dict(common.DEFAULT_SETTINGS), tag="x" * 500)
+            self.assertTrue(res["ok"])
+            self.assertLessEqual(len(res["filename"]), len("deckify-backup-20261201-120000-") + 64 + len(".json"))
 
 
 if __name__ == "__main__":

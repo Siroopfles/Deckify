@@ -11,7 +11,9 @@ import inspect
 import secrets
 
 from py_modules.core import resilience
+from py_modules.core.async_utils import _maybe_await
 from py_modules.core.config import _exec, _save_settings, decky
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
 from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.steam import vdf_parser
@@ -34,6 +36,7 @@ _PROFILE_DEFAULTS = {
     "exit_policy": "restore_snapshot",
     "volume_override": None,
     "ducking_override": None,
+    "auto_mute_overlay_override": None,
     "eq_preset": None,
     "eq_custom_bands": None,
     "ducking_level_override": None,
@@ -53,12 +56,6 @@ def _clean_uri(value) -> str | None:
     if isinstance(value, str) and value.startswith("spotify:") and len(value) <= MAX_STR:
         return value
     return None
-
-
-async def _maybe_await(val):
-    if inspect.isawaitable(val):
-        return await val
-    return val
 
 
 def validate_app_id(app_id) -> int:
@@ -85,6 +82,10 @@ class SoundtrackManager:
         self._user_paused_in_game = False
         self._playback_altered = False
         self._internal_action = False
+        # Serializes lifecycle transitions; generation invalidates stale
+        # delayed launch/exit tasks after cancel/newer transitions.
+        self._lifecycle_lock = asyncio.Lock()
+        self._lifecycle_generation = 0
 
     # ── Settings helpers ──────────────────────────────────────
 
@@ -166,6 +167,9 @@ class SoundtrackManager:
         if "ducking_override" in data:
             do = data["ducking_override"]
             out["ducking_override"] = None if do is None else bool(do)
+        if "auto_mute_overlay_override" in data:
+            amo = data["auto_mute_overlay_override"]
+            out["auto_mute_overlay_override"] = amo if isinstance(amo, bool) else None
         if "eq_preset" in data:
             ep = data["eq_preset"]
             if ep is None:
@@ -350,6 +354,7 @@ class SoundtrackManager:
             task.cancel()
 
     def cancel_all(self) -> None:
+        self._lifecycle_generation += 1
         self._cancel(self._launch_task)
         self._cancel(self._exit_task)
         self._launch_task = None
@@ -357,6 +362,12 @@ class SoundtrackManager:
         self._pending_launch_app_id = None
 
     async def handle_app_lifecycle(self, app_id: int, running: bool) -> None:
+        async with self._lifecycle_lock:
+            await self._handle_app_lifecycle_locked(app_id, running)
+
+    async def _handle_app_lifecycle_locked(self, app_id: int, running: bool) -> None:
+        self._lifecycle_generation += 1
+        generation = self._lifecycle_generation
         if running:
             self._cancel(self._exit_task)
             self._cancel(self._launch_task)
@@ -372,7 +383,11 @@ class SoundtrackManager:
                 if state is not None:
                     self._pre_game_snapshot = state
                     self._playback_altered = False
-            self._launch_task = asyncio.create_task(self._delayed_launch(app_id))
+            self._launch_task = spawn_supervised(
+                self,
+                "soundtrack_delayed_launch",
+                lambda: self._delayed_launch(app_id, generation),
+            )
         else:
             launch_was_pending = self._pending(self._launch_task) or self._pending_launch_app_id == app_id
             self._cancel(self._launch_task)
@@ -385,16 +400,26 @@ class SoundtrackManager:
                     self._playback_altered = False
                 return
             self._cancel(self._exit_task)
-            self._exit_task = asyncio.create_task(self._delayed_exit(app_id))
+            self._exit_task = spawn_supervised(
+                self,
+                "soundtrack_delayed_exit",
+                lambda: self._delayed_exit(app_id, generation),
+            )
 
-    async def _delayed_launch(self, app_id: int) -> None:
+    async def _delayed_launch(self, app_id: int, generation: int | None = None) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_launch_debounce", 3.5))
+        if generation is not None and generation != self._lifecycle_generation:
+            return
+        if self._pending_launch_app_id != app_id:
+            return
         self._active_game_app_id = app_id
         self._pending_launch_app_id = None
         await self._run_launch(app_id)
 
-    async def _delayed_exit(self, app_id: int) -> None:
+    async def _delayed_exit(self, app_id: int, generation: int | None = None) -> None:
         await asyncio.sleep(self._setting_float("soundtrack_exit_debounce", 3.0))
+        if generation is not None and generation != self._lifecycle_generation:
+            return
         await self._run_exit(app_id)
 
     def resolve_playlist(self, profile: dict) -> str | None:
@@ -505,6 +530,13 @@ class SoundtrackManager:
         persisted = profile is not None
         await self.apply_active_audio_profile(app_id, profile)
 
+        cutscene_detector = getattr(self.plugin, "_cutscene_detector", None)
+        if cutscene_detector is not None and hasattr(cutscene_detector, "start"):
+            try:
+                await _maybe_await(cutscene_detector.start(game_running=True))
+            except Exception as err:
+                decky.logger.warning("Soundtrack: failed to start CutsceneDetector: %s", err)
+
         if profile is None:
             default_uri = self._settings.get("soundtrack_default_playlist") or ""
             if default_uri and _clean_uri(default_uri):
@@ -580,6 +612,13 @@ class SoundtrackManager:
             self._persist()
 
         # Step 1 (D-13, D-16): Always restore global EQ first
+        cutscene_detector = getattr(self.plugin, "_cutscene_detector", None)
+        if cutscene_detector is not None and hasattr(cutscene_detector, "stop"):
+            try:
+                await _maybe_await(cutscene_detector.stop())
+            except Exception as err:
+                decky.logger.warning("Soundtrack: failed to stop CutsceneDetector: %s", err)
+
         eq_mgr = getattr(self.plugin, "_equalizer_manager", None)
         if eq_mgr is not None and hasattr(eq_mgr, "clear_ephemeral_override"):
             await _maybe_await(eq_mgr.clear_ephemeral_override())
@@ -601,7 +640,15 @@ class SoundtrackManager:
             duck_reasons = getattr(fader, "_duck_reasons", None)
             if isinstance(duck_reasons, set):
                 duck_reasons.discard("game")
+                duck_reasons.discard("overlay")
         else:
+            if fader is not None:
+                duck_reasons = getattr(fader, "_duck_reasons", None)
+                if isinstance(duck_reasons, set) and "overlay" in duck_reasons:
+                    if hasattr(fader, "set_duck_reason"):
+                        await _maybe_await(fader.set_duck_reason("overlay", False))
+                    else:
+                        duck_reasons.discard("overlay")
             if fader is not None and hasattr(fader, "clear_game_override"):
                 await _maybe_await(fader.clear_game_override())
 
@@ -646,6 +693,17 @@ class SoundtrackManager:
     def ducking_override(self, app_id: int) -> bool | None:
         profile = self.get_profile(app_id)
         return None if not profile else profile.get("ducking_override")
+
+    def get_effective_overlay_automute(self, app_id: int | None = None) -> bool:
+        """Resolve effective overlay auto-mute flag: per-game override else global setting."""
+        target_id = app_id if app_id is not None else self._active_game_app_id
+        if target_id is not None:
+            profile = self.get_profile(target_id)
+            if isinstance(profile, dict):
+                override = profile.get("auto_mute_overlay_override")
+                if isinstance(override, bool):
+                    return override
+        return bool(self._settings.get("auto_mute_on_overlay", False))
 
     def record_manual_pause(self) -> None:
         if self._active_game_app_id is not None and not self._internal_action:

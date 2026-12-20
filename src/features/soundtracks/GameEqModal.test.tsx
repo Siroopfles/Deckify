@@ -561,7 +561,7 @@ describe("GameEqModal Component", () => {
       expect(presetRow2.props.style.flexWrap).toBeUndefined();
       expect(presetRow2.props.preferredFocus).toBeUndefined();
       expect(presetRow2.props.navEntryPreferPosition).toBe(2);
-      expect(presetRow2.props.children).toHaveLength(4);
+      expect(presetRow2.props.children).toHaveLength(5);
 
       const resetBtn = findNodes(
         presetRow2,

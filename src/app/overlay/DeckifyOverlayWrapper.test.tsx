@@ -88,7 +88,11 @@ vi.mock("@decky/ui", () => ({
   staticClasses: { Title: "Title" },
 }));
 
-vi.mock("../../core/steamMenu", () => ({ registerSteamMenu: vi.fn(() => vi.fn()) }));
+vi.mock("../../core/steamMenu", () => ({
+  registerSteamMenu: vi.fn(() => vi.fn()),
+  getMenuPosition: vi.fn(() => 3),
+  setMenuPosition: vi.fn((pos: number) => pos),
+}));
 vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
 vi.mock("./DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
@@ -153,10 +157,18 @@ vi.mock("react/jsx-runtime", () => ({
 
 let hookValues: any[] = [];
 let hookIdx = 0;
+// Slots are shared across components rendered in one test (QAM content and
+// the overlay wrapper both restart at hookIdx 0), so a slot's kind can
+// change between renders. Track ref slots explicitly: since the 47-02-GAP
+// QAM hooks (pendingClientId) shifted QAM state slots, the activeGameAppId
+// state (1091500) otherwise lands on the wrapper's activeUriRef slot and
+// useRef returns the number instead of a { current } object.
+let refSlots = new Set<number>();
 let effectCleanups: Array<() => void> = [];
 function resetHooks() {
   hookValues = [];
   hookIdx = 0;
+  refSlots = new Set();
   effectCleanups = [];
 }
 
@@ -172,7 +184,8 @@ vi.mock("react", () => ({
   },
   useState: (init: any) => {
     const i = hookIdx++;
-    if (!(i in hookValues)) {
+    if (!(i in hookValues) || refSlots.has(i)) {
+      refSlots.delete(i);
       hookValues[i] = typeof init === "function" ? init() : init;
     }
     const setter = (val: any) => {
@@ -182,7 +195,8 @@ vi.mock("react", () => ({
   },
   useRef: (init: any) => {
     const i = hookIdx++;
-    if (!(i in hookValues)) {
+    if (!refSlots.has(i)) {
+      refSlots.add(i);
       hookValues[i] = { current: init };
     }
     return hookValues[i];
@@ -721,7 +735,7 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
       const cleanup = effectCleanups.pop();
       try {
         cleanup?.();
-      } catch {}
+      } catch { /* test harness: ignore cleanup errors */ }
     }
     resetBannerBusForTests();
   });
@@ -786,6 +800,56 @@ describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-0
       effectCleanups.pop()?.();
     }
     expect(removeEventListener).toHaveBeenCalledWith("lyrics_offset_changed", expect.anything());
+    plugin.onDismount?.();
+  });
+
+  it("keeps Gamescope SetComposition(1) enabled when pocketModeActive is true even with no HUD banner visible (APP-08)", async () => {
+    const mockSetComposition = vi.fn();
+    (globalThis as any).window.SteamClient = {
+      ...(globalThis as any).window.SteamClient,
+      Window: { SetComposition: mockSetComposition },
+    };
+
+    await import("../../index");
+    const { routerHook, addEventListener } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
+    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
+
+    const renderWrapper = () => {
+      hookIdx = 0;
+      const el = wrapperFactory();
+      return el.type(el.props || {});
+    };
+
+    mockGetStatus.mockResolvedValue({
+      track: null,
+      is_playing: false,
+      settings: { overlay_enabled: false, silent_banner_enabled: false },
+    });
+
+    renderWrapper();
+    await flushMicrotasks();
+    mockSetComposition.mockClear();
+
+    const pocketChangedCalls = (addEventListener as any).mock.calls.filter(
+      (c: any[]) => c[0] === "pocket_mode_changed",
+    );
+    expect(pocketChangedCalls.length).toBeGreaterThanOrEqual(1);
+    const pocketChangedHandler = pocketChangedCalls[pocketChangedCalls.length - 1][1];
+
+    pocketChangedHandler({ active: true });
+    renderWrapper();
+
+    expect(mockSetComposition).toHaveBeenCalledWith(1, [], 0);
+
+    pocketChangedHandler({ active: false });
+    renderWrapper();
+    expect(mockSetComposition).toHaveBeenCalledWith(0, [], 0);
+
+    while (effectCleanups.length > 0) {
+      effectCleanups.pop()?.();
+    }
     plugin.onDismount?.();
   });
 });

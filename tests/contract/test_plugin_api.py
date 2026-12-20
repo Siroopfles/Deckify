@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
-from test_token_refresh import main
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 
 
 class PluginApiTests(unittest.IsolatedAsyncioTestCase):
@@ -19,8 +19,8 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.plugin._token_expires_at = 9999999999
         self.plugin._settings = dict(main.DEFAULT_SETTINGS)
         self.plugin._sse = MagicMock()
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
 
     # ── Playback & Queue Controls ──────────────────────────────
@@ -376,7 +376,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "syncedLyrics": "[00:10.00] Line one\n[00:15.00] Line two",
             "plainLyrics": "Line one\nLine two",
         }
-        with patch("urllib.request.urlopen") as mock_open:
+        # 47-02: lyrics fetch goes through the redirect-blocking opener.
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect"
+        ) as mock_open:
             mock_resp = MagicMock()
             mock_resp.read.return_value = json.dumps(lrclib_payload).encode("utf-8")
             mock_resp.__enter__.return_value = mock_resp
@@ -387,7 +390,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["plain_lyrics"], "Line one\nLine two")
             self.assertIn("Line one", res["synced_lyrics"])
 
-        with patch("urllib.request.urlopen", side_effect=Exception("Not found")):
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect",
+            side_effect=Exception("Not found"),
+        ):
             res_nf = await self.plugin.get_lyrics("Missing", "Nobody")
             self.assertFalse(res_nf["ok"])
 
@@ -524,10 +530,14 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         async def fake_exec(fn, *a, **k):
             return fn(*a)
         self.execute.side_effect = fake_exec
-        with patch("subprocess.Popen") as mock_popen:
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
             res = await self.plugin._shutdown_system()
             self.assertTrue(res["ok"])
-            mock_popen.assert_called_once()
+            mock_run.assert_called_once()
+            argv = mock_run.call_args.args[0]
+            self.assertEqual(argv, ["/usr/bin/systemctl", "poweroff"])
+            self.assertFalse(mock_run.call_args.kwargs.get("shell", False))
 
     # ── Lifecycle & Suspend ────────────────────────────────────
 
@@ -620,8 +630,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "title": "Welcome",
             "subtitle": "Up next: Synthwave Mix",
         }
-        with patch.object(main, "_spotify_api_request", return_value=player_data_none), \
-             patch.object(main, "_cdp_get_player_state", return_value=cdp_state_welcome) as m_cdp:
+        with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_none), \
+             patch(
+                 "py_modules.domains.playback.polling._cdp_get_player_state",
+                 return_value=cdp_state_welcome) as m_cdp:
             ok = await self.plugin._poll_playback()
         self.assertTrue(ok)
         m_cdp.assert_called_once()
@@ -653,8 +665,10 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "title": "Up next",
             "subtitle": "Late Night Indie",
         }
-        with patch.object(main, "_spotify_api_request", return_value=player_data_unknown_item), \
-             patch.object(main, "_cdp_get_player_state", return_value=cdp_state_up_next) as m_cdp2:
+        with patch("py_modules.domains.playback.polling._spotify_api_request", return_value=player_data_unknown_item), \
+             patch(
+                 "py_modules.domains.playback.polling._cdp_get_player_state",
+                 return_value=cdp_state_up_next) as m_cdp2:
             ok2 = await self.plugin._poll_playback()
         self.assertTrue(ok2)
         m_cdp2.assert_called_once()
@@ -677,8 +691,11 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
 
         from py_modules.contracts.rpc import RPC_SPECS
 
-        rpc_client_path = Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"
-        source = rpc_client_path.read_text(encoding="utf-8")
+        rpc_dir = Path(__file__).resolve().parents[2] / "src" / "core" / "rpc"
+        rpc_files = sorted(rpc_dir.glob("*.ts")) if rpc_dir.is_dir() else []
+        if not rpc_files:
+            rpc_files = [Path(__file__).resolve().parents[2] / "src" / "core" / "rpcClient.ts"]
+        source = "\n".join(p.read_text(encoding="utf-8") for p in rpc_files)
 
         wire_names: set[str] = set()
         for match in re.finditer(r"\binvoke(?:Validated(?:WithSignal)?|Ok)\b", source):
@@ -743,14 +760,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
             "set_native_mix",  # Phase 37.3 backward-compat alias for set_native_playlist_mix
         })
         ALLOWED_NON_CLIENT_PLUGIN_METHODS = frozenset({
-            "get_settings",               # Contracted (RPC_SPECS) sanitized settings getter
             "get_sleep_timer_status",     # Sync status helper embedded in get_status()
-            "get_mpris_status",           # Diagnostic read-only MPRIS status helper
-            "get_resilience_status",      # Diagnostic read-only resilience status helper
-            "get_track_recommendations",  # Discovery helper retained for RPC/unit contract
-            "get_tv_context",             # Diagnostic TV/dock hardware context helper
-            "logout_spotify",             # Lifecycle helper retained for Settings/auth parity
-            "stop_spotify_client",        # Lifecycle pair with start_spotify_client
         })
         public_plugin_methods = {
             name
@@ -783,3 +793,218 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(res["entries"], list)
         self.assertEqual(len(res["entries"]), 1)
         self.assertEqual(res["warnings"], res["entries"])
+
+    async def test_phase40_rpcs_registered_and_profiles_strip_tokens(self):
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = (
+            "scan_local_music",
+            "get_local_library",
+            "play_local_track",
+            "control_local_playback",
+            "queue_local_track_next",
+            "refresh_local_track_metadata",
+            "add_local_music_folder",
+            "remove_local_music_folder",
+            "get_profiles",
+            "switch_profile",
+            "remove_profile",
+            "rename_profile",
+            "get_steam_users",
+            "link_profile_to_steam_user",
+            "notify_active_steam_user",
+        )
+        for name in expected_rpcs:
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            self.assertTrue(callable(getattr(main.Plugin, name, None)), f"Missing on Plugin: {name}")
+
+        fake_pm = MagicMock()
+        fake_pm.get_active_profile_id.return_value = "default"
+        fake_pm.list_profiles.return_value = [
+            {
+                "profile_id": "default",
+                "display_name": "Deck User",
+                "access_token": "SECRET-ACCESS",
+                "refresh_token": "SECRET-REFRESH",
+                "token_expires_at": 123456,
+            }
+        ]
+        self.plugin._profiles_manager = fake_pm
+        res = await self.plugin.get_profiles()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["active_profile_id"], "default")
+        self.assertEqual(len(res["profiles"]), 1)
+        prof = res["profiles"][0]
+        self.assertNotIn("access_token", prof)
+        self.assertNotIn("refresh_token", prof)
+        self.assertNotIn("token_expires_at", prof)
+        self.assertEqual(prof["display_name"], "Deck User")
+
+    async def test_storage_usage_includes_profiles_breakdown_only_for_multi_profile(self):
+        self.execute.side_effect = lambda fn, *a, **k: fn(*a)
+        fake_pm = MagicMock()
+        fake_pm.get_profile_storage_breakdown.return_value = [
+            {"profile_id": "default", "label": "One", "bytes": 100}
+        ]
+        self.plugin._profiles_manager = fake_pm
+        single = await self.plugin.get_storage_usage()
+        self.assertTrue(single["ok"])
+        self.assertNotIn("profiles_breakdown", single)
+
+        fake_pm.get_profile_storage_breakdown.return_value = [
+            {"profile_id": "default", "label": "One", "bytes": 100},
+            {"profile_id": "two", "label": "Two", "bytes": 200},
+        ]
+        multi = await self.plugin.get_storage_usage()
+        self.assertTrue(multi["ok"])
+        self.assertEqual(len(multi["profiles_breakdown"]), 2)
+
+    async def test_status_exposes_local_music_dirs_setting(self):
+        self.plugin._settings["local_music_dirs"] = ["/run/media/mmcblk0p1/Music"]
+        res = await self.plugin.get_status()
+        self.assertEqual(res["settings"]["local_music_dirs"], ["/run/media/mmcblk0p1/Music"])
+
+    async def test_phase41_rpcs_registered_and_delegate(self):
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = (
+            "scan_playlist_issues",
+            "clean_playlist_tracks",
+            "undo_playlist_clean",
+            "get_audio_features",
+            "smart_shuffle_playlist",
+            "get_new_drops",
+            "refresh_new_drops",
+        )
+        for name in expected_rpcs:
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            self.assertTrue(callable(getattr(main.Plugin, name, None)), f"Missing on Plugin: {name}")
+
+        with patch.object(
+            main.library_playlists,
+            "scan_playlist_issues",
+            new_callable=AsyncMock,
+            return_value={"ok": True, "duplicates": [], "dead_tracks": []},
+        ) as m_scan:
+            res = await self.plugin.scan_playlist_issues("pl123", fuzzy=True, keep_policy="newest")
+            self.assertTrue(res["ok"])
+            m_scan.assert_awaited_once_with(self.plugin, "pl123", fuzzy=True, keep_policy="newest")
+
+        with patch.object(
+            main.library_playlists,
+            "scan_playlist_issues",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("boom"),
+        ):
+            err_res = await self.plugin.scan_playlist_issues("pl123")
+            self.assertFalse(err_res["ok"])
+            # 47-01: raw exception text must not leak to RPC callers.
+            self.assertNotIn("boom", err_res["error"])
+
+        with patch.object(
+            main.library_discovery,
+            "refresh_new_drops",
+            new_callable=AsyncMock,
+            return_value={"ok": True, "releases": []},
+        ) as m_drops:
+            res = await self.plugin.refresh_new_drops(window_days=14)
+            self.assertTrue(res["ok"])
+            m_drops.assert_awaited_once_with(self.plugin, window_days=14)
+
+    async def test_status_exposes_phase41_settings_defaults(self):
+        res = await self.plugin.get_status()
+        settings = res["settings"]
+        self.assertEqual(settings.get("audio_features_badges_enabled", True), True)
+        self.assertEqual(settings.get("audio_features_key_format", "standard"), "standard")
+        self.assertEqual(settings.get("audio_features_external_fallback", False), False)
+        self.assertEqual(settings.get("lyrics_karaoke_enabled", True), True)
+        self.assertEqual(settings.get("lyrics_translation_enabled", False), False)
+
+    async def test_phase43_rpcs_registered_and_delegate(self):
+        import inspect
+
+        from py_modules.contracts.rpc import RPC_SPECS
+
+        expected_rpcs = {
+            "get_voice_search_status": 0,
+            "list_voice_sources": 0,
+            "start_voice_search": 1,
+            "stop_voice_search": 0,
+            "download_voice_model": 1,
+            "delete_voice_model": 1,
+            "install_voice_binary": 0,  # D-01: pinned release, no caller url/sha256
+        }
+        for name, expected_arity in expected_rpcs.items():
+            self.assertIn(name, RPC_SPECS, f"Missing from RPC_SPECS: {name}")
+            fn = getattr(main.Plugin, name, None)
+            self.assertTrue(callable(fn), f"Missing on Plugin: {name}")
+            sig = inspect.signature(fn)
+            params = [p for p in sig.parameters.values() if p.name != "self"]
+            self.assertEqual(
+                len(params),
+                expected_arity,
+                f"Arity mismatch for {name}: expected {expected_arity}, got {len(params)}",
+            )
+
+        # Invalid model_id is rejected before any file operation
+        bad_dl = await self.plugin.download_voice_model("../../etc/passwd")
+        self.assertFalse(bad_dl["ok"])
+        bad_del = await self.plugin.delete_voice_model("large")
+        self.assertFalse(bad_del["ok"])
+
+        # Mocked VoiceSearchService delegation returns structured ok dict
+        fake_svc = MagicMock()
+        fake_svc.get_status = AsyncMock(return_value={"enabled": False, "available": False, "reason": "missing_engine"})
+        fake_svc.start = AsyncMock(return_value={"ok": False, "error": "Voice search is disabled"})
+        fake_svc.stop = MagicMock(return_value={"ok": True, "action": "idle", "state": "idle"})
+        self.plugin._voice_search_service = fake_svc
+
+        st = await self.plugin.get_voice_search_status()
+        self.assertTrue(st["ok"])
+        self.assertFalse(st["enabled"])
+
+        started = await self.plugin.start_voice_search("chord")
+        self.assertFalse(started["ok"])
+        fake_svc.start.assert_awaited_once_with(source="chord")
+
+        stopped = await self.plugin.stop_voice_search()
+        self.assertTrue(stopped["ok"])
+        fake_svc.stop.assert_called_once()
+
+    async def test_phase43_settings_defaults_and_storage_bucket(self):
+        from py_modules.contracts.settings import AudioSettings
+
+        audio = AudioSettings()
+        self.assertIs(audio.voice_search_enabled, False)
+        self.assertEqual(audio.voice_search_binary_path, "")
+        self.assertEqual(audio.voice_search_model, "base")
+        self.assertEqual(audio.voice_search_language, "auto")
+        self.assertEqual(audio.voice_search_mic_source, "")
+
+        self.assertIs(main.DEFAULT_SETTINGS["voice_search_enabled"], False)
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_binary_path"], "")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_model"], "base")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_language"], "auto")
+        self.assertEqual(main.DEFAULT_SETTINGS["voice_search_mic_source"], "")
+
+        self.execute.side_effect = lambda fn, *args, **kwargs: fn(*args, **kwargs)
+        storage = await self.plugin.get_storage_usage()
+        self.assertTrue(storage["ok"])
+        self.assertIn("voice_models", storage)
+        vm = storage["voice_models"]
+        for key in ("bytes", "files", "path", "models"):
+            self.assertIn(key, vm)
+
+    async def test_get_locale_allowlist_and_path_traversal_rejection(self):
+        # Valid locale returns dictionary
+        res_nl = await self.plugin.get_locale("nl")
+        self.assertTrue(res_nl["ok"])
+        self.assertEqual(res_nl["code"], "nl")
+        self.assertIsInstance(res_nl["dictionary"], dict)
+        self.assertIn("common", res_nl["dictionary"])
+
+        # Unknown and traversal attempts are strictly rejected
+        for bad in ("../en", "../../etc/passwd", "nl.json", "foo", "", "en/../../main"):
+            res = await self.plugin.get_locale(bad)
+            self.assertFalse(res["ok"], f"Expected rejection for {bad!r}")
+            self.assertEqual(res["error"], "unsupported_locale")

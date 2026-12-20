@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
 sys.modules.setdefault(
@@ -33,29 +33,37 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
             "token_expires_at": 0,
             "spotify_client_id": "saved-client",
         }
-        self.execute = self.enterContext(patch.object(main, "_exec", new_callable=AsyncMock))
-        self.save = self.enterContext(patch.object(main, "_save_settings"))
+        self.execute = self.enterContext(patch("py_modules.core.process._exec_impl", new_callable=AsyncMock))
+        self.save = self.enterContext(patch("py_modules.core.config._save_settings_impl"))
         self.emit = self.enterContext(patch.object(main.decky, "emit", new_callable=AsyncMock))
         self.clock = Mock(return_value=100)
-        self.enterContext(patch.object(main, "time", SimpleNamespace(time=time.time, monotonic=self.clock)))
+        self.enterContext(
+            patch(
+                "py_modules.integrations.spotify.oauth_server.time",
+                SimpleNamespace(time=time.time, monotonic=self.clock),
+            )
+        )
 
     def fail_http(self, status, body):
         self.execute.side_effect = HTTPError(
-            main.SPOTIFY_TOKEN_URL, status, "Failure", {}, io.BytesIO(body),
+            main.SPOTIFY_TOKEN_URL,
+            status,
+            "Failure",
+            {},
+            io.BytesIO(body),
         )
 
     async def test_revoked_authorization_is_cleared_once_for_concurrent_callers(self):
         async def revoked(*_args):
             await asyncio.sleep(0)
-            raise HTTPError(main.SPOTIFY_TOKEN_URL, 400, "Failure", {},
-                            io.BytesIO(b'{"error":"invalid_grant"}'))
+            raise HTTPError(main.SPOTIFY_TOKEN_URL, 400, "Failure", {}, io.BytesIO(b'{"error":"invalid_grant"}'))
 
         self.execute.side_effect = revoked
         results = await asyncio.gather(*(self.plugin._ensure_token() for _ in range(5)))
         self.assertEqual(results, [None] * 5)
         self.execute.assert_awaited_once()
         self.emit.assert_awaited_once_with("auth_expired")
-        self.save.assert_called_once_with({"spotify_client_id": "saved-client"})
+        self.save.assert_called_once_with({"spotify_client_id": "saved-client"}, None)
         self.assertFalse((await self.plugin.get_auth_status())["authenticated"])
         self.assertIsNone(await self.plugin._ensure_token())
 
@@ -66,9 +74,11 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.emit.assert_awaited_once_with("auth_expired")
 
     async def test_other_http_failures_keep_credentials_and_back_off(self):
-        for status, body in [(400, b'{"error":"invalid_request"}'),
-                             (502, b"<html>Bad Gateway</html>"),
-                             (504, b'{"error":"invalid_grant"}')]:
+        for status, body in [
+            (400, b'{"error":"invalid_request"}'),
+            (502, b"<html>Bad Gateway</html>"),
+            (504, b'{"error":"invalid_grant"}'),
+        ]:
             with self.subTest(status=status):
                 self.plugin._token_retry_at = 0
                 self.execute.reset_mock()
@@ -104,7 +114,12 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.execute.return_value = {"access_token": "new-access", "refresh_token": "new-refresh"}
         self.plugin._send_html = AsyncMock()
         self.plugin._start_api_poll = Mock()
-        await self.plugin._handle_oauth_callback("code=test-code", None)
+        # 47-02/D-04: callback is fail-closed without a live state + PKCE
+        # verifier, so set up a real in-progress flow like start_oauth does.
+        self.plugin._oauth_state = "test-state"
+        self.plugin._pkce_verifier = "test-verifier"
+        writer = MagicMock(write=Mock(), drain=AsyncMock(), close=Mock())
+        await self.plugin._handle_oauth_callback("code=test-code&state=test-state", writer)
         self.assertEqual(self.plugin._token_retry_at, 0)
         self.assertTrue((await self.plugin.get_auth_status())["authenticated"])
         self.emit.assert_awaited_once_with("oauth_complete", {"authenticated": True})

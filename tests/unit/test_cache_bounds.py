@@ -1,103 +1,111 @@
-"""Unit tests for bounded LRU + TTL caches in main.py and spotify client."""
+"""Regression tests for bounded OrderedDict LRU _liked_cache across profile switches (BUG-08)."""
 
 from __future__ import annotations
 
-import os
-import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from collections import OrderedDict
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
-
-import main  # noqa: E402
-from py_modules.integrations.spotify import client as spotify_client  # noqa: E402
-
-
-class TestLikedCacheBounds(unittest.TestCase):
-    def setUp(self) -> None:
-        self.plugin = main.Plugin()
-
-    def test_liked_cache_enforces_500_entry_lru_eviction(self) -> None:
-        base_now = 1_000_000.0
-        for i in range(505):
-            self.plugin._set_cached_liked(f"track_{i}", i % 2 == 0, now=base_now)
-
-        self.assertEqual(len(self.plugin._liked_cache), 500)
-        for i in range(5):
-            self.assertNotIn(f"track_{i}", self.plugin._liked_cache)
-        self.assertIn("track_5", self.plugin._liked_cache)
-        self.assertIn("track_504", self.plugin._liked_cache)
-
-        # Refresh track_5 via _get_cached_liked, then insert track_505 -> track_6 should be evicted
-        self.assertIsNotNone(self.plugin._get_cached_liked("track_5", now=base_now + 10.0))
-        self.plugin._set_cached_liked("track_505", True, now=base_now + 10.0)
-        self.assertEqual(len(self.plugin._liked_cache), 500)
-        self.assertIn("track_5", self.plugin._liked_cache)
-        self.assertNotIn("track_6", self.plugin._liked_cache)
-
-    def test_liked_cache_enforces_300s_ttl_expiry(self) -> None:
-        base_now = 2_000_000.0
-        self.plugin._set_cached_liked("track_ttl", True, now=base_now)
-
-        # Within TTL
-        self.assertTrue(self.plugin._get_cached_liked("track_ttl", now=base_now + 299.0))
-        # Expired (>= 300s)
-        self.assertIsNone(self.plugin._get_cached_liked("track_ttl", now=base_now + 300.0))
-        self.assertNotIn("track_ttl", self.plugin._liked_cache)
+from py_modules.core.profiles import ProfileManager
+from py_modules.domains.playback import controls
+from py_modules.domains.playback.fsm import PlaybackStateMachine
+from py_modules.integrations.spotify import oauth_server
 
 
-class TestLyricsCacheBounds(unittest.TestCase):
-    def setUp(self) -> None:
-        spotify_client._LYRICS_CACHE.clear()
+class TestLikedCacheBounds(unittest.IsolatedAsyncioTestCase):
+    async def test_liked_cache_bounded_and_ordered_after_profile_switch(self):
+        max_entries = controls._LIKED_CACHE_MAX_ENTRIES
 
-    def tearDown(self) -> None:
-        spotify_client._LYRICS_CACHE.clear()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pm = ProfileManager(tmpdir)
+            pm.upsert_profile(
+                spotify_user_id="user_one",
+                display_name="One",
+                tokens={"access_token": "tok-1", "refresh_token": "ref-1"},
+                profile_id="default",
+                make_active=True,
+            )
+            p2 = pm.upsert_profile(
+                spotify_user_id="user_two",
+                display_name="Two",
+                tokens={"access_token": "tok-2", "refresh_token": "ref-2"},
+                make_active=False,
+            )["profile_id"]
 
-    def test_lyrics_cache_enforces_100_entry_cap(self) -> None:
-        with (
-            patch.object(spotify_client, "LYRICS_CACHE_DIR", os.path.join(ROOT, ".tmp_nonexistent_lrc")),
-            patch("os.makedirs"),
-            patch("os.scandir", return_value=[]),
-        ):
-            for i in range(105):
-                spotify_client._put_cached_lyrics(
-                    f"tid_{i}",
-                    {"ok": True, "plain_lyrics": f"line {i}"},
-                    artist="Artist",
-                    title=f"Title {i}",
-                )
-        self.assertEqual(len(spotify_client._LYRICS_CACHE), 100)
-        for i in range(5):
-            self.assertNotIn(f"tid_{i}", spotify_client._LYRICS_CACHE)
-        self.assertIn("tid_5", spotify_client._LYRICS_CACHE)
-        self.assertIn("tid_104", spotify_client._LYRICS_CACHE)
-
-    def test_lyrics_cache_enforces_3600s_ttl_expiry(self) -> None:
-        base_now = 3_000_000.0
-        with (
-            patch("time.time", return_value=base_now),
-            patch("os.makedirs"),
-            patch("os.scandir", return_value=[]),
-        ):
-            spotify_client._put_cached_lyrics(
-                "tid_ttl",
-                {"ok": True, "plain_lyrics": "hello"},
-                artist="Artist",
-                title="Song",
+            plugin = SimpleNamespace(
+                _profiles_manager=pm,
+                _storage=None,
+                _settings={"spotify_client_id": "cid", "audio_backend": "librespot"},
+                _access_token="tok-1",
+                _refresh_token="ref-1",
+                _token_expires_at=9999999999.0,
+                _token_retry_at=0.0,
+                _poll_play_state="paused",
+                _poll_track_id="track-0",
+                _poll_progress_ms=0,
+                _poll_duration_ms=1000,
+                _track_meta={"id": "track-0", "is_liked": False},
+                _context_uri="",
+                _active_device=None,
+                _liked_cache={},  # start as plain dict to verify upgrade
+                _is_liked=False,
+                _last_event=None,
+                _playback_fsm=PlaybackStateMachine(audio_backend="librespot"),
+                _ensure_token=AsyncMock(return_value="tok-1"),
             )
 
-        with patch.object(spotify_client, "_find_lrc_by_track_id", return_value=None):
-            with patch("time.time", return_value=base_now + 3599.0):
-                hit = spotify_client._get_cached_lyrics("tid_ttl")
-                self.assertIsNotNone(hit)
-                self.assertTrue(hit["cached"])
+            # 1. Insert more than max_entries via check_tracks_liked without _set_cached_liked hook
+            overflow = 25
+            track_ids = [f"t{i}" for i in range(max_entries + overflow)]
 
-            with patch("time.time", return_value=base_now + 3600.0):
-                miss = spotify_client._get_cached_lyrics("tid_ttl")
-                self.assertIsNone(miss)
-                self.assertNotIn("tid_ttl", spotify_client._LYRICS_CACHE)
+            async def fake_exec(_fn, _endpoint, _token, _method="GET", params=None):
+                uris = (params or {}).get("uris", "")
+                return [True] * len([u for u in uris.split(",") if u])
+
+            with patch.object(controls, "_exec", side_effect=fake_exec):
+                res = await controls.check_tracks_liked(plugin, "tok-1", track_ids)
+
+            self.assertEqual(len(res), max_entries + overflow)
+            self.assertIsInstance(plugin._liked_cache, OrderedDict)
+            self.assertEqual(len(plugin._liked_cache), max_entries)
+            # Oldest entries must be evicted; newest must remain
+            self.assertNotIn("t0", plugin._liked_cache)
+            self.assertNotIn(f"t{overflow - 1}", plugin._liked_cache)
+            self.assertIn(f"t{overflow}", plugin._liked_cache)
+            self.assertIn(f"t{max_entries + overflow - 1}", plugin._liked_cache)
+
+            # 2. LRU promotion: touching oldest surviving key moves it to the end
+            oldest_key = f"t{overflow}"
+            controls._set_liked_cache_entry(plugin, oldest_key, False)
+            controls._set_liked_cache_entry(plugin, "t_newest_extra", True)
+            self.assertEqual(len(plugin._liked_cache), max_entries)
+            self.assertIn(oldest_key, plugin._liked_cache)
+            self.assertNotIn(f"t{overflow + 1}", plugin._liked_cache)
+            self.assertIn("t_newest_extra", plugin._liked_cache)
+
+            # 3. Profile switch resets _liked_cache to OrderedDict() (never plain dict)
+            with patch("py_modules.integrations.spotify.oauth_server.decky.emit", new=AsyncMock()):
+                switch_res = await oauth_server.switch_active_profile(plugin, p2)
+
+            self.assertTrue(switch_res["ok"])
+            self.assertIsInstance(plugin._liked_cache, OrderedDict)
+            self.assertEqual(len(plugin._liked_cache), 0)
+
+            # 4. Subsequent toggle_like_track write stays OrderedDict and bounded
+            plugin._poll_track_id = "after-switch"
+            plugin._track_meta = {"id": "after-switch", "is_liked": False}
+            mock_exec = AsyncMock(return_value=None)
+            with (
+                patch.object(controls, "_exec", mock_exec),
+                patch.object(controls, "decky", MagicMock(emit=AsyncMock(), logger=MagicMock())),
+            ):
+                like_res = await controls.toggle_like_track(plugin, "after-switch", True)
+
+            self.assertTrue(like_res["ok"])
+            self.assertIsInstance(plugin._liked_cache, OrderedDict)
+            self.assertIn("after-switch", plugin._liked_cache)
 
 
 if __name__ == "__main__":

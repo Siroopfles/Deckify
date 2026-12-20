@@ -5,8 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_token_refresh import main  # noqa: F401
-
+import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.domains import library as rpc_library
 from py_modules.domains.library import discovery as lib_discovery
 from py_modules.integrations import cdp as cdp_bridge

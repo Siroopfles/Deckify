@@ -26,7 +26,10 @@ import {
   FaCompactDisc,
   FaChevronDown,
   FaChevronRight,
+  FaMicrophone,
+  FaMicrophoneSlash,
   FaMoon,
+  FaStop,
 } from "react-icons/fa";
 import { QRCodeSVG } from "qrcode.react";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
@@ -34,25 +37,29 @@ import { formatMs, focusHalo } from "../../shared/components/InteractiveRow";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
-import { deriveFsmState, shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
+import { shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
 import { createStepAccumulator, createTrailingCoalescer } from "../../core/coalesce";
 import { isSpokenContent, getNextCycleSpeed, formatPlaybackSpeed } from "../../shared/utils/playback";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
 import { getSemanticThemeVars } from "../../core/styles";
 import { useTranslation } from "../../i18n";
+import { rpcClient } from "../../core/rpcClient";
 import { SETTINGS_META } from "../../contracts/settingsMeta";
 import {
   activeGameListeners,
   applyThemeBusSync,
   backendBindCurrentMusicToGame,
   backendClearOfflineOutbox,
+  backendConfirmPendingClientId,
   backendControlPlayback,
   backendGetAuthStatus,
   backendGetDevices,
   backendGetDuckingState,
   backendGetOfflineOutboxState,
+  backendGetPendingClientId,
   backendGetStatus,
   backendQuickPlayPinned,
+  backendRejectPendingClientId,
   backendRestoreBookmark,
   backendSeekPlayback,
   backendSetPlaybackSpeed,
@@ -69,13 +76,13 @@ import {
   backendReplayOfflineMutations,
   openExpandedView,
   runtimeState,
-  syncRuntimeStatus,
 } from "../../core/pluginRuntime";
 import {
   isFeatureActive,
   type AudioStreamInfo,
   type EcoStatusInfo,
   type EngineSettings,
+  type FeatureStatus,
   type FsmState,
   type PinnedPlaylistItem,
   type ResilienceStatusInfo,
@@ -101,52 +108,19 @@ function gamepadFocusProps(
   };
 }
 
-interface DuckingPayload {
-  is_ducked?: boolean;
-  has_game_override?: boolean;
-  effective_volume?: number;
-}
-
-interface SoundtrackPromptPayload {
-  app_name?: string;
-}
-
-interface DockAudioPayload {
-  toast_enabled?: boolean;
-  sink_label?: string;
-  sink?: string;
-  action?: string;
-}
-
-interface LibrespotEventPayload {
-  event?: string;
-  position_ms?: number;
-  duration_ms?: number;
-  volume?: number;
-}
-
-interface SessionRestoredPayload {
-  toast_enabled?: boolean;
-  track_name?: string;
-  artist?: string;
-}
-
-interface PlaybackSpeedPayload {
-  speed?: number;
-}
-
-interface TravelModePayload {
-  travel_mode_enabled?: boolean;
-}
-
-interface OutboxCountsPayload {
-  pending_count?: number;
-  failed_count?: number;
-}
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+import {
+  type DockAudioPayload,
+  type DuckingPayload,
+  type LibrespotEventPayload,
+  type OutboxCountsPayload,
+  type PlaybackSpeedPayload,
+  type SessionRestoredPayload,
+  type SoundtrackPromptPayload,
+  type TravelModePayload,
+  applyStatusSnapshot,
+  findLocalDeckDevice,
+  getErrorMessage,
+} from "./qamSnapshotHelpers";
 
 
 
@@ -156,6 +130,13 @@ interface PinnedPillProps {
   fallbackIcon: ReactNode;
   onClick: () => void;
 }
+
+const QAM_CARD_STYLE: CSSProperties = {
+  padding: "8px 10px",
+  borderRadius: 10,
+  background: "rgba(255, 255, 255, 0.05)",
+  border: "1px solid rgba(255, 255, 255, 0.10)",
+};
 
 const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick }) => {
   const [focused, setFocused] = useState(false);
@@ -173,41 +154,42 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
       data-focused={focused ? "true" : "false"}
       style={{
         ...focusHalo(focused),
-        minHeight: 36,
-        maxWidth: 140,
+        minHeight: 32,
+        maxWidth: 132,
         minWidth: "auto",
-        padding: "4px 8px",
-        borderRadius: 16,
-        gap: 8,
+        padding: "3px 8px",
+        borderRadius: 14,
+        gap: 6,
         display: "inline-flex",
         alignItems: "center",
         flexShrink: 0,
         cursor: "pointer",
         border: focused
-          ? "1px solid #fff"
+          ? "1px solid var(--deckify-focus-ring, #fff)"
           : isActive
           ? "1px solid var(--deckify-accent, #1DB954)"
           : "1px solid rgba(255,255,255,0.12)",
         background: focused
           ? isActive
             ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.28)"
-            : "rgba(255, 255, 255, 0.18)"
+            : "rgba(255, 255, 255, 0.16)"
           : isActive
           ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
-          : "rgba(255, 255, 255, 0.08)",
+          : "rgba(255, 255, 255, 0.06)",
         color: isActive ? "var(--deckify-accent, #1DB954)" : "#fff",
+        transition: "background 0.14s ease, border-color 0.14s ease",
       }}
     >
       <DeckifyImage
         src={pill.image_url}
-        width={20}
-        height={20}
+        width={18}
+        height={18}
         style={{ borderRadius: 4, flexShrink: 0 }}
         fallback={fallbackIcon}
       />
       <span
         style={{
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: 700,
           lineHeight: 1.2,
           whiteSpace: "nowrap",
@@ -221,72 +203,7 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
   );
 };
 
-interface StatusHandlers {
-  setFsmState: (s: FsmState) => void;
-  setFsmReason: (r: string | null) => void;
-  setDeviceScope: (s: "local" | "remote") => void;
-  setRemoteDeviceName: (n: string | null) => void;
-  setRunning: (r: boolean) => void;
-  setSettings: React.Dispatch<React.SetStateAction<EngineSettings>>;
-  setTrackMeta: (t: TrackMeta) => void;
-  setIsPlaying: (p: boolean) => void;
-  setServerPositionMs: (ms: number) => void;
-  setDurationMs: (ms: number) => void;
-  setVolume: (v: number) => void;
-  setShuffleState: (s: boolean) => void;
-  setRepeatState: (r: "off" | "context" | "track") => void;
-  setIsLiked: (l: boolean) => void;
-  setContextUri: (u: string | null) => void;
-  setAudioStreamInfo: (i: AudioStreamInfo | null) => void;
-  setResilienceStatus: (r: ResilienceStatusInfo | null) => void;
-  setEcoStatus: (e: EcoStatusInfo | null) => void;
-  setPlaybackSpeed: (s: number) => void;
-  setTravelModeEnabled: (t: boolean) => void;
-  setActiveDeviceId: (id: string) => void;
-}
 
-function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  h.setFsmState(deriveFsmState(status));
-  h.setFsmReason(status.error_message ?? null);
-  h.setDeviceScope(status.device_scope === "remote" ? "remote" : "local");
-  h.setRemoteDeviceName(status.device_name ?? status.active_device?.name ?? null);
-  syncRuntimeStatus(status);
-  h.setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
-  const t = status.track || status.track_meta;
-  if (t) h.setTrackMeta(t);
-  h.setIsPlaying(Boolean(status.is_playing));
-  h.setServerPositionMs(status.position_ms || 0);
-  h.setDurationMs(status.duration_ms || t?.duration_ms || 0);
-  if (typeof status.volume === "number") h.setVolume(status.volume);
-}
-
-function applyMetadataSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  if (status.settings) h.setSettings((prev) => ({ ...prev, ...status.settings }));
-  h.setShuffleState(Boolean(status.shuffle_state));
-  h.setRepeatState(status.repeat_state || "off");
-  h.setIsLiked(Boolean(status.is_liked));
-  h.setContextUri(status.context_uri ?? null);
-  h.setAudioStreamInfo(status.audio_stream_info || null);
-  if (status.resilience_status !== undefined) h.setResilienceStatus(status.resilience_status ?? null);
-  if (status.eco_status !== undefined) h.setEcoStatus(status.eco_status ?? null);
-  if (typeof status.playback_speed === "number") h.setPlaybackSpeed(status.playback_speed);
-  if (typeof status.travel_mode_enabled === "boolean") h.setTravelModeEnabled(status.travel_mode_enabled);
-  if (status.active_device?.id) h.setActiveDeviceId(status.active_device.id);
-}
-
-function applyStatusSnapshot(status: StatusResponse, h: StatusHandlers): void {
-  applyPlaybackSnapshot(status, h);
-  applyMetadataSnapshot(status, h);
-}
-
-function findLocalDeckDevice(devices: SpotifyDevice[], targetName: string): SpotifyDevice | undefined {
-  const normalizedTarget = targetName.trim().toLowerCase();
-  return (
-    devices.find((d) => d.name?.trim().toLowerCase() === normalizedTarget) ||
-    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-    devices.find((d) => !d.is_active)
-  );
-}
 
 interface QamSubscriptionHandlers {
   setIsDucked: (v: boolean) => void;
@@ -559,15 +476,13 @@ const QamOfflineOutboxCard: FC<QamOfflineOutboxCardProps> = ({
       <div
         data-testid="qam-offline-outbox"
         style={{
-          padding: "10px 12px",
-          borderRadius: 8,
-          background: "rgba(255, 255, 255, 0.06)",
+          ...QAM_CARD_STYLE,
           border: failedCount > 0
             ? "1px solid rgba(229, 72, 77, 0.45)"
             : "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
           display: "flex",
           flexDirection: "column",
-          gap: 8,
+          gap: 6,
           width: "100%",
         }}
       >
@@ -630,8 +545,8 @@ const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverride, on
 
   return (
     <PanelSectionRow>
-      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>{t("qam.tvLayoutOverride")}</div>
+      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.9 }}>{t("qam.tvLayoutOverride")}</div>
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
           {options.map((opt) => {
             const active = currentOverride === opt.id;
@@ -643,12 +558,18 @@ const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverride, on
                 {...gamepadFocusProps(opt.id, focusedKey, setFocusedKey, {
                   flex: 1,
                   minWidth: "auto",
-                  minHeight: 36,
-                  padding: "4px 8px",
+                  minHeight: 32,
+                  padding: "3px 8px",
                   fontSize: 11,
                   fontWeight: 700,
-                  background: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.08)",
-                  color: active ? "#000" : "#fff",
+                  borderRadius: 8,
+                  border: active
+                    ? "1px solid var(--deckify-accent, #1DB954)"
+                    : "1px solid rgba(255,255,255,0.10)",
+                  background: active
+                    ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.24)"
+                    : "rgba(255,255,255,0.06)",
+                  color: active ? "var(--deckify-accent, #1DB954)" : "#fff",
                 })}
               >
                 {opt.label}
@@ -688,6 +609,7 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
 }) => {
   const { t } = useTranslation();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const isRateLimited = fsmState === "reconnecting" && fsmReason === "rate_limited";
   const showPill = isDegradedFsmState(fsmState) || (deviceScope === "remote" && Boolean(remoteDeviceName));
   const showSwitchToDeck = !isDegradedFsmState(fsmState) && deviceScope === "remote" && Boolean(remoteDeviceName);
 
@@ -701,13 +623,17 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
               reason={fsmReason}
               deviceScope={deviceScope}
               deviceName={remoteDeviceName}
-              onRetry={() => {
-                if (activeBackend === "spotify_client" || fsmState === "offline") {
-                  onRefreshStatus();
-                } else {
-                  onStartEngine();
-                }
-              }}
+              onRetry={
+                isRateLimited
+                  ? undefined
+                  : () => {
+                      if (activeBackend === "spotify_client" || fsmState === "offline") {
+                        onRefreshStatus();
+                      } else {
+                        onStartEngine();
+                      }
+                    }
+              }
               compact
             />
           </PanelSectionRow>
@@ -747,11 +673,19 @@ const QamStatusBanner: FC<QamStatusBannerProps> = ({
   );
 };
 
+interface PendingClientIdInfo {
+  maskedClientId: string;
+  expiresInSeconds: number;
+}
+
 interface QamAuthAndAlertsProps {
   authenticated: boolean;
   needsReauth: boolean;
   qrUrl: string | null;
   onStartLogin: () => void;
+  pendingClientId: PendingClientIdInfo | null;
+  onConfirmPendingClientId: () => void;
+  onRejectPendingClientId: () => void;
   resilienceStatus: ResilienceStatusInfo | null;
   resiliencePromptHeldEnabled: boolean;
   onRestoreBookmark: () => void;
@@ -765,13 +699,12 @@ const QamEcoSleepBanner: FC<{ onWakeAndPlay: () => void }> = ({ onWakeAndPlay })
     <PanelSectionRow>
       <div
         style={{
-          padding: "12px 16px",
-          borderRadius: 8,
-          background: "rgba(255, 255, 255, 0.06)",
+          ...QAM_CARD_STYLE,
+          padding: "10px 12px",
           border: "1px solid rgba(255, 193, 7, 0.35)",
           display: "flex",
           flexDirection: "column",
-          gap: 8,
+          gap: 6,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 700, color: "#FFD54F" }}>
@@ -807,6 +740,9 @@ const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   needsReauth,
   qrUrl,
   onStartLogin,
+  pendingClientId,
+  onConfirmPendingClientId,
+  onRejectPendingClientId,
   resilienceStatus,
   resiliencePromptHeldEnabled,
   onRestoreBookmark,
@@ -823,24 +759,75 @@ const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   return (
     <>
       {(!authenticated || needsReauth) && (
-        <PanelSectionRow>
-          <div style={{ padding: "8px 0", textAlign: "center" }}>
-            <p style={{ fontSize: 12, opacity: 0.8, marginBottom: 8 }}>
-              {needsReauth ? "Session expired. Scan QR to reconnect:" : "Log in with Spotify on mobile:"}
-            </p>
-            {qrUrl ? (
-              <div style={{ display: "inline-block", padding: 8, background: "#fff", borderRadius: 8 }}>
-                <QRCodeSVG value={qrUrl} size={140} />
+        <>
+          <PanelSectionRow>
+            <div style={{ width: "100%", boxSizing: "border-box", padding: "6px 0", textAlign: "center" }}>
+              <p style={{ fontSize: 12, opacity: 0.8, margin: qrUrl ? "0 0 8px 0" : 0 }}>
+                {authenticated && needsReauth
+                  ? "Spotify permissions updated. Scan QR to reconnect:"
+                  : needsReauth
+                  ? "Session expired. Scan QR to reconnect:"
+                  : "Log in with Spotify on mobile:"}
+              </p>
+              {qrUrl && (
+                <div style={{ display: "inline-block", padding: 8, background: "#fff", borderRadius: 8 }}>
+                  <QRCodeSVG value={qrUrl} size={140} />
+                </div>
+              )}
+            </div>
+          </PanelSectionRow>
+          {pendingClientId && (
+            <PanelSectionRow>
+              <div
+                data-testid="qam-pending-client-id-banner"
+                style={{
+                  ...QAM_CARD_STYLE,
+                  padding: "10px 12px",
+                  border: "1px solid rgba(29, 185, 84, 0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
+                  Confirm Spotify Client ID from your phone?
+                </div>
+                <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>
+                  Client ID {pendingClientId.maskedClientId} was entered on the mobile
+                  login page. It is only saved if you confirm here.
+                </div>
+                <Focusable
+                  flow-children="horizontal"
+                  style={{ display: "flex", gap: 6, width: "100%" }}
+                >
+                  <DialogButton
+                    data-testid="qam-pending-client-id-confirm"
+                    onClick={onConfirmPendingClientId}
+                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Confirm &amp; Save
+                  </DialogButton>
+                  <DialogButton
+                    data-testid="qam-pending-client-id-reject"
+                    onClick={onRejectPendingClientId}
+                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Reject
+                  </DialogButton>
+                </Focusable>
               </div>
-            ) : (
-              <ButtonItem onClick={onStartLogin}>Show Login QR Code</ButtonItem>
-            )}
-          </div>
-        </PanelSectionRow>
+            </PanelSectionRow>
+          )}
+          {!qrUrl && (
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onStartLogin}>Show Login QR Code</ButtonItem>
+            </PanelSectionRow>
+          )}
+        </>
       )}
       {heldBookmark && resiliencePromptHeldEnabled && (
         <PanelSectionRow>
-          <ButtonItem description={bookmarkDesc} onClick={onRestoreBookmark}>
+          <ButtonItem layout="below" description={bookmarkDesc} onClick={onRestoreBookmark}>
             Resume Bookmark
           </ButtonItem>
         </PanelSectionRow>
@@ -875,32 +862,195 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
   onCycleRepeat,
   onToggleLike,
 }) => {
+  const { t } = useTranslation();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [voiceAvailable, setVoiceAvailable] = useState<boolean>(false);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
+  const [voiceListening, setVoiceListening] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const statusPromise = rpcClient.getVoiceSearchStatus?.();
+    if (statusPromise && typeof statusPromise.then === "function") {
+      void statusPromise
+        .then((res) => {
+          if (cancelled || !res || typeof res !== "object") return;
+          setVoiceAvailable(Boolean(res.available));
+          setVoiceEnabled(Boolean(res.enabled));
+          setVoiceListening(res.state === "listening");
+        })
+        .catch(() => {});
+    }
+    const unsubVoice = addEventListener<[{ state?: string; source?: string; action?: string; query?: string; reason?: string }]>("voice_search_state", (payload) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      setVoiceListening(payload.state === "listening");
+    });
+    return () => {
+      cancelled = true;
+      removeEventListener("voice_search_state", unsubVoice);
+    };
+  }, []);
+
+  const voiceUnavailable = !voiceAvailable || !voiceEnabled;
+  const handleVoicePress = () => {
+    if (voiceUnavailable) {
+      try {
+        toaster.toast({
+          title: t("voiceSearch.title"),
+          body: `${t("voiceSearch.unavailable")} — ${t("voiceSearch.unavailableHint")}`,
+          duration: 3500,
+        });
+      } catch {
+        // Ignore toast errors in headless/test environments.
+      }
+      return;
+    }
+    if (voiceListening) {
+      void rpcClient.stopVoiceSearch?.()?.catch(() => {});
+      return;
+    }
+    void rpcClient.startVoiceSearch?.("qam")?.catch(() => {
+      try {
+        toaster.toast({
+          title: t("voiceSearch.title"),
+          body: t("voiceSearch.unavailableHint"),
+          duration: 3500,
+        });
+      } catch {
+        // Ignore toast errors.
+      }
+    });
+  };
+
   const blurAnd = (fn: () => void) => (e?: ButtonClickEvent) => {
     (e?.currentTarget as { blur?: () => void } | null)?.blur?.();
     fn();
   };
   return (
     <PanelSectionRow>
-      <Focusable style={{ display: "flex", justifyContent: "center", gap: 8, alignItems: "center", width: "100%" }} flow-children="horizontal">
-        <DialogButton aria-label="Shuffle" onClick={blurAnd(onToggleShuffle)} {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          <FaRandom />
+      <Focusable
+        data-deckify-qam-transport="true"
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          gap: 6,
+          alignItems: "center",
+          width: "100%",
+          padding: "2px 0",
+        }}
+        flow-children="horizontal"
+      >
+        <DialogButton
+          aria-label="Shuffle"
+          onClick={blurAnd(onToggleShuffle)}
+          {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: shuffleState ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: shuffleState ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          <FaRandom size={13} />
         </DialogButton>
-        <DialogButton aria-label="Previous" onClick={blurAnd(onPrev)} {...gamepadFocusProps("prev", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 14px" })}>
-          <FaStepBackward />
+        <DialogButton
+          aria-label="Previous"
+          onClick={blurAnd(onPrev)}
+          {...gamepadFocusProps("prev", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 38,
+            padding: "7px 12px",
+            borderRadius: 8,
+            background: "rgba(255, 255, 255, 0.07)",
+            border: "1px solid rgba(255, 255, 255, 0.10)",
+          })}
+        >
+          <FaStepBackward size={13} />
         </DialogButton>
-        <DialogButton aria-label={isPlaying ? "Pause" : "Play"} onClick={blurAnd(onPlayPause)} {...gamepadFocusProps("play", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 18px", color: "var(--deckify-accent, #1DB954)" })}>
-          {isPlaying ? <FaPause /> : <FaPlay />}
+        <DialogButton
+          aria-label={isPlaying ? "Pause" : "Play"}
+          onClick={blurAnd(onPlayPause)}
+          {...gamepadFocusProps("play", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 40,
+            padding: "8px 18px",
+            borderRadius: 999,
+            background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)",
+            border: "1px solid var(--deckify-accent, #1DB954)",
+            color: "var(--deckify-accent, #1DB954)",
+          })}
+        >
+          {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
         </DialogButton>
-        <DialogButton aria-label="Next" onClick={blurAnd(onNext)} {...gamepadFocusProps("next", focusedKey, setFocusedKey, { minWidth: "auto", padding: "10px 14px" })}>
-          <FaStepForward />
+        <DialogButton
+          aria-label="Next"
+          onClick={blurAnd(onNext)}
+          {...gamepadFocusProps("next", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 38,
+            padding: "7px 12px",
+            borderRadius: 8,
+            background: "rgba(255, 255, 255, 0.07)",
+            border: "1px solid rgba(255, 255, 255, 0.10)",
+          })}
+        >
+          <FaStepForward size={13} />
         </DialogButton>
-        <DialogButton aria-label="Repeat" onClick={blurAnd(onCycleRepeat)} {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          <FaRedo />
+        <DialogButton
+          aria-label="Repeat"
+          onClick={blurAnd(onCycleRepeat)}
+          {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: repeatState !== "off" ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: repeatState !== "off" ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          <FaRedo size={13} />
           {repeatState === "track" && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
         </DialogButton>
-        <DialogButton aria-label={isLiked ? "Unlike" : "Like"} onClick={blurAnd(onToggleLike)} {...gamepadFocusProps("like", focusedKey, setFocusedKey, { minWidth: "auto", padding: "8px 11px", color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined })}>
-          {isLiked ? <FaHeart /> : <FaRegHeart />}
+        <DialogButton
+          aria-label={isLiked ? "Unlike" : "Like"}
+          onClick={blurAnd(onToggleLike)}
+          {...gamepadFocusProps("like", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            background: isLiked ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+            border: isLiked ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined,
+          })}
+        >
+          {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
+        </DialogButton>
+        <DialogButton
+          data-testid="qam-voice-search-btn"
+          aria-label={voiceUnavailable ? t("voiceSearch.unavailable") : voiceListening ? t("voiceSearch.tapToStop") : t("voiceSearch.title")}
+          onClick={blurAnd(handleVoicePress)}
+          {...gamepadFocusProps("voice", focusedKey, setFocusedKey, {
+            minWidth: "auto",
+            minHeight: 36,
+            padding: "6px 10px",
+            borderRadius: 8,
+            opacity: voiceUnavailable ? 0.45 : 1,
+            background: voiceListening ? "rgba(229, 72, 77, 0.22)" : "rgba(255, 255, 255, 0.05)",
+            border: voiceListening ? "1px solid rgba(229, 72, 77, 0.65)" : "1px solid rgba(255, 255, 255, 0.08)",
+            color: voiceListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
+          })}
+        >
+          {voiceListening ? (
+            <FaStop size={12} />
+          ) : voiceUnavailable ? (
+            <FaMicrophoneSlash size={13} />
+          ) : (
+            <FaMicrophone size={13} />
+          )}
         </DialogButton>
       </Focusable>
     </PanelSectionRow>
@@ -998,7 +1148,16 @@ const QamMiniPlayer: FC<QamMiniPlayerProps> = (props) => {
           description={`${trackMeta.artist || "Unknown"}${trackMeta.album ? ` — ${trackMeta.album}` : ""}`}
           icon={
             artworkUrl ? (
-              <DeckifyImage src={artworkUrl} width={38} height={38} style={{ borderRadius: 4, objectFit: "cover" }} />
+              <DeckifyImage
+                src={artworkUrl}
+                width={38}
+                height={38}
+                style={{
+                  borderRadius: 6,
+                  objectFit: "cover",
+                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                }}
+              />
             ) : (
               <FaMusic size={24} color="var(--deckify-accent, #1DB954)" />
             )
@@ -1048,7 +1207,17 @@ const QamPinnedStrip: FC<QamPinnedStripProps> = ({ pinnedPlaylists, activeContex
     <PanelSectionRow>
       <Focusable
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 8, overflowX: "auto", padding: "4px 4px", width: "100%" }}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+          padding: "2px 2px",
+          width: "100%",
+          maxWidth: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+        }}
       >
         {pinnedPlaylists.map((pill) => {
           const fallbackIcon =
@@ -1149,7 +1318,7 @@ const QamBindGameRow: FC<{ activeGameAppId: number | null; onQuickBind: () => vo
 }) =>
   activeGameAppId !== null ? (
     <PanelSectionRow>
-      <ButtonItem onClick={onQuickBind}>
+      <ButtonItem layout="below" onClick={onQuickBind}>
         <span
           style={{
             display: "inline-flex",
@@ -1249,7 +1418,7 @@ const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
   );
   const openRow = (
     <PanelSectionRow>
-      <ButtonItem onClick={openExpandedView}>Open Deckify (Full Screen)</ButtonItem>
+      <ButtonItem layout="below" onClick={openExpandedView}>Open Deckify (Full Screen)</ButtonItem>
     </PanelSectionRow>
   );
 
@@ -1273,7 +1442,7 @@ const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
       <QamBindGameRow activeGameAppId={props.activeGameAppId} onQuickBind={props.onQuickBind} />
       {travelRow}
       <PanelSectionRow>
-        <ButtonItem onClick={props.onToggleControlsExpanded}>
+        <ButtonItem layout="below" onClick={props.onToggleControlsExpanded}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700 }}>
             {props.controlsExpanded ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
             <span>Controls &amp; Settings</span>
@@ -1319,6 +1488,8 @@ function useQamState() {
   const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [needsReauth, setNeedsReauth] = useState<boolean>(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [pendingClientId, setPendingClientId] = useState<PendingClientIdInfo | null>(null);
+  const pendingClientIdConfirmedRef = useRef<boolean>(false);
   const [isDucked, setIsDucked] = useState<boolean>(false);
   const [effectiveVolume, setEffectiveVolume] = useState<number | null>(null);
   const [hasGameOverride, setHasGameOverride] = useState<boolean>(false);
@@ -1354,7 +1525,8 @@ function useQamState() {
     durationMs, setDurationMs, volume, setVolume, devices, setDevices,
     activeDeviceId, setActiveDeviceId, shuffleState, setShuffleState,
     repeatState, setRepeatState, isLiked, setIsLiked, authenticated, setAuthenticated,
-    needsReauth, setNeedsReauth, qrUrl, setQrUrl, isDucked, setIsDucked,
+    needsReauth, setNeedsReauth, qrUrl, setQrUrl, pendingClientId, setPendingClientId,
+    pendingClientIdConfirmedRef, isDucked, setIsDucked,
     effectiveVolume, setEffectiveVolume, hasGameOverride, setHasGameOverride,
     activeGameAppId, setActiveGameAppId, contextUri, setContextUri,
     optimisticContextUri, setOptimisticContextUri, controlsExpanded, setControlsExpanded,
@@ -1386,6 +1558,23 @@ function useQamRefreshers(s: QamState) {
       if (auth) {
         st.setAuthenticated(auth.authenticated);
         st.setNeedsReauth(auth.needs_reauth);
+      }
+      // Gap-fix 47-02: lightweight pending check, only while the QR login
+      // is open and only on this existing refresh interval.
+      if (st.qrUrl) {
+        const pending = await backendGetPendingClientId().catch(() => null);
+        if (pending?.pending) {
+          st.setPendingClientId({
+            maskedClientId: pending.masked_client_id ?? "",
+            expiresInSeconds: pending.expires_in_seconds ?? 0,
+          });
+        } else if (pending) {
+          if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
+            // Expired (or rejected elsewhere): the QR nonce is dead.
+            st.setQrUrl(null);
+          }
+          st.setPendingClientId(null);
+        }
       }
     } catch (err: unknown) {
       console.debug("[Deckify QAM] refreshStatus failed", err);
@@ -1653,8 +1842,33 @@ function useQamOutboxAndSettingsActions(
   const handleStartLogin = async () => {
     try {
       const res = await backendStartOAuth("qr");
-      if (res.ok && res.landing_url) s.setQrUrl(res.landing_url);
+      if (res.ok && res.landing_url) {
+        s.pendingClientIdConfirmedRef.current = false;
+        s.setPendingClientId(null);
+        s.setQrUrl(res.landing_url);
+      }
     } catch (err: unknown) { console.debug("[Deckify QAM] startOAuth failed", err); }
+  };
+  const handleConfirmPendingClientId = async () => {
+    try {
+      const res = await backendConfirmPendingClientId();
+      if (res.ok) {
+        // Keep the QR/session: the phone still taps Continue to log in.
+        s.pendingClientIdConfirmedRef.current = true;
+        s.setPendingClientId(null);
+        toaster.toast({ title: "Deckify", body: "Client ID saved. Tap Continue on your phone to log in.", duration: 4000 });
+      } else {
+        s.setPendingClientId(null);
+        toaster.toast({ title: "Deckify", body: "Client ID could not be saved. Start the login again.", duration: 4000 });
+      }
+    } catch (err: unknown) { console.debug("[Deckify QAM] confirmPendingClientId failed", err); }
+  };
+  const handleRejectPendingClientId = async () => {
+    try {
+      await backendRejectPendingClientId();
+    } catch (err: unknown) { console.debug("[Deckify QAM] rejectPendingClientId failed", err); }
+    s.setPendingClientId(null);
+    s.setQrUrl(null);
   };
   const handleTravelModeChange = async (val: boolean) => {
     s.setTravelModeEnabled(val);
@@ -1665,9 +1879,21 @@ function useQamOutboxAndSettingsActions(
     s.setSettings((prev) => ({ ...prev, tv_layout_override: optId }));
     await backendSetSetting("tv_layout_override", optId);
   };
+  const handleToggleTvMiniHud = async () => {
+    const current = s.settings.tv_mini_hud_mode ?? "auto";
+    const next: "auto" | "on" | "off" = current === "on" ? "off" : "on";
+    s.setSettings((prev) => ({ ...prev, tv_mini_hud_mode: next }));
+    await backendSetSetting("tv_mini_hud_mode", next);
+  };
+  const handleEnterPocketMode = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+    }
+  };
   return {
     handleRestoreBookmark, handleQuickBind, handleQuickPlayPinned, handleCycleSpeed,
-    handleStartLogin, handleSyncOutboxNow, handleClearOutbox, handleTravelModeChange, handleSelectTvOverride,
+    handleStartLogin, handleConfirmPendingClientId, handleRejectPendingClientId, handleSyncOutboxNow, handleClearOutbox, handleTravelModeChange, handleSelectTvOverride,
+    handleToggleTvMiniHud, handleEnterPocketMode,
   };
 }
 
@@ -1675,22 +1901,170 @@ interface RenderQamSectionsArgs {
   s: QamState;
   clock: ReturnType<typeof usePlaybackClock>;
   ecoSleepVisible: boolean;
+  featureStatuses: FeatureStatus[];
   refreshStatus: () => Promise<void>;
+  handleProfileSwitched: () => void;
   transport: ReturnType<typeof useQamTransportActions>;
   engine: ReturnType<typeof useQamEngineActions>;
   actions: ReturnType<typeof useQamOutboxAndSettingsActions>;
   t: ReturnType<typeof useTranslation>["t"];
 }
 
+interface QamProfileEntry {
+  profile_id: string;
+  spotify_user_id?: string | null;
+  display_name?: string | null;
+  nickname?: string | null;
+}
+
+function readActiveSteamId64(): string | null {
+  try {
+    const win = window as unknown as {
+      SteamClient?: { User?: { CurrentUser?: { strSteamID?: string } } };
+      App?: { GetCurrentUser?: () => { strSteamID?: string; steamid?: string } };
+    };
+    const fromClient = win?.SteamClient?.User?.CurrentUser?.strSteamID;
+    if (typeof fromClient === "string" && /^\d{17}$/.test(fromClient)) return fromClient;
+    const fromApp = win?.App?.GetCurrentUser?.();
+    const candidate = fromApp?.strSteamID || fromApp?.steamid;
+    if (typeof candidate === "string" && /^\d{17}$/.test(candidate)) return candidate;
+  } catch {
+    // defensive: ignore missing Steam client globals
+  }
+  return null;
+}
+
+function getQamProfileLabel(p: QamProfileEntry): string {
+  return (p.nickname || p.display_name || p.spotify_user_id || p.profile_id || "").trim();
+}
+
+const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
+  const { t } = useTranslation();
+  const [profiles, setProfiles] = useState<QamProfileEntry[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>("");
+  const [isSwitching, setIsSwitching] = useState(false);
+
+  const loadProfiles = useCallback(async () => {
+    try {
+      const res = await rpcClient.getProfiles();
+      if (res?.ok !== false && Array.isArray(res?.profiles)) {
+        setProfiles(res.profiles as QamProfileEntry[]);
+        setActiveProfileId(typeof res.active_profile_id === "string" ? res.active_profile_id : "");
+      }
+    } catch {
+      // ignore on older backends
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadProfiles();
+    const steamId = readActiveSteamId64();
+    if (steamId) {
+      rpcClient
+        .notifyActiveSteamUser(steamId)
+        .then((res) => {
+          if (res?.switched) {
+            const name = String(res.profile_name || res.display_name || res.active_profile_id || "");
+            toaster.toast({
+              title: "Deckify",
+              body: t("accounts.switchedToast", { name }),
+              duration: 3000,
+            });
+            void loadProfiles();
+            onSwitched();
+          }
+        })
+        .catch(() => {
+          // ignore auto-switch errors
+        });
+    }
+    const unsub = addEventListener<[Record<string, unknown>]>("profiles_changed", (payload) => {
+      if (payload && Array.isArray(payload.profiles)) {
+        setProfiles(payload.profiles as QamProfileEntry[]);
+      }
+      if (payload && typeof payload.active_profile_id === "string") {
+        setActiveProfileId(payload.active_profile_id);
+      }
+    });
+    return () => {
+      removeEventListener("profiles_changed", unsub);
+    };
+  }, [loadProfiles, onSwitched, t]);
+
+  if (profiles.length === 0) return null;
+
+  if (profiles.length === 1) {
+    return (
+      <PanelSectionRow>
+        <DialogButton
+          data-testid="qam-add-account-btn"
+          onClick={() => void rpcClient.startOAuth("qr", "add_account")}
+          style={{ width: "100%", minHeight: 36, fontSize: 12, fontWeight: 600 }}
+        >
+          {t("accounts.addAccount")}
+        </DialogButton>
+      </PanelSectionRow>
+    );
+  }
+
+  const options = [
+    ...profiles.map((p) => {
+      const label = getQamProfileLabel(p);
+      const suffix = p.profile_id === activeProfileId ? ` (${t("accounts.activeBadge")})` : "";
+      return { data: p.profile_id, label: `${label}${suffix}` };
+    }),
+    { data: "__add_account__", label: t("accounts.addAccount") },
+  ];
+
+  return (
+    <PanelSectionRow>
+      <DropdownItem
+        data-testid="qam-profile-dropdown"
+        label={isSwitching ? t("accounts.switching") : t("accounts.qamSwitchLabel")}
+        disabled={isSwitching}
+        rgOptions={options}
+        selectedOption={activeProfileId}
+        onChange={async (opt) => {
+          const targetId = String(opt.data ?? "");
+          if (targetId === "__add_account__") {
+            await rpcClient.startOAuth("qr", "add_account");
+            return;
+          }
+          if (!targetId || targetId === activeProfileId) return;
+          setIsSwitching(true);
+          try {
+            const res = await rpcClient.switchProfile(targetId);
+            if (res?.ok === false) {
+              toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+              return;
+            }
+            const targetProfile = profiles.find((p) => p.profile_id === targetId);
+            const name = targetProfile ? getQamProfileLabel(targetProfile) : targetId;
+            setActiveProfileId(targetId);
+            toaster.toast({ title: "Deckify", body: t("accounts.switchedToast", { name }), duration: 3000 });
+            onSwitched();
+          } catch {
+            toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+          } finally {
+            setIsSwitching(false);
+          }
+        }}
+      />
+    </PanelSectionRow>
+  );
+};
+
 function renderQamSections({
-  s, clock, ecoSleepVisible, refreshStatus, transport, engine, actions, t,
+  s, clock, ecoSleepVisible, featureStatuses, refreshStatus, handleProfileSwitched, transport, engine, actions, t,
 }: RenderQamSectionsArgs) {
   const currentTvOverride: TvLayoutOverride =
     s.settings.tv_layout_override === "tv" || s.settings.tv_layout_override === "handheld"
       ? s.settings.tv_layout_override
       : "auto";
+  const hasQuarantinedFeature = featureStatuses.some((f) => Boolean(f.quarantined));
   return (
     <PanelSection title="Deckify">
+      <QamProfileSwitcher onSwitched={handleProfileSwitched} />
       <QamStatusBanner
         fsmState={s.fsmState} fsmReason={s.fsmReason} deviceScope={s.deviceScope}
         remoteDeviceName={s.remoteDeviceName} activeBackend={s.settings.audio_backend || "librespot"}
@@ -1699,9 +2073,48 @@ function renderQamSections({
         onStartEngine={() => void engine.handleToggleEngine(true)}
         onSwitchToDeck={() => void engine.handleSwitchToDeck()}
       />
+      {hasQuarantinedFeature && (
+        <PanelSectionRow>
+          <div
+            data-testid="qam-quarantine-banner"
+            style={{
+              ...QAM_CARD_STYLE,
+              background: "rgba(255, 193, 7, 0.12)",
+              border: "1px solid rgba(255, 193, 7, 0.35)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 600, color: "#FFD54F", lineHeight: 1.35 }}>
+              {t("safeMode.qamQuarantineBanner")}
+            </div>
+            <DialogButton
+              data-testid="qam-quarantine-action-btn"
+              onClick={() => openExpandedView()}
+              style={{
+                minHeight: 32,
+                padding: "4px 10px",
+                fontSize: 11,
+                fontWeight: 700,
+                borderRadius: 6,
+                border: "1px solid rgba(255, 193, 7, 0.45)",
+                background: "rgba(255, 193, 7, 0.16)",
+                color: "#FFD54F",
+              }}
+            >
+              {t("safeMode.qamQuarantineAction")}
+            </DialogButton>
+          </div>
+        </PanelSectionRow>
+      )}
       <QamAuthAndAlerts
         authenticated={s.authenticated} needsReauth={s.needsReauth} qrUrl={s.qrUrl}
-        onStartLogin={actions.handleStartLogin} resilienceStatus={s.resilienceStatus}
+        onStartLogin={actions.handleStartLogin}
+        pendingClientId={s.pendingClientId}
+        onConfirmPendingClientId={() => void actions.handleConfirmPendingClientId()}
+        onRejectPendingClientId={() => void actions.handleRejectPendingClientId()}
+        resilienceStatus={s.resilienceStatus}
         resiliencePromptHeldEnabled={s.settings.resilience_prompt_held_enabled !== false}
         onRestoreBookmark={actions.handleRestoreBookmark} ecoSleepVisible={ecoSleepVisible}
         onWakeAndPlay={engine.handleWakeAndPlay}
@@ -1723,9 +2136,9 @@ function renderQamSections({
       />
       {s.authenticated && !s.needsReauth && !s.trackMeta?.name && (
         <PanelSectionRow>
-          <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(255, 255, 255, 0.06)" }}>
-            <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 }}>Playback Idle</div>
-            <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.75 }}>
+          <div style={QAM_CARD_STYLE}>
+            <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>Playback Idle</div>
+            <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
               Start playing on Spotify or pick a pinned playlist below to begin.
             </div>
           </div>
@@ -1736,6 +2149,59 @@ function renderQamSections({
         activeContextUri={s.optimisticContextUri ?? s.contextUri}
         onQuickPlayPinned={actions.handleQuickPlayPinned}
       />
+      <PanelSectionRow>
+        <Focusable
+          data-testid="qam-eco44-quick-actions"
+          flow-children="horizontal"
+          style={{ display: "flex", gap: 6, width: "100%" }}
+        >
+          <DialogButton
+            data-testid="qam-tv-mini-hud-toggle"
+            onClick={() => void actions.handleToggleTvMiniHud()}
+            style={{
+              flex: 1,
+              minWidth: "auto",
+              minHeight: 34,
+              padding: "4px 8px",
+              fontSize: 11,
+              fontWeight: 600,
+              borderRadius: 8,
+              border:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "1px solid var(--deckify-accent, #1DB954)"
+                  : "1px solid rgba(255,255,255,0.12)",
+              background:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)"
+                  : "rgba(255,255,255,0.06)",
+              color:
+                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
+                  ? "var(--deckify-accent, #1DB954)"
+                  : "#fff",
+            }}
+          >
+            {t("tvMiniHud.toggleLabel")}
+          </DialogButton>
+          <DialogButton
+            data-testid="qam-pocket-mode-btn"
+            onClick={actions.handleEnterPocketMode}
+            style={{
+              flex: 1,
+              minWidth: "auto",
+              minHeight: 34,
+              padding: "4px 8px",
+              fontSize: 11,
+              fontWeight: 600,
+              borderRadius: 8,
+              border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(255,255,255,0.06)",
+              color: "#fff",
+            }}
+          >
+            {t("pocketMode.title")}
+          </DialogButton>
+        </Focusable>
+      </PanelSectionRow>
       <DeckifyErrorBoundary mode="card" label={t("qam.quickActions")} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
         <>
           <QamSecondaryControls
@@ -1765,6 +2231,9 @@ export const QuickAccessMenu: FC = () => {
   const resilienceToastEnabledRef = useRef<boolean | undefined>(s.settings.resilience_toast_enabled);
   resilienceToastEnabledRef.current = s.settings.resilience_toast_enabled;
   const { refreshStatus, refreshDevices, refreshOutboxState } = useQamRefreshers(s);
+  const handleProfileSwitched = useCallback(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
   useQamEventSubscriptions({ ...s, dockToastEnabledRef, resilienceToastEnabledRef });
 
   const clock = usePlaybackClock({
@@ -1787,6 +2256,12 @@ export const QuickAccessMenu: FC = () => {
   const { accent, animationsSuspended } = useAccentTheme();
   const qamRootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => registerThemeDocument(qamRootRef.current?.ownerDocument), []);
+  useEffect(() => {
+    runtimeState.qamOpen = true;
+    return () => {
+      runtimeState.qamOpen = false;
+    };
+  }, []);
   const { t } = useTranslation();
 
   return (
@@ -1796,7 +2271,9 @@ export const QuickAccessMenu: FC = () => {
           s,
           clock,
           ecoSleepVisible: Boolean(isFeatureActive(featureStatuses, "eco") && s.ecoStatus?.engine_sleeping),
+          featureStatuses,
           refreshStatus,
+          handleProfileSwitched,
           transport,
           engine,
           actions,
