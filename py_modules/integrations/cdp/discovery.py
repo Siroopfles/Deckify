@@ -1258,7 +1258,11 @@ def cdp_search(
         resume_position_ms: Number(
           ep.playedState?.playPositionMilliseconds ?? ep.resume_point?.resume_position_ms ?? 0
         ),
-        fully_played: Boolean(ep.playedState?.state === 'PLAYED' || ep.resume_point?.fully_played),
+        fully_played: Boolean(
+          ep.playedState?.state === 'PLAYED' ||
+          ep.playedState?.state === 'COMPLETED' ||
+          ep.resume_point?.fully_played
+        ),
       });
     }
 

@@ -105,10 +105,11 @@ const resolveRegistry = () => {
   const fk = Object.keys(el).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactContainer$'));
   if (!fk) return null;
   const queue = [el[fk]];
+  let head = 0;
   const visited = new Set();
   let registry = null;
-  while (queue.length > 0 && !registry && visited.size < 5000) {
-    const n = queue.shift();
+  while (head < queue.length && !registry && visited.size < 5000) {
+    const n = queue[head++];
     if (!n || visited.has(n)) continue;
     visited.add(n);
     const val = n.memoizedProps?.value;

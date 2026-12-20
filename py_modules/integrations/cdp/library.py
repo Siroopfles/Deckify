@@ -319,7 +319,11 @@ def cdp_get_saved_episodes(
       const eid = ep.id || (uri.includes(':') ? uri.split(':').pop() : '');
       const durMs = ep.duration?.milliseconds ?? ep.duration_ms ?? 0;
       const timeLeftMs = ep.playedState?.timeLeft?.milliseconds ?? 0;
-      const fullyPlayed = ep.playedState?.state === 'COMPLETED';
+      const fullyPlayed = Boolean(
+        ep.playedState?.state === 'COMPLETED' ||
+        ep.playedState?.state === 'PLAYED' ||
+        ep.resume_point?.fully_played
+      );
       const resumeMs = (!fullyPlayed && durMs > 0 && timeLeftMs > 0 && timeLeftMs < durMs) ? (durMs - timeLeftMs) : 0;
       const imgUrl = parseImg(ep.images || ep.show?.images);
       episodes.push({{

@@ -2,55 +2,21 @@
 
 from __future__ import annotations
 
-import asyncio  # noqa: F401
-import contextlib  # noqa: F401
-import os  # noqa: F401
-import subprocess  # noqa: F401  # nosec B404
-import sys  # noqa: F401
-import time  # noqa: F401
-from typing import Any  # noqa: F401
+import math
+import re
+from typing import Any
 
-from py_modules.core import config as common  # noqa: F401
-from py_modules.core import resilience, settings_rpc  # noqa: F401
-from py_modules.core.circuit_breaker import rpc_safe  # noqa: F401
-from py_modules.core.config import (  # noqa: F401
-    CACHE_DIR,
-    DEFAULT_SETTINGS,
-    LIBRESPOT_PID_FILE,
-    SETTINGS_FILE,
-)
-from py_modules.core.decky_shim import DECK_HOME, decky  # noqa: F401
-from py_modules.core.process import _exec  # noqa: F401
-from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: F401
-from py_modules.core.storage import StorageService  # noqa: F401
-from py_modules.core.supervisor import spawn_supervised  # noqa: F401
-from py_modules.domains import library as rpc_library  # noqa: F401
-from py_modules.domains import playback as rpc_playback  # noqa: F401
-from py_modules.domains.audio import lifecycle  # noqa: F401
-from py_modules.domains.library import (  # noqa: F401
-    audio_features as library_audio_features,
-)
-from py_modules.domains.playback import (  # noqa: F401
-    controls as playback_controls,
-)
-from py_modules.domains.playback import (
-    volume,
-)
-from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa: F401
-from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: F401
-from py_modules.features.bluetooth_profiles import BluetoothProfileManager  # noqa: F401
-from py_modules.features.flatpak_installer import FlatpakInstallerService  # noqa: F401
-from py_modules.features.ha_emitter import HomeAssistantEmitter  # noqa: F401
-from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: F401
-from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: F401
-from py_modules.features.pocket_mode import PocketModeService  # noqa: F401
-from py_modules.integrations import cdp as cdp_bridge  # noqa: F401
-from py_modules.integrations.mpris import service as mpris  # noqa: F401
-from py_modules.integrations.spotify import oauth_server  # noqa: F401
-from py_modules.integrations.steam import mode as steamos_mode  # noqa: F401
-from py_modules.integrations.steam import system  # noqa: F401
+from py_modules.core import config as common
+from py_modules.core.circuit_breaker import rpc_safe
+from py_modules.core.config import SETTINGS_FILE
+from py_modules.domains.audio import lifecycle
+from py_modules.domains.playback import volume
+from py_modules.features import equalizer, soundtrack
+from py_modules.features.bluetooth_profiles import BluetoothProfileManager
+from py_modules.integrations import cdp as cdp_bridge
 
 _validate_eq_bands = volume.validate_eq_bands
+_SINK_KEY_RE = re.compile(r"^[A-Za-z0-9._:@/-]{1,128}$")
 
 
 def _save_settings(settings: dict[str, Any], settings_file: str | None = None) -> None:
@@ -201,10 +167,20 @@ class AudioRpcMixin:
     async def set_sink_latency_offset(self, sink_key: str, offset_ms: int) -> dict:
         """Persist clamped AV latency offset (-500..+500 ms) for a sink key or global fallback (DSP-05)."""
         key = str(sink_key or "").strip()
+        if key and key.lower() != "global" and not _SINK_KEY_RE.fullmatch(key):
+            return {"ok": False, "error": "Invalid sink_key format"}
+        if isinstance(offset_ms, bool):
+            return {"ok": False, "error": "Invalid offset_ms value"}
         try:
-            raw_int = int(round(float(offset_ms)))
-        except (TypeError, ValueError):
-            raw_int = 0
+            float_val = float(offset_ms)
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False, "error": "Invalid offset_ms value"}
+        if not math.isfinite(float_val):
+            return {"ok": False, "error": "offset_ms must be finite"}
+        try:
+            raw_int = int(round(float_val))
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False, "error": "Invalid offset_ms value"}
         clamped = max(-500, min(500, raw_int))
         settings = getattr(self, "_settings", None)
         if not isinstance(settings, dict):

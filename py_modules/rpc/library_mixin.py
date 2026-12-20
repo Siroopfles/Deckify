@@ -2,35 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio  # noqa: F401
-import contextlib  # noqa: F401
-import os  # noqa: F401
-import subprocess  # noqa: F401  # nosec B404
-import sys  # noqa: F401
-import time  # noqa: F401
-from typing import Any  # noqa: F401
+import os
+import time
+from typing import Any
 
-from py_modules.core import config as common  # noqa: F401
-from py_modules.core import resilience, settings_rpc  # noqa: F401
-from py_modules.core.circuit_breaker import rpc_safe  # noqa: F401
-from py_modules.core.config import (  # noqa: F401
-    CACHE_DIR,
-    DEFAULT_SETTINGS,
-    LIBRESPOT_PID_FILE,
-    SETTINGS_FILE,
-)
-from py_modules.core.decky_shim import DECK_HOME, decky  # noqa: F401
+from py_modules.core import config as common
+from py_modules.core.circuit_breaker import rpc_safe
+from py_modules.core.config import SETTINGS_FILE
+from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_allowed_user_dir
-from py_modules.core.process import _exec  # noqa: F401
-from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: F401
-from py_modules.core.storage import StorageService  # noqa: F401
-from py_modules.core.supervisor import spawn_supervised  # noqa: F401
-from py_modules.domains import library as rpc_library  # noqa: F401
-from py_modules.domains import playback as rpc_playback  # noqa: F401
-from py_modules.domains.audio import lifecycle  # noqa: F401
-from py_modules.domains.library import (  # noqa: F401
-    audio_features as library_audio_features,
-)
+from py_modules.core.process import _exec
+from py_modules.domains import library as rpc_library
 from py_modules.domains.library import (
     catalog as library_catalog,
 )
@@ -46,25 +28,13 @@ from py_modules.domains.library import (
 from py_modules.domains.library import (
     podcasts as library_podcasts,
 )
-from py_modules.domains.playback import (  # noqa: F401
-    controls as playback_controls,
-)
-from py_modules.domains.playback import (
-    volume,
-)
-from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa: F401
-from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: F401
-from py_modules.features.bluetooth_profiles import BluetoothProfileManager  # noqa: F401
-from py_modules.features.flatpak_installer import FlatpakInstallerService  # noqa: F401
-from py_modules.features.ha_emitter import HomeAssistantEmitter  # noqa: F401
-from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: F401
-from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: F401
-from py_modules.features.pocket_mode import PocketModeService  # noqa: F401
-from py_modules.integrations import cdp as cdp_bridge  # noqa: F401
-from py_modules.integrations.mpris import service as mpris  # noqa: F401
-from py_modules.integrations.spotify import oauth_server  # noqa: F401
-from py_modules.integrations.steam import mode as steamos_mode  # noqa: F401
-from py_modules.integrations.steam import system  # noqa: F401
+from py_modules.domains.playback import volume
+from py_modules.domains.playback.local_player import LocalPlayerManager
+from py_modules.features.local_music.metadata import parse_audio_metadata
+from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots
+from py_modules.integrations.spotify import oauth_server
+from py_modules.integrations.steam import mode as steamos_mode
+from py_modules.integrations.steam import system
 
 _validate_eq_bands = volume.validate_eq_bands
 

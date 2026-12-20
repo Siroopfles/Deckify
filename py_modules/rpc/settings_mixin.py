@@ -2,55 +2,31 @@
 
 from __future__ import annotations
 
-import asyncio  # noqa: F401
-import contextlib  # noqa: F401
-import os  # noqa: F401
-import subprocess  # noqa: F401  # nosec B404
-import sys  # noqa: F401
-import time  # noqa: F401
-from typing import Any  # noqa: F401
+import asyncio
+import contextlib
+import json
+import os
+from typing import Any
 
-from py_modules.core import config as common  # noqa: F401
-from py_modules.core import resilience, settings_rpc  # noqa: F401
-from py_modules.core.circuit_breaker import rpc_safe  # noqa: F401
-from py_modules.core.config import (  # noqa: F401
-    CACHE_DIR,
-    DEFAULT_SETTINGS,
-    LIBRESPOT_PID_FILE,
-    SETTINGS_FILE,
-)
-from py_modules.core.decky_shim import DECK_HOME, decky  # noqa: F401
-from py_modules.core.process import _exec  # noqa: F401
-from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id  # noqa: F401
-from py_modules.core.storage import StorageService  # noqa: F401
-from py_modules.core.supervisor import spawn_supervised  # noqa: F401
-from py_modules.domains import library as rpc_library  # noqa: F401
-from py_modules.domains import playback as rpc_playback  # noqa: F401
-from py_modules.domains.audio import lifecycle  # noqa: F401
-from py_modules.domains.library import (  # noqa: F401
-    audio_features as library_audio_features,
-)
-from py_modules.domains.playback import (  # noqa: F401
-    controls as playback_controls,
-)
-from py_modules.domains.playback import (
-    volume,
-)
-from py_modules.domains.playback.local_player import LocalPlayerManager  # noqa: F401
-from py_modules.features import backup, dock, eco, equalizer, soundtrack, spectrum, stats  # noqa: F401
-from py_modules.features.bluetooth_profiles import BluetoothProfileManager  # noqa: F401
-from py_modules.features.flatpak_installer import FlatpakInstallerService  # noqa: F401
-from py_modules.features.ha_emitter import HomeAssistantEmitter  # noqa: F401
-from py_modules.features.local_music.metadata import parse_audio_metadata  # noqa: F401
-from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots  # noqa: F401
-from py_modules.features.pocket_mode import PocketModeService  # noqa: F401
-from py_modules.integrations import cdp as cdp_bridge  # noqa: F401
-from py_modules.integrations.mpris import service as mpris  # noqa: F401
-from py_modules.integrations.spotify import oauth_server  # noqa: F401
-from py_modules.integrations.steam import mode as steamos_mode  # noqa: F401
-from py_modules.integrations.steam import system  # noqa: F401
+from py_modules.core import settings_rpc
+from py_modules.core.circuit_breaker import rpc_safe
+from py_modules.core.config import SETTINGS_FILE
+from py_modules.core.decky_shim import decky
+from py_modules.core.process import _exec
+from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id
+from py_modules.domains.playback import volume
+from py_modules.features import dock
+from py_modules.integrations.mpris import service as mpris
+from py_modules.integrations.spotify import oauth_server
+from py_modules.integrations.steam import mode as steamos_mode
+from py_modules.integrations.steam import system
 
 _validate_eq_bands = volume.validate_eq_bands
+
+
+def _read_locale_file(path: str) -> Any:
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 class SettingsRpcMixin:
@@ -227,7 +203,7 @@ class SettingsRpcMixin:
                 "quota_mb": quota_mb,
                 "entry_count": 0,
             }
-        usage = storage.get_cache_usage(quota_mb=quota_mb)
+        usage = await asyncio.to_thread(storage.get_cache_usage, quota_mb=quota_mb)
         return {"ok": True, **usage}
 
     @rpc_safe
@@ -235,7 +211,7 @@ class SettingsRpcMixin:
         storage = getattr(self, "_storage", None)
         if storage is None:
             return {"ok": False, "error": "Storage not initialized", "cleared_entries": 0, "freed_bytes": 0}
-        res = storage.clear_all_cache()
+        res = await asyncio.to_thread(storage.clear_all_cache)
         return {"ok": True, **res}
 
     @rpc_safe
@@ -309,13 +285,13 @@ class SettingsRpcMixin:
             return {"ok": False, "error": str(exc)}
         pm = self._get_profiles_manager()
         prev_active = pm.get_active_profile_id()
-        res = pm.remove_profile(pid)
+        res = await asyncio.to_thread(pm.remove_profile, pid)
         if not res.get("ok"):
             return res
         storage = getattr(self, "_storage", None)
         if storage is not None and hasattr(storage, "delete_profile_data"):
             with contextlib.suppress(Exception):
-                storage.delete_profile_data(pid)
+                await asyncio.to_thread(storage.delete_profile_data, pid)
         new_active = res.get("active_profile_id")
         if prev_active == pid:
             if new_active:
@@ -326,7 +302,7 @@ class SettingsRpcMixin:
                 self._token_expires_at = 0
                 if storage is not None and hasattr(storage, "set_active_profile_id"):
                     with contextlib.suppress(Exception):
-                        storage.set_active_profile_id("default")
+                        await asyncio.to_thread(storage.set_active_profile_id, "default")
         profiles = self._strip_profile_secrets(pm.list_profiles())
         with contextlib.suppress(Exception):
             await decky.emit(
@@ -346,7 +322,7 @@ class SettingsRpcMixin:
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
         pm = self._get_profiles_manager()
-        res = pm.rename_profile(pid, str(nickname or ""))
+        res = await asyncio.to_thread(pm.rename_profile, pid, str(nickname or ""))
         if res.get("ok"):
             profiles = self._strip_profile_secrets(pm.list_profiles())
             with contextlib.suppress(Exception):
@@ -379,7 +355,7 @@ class SettingsRpcMixin:
             match = next((u for u in users if u.get("steam_id64") == clean_id), None)
             if isinstance(match, dict):
                 steam_name = match.get("display_name") or match.get("persona_name") or match.get("account_name")
-        res = pm.link_steam_user(pid, steam_id64, steam_name=steam_name)
+        res = await asyncio.to_thread(pm.link_steam_user, pid, steam_id64, steam_name=steam_name)
         if res.get("ok"):
             profiles = self._strip_profile_secrets(pm.list_profiles())
             with contextlib.suppress(Exception):
@@ -458,8 +434,6 @@ class SettingsRpcMixin:
     @rpc_safe
     async def get_locale(self, code: str) -> dict[str, Any]:
         """Return a bundled locale dictionary by strict allowlist code."""
-        import json as _json
-
         if not isinstance(code, str) or code not in self._ALLOWED_LOCALES:
             return {"ok": False, "success": False, "error": "unsupported_locale"}
 
@@ -475,8 +449,7 @@ class SettingsRpcMixin:
             return {"ok": False, "success": False, "error": "locale_not_found"}
 
         try:
-            with open(target_path, encoding="utf-8") as fh:
-                dictionary = _json.load(fh)
+            dictionary = await asyncio.to_thread(_read_locale_file, target_path)
         except Exception as exc:
             decky.logger.error(f"Failed to read locale '{code}': {exc}")
             return {"ok": False, "success": False, "error": "locale_read_failed"}

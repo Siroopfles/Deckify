@@ -22,6 +22,7 @@ _CANVAS_ALLOWED_SUFFIXES: tuple[str, ...] = (
     ".spotifycdn.com",
 )
 MAX_CANVAS_CACHE_ENTRIES = 64
+_NEGATIVE_CACHE_SENTINEL = ""
 
 _TRACK_URI_RE = re.compile(r"^spotify:track:[A-Za-z0-9]{1,64}$")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -170,6 +171,8 @@ def get_track_canvas_url(
 
     cached = _cache_get(track_uri)
     if cached is not None:
+        if cached == _NEGATIVE_CACHE_SENTINEL:
+            return {"ok": True, "canvas_url": "", "fallback": True, "reason": "unavailable"}
         return {"ok": True, "canvas_url": cached, "fallback": False, "reason": ""}
 
     body_js = _build_canvas_lookup_js(track_uri)
@@ -181,10 +184,12 @@ def get_track_canvas_url(
     if raw_url is None:
         raw_url = res.get("url")
     if not raw_url:
+        _cache_set(track_uri, _NEGATIVE_CACHE_SENTINEL)
         return {"ok": True, "canvas_url": "", "fallback": True, "reason": "unavailable"}
 
     valid_url = validate_canvas_url(raw_url if isinstance(raw_url, str) else str(raw_url))
     if not valid_url:
+        _cache_set(track_uri, _NEGATIVE_CACHE_SENTINEL)
         return {"ok": True, "canvas_url": "", "fallback": True, "reason": "invalid_url"}
 
     _cache_set(track_uri, valid_url)
