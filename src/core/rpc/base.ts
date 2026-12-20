@@ -92,31 +92,6 @@ export class RpcValidationError extends Error {
   }
 }
 
-let strictOverride: boolean | null = null;
-
-export const setStrictValidationOverride = (override: boolean | null): void => {
-  strictOverride = override;
-};
-
-export const isStrictValidationEnv = (): boolean => {
-  if (strictOverride !== null) {
-    return strictOverride;
-  }
-  const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
-  if (metaEnv?.MODE === "test" || metaEnv?.DEV === true) {
-    return true;
-  }
-  if (typeof process !== "undefined" && process.env) {
-    if (process.env.VITEST === "true" || process.env.NODE_ENV === "test") {
-      return true;
-    }
-    if (process.env.NODE_ENV && process.env.NODE_ENV !== "production") {
-      return true;
-    }
-  }
-  return false;
-};
-
 export const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
   schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 

@@ -47,9 +47,7 @@ vi.mock("@decky/api", () => ({
 import {
   RpcValidationError,
   invokeValidatedWithSignal,
-  isStrictValidationEnv,
   rpcClient,
-  setStrictValidationOverride,
 } from "./rpcClient";
 import {
   AlbumItemSchema,
@@ -102,16 +100,10 @@ const VALID_STATUS = {
 describe("rpcClient contract validation", () => {
   beforeEach(() => {
     mockCallableHandlers.clear();
-    setStrictValidationOverride(null);
   });
 
   afterEach(() => {
-    setStrictValidationOverride(null);
     vi.restoreAllMocks();
-  });
-
-  it("defaults to strict validation in Vitest", () => {
-    expect(isStrictValidationEnv()).toBe(true);
   });
 
   it("accepts valid StatusResponse and preserves passthrough fields on TrackMeta", async () => {
@@ -149,7 +141,6 @@ describe("rpcClient contract validation", () => {
   });
 
   it("logs redacted console.warn and fails closed (never returns raw payload) in production mode (D-10)", async () => {
-    setStrictValidationOverride(false);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const invalidPayload = {
       ...VALID_STATUS,
@@ -367,7 +358,6 @@ describe("rpcClient contract validation", () => {
   });
 
   it("redacts raw RPC payload (Valibot .input) from console.warn in production mode (FE-CORE-10)", async () => {
-    setStrictValidationOverride(false);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockCallableHandlers.set("get_status", async () => ({ ...VALID_STATUS, seq: undefined, state: "bogus_state", access_token: "SECRET-TOKEN-123" }));
     const res = await rpcClient.getStatus();
@@ -381,7 +371,6 @@ describe("rpcClient contract validation", () => {
   it("rejects with RpcTimeoutError when the callable hangs (FE-CORE-10)", async () => {
     vi.useFakeTimers();
     try {
-      setStrictValidationOverride(false);
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       let resolveLate!: (v: unknown) => void;
       mockCallableHandlers.set("get_status", () => new Promise((r) => { resolveLate = r; }));

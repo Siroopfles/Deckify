@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { setStrictValidationOverride } from "./rpcClient";
 import { setUiLanguage } from "../i18n";
-
-setStrictValidationOverride(false);
 
 beforeEach(() => {
   setUiLanguage("en");
