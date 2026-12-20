@@ -203,9 +203,11 @@ class LocalPlayerManager:
 
     def _make_ipc_dir(self) -> str:
         """Create the private 0o700 mpv IPC dir (deck-owned when root)."""
-        base = self._runtime_dir
+        base = os.path.realpath(self._runtime_dir)
         os.makedirs(base, mode=0o700, exist_ok=True)
-        ipc_dir = tempfile.mkdtemp(prefix="deckify-mpv-", dir=base)
+        ipc_dir = os.path.realpath(tempfile.mkdtemp(prefix="deckify-mpv-", dir=base))
+        if not ipc_dir.startswith(base.rstrip(os.sep) + os.sep):
+            raise ValueError("Refusing mpv IPC dir outside runtime_dir")
         os.chmod(ipc_dir, 0o700)
         if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
             with contextlib.suppress(OSError):
@@ -285,14 +287,19 @@ class LocalPlayerManager:
         }
 
     def _remove_ipc_socket(self) -> None:
+        base = os.path.realpath(self._runtime_dir).rstrip(os.sep) + os.sep
         if self._ipc_socket_path:
-            with contextlib.suppress(OSError):
-                if os.path.lexists(self._ipc_socket_path):
-                    os.unlink(self._ipc_socket_path)
+            sock_real = os.path.realpath(self._ipc_socket_path)
+            if sock_real.startswith(base):
+                with contextlib.suppress(OSError):
+                    if os.path.lexists(sock_real):
+                        os.unlink(sock_real)
             self._ipc_socket_path = None
         if self._ipc_dir:
-            with contextlib.suppress(OSError):
-                os.rmdir(self._ipc_dir)
+            dir_real = os.path.realpath(self._ipc_dir)
+            if dir_real.startswith(base):
+                with contextlib.suppress(OSError):
+                    os.rmdir(dir_real)
             self._ipc_dir = None
 
     def _terminate_proc(self) -> None:

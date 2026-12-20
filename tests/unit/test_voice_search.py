@@ -585,7 +585,7 @@ def test_security_install_binary_verifies_pinned_release_and_chmods(
     assert ok_res["path"] == str(dest)
     assert dest.read_bytes() == b"#!/bin/sh\necho whisper\n"
     if os.name != "nt":
-        assert stat.S_IMODE(dest.stat().st_mode) == 0o755
+        assert stat.S_IMODE(dest.stat().st_mode) == 0o700
     # Shared libraries land next to the CLI (RUNPATH $ORIGIN); the
     # non-allowlisted server binary is not installed.
     assert (cache / "voice_bin" / "libggml-cpu-haswell.so").read_bytes() == b"cpu-backend"

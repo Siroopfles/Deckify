@@ -453,7 +453,7 @@ def _extract_pinned_archive(archive_path: str, out_dir: str) -> str | None:
                     os.fsync(out_fh.fileno())
                 if written != member.size:
                     return "archive_rejected:member_size_mismatch"
-                os.chmod(dest, 0o644 if base == "LICENSE" else 0o755)
+                os.chmod(dest, 0o600 if base == "LICENSE" else 0o700)
             for base, target in links.items():
                 os.symlink(target, os.path.join(out_dir, base))
     except (tarfile.TarError, EOFError, OSError) as exc:

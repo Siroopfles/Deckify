@@ -238,7 +238,8 @@ class ProfileManager:
         pid = sanitize_profile_id(profile_id)
         root = Path(self._profiles_dir).resolve()
         candidate = (root / pid).resolve()
-        if candidate == root or not candidate.is_relative_to(root):
+        root_prefix = str(root).rstrip(os.sep) + os.sep
+        if candidate == root or not str(candidate).startswith(root_prefix):
             raise ValueError(f"profile_id path escapes profiles_dir: {profile_id!r}")
         return candidate
 
