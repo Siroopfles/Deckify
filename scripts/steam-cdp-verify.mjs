@@ -636,81 +636,108 @@ async (page) => {
       });
     };
   
-    const ensurePlaybackStarted = async () => {
-      await ensureModalOpen();
+    const ensurePlaybackStarted = async (budgetMs = 12000) => {
+      const startMs = Date.now();
       const attemptedTabs = [];
   
-      const readTime = () =>
-        bpm.evaluate(() => {
-          const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
-          return m ? m[0] : "";
-        });
+      const inner = async () => {
+        await ensureModalOpen();
   
-      const isTimeAdvancing = async () => {
-        const t1 = await readTime();
-        if (!t1) return { advancing: false, t1: "", t2: "" };
-        await sleep(1200);
-        const t2 = await readTime();
-        return { advancing: t2 !== "" && t1 !== t2, t1, t2 };
+        const readTime = () =>
+          withTimeout(
+            bpm.evaluate(() => {
+              const m = document.body.innerText.match(/\b\d+:\d{2}\b/);
+              return m ? m[0] : "";
+            }),
+            2500,
+            "ensurePlaybackStarted:readTime"
+          ).catch(() => "");
+  
+        const isTimeAdvancing = async () => {
+          const t1 = await readTime();
+          if (!t1) return { advancing: false, t1: "", t2: "" };
+          await sleep(900);
+          const t2 = await readTime();
+          return { advancing: t2 !== "" && t1 !== t2, t1, t2 };
+        };
+  
+        await clickSidebarTab("Now Playing", 400);
+        const initial = await isTimeAdvancing();
+        if (initial.advancing) {
+          await withTimeout(bpm.keyboard.press("Escape"), 1500, "ensurePlaybackStarted:esc").catch(() => {});
+          await sleep(300);
+          return {
+            started: true,
+            alreadyPlaying: true,
+            attemptedTabs,
+            initialTime: initial.t1,
+            afterTime: initial.t2,
+            reason: "Playback already advancing",
+          };
+        }
+  
+        const tryPlayFromTab = async (tabName) => {
+          if (Date.now() - startMs >= budgetMs - 1500) {
+            return { advancing: false, clicked: null, t1: "", t2: "", skippedBudget: true };
+          }
+          attemptedTabs.push(tabName);
+          await clickSidebarTab(tabName, 550);
+          const clicked = await withTimeout(clickFirstContentItem(), 2500, `clickFirst(${tabName})`).catch(() => null);
+          if (!clicked) return { advancing: false, clicked: null, t1: "", t2: "" };
+          await sleep(1400);
+          await clickSidebarTab("Now Playing", 400);
+          const check = await isTimeAdvancing();
+          return { ...check, clicked };
+        };
+  
+        let attempt = await tryPlayFromTab("Recent");
+        if (!attempt.advancing && !attempt.skippedBudget) {
+          attempt = await tryPlayFromTab("Liked Songs");
+        }
+  
+        let deviceFound = null;
+        if (!attempt.advancing && Date.now() - startMs < budgetMs - 2500) {
+          attemptedTabs.push("Devices");
+          await clickSidebarTab("Devices", 600);
+          const pickedDevice = await withTimeout(clickFirstContentItem(), 2500, "clickFirst(Devices)").catch(() => null);
+          deviceFound = pickedDevice || null;
+          if (pickedDevice && Date.now() - startMs < budgetMs - 2000) {
+            await sleep(800);
+            attempt = await tryPlayFromTab("Recent");
+          }
+        }
+  
+        await withTimeout(bpm.keyboard.press("Escape"), 1500, "ensurePlaybackStarted:esc2").catch(() => {});
+        await sleep(300);
+        return {
+          started: attempt.advancing,
+          alreadyPlaying: false,
+          attemptedTabs,
+          deviceFound,
+          initialTime: attempt.t1,
+          afterTime: attempt.t2,
+          reason: attempt.advancing
+            ? `Started playback (${attempt.t1} -> ${attempt.t2})`
+            : deviceFound
+              ? "Device selected but playback timer did not advance"
+              : "No active playback device or playable track found",
+        };
       };
   
-      await clickSidebarTab("Now Playing", 600);
-      const initial = await isTimeAdvancing();
-      if (initial.advancing) {
-        await bpm.keyboard.press("Escape");
-        await sleep(500);
+      try {
+        return await withTimeout(inner(), budgetMs, "ensurePlaybackStarted");
+      } catch (err) {
         return {
-          started: true,
-          alreadyPlaying: true,
+          started: false,
+          alreadyPlaying: false,
           attemptedTabs,
-          initialTime: initial.t1,
-          afterTime: initial.t2,
-          reason: "Playback already advancing",
+          deviceFound: null,
+          initialTime: "",
+          afterTime: "",
+          timedOut: true,
+          reason: `Playback check timed out after ${budgetMs}ms (${err instanceof Error ? err.message : String(err)}) — treating target as idle`,
         };
       }
-  
-      const tryPlayFromTab = async (tabName) => {
-        attemptedTabs.push(tabName);
-        await clickSidebarTab(tabName, 900);
-        const clicked = await clickFirstContentItem();
-        if (!clicked) return { advancing: false, clicked: null, t1: "", t2: "" };
-        await sleep(2500);
-        await clickSidebarTab("Now Playing", 600);
-        const check = await isTimeAdvancing();
-        return { ...check, clicked };
-      };
-  
-      let attempt = await tryPlayFromTab("Recent");
-      if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
-  
-      let deviceFound = null;
-      if (!attempt.advancing) {
-        attemptedTabs.push("Devices");
-        await clickSidebarTab("Devices", 1000);
-        const pickedDevice = await clickFirstContentItem();
-        deviceFound = pickedDevice || null;
-        if (pickedDevice) {
-          await sleep(1200);
-          attempt = await tryPlayFromTab("Recent");
-          if (!attempt.advancing) attempt = await tryPlayFromTab("Liked Songs");
-        }
-      }
-  
-      await bpm.keyboard.press("Escape");
-      await sleep(500);
-      return {
-        started: attempt.advancing,
-        alreadyPlaying: false,
-        attemptedTabs,
-        deviceFound,
-        initialTime: attempt.t1,
-        afterTime: attempt.t2,
-        reason: attempt.advancing
-          ? `Started playback (${attempt.t1} -> ${attempt.t2})`
-          : deviceFound
-            ? "Device selected but playback timer did not advance"
-            : "No active playback device or playable track found",
-      };
     };
   
     return {
