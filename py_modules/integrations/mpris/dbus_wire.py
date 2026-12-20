@@ -19,11 +19,17 @@ DBUS_INTROSPECTABLE_IFACE = "org.freedesktop.DBus.Introspectable"
 DBUS_PEER_IFACE = "org.freedesktop.DBus.Peer"
 NO_TRACK_PATH = "/org/mpris/MediaPlayer2/NoTrack"
 MAX_DBUS_BODY_BYTES = 65536
+MAX_DBUS_DEPTH = 64
 
 MSG_METHOD_CALL = 1
 MSG_METHOD_RETURN = 2
 MSG_ERROR = 3
 MSG_SIGNAL = 4
+_VALID_MSG_TYPES = (MSG_METHOD_CALL, MSG_METHOD_RETURN, MSG_ERROR, MSG_SIGNAL)
+
+
+class DbusProtocolError(ValueError):
+    """Raised on malformed D-Bus wire framing, truncation, or nesting depth violations."""
 
 FLAG_NO_REPLY_EXPECTED = 0x1
 
@@ -182,8 +188,10 @@ def build_mpris_metadata(track_meta: dict | None, duration_ms: int = 0) -> dict[
     return meta
 
 
-def _split_types(sig: str) -> list[str]:
+def _split_types(sig: str, _depth: int = 0) -> list[str]:
     """Split a D-Bus signature string into top-level complete types."""
+    if _depth > MAX_DBUS_DEPTH:
+        raise DbusProtocolError(f"D-Bus signature nesting depth exceeds limit ({MAX_DBUS_DEPTH})")
     types: list[str] = []
     i = 0
     n = len(sig)
@@ -191,7 +199,7 @@ def _split_types(sig: str) -> list[str]:
         c = sig[i]
         if c == "a":
             if i + 1 >= n:
-                raise ValueError(f"Incomplete array signature: {sig}")
+                raise DbusProtocolError(f"Incomplete array signature: {sig}")
             if sig[i + 1] in ("(", "{"):
                 close_c = ")" if sig[i + 1] == "(" else "}"
                 open_c = sig[i + 1]
@@ -206,12 +214,14 @@ def _split_types(sig: str) -> list[str]:
                             break
                     j += 1
                 if depth != 0:
-                    raise ValueError(f"Unclosed container in signature: {sig}")
+                    raise DbusProtocolError(f"Unclosed container in signature: {sig}")
                 types.append(sig[i : j + 1])
                 i = j + 1
             else:
                 # Could be nested 'aa...' or single basic type
-                sub_rest = _split_types(sig[i + 1 :])
+                sub_rest = _split_types(sig[i + 1 :], _depth + 1)
+                if not sub_rest:
+                    raise DbusProtocolError(f"Incomplete array signature: {sig}")
                 types.append("a" + sub_rest[0])
                 i += 1 + len(sub_rest[0])
         elif c in ("(", "{"):
@@ -227,7 +237,7 @@ def _split_types(sig: str) -> list[str]:
                         break
                 j += 1
             if depth != 0:
-                raise ValueError(f"Unclosed container in signature: {sig}")
+                raise DbusProtocolError(f"Unclosed container in signature: {sig}")
             types.append(sig[i : j + 1])
             i = j + 1
         else:
@@ -237,6 +247,8 @@ def _split_types(sig: str) -> list[str]:
 
 
 def _type_alignment(sig: str) -> int:
+    if not sig:
+        raise DbusProtocolError("Empty D-Bus signature")
     c = sig[0]
     if c in ("y", "g", "v"):
         return 1
@@ -244,7 +256,7 @@ def _type_alignment(sig: str) -> int:
         return 4
     if c in ("x", "t", "d", "(", "{"):
         return 8
-    raise ValueError(f"Unsupported D-Bus type: {sig}")
+    raise DbusProtocolError(f"Unsupported D-Bus type: {sig}")
 
 
 class DbusMarshaller:
@@ -342,110 +354,161 @@ class DbusUnmarshaller:
         self.data = data
         self.pos = offset
 
+    def _require(self, count: int, label: str = "bytes") -> None:
+        if count < 0 or self.pos + count > len(self.data):
+            raise DbusProtocolError(
+                f"Truncated {label}: need {count} bytes at offset {self.pos}/{len(self.data)}"
+            )
+
     def align(self, boundary: int) -> None:
         if boundary <= 1:
             return
         rem = self.pos % boundary
         if rem:
-            self.pos += boundary - rem
+            pad = boundary - rem
+            if self.pos + pad > len(self.data):
+                raise DbusProtocolError(
+                    f"Truncated alignment padding ({boundary}): offset {self.pos}/{len(self.data)}"
+                )
+            self.pos += pad
 
-    def read(self, sig: str) -> Any:
+    def read(self, sig: str, _depth: int = 0) -> Any:
+        if _depth > MAX_DBUS_DEPTH:
+            raise DbusProtocolError(f"D-Bus container nesting depth exceeds limit ({MAX_DBUS_DEPTH})")
+        if not sig:
+            raise DbusProtocolError("Empty D-Bus signature")
         c = sig[0]
         if c == "y":
-            if self.pos + 1 > len(self.data):
-                raise ValueError("Truncated byte")
+            self._require(1, "byte")
             val = self.data[self.pos]
             self.pos += 1
             return val
         if c == "b":
             self.align(4)
+            self._require(4, "bool")
             (raw,) = struct.unpack_from("<I", self.data, self.pos)
             self.pos += 4
             return bool(raw)
         if c == "u":
             self.align(4)
+            self._require(4, "uint32")
             (val,) = struct.unpack_from("<I", self.data, self.pos)
             self.pos += 4
             return val
         if c == "i":
             self.align(4)
+            self._require(4, "int32")
             (val,) = struct.unpack_from("<i", self.data, self.pos)
             self.pos += 4
             return val
         if c == "x":
             self.align(8)
+            self._require(8, "int64")
             (val,) = struct.unpack_from("<q", self.data, self.pos)
             self.pos += 8
             return val
         if c == "t":
             self.align(8)
+            self._require(8, "uint64")
             (val,) = struct.unpack_from("<Q", self.data, self.pos)
             self.pos += 8
             return val
         if c == "d":
             self.align(8)
+            self._require(8, "double")
             (val,) = struct.unpack_from("<d", self.data, self.pos)
             self.pos += 8
             return val
         if c in ("s", "o"):
             self.align(4)
+            self._require(4, "string length")
             (slen,) = struct.unpack_from("<I", self.data, self.pos)
             self.pos += 4
+            if slen > MAX_DBUS_BODY_BYTES:
+                raise DbusProtocolError(f"String length {slen} exceeds MAX_DBUS_BODY_BYTES")
+            self._require(slen + 1, "string")
             end = self.pos + slen
-            if end + 1 > len(self.data):
-                raise ValueError("Truncated string")
-            val = self.data[self.pos : end].decode("utf-8")
+            if self.data[end] != 0:
+                raise DbusProtocolError("String missing terminating NUL byte")
+            try:
+                val = self.data[self.pos : end].decode("utf-8")
+            except UnicodeDecodeError as e:
+                raise DbusProtocolError(f"Invalid UTF-8 in D-Bus string: {e}") from e
             self.pos = end + 1
             return val
         if c == "g":
-            if self.pos + 1 > len(self.data):
-                raise ValueError("Truncated signature")
+            self._require(1, "signature length")
             slen = self.data[self.pos]
             self.pos += 1
+            self._require(slen + 1, "signature body")
             end = self.pos + slen
-            if end + 1 > len(self.data):
-                raise ValueError("Truncated signature body")
-            val = self.data[self.pos : end].decode("ascii")
+            if self.data[end] != 0:
+                raise DbusProtocolError("Signature missing terminating NUL byte")
+            try:
+                val = self.data[self.pos : end].decode("ascii")
+            except UnicodeDecodeError as e:
+                raise DbusProtocolError(f"Invalid ASCII in D-Bus signature: {e}") from e
             self.pos = end + 1
             return val
         if c == "v":
-            v_sig = self.read("g")
-            v_val = self.read(v_sig)
+            v_sig = self.read("g", _depth + 1)
+            v_types = _split_types(v_sig, _depth + 1)
+            if len(v_types) != 1:
+                raise DbusProtocolError(f"Invalid variant signature: {v_sig!r}")
+            v_val = self.read(v_types[0], _depth + 1)
             return (v_sig, v_val)
         if c == "a":
             elem_sig = sig[1:]
+            if not elem_sig:
+                raise DbusProtocolError(f"Incomplete array signature: {sig}")
             elem_align = _type_alignment(elem_sig)
             self.align(4)
+            self._require(4, "array length")
             (byte_len,) = struct.unpack_from("<I", self.data, self.pos)
             self.pos += 4
+            if byte_len > MAX_DBUS_BODY_BYTES:
+                raise DbusProtocolError(f"Array byte length {byte_len} exceeds MAX_DBUS_BODY_BYTES")
             self.align(elem_align)
             end_pos = self.pos + byte_len
             if end_pos > len(self.data):
-                raise ValueError("Truncated array")
+                raise DbusProtocolError("Truncated array")
             if elem_sig.startswith("{"):
+                if not elem_sig.endswith("}"):
+                    raise DbusProtocolError(f"Unclosed dict entry signature: {elem_sig}")
                 inner = elem_sig[1:-1]
-                k_sig, v_sig = _split_types(inner)
+                kv_types = _split_types(inner, _depth + 1)
+                if len(kv_types) != 2:
+                    raise DbusProtocolError(f"Invalid dict entry signature: {elem_sig}")
+                k_sig, v_sig = kv_types
                 out_dict: dict[Any, Any] = {}
                 while self.pos < end_pos:
+                    prev_pos = self.pos
                     self.align(8)
-                    k = self.read(k_sig)
-                    v = self.read(v_sig)
+                    k = self.read(k_sig, _depth + 1)
+                    v = self.read(v_sig, _depth + 1)
+                    if self.pos <= prev_pos or self.pos > end_pos:
+                        raise DbusProtocolError("Dict entry exceeded array bounds")
                     out_dict[k] = v
                 return out_dict
             out_list: list[Any] = []
             while self.pos < end_pos:
-                out_list.append(self.read(elem_sig))
+                prev_pos = self.pos
+                out_list.append(self.read(elem_sig, _depth + 1))
+                if self.pos <= prev_pos or self.pos > end_pos:
+                    raise DbusProtocolError("Array element exceeded array bounds")
             return out_list
         if c == "(":
+            if not sig.endswith(")"):
+                raise DbusProtocolError(f"Unclosed struct signature: {sig}")
             self.align(8)
-            inner_types = _split_types(sig[1:-1])
-            return tuple(self.read(t) for t in inner_types)
-        raise ValueError(f"Unsupported D-Bus signature: {sig}")
+            inner_types = _split_types(sig[1:-1], _depth + 1)
+            return tuple(self.read(t, _depth + 1) for t in inner_types)
+        raise DbusProtocolError(f"Unsupported D-Bus signature: {sig}")
 
     def read_args(self, sig: str) -> list[Any]:
         if not sig:
             return []
-        return [self.read(t) for t in _split_types(sig)]
+        return [self.read(t, 0) for t in _split_types(sig, 0)]
 
 
 def pack_dbus_message(
@@ -495,26 +558,47 @@ def pack_dbus_message(
 def unpack_dbus_message(raw: bytes) -> dict[str, Any]:
     """Unpack a complete Little-Endian D-Bus wire message from raw bytes."""
     if len(raw) < 16:
-        raise ValueError("D-Bus message shorter than 16-byte header")
+        raise DbusProtocolError("D-Bus message shorter than 16-byte header")
     if raw[0] != ord("l"):
-        raise ValueError(f"Unsupported D-Bus endianness: {raw[0]!r}")
+        raise DbusProtocolError(f"Unsupported D-Bus endianness: {raw[0]!r}")
     msg_type = raw[1]
+    if msg_type not in _VALID_MSG_TYPES:
+        raise DbusProtocolError(f"Invalid D-Bus message type: {msg_type}")
     flags = raw[2]
     version = raw[3]
     if version != 1:
-        raise ValueError(f"Unsupported D-Bus protocol version: {version}")
+        raise DbusProtocolError(f"Unsupported D-Bus protocol version: {version}")
     body_len, serial, fields_len = struct.unpack_from("<III", raw, 4)
     if body_len > MAX_DBUS_BODY_BYTES:
-        raise ValueError(f"D-Bus message body {body_len} exceeds MAX_DBUS_BODY_BYTES")
+        raise DbusProtocolError(f"D-Bus message body {body_len} exceeds MAX_DBUS_BODY_BYTES")
+    if fields_len > MAX_DBUS_BODY_BYTES:
+        raise DbusProtocolError(f"D-Bus header fields {fields_len} exceeds MAX_DBUS_BODY_BYTES")
+
+    fields_end = 16 + fields_len
+    pad_len = (8 - (fields_end % 8)) % 8
+    expected_total = fields_end + pad_len + body_len
+    if len(raw) < expected_total:
+        raise DbusProtocolError(
+            f"Truncated D-Bus message: got {len(raw)} bytes, expected at least {expected_total}"
+        )
 
     u = DbusUnmarshaller(raw, offset=12)
     raw_fields = u.read("a(yv)")
     fields: dict[int, Any] = {}
-    for code, variant in raw_fields:
+    for item in raw_fields:
+        if not isinstance(item, tuple) or len(item) != 2:
+            raise DbusProtocolError("Malformed D-Bus header field entry")
+        code, variant = item
+        if not isinstance(variant, tuple) or len(variant) != 2:
+            raise DbusProtocolError(f"Malformed D-Bus header field variant for code {code}")
         fields[code] = variant[1]
     u.align(8)
     sig = fields.get(HDR_SIGNATURE, "")
+    if not isinstance(sig, str):
+        raise DbusProtocolError("D-Bus header signature field must be a string")
     args = u.read_args(sig) if body_len > 0 and sig else []
+    if u.pos > expected_total:
+        raise DbusProtocolError("D-Bus message body exceeded declared body_len")
     return {
         "type": msg_type,
         "flags": flags,
@@ -529,14 +613,16 @@ async def read_dbus_message_from_stream(reader: asyncio.StreamReader) -> dict[st
     """Read and decode a single Little-Endian D-Bus wire message from an asyncio StreamReader."""
     fixed = await reader.readexactly(16)
     if fixed[0] != ord("l"):
-        raise ValueError(f"Unsupported D-Bus endianness: {fixed[0]!r}")
+        raise DbusProtocolError(f"Unsupported D-Bus endianness: {fixed[0]!r}")
+    if fixed[1] not in _VALID_MSG_TYPES:
+        raise DbusProtocolError(f"Invalid D-Bus message type: {fixed[1]}")
     if fixed[3] != 1:
-        raise ValueError(f"Unsupported D-Bus protocol version: {fixed[3]}")
+        raise DbusProtocolError(f"Unsupported D-Bus protocol version: {fixed[3]}")
     body_len, _serial, fields_len = struct.unpack_from("<III", fixed, 4)
     if body_len > MAX_DBUS_BODY_BYTES:
-        raise ValueError(f"D-Bus body length {body_len} exceeds limit")
+        raise DbusProtocolError(f"D-Bus body length {body_len} exceeds limit")
     if fields_len > MAX_DBUS_BODY_BYTES:
-        raise ValueError(f"D-Bus header fields length {fields_len} exceeds limit")
+        raise DbusProtocolError(f"D-Bus header fields length {fields_len} exceeds limit")
 
     # Header after 16-byte prefix = fields_len + padding to 8-byte boundary
     fields_end = 16 + fields_len
