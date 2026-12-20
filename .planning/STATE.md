@@ -5,7 +5,7 @@ milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 49
 current_phase_name: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits
 status: executing
-stopped_at: Phase 48 context gathered
+stopped_at: Phase 50 context gathered
 last_updated: "2026-12-20T16:52:01.002Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 49 execution started
@@ -243,8 +243,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-20T14:13:50.742Z
-Stopped at: Phase 48 context gathered
-Resume file: .planning/phases/48-contract-codegen-i18n-unificatie/48-CONTEXT.md
+Stopped at: Phase 50 context gathered
+Resume file: .planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/50-CONTEXT.md
 
 ## Operator Next Steps
 
