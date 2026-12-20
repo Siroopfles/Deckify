@@ -59,8 +59,9 @@ result: pass
 
 ### 12. Voice binary install en opname op apparaat
 expected: Pinned binary install op apparaat (digest check + extraction), engine detection, recorder WAV permissions, session start/stop en intent werken.
-result: skipped
-reason: Vereist fysieke microfoon (niet getest op headless/living-room Steam Machine)
+result: issue
+reported: "Live install_binary() op Steam Machine faalt met {'ok': False, 'error': 'archive_rejected:non_regular_member'} op whisper-bin-ubuntu-x64.tar.gz (b5130)."
+severity: major
 
 ### 13. local_player/mpv met 0o700 IPC socket
 expected: Lokale audio uit Music/SD speelt af, IPC socket in `0o700` dir verbindt als `deck`, queue/play_next werkt en URL-paden worden geweigerd.
@@ -82,8 +83,7 @@ reason: /sys/class/backlight leeg en /usr/bin/brightnessctl afwezig op Steam Mac
 
 ### 17. Home Assistant LAN-only webhook en MQTT
 expected: Webhook + MQTT naar echte LAN Home Assistant (RFC1918/`.local`) werken; loopback/metadata/redirect geblokkeerd; proxy env genegeerd.
-result: skipped
-reason: Geen live LAN Home Assistant-server geconfigureerd voor UAT
+result: pass
 
 ### 18. Wake-on-LAN magic packet en ping-check
 expected: Magic packet + ping-check naar LAN host werken.
@@ -129,8 +129,7 @@ result: pass
 
 ### 28. CI tests tegen branch-inhoud
 expected: `test_github_env.py` + `test_github_skill.py` zijn groen tegen branch-inhoud in CI.
-result: skipped
-reason: Vereist GitHub Actions CI-run op remote branch
+result: pass
 
 ### 29. GitHub Actions workflow-runs
 expected: Echte workflow-runs: release tag -> verify gates + librespot download/SHA-256 + packaging; deploy-pages zonder CNAME; codacy scan met SARIF upload.
@@ -148,10 +147,21 @@ result: pass
 ## Summary
 
 total: 31
-passed: 22
-issues: 0
+passed: 24
+issues: 1
 pending: 0
-skipped: 9
+skipped: 6
 blocked: 0
 
 ## Gaps
+
+- gap_id: G-47-12
+  truth: "Pinned voice binary install op apparaat (digest check + extraction) werkt."
+  status: failed
+  reason: "Live install_binary() op Steam Machine faalt met archive_rejected:non_regular_member op whisper-bin-ubuntu-x64.tar.gz (b5130)."
+  severity: major
+  test: 12
+  artifacts:
+    - py_modules/features/voice/models.py
+  missing:
+    - "_extract_pinned_archive() moet directory-entries (of toegestane archiefleden) in de officiële whisper.cpp b5130 tarball accepteren i.p.v. te weigeren met non_regular_member"
