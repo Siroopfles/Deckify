@@ -210,6 +210,7 @@ export const syncRuntimeStatus = (
   options?: { syncLiked?: boolean },
 ) => {
   if (!status || typeof status !== "object") return;
+  if ((status as { ok?: unknown }).ok === false) return;
   if (status.settings) syncNotificationSettings(status.settings);
   const syncLiked = options?.syncLiked !== false;
   syncTrackFromStatus(status, syncLiked);
