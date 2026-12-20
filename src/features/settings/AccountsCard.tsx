@@ -344,12 +344,16 @@ export const AccountsCard: FC<AccountsCardProps> = ({
       const res = await rpcClient.removeProfile(removeTarget.profile_id);
       if (res?.ok !== false) {
         await loadData();
+      } else {
+        showToast(String(res.error || t("accounts.switchFailedToast")));
       }
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : t("accounts.switchFailedToast"));
     } finally {
       setIsBusy(false);
       setRemoveTarget(null);
     }
-  }, [loadData, removeTarget]);
+  }, [loadData, removeTarget, showToast, t]);
 
   const handleLinkSteamUser = useCallback(
     async (profile: SpotifyProfileSummary, nextSteamId64: string) => {

@@ -1514,6 +1514,65 @@ interface VoiceSearchLevelPayload {
   level?: number;
 }
 
+const VOICE_LEVEL_ACTIVE_THROTTLE_MS = 33;
+const VOICE_LEVEL_ECO_THROTTLE_MS = 100;
+
+/**
+ * Isolated leaf meter for voice_search_level so 15–60 Hz audio meter events
+ * never re-render SearchTab or its result lists (FE-FEAT-13, D-06).
+ */
+const VoiceLevelMeter: FC<{ active: boolean; ecoActive?: boolean }> = ({ active, ecoActive = false }) => {
+  const [level, setLevel] = useState(0);
+  const lastUpdateRef = useRef(0);
+
+  useEffect(() => {
+    if (!active) {
+      setLevel(0);
+      return;
+    }
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
+
+    const minIntervalMs = ecoActive ? VOICE_LEVEL_ECO_THROTTLE_MS : VOICE_LEVEL_ACTIVE_THROTTLE_MS;
+    const levelSub = addEventListener<[VoiceSearchLevelPayload]>("voice_search_level", (payload) => {
+      if (!payload || typeof payload !== "object") return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      const now = Date.now();
+      if (now - lastUpdateRef.current < minIntervalMs) return;
+      lastUpdateRef.current = now;
+      const raw = typeof payload.level === "number" && Number.isFinite(payload.level) ? payload.level : 0;
+      setLevel(Math.max(0, Math.min(1, raw)));
+    });
+
+    return () => {
+      removeEventListener("voice_search_level", levelSub);
+      setLevel(0);
+    };
+  }, [active, ecoActive]);
+
+  return (
+    <div
+      data-testid="voice-search-level-meter"
+      style={{
+        flex: 1,
+        height: 6,
+        borderRadius: 3,
+        overflow: "hidden",
+        background: "rgba(255, 255, 255, 0.12)",
+      }}
+    >
+      <div
+        style={{
+          width: `${Math.round(level * 100)}%`,
+          height: "100%",
+          background: "var(--deckify-accent, #1DB954)",
+          transition: "width 80ms linear",
+        }}
+      />
+    </div>
+  );
+};
+
 function useVoiceSearch(params: {
   onSearchQuery: (query: string) => void;
   showToast?: (msg: string) => void;
@@ -1526,7 +1585,6 @@ function useVoiceSearch(params: {
     state: "idle",
   });
   const [voiceState, setVoiceState] = useState<string>("idle");
-  const [voiceLevel, setVoiceLevel] = useState<number>(0);
   const [isLocalFallback, setIsLocalFallback] = useState<boolean>(false);
 
   const onSearchQueryRef = useRef(onSearchQuery);
@@ -1535,6 +1593,9 @@ function useVoiceSearch(params: {
   showToastRef.current = showToast;
   const tRef = useRef(t);
   tRef.current = t;
+  const startInFlightRef = useRef(false);
+  const voiceStateRef = useRef("idle");
+  voiceStateRef.current = voiceState;
 
   useEffect(() => {
     let cancelled = false;
@@ -1560,6 +1621,9 @@ function useVoiceSearch(params: {
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") {
       return () => {
         cancelled = true;
+        if (voiceStateRef.current === "listening") {
+          void rpcClient.stopVoiceSearch?.()?.catch(() => {});
+        }
       };
     }
 
@@ -1568,9 +1632,6 @@ function useVoiceSearch(params: {
       const nextState = typeof payload.state === "string" ? payload.state : "idle";
       setVoiceState(nextState);
       setVoiceStatus((prev) => ({ ...prev, state: nextState }));
-      if (nextState === "idle" || nextState === "error") {
-        setVoiceLevel(0);
-      }
       if (payload.fallback === true || payload.source === "local") {
         setIsLocalFallback(true);
       } else if (payload.action === "search" && payload.source === "spotify") {
@@ -1585,16 +1646,12 @@ function useVoiceSearch(params: {
       }
     });
 
-    const levelSub = addEventListener<[VoiceSearchLevelPayload]>("voice_search_level", (payload) => {
-      if (cancelled || !payload || typeof payload !== "object") return;
-      const raw = typeof payload.level === "number" && Number.isFinite(payload.level) ? payload.level : 0;
-      setVoiceLevel(Math.max(0, Math.min(1, raw)));
-    });
-
     return () => {
       cancelled = true;
       removeEventListener("voice_search_state", stateSub);
-      removeEventListener("voice_search_level", levelSub);
+      if (voiceStateRef.current === "listening") {
+        void rpcClient.stopVoiceSearch?.()?.catch(() => {});
+      }
     };
   }, []);
 
@@ -1611,15 +1668,20 @@ function useVoiceSearch(params: {
       void rpcClient.stopVoiceSearch?.()?.catch(() => {});
       return;
     }
-    void rpcClient.startVoiceSearch?.("ui")?.catch(() => {
-      showToastRef.current?.(tRef.current("voiceSearch.unavailableHint"));
-    });
+    if (startInFlightRef.current) return;
+    startInFlightRef.current = true;
+    void Promise.resolve(rpcClient.startVoiceSearch?.("ui"))
+      .catch(() => {
+        showToastRef.current?.(tRef.current("voiceSearch.unavailableHint"));
+      })
+      .finally(() => {
+        startInFlightRef.current = false;
+      });
   }, [isListening, isUnavailable]);
 
   return {
     voiceStatus,
     voiceState,
-    voiceLevel,
     isUnavailable,
     isListening,
     isProcessing,
@@ -1736,25 +1798,7 @@ export const SearchTab: FC<SearchTabProps> = (props) => {
           <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
             {voice.isListening ? t("voiceSearch.listening") : t("voiceSearch.processing")}
           </span>
-          <div
-            data-testid="voice-search-level-meter"
-            style={{
-              flex: 1,
-              height: 6,
-              borderRadius: 3,
-              overflow: "hidden",
-              background: "rgba(255, 255, 255, 0.12)",
-            }}
-          >
-            <div
-              style={{
-                width: `${Math.round(voice.voiceLevel * 100)}%`,
-                height: "100%",
-                background: "var(--deckify-accent, #1DB954)",
-                transition: "width 80ms linear",
-              }}
-            />
-          </div>
+          <VoiceLevelMeter active={voice.isListening} />
           {voice.isListening && (
             <span style={{ fontSize: 11, opacity: 0.78, flexShrink: 0 }}>
               {t("voiceSearch.tapToStop")}

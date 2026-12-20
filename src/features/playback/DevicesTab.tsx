@@ -351,7 +351,11 @@ function useDebouncedDeviceVolume(showToast: (msg: string) => void) {
     }, 300);
   };
 
-  return { optimisticVolumes, handleVolumeChange };
+  const clearOptimisticVolumes = useCallback(() => {
+    setOptimisticVolumes({});
+  }, []);
+
+  return { optimisticVolumes, handleVolumeChange, clearOptimisticVolumes };
 }
 
 function useDevicesHub(showToast: (msg: string) => void) {
@@ -365,14 +369,18 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const [isLoading, setIsLoading] = useState(true);
   const [isPulling, setIsPulling] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
-  const { optimisticVolumes, handleVolumeChange } = useDebouncedDeviceVolume(showToast);
+  const { optimisticVolumes, handleVolumeChange, clearOptimisticVolumes } = useDebouncedDeviceVolume(showToast);
+  const loadSeqRef = useRef(0);
 
   const loadDevices = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setIsLoading(true);
     try {
       const res = (await rpcClient.getDevices()) as unknown as DevicesResponse;
+      if (seq !== loadSeqRef.current) return;
       if (res.ok) {
         setDevices(res.devices ?? []);
+        clearOptimisticVolumes();
         if (res.local_device_name) setLocalDeviceName(res.local_device_name);
         if (res.local_hostname !== undefined) setLocalHostname(res.local_hostname);
         setLocalHardwareLabel(res.local_hardware_label || "Local Device");
@@ -383,11 +391,12 @@ function useDevicesHub(showToast: (msg: string) => void) {
         showToast("Could not load Spotify Connect devices — check your network and press Refresh.");
       }
     } catch {
+      if (seq !== loadSeqRef.current) return;
       showToast("Could not load Spotify Connect devices — check your network and press Refresh.");
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, clearOptimisticVolumes]);
 
   useEffect(() => {
     loadDevices();

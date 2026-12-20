@@ -129,7 +129,7 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
 
   const handleConfirmDisableFailing = async () => {
     const failing = diagnostics?.failing_features ?? [];
-    if (failing.length === 0 || busyAction !== null) return;
+    if (failing.length === 0 || runningDiagnostics || busyAction !== null) return;
     setBusyAction("disable");
     setErrorText(null);
     try {
@@ -156,7 +156,7 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
   };
 
   const handleConfirmManualOverride = async () => {
-    if (selectedOverrideIds.length === 0 || busyAction !== null) return;
+    if (selectedOverrideIds.length === 0 || runningDiagnostics || busyAction !== null) return;
     setBusyAction("disable");
     setErrorText(null);
     try {
@@ -184,7 +184,7 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
   };
 
   const handleRestoreSnapshot = async () => {
-    if (busyAction !== null) return;
+    if (runningDiagnostics || busyAction !== null) return;
     setBusyAction("restore");
     setErrorText(null);
     try {
@@ -419,9 +419,19 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
               </DeckifyPillButton>
             ) : (
               <>
+                {/* Cancel first so default gamepad focus lands on the safe action (D-16, FE-FEAT-19). */}
+                <DeckifyPillButton
+                  data-testid="safe-mode-cancel-disable-btn"
+                  data-default-focus="true"
+                  disabled={busyAction !== null || runningDiagnostics}
+                  onClick={() => setConfirmingDisable(false)}
+                  style={{ ...COMPACT_BTN_STYLE, padding: "6px 14px", fontSize: 12 }}
+                >
+                  {t("common.cancel")}
+                </DeckifyPillButton>
                 <DeckifyPillButton
                   data-testid="safe-mode-confirm-disable-btn"
-                  disabled={busyAction !== null}
+                  disabled={busyAction !== null || runningDiagnostics}
                   onClick={() => void handleConfirmDisableFailing()}
                   style={{
                     ...COMPACT_BTN_STYLE,
@@ -433,14 +443,6 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
                   }}
                 >
                   {t("safeMode.confirmDisable")}
-                </DeckifyPillButton>
-                <DeckifyPillButton
-                  data-testid="safe-mode-cancel-disable-btn"
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmingDisable(false)}
-                  style={{ ...COMPACT_BTN_STYLE, padding: "6px 14px", fontSize: 12 }}
-                >
-                  {t("common.cancel")}
                 </DeckifyPillButton>
               </>
             )}
@@ -538,9 +540,19 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
                     </DeckifyPillButton>
                   ) : (
                     <>
+                      {/* Cancel first so default gamepad focus lands on the safe action (D-16, FE-FEAT-19). */}
+                      <DeckifyPillButton
+                        data-testid="safe-mode-override-cancel-btn"
+                        data-default-focus="true"
+                        disabled={busyAction !== null || runningDiagnostics}
+                        onClick={() => setConfirmingOverride(false)}
+                        style={{ ...COMPACT_BTN_STYLE, padding: "6px 12px", fontSize: 12 }}
+                      >
+                        {t("common.cancel")}
+                      </DeckifyPillButton>
                       <DeckifyPillButton
                         data-testid="safe-mode-override-confirm-btn"
-                        disabled={busyAction !== null}
+                        disabled={busyAction !== null || runningDiagnostics}
                         onClick={() => void handleConfirmManualOverride()}
                         style={{
                           ...COMPACT_BTN_STYLE,
@@ -552,14 +564,6 @@ export const SafeModeRecoveryCard: FC<SafeModeRecoveryCardProps> = ({
                         }}
                       >
                         {t("safeMode.confirmDisable")}
-                      </DeckifyPillButton>
-                      <DeckifyPillButton
-                        data-testid="safe-mode-override-cancel-btn"
-                        disabled={busyAction !== null}
-                        onClick={() => setConfirmingOverride(false)}
-                        style={{ ...COMPACT_BTN_STYLE, padding: "6px 12px", fontSize: 12 }}
-                      >
-                        {t("common.cancel")}
                       </DeckifyPillButton>
                     </>
                   )}

@@ -14,7 +14,16 @@ type StorageUsage = Awaited<ReturnType<typeof rpcClient.getStorageUsage>> & {
     models?: Array<{ id?: string; model_id?: string; name?: string; bytes?: number }>;
   };
 };
-type ConfirmTarget = "all" | "spotify" | null;
+type ConfirmTarget = "all" | "spotify" | "voice_models" | null;
+
+const ALLOWED_VOICE_MODEL_IDS = new Set<"tiny" | "base" | "small">(["tiny", "base", "small"]);
+
+export function normalizeVoiceModelId(rawId: string): "tiny" | "base" | "small" | null {
+  const cleaned = rawId.trim().toLowerCase().replace(/^ggml-/, "").replace(/\.bin$/, "");
+  return ALLOWED_VOICE_MODEL_IDS.has(cleaned as "tiny" | "base" | "small")
+    ? (cleaned as "tiny" | "base" | "small")
+    : null;
+}
 
 export const CARD_STYLE = {
   marginBottom: 20,
@@ -79,9 +88,10 @@ export const StorageClearConfirmModal: FC<{
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#FF5555" }}>{title}</h3>
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>{body}</p>
         <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          {/* Cancel first so it receives default focus */}
+          {/* Cancel first so it receives default focus (D-16, FE-FEAT-19). */}
           <DeckifyPillButton
             data-testid="storage-clear-cancel-btn"
+            data-default-focus="true"
             disabled={isBusy}
             onClick={() => onCancel()}
             style={{ ...COMPACT_BTN_STYLE, borderRadius: 4 }}
@@ -148,9 +158,27 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
   );
 
   const handleConfirm = useCallback(() => {
-    if (confirmTarget === "all") void runClear(() => rpcClient.clearAllCache());
-    else if (confirmTarget === "spotify") void runClear(() => rpcClient.clearSpotifyCache());
-  }, [confirmTarget, runClear]);
+    if (confirmTarget === "all") {
+      void runClear(() => rpcClient.clearAllCache());
+    } else if (confirmTarget === "spotify") {
+      void runClear(() => rpcClient.clearSpotifyCache());
+    } else if (confirmTarget === "voice_models") {
+      void runClear(async () => {
+        const models = usage?.voice_models?.models ?? [];
+        let freed = 0;
+        let ok = true;
+        for (const model of models) {
+          const rawId = model.id || model.model_id || model.name || "";
+          const normalized = normalizeVoiceModelId(rawId);
+          if (!normalized) continue;
+          const res = await rpcClient.deleteVoiceModel(normalized);
+          if (res && res.ok === false) ok = false;
+          else if (typeof res?.freed_bytes === "number") freed += res.freed_bytes;
+        }
+        return { ok, freed_bytes: freed || (usage?.voice_models?.bytes ?? 0) };
+      });
+    }
+  }, [confirmTarget, runClear, usage]);
 
   const rows: StorageRow[] = [
     {
@@ -286,22 +314,7 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
               <DeckifyPillButton
                 data-testid="storage-clear-voice-models-btn"
                 disabled={isBusy || (usage?.voice_models?.files ?? 0) === 0}
-                onClick={() =>
-                  void runClear(async () => {
-                    const models = usage?.voice_models?.models ?? [];
-                    let freed = 0;
-                    let ok = true;
-                    for (const model of models) {
-                      const rawId = model.id || model.model_id || model.name || "";
-                      const normalized = rawId.replace(/^ggml-/, "").replace(/\.bin$/, "");
-                      if (!normalized) continue;
-                      const res = await rpcClient.deleteVoiceModel(normalized as "tiny" | "base" | "small");
-                      if (res && res.ok === false) ok = false;
-                      else if (typeof res?.freed_bytes === "number") freed += res.freed_bytes;
-                    }
-                    return { ok, freed_bytes: freed || (usage?.voice_models?.bytes ?? 0) };
-                  })
-                }
+                onClick={() => setConfirmTarget("voice_models")}
                 style={COMPACT_BTN_STYLE}
               >
                 {t("voiceSearch.modelDelete")}
@@ -386,9 +399,27 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
       ) : null}
       {confirmTarget ? (
         <StorageClearConfirmModal
-          title={confirmTarget === "all" ? t("storageDashboard.confirmClearAllTitle") : t("storageDashboard.confirmClearSpotifyTitle")}
-          body={confirmTarget === "all" ? t("storageDashboard.confirmClearAllBody") : t("storageDashboard.confirmClearSpotifyBody")}
-          confirmLabel={confirmTarget === "all" ? t("storageDashboard.clearAll") : t("storageDashboard.clear")}
+          title={
+            confirmTarget === "all"
+              ? t("storageDashboard.confirmClearAllTitle")
+              : confirmTarget === "voice_models"
+                ? t("voiceSearch.modelDelete")
+                : t("storageDashboard.confirmClearSpotifyTitle")
+          }
+          body={
+            confirmTarget === "all"
+              ? t("storageDashboard.confirmClearAllBody")
+              : confirmTarget === "voice_models"
+                ? `${t("voiceSearch.storageLabel")}: ${formatStorageBytes(usage?.voice_models?.bytes)}`
+                : t("storageDashboard.confirmClearSpotifyBody")
+          }
+          confirmLabel={
+            confirmTarget === "all"
+              ? t("storageDashboard.clearAll")
+              : confirmTarget === "voice_models"
+                ? t("voiceSearch.modelDelete")
+                : t("storageDashboard.clear")
+          }
           cancelLabel={t("common.cancel")}
           isBusy={isBusy}
           onCancel={() => setConfirmTarget(null)}

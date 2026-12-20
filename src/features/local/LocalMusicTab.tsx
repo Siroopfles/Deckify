@@ -1,4 +1,5 @@
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Focusable } from "@decky/ui";
 import { toaster } from "@decky/api";
 import {
@@ -116,13 +117,81 @@ function getTrackFormatLabel(track: LocalTrackRecord): string {
   return match ? match[1].toUpperCase() : "AUDIO";
 }
 
-function getCoverSrc(track: LocalTrackRecord): string | null {
-  if (track.cover_key) return `local-cover://${track.cover_key}`;
+export function isSafeLocalCoverValue(raw: string): boolean {
+  if (!raw || raw.length > 512) return false;
+  if (raw.includes("..") || raw.includes("\\") || raw.includes("?") || raw.includes("#")) return false;
+  if (raw.startsWith("/")) return false;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
+
+export function getCoverSrc(track: LocalTrackRecord): string | null {
+  if (track.cover_key) {
+    const key = track.cover_key.trim();
+    if (!isSafeLocalCoverValue(key)) return null;
+    return `local-cover://${key}`;
+  }
   if (track.artwork_url && track.artwork_url.startsWith("local-cover://")) {
+    const rest = track.artwork_url.slice("local-cover://".length);
+    if (!isSafeLocalCoverValue(rest)) return null;
     return track.artwork_url;
   }
   return null;
 }
+
+const VirtualizedLocalTrackList: FC<{
+  tracks: LocalTrackRecord[];
+  renderRow: (track: LocalTrackRecord, queueContext: LocalTrackRecord[]) => React.ReactNode;
+}> = ({ tracks, renderRow }) => {
+  const parentRef = useRef<HTMLDivElement | null>(null);
+  const virtualizer = useVirtualizer({
+    count: tracks.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 58,
+    overscan: 8,
+  });
+  const virtualItems = virtualizer.getVirtualItems();
+  if (tracks.length <= 40 || virtualItems.length === 0) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {tracks.map((track) => renderRow(track, tracks))}
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={parentRef}
+      data-testid="local-tracks-virtual-list"
+      style={{ maxHeight: "62vh", overflowY: "auto", position: "relative" }}
+    >
+      <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: "100%" }}>
+        {virtualItems.map((item) => {
+          const track = tracks[item.index];
+          if (!track) return null;
+          return (
+            <div
+              key={track.path || item.key}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                transform: `translateY(${item.start}px)`,
+                paddingBottom: 6,
+                boxSizing: "border-box",
+              }}
+            >
+              {renderRow(track, tracks)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 function normalizeFolders(raw: unknown): LocalFolderRecord[] {
   if (!Array.isArray(raw)) return [];
@@ -1312,14 +1381,12 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
               {drillGroup.label}
             </span>
           </Focusable>
-          {visibleTracks.map((track) => renderTrackRow(track, visibleTracks))}
+          <VirtualizedLocalTrackList tracks={visibleTracks} renderRow={renderTrackRow} />
         </div>
       ) : null}
 
       {!isEmptyLibrary && !isSearchEmpty && !drillGroup && filterMode === "all" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {tracks.map((track) => renderTrackRow(track, tracks))}
-        </div>
+        <VirtualizedLocalTrackList tracks={tracks} renderRow={renderTrackRow} />
       ) : null}
 
       {!isEmptyLibrary && !isSearchEmpty && !drillGroup && filterMode === "albums" ? (

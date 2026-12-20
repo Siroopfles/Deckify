@@ -610,7 +610,9 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
 
   const isActive = isFocused || isScrubbing;
   const effectivePositionMs = dragPositionMs ?? livePositionMs;
-  const progressPercent = Math.min(100, Math.max(0, (effectivePositionMs / durationMs) * 100));
+  const progressPercent = durationMs > 0
+    ? Math.min(100, Math.max(0, (effectivePositionMs / durationMs) * 100))
+    : 0;
   const commitSeek = (targetMs: number) =>
     onSeekPlayback ? onSeekPlayback(targetMs) : handleSeekDelta((targetMs - livePositionMs) / 1000);
 
