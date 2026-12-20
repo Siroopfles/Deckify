@@ -128,6 +128,15 @@ export class RpcTimeoutError extends Error {
   }
 }
 
+export interface RpcValidationFailureEnvelope {
+  ok: false;
+  error: {
+    code: "validation_error";
+    message: string;
+    retryable: false;
+  };
+}
+
 /** Safe issue metadata only: Valibot `.input` carries the raw RPC payload and must never be logged. */
 export const redactIssues = (issues: ReadonlyArray<v.BaseIssue<unknown>>): Array<Record<string, unknown>> =>
   issues.slice(0, 10).map((issue) => ({
@@ -136,6 +145,12 @@ export const redactIssues = (issues: ReadonlyArray<v.BaseIssue<unknown>>): Array
     expected: issue.expected,
     message: String(issue.message).replace(/\s*but received[\s\S]*$/, ""), // strip embedded received value
   }));
+
+const formatRedactedSummary = (redacted: ReadonlyArray<Record<string, unknown>>): string =>
+  redacted
+    .slice(0, 3)
+    .map((issue) => `${String(issue.path)}: ${String(issue.message)}`)
+    .join("; ");
 
 export function invokeValidated<TArgs extends unknown[], TReturn>(
   method: string,
@@ -163,13 +178,21 @@ export function invokeValidated<TArgs extends unknown[], TReturn>(
           resolve(parsed.output);
           return;
         }
-        if (isStrictValidationEnv()) {
-          throw new RpcValidationError(method, parsed.issues);
-        }
-        console.warn(`[Deckify RPC] Validation warning for ${method}:`, redactIssues(parsed.issues));
+        // D-10: strictly fail-closed in all environments (production, dev, and test).
+        // Never log raw `.input` payload values and never pass unvalidated data to the UI.
+        const redacted = redactIssues(parsed.issues);
+        console.warn(`[Deckify RPC] Validation failed for ${method}:`, redacted);
+        const failure: RpcValidationFailureEnvelope = {
+          ok: false,
+          error: {
+            code: "validation_error",
+            message: `RPC validation failed for "${method}": ${formatRedactedSummary(redacted)}`,
+            retryable: false,
+          },
+        };
         settled = true;
         clearTimeout(timer);
-        resolve(raw as TReturn);
+        resolve(failure as unknown as TReturn);
       } catch (err) {
         if (settled) return;
         settled = true;

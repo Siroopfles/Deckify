@@ -22,6 +22,7 @@ import type {
 } from "../../contracts/rpc";
 import {
   DevicesResultSchema,
+  GenericOkResultSchema,
   JamStatusResultSchema,
   MprisStatusResultSchema,
   PlaybackSpeedResultSchema,
@@ -34,13 +35,16 @@ import {
   StatusResponseSchema,
   TvContextResultSchema,
 } from "../../contracts/validators";
-import { invokeOk, invokeValidated } from "./base";
+import { invokeValidated } from "./base";
+
+const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
+  schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
 export const playbackRpc = {
   getStatus: (): Promise<LegacyStatusResponse> =>
     invokeValidated<[], LegacyStatusResponse>(
       "get_status",
-      StatusResponseSchema as unknown as v.BaseSchema<unknown, LegacyStatusResponse, v.BaseIssue<unknown>>,
+      asSchema<LegacyStatusResponse>(StatusResponseSchema),
     ),
 
   startLibrespot: (): Promise<StartEngineResult> =>
@@ -50,25 +54,25 @@ export const playbackRpc = {
     invokeValidated<[], RpcResult>("stop_librespot", RpcResultSchema),
 
   startSpotifyClient: (): Promise<GenericOkResult> =>
-    invokeOk("start_spotify_client"),
+    invokeValidated<[], GenericOkResult>("start_spotify_client", GenericOkResultSchema),
 
   stopSpotifyClient: (): Promise<GenericOkResult> =>
-    invokeOk("stop_spotify_client"),
+    invokeValidated<[], GenericOkResult>("stop_spotify_client", GenericOkResultSchema),
 
-  controlPlayback: (action: string, backend: string): Promise<RpcResult> =>
-    invokeValidated<[string, string], RpcResult>("control_playback", RpcResultSchema, action, backend),
+  controlPlayback: (action: string, deviceId: string): Promise<RpcResult> =>
+    invokeValidated<[string, string], RpcResult>("control_playback", RpcResultSchema, action, deviceId),
 
-  setVolume: (volume: number): Promise<RpcResult> =>
-    invokeValidated<[number], RpcResult>("set_volume", RpcResultSchema, volume),
+  setVolume: (volumePercent: number): Promise<RpcResult> =>
+    invokeValidated<[number], RpcResult>("set_volume", RpcResultSchema, volumePercent),
 
-  seekPlayback: (positionMs: number, backend: string): Promise<SeekResult> =>
-    invokeValidated<[number, string], SeekResult>("seek_playback", SeekResultSchema, positionMs, backend),
+  seekPlayback: (positionMs: number, deviceId: string): Promise<SeekResult> =>
+    invokeValidated<[number, string], SeekResult>("seek_playback", SeekResultSchema, positionMs, deviceId),
 
-  setShuffle: (state: boolean, backend: string): Promise<ShuffleResult> =>
-    invokeValidated<[boolean, string], ShuffleResult>("set_shuffle", ShuffleResultSchema, state, backend),
+  setShuffle: (state: boolean, deviceId: string): Promise<ShuffleResult> =>
+    invokeValidated<[boolean, string], ShuffleResult>("set_shuffle", ShuffleResultSchema, state, deviceId),
 
-  setRepeat: (state: string, backend: string): Promise<RepeatResult> =>
-    invokeValidated<[string, string], RepeatResult>("set_repeat", RepeatResultSchema, state, backend),
+  setRepeat: (state: string, deviceId: string): Promise<RepeatResult> =>
+    invokeValidated<[string, string], RepeatResult>("set_repeat", RepeatResultSchema, state, deviceId),
 
   getDevices: (): Promise<DevicesResult> =>
     invokeValidated<[], DevicesResult>("get_devices", DevicesResultSchema),
@@ -77,22 +81,35 @@ export const playbackRpc = {
     invokeValidated<[string], RpcResult>("transfer_playback", RpcResultSchema, deviceId),
 
   pullPlaybackToDeck: (): Promise<GenericOkResult & { device?: LegacySpotifyDevice }> =>
-    invokeOk("pull_playback_to_deck"),
+    invokeValidated<[], GenericOkResult & { device?: LegacySpotifyDevice }>(
+      "pull_playback_to_deck",
+      asSchema<GenericOkResult & { device?: LegacySpotifyDevice }>(GenericOkResultSchema),
+    ),
 
   setDeviceVolume: (
     deviceId: string,
     volumePercent: number,
   ): Promise<GenericOkResult & { volume_percent?: number }> =>
-    invokeOk("set_device_volume", deviceId, volumePercent),
+    invokeValidated<[string, number], GenericOkResult & { volume_percent?: number }>(
+      "set_device_volume",
+      asSchema<GenericOkResult & { volume_percent?: number }>(GenericOkResultSchema),
+      deviceId,
+      volumePercent,
+    ),
 
-  quickPlayPinned: (uri: string, type: string): Promise<RpcResult> =>
-    invokeValidated<[string, string], RpcResult>("quick_play_pinned", RpcResultSchema, uri, type),
+  quickPlayPinned: (uri: string, itemType: string): Promise<RpcResult> =>
+    invokeValidated<[string, string], RpcResult>("quick_play_pinned", RpcResultSchema, uri, itemType),
 
   getQueue: (): Promise<QueueResult> =>
     invokeValidated<[], QueueResult>("get_queue", QueueResultSchema),
 
-  addToQueue: (uri: string, backend: string): Promise<GenericOkResult> =>
-    invokeOk("add_to_queue", uri, backend),
+  addToQueue: (uri: string, deviceId: string): Promise<GenericOkResult> =>
+    invokeValidated<[string, string], GenericOkResult>(
+      "add_to_queue",
+      GenericOkResultSchema,
+      uri,
+      deviceId,
+    ),
 
   reorderQueueTrack: (
     fromIndex: number,
@@ -100,36 +117,90 @@ export const playbackRpc = {
     trackUid: string = "",
     upcomingTracks?: TrackItem[],
   ): Promise<GenericOkResult> =>
-    invokeOk("reorder_queue_track", fromIndex, toIndex, trackUid, upcomingTracks),
+    invokeValidated<[number, number, string, TrackItem[] | undefined], GenericOkResult>(
+      "reorder_queue_track",
+      GenericOkResultSchema,
+      fromIndex,
+      toIndex,
+      trackUid,
+      upcomingTracks,
+    ),
 
   removeQueueTrack: (
     index: number,
-    uri: string,
-    backend: string,
-    tracks: TrackItem[],
+    trackUri: string,
+    trackUid: string,
+    upcomingTracks: TrackItem[],
   ): Promise<GenericOkResult> =>
-    invokeOk("remove_queue_track", index, uri, backend, tracks),
+    invokeValidated<[number, string, string, TrackItem[]], GenericOkResult>(
+      "remove_queue_track",
+      GenericOkResultSchema,
+      index,
+      trackUri,
+      trackUid,
+      upcomingTracks,
+    ),
 
   clearQueue: (): Promise<GenericOkResult> =>
-    invokeOk("clear_queue"),
+    invokeValidated<[], GenericOkResult>("clear_queue", GenericOkResultSchema),
 
   playTracks: (
     contextUri: string | null,
-    trackUri: string | null,
+    offsetUri: string | null,
     uris: string[] | null,
-    offset: number,
+    position: number,
+    positionMs?: number | null,
   ): Promise<GenericOkResult> =>
-    invokeOk("play_tracks", contextUri, trackUri, uris, offset),
+    positionMs !== undefined
+      ? invokeValidated<
+          [string | null, string | null, string[] | null, number, number | null],
+          GenericOkResult
+        >(
+          "play_tracks",
+          GenericOkResultSchema,
+          contextUri,
+          offsetUri,
+          uris,
+          position,
+          positionMs,
+        )
+      : invokeValidated<
+          [string | null, string | null, string[] | null, number],
+          GenericOkResult
+        >(
+          "play_tracks",
+          GenericOkResultSchema,
+          contextUri,
+          offsetUri,
+          uris,
+          position,
+        ),
 
   startRadio: (
     ...args: [seedType: string, seedId: string, seedUri?: string, seedName?: string, artistName?: string]
   ): Promise<GenericOkResult & { count?: number }> =>
-    invokeOk("start_radio", ...args),
+    invokeValidated<
+      [string, string, string?, string?, string?],
+      GenericOkResult & { count?: number }
+    >(
+      "start_radio",
+      asSchema<GenericOkResult & { count?: number }>(GenericOkResultSchema),
+      ...args,
+    ),
 
   playAiDj: (
-    deviceId?: string,
+    uri?: string,
   ): Promise<GenericOkResult & { requires_spotify_client?: boolean }> =>
-    deviceId !== undefined ? invokeOk("play_ai_dj", deviceId) : invokeOk("play_ai_dj"),
+    uri !== undefined
+      ? invokeValidated<[string], GenericOkResult & { requires_spotify_client?: boolean }>(
+          "play_ai_dj",
+          asSchema<GenericOkResult & { requires_spotify_client?: boolean }>(GenericOkResultSchema),
+          uri,
+        )
+      : invokeValidated<[], GenericOkResult & { requires_spotify_client?: boolean }>(
+          "play_ai_dj",
+          asSchema<GenericOkResult & { requires_spotify_client?: boolean }>(GenericOkResultSchema),
+        ),
 
   restoreBookmark: (): Promise<RpcResult> =>
     invokeValidated<[], RpcResult>("restore_bookmark", RpcResultSchema),
@@ -143,28 +214,20 @@ export const playbackRpc = {
   startSpotifyJam: (): Promise<JamStatusResult & { guests?: JamGuest[] }> =>
     invokeValidated<[], JamStatusResult & { guests?: JamGuest[] }>(
       "start_spotify_jam",
-      JamStatusResultSchema as unknown as v.BaseSchema<
-        unknown,
-        JamStatusResult & { guests?: JamGuest[] },
-        v.BaseIssue<unknown>
-      >,
+      asSchema<JamStatusResult & { guests?: JamGuest[] }>(JamStatusResultSchema),
     ),
 
   getJamStatus: (): Promise<JamStatusResult & { guests?: JamGuest[] }> =>
     invokeValidated<[], JamStatusResult & { guests?: JamGuest[] }>(
       "get_jam_status",
-      JamStatusResultSchema as unknown as v.BaseSchema<
-        unknown,
-        JamStatusResult & { guests?: JamGuest[] },
-        v.BaseIssue<unknown>
-      >,
+      asSchema<JamStatusResult & { guests?: JamGuest[] }>(JamStatusResultSchema),
     ),
 
   endSpotifyJam: (): Promise<GenericOkResult> =>
-    invokeOk("end_spotify_jam"),
+    invokeValidated<[], GenericOkResult>("end_spotify_jam", GenericOkResultSchema),
 
   setTvModeActive: (active: boolean): Promise<GenericOkResult> =>
-    invokeOk("set_tv_mode_active", active),
+    invokeValidated<[boolean], GenericOkResult>("set_tv_mode_active", GenericOkResultSchema, active),
 
   getTvContext: (): Promise<TvContextResult> =>
     invokeValidated<[], TvContextResult>("get_tv_context", TvContextResultSchema),
@@ -177,5 +240,14 @@ export const playbackRpc = {
     shutdownOnFinish: boolean = false,
     endOfTrack: boolean = false,
   ): Promise<GenericOkResult & { sleep_timer?: SleepTimerStatus }> =>
-    invokeOk("set_sleep_timer", minutes, shutdownOnFinish, endOfTrack),
+    invokeValidated<
+      [number | null, boolean, boolean],
+      GenericOkResult & { sleep_timer?: SleepTimerStatus }
+    >(
+      "set_sleep_timer",
+      asSchema<GenericOkResult & { sleep_timer?: SleepTimerStatus }>(GenericOkResultSchema),
+      minutes,
+      shutdownOnFinish,
+      endOfTrack,
+    ),
 };
