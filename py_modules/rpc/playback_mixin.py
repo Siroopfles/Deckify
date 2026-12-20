@@ -194,9 +194,9 @@ class PlaybackRpcMixin:
             enabled = bool(settings.get("canvas_enabled", False))
             pg = getattr(self, "_power_governor", None)
             eco_status = None
-            if pg is not None and hasattr(pg, "get_status"):
+            if pg is not None and hasattr(pg, "get_status_dict"):
                 with contextlib.suppress(Exception):
-                    eco_status = pg.get_status()
+                    eco_status = pg.get_status_dict()
             return await _exec(
                 get_track_canvas_url,
                 str(track_uri or ""),

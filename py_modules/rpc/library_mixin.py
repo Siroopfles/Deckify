@@ -439,7 +439,50 @@ class LibraryRpcMixin:
             if not os.path.isfile(clean_path):
                 return {"ok": False, "error": "File not found"}
             st = os.stat(clean_path)
-            meta = parse_audio_metadata(clean_path, allowed_roots=roots)
+            storage = getattr(self, "_storage", None)
+            existing_cover_key: str | None = None
+            if storage is not None and hasattr(storage, "list_local_tracks"):
+                try:
+                    for existing in storage.list_local_tracks() or []:
+                        if isinstance(existing, dict) and os.path.normpath(str(existing.get("path") or "")) == clean_path:
+                            raw_key = existing.get("cover_key")
+                            if isinstance(raw_key, str) and raw_key.strip():
+                                existing_cover_key = raw_key.strip()
+                            break
+                except Exception:
+                    existing_cover_key = None
+
+            try:
+                meta = parse_audio_metadata(clean_path, containing_root)
+            except Exception as exc:
+                decky.logger.warning("refresh_local_track_metadata failed for %s: %s", clean_path, exc)
+                return {"ok": False, "error": "Failed to parse audio metadata"}
+            if meta is None:
+                return {"ok": False, "error": "Failed to parse audio metadata"}
+
+            cover_key: str | None = existing_cover_key
+            cover_bytes = getattr(meta, "cover_bytes", None)
+            cover_mime = getattr(meta, "cover_mime", None)
+            if cover_bytes is None or cover_mime is None:
+                try:
+                    from py_modules.features.local_music.metadata import find_folder_cover
+
+                    folder_cover = find_folder_cover(Path(clean_path), roots)
+                    if folder_cover is not None:
+                        cover_bytes, cover_mime = folder_cover
+                except Exception:
+                    pass
+            if cover_bytes is not None and cover_mime is not None:
+                try:
+                    from py_modules.integrations.images.proxy import store_local_cover
+
+                    seed = f"local:{clean_path}:{st.st_size}:{st.st_mtime}"
+                    digest = store_local_cover(seed, cover_mime, cover_bytes, storage=storage)
+                    if digest:
+                        cover_key = str(digest)
+                except (OSError, ValueError):
+                    cover_key = existing_cover_key
+
             row = {
                 "path": clean_path,
                 "root_dir": str(containing_root),
@@ -449,14 +492,13 @@ class LibraryRpcMixin:
                 "artist": meta.artist,
                 "album": meta.album,
                 "album_artist": meta.album_artist,
-                "track_no": meta.track_no,
+                "track_number": meta.track_number,
                 "year": meta.year,
                 "duration_ms": meta.duration_ms,
                 "format": meta.format,
-                "cover_key": None,
+                "cover_key": cover_key,
                 "updated_at": time.time(),
             }
-            storage = getattr(self, "_storage", None)
             if storage is not None and hasattr(storage, "upsert_local_tracks"):
                 storage.upsert_local_tracks([row])
             return {"ok": True, "track": row}

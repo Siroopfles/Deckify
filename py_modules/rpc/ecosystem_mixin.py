@@ -210,7 +210,7 @@ class EcosystemRpcMixin:
         """Activate OLED Pocket Mode and dim system backlight with crash-safe snapshot."""
         try:
             sm = getattr(self, "_soundtrack_manager", None)
-            is_game_running = bool(getattr(sm, "_active_app_id", None))
+            is_game_running = bool(getattr(sm, "_active_game_app_id", None))
             ds = getattr(self, "_dock_switcher", None)
             is_docked = bool(getattr(self, "_tv_mode_active", False) or getattr(ds, "is_docked", False))
             res = await _exec(
