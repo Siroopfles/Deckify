@@ -590,7 +590,13 @@ export const LyricsTab: FC<LyricsTabProps> = ({
     void Promise.resolve(rpcClient.setSetting("lyrics_translation_enabled", next)).catch(() => {});
   };
 
-  const controllerRef: { current: AbortController | null } = { current: null };
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, []);
   const safeNextLyricsSource = () =>
     runAbortableLyricsAction(controllerRef, handleNextLyricsSource, "Next lyrics source error");
   const safeSelectLyricsSource = onSelectLyricsSource

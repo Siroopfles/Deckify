@@ -19,7 +19,7 @@ export interface TlyricLine {
 }
 
 const KLYRIC_LINE_RE = /^\[(\d+),(\d+)\](.*)$/;
-const KLYRIC_WORD_RE = /\((\d+),(\d+)(?:,\d+)?\)([^()]*)/g;
+const KLYRIC_WORD_RE = /\((\d+),(\d+)(,\d+)?\)(.*?)(?=\(\d+,\d+(?:,\d+)?\)|$)/g;
 const LRC_TIMESTAMP_RE = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/;
 
 function parseLrcTimestampLine(line: string): { timeMs: number; text: string } | null {
@@ -49,16 +49,29 @@ export function parseKlyric(raw: string): KlyricLine[] {
       const startMs = Number(km[1]);
       const durMs = Number(km[2]);
       const body = km[3] ?? "";
-      const words: KlyricWord[] = [];
+      const rawWords: Array<{ rawStart: number; duration_ms: number; text: string; hasThirdField: boolean }> = [];
       KLYRIC_WORD_RE.lastIndex = 0;
       let wm: RegExpExecArray | null;
       while ((wm = KLYRIC_WORD_RE.exec(body)) !== null) {
-        words.push({
-          start_ms: startMs + Number(wm[1]),
+        rawWords.push({
+          rawStart: Number(wm[1]),
           duration_ms: Number(wm[2]),
-          text: wm[3] ?? "",
+          text: wm[4] ?? "",
+          hasThirdField: Boolean(wm[3]),
         });
       }
+      // NetEase YRC lines carry absolute timestamps (>= line startMs), while
+      // classic KLYRIC lines carry relative offsets starting at 0.
+      const isAbsoluteYrc =
+        rawWords.length > 0 &&
+        startMs > 0 &&
+        rawWords[0].rawStart >= startMs &&
+        (rawWords.every((w) => w.rawStart >= startMs) || rawWords.some((w) => w.hasThirdField));
+      const words: KlyricWord[] = rawWords.map((w) => ({
+        start_ms: isAbsoluteYrc ? w.rawStart : startMs + w.rawStart,
+        duration_ms: w.duration_ms,
+        text: w.text,
+      }));
       const text = words.length > 0 ? words.map((w) => w.text).join("") : body.trim();
       results.push({ timeMs: startMs, durationMs: durMs, text, words });
       continue;

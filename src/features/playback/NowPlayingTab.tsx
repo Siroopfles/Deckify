@@ -1016,7 +1016,7 @@ function resolveNowPlayingMeta(status: StatusResponse | null, playbackSpeed?: nu
     isSpoken: isSpokenContent(track),
     isSpotifyClient: status?.audio_backend === "spotify_client",
     resolvedSpeed: playbackSpeed ?? status?.playback_speed ?? 1.0,
-    volume: status?.volume || 50,
+    volume: status?.volume ?? 50,
   };
 }
 

@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import { FaBroadcastTower, FaUser } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
@@ -113,7 +113,13 @@ export const ArtistsTab: FC<ArtistsTabProps> = (props) => {
     initialFocusedIndex: props.initialFocusedIndex,
     onFocusedIndexChange: props.onFocusedIndexChange,
   });
-  const controllerRef: { current: AbortController | null } = { current: null };
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, []);
   const safeLoadMoreArtistTracks = onLoadMoreArtistTracks
     ? () => runAbortableArtistAction(controllerRef, onLoadMoreArtistTracks, "Load more tracks error")
     : undefined;
