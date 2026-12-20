@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import inspect
 import secrets
+import urllib.parse
 
 from py_modules.core import resilience
 from py_modules.core.async_utils import _maybe_await
@@ -17,6 +18,21 @@ from py_modules.core.supervisor import spawn_supervised
 from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
 from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.steam import vdf_parser
+
+def _sanitize_cover_url(raw: object) -> str:
+    """Allow safe HTTPS cover URLs (e.g. Spotify CDN); reject javascript:, data:, http: (FEAT-23, T-49-18)."""
+    if not isinstance(raw, str):
+        return ""
+    cleaned = raw.strip()
+    if not cleaned or len(cleaned) > MAX_STR:
+        return ""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return ""
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        return ""
+    return cleaned
+
 
 VALID_MODES = ("shuffle", "random", "rotation")
 VALID_RESUME_MODES = ("remember_position", "fresh_start")
@@ -136,11 +152,7 @@ class SoundtrackManager:
                     {
                         "uri": uri,
                         "name": _clean_str(item.get("name")),
-                        "image": item["image"]
-                        if isinstance(item.get("image"), str)
-                        and len(item["image"]) <= MAX_STR
-                        and not item["image"].startswith("http")
-                        else "",
+                        "image": _sanitize_cover_url(item.get("image")),
                     }
                 )
             out["playlists"] = playlists
@@ -556,6 +568,8 @@ class SoundtrackManager:
                 return
 
         if not profile.get("playlists"):
+            # D-17 / FEAT-23: EQ-only persisted game profiles without playlists ignore the dead
+            # unbound_policy == "pause" option and keep playback running (keep_playing).
             if not persisted and self._settings.get("soundtrack_unbound_policy") == "pause":
                 snap = self._pre_game_snapshot
                 if (snap is None or snap.get("is_playing")) and resilience.is_local_device_active(self.plugin):

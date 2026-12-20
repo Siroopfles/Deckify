@@ -132,14 +132,17 @@ class PowerGovernor:
             self._monitor_task = None
 
     async def _monitor_loop(self) -> None:
-        while self._running:
-            try:
-                await self.evaluate_now()
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:
-                decky.logger.debug("PowerGovernor evaluate error: %s", err)
-            await asyncio.sleep(self._poll_interval)
+        try:
+            while self._running:
+                try:
+                    await self.evaluate_now()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as err:
+                    decky.logger.debug("PowerGovernor evaluate error: %s", err)
+                await asyncio.sleep(self._poll_interval)
+        finally:
+            self._running = False
 
     def _get_timeout_minutes(self, settings: dict) -> int:
         raw = settings.get("eco_timeout_minutes", 15)

@@ -647,9 +647,9 @@ async def get_tv_hardware_context(plugin) -> dict:
         dock_switcher._last_sinks = sink_list
     dock_status = getattr(dock_switcher, "_status", "idle") if dock_switcher is not None else "idle"
 
-    hardware_label = detect_host_hardware_label()
+    hardware_label = await asyncio.to_thread(detect_host_hardware_label)
     try:
-        has_battery, on_battery = read_power_supply_state()
+        has_battery, on_battery = await asyncio.to_thread(read_power_supply_state)
     except OSError:
         has_battery, on_battery = True, False
 

@@ -109,6 +109,9 @@ def romanize_korean(text: str) -> str:
     """Transliterate Korean Hangul syllables into Revised Romanization with liaison."""
     if not text:
         return ""
+    import unicodedata
+
+    text = unicodedata.normalize("NFC", text)
     out: list[str] = []
     carry_onset = ""
     n = len(text)
@@ -228,8 +231,12 @@ def romanize_japanese(text: str) -> str:
                 syl = KANJI_READINGS[text[i : i + length]]
                 if out and not out[-1].endswith(" "):
                     out.append(" ")
+                if double_next and syl:
+                    c = "t" if syl.startswith("ch") else syl[0]
+                    if c not in ("a", "i", "u", "e", "o"):
+                        out.append(c)
+                    double_next = False
                 out.append(syl)
-                double_next = False
                 prev_was_kanji = True
                 i += length
                 matched_compound = True
@@ -358,6 +365,8 @@ def align_romalrc_to_lines(
 
     roma_entries = parse_romalrc(romalrc_text)
     enriched: list[dict] = []
+    roma_idx = 0
+    roma_len = len(roma_entries)
 
     for line in synced_lines:
         time_ms = int(line.get("time_ms", line.get("timeMs", 0)))
@@ -369,12 +378,20 @@ def align_romalrc_to_lines(
 
         matched_roma: str | None = None
         if roma_entries:
+            # Two-pointer O(N+M) scan over sorted roma_entries
+            while roma_idx < roma_len and roma_entries[roma_idx][0] < time_ms - 250:
+                roma_idx += 1
             best_diff = 251
-            for r_ms, r_text in roma_entries:
+            scan_idx = roma_idx
+            while scan_idx < roma_len:
+                r_ms, r_text = roma_entries[scan_idx]
+                if r_ms > time_ms + 250:
+                    break
                 diff = abs(r_ms - time_ms)
                 if diff <= 250 and diff < best_diff and r_text:
                     best_diff = diff
                     matched_roma = r_text
+                scan_idx += 1
 
         if matched_roma is None:
             matched_roma = romanize_line(text, song_script=song_script)

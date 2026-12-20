@@ -249,6 +249,8 @@ def build_mqtt_publish_packet(topic: str, payload: bytes) -> bytes:
     """Build an MQTT 3.1.1 QoS 0 PUBLISH packet."""
     if not isinstance(topic, str) or not topic:
         raise ValueError("MQTT topic must be a non-empty string")
+    if any(ch in topic for ch in ("+", "#", "\x00")):
+        raise ValueError("MQTT publish topic must not contain wildcards (+, #) or NUL bytes")
     if not isinstance(payload, (bytes, bytearray)):
         raise ValueError("MQTT payload must be bytes")
     body = _encode_mqtt_utf8(topic) + bytes(payload)
@@ -510,19 +512,27 @@ class HomeAssistantEmitter:
 
         if event_type == "volume_change" and self._debounce_sec > 0:
             self._pending_volume_payload = (payload, dict(cfg))
-            if self._volume_debounce_task is not None and not self._volume_debounce_task.done():
+            if (
+                self._volume_debounce_task is not None
+                and not self._volume_debounce_task.done()
+                and getattr(self, "_volume_debounce_sleeping", False)
+            ):
                 self._volume_debounce_task.cancel()
 
             async def _delayed_emit() -> dict[str, Any]:
+                self._volume_debounce_sleeping = True
                 try:
                     await asyncio.sleep(self._debounce_sec)
-                    pending = self._pending_volume_payload
-                    self._pending_volume_payload = None
-                    if pending is None:
-                        return {"ok": True, "skipped": True}
-                    return await self._dispatch_payload(pending[0], pending[1])
                 except asyncio.CancelledError:
                     return {"ok": True, "skipped": True, "reason": "debounced"}
+                finally:
+                    self._volume_debounce_sleeping = False
+                pending = self._pending_volume_payload
+                self._pending_volume_payload = None
+                if pending is None:
+                    return {"ok": True, "skipped": True}
+                # Do not cancel an in-flight dispatch on subsequent debounce ticks (FEAT-24).
+                return await self._dispatch_payload(pending[0], pending[1])
 
             self._volume_debounce_task = spawn_supervised(self, "ha_volume_debounce", _delayed_emit)
             return {"ok": True, "debounced": True}

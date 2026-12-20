@@ -251,11 +251,12 @@ class CutsceneDetector:
 
     def _collect_excluded_pids(self) -> set[int]:
         pids: set[int] = {os.getpid()}
-        librespot_proc = getattr(self.plugin, "_librespot_proc", None)
-        if librespot_proc is not None:
-            pid = getattr(librespot_proc, "pid", None)
-            if isinstance(pid, int) and pid > 0:
-                pids.add(pid)
+        for attr in ("_process", "_librespot_proc", "_spotify_client_process"):
+            proc = getattr(self.plugin, attr, None)
+            if proc is not None:
+                pid = getattr(proc, "pid", None)
+                if isinstance(pid, int) and pid > 0:
+                    pids.add(pid)
         return pids
 
     def _is_playing(self) -> bool:
@@ -363,6 +364,10 @@ class CutsceneDetector:
                     if self._process is proc:
                         self._process = None
                     await asyncio.to_thread(self._terminate_proc, proc)
+                    if getattr(self, "_ducked_by_cutscene", False):
+                        self._ducked_by_cutscene = False
+                        with contextlib.suppress(Exception):
+                            await self._set_duck(False)
         except asyncio.CancelledError:
             raise
         finally:
