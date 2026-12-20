@@ -35,6 +35,7 @@ export async function run(ctx) {
 
     // 1. LOCAL-01: Open Expanded Modal and navigate to the "Local" sidebar tab.
     await ctx.openModalTab("Local", 900);
+    await ctx.getPageSnapshot("bpm", "20-phase40-local-multi:local");
     localTabCheck = await ctx.bpm.evaluate(() => {
       const scope =
         document.querySelector('[data-deckify-modal-shell="true"]') ||
@@ -126,6 +127,7 @@ export async function run(ctx) {
     // 2. MULTI-01 & D-28: Read-only Settings > General verification.
     await ctx.openModalTab("Settings", 900);
     await selectSettingsCategory("general", '[data-testid="accounts-card"]');
+    await ctx.getPageSnapshot("bpm", "20-phase40-local-multi:settings-general");
 
     settingsGeneralCheck = await ctx.bpm.evaluate(() => {
       const scope =

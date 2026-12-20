@@ -10,6 +10,7 @@ from py_modules.domains.audio.engine import _cdp_get_liked_tracks
 from py_modules.domains.library.offline import annotate_offline_metadata
 from py_modules.integrations.images.proxy import _fetch_spotify_image, _image_url
 from py_modules.integrations.spotify.client import (
+    SpotifyRateLimitError,
     _parse_spotify_error,
     _spotify_api_request,
 )
@@ -74,6 +75,9 @@ async def get_liked_tracks(plugin, offset: int = 0, fetch_all: bool = True) -> d
                 except Exception as cdp_err:
                     decky.logger.warning("get_liked_tracks CDP fallback failed: %s", cdp_err)
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_liked_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_liked_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -109,6 +113,9 @@ async def get_saved_albums(plugin, offset: int = 0) -> dict:
         annotate_offline_metadata(albums)
         total = data.get("total", 0) if data else 0
         return {"ok": True, "albums": albums, "total": total, "offset": offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_saved_albums skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_saved_albums failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -182,6 +189,9 @@ async def get_followed_artists(plugin) -> dict:
                 "artwork_url": _image_url(images),
             })
         return {"ok": True, "artists": artists}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_followed_artists skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_followed_artists failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -428,6 +438,9 @@ async def get_recently_played(plugin, limit: int = 30) -> dict:
             })
         await plugin._annotate_tracks_liked(token, tracks)
         return {"ok": True, "tracks": tracks}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_recently_played skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_recently_played failed: %s", e)
         return {"ok": False, "error": str(e)}

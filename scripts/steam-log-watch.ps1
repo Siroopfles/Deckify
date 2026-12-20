@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Read-only Steam Machine log marker & diff collector for Deckify CDP runs.
   Reads the active timestamped Decky log in /home/deck/homebrew/logs/Deckify/*.log
@@ -38,7 +38,7 @@ else
   echo 0
 fi
 "@
-  $out = $remoteStart | & ssh @sshArgs "bash -s"
+  $out = ($remoteStart -replace "`r`n", "`n") | & ssh @sshArgs "tr -d '\r' | bash -s"
   if ($LASTEXITCODE -ne 0) {
     throw "SSH log marker failed (exit $LASTEXITCODE)"
   }
@@ -82,13 +82,13 @@ echo "=== PLUGIN_LOADER JOURNAL (SINCE $sinceTs, FULL WINDOW) ==="
 journalctl -u plugin_loader --since '$sinceTs' --no-pager 2>/dev/null || echo "(journalctl unavailable)"
 "@
 
-$captured = $remoteStop | & ssh @sshArgs "bash -s"
+$captured = ($remoteStop -replace "`r`n", "`n") | & ssh @sshArgs "tr -d '\r' | bash -s"
 if ($LASTEXITCODE -ne 0) {
   throw "SSH log collection failed (exit $LASTEXITCODE)"
 }
 $text = ($captured -join "`n")
 
-$noisePattern = "\[wsrouter\]\[DEBUG\]|\[loader\]\[DEBUG\]: PLUGIN EMITTED EVENT: spectrum_bands"
+$noisePattern = "\[wsrouter\]\[DEBUG\]|\[loader\]\[DEBUG\]: PLUGIN EMITTED EVENT:|Firing frontend event loader/plugin_event|Deckify loaded, settings:|Killing stale librespot"
 
 $categories = [ordered]@{
   "RATE_LIMIT"      = "(?i)rate\s*limit|SpotifyRateLimitError|circuit breaker|\b429\b|retry-after"
@@ -161,14 +161,25 @@ foreach ($cat in $classified.Keys) {
 }
 $catSummary = if ($summaryParts.Count -gt 0) { $summaryParts -join ", " } else { "none" }
 
+# Detect if journalctl rotated away early lines (compare earliest wsrouter timestamp with marker)
+$journalNotice = ""
+$firstJournalLine = $captured | Where-Object { $_ -match "^[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}.*PluginLoader" } | Select-Object -First 1
+if ($firstJournalLine -and $firstJournalLine -match "^([A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2})") {
+  $firstTs = $Matches[1]
+  $journalNotice = "Journal earliest entry: $firstTs (marker: $sinceTs — rely on active Decky log for full window if rotated)"
+}
+
 $header = @(
   "=== STEAM MACHINE LOG DIFF ===",
   "Target:     $Target",
   "Window:     $($marker.startedAt) -> $(Get-Date -Format 'o')",
   "Highlights: $($allErrorLines.Count) error/issue line(s), $($slowRpcs.Count) slow RPC(s), $($warnMatches.Count) warning line(s)",
-  "Categories: $catSummary",
-  ""
+  "Categories: $catSummary"
 )
+if ($journalNotice) {
+  $header += $journalNotice
+}
+$header += ""
 if ($allErrorLines.Count -gt 0) {
   $header += "--- CATEGORIZED ERROR / ISSUE HIGHLIGHTS ---"
   $header += ($allErrorLines | Select-Object -First 40)

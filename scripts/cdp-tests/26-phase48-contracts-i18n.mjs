@@ -41,20 +41,31 @@ export async function run(ctx) {
     );
 
     // 2. Navigate DeckifyExpandedModal tabs to exercise typed RPC paths and capture page data.
-    const tabsToVisit = ["Home", "Library", "Search", "Settings"];
-    for (const tab of tabsToVisit) {
+    const tabsToVisit = [
+      { tab: "Discovery", expectedHeading: /Discovery|Discover|Ontdek/i },
+      { tab: "Playlists", expectedHeading: /Playlists|Folders|Afspeellijsten/i },
+      { tab: "Search", expectedHeading: /Search|Zoeken/i },
+      { tab: "Settings", expectedHeading: /Settings|Instellingen/i },
+    ];
+    for (const { tab, expectedHeading } of tabsToVisit) {
       try {
         await ctx.openModalTab(tab, 500);
         const snap = await ctx.getPageSnapshot("bpm", `phase48:tab-${tab}`);
         const hasContent = (snap.textLength || 0) > 0;
+        const headings = Array.isArray(snap.headings) ? snap.headings : [];
+        const headingMatched =
+          headings.length === 0 ? hasContent : headings.some((h) => expectedHeading.test(String(h)));
         const ok =
           (snap.flowRowCount ?? 0) === 0 &&
           hasContent &&
+          headingMatched &&
           (snap.rawI18nKeys?.length || 0) === 0 &&
           (snap.leakTokens?.length || 0) === 0;
         tabChecks.push({
           tab,
           ok,
+          headingMatched,
+          headings: headings.slice(0, 4),
           flowRowCount: snap.flowRowCount ?? 0,
           hasContent,
           textLength: snap.textLength || 0,
@@ -66,7 +77,7 @@ export async function run(ctx) {
           ctx.checkAssertion(
             `phase48.tab.${tab}`,
             ok,
-            `text=${snap.textLength}ch flowRow=${snap.flowRowCount} rawKeys=${snap.rawI18nKeys?.length || 0} leaks=${snap.leakTokens?.length || 0} brokenImgs=${snap.images?.broken || 0}`
+            `text=${snap.textLength}ch headingOk=${headingMatched} flowRow=${snap.flowRowCount} rawKeys=${snap.rawI18nKeys?.length || 0} leaks=${snap.leakTokens?.length || 0} brokenImgs=${snap.images?.broken || 0}`
           )
         );
       } catch (err) {
@@ -83,7 +94,9 @@ export async function run(ctx) {
         document.querySelector('[data-deckify-modal-shell="true"]') ||
         document.querySelector('[role="dialog"]') ||
         document;
-      const byTestId = scope.querySelector('[data-testid="settings-cat-general"]');
+      const byTestId =
+        scope.querySelector('[data-testid="settings-category-pill-general"]') ||
+        scope.querySelector('[data-testid="settings-cat-general"]');
       if (byTestId instanceof HTMLElement) {
         byTestId.click();
         return "testid";

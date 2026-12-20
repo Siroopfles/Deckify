@@ -1877,7 +1877,7 @@ function useQamOutboxAndSettingsActions(
   };
   const handleSelectTvOverride = async (optId: TvLayoutOverride) => {
     s.setSettings((prev) => ({ ...prev, tv_layout_override: optId }));
-    await backendSetSetting("tv_layout_override", optId);
+    await backendSetSetting("overlay.tv_layout_override", optId);
   };
   const handleToggleTvMiniHud = async () => {
     const current = s.settings.tv_mini_hud_mode ?? "auto";

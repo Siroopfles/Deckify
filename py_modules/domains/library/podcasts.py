@@ -9,6 +9,7 @@ from py_modules.domains.audio.engine import _cdp_get_saved_episodes
 from py_modules.domains.library.offline import annotate_offline_metadata
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
+    SpotifyRateLimitError,
     _spotify_api_request,
 )
 
@@ -100,6 +101,9 @@ async def get_saved_episodes(plugin, offset: int = 0) -> dict:
                 decky.logger.warning("get_saved_episodes duration backfill failed: %s", ex)
         total = data.get("total", 0) if data else 0
         return {"ok": True, "episodes": episodes, "total": total, "offset": offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_saved_episodes skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_saved_episodes failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -139,6 +143,9 @@ async def get_saved_shows(plugin, offset: int = 0) -> dict:
         annotate_offline_metadata(shows)
         total = data.get("total", 0) if data else 0
         return {"ok": True, "shows": shows, "total": total, "offset": offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_saved_shows skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_saved_shows failed: %s", e)
         return {"ok": False, "error": str(e)}

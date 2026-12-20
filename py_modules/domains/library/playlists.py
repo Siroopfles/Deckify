@@ -33,6 +33,7 @@ from py_modules.integrations.cdp.discovery import _classify_discovery_kind
 from py_modules.integrations.cdp.player import cdp_set_playlist_mix
 from py_modules.integrations.images.proxy import _image_url, _proxy_folder_tree_images
 from py_modules.integrations.spotify.client import (
+    SpotifyRateLimitError,
     _parse_spotify_error,
     _spotify_api_request,
 )
@@ -429,6 +430,9 @@ async def get_playlist_tracks(
                 return resp
         decky.logger.error("get_playlist_tracks failed: %s", e)
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_playlist_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_playlist_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}

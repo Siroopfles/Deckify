@@ -404,7 +404,12 @@ function renderModalActions({
           <span>Leave Jam</span>
         </InteractiveRow>
       )}
-      <InteractiveRow tabIndex={isActive ? undefined : 0} onClick={onClose} style={{ justifyContent: "center", gap: 8 }}>
+      <InteractiveRow
+        data-testid="jam-qr-close-btn"
+        tabIndex={isActive ? undefined : 0}
+        onClick={onClose}
+        style={{ justifyContent: "center", gap: 8 }}
+      >
         <FaTimes size={12} />
         <span>{`${closeLabel} (B)`}</span>
       </InteractiveRow>
@@ -461,6 +466,29 @@ export const JamQrModal: FC<JamQrModalProps> = ({
   const { t } = useTranslation();
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   useJamModalFocusRestore(modalContainerRef, returnFocusTarget, onAfterCloseRestoreFocus);
+
+  useEffect(() => {
+    // Decky plugins execute in SharedJSContext while modals render in Steam Big Picture Mode's
+    // ownerDocument. Attach the Escape listener to the container's own document/window.
+    const doc =
+      modalContainerRef.current?.ownerDocument ??
+      (typeof document !== "undefined" ? document : null);
+    if (!doc) return;
+    const win = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.code === "Escape" || e.keyCode === 27) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    doc.addEventListener?.("keydown", handleKeyDown, true);
+    win?.addEventListener?.("keydown", handleKeyDown, true);
+    return () => {
+      doc.removeEventListener?.("keydown", handleKeyDown, true);
+      win?.removeEventListener?.("keydown", handleKeyDown, true);
+    };
+  }, [onClose]);
 
   const isActive = Boolean(jamSession?.active);
   const isHost = Boolean(jamSession?.is_host);

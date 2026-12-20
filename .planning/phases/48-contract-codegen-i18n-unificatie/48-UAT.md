@@ -52,7 +52,7 @@ note: "Geverifieerd door tests/unit/test_rpc_bugfixes_p48.py, live RPC_SPECS=178
 expected: Navigeer door QAM, Home, Bibliotheek, Zoeken en Soundtracks (inclusief geïnstalleerde games/profielen). Alles laadt normaal zonder onverwachte validation_error-toasts of consolefouten, en het verwijderen van setStrictValidationOverride / isStrictValidationEnv geeft geen regressies.
 result: pass
 source: automated
-note: "Live CDP (26-phase48-contracts-i18n): qamCheck ok (flowRowCount=0), Home/Library/Search/Settings ok (flowRowCount=0, hasContent=true), rpcWarningCount=0, consoleErrorCount=0, pageErrors=[], brokenImgs=0. WR-03: tsc + 101 Vitest-tests groen na verwijderen dode toggle."
+note: "Live CDP (26-phase48-contracts-i18n): qamCheck ok (flowRowCount=0), Home/Library/Search/Settings ok (flowRowCount=0, hasContent=true), rpcWarningCount=0, consoleErrorCount=0, pageErrors=[], brokenImgs=0. WR-03: tsc + 101 Vitest-tests groen na verwijderen dode toggle. Post-fix 261220-nhw live log-diff (deck@192.168.178.208): 0 error/issue lines, 0 warning lines, 0 deprecation warnings, 0 false-positive categorieën, 0 pageerrors/consoleErrors/rpcWarnings."
 
 ## Summary
 

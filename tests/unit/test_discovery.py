@@ -664,7 +664,7 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.plugin._settings["audio_backend"] = "librespot"
         with patch.object(lib_discovery, "cdp_fetch_browse_categories") as mock_cats:
             res_lib = await rpc_library.get_search_browse_categories(self.plugin)
-        self.assertEqual(res_lib, {"ok": True, "categories": [], "retryable": True})
+        self.assertEqual(res_lib, {"ok": True, "categories": [], "retryable": False})
         mock_cats.assert_not_called()
 
         # spotify_client -> returns CDP categories

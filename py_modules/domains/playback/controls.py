@@ -731,6 +731,9 @@ async def play_tracks(
                 _invalidate_optimistic_queue(plugin)
                 return {"ok": True}
         return {"ok": False, "error": _parse_spotify_error(e)}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("play_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("play_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}

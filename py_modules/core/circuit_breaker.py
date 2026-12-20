@@ -99,6 +99,9 @@ class CircuitBreaker:
 
     def record_success(self) -> None:
         with self._lock:
+            # Do not let an already in-flight 200 OK prematurely close an actively open breaker.
+            if self._state == "open" and time.monotonic() < self._open_until:
+                return
             self._failures = 0
             self._open_until = 0.0
             self._state = "closed"

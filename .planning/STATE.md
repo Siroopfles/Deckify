@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 47
-current_phase_name: security & `_root` hardening
-status: verifying
+current_phase: 48
+current_phase_name: Contract-, Codegen- & i18n-Unificatie
+status: executing
 stopped_at: Phase 48 context gathered
-last_updated: "2026-12-20T14:13:51.332Z"
+last_updated: "2026-12-20T16:17:06.537Z"
 last_activity: 2026-12-20
-last_activity_desc: "Antigravity independent review 2026-12-20 of trial branch at 3574a66c: verdict merge with minor fixes after hardware UAT, no blockers/majors; the three minors (script +x modes, stale planning metadata, 231a1f4 attribution note) fixed in the commits following 3574a66c; hardware UAT + Djes merge decision still open"
-state_head: 135f198996a3e80d61d168a079af7814003ba4d5
+last_activity_desc: Phase 48 execution started
+state_head: b5c3e89f1060f989877da4a6e38e0f01f192873b
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 13
+  total_plans: 18
   completed_plans: 12
   percent: 25
 ---
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 47 + 47.5 code-complete; hardware UAT (47: 31 items, 47.5: Decky 4 checklist) + Djes review/merge decision (not shipped)
+**Current focus:** Phase 48 — Contract-, Codegen- & i18n-Unificatie
 
 ## Current Position
 
-Phase: 47 — security & `_root` hardening
-Plan: 06 of 06 complete + 02-GAP
-Status: Human-needed — VERIFICATION 9/9 decisions, 57/57 REQ code/test level; hardware UAT open, awaiting review/merge
-Last activity: 2026-12-20 — Antigravity review of head 3574a66c: merge with minor fixes after hardware UAT (no blockers/majors); minors fixed in follow-up commits on this branch
+Phase: 48 (Contract-, Codegen- & i18n-Unificatie) — EXECUTING
+Plan: 1 of 5
+Status: Executing Phase 48
+Last activity: 2026-12-20 — Phase 48 execution started
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and Djes merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 
 
@@ -211,6 +211,10 @@ None yet.
 | 261203-u7s | Fix 3 priority UI review findings and 6 minor recommendations from Phase 32 UI-REVIEW | 2026-12-03 | 1d1e676 | [261203-u7s-fix-3-priority-ui-review-findings-and-6-](.planning/quick/261203-u7s-fix-3-priority-ui-review-findings-and-6-) |
 | 2 | Add Phase 34 COVERAGE.md no-external-api declaration | 2026-12-06 | f94ab8b | — |
 | 3 | Raise bundle budget to 1.75 MB & wrap 3 E501 lines in test_playlist_cleaner.py | 2026-12-13 | 59811b7 | [20261213-bundle-budget-e501](.planning/quick/20261213-bundle-budget-e501) |
+| 261220-nhw | Fix Phase 48 live Steam Machine CDP and log-diff issues | 2026-12-20 | b5c3e89f | [261220-nhw-fix-phase-48-live-steam-machine-cdp-and-](./quick/261220-nhw-fix-phase-48-live-steam-machine-cdp-and-/) |
+| 261220-nuw | Fix rate-limit logging, 403 retryable, JamQrModal Escape, phase48 CDP tabs, and log watcher | 2026-12-20 | b5c3e89f | [261220-nuw-fix-rate-limit-logging-403-retryable-jam](./quick/261220-nuw-fix-rate-limit-logging-403-retryable-jam/) |
+| 261220-ny6 | Prevent premature circuit breaker close, silence plugin_event noise, bump TV pill focus wait | 2026-12-20 | b5c3e89f | [261220-ny6-prevent-premature-circuit-breaker-close-](./quick/261220-ny6-prevent-premature-circuit-breaker-close-/) |
+| 261220-o01 | Cap New Drops and Discovery artist-album rate-limit bursts | 2026-12-20 | b5c3e89f | [261220-o01-cap-new-drops-and-discovery-artist-album](./quick/261220-o01-cap-new-drops-and-discovery-artist-album/) |
 
 ## Deferred Items
 

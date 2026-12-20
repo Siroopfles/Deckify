@@ -1155,12 +1155,12 @@ function useModalTvHandlers(opts: {
 
   const handleEnterTvMode = useCallback(() => {
     setTvLayoutOverride("tv");
-    void rpcClient.setSetting("tv_layout_override", "tv").catch(() => {});
+    void rpcClient.setSetting("overlay.tv_layout_override", "tv").catch(() => {});
   }, [setTvLayoutOverride]);
 
   const handleExitTvMode = useCallback(() => {
     setTvLayoutOverride("handheld");
-    void rpcClient.setSetting("tv_layout_override", "handheld").catch(() => {});
+    void rpcClient.setSetting("overlay.tv_layout_override", "handheld").catch(() => {});
   }, [setTvLayoutOverride]);
 
   const handleToggleTvMode = useCallback(() => {

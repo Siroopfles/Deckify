@@ -245,6 +245,9 @@ async def search_spotify(
             "shows": shows_out,
             "episodes": episodes_out,
         }
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("search_spotify skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("search_spotify failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -863,6 +866,8 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
         except Exception as _exc:
             decky.logger.debug(f'[discovery:863] suppressed error: {_exc}')
     for aid in artist_ids[:6]:
+        if is_rate_limit_breaker_open():
+            break
         try:
             alb_data = await _exec(
                 _spotify_api_request,
@@ -875,6 +880,8 @@ async def _fetch_new_releases_section(token: str) -> list[dict]:
                 alb_id = alb.get("id") if isinstance(alb, dict) else None
                 if alb_id and alb_id not in personalized_albums:
                     personalized_albums[alb_id] = alb
+        except SpotifyRateLimitError:
+            break
         except Exception:
             continue
     if personalized_albums:
@@ -1014,6 +1021,9 @@ async def get_search_browse_categories(plugin) -> dict:
             )
 
     if not categories:
+        if is_rate_limit_breaker_open():
+            decky.logger.debug("get_search_browse_categories skipped Web API fallback: rate limit circuit breaker open")
+            return {"ok": True, "categories": [], "retryable": False, "rate_limited": True}
         try:
             token = await plugin._ensure_token()
             if token:
@@ -1039,7 +1049,26 @@ async def get_search_browse_categories(plugin) -> dict:
                             "uri": f"spotify:genre:{cid}",
                         }
                     )
-        except (SpotifyRateLimitError, Exception) as e:
+        except SpotifyRateLimitError as e:
+            decky.logger.debug(
+                "get_search_browse_categories Web API fallback skipped due to rate limit: %s",
+                e,
+            )
+            return {"ok": True, "categories": [], "retryable": False, "rate_limited": True}
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                decky.logger.warning(
+                    "get_search_browse_categories Web API fallback denied (HTTP %s): %s — not retrying",
+                    e.code,
+                    e,
+                )
+                return {"ok": True, "categories": [], "retryable": False}
+            decky.logger.warning(
+                "get_search_browse_categories Web API fallback failed (%s): %s",
+                type(e).__name__,
+                e,
+            )
+        except Exception as e:
             decky.logger.warning(
                 "get_search_browse_categories Web API fallback failed (%s): %s",
                 type(e).__name__,
@@ -1077,6 +1106,18 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
             )
 
     if not playlists:
+        if is_rate_limit_breaker_open():
+            decky.logger.debug(
+                "get_browse_category_playlists skipped Web API fallback for %s: rate limit circuit breaker open",
+                cid,
+            )
+            return {
+                "ok": True,
+                "category_id": cid,
+                "category_name": _strip_html(category_name or "").strip(),
+                "playlists": [],
+                "rate_limited": True,
+            }
         try:
             token = await plugin._ensure_token()
             if token:
@@ -1113,7 +1154,13 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
                             "track_count": track_count,
                         }
                     )
-        except (SpotifyRateLimitError, Exception) as e:
+        except SpotifyRateLimitError as e:
+            decky.logger.debug(
+                "get_browse_category_playlists Web API fallback skipped for %s due to rate limit: %s",
+                cid,
+                e,
+            )
+        except Exception as e:
             decky.logger.warning(
                 "get_browse_category_playlists Web API fallback failed for %s (%s): %s",
                 cid,
@@ -1129,7 +1176,8 @@ async def get_browse_category_playlists(plugin, category_id: str, category_name:
     }
 
 
-_NEW_DROPS_DEFAULT_TTL_S = 21600  # 6 hours
+_NEW_DROPS_DEFAULT_TTL_S = 86400  # 24 hours (protect Spotify 24h Development Mode quota)
+_NEW_DROPS_MAX_LIVE_FETCHES_PER_RUN = 8
 _NEW_DROPS_STATUS: dict[str, dict] = {}
 
 
@@ -1283,13 +1331,17 @@ async def get_new_drops(
     _NEW_DROPS_STATUS[profile_id] = dict(status)
 
     if not rate_limited:
+        live_fetches = 0
         for artist in artists:
             aid = artist["id"]
             if aid in releases_by_artist:
                 continue
+            if live_fetches >= _NEW_DROPS_MAX_LIVE_FETCHES_PER_RUN:
+                break
             if is_rate_limit_breaker_open():
                 rate_limited = True
                 break
+            live_fetches += 1
             try:
                 alb_data = await _exec(
                     _spotify_api_request,

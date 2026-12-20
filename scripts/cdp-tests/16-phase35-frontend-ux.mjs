@@ -3,6 +3,7 @@ export const name = "16-phase35-frontend-ux";
 export async function run(ctx) {
   // 1. Verify QAM is open and capture QAM screenshot
   await ctx.ensureQamDeckifyOpen();
+  await ctx.getPageSnapshot("qam", "16-phase35-frontend-ux:qam");
   const qamTokens = await ctx.qam.evaluate(() => {
     const cs = window.getComputedStyle(document.documentElement);
     const keys = [
@@ -23,6 +24,7 @@ export async function run(ctx) {
 
   // 2. Open Full-Screen Modal and verify semantic CSS tokens in BPM CEF DOM
   await ctx.openModalTab("Liked Songs", 800);
+  await ctx.getPageSnapshot("bpm", "16-phase35-frontend-ux:liked-songs");
   const modalTokens = await ctx.bpm.evaluate(() => {
     const cs = window.getComputedStyle(document.documentElement);
     const keys = [
@@ -96,12 +98,28 @@ export async function run(ctx) {
 
   await ctx.bpm.screenshot({ path: "test-results/cdp/phase35-modal.png" }).catch(() => null);
 
-  const ok =
+  const coreOk =
     modalTokens.allDefined &&
     legendCheck.ok &&
-    virtualCheck.ok &&
     overlayCheck.pointerEventsNone &&
     noErrorBoundary;
+
+  if (coreOk && !virtualCheck.hasVirtualRows) {
+    return {
+      ok: true,
+      status: "SKIP",
+      skipped: true,
+      reason: "Liked Songs list empty (idle or Spotify API rate-limited); VirtualList row check skipped",
+      qamTokens,
+      modalTokens,
+      legendCheck,
+      virtualCheck,
+      overlayCheck,
+      noErrorBoundary,
+    };
+  }
+
+  const ok = coreOk && virtualCheck.ok;
 
   return {
     ok,

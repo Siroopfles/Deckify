@@ -303,9 +303,19 @@ def _spotify_api_request(
         if not req.full_url.startswith("https://"):
             raise ValueError(f"Refusing non-HTTPS Spotify API URL: {req.full_url}")
         with _urlopen_no_redirect(req, timeout=10) as resp:  # nosec B310 - validated https:// scheme, no redirects
-            with _BREAKER_LOCK:
-                _BREAKER_FAILURES = 0
-            breaker.record_success()
+            prev_failures = 0
+            if not breaker.is_open():
+                with _BREAKER_LOCK:
+                    prev_failures = _BREAKER_FAILURES
+                    _BREAKER_FAILURES = 0
+                breaker.record_success()
+            if prev_failures > 0:
+                decky.logger.info(
+                    "Spotify API circuit breaker closed after %s %s (previous_failures=%d)",
+                    norm_method,
+                    endpoint,
+                    prev_failures,
+                )
             result: dict | None = None
             if resp.status != 204:
                 raw = _read_bounded(resp, MAX_SPOTIFY_API_BYTES)
@@ -335,9 +345,18 @@ def _spotify_api_request(
                 retry_after = 1.0
             with _BREAKER_LOCK:
                 _BREAKER_FAILURES += 1
+                failures = _BREAKER_FAILURES
                 exp_backoff = _BREAKER_BASE_SECONDS * (2 ** min(_BREAKER_FAILURES - 1, 6))
                 cooldown = min(_BREAKER_MAX_SECONDS, max(retry_after, exp_backoff))
             breaker.open_for(cooldown)
+            decky.logger.warning(
+                "Spotify API 429 rate limit on %s %s (retry_after=%.1fs, cooldown=%.1fs, failures=%d) — circuit breaker opened",
+                norm_method,
+                endpoint,
+                retry_after,
+                cooldown,
+                failures,
+            )
             err_to_raise = SpotifyRateLimitError(
                 f"Spotify API rate limited (retry after {cooldown:.1f}s)",
                 retry_after=cooldown,
