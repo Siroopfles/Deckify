@@ -718,18 +718,31 @@ async def _fetch_made_for_you_section(token: str, plugin=None) -> dict:
         return copy_m
 
     if cached_mixes or cached_blends or cached_dj:
-        cached_raw = [_with_cached_suffix(m) for m in cached_mixes if isinstance(m, dict)]
-        cached_raw.extend(_with_cached_suffix(b) for b in cached_blends if isinstance(b, dict))
-        if isinstance(cached_dj, dict):
-            cached_raw.append(dict(cached_dj))
-        merged_core, merged_blends, merged_dj = _partition_discovery_mixes(cached_raw + combined)
-        cached_uris = {
+        live_uris = {
             str(entry.get("uri"))
-            for entry in (cached_mixes + cached_blends)
+            for entry in combined
             if isinstance(entry, dict) and entry.get("uri")
         }
-        merged_core = [_with_cached_suffix(m) if m.get("uri") in cached_uris else m for m in merged_core]
-        merged_blends = [_with_cached_suffix(b) if b.get("uri") in cached_uris else b for b in merged_blends]
+        cached_raw = [
+            _with_cached_suffix(m)
+            for m in cached_mixes
+            if isinstance(m, dict) and str(m.get("uri") or "") not in live_uris
+        ]
+        cached_raw.extend(
+            _with_cached_suffix(b)
+            for b in cached_blends
+            if isinstance(b, dict) and str(b.get("uri") or "") not in live_uris
+        )
+        if isinstance(cached_dj, dict):
+            cached_raw.append(dict(cached_dj))
+        merged_core, merged_blends, merged_dj = _partition_discovery_mixes(combined + cached_raw)
+        cached_only_uris = {
+            str(entry.get("uri"))
+            for entry in (cached_mixes + cached_blends)
+            if isinstance(entry, dict) and entry.get("uri") and str(entry.get("uri")) not in live_uris
+        }
+        merged_core = [_with_cached_suffix(m) if m.get("uri") in cached_only_uris else m for m in merged_core]
+        merged_blends = [_with_cached_suffix(b) if b.get("uri") in cached_only_uris else b for b in merged_blends]
         if merged_core or merged_blends or merged_dj:
             return {
                 "made_for_you": merged_core,
@@ -1092,11 +1105,7 @@ async def get_search_browse_categories(plugin) -> dict:
                     if not cid or not name:
                         continue
                     icons = item.get("icons") or []
-                    img_url = (
-                        icons[0].get("url")
-                        if (isinstance(icons, list) and icons and isinstance(icons[0], dict))
-                        else None
-                    )
+                    img_url = _image_url(icons) if isinstance(icons, list) else None
                     categories.append(
                         {
                             "id": cid,
@@ -1264,7 +1273,8 @@ def _is_within_last_n_days(
             return end >= cutoff and start <= (ref_today + timedelta(days=1))
         if prec == "year" and len(parts) >= 1:
             year = int(parts[0])
-            return date(year, 12, 31) >= cutoff and date(year, 1, 1) <= (ref_today + timedelta(days=1))
+            # Year-precision dates are ambiguous; only match if Jan 1 falls inside the window.
+            return cutoff <= date(year, 1, 1) <= (ref_today + timedelta(days=1))
     except (TypeError, ValueError):
         return False
     return False

@@ -172,16 +172,23 @@ async def get_offline_status(plugin_or_ctx, uris: list[str] | None = None) -> di
         items = {}
     low_space = not guard.get("allowed", True)
     if low_space:
-        downloading_uris = [
-            str(entry.get("uri") or k)
+        downloading_entries = [
+            (k, str(entry.get("uri") or k))
             for k, entry in items.items()
             if isinstance(entry, dict) and entry.get("offline_state") == "downloading"
         ]
-        if downloading_uris:
-            for dl_uri in downloading_uris:
-                await _exec(cdp_offline.cdp_set_offline_download, dl_uri, False)
-                if dl_uri in items and isinstance(items[dl_uri], dict):
-                    items[dl_uri]["offline_state"] = "paused_low_space"
+        if downloading_entries:
+            for item_key, dl_uri in downloading_entries:
+                try:
+                    await _exec(cdp_offline.cdp_set_offline_download, dl_uri, False)
+                    if item_key in items and isinstance(items[item_key], dict):
+                        items[item_key]["offline_state"] = "paused_low_space"
+                    elif dl_uri in items and isinstance(items[dl_uri], dict):
+                        items[dl_uri]["offline_state"] = "paused_low_space"
+                except Exception as pause_exc:
+                    decky.logger.warning(
+                        "Failed to pause download %s on low disk space: %s", dl_uri, pause_exc
+                    )
             await decky.emit("low_disk_space", guard)
     return {
         **(status_res if isinstance(status_res, dict) else {"ok": True}),

@@ -707,9 +707,12 @@ def _cleanup_deleted_playlist_refs(plugin, pid: str) -> tuple[list, list]:
             pids = folder.get("playlist_ids")
             if isinstance(pids, list):
                 folder["playlist_ids"] = [x for x in pids if x not in targets]
-            nested = folder.get("folders")
+            nested = folder.get("subfolders")
             if isinstance(nested, list):
                 _clean_folders(nested)
+            legacy_nested = folder.get("folders")
+            if isinstance(legacy_nested, list):
+                _clean_folders(legacy_nested)
 
     folders = settings.get("playlist_folders")
     if isinstance(folders, list):
@@ -949,9 +952,12 @@ async def remove_track_from_playlist(
     if not pid or not uri:
         return {"ok": False, "error": "Missing playlist_id or track_uri"}
     if is_offline_or_travel_mode(plugin) and get_active_storage() is not None:
+        dedupe_key = f"playlist:{pid}:track:{uri}"
+        if position is not None or uid:
+            dedupe_key = f"{dedupe_key}:pos:{position}:uid:{uid}"
         enqueue_offline_mutation(
             "playlist_remove",
-            f"playlist:{pid}:track:{uri}",
+            dedupe_key,
             {
                 "playlist_id": pid,
                 "track_uri": uri,
@@ -966,7 +972,15 @@ async def remove_track_from_playlist(
 
     item_obj: dict = {"uri": uri}
     if position is not None:
-        item_obj["positions"] = [int(position)]
+        if isinstance(position, bool):
+            return {"ok": False, "error": "Invalid position"}
+        try:
+            pos_int = int(position)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Invalid position"}
+        if pos_int < 0:
+            return {"ok": False, "error": "Invalid position"}
+        item_obj["positions"] = [pos_int]
 
     try:
         try:
@@ -1000,9 +1014,14 @@ async def remove_track_from_playlist(
                         uri,
                         str(uid or ""),
                     )
-                    if cdp_res.get("ok"):
+                    if isinstance(cdp_res, dict) and cdp_res.get("ok"):
                         return {"ok": True, "source": "cdp"}
-                    return {"ok": False, "error": cdp_res.get("error") or _parse_spotify_error(e2)}
+                    err_msg = (
+                        cdp_res.get("error")
+                        if isinstance(cdp_res, dict)
+                        else None
+                    ) or _parse_spotify_error(e2)
+                    return {"ok": False, "error": err_msg}
                 raise
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": _parse_spotify_error(e)}
@@ -1370,6 +1389,25 @@ async def clean_playlist_tracks(
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
+        if (
+            undo_id
+            and removed_so_far > 0
+            and storage is not None
+            and hasattr(storage, "update_cleaner_snapshot_items")
+        ):
+            try:
+                storage.update_cleaner_snapshot_items(
+                    undo_id,
+                    removable[:removed_so_far],
+                    snapshot_id=current_snapshot_id,
+                )
+            except Exception as trim_exc:
+                decky.logger.warning(
+                    "clean_playlist_tracks(%s): failed to trim undo snapshot %s: %s",
+                    pid,
+                    undo_id,
+                    trim_exc,
+                )
         return {
             "ok": False,
             "error": _parse_spotify_error(e),
@@ -1378,6 +1416,25 @@ async def clean_playlist_tracks(
             "removed_count": removed_so_far,
         }
     except Exception as e:
+        if (
+            undo_id
+            and removed_so_far > 0
+            and storage is not None
+            and hasattr(storage, "update_cleaner_snapshot_items")
+        ):
+            try:
+                storage.update_cleaner_snapshot_items(
+                    undo_id,
+                    removable[:removed_so_far],
+                    snapshot_id=current_snapshot_id,
+                )
+            except Exception as trim_exc:
+                decky.logger.warning(
+                    "clean_playlist_tracks(%s): failed to trim undo snapshot %s: %s",
+                    pid,
+                    undo_id,
+                    trim_exc,
+                )
         decky.logger.error("clean_playlist_tracks(%s) failed: %s", pid, e)
         return {
             "ok": False,

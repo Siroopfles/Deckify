@@ -1,5 +1,6 @@
 """Library catalog handlers: liked tracks, albums, artists, recently played, and images."""
 
+import asyncio
 import base64
 import re
 import urllib.error
@@ -145,20 +146,25 @@ async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
     try:
         album_img = None
         album_name = ""
-        try:
-            alb_data = await _exec(_spotify_api_request, f"albums/{safe_album_id}", token, "GET")
-            if isinstance(alb_data, dict):
-                album_img = _image_url(alb_data.get("images") or [])
-                album_name = alb_data.get("name", "")
-        except Exception as _exc:
-            decky.logger.debug(f'[catalog:130] suppressed error: {_exc}')
-
         safe_offset = max(0, int(offset))
-        data = await _exec(
-            _spotify_api_request,
-            f"albums/{safe_album_id}/tracks", token, "GET",
-            {"limit": 50, "offset": safe_offset},
+        alb_data, data = await asyncio.gather(
+            _exec(_spotify_api_request, f"albums/{safe_album_id}", token, "GET"),
+            _exec(
+                _spotify_api_request,
+                f"albums/{safe_album_id}/tracks",
+                token,
+                "GET",
+                {"limit": 50, "offset": safe_offset},
+            ),
+            return_exceptions=True,
         )
+        if isinstance(data, BaseException):
+            raise data
+        if isinstance(alb_data, dict):
+            album_img = _image_url(alb_data.get("images") or [])
+            album_name = alb_data.get("name", "")
+        elif isinstance(alb_data, BaseException):
+            decky.logger.debug(f"[catalog:130] suppressed error: {alb_data}")
         items = data.get("items", []) if isinstance(data, dict) else []
         tracks = []
         for t in items:
@@ -187,26 +193,43 @@ async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
 
 
 async def get_followed_artists(plugin) -> dict:
-    """Fetch followed artists from user library."""
+    """Fetch followed artists from user library (paginated via cursor)."""
     token = await plugin._ensure_token()
     if not token:
         return {"ok": False, "error": "Not authenticated"}
     try:
-        data = await _exec(
-            _spotify_api_request, "me/following", token, "GET",
-            {"type": "artist", "limit": 50},
-        )
-        artists_data = data.get("artists", {}) if data else {}
-        items = artists_data.get("items", [])
-        artists = []
-        for a in items:
-            images = a.get("images") or []
-            artists.append({
-                "id": a["id"],
-                "name": a.get("name", ""),
-                "image_url": _image_url(images),
-                "artwork_url": _image_url(images),
-            })
+        artists: list[dict] = []
+        seen_ids: set[str] = set()
+        after_cursor: str | None = None
+        for _ in range(20):
+            params: dict = {"type": "artist", "limit": 50}
+            if after_cursor:
+                params["after"] = after_cursor
+            data = await _exec(_spotify_api_request, "me/following", token, "GET", params)
+            artists_data = data.get("artists", {}) if isinstance(data, dict) else {}
+            items = artists_data.get("items") or []
+            if not items:
+                break
+            for a in items:
+                if not isinstance(a, dict) or not a.get("id"):
+                    continue
+                aid = str(a["id"])
+                if aid in seen_ids:
+                    continue
+                seen_ids.add(aid)
+                images = a.get("images") or []
+                img = _image_url(images)
+                artists.append({
+                    "id": aid,
+                    "name": a.get("name", ""),
+                    "image_url": img,
+                    "artwork_url": img,
+                })
+            cursors = artists_data.get("cursors") if isinstance(artists_data, dict) else None
+            next_after = cursors.get("after") if isinstance(cursors, dict) else None
+            if not next_after or next_after == after_cursor or len(items) < 50:
+                break
+            after_cursor = str(next_after)
         return {"ok": True, "artists": artists}
     except SpotifyRateLimitError as e:
         decky.logger.debug("get_followed_artists skipped due to rate limit: %s", e)
@@ -374,41 +397,63 @@ async def get_artist_all_tracks(
             },
         )
         album_items = (albums_data or {}).get("items") or []
-        tracks: list[dict] = []
-        for alb in album_items:
+        sem = asyncio.Semaphore(3)
+
+        async def _fetch_album_tracks_all(alb: dict) -> list[dict]:
             if not alb or not isinstance(alb, dict):
-                continue
+                return []
             alb_id = str(alb.get("id") or "").strip()
             if not alb_id:
-                continue
+                return []
             safe_alb_id = urllib.parse.quote(alb_id, safe="")
             alb_name = alb.get("name", "")
             img_url = _image_url(alb.get("images") or [])
-            alb_tracks_data = await _exec(
-                _spotify_api_request,
-                f"albums/{safe_alb_id}/tracks",
-                token,
-                "GET",
-                {"limit": 50},
-            )
-            for t in (alb_tracks_data or {}).get("items") or []:
-                if not t or not isinstance(t, dict):
-                    continue
-                t_artists = [a for a in (t.get("artists") or []) if isinstance(a, dict)]
-                artists_str = ", ".join(a.get("name", "") for a in t_artists if a.get("name"))
-                first_artist_id = t_artists[0].get("id", "") if t_artists else clean_id
-                tracks.append({
-                    "id": t.get("id"),
-                    "name": t.get("name", ""),
-                    "artist": artists_str,
-                    "artist_id": first_artist_id,
-                    "album": alb_name,
-                    "album_id": alb_id,
-                    "uri": t.get("uri", ""),
-                    "duration_ms": int(t.get("duration_ms") or 0),
-                    "image_url": img_url,
-                    "artwork_url": img_url,
-                })
+            alb_tracks: list[dict] = []
+            async with sem:
+                offset = 0
+                for _ in range(10):
+                    alb_tracks_data = await _exec(
+                        _spotify_api_request,
+                        f"albums/{safe_alb_id}/tracks",
+                        token,
+                        "GET",
+                        {"limit": 50, "offset": offset},
+                    )
+                    page_items = (alb_tracks_data or {}).get("items") or []
+                    for t in page_items:
+                        if not t or not isinstance(t, dict):
+                            continue
+                        t_artists = [a for a in (t.get("artists") or []) if isinstance(a, dict)]
+                        artists_str = ", ".join(a.get("name", "") for a in t_artists if a.get("name"))
+                        first_artist_id = t_artists[0].get("id", "") if t_artists else clean_id
+                        alb_tracks.append({
+                            "id": t.get("id"),
+                            "name": t.get("name", ""),
+                            "artist": artists_str,
+                            "artist_id": first_artist_id,
+                            "album": alb_name,
+                            "album_id": alb_id,
+                            "uri": t.get("uri", ""),
+                            "duration_ms": int(t.get("duration_ms") or 0),
+                            "image_url": img_url,
+                            "artwork_url": img_url,
+                        })
+                    total = int((alb_tracks_data or {}).get("total") or 0)
+                    offset += len(page_items)
+                    if not page_items or len(page_items) < 50 or (total and offset >= total):
+                        break
+            return alb_tracks
+
+        results = await asyncio.gather(
+            *(_fetch_album_tracks_all(alb) for alb in album_items),
+            return_exceptions=True,
+        )
+        tracks: list[dict] = []
+        for res in results:
+            if isinstance(res, list):
+                tracks.extend(res)
+            elif isinstance(res, BaseException):
+                decky.logger.debug("get_artist_all_tracks album fetch error: %s", res)
         await plugin._annotate_tracks_liked(token, tracks)
         total_albums = int((albums_data or {}).get("total") or 0)
         next_offset = clamped_offset + len(album_items)

@@ -1375,6 +1375,42 @@ class StorageService:
                 "created_at": float(row["created_at"]),
             }
 
+    def update_cleaner_snapshot_items(
+        self,
+        undo_id: str,
+        items: list[dict[str, Any]],
+        snapshot_id: str | None = None,
+        profile_id: str | None = None,
+    ) -> bool:
+        """Atomically replace removed_items_json (and optional snapshot_id) for an unrestored snapshot (P46-FU-01)."""
+        clean_undo_id = str(undo_id or "").strip()
+        if not clean_undo_id:
+            return False
+        raw_items = json.dumps(list(items or []))
+        with self._lock:
+            pid = self._resolve_profile_id(profile_id)
+            conn = self._require_conn()
+            with conn:
+                if snapshot_id is not None:
+                    cur = conn.execute(
+                        """
+                        UPDATE playlist_cleaner_snapshots
+                        SET removed_items_json = ?, snapshot_id = ?
+                        WHERE undo_id = ? AND profile_id = ? AND restored = 0
+                        """,
+                        (raw_items, str(snapshot_id or ""), clean_undo_id, pid),
+                    )
+                else:
+                    cur = conn.execute(
+                        """
+                        UPDATE playlist_cleaner_snapshots
+                        SET removed_items_json = ?
+                        WHERE undo_id = ? AND profile_id = ? AND restored = 0
+                        """,
+                        (raw_items, clean_undo_id, pid),
+                    )
+                return int(cur.rowcount or 0) == 1
+
     def mark_cleaner_snapshot_restored(self, undo_id: str, profile_id: str | None = None) -> bool:
         """Atomically mark a snapshot restored (0 -> 1); returns True only on first claim."""
         clean_undo_id = str(undo_id or "").strip()
