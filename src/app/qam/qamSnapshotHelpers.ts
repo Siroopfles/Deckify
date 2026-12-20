@@ -65,7 +65,7 @@ export interface StatusHandlers {
   setRemoteDeviceName: (n: string | null) => void;
   setRunning: (r: boolean) => void;
   setSettings: React.Dispatch<React.SetStateAction<EngineSettings>>;
-  setTrackMeta: (t: TrackMeta) => void;
+  setTrackMeta: (t: TrackMeta | null) => void;
   setIsPlaying: (p: boolean) => void;
   setServerPositionMs: (ms: number) => void;
   setDurationMs: (ms: number) => void;
@@ -79,7 +79,7 @@ export interface StatusHandlers {
   setEcoStatus: (e: EcoStatusInfo | null) => void;
   setPlaybackSpeed: (s: number) => void;
   setTravelModeEnabled: (t: boolean) => void;
-  setActiveDeviceId: (id: string) => void;
+  setActiveDeviceId: (id: string | null) => void;
 }
 
 export function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers): void {
@@ -90,7 +90,11 @@ export function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers)
   syncRuntimeStatus(status);
   h.setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
   const t = status.track || status.track_meta;
-  if (t) h.setTrackMeta(t);
+  if (t) {
+    h.setTrackMeta(t);
+  } else if (!status.is_playing) {
+    h.setTrackMeta(null);
+  }
   h.setIsPlaying(Boolean(status.is_playing));
   h.setServerPositionMs(status.position_ms || 0);
   h.setDurationMs(status.duration_ms || t?.duration_ms || 0);
@@ -108,7 +112,11 @@ export function applyMetadataSnapshot(status: StatusResponse, h: StatusHandlers)
   if (status.eco_status !== undefined) h.setEcoStatus(status.eco_status ?? null);
   if (typeof status.playback_speed === "number") h.setPlaybackSpeed(status.playback_speed);
   if (typeof status.travel_mode_enabled === "boolean") h.setTravelModeEnabled(status.travel_mode_enabled);
-  if (status.active_device?.id) h.setActiveDeviceId(status.active_device.id);
+  if (status.active_device?.id) {
+    h.setActiveDeviceId(status.active_device.id);
+  } else if (status.active_device === null) {
+    h.setActiveDeviceId(null);
+  }
 }
 
 export function applyStatusSnapshot(status: StatusResponse, h: StatusHandlers): void {
@@ -119,8 +127,9 @@ export function applyStatusSnapshot(status: StatusResponse, h: StatusHandlers): 
 export function findLocalDeckDevice(devices: SpotifyDevice[], targetName: string): SpotifyDevice | undefined {
   const normalizedTarget = targetName.trim().toLowerCase();
   return (
-    devices.find((d) => d.name?.trim().toLowerCase() === normalizedTarget) ||
-    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-    devices.find((d) => !d.is_active)
+    (normalizedTarget
+      ? devices.find((d) => d.name?.trim().toLowerCase() === normalizedTarget)
+      : undefined) ||
+    devices.find((d) => d.name?.trim().toLowerCase().includes("deck"))
   );
 }

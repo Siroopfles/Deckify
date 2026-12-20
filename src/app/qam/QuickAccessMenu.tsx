@@ -1060,15 +1060,14 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
 interface QamMiniPlayerProps {
   trackMeta: TrackMeta | null;
   isPlaying: boolean;
-  positionMs: number;
+  serverPositionMs: number;
   durationMs: number;
   isPodcast: boolean;
   playbackSpeed: number;
   shuffleState: boolean;
   repeatState: "off" | "context" | "track";
   isLiked: boolean;
-  onSeek: (sec: number) => void;
-  onSeekDelta: (deltaSec: number) => void;
+  onSeekCommit: (targetMs: number) => Promise<void>;
   onCycleSpeed: () => void;
   onToggleShuffle: () => void;
   onPrev: () => void;
@@ -1077,28 +1076,6 @@ interface QamMiniPlayerProps {
   onCycleRepeat: () => void;
   onToggleLike: () => void;
 }
-
-const QamDjInterludeProgress: FC<{ positionMs: number }> = ({ positionMs }) => (
-  <PanelSectionRow>
-    <div style={{ width: "100%", padding: "4px 0" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
-        <span>{formatMs(positionMs)}</span>
-        <span>DJ X</span>
-      </div>
-      <div style={{ width: "100%", height: 4, borderRadius: 2, background: "rgba(255, 255, 255, 0.2)", overflow: "hidden" }}>
-        <div
-          style={{
-            width: `${Math.min(100, Math.max(8, (positionMs / 25000) * 100))}%`,
-            height: "100%",
-            background: "var(--deckify-accent, #1DB954)",
-            borderRadius: 2,
-            transition: "width 0.25s linear",
-          }}
-        />
-      </div>
-    </div>
-  </PanelSectionRow>
-);
 
 const QamPodcastControls: FC<{
   playbackSpeed: number;
@@ -1132,12 +1109,114 @@ const QamPodcastControls: FC<{
   );
 };
 
+/**
+ * Leaf component that owns usePlaybackClock so 1 Hz ticks and scrubbing never
+ * re-render the QuickAccessMenu root (APP-18, D-06).
+ */
+const QamProgressLeaf: FC<{
+  serverPositionMs: number;
+  isPlaying: boolean;
+  durationMs: number;
+  trackId: string | undefined;
+  mediaType?: string | null;
+  isPodcast: boolean;
+  playbackSpeed: number;
+  onSeekCommit: (targetMs: number) => Promise<void>;
+  onCycleSpeed: () => void;
+}> = ({
+  serverPositionMs,
+  isPlaying,
+  durationMs,
+  trackId,
+  mediaType,
+  isPodcast,
+  playbackSpeed,
+  onSeekCommit,
+  onCycleSpeed,
+}) => {
+  const clock = usePlaybackClock({
+    serverPositionMs,
+    isPlaying,
+    durationMs,
+    trackId,
+    onSeekCommit,
+  });
+  const durationSec = Math.floor(durationMs / 1000);
+  const positionSec = Math.floor(clock.positionMs / 1000);
+  const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (clock.positionMs / durationMs) * 100)) : 0;
+
+  if (durationSec <= 0 && mediaType === "dj_interlude") {
+    return (
+      <PanelSectionRow>
+        <div style={{ width: "100%", padding: "4px 0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
+            <span>{formatMs(positionSec * 1000)}</span>
+            <span>DJ X</span>
+          </div>
+          <div style={{ width: "100%", height: 4, borderRadius: 2, background: "rgba(255, 255, 255, 0.2)", overflow: "hidden" }}>
+            <div
+              style={{
+                width: `${Math.min(100, Math.max(8, ((positionSec * 1000) / 25000) * 100))}%`,
+                height: "100%",
+                background: "var(--deckify-accent, #1DB954)",
+                borderRadius: 2,
+                transition: "width 0.25s linear",
+              }}
+            />
+          </div>
+        </div>
+      </PanelSectionRow>
+    );
+  }
+  if (durationSec <= 0) return null;
+
+  return (
+    <PanelSectionRow>
+      <div style={{ width: "100%" }}>
+        <div
+          aria-hidden="true"
+          style={{
+            height: 2,
+            width: "100%",
+            borderRadius: 2,
+            background: "rgba(255, 255, 255, 0.12)",
+            overflow: "hidden",
+            marginBottom: 4,
+          }}
+        >
+          <div
+            style={{
+              height: "100%",
+              width: `${progressPct.toFixed(2)}%`,
+              background: "var(--deckify-accent, #1DB954)",
+              transition: isPlaying ? "width 250ms linear" : "none",
+            }}
+          />
+        </div>
+        <SliderField
+          label={`${formatMs(positionSec * 1000)} / ${formatMs(durationMs)}`}
+          value={positionSec}
+          min={0}
+          max={durationSec}
+          step={1}
+          onChange={(sec) => clock.scrubTo(sec * 1000)}
+        />
+        {isPodcast && (
+          <QamPodcastControls
+            playbackSpeed={playbackSpeed}
+            onSeekDelta={(delta) => clock.scrubDelta(delta * 1000)}
+            onCycleSpeed={onCycleSpeed}
+          />
+        )}
+      </div>
+    </PanelSectionRow>
+  );
+};
+
 const QamMiniPlayer: FC<QamMiniPlayerProps> = (props) => {
-  const { trackMeta, isPlaying, positionMs, durationMs, isPodcast, playbackSpeed } = props;
+  const { trackMeta, isPlaying, serverPositionMs, durationMs, isPodcast, playbackSpeed } = props;
   if (!trackMeta?.name) return null;
 
-  const durationSec = Math.floor(durationMs / 1000);
-  const positionSec = Math.floor(positionMs / 1000);
   const artworkUrl = trackMeta.artwork_url || trackMeta.image_url;
 
   return (
@@ -1168,17 +1247,17 @@ const QamMiniPlayer: FC<QamMiniPlayerProps> = (props) => {
           </span>
         </Field>
       </PanelSectionRow>
-      {durationSec <= 0 && trackMeta.media_type === "dj_interlude" && (
-        <QamDjInterludeProgress positionMs={positionMs} />
-      )}
-      {durationSec > 0 && (
-        <PanelSectionRow>
-          <div style={{ width: "100%" }}>
-            <SliderField label={`${formatMs(positionMs)} / ${formatMs(durationMs)}`} value={positionSec} min={0} max={durationSec} step={1} onChange={props.onSeek} />
-            {isPodcast && <QamPodcastControls playbackSpeed={playbackSpeed} onSeekDelta={props.onSeekDelta} onCycleSpeed={props.onCycleSpeed} />}
-          </div>
-        </PanelSectionRow>
-      )}
+      <QamProgressLeaf
+        serverPositionMs={serverPositionMs}
+        isPlaying={isPlaying}
+        durationMs={durationMs}
+        trackId={trackMeta.track_id || trackMeta.id}
+        mediaType={trackMeta.media_type}
+        isPodcast={isPodcast}
+        playbackSpeed={playbackSpeed}
+        onSeekCommit={props.onSeekCommit}
+        onCycleSpeed={props.onCycleSpeed}
+      />
       <QamTransportRow
         isPlaying={isPlaying}
         shuffleState={props.shuffleState}
@@ -1544,25 +1623,41 @@ type QamState = ReturnType<typeof useQamState>;
 
 function useQamRefreshers(s: QamState) {
   const lastStatusRef = useRef<StatusResponse | null>(null);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
   const sRef = useRef(s);
   sRef.current = s;
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const refreshStatus = useCallback(async () => {
+    if (inFlightRef.current || !mountedRef.current) return;
+    inFlightRef.current = true;
     const st = sRef.current;
     try {
       const status = await backendGetStatus();
+      if (!mountedRef.current) return;
       if (!status || !shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) return;
       lastStatusRef.current = status;
       applyStatusSnapshot(status, st);
       const auth = await backendGetAuthStatus().catch(() => null);
+      if (!mountedRef.current) return;
       if (auth) {
         st.setAuthenticated(auth.authenticated);
         st.setNeedsReauth(auth.needs_reauth);
+        if (auth.authenticated && !auth.needs_reauth && st.qrUrl) {
+          st.setQrUrl(null);
+          st.setPendingClientId(null);
+        }
       }
       // Gap-fix 47-02: lightweight pending check, only while the QR login
       // is open and only on this existing refresh interval.
-      if (st.qrUrl) {
+      if (st.qrUrl && (!auth || !auth.authenticated || auth.needs_reauth)) {
         const pending = await backendGetPendingClientId().catch(() => null);
+        if (!mountedRef.current) return;
         if (pending?.pending) {
           st.setPendingClientId({
             maskedClientId: pending.masked_client_id ?? "",
@@ -1578,6 +1673,8 @@ function useQamRefreshers(s: QamState) {
       }
     } catch (err: unknown) {
       console.debug("[Deckify QAM] refreshStatus failed", err);
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
 
@@ -1614,7 +1711,11 @@ function useQamRefreshers(s: QamState) {
     refreshStatus();
     refreshDevices();
     refreshOutboxState();
-    const interval = setInterval(() => { refreshStatus(); }, 3000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (sRef.current.ecoStatus?.engine_sleeping) return;
+      void refreshStatus();
+    }, 3000);
     return () => clearInterval(interval);
   }, [refreshStatus, refreshDevices, refreshOutboxState]);
 
@@ -1641,9 +1742,15 @@ function useQamTransportActions(
   const trackStepAccumulatorRef = useRef(
     createStepAccumulator(150, async (netSteps) => {
       const action = netSteps > 0 ? "next" : "previous";
+      const count = Math.min(Math.abs(netSteps), 10);
       try {
-        const res = await backendControlPlayback(action, "");
-        if (res && res.ok === false) showActionError(res.error);
+        for (let i = 0; i < count; i++) {
+          const res = await backendControlPlayback(action, "");
+          if (res && res.ok === false) {
+            showActionError(res.error);
+            break;
+          }
+        }
       } catch (err: unknown) {
         showActionError(getErrorMessage(err));
       }
@@ -1666,24 +1773,54 @@ function useQamTransportActions(
     refreshStatus();
   };
   const handleToggleShuffle = async () => {
-    const next = !s.shuffleState;
+    const prev = s.shuffleState;
+    const next = !prev;
     s.setShuffleState(next);
-    await backendSetShuffle(next, "");
+    try {
+      const res = await backendSetShuffle(next, "");
+      if (res && res.ok === false) {
+        s.setShuffleState(prev);
+        showActionError(res.error);
+      }
+    } catch (err: unknown) {
+      s.setShuffleState(prev);
+      showActionError(getErrorMessage(err));
+    }
   };
   const handleCycleRepeat = async () => {
     const order: ("off" | "context" | "track")[] = ["off", "context", "track"];
-    const next = order[(order.indexOf(s.repeatState) + 1) % order.length];
+    const prev = s.repeatState;
+    const next = order[(order.indexOf(prev) + 1) % order.length];
     s.setRepeatState(next);
-    await backendSetRepeat(next, "");
+    try {
+      const res = await backendSetRepeat(next, "");
+      if (res && res.ok === false) {
+        s.setRepeatState(prev);
+        showActionError(res.error);
+      }
+    } catch (err: unknown) {
+      s.setRepeatState(prev);
+      showActionError(getErrorMessage(err));
+    }
   };
   const handleToggleLike = async () => {
     const tid = s.trackMeta?.track_id || s.trackMeta?.id;
     if (!tid) return;
-    const res = await backendToggleLike(tid, null);
-    if (res.ok) {
-      const next = Boolean(res.is_liked);
-      s.setIsLiked(next);
-      runtimeState.cachedIsLiked = next;
+    const prev = s.isLiked;
+    s.setIsLiked(!prev);
+    try {
+      const res = await backendToggleLike(tid, null);
+      if (res?.ok) {
+        const next = Boolean(res.is_liked);
+        s.setIsLiked(next);
+        runtimeState.cachedIsLiked = next;
+      } else {
+        s.setIsLiked(prev);
+        showActionError(res?.error);
+      }
+    } catch (err: unknown) {
+      s.setIsLiked(prev);
+      showActionError(getErrorMessage(err));
     }
   };
   const handleVolumeChange = (val: number) => {
@@ -1899,7 +2036,6 @@ function useQamOutboxAndSettingsActions(
 
 interface RenderQamSectionsArgs {
   s: QamState;
-  clock: ReturnType<typeof usePlaybackClock>;
   ecoSleepVisible: boolean;
   featureStatuses: FeatureStatus[];
   refreshStatus: () => Promise<void>;
@@ -2055,7 +2191,7 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
 };
 
 function renderQamSections({
-  s, clock, ecoSleepVisible, featureStatuses, refreshStatus, handleProfileSwitched, transport, engine, actions, t,
+  s, ecoSleepVisible, featureStatuses, refreshStatus, handleProfileSwitched, transport, engine, actions, t,
 }: RenderQamSectionsArgs) {
   const currentTvOverride: TvLayoutOverride =
     s.settings.tv_layout_override === "tv" || s.settings.tv_layout_override === "handheld"
@@ -2124,11 +2260,13 @@ function renderQamSections({
         onSync={() => void actions.handleSyncOutboxNow()} onClear={() => void actions.handleClearOutbox()}
       />
       <QamMiniPlayer
-        trackMeta={s.trackMeta} isPlaying={s.isPlaying} positionMs={clock.positionMs} durationMs={s.durationMs}
+        trackMeta={s.trackMeta} isPlaying={s.isPlaying} serverPositionMs={s.serverPositionMs} durationMs={s.durationMs}
         isPodcast={isSpokenContent(s.trackMeta)} playbackSpeed={s.playbackSpeed} shuffleState={s.shuffleState}
         repeatState={s.repeatState} isLiked={s.isLiked}
-        onSeek={(sec) => clock.scrubTo(sec * 1000)}
-        onSeekDelta={(delta) => clock.scrubDelta(delta * 1000)}
+        onSeekCommit={async (targetMs) => {
+          try { await backendSeekPlayback(targetMs, ""); }
+          catch (err: unknown) { console.debug("[Deckify QAM] seek failed", err); }
+        }}
         onCycleSpeed={actions.handleCycleSpeed} onToggleShuffle={transport.handleToggleShuffle}
         onPrev={() => transport.trackStepAccumulatorRef.current.step(-1)} onPlayPause={transport.handlePlayPause}
         onNext={() => transport.trackStepAccumulatorRef.current.step(1)}
@@ -2236,17 +2374,6 @@ export const QuickAccessMenu: FC = () => {
   }, [refreshStatus]);
   useQamEventSubscriptions({ ...s, dockToastEnabledRef, resilienceToastEnabledRef });
 
-  const clock = usePlaybackClock({
-    serverPositionMs: s.serverPositionMs,
-    isPlaying: s.isPlaying,
-    durationMs: s.durationMs,
-    trackId: s.trackMeta?.track_id || s.trackMeta?.id,
-    onSeekCommit: async (targetMs) => {
-      try { await backendSeekPlayback(targetMs, ""); }
-      catch (err: unknown) { console.debug("[Deckify QAM] seek failed", err); }
-    },
-  });
-
   const showActionError = useCallback((message?: string | null) => {
     toaster.toast({ title: "Deckify", body: `Action failed: ${message || "Request failed"}. Try again in a moment.`, duration: 3000 });
   }, []);
@@ -2269,7 +2396,6 @@ export const QuickAccessMenu: FC = () => {
       <DeckifyErrorBoundary mode="card" label="Deckify" tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
         {renderQamSections({
           s,
-          clock,
           ecoSleepVisible: Boolean(isFeatureActive(featureStatuses, "eco") && s.ecoStatus?.engine_sleeping),
           featureStatuses,
           refreshStatus,

@@ -41,9 +41,10 @@ export function findLocalDeckDevice<T extends LocalDeviceCandidate>(
 ): T | undefined {
   const normalized = targetName.trim().toLowerCase();
   return (
-    devices.find((d) => d.name?.trim().toLowerCase() === normalized) ||
-    devices.find((d) => d.name?.trim().toLowerCase().includes("deck")) ||
-    devices.find((d) => !d.is_active)
+    (normalized
+      ? devices.find((d) => d.name?.trim().toLowerCase() === normalized)
+      : undefined) ||
+    devices.find((d) => d.name?.trim().toLowerCase().includes("deck"))
   );
 }
 

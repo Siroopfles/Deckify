@@ -1210,21 +1210,40 @@ function useModalQueueHandlers(opts: {
   const { queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue } = opts;
 
   const handlePlayQueueTrack = useCallback(async (clickedTrack: TrackItem, idx: number) => {
+    const seq = ++queueSeqRef.current;
+    const prevTracks = queueTracks;
+    let prevStatus: StatusResponse | null = null;
     setQueueTracks(queueTracks.slice(idx + 1));
     const promotedMeta = buildPromotedTrackMeta(clickedTrack);
-    setStatus((prev) =>
-      prev
+    setStatus((prev) => {
+      prevStatus = prev;
+      return prev
         ? { ...prev, is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta }
-        : ({ is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta } as StatusResponse),
-    );
+        : ({ is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta } as StatusResponse);
+    });
     const uris = queueTracks.slice(idx).map((x) => x.uri).filter(Boolean) as string[];
     try {
       const res = await rpcClient.playTracks(null, null, uris, 0);
-      showToast(res && !res.ok && res.error ? res.error : "Playback started");
-    } catch { showToast("Failed to start playback"); }
+      if (res && !res.ok) {
+        if (seq === queueSeqRef.current) {
+          setQueueTracks(prevTracks);
+          setStatus(prevStatus);
+        }
+        showToast(res.error || "Failed to start playback");
+        return;
+      }
+      showToast("Playback started");
+    } catch {
+      if (seq === queueSeqRef.current) {
+        setQueueTracks(prevTracks);
+        setStatus(prevStatus);
+      }
+      showToast("Failed to start playback");
+      return;
+    }
     refreshStatus();
     setTimeout(async () => { await loadQueue(); await refreshStatus(); }, 600);
-  }, [queueTracks, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue]);
+  }, [queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue]);
 
   const handleReorderQueueTrack = useCallback(
     async (fromIndex: number, toIndex: number, nextTracks: TrackItem[], preGrabTracks?: TrackItem[]): Promise<boolean> => {
@@ -1450,10 +1469,18 @@ function useModalPlaybackCore(opts: {
     showToast("Playback started");
     refreshStatus();
   }, [showToast, refreshStatus]);
-  const handleSeekDelta = useCallback((seconds: number) => { clock.scrubDelta(seconds * 1000); }, [clock]);
-  const handleSeekPlayback = useCallback((timeMs: number) => { clock.scrubTo(timeMs); }, [clock]);
+  const handleSeekDelta = useCallback((seconds: number) => {
+    if (!Number.isFinite(seconds)) return;
+    clock.scrubDelta(seconds * 1000);
+  }, [clock]);
+  const handleSeekPlayback = useCallback((timeMs: number) => {
+    if (!Number.isFinite(timeMs)) return;
+    clock.scrubTo(Math.max(0, timeMs));
+  }, [clock]);
   const handleVolumeDelta = useCallback((delta: number) => {
-    const target = Math.min(100, Math.max(0, (typeof status?.volume === "number" ? status.volume : 50) + delta));
+    if (!Number.isFinite(delta)) return;
+    const base = typeof status?.volume === "number" && Number.isFinite(status.volume) ? status.volume : 50;
+    const target = Math.min(100, Math.max(0, Math.round(base + delta)));
     setStatus((prev) => (prev ? { ...prev, volume: target } : prev));
     showToast(`Volume: ${target}%`);
     modalVolumeCoalescerRef.current.trigger(target);
@@ -1479,12 +1506,17 @@ function useModalOpenCollectionHandlers(opts: {
     setActivePlaylist, setPlaylistTracks, setActiveAlbum, setAlbumTracks, setMode, setLoadingContent,
   } = opts;
 
+  const playlistOpenSeqRef = useRef(0);
+  const albumOpenSeqRef = useRef(0);
+
   const handleOpenPlaylist = useCallback(async (pl: PlaylistItem) => {
+    const seq = ++playlistOpenSeqRef.current;
     pushNavHistory();
     focusedCollectionRef.current = null;
     setActivePlaylist(pl); setPlaylistTracks([]); setMode("playlists"); setLoadingContent(true);
     try {
       const res = await rpcClient.getPlaylistTracks(pl.id, 0, true);
+      if (seq !== playlistOpenSeqRef.current) return;
       if (res.ok && res.tracks) {
         setPlaylistTracks(assignStableRowKeys(res.tracks, "pl"));
         setActivePlaylist((prev) =>
@@ -1496,19 +1528,27 @@ function useModalOpenCollectionHandlers(opts: {
           } : null,
         );
       } else showToast(res?.error || "Failed to load playlist tracks");
-    } catch { showToast("Failed to load playlist tracks"); }
-    setLoadingContent(false);
+    } catch {
+      if (seq !== playlistOpenSeqRef.current) return;
+      showToast("Failed to load playlist tracks");
+    } finally {
+      if (seq === playlistOpenSeqRef.current) setLoadingContent(false);
+    }
   }, [pushNavHistory, showToast, focusedCollectionRef, setActivePlaylist, setPlaylistTracks, setMode, setLoadingContent]);
 
   const handleOpenAlbum = useCallback(async (alb: AlbumItem) => {
+    const seq = ++albumOpenSeqRef.current;
     pushNavHistory();
     focusedCollectionRef.current = null;
-    setActiveAlbum(alb); setMode("albums"); setLoadingContent(true);
+    setActiveAlbum(alb); setAlbumTracks([]); setMode("albums"); setLoadingContent(true);
     try {
       const res = await rpcClient.getAlbumTracks(alb.id, 0);
+      if (seq !== albumOpenSeqRef.current) return;
       if (res.ok && res.tracks) setAlbumTracks(res.tracks);
     } catch (err: unknown) { console.debug("[Deckify Modal] handleOpenAlbum failed", err); }
-    setLoadingContent(false);
+    finally {
+      if (seq === albumOpenSeqRef.current) setLoadingContent(false);
+    }
   }, [pushNavHistory, focusedCollectionRef, setActiveAlbum, setAlbumTracks, setMode, setLoadingContent]);
 
   const handleSetPlaybackSpeed = useCallback(async (speed: number) => {
@@ -1560,7 +1600,11 @@ function useModalOpenArtistAndShowHandlers(opts: {
     setLoadingAllTracks, setActiveShow, setShowEpisodes, setLoadingShowEpisodes, setMode, setLoadingContent,
   } = opts;
 
+  const artistOpenSeqRef = useRef(0);
+  const showOpenSeqRef = useRef(0);
+
   const handleOpenArtist = useCallback(async (art: ArtistItem) => {
+    const seq = ++artistOpenSeqRef.current;
     pushNavHistory();
     setActiveArtist(art); setArtistTopTracks([]); setArtistAlbums([]);
     setArtistAllTracks([]); setArtistAllTracksOffset(0); setArtistAllTracksHasMore(false);
@@ -1569,6 +1613,7 @@ function useModalOpenArtistAndShowHandlers(opts: {
       const [topRes, albRes, allRes] = await Promise.all([
         rpcClient.getArtistTopTracks(art.id), rpcClient.getArtistAlbums(art.id, 0), rpcClient.getArtistAllTracks(art.id, 0, 3),
       ]);
+      if (seq !== artistOpenSeqRef.current) return;
       if (topRes.ok && topRes.tracks) setArtistTopTracks(topRes.tracks);
       if (albRes.ok && albRes.albums) setArtistAlbums(albRes.albums);
       if (allRes.ok) {
@@ -1579,37 +1624,54 @@ function useModalOpenArtistAndShowHandlers(opts: {
       if (!topRes.ok && !albRes.ok && !allRes.ok) showToast("Failed to load artist details — check your connection and try again.");
       if (!art.image_url && art.id) {
         rpcClient.getArtistInfo(art.id).then((infoRes) => {
+          if (seq !== artistOpenSeqRef.current) return;
           if (infoRes?.ok && infoRes.artist) setActiveArtist((prev) => (prev && prev.id === art.id ? { ...prev, ...infoRes.artist } : prev));
         }).catch(() => {});
       }
-    } catch { showToast("Failed to load artist details — check your connection and try again."); }
-    setLoadingContent(false);
+    } catch {
+      if (seq !== artistOpenSeqRef.current) return;
+      showToast("Failed to load artist details — check your connection and try again.");
+    } finally {
+      if (seq === artistOpenSeqRef.current) setLoadingContent(false);
+    }
   }, [pushNavHistory, showToast, setActiveArtist, setArtistTopTracks, setArtistAlbums, setArtistAllTracks, setArtistAllTracksOffset, setArtistAllTracksHasMore, setMode, setLoadingContent]);
 
   const handleLoadMoreArtistTracks = useCallback(async () => {
     const art = activeArtistRef.current;
     if (!art?.id || loadingAllTracks) return;
+    const seq = artistOpenSeqRef.current;
     setLoadingAllTracks(true);
     try {
       const res = await rpcClient.getArtistAllTracks(art.id, artistAllTracksOffset, 3);
+      if (seq !== artistOpenSeqRef.current) return;
       if (res?.ok) {
         if (Array.isArray(res.tracks) && res.tracks.length > 0) setArtistAllTracks((prev) => [...prev, ...res.tracks!]);
         setArtistAllTracksOffset(res.next_album_offset ?? artistAllTracksOffset + 3);
         setArtistAllTracksHasMore(Boolean(res.has_more));
       } else showToast("Failed to load artist details — check your connection and try again.");
-    } catch { showToast("Failed to load artist details — check your connection and try again."); }
-    setLoadingAllTracks(false);
+    } catch {
+      if (seq !== artistOpenSeqRef.current) return;
+      showToast("Failed to load artist details — check your connection and try again.");
+    } finally {
+      if (seq === artistOpenSeqRef.current) setLoadingAllTracks(false);
+    }
   }, [activeArtistRef, artistAllTracksOffset, loadingAllTracks, showToast, setLoadingAllTracks, setArtistAllTracks, setArtistAllTracksOffset, setArtistAllTracksHasMore]);
 
   const handleOpenShow = useCallback(async (show: ShowItem) => {
+    const seq = ++showOpenSeqRef.current;
     pushNavHistory(); focusedCollectionRef.current = null;
     setActiveShow(show); setShowEpisodes([]); setMode("episodes"); setLoadingShowEpisodes(true);
     try {
       const res = await rpcClient.getShowEpisodes(show.id, 0);
+      if (seq !== showOpenSeqRef.current) return;
       if (res.ok && res.episodes) setShowEpisodes(res.episodes);
       else showToast(res?.error || "Failed to load show episodes — check your connection and try again.");
-    } catch { showToast("Failed to load show episodes — check your connection and try again."); }
-    setLoadingShowEpisodes(false);
+    } catch {
+      if (seq !== showOpenSeqRef.current) return;
+      showToast("Failed to load show episodes — check your connection and try again.");
+    } finally {
+      if (seq === showOpenSeqRef.current) setLoadingShowEpisodes(false);
+    }
   }, [pushNavHistory, showToast, focusedCollectionRef, setActiveShow, setShowEpisodes, setMode, setLoadingShowEpisodes]);
 
   return { handleOpenArtist, handleLoadMoreArtistTracks, handleOpenShow };
@@ -1732,16 +1794,24 @@ function useModalLyricsHandlers(opts: {
     showToast, refreshStatus,
   } = opts;
 
+  const lyricsSeqRef = useRef(0);
+
   const fetchLyrics = useCallback(async (offset = 0, forceRefresh = false) => {
     if (!trackName || !artistName) return;
+    const seq = ++lyricsSeqRef.current;
     setLoadingLyrics(true);
     const keep = (forceRefresh || offset > 0) && hasLyricsRef.current;
     const setters: LyricsSetters = { setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, showToast };
     try {
       const res = await rpcClient.getLyrics(trackName, artistName, durationSec, offset, activeTrackId || "", forceRefresh);
+      if (seq !== lyricsSeqRef.current) return;
       applyLyricsResponse(res, keep, setters);
-    } catch { applyLyricsResponse({ ok: false }, keep, setters); }
-    finally { setLoadingLyrics(false); }
+    } catch {
+      if (seq !== lyricsSeqRef.current) return;
+      applyLyricsResponse({ ok: false }, keep, setters);
+    } finally {
+      if (seq === lyricsSeqRef.current) setLoadingLyrics(false);
+    }
   }, [trackName, artistName, durationSec, activeTrackId, hasLyricsRef, setLoadingLyrics, setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, showToast]);
 
   useEffect(() => {
@@ -1978,13 +2048,20 @@ function useModalAttachNav(
   const themeUnregisterRef = useRef<(() => void) | null>(null);
   const cancelCtxRef = useRef(cancelCtx);
   cancelCtxRef.current = cancelCtx;
+  const attachedNavCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
+    attachedNavCleanupRef.current?.();
+    attachedNavCleanupRef.current = null;
     themeUnregisterRef.current?.();
     themeUnregisterRef.current = null;
   }, []);
 
   return useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
+    if (!el) {
+      attachedNavCleanupRef.current?.();
+      attachedNavCleanupRef.current = null;
+      return;
+    }
     if (!themeUnregisterRef.current && el.ownerDocument) {
       themeUnregisterRef.current = registerThemeDocument(el.ownerDocument);
     }
@@ -1992,16 +2069,23 @@ function useModalAttachNav(
     if (navEl.__deckifyNavAttached) return;
     navEl.__deckifyNavAttached = true;
 
-    el.addEventListener("vgp_onok", (e: Event) => {
+    const onOk = (e: Event) => {
       if (isGrabbingRef.current && typeof grabCommitRef.current === "function") {
         void grabCommitRef.current();
         haltCancelEvent(e as StoppableEvent);
       }
-    }, true);
-
-    el.addEventListener("vgp_oncancel", (e: Event) => {
+    };
+    const onCancel = (e: Event) => {
       handleModalCancelEvent(e as StoppableEvent, cancelCtxRef.current);
-    }, false);
+    };
+
+    el.addEventListener("vgp_onok", onOk, true);
+    el.addEventListener("vgp_oncancel", onCancel, false);
+    attachedNavCleanupRef.current = () => {
+      el.removeEventListener("vgp_onok", onOk, true);
+      el.removeEventListener("vgp_oncancel", onCancel, false);
+      navEl.__deckifyNavAttached = false;
+    };
   }, [isGrabbingRef, grabCommitRef]);
 }
 
@@ -2124,8 +2208,10 @@ function useModalTriggerWiring(opts: {
   jumpRef.current = jumpCtx;
   const actionRef = useRef(actionCtx);
   actionRef.current = actionCtx;
+  const suppressedRef = useRef(suppressed);
+  suppressedRef.current = suppressed;
   const onTrigger = useCallback((side: "L2" | "R2") => {
-    if (!triggerNavEnabled) return;
+    if (!triggerNavEnabled || suppressedRef.current) return;
     if (jumpRef.current.modeRef.current === "now_playing" || jumpRef.current.modeRef.current === "lyrics") {
       handleTriggerSeek(side, seekRef.current);
       return;
@@ -2133,6 +2219,7 @@ function useModalTriggerWiring(opts: {
     handleTriggerListJump(side, jumpRef.current);
   }, [triggerNavEnabled]);
   const onAction = useCallback((action: string, e?: { preventDefault?: () => void; stopPropagation?: () => void }) => {
+    if (suppressedRef.current) return;
     handleGamepadAction(action, e, actionRef.current);
   }, []);
   useTriggerNavigation({ enabled: triggerNavEnabled, suppressed, onTrigger, onAction });
