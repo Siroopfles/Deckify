@@ -104,20 +104,18 @@ def parse_mutmut_score(output: str) -> float | None:
     survived = 0
     timeout = 0
     suspicious = 0
-    skipped = 0
 
     for line in output.splitlines():
         low = line.lower().strip()
         if not low:
             continue
 
-        # Summary count patterns (mutmut v2/v3)
+        # Summary count patterns (mutmut v2/v3); skipped mutants are intentionally excluded.
         for pattern, bucket in (
             (r"(\d+)\s+killed|killed\s*[:=]\s*(\d+)", "killed"),
             (r"(\d+)\s+survived|survived\s*[:=]\s*(\d+)", "survived"),
             (r"(\d+)\s+timeout|timeout\s*[:=]\s*(\d+)", "timeout"),
             (r"(\d+)\s+suspicious|suspicious\s*[:=]\s*(\d+)", "suspicious"),
-            (r"(\d+)\s+skipped|skipped\s*[:=]\s*(\d+)", "skipped"),
         ):
             m = re.search(pattern, low)
             if m:
@@ -130,8 +128,6 @@ def parse_mutmut_score(output: str) -> float | None:
                     timeout += val
                 elif bucket == "suspicious":
                     suspicious += val
-                elif bucket == "skipped":
-                    skipped += val
 
     # Per-mutant status lines (e.g. `mod.fn__mutmut_1: killed`)
     if killed == 0 and survived == 0 and timeout == 0 and suspicious == 0:
@@ -145,8 +141,6 @@ def parse_mutmut_score(output: str) -> float | None:
                 timeout += 1
             elif re.search(r":\s*suspicious$", low):
                 suspicious += 1
-            elif re.search(r":\s*skipped$", low):
-                skipped += 1
 
     # Exclude skipped; timeouts and suspicious count in denominator, NOT as killed.
     total = killed + survived + timeout + suspicious
