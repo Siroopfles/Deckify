@@ -251,10 +251,10 @@ def _infer_request_priority(endpoint: str, method: str = "GET") -> int:
     return PRIORITY_BACKGROUND
 
 
-def _pace_outgoing_request(priority: int = PRIORITY_BACKGROUND) -> None:
+def _pace_outgoing_request(priority: int = PRIORITY_BACKGROUND) -> bool:
     """Priority-aware token-bucket pacer for outgoing Spotify API requests."""
     timeout = _SCHEDULER.max_wait_s if priority <= PRIORITY_USER else 2.0
-    _SCHEDULER.acquire(priority=priority, timeout=timeout)
+    return bool(_SCHEDULER.acquire(priority=priority, timeout=timeout))
 
 
 def _spotify_api_request(
@@ -322,7 +322,11 @@ def _spotify_api_request(
     req = urllib.request.Request(url, data=data, headers=headers, method=norm_method)
     effective_priority = _infer_request_priority(endpoint, norm_method) if priority is None else int(priority)
     try:
-        _pace_outgoing_request(priority=effective_priority)
+        if not _pace_outgoing_request(priority=effective_priority):
+            raise SpotifyRateLimitError(
+                "Spotify API request scheduler timed out waiting for rate-limit slot",
+                retry_after=1.0,
+            )
         if not req.full_url.startswith("https://"):
             raise ValueError(f"Refusing non-HTTPS Spotify API URL: {req.full_url}")
         with _urlopen_no_redirect(req, timeout=10) as resp:  # nosec B310 - validated https:// scheme, no redirects
@@ -835,7 +839,8 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
             except (TypeError, ValueError):
                 retry_after = 5.0
             breaker.record_failure(retry_after_s=min(60.0, retry_after))
-            raise RuntimeError("LRCLIB rate limit exceeded") from e
+            decky.logger.warning("LRCLIB rate limit exceeded (429); backing off %.1fs", min(60.0, retry_after))
+            return None
         if e.code >= 500:
             breaker.record_failure()
         return None
@@ -875,7 +880,7 @@ def _fetch_spotify_cdp_lyrics() -> dict | None:
 # 3. NetEase Cloud Music API
 def _fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
     try:
-        query = urllib.parse.quote(f"{clean_title} {artist}".strip())
+        query = urllib.parse.quote(f"{clean_title} {artist}".strip(), safe="")
         search_url = f"https://music.163.com/api/search/get/web?s={query}&type=1&offset=0&total=true&limit=5"
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",  # noqa: E501
@@ -952,8 +957,8 @@ def _fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None:
 # 5. Plain-text fallback (lyrics.ovh)
 def _fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | None:
     try:
-        a_enc = urllib.parse.quote(artist)
-        t_enc = urllib.parse.quote(clean_title)
+        a_enc = urllib.parse.quote(artist, safe="")
+        t_enc = urllib.parse.quote(clean_title, safe="")
         url = f"https://api.lyrics.ovh/v1/{a_enc}/{t_enc}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
         with _urlopen_no_redirect(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL

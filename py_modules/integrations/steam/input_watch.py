@@ -203,8 +203,11 @@ class _OpenDevice:
     path: str
     kind: str
     fd: int
+    vendor_id: int = 0
+    product_id: int = 0
     prev_b0: int = 0
     prev_b1: int = 0
+    prev_masks: dict[int, tuple[int, int]] = field(default_factory=dict)
     hat_state: dict[int, int | None] = field(default_factory=dict)
 
 
@@ -377,8 +380,16 @@ class ControllerInputWatcher:
             loop = None
 
         for path, dev in discovered.items():
-            if path in self._open_devices:
-                continue
+            existing = self._open_devices.get(path)
+            if existing is not None:
+                # Re-open if a reused /dev/hidraw* or /dev/input/event* path now belongs to a different device (INT-31).
+                if (
+                    existing.kind == dev.kind
+                    and existing.vendor_id == dev.vendor_id
+                    and existing.product_id == dev.product_id
+                ):
+                    continue
+                self._close_device(path)
             try:
                 fd = os.open(path, flags)
             except (PermissionError, FileNotFoundError, OSError) as exc:
@@ -386,11 +397,26 @@ class ControllerInputWatcher:
                     self._logger.debug("input_watch: skip %s (%s)", path, exc)
                 continue
 
-            open_dev = _OpenDevice(path=path, kind=dev.kind, fd=fd)
+            open_dev = _OpenDevice(
+                path=path,
+                kind=dev.kind,
+                fd=fd,
+                vendor_id=dev.vendor_id,
+                product_id=dev.product_id,
+            )
             self._open_devices[path] = open_dev
             if loop is not None:
-                with contextlib.suppress(NotImplementedError, RuntimeError, AttributeError):
+                try:
                     loop.add_reader(fd, self._on_fd_readable, path)
+                except NotImplementedError:
+                    pass
+                except Exception as exc:
+                    self._open_devices.pop(path, None)
+                    with contextlib.suppress(OSError):
+                        os.close(fd)
+                    if self._logger:
+                        self._logger.debug("input_watch: add_reader failed for %s (%s)", path, exc)
+                    continue
 
     def rescan(self) -> None:
         self._apply_discovered_devices(self.discover_devices())
@@ -425,12 +451,20 @@ class ControllerInputWatcher:
                         return
                     masks = parse_valve_hidraw_report(data)
                     if masks is not None:
+                        report_id = data[0]
                         b0, b1 = masks
-                        transitions.extend(
-                            diff_valve_button_masks(
-                                dev.prev_b0, dev.prev_b1, b0, b1, report_id=data[0]
+                        prev = dev.prev_masks.get(report_id)
+                        if prev is None:
+                            # Record initial baseline per report_id to suppress phantom startup presses (INT-31).
+                            dev.prev_masks[report_id] = (b0, b1)
+                        else:
+                            prev_b0, prev_b1 = prev
+                            transitions.extend(
+                                diff_valve_button_masks(
+                                    prev_b0, prev_b1, b0, b1, report_id=report_id
+                                )
                             )
-                        )
+                            dev.prev_masks[report_id] = (b0, b1)
                         dev.prev_b0 = b0
                         dev.prev_b1 = b1
             else:
@@ -457,13 +491,18 @@ class ControllerInputWatcher:
         except RuntimeError:
             return
 
+        batch = list(transitions)
+        kind = dev.kind
+        spawn_supervised(
+            self,
+            f"input_watch_emit:{path}",
+            lambda _batch=batch, _k=kind: self._emit_transitions(_batch, _k),
+            loop=loop,
+        )
+
+    async def _emit_transitions(self, transitions: list[tuple[int, bool]], source: str) -> None:
         for btn_id, pressed in transitions:
-            spawn_supervised(
-                self,
-                f"input_watch_emit:{btn_id}",
-                lambda _b=btn_id, _p=pressed, _k=dev.kind: self._emit_transition(_b, _p, _k),
-                loop=loop,
-            )
+            await self._emit_transition(btn_id, pressed, source)
 
     async def _emit_transition(self, button: int, pressed: bool, source: str) -> None:
         if not self.is_emission_allowed():

@@ -4,12 +4,14 @@ import contextlib
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from py_modules.features.eco import read_power_supply_state
 
 DEFAULT_DRM_ROOT = "/sys/class/drm"
 VALID_STEAMOS_MODES = frozenset({"gamepadui", "desktop", "headless"})
 _MAX_SYSFS_BYTES = 128
+_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,7 @@ def _resolve_has_battery(has_battery: bool | None) -> bool | None:
     try:
         detected, _ = read_power_supply_state()
         return detected
-    except OSError:
+    except Exception:
         return None
 
 
@@ -85,13 +87,15 @@ def detect_steamos_mode(
     env: Mapping[str, str] | None = None,
     drm_root: str = DEFAULT_DRM_ROOT,
     has_battery: bool | None = None,
+    *,
+    drm_connected: Any = _UNSET,
 ) -> str:
     """Classify the current SteamOS runtime into ``gamepadui``, ``desktop``, or ``headless``."""
     env_map = os.environ if env is None else env
-    drm_connected = probe_drm_connected(drm_root)
+    resolved_drm = probe_drm_connected(drm_root) if drm_connected is _UNSET else drm_connected
     battery_present = _resolve_has_battery(has_battery)
 
-    if drm_connected is False and battery_present is False:
+    if resolved_drm is False and battery_present is False:
         return "headless"
 
     xdg_desktop = str(env_map.get("XDG_CURRENT_DESKTOP", "") or "").strip().lower()
@@ -105,7 +109,7 @@ def detect_steamos_mode(
     if "gamescope" in xdg_desktop or gamescope_display:
         return "gamepadui"
 
-    if xdg_desktop in ("kde", "plasma") or "kde" in xdg_desktop or "plasma" in xdg_desktop:
+    if xdg_desktop:
         return "desktop"
 
     if wayland_display or x11_display:
@@ -166,6 +170,7 @@ class SteamOSModeDetector:
             env=env,
             drm_root=self._drm_root,
             has_battery=battery_present,
+            drm_connected=drm_connected,
         )
         self._last_mode = mode
         adaptation = get_mode_adaptation(mode)

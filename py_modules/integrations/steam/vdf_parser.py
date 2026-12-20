@@ -9,6 +9,7 @@ import contextlib
 import glob
 import os
 import re
+import stat
 import struct
 import threading
 import time
@@ -20,7 +21,11 @@ _TYPE_DICT = 0
 _TYPE_STRING = 1
 _TYPE_INT32 = 2
 _TYPE_FLOAT32 = 3
-_TYPE_INT64 = 7
+_TYPE_PTR = 4
+_TYPE_WSTRING = 5
+_TYPE_COLOR = 6
+_TYPE_UINT64 = 7
+_TYPE_INT64 = 10
 _TYPE_END = 8
 
 _MAX_DEPTH = 32
@@ -33,6 +38,30 @@ _games_cache: dict = {"ts": 0.0, "games": None, "shortcuts_mtimes": {}}
 def _read_cstring(data: bytes, pos: int) -> tuple[str, int]:
     end = data.index(b"\x00", pos)  # ValueError if unterminated
     return data[pos:end].decode("utf-8", errors="replace"), end + 1
+
+
+def _read_wstring(data: bytes, pos: int) -> tuple[str, int]:
+    """Read a null-terminated UTF-16LE string from binary VDF."""
+    cur = pos
+    length = len(data)
+    while cur + 1 < length:
+        if data[cur] == 0 and data[cur + 1] == 0:
+            return data[pos:cur].decode("utf-16-le", errors="replace"), cur + 2
+        cur += 2
+    raise ValueError("Unterminated UTF-16LE string in binary VDF")
+
+
+def _lookup_ci(mapping: dict, target: str, default=None):
+    """Case-insensitive dict key lookup."""
+    if not isinstance(mapping, dict):
+        return default
+    if target in mapping:
+        return mapping[target]
+    low = target.lower()
+    for k, v in mapping.items():
+        if isinstance(k, str) and k.lower() == low:
+            return v
+    return default
 
 
 def parse_binary_vdf(data: bytes) -> dict:
@@ -66,6 +95,14 @@ def parse_binary_vdf(data: bytes) -> dict:
             elif type_byte == _TYPE_FLOAT32:
                 current[key] = struct.unpack_from("<f", data, pos)[0]
                 pos += 4
+            elif type_byte in (_TYPE_PTR, _TYPE_COLOR):
+                current[key] = struct.unpack_from("<I", data, pos)[0]
+                pos += 4
+            elif type_byte == _TYPE_WSTRING:
+                current[key], pos = _read_wstring(data, pos)
+            elif type_byte == _TYPE_UINT64:
+                current[key] = struct.unpack_from("<Q", data, pos)[0]
+                pos += 8
             elif type_byte == _TYPE_INT64:
                 current[key] = struct.unpack_from("<q", data, pos)[0]
                 pos += 8
@@ -200,29 +237,31 @@ def _read_text(path: str) -> str:
 def parse_libraryfolders_vdf(content: str) -> list[str]:
     """Return list of library folder paths from libraryfolders.vdf text."""
     parsed = parse_text_vdf(content)
-    folders = parsed.get("libraryfolders") or parsed
+    folders = _lookup_ci(parsed, "libraryfolders") or parsed
     paths: list[str] = []
     if isinstance(folders, dict):
         for value in folders.values():
-            if isinstance(value, dict) and value.get("path"):
-                paths.append(value["path"])
+            if isinstance(value, dict):
+                p = _lookup_ci(value, "path")
+                if p:
+                    paths.append(p)
             elif isinstance(value, str) and value and os.sep in value:
                 paths.append(value)
     return paths
 
 
 def parse_appmanifest(content: str) -> dict | None:
-    state = parse_text_vdf(content).get("AppState")
+    state = _lookup_ci(parse_text_vdf(content), "AppState")
     if not isinstance(state, dict):
         return None
     try:
-        app_id = int(state.get("appid", 0))
+        app_id = int(_lookup_ci(state, "appid", 0))
     except (TypeError, ValueError):
         return None
-    name = state.get("name")
-    if app_id <= 0 or not name:
+    name = _lookup_ci(state, "name")
+    if app_id <= 0 or not isinstance(name, str) or not name:
         return None
-    return {"app_id": app_id, "name": name, "installdir": state.get("installdir", "")}
+    return {"app_id": app_id, "name": name, "installdir": _lookup_ci(state, "installdir", "")}
 
 
 def _scan_steam_games() -> list[dict]:
@@ -363,7 +402,7 @@ def _read_bounded_vdf(path: str) -> bytes | None:
         return None
     try:
         st = os.fstat(fd)
-        if st.st_size > _MAX_VDF_BYTES:
+        if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_VDF_BYTES:
             return None
         with os.fdopen(fd, "rb") as f:
             fd = -1
@@ -390,7 +429,7 @@ def _scan_non_steam_games(shortcuts_paths: list[str] | None = None) -> list[dict
             parsed = parse_binary_vdf(data)
         except (struct.error, OSError):
             continue
-        shortcuts = parsed.get("shortcuts") or {}
+        shortcuts = _lookup_ci(parsed, "shortcuts") or {}
         if not isinstance(shortcuts, dict):
             continue
         for entry in shortcuts.values():
@@ -398,10 +437,12 @@ def _scan_non_steam_games(shortcuts_paths: list[str] | None = None) -> list[dict
                 continue
             lower = {str(k).lower(): v for k, v in entry.items()}
             name = lower.get("appname")
-            if not name:
+            if not isinstance(name, str) or not name.strip():
                 continue
-            exe = lower.get("exe", "") or ""
-            icon_path = lower.get("icon", "") or ""
+            raw_exe = lower.get("exe", "")
+            exe = raw_exe if isinstance(raw_exe, str) else ""
+            raw_icon = lower.get("icon", "")
+            icon_path = raw_icon if isinstance(raw_icon, str) else ""
             raw = lower.get("appid")
             app_id = compute_non_steam_appid(exe, name, raw if isinstance(raw, int) else None)
             games.setdefault(app_id, {
@@ -441,7 +482,7 @@ def get_installed_games(force_refresh: bool = False) -> list[dict]:
     except Exception as e:
         decky.logger.error("get_installed_games failed: %s", e)
         games = []
-    games.sort(key=lambda g: g["name"].lower())
+    games.sort(key=lambda g: str(g.get("name") or "").lower())
     with _games_cache_lock:
         _games_cache["games"] = games
         _games_cache["ts"] = now
