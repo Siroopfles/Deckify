@@ -358,11 +358,11 @@ def align_romalrc_to_lines(
     enriched: list[dict] = []
 
     for line in synced_lines:
-        time_ms = int(line.get("timeMs", 0))
+        time_ms = int(line.get("time_ms", line.get("timeMs", 0)))
         text = str(line.get("text", ""))
 
         if not has_cjk(text):
-            enriched.append({"timeMs": time_ms, "text": text, "romanized": None})
+            enriched.append({"time_ms": time_ms, "text": text, "romanized": None})
             continue
 
         matched_roma: str | None = None
@@ -377,7 +377,7 @@ def align_romalrc_to_lines(
         if matched_roma is None:
             matched_roma = romanize_line(text, song_script=song_script)
 
-        enriched.append({"timeMs": time_ms, "text": text, "romanized": matched_roma})
+        enriched.append({"time_ms": time_ms, "text": text, "romanized": matched_roma})
 
     return enriched
 
@@ -389,7 +389,7 @@ def enrich_lyrics_lines(
 ) -> dict:
     """Produce romanized_lines and romanized_plain from synced/plain LRC payloads."""
     synced_pairs = parse_romalrc(synced_text)
-    synced_lines = [{"timeMs": ms, "text": txt} for ms, txt in synced_pairs if txt]
+    synced_lines = [{"time_ms": ms, "text": txt} for ms, txt in synced_pairs if txt]
 
     plain_lines = plain_text.splitlines() if plain_text else []
     all_texts = [line["text"] for line in synced_lines] + plain_lines

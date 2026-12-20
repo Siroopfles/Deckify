@@ -94,8 +94,8 @@ function makeBaseProps(overrides: Partial<LyricsTabProps> = {}): LyricsTabProps 
     onSelectLyricsSource: vi.fn(),
     loadingLyrics: false,
     syncedLyrics: [
-      { timeMs: 5000, text: "無敵の笑顔で荒らすメディア", romanized: "muteki no egao de arasu media" },
-      { timeMs: 9000, text: "Dancing in the moonlight" },
+      { time_ms: 5000, text: "無敵の笑顔で荒らすメディア", romanized: "muteki no egao de arasu media" },
+      { time_ms: 9000, text: "Dancing in the moonlight" },
     ],
     plainLyrics: null,
     currentLineIndex: 0,
@@ -199,7 +199,7 @@ describe("LyricsTab", () => {
     expect(findText(cjkRow)).not.toContain("無敵の笑顔で荒らすメディア");
   });
 
-  it("seeks playback with Math.max(0, line.timeMs + trackOffsetMs)", () => {
+  it("seeks playback with Math.max(0, line.time_ms + trackOffsetMs)", () => {
     const onSeekPlayback = vi.fn();
     const tree = expandTree(
       LyricsTab(

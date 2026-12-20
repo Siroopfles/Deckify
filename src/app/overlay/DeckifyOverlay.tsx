@@ -136,7 +136,7 @@ function useOverlayVisibility(params: {
 function findActiveLyricIndex(syncedLyrics: SyncedLine[], effectivePosMs: number): number {
   let idx = -1;
   for (let i = 0; i < syncedLyrics.length; i++) {
-    if (syncedLyrics[i].timeMs <= effectivePosMs) idx = i;
+    if (syncedLyrics[i].time_ms <= effectivePosMs) idx = i;
     else break;
   }
   return idx;
@@ -214,7 +214,7 @@ function useOverlayActiveLyric(params: {
       setActiveLineIndex(idx);
       const nextIdx = idx + 1;
       if (nextIdx < syncedLyrics.length) {
-        lyricTimerRef.current = setTimeout(scheduleNext, Math.max(16, syncedLyrics[nextIdx].timeMs - effectivePosMs));
+        lyricTimerRef.current = setTimeout(scheduleNext, Math.max(16, syncedLyrics[nextIdx].time_ms - effectivePosMs));
       }
     };
 
@@ -276,7 +276,7 @@ function computeLyricDisplay(params: {
   const isRomanizedOnly = romanizeDisplayStyle === "romanized_only";
   return {
     displayLyricText: activeRomanized && isRomanizedOnly ? activeRomanized : activeLine.text,
-    lyricDisplayKey: `line-${activeLineIndex}-${activeLine.timeMs}`,
+    lyricDisplayKey: `line-${activeLineIndex}-${activeLine.time_ms}`,
     hasActiveLine: true,
     activeRomanized,
     showDualRomanized: Boolean(activeRomanized && !isRomanizedOnly),

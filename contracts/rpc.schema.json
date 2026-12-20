@@ -218,7 +218,12 @@
         "repeat_state": {
           "anyOf": [
             {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "off",
+                "track",
+                "context"
+              ]
             },
             {
               "type": "null"
@@ -504,6 +509,60 @@
         "ok"
       ]
     },
+    "SpotifyDevice": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "volume_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_restricted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supports_volume": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "is_active"
+      ]
+    },
     "DevicesResult": {
       "type": "object",
       "additionalProperties": true,
@@ -632,6 +691,56 @@
       },
       "required": [
         "ok"
+      ]
+    },
+    "SyncedLine": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "time_ms": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "romanized": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "translation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "time_ms",
+        "text"
       ]
     },
     "LyricsResult": {
@@ -835,6 +944,80 @@
         "ok"
       ]
     },
+    "QueueItem": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "album": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artwork_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "artist",
+        "album",
+        "duration_ms"
+      ]
+    },
     "QueueResult": {
       "type": "object",
       "additionalProperties": true,
@@ -878,6 +1061,43 @@
       },
       "required": [
         "ok"
+      ]
+    },
+    "FeatureStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feature_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "quarantined": {
+          "type": "boolean"
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "feature_id",
+        "label",
+        "enabled",
+        "running"
       ]
     },
     "FeatureStatusesResult": {
@@ -1748,6 +1968,1200 @@
       "required": [
         "ok"
       ]
+    }
+  },
+  "methods": {
+    "activate_safe_mode": {
+      "name": "activate_safe_mode",
+      "args": [
+        "list[str]",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "add_local_music_folder": {
+      "name": "add_local_music_folder",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "add_to_queue": {
+      "name": "add_to_queue",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "add_track_to_playlist": {
+      "name": "add_track_to_playlist",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "bind_current_music_to_game": {
+      "name": "bind_current_music_to_game",
+      "args": [
+        "int",
+        "str | None"
+      ],
+      "return_type": "RpcResult"
+    },
+    "cancel_spotify_flatpak_install": {
+      "name": "cancel_spotify_flatpak_install",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "check_wol_host_status": {
+      "name": "check_wol_host_status",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "clean_playlist_tracks": {
+      "name": "clean_playlist_tracks",
+      "args": [
+        "str",
+        "list[dict[str, Any]]",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "clear_all_cache": {
+      "name": "clear_all_cache",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "clear_eq_preview": {
+      "name": "clear_eq_preview",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "clear_ha_secrets": {
+      "name": "clear_ha_secrets",
+      "args": [],
+      "return_type": "HaSecretsResult"
+    },
+    "clear_image_cache": {
+      "name": "clear_image_cache",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "clear_lyrics_cache": {
+      "name": "clear_lyrics_cache",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "clear_offline_outbox": {
+      "name": "clear_offline_outbox",
+      "args": [
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "clear_queue": {
+      "name": "clear_queue",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "clear_spotify_cache": {
+      "name": "clear_spotify_cache",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "confirm_pending_client_id": {
+      "name": "confirm_pending_client_id",
+      "args": [],
+      "return_type": "PendingClientIdResult"
+    },
+    "control_local_playback": {
+      "name": "control_local_playback",
+      "args": [
+        "str",
+        "int | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "control_playback": {
+      "name": "control_playback",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "RpcResult"
+    },
+    "create_playlist": {
+      "name": "create_playlist",
+      "args": [
+        "str",
+        "bool",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "create_profile_backup": {
+      "name": "create_profile_backup",
+      "args": [
+        "str | None",
+        "str | None",
+        "dict[str, Any] | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "delete_bt_audio_profile": {
+      "name": "delete_bt_audio_profile",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "delete_game_soundtrack_profile": {
+      "name": "delete_game_soundtrack_profile",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "delete_playlist": {
+      "name": "delete_playlist",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "delete_profile_backup": {
+      "name": "delete_profile_backup",
+      "args": [
+        "str",
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "delete_voice_model": {
+      "name": "delete_voice_model",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "dismiss_bookmark": {
+      "name": "dismiss_bookmark",
+      "args": [],
+      "return_type": "RpcResult"
+    },
+    "dismiss_failed_outbox_items": {
+      "name": "dismiss_failed_outbox_items",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "download_voice_model": {
+      "name": "download_voice_model",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "end_spotify_jam": {
+      "name": "end_spotify_jam",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "enter_pocket_mode": {
+      "name": "enter_pocket_mode",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "exit_pocket_mode": {
+      "name": "exit_pocket_mode",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "export_diagnostics_zip": {
+      "name": "export_diagnostics_zip",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "factory_reset": {
+      "name": "factory_reset",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_album_tracks": {
+      "name": "get_album_tracks",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_artist_albums": {
+      "name": "get_artist_albums",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_artist_all_tracks": {
+      "name": "get_artist_all_tracks",
+      "args": [
+        "str",
+        "int",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_artist_info": {
+      "name": "get_artist_info",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_artist_top_tracks": {
+      "name": "get_artist_top_tracks",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_audio_features": {
+      "name": "get_audio_features",
+      "args": [
+        "list[str]",
+        "bool | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_audio_sinks": {
+      "name": "get_audio_sinks",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_auth_status": {
+      "name": "get_auth_status",
+      "args": [],
+      "return_type": "AuthStatusResult"
+    },
+    "get_browse_category_playlists": {
+      "name": "get_browse_category_playlists",
+      "args": [
+        "str",
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_bt_audio_profiles": {
+      "name": "get_bt_audio_profiles",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_cache_usage": {
+      "name": "get_cache_usage",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_decky_health": {
+      "name": "get_decky_health",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_deprecation_warnings": {
+      "name": "get_deprecation_warnings",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_devices": {
+      "name": "get_devices",
+      "args": [],
+      "return_type": "DevicesResult"
+    },
+    "get_discovery_feed": {
+      "name": "get_discovery_feed",
+      "args": [
+        "str",
+        "bool | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_ducking_state": {
+      "name": "get_ducking_state",
+      "args": [],
+      "return_type": "DuckingState"
+    },
+    "get_effective_latency_offset": {
+      "name": "get_effective_latency_offset",
+      "args": [
+        "str | None"
+      ],
+      "return_type": "LatencyOffsetResult"
+    },
+    "get_feature_statuses": {
+      "name": "get_feature_statuses",
+      "args": [],
+      "return_type": "FeatureStatusesResult"
+    },
+    "get_followed_artists": {
+      "name": "get_followed_artists",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_game_soundtrack_profiles": {
+      "name": "get_game_soundtrack_profiles",
+      "args": [],
+      "return_type": "dict[str, Any]"
+    },
+    "get_ha_status": {
+      "name": "get_ha_status",
+      "args": [],
+      "return_type": "HaStatusResult"
+    },
+    "get_image": {
+      "name": "get_image",
+      "args": [
+        "str"
+      ],
+      "return_type": "ImageResult"
+    },
+    "get_installed_games": {
+      "name": "get_installed_games",
+      "args": [
+        "bool | None"
+      ],
+      "return_type": "list[dict[str, Any]]"
+    },
+    "get_jam_status": {
+      "name": "get_jam_status",
+      "args": [],
+      "return_type": "JamStatusResult"
+    },
+    "get_liked_tracks": {
+      "name": "get_liked_tracks",
+      "args": [
+        "int",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_listening_stats": {
+      "name": "get_listening_stats",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_local_library": {
+      "name": "get_local_library",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "LocalLibraryResult"
+    },
+    "get_locale": {
+      "name": "get_locale",
+      "args": [
+        "str"
+      ],
+      "return_type": "LocaleResult"
+    },
+    "get_lyrics": {
+      "name": "get_lyrics",
+      "args": [
+        "str",
+        "str",
+        "int",
+        "int | None",
+        "str | None",
+        "bool | None"
+      ],
+      "return_type": "LyricsResult"
+    },
+    "get_mpris_status": {
+      "name": "get_mpris_status",
+      "args": [],
+      "return_type": "MprisStatusResult"
+    },
+    "get_new_drops": {
+      "name": "get_new_drops",
+      "args": [
+        "bool",
+        "int",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_offline_downloads_list": {
+      "name": "get_offline_downloads_list",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_offline_outbox_state": {
+      "name": "get_offline_outbox_state",
+      "args": [],
+      "return_type": "OfflineOutboxStateResult"
+    },
+    "get_pending_client_id": {
+      "name": "get_pending_client_id",
+      "args": [],
+      "return_type": "PendingClientIdResult"
+    },
+    "get_playlist_folders": {
+      "name": "get_playlist_folders",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_playlist_tracks": {
+      "name": "get_playlist_tracks",
+      "args": [
+        "str",
+        "int",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_playlists": {
+      "name": "get_playlists",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_pocket_mode_status": {
+      "name": "get_pocket_mode_status",
+      "args": [],
+      "return_type": "PocketModeStatusResult"
+    },
+    "get_profiles": {
+      "name": "get_profiles",
+      "args": [],
+      "return_type": "ProfilesResult"
+    },
+    "get_queue": {
+      "name": "get_queue",
+      "args": [],
+      "return_type": "QueueResult"
+    },
+    "get_recently_played": {
+      "name": "get_recently_played",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_resilience_status": {
+      "name": "get_resilience_status",
+      "args": [],
+      "return_type": "ResilienceStatusResult"
+    },
+    "get_safe_mode_status": {
+      "name": "get_safe_mode_status",
+      "args": [],
+      "return_type": "SafeModeStatusResult"
+    },
+    "get_saved_albums": {
+      "name": "get_saved_albums",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_saved_episodes": {
+      "name": "get_saved_episodes",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_saved_shows": {
+      "name": "get_saved_shows",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_search_browse_categories": {
+      "name": "get_search_browse_categories",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_settings": {
+      "name": "get_settings",
+      "args": [],
+      "return_type": "dict[str, Any]"
+    },
+    "get_show_episodes": {
+      "name": "get_show_episodes",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_spotify_client_auth_status": {
+      "name": "get_spotify_client_auth_status",
+      "args": [],
+      "return_type": "SpotifyClientAuthStatusResult"
+    },
+    "get_spotify_flatpak_status": {
+      "name": "get_spotify_flatpak_status",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_status": {
+      "name": "get_status",
+      "args": [],
+      "return_type": "StatusResponse"
+    },
+    "get_steam_users": {
+      "name": "get_steam_users",
+      "args": [],
+      "return_type": "SteamUsersResult"
+    },
+    "get_steamos_mode": {
+      "name": "get_steamos_mode",
+      "args": [],
+      "return_type": "SteamosModeResult"
+    },
+    "get_storage_usage": {
+      "name": "get_storage_usage",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "get_track_canvas": {
+      "name": "get_track_canvas",
+      "args": [
+        "str"
+      ],
+      "return_type": "TrackCanvasResult"
+    },
+    "get_track_lyrics_offset": {
+      "name": "get_track_lyrics_offset",
+      "args": [
+        "str"
+      ],
+      "return_type": "LyricsOffsetResult"
+    },
+    "get_track_recommendations": {
+      "name": "get_track_recommendations",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "get_tv_context": {
+      "name": "get_tv_context",
+      "args": [],
+      "return_type": "TvContextResult"
+    },
+    "get_voice_search_status": {
+      "name": "get_voice_search_status",
+      "args": [],
+      "return_type": "VoiceSearchStatusResult"
+    },
+    "handle_app_lifetime_event": {
+      "name": "handle_app_lifetime_event",
+      "args": [
+        "int",
+        "bool"
+      ],
+      "return_type": "RpcResult"
+    },
+    "install_voice_binary": {
+      "name": "install_voice_binary",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "link_profile_to_steam_user": {
+      "name": "link_profile_to_steam_user",
+      "args": [
+        "str",
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "list_profile_backups": {
+      "name": "list_profile_backups",
+      "args": [
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "list_voice_sources": {
+      "name": "list_voice_sources",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "logout_spotify": {
+      "name": "logout_spotify",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "manage_playlist_folder": {
+      "name": "manage_playlist_folder",
+      "args": [
+        "str",
+        "str",
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "notify_active_steam_user": {
+      "name": "notify_active_steam_user",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "play_ai_dj": {
+      "name": "play_ai_dj",
+      "args": [
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "play_local_track": {
+      "name": "play_local_track",
+      "args": [
+        "str",
+        "list[str] | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "play_tracks": {
+      "name": "play_tracks",
+      "args": [
+        "str | None",
+        "str | None",
+        "list[str] | None",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "preview_eq_bands": {
+      "name": "preview_eq_bands",
+      "args": [
+        "list[int]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "preview_profile_backup": {
+      "name": "preview_profile_backup",
+      "args": [
+        "str",
+        "str | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "pull_playback_to_deck": {
+      "name": "pull_playback_to_deck",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "queue_local_track_next": {
+      "name": "queue_local_track_next",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "quick_play_pinned": {
+      "name": "quick_play_pinned",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "RpcResult"
+    },
+    "refresh_local_track_metadata": {
+      "name": "refresh_local_track_metadata",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "refresh_new_drops": {
+      "name": "refresh_new_drops",
+      "args": [
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "reject_pending_client_id": {
+      "name": "reject_pending_client_id",
+      "args": [],
+      "return_type": "PendingClientIdResult"
+    },
+    "remove_all_offline_downloads": {
+      "name": "remove_all_offline_downloads",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "remove_local_music_folder": {
+      "name": "remove_local_music_folder",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "remove_profile": {
+      "name": "remove_profile",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "remove_queue_track": {
+      "name": "remove_queue_track",
+      "args": [
+        "int",
+        "str",
+        "str",
+        "list[Any]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "remove_track_from_playlist": {
+      "name": "remove_track_from_playlist",
+      "args": [
+        "str",
+        "str",
+        "int | None",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "rename_profile": {
+      "name": "rename_profile",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "reorder_playlist_tracks": {
+      "name": "reorder_playlist_tracks",
+      "args": [
+        "str",
+        "int",
+        "int",
+        "int",
+        "str",
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "reorder_queue_track": {
+      "name": "reorder_queue_track",
+      "args": [
+        "int",
+        "int",
+        "list[Any]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "replay_offline_mutations": {
+      "name": "replay_offline_mutations",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "reset_listening_stats": {
+      "name": "reset_listening_stats",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "restore_bookmark": {
+      "name": "restore_bookmark",
+      "args": [],
+      "return_type": "RpcResult"
+    },
+    "restore_profile_backup": {
+      "name": "restore_profile_backup",
+      "args": [
+        "str",
+        "str",
+        "str | None",
+        "bool | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "restore_safe_mode_snapshot": {
+      "name": "restore_safe_mode_snapshot",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "run_safe_mode_diagnostics": {
+      "name": "run_safe_mode_diagnostics",
+      "args": [],
+      "return_type": "SafeModeDiagnosticsResult"
+    },
+    "save_bt_audio_profile": {
+      "name": "save_bt_audio_profile",
+      "args": [
+        "str",
+        "dict[str, Any]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "save_current_bt_device_profile": {
+      "name": "save_current_bt_device_profile",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "save_game_soundtrack_profile": {
+      "name": "save_game_soundtrack_profile",
+      "args": [
+        "int",
+        "dict[str, Any]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "save_ha_secrets": {
+      "name": "save_ha_secrets",
+      "args": [
+        "str | None",
+        "str | None",
+        "str | None"
+      ],
+      "return_type": "HaSecretsResult"
+    },
+    "scan_local_music": {
+      "name": "scan_local_music",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "scan_playlist_issues": {
+      "name": "scan_playlist_issues",
+      "args": [
+        "str",
+        "bool",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "search_spotify": {
+      "name": "search_spotify",
+      "args": [
+        "str",
+        "str",
+        "int",
+        "int | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "seek_playback": {
+      "name": "seek_playback",
+      "args": [
+        "int",
+        "str"
+      ],
+      "return_type": "SeekResult"
+    },
+    "send_wol_packet": {
+      "name": "send_wol_packet",
+      "args": [
+        "str",
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_audio_sink": {
+      "name": "set_audio_sink",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_device_volume": {
+      "name": "set_device_volume",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_eq_bands": {
+      "name": "set_eq_bands",
+      "args": [
+        "list[int]"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_eq_preamp": {
+      "name": "set_eq_preamp",
+      "args": [
+        "str",
+        "float"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_feature_enabled": {
+      "name": "set_feature_enabled",
+      "args": [
+        "str",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_native_playlist_mix": {
+      "name": "set_native_playlist_mix",
+      "args": [
+        "str",
+        "bool",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_offline_storage_path": {
+      "name": "set_offline_storage_path",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_overlay_muted": {
+      "name": "set_overlay_muted",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_playback_speed": {
+      "name": "set_playback_speed",
+      "args": [
+        "float"
+      ],
+      "return_type": "PlaybackSpeedResult"
+    },
+    "set_repeat": {
+      "name": "set_repeat",
+      "args": [
+        "str",
+        "str"
+      ],
+      "return_type": "RepeatResult"
+    },
+    "set_setting": {
+      "name": "set_setting",
+      "args": [
+        "str",
+        "Any"
+      ],
+      "return_type": "SettingMutationResult"
+    },
+    "set_shuffle": {
+      "name": "set_shuffle",
+      "args": [
+        "bool",
+        "str"
+      ],
+      "return_type": "ShuffleResult"
+    },
+    "set_sink_latency_offset": {
+      "name": "set_sink_latency_offset",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_sleep_timer": {
+      "name": "set_sleep_timer",
+      "args": [
+        "int | None",
+        "bool",
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_track_lyrics_offset": {
+      "name": "set_track_lyrics_offset",
+      "args": [
+        "str",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_travel_mode": {
+      "name": "set_travel_mode",
+      "args": [
+        "bool",
+        "bool | None",
+        "bool | None"
+      ],
+      "return_type": "TravelModeResult"
+    },
+    "set_tv_mode_active": {
+      "name": "set_tv_mode_active",
+      "args": [
+        "bool"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "set_volume": {
+      "name": "set_volume",
+      "args": [
+        "int"
+      ],
+      "return_type": "RpcResult"
+    },
+    "smart_shuffle_playlist": {
+      "name": "smart_shuffle_playlist",
+      "args": [
+        "str",
+        "list[str] | None",
+        "int"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "start_librespot": {
+      "name": "start_librespot",
+      "args": [],
+      "return_type": "StartEngineResult"
+    },
+    "start_oauth": {
+      "name": "start_oauth",
+      "args": [
+        "str",
+        "str | None"
+      ],
+      "return_type": "StartOAuthResult"
+    },
+    "start_radio": {
+      "name": "start_radio",
+      "args": [
+        "str",
+        "str",
+        "str",
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "start_spotify_client": {
+      "name": "start_spotify_client",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "start_spotify_flatpak_install": {
+      "name": "start_spotify_flatpak_install",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "start_spotify_jam": {
+      "name": "start_spotify_jam",
+      "args": [],
+      "return_type": "JamStatusResult"
+    },
+    "start_voice_search": {
+      "name": "start_voice_search",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "stop_librespot": {
+      "name": "stop_librespot",
+      "args": [],
+      "return_type": "RpcResult"
+    },
+    "stop_spotify_client": {
+      "name": "stop_spotify_client",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "stop_voice_search": {
+      "name": "stop_voice_search",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "switch_audio_backend": {
+      "name": "switch_audio_backend",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "switch_profile": {
+      "name": "switch_profile",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "test_ha_emit": {
+      "name": "test_ha_emit",
+      "args": [],
+      "return_type": "GenericOkResult"
+    },
+    "toggle_like_track": {
+      "name": "toggle_like_track",
+      "args": [
+        "str",
+        "bool | None"
+      ],
+      "return_type": "ToggleLikeResult"
+    },
+    "toggle_offline_download": {
+      "name": "toggle_offline_download",
+      "args": [
+        "str",
+        "bool",
+        "dict[str, Any] | None"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "transfer_playback": {
+      "name": "transfer_playback",
+      "args": [
+        "str"
+      ],
+      "return_type": "RpcResult"
+    },
+    "trigger_ducking": {
+      "name": "trigger_ducking",
+      "args": [
+        "bool",
+        "str | None",
+        "int | None"
+      ],
+      "return_type": "DuckingMutationResult"
+    },
+    "undo_playlist_clean": {
+      "name": "undo_playlist_clean",
+      "args": [
+        "str"
+      ],
+      "return_type": "GenericOkResult"
+    },
+    "update_playlist_details": {
+      "name": "update_playlist_details",
+      "args": [
+        "str",
+        "str",
+        "str"
+      ],
+      "return_type": "GenericOkResult"
     }
   }
 }

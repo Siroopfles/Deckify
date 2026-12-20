@@ -33,7 +33,12 @@ class AudioSettings:
     ] = "320"
     bitrate: Annotated[
         int,
-        FieldMeta(min=96, max=320, step=64, description="Target stream bitrate (kbps)"),
+        FieldMeta(
+            min=96,
+            max=320,
+            step=32,
+            description="Target stream bitrate (kbps); step=32 aligns 96/160/320 with (max-min)%step==0",
+        ),
     ] = 320
     bit_perfect_clock: bool = True
     normalisation: bool = True
@@ -200,12 +205,12 @@ class OverlaySettings:
     toast_enabled: bool = True
     toast_sound_enabled: bool = False
     toast_position: Annotated[
-        str,
+        Literal["top-left", "top-right", "bottom-left", "bottom-right"],
         FieldMeta(
-            options=("top_left", "top_right", "bottom_left", "bottom_right"),
+            options=("top-left", "top-right", "bottom-left", "bottom-right"),
             description="Notification toast corner",
         ),
-    ] = "top_right"
+    ] = "top-right"
     silent_banner_enabled: bool = True
     silent_banner_position: Annotated[
         Literal["top-left", "top-right", "bottom-left", "bottom-right"],
@@ -335,7 +340,12 @@ class FeaturesSettings:
     local_music_dirs: list[str] = field(default_factory=list)
     cache_quota_mb: Annotated[
         int,
-        FieldMeta(min=250, max=1024, step=64, description="Local cover art and cache disk quota (MB)"),
+        FieldMeta(
+            min=250,
+            max=1024,
+            step=2,
+            description="Local cover art and cache disk quota (MB); step=2 aligns 250/500/750/1024 with Valibot multipleOf",
+        ),
     ] = 500
     stats_tracking_enabled: bool = True
     onboarding_completed: bool = False

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any
 
+from py_modules.contracts.common import contract
+
 OPTIONAL_FEATURE_IDS: tuple[str, ...] = (
     "cdp_bridge",
     "spectrum",
@@ -34,6 +36,7 @@ FEATURE_LABELS: dict[str, str] = {
 }
 
 
+@contract(passthrough=False)
 @dataclass
 class FeatureStatus:
     """Serializable runtime status of an optional Deckify subsystem."""

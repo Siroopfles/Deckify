@@ -430,7 +430,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   if (clockController && syncedLyrics.length > 0) {
     let idx = -1;
     for (let i = 0; i < syncedLyrics.length; i++) {
-      if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
+      if (effectivePosMs >= syncedLyrics[i].time_ms) idx = i;
       else break;
     }
     effectiveLineIndex = idx;
@@ -454,12 +454,12 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
         const translation = translationEnabled ? readTranslationText(line) : null;
         return (
           <div
-            key={buildLyricLineKey(line.timeMs, line.text, idx)}
+            key={buildLyricLineKey(line.time_ms, line.text, idx)}
             ref={isCurrent ? resolvedRef : undefined}
             data-active={isCurrent ? "true" : "false"}
           >
             <InteractiveRow
-              onClick={() => onSeekPlayback(Math.max(0, line.timeMs + trackOffsetMs))}
+              onClick={() => onSeekPlayback(Math.max(0, line.time_ms + trackOffsetMs))}
               active={isCurrent}
               style={{
                 fontSize: isCurrent ? "calc(20px * var(--deckify-scale, 1))" : "calc(14px * var(--deckify-scale, 1))",

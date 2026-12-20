@@ -5,6 +5,7 @@ export type {
   PlaybackState,
   PodcastShow,
   QueueItem,
+  RpcEnvelope,
   RpcError,
   RpcResult,
   SpotifyDevice,
@@ -208,7 +209,7 @@ export interface FolderItem {
 }
 
 export interface LyricsLine {
-  timeMs: number;
+  time_ms: number;
   text: string;
 }
 
@@ -319,43 +320,23 @@ export type ChordBindingsMap = Partial<Record<ChordActionId, number[]>>;
 
 export interface EngineSettings {
   device_name?: string;
+  device_name_customized?: boolean;
   audio_backend: AudioBackend;
   audio_quality: AudioQuality;
   bitrate: number;
   bit_perfect_clock?: boolean;
-  spotify_client_id?: string;
   normalisation: boolean;
-  normalisation_pregain?: number;
   normalisation_gain_type?: "track" | "album" | "auto";
-  auto_pause_on_sink_loss?: boolean;
-  gapless: boolean;
-  crossfade_seconds?: number;
-  autoplay: boolean;
-  playlist_folders?: FolderItem[];
-  spotify_folder_tree?: FolderItem[];
-  game_audio_profiles?: Record<string, GameAudioProfile>;
+  normalisation_pregain?: number;
   auto_ducking?: boolean;
   auto_ducking_volume?: number;
-  gamepad_chords_enabled?: boolean;
-  desktop_chords_opt_in?: boolean;
-  cache_quota_mb?: number;
-  silent_banner_enabled?: boolean;
-  silent_banner_position?: string;
-  gamepad_chord_bindings?: ChordBindingsMap;
-  toast_enabled?: boolean;
-  toast_sound_enabled?: boolean;
-  toast_position?: string;
-  overlay_enabled?: boolean;
-  overlay_position?: string;
-  overlay_autohide?: boolean;
-  overlay_show_progress?: boolean;
-  overlay_lyrics_enabled?: boolean;
-  overlay_lyrics_offset_ms?: number;
-  romanize_lyrics_enabled?: boolean;
-  romanize_display_style?: "dual" | "romanized_only";
-  romanize_overlay_enabled?: boolean;
-  overlay_autohide_duration_s?: number;
-  ui_language?: string;
+  duck_fade_down_duration?: number;
+  duck_fade_up_duration?: number;
+  ducking_mode?: DuckingMode;
+  ducking_proportional_pct?: number;
+  voice_ducking_enabled?: boolean;
+  voice_ducking_volume?: number;
+  voice_ducking_hold_delay?: number;
   eq_preset?: EqualizerPreset;
   eq_custom_bands?: number[];
   eq_preamp_mode?: "auto" | "manual";
@@ -371,60 +352,105 @@ export interface EngineSettings {
   cutscene_hold_ms?: number;
   cutscene_resume_ms?: number;
   cutscene_duck_pct?: number;
-  spotify_client_installed?: boolean;
-  duck_fade_down_duration?: number;
-  duck_fade_up_duration?: number;
-  ducking_mode?: DuckingMode;
-  ducking_proportional_pct?: number;
-  voice_ducking_enabled?: boolean;
-  voice_ducking_volume?: number;
-  voice_ducking_hold_delay?: number;
-  soundtrack_launch_debounce?: number;
-  soundtrack_exit_debounce?: number;
-  soundtrack_unbound_policy?: "keep_playing" | "auto_pause";
-  soundtrack_default_playlist?: string;
-  soundtrack_default_mode?: "remember_position" | "fresh_start";
-  trigger_nav_enabled?: boolean;
-  trigger_seek_seconds?: number;
-  trigger_page_size?: number;
-  show_controller_hints?: boolean;
-  pinned_playlists?: PinnedPlaylistItem[];
-  sleep_timer_fade_enabled?: boolean;
-  sleep_timer_fade_duration?: number;
   dock_auto_switch_enabled?: boolean;
   dock_target_sink?: string;
   dock_respect_bluetooth?: boolean;
   dock_pause_on_undock?: boolean;
   dock_toast_enabled?: boolean;
+  auto_pause_on_sink_loss?: boolean;
+  voice_search_enabled?: boolean;
+  voice_search_binary_path?: string;
+  voice_search_model?: "tiny" | "base" | "small";
+  voice_search_language?: string;
+  voice_search_mic_source?: string;
+  overlay_enabled?: boolean;
+  overlay_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  overlay_autohide?: boolean;
+  overlay_show_progress?: boolean;
+  overlay_lyrics_enabled?: boolean;
+  overlay_lyrics_offset_ms?: number;
+  overlay_autohide_duration_s?: number;
+  romanize_lyrics_enabled?: boolean;
+  romanize_display_style?: "dual" | "romanized_only";
+  romanize_overlay_enabled?: boolean;
+  lyrics_karaoke_enabled?: boolean;
+  lyrics_translation_enabled?: boolean;
+  audio_features_badges_enabled?: boolean;
+  audio_features_key_format?: "standard" | "camelot";
+  audio_features_external_fallback?: boolean;
+  toast_enabled?: boolean;
+  toast_sound_enabled?: boolean;
+  toast_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  silent_banner_enabled?: boolean;
+  silent_banner_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  accent_theme?: AccentThemeMode;
+  ui_language?: "auto" | "en" | "nl" | "de" | "fr" | "es" | "ja" | "zh-CN" | "ko" | "pt-BR";
+  show_controller_hints?: boolean;
+  tv_auto_activate_mode?: TvAutoActivateMode;
+  tv_visualizer_enabled?: boolean;
+  tv_visualizer_style?: TvVisualizerStyle;
+  tv_burnin_guard_enabled?: boolean;
+  tv_layout_override?: TvLayoutOverride;
+  tv_mini_hud_mode?: "auto" | "on" | "off";
+  tv_mini_hud_always_visible?: boolean;
+  canvas_enabled?: boolean;
+  canvas_overlay_enabled?: boolean;
+  spotify_client_id?: string;
+  gapless: boolean;
+  crossfade_seconds?: number;
+  autoplay: boolean;
+  preferred_podcast_speed?: number;
+  sleep_timer_fade_enabled?: boolean;
+  sleep_timer_fade_duration?: number;
   resilience_auto_resume?: boolean;
   resilience_bookmark_expiry_hours?: number;
   resilience_bookmark_never_expires?: boolean;
   resilience_toast_enabled?: boolean;
   resilience_prompt_held_enabled?: boolean;
+  playlist_folders?: FolderItem[];
+  spotify_folder_tree?: FolderItem[];
+  pinned_playlists?: PinnedPlaylistItem[];
+  search_history?: string[];
+  feature_kill_switches?: Record<string, boolean>;
+  safe_mode_active?: boolean;
+  safe_mode_snapshot?: Record<string, boolean> | null;
   mpris_enabled?: boolean;
   mpris_auto_proxy?: boolean;
-  accent_theme?: AccentThemeMode;
   eco_mode_enabled?: boolean;
   eco_timeout_minutes?: number;
   eco_sleep_spotify_client?: boolean;
-  preferred_podcast_speed?: number;
-  search_history?: string[];
   travel_mode_enabled?: boolean;
   travel_mode_manual?: boolean;
   travel_mode_auto_enabled?: boolean;
   travel_mode_show_when_online?: boolean;
   offline_min_free_gb?: number;
   offline_storage_path?: string;
-  tv_auto_activate_mode?: TvAutoActivateMode;
-  tv_layout_override?: TvLayoutOverride;
-  tv_visualizer_enabled?: boolean;
-  tv_visualizer_style?: TvVisualizerStyle;
-  tv_burnin_guard_enabled?: boolean;
-  tv_mini_hud_mode?: "auto" | "on" | "off";
-  tv_mini_hud_always_visible?: boolean;
-  canvas_enabled?: boolean;
-  canvas_overlay_enabled?: boolean;
+  local_music_dirs?: string[];
+  cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
+  onboarding_completed?: boolean;
+  wol_hosts?: Record<string, unknown>[];
+  ha_enabled?: boolean;
+  ha_webhook_url?: string;
+  ha_mqtt_host?: string;
+  ha_mqtt_port?: number;
+  ha_mqtt_topic?: string;
+  ha_allow_non_local?: boolean;
+  ha_privacy_redact?: boolean;
+  gamepad_chords_enabled?: boolean;
+  desktop_chords_opt_in?: boolean;
+  gamepad_chord_bindings?: ChordBindingsMap;
+  trigger_nav_enabled?: boolean;
+  trigger_seek_seconds?: number;
+  trigger_page_size?: number;
+  game_audio_profiles?: Record<string, GameAudioProfile>;
+  active_game_override_snapshot?: Record<string, unknown> | null;
+  soundtrack_launch_debounce?: number;
+  soundtrack_exit_debounce?: number;
+  soundtrack_unbound_policy?: "keep_playing" | "pause";
+  soundtrack_default_playlist?: string;
+  soundtrack_default_mode?: "remember_position" | "fresh_start";
+  spotify_client_installed?: boolean;
 }
 
 export type TvAutoActivateMode = "off" | "on_open" | "live_hotplug";
@@ -784,11 +810,12 @@ export const OPTIONAL_FEATURE_LABELS: Record<OptionalFeatureId, string> = {
 };
 
 export function normalizeFeatureStatuses(res: unknown): FeatureStatus[] {
-  if (Array.isArray(res)) return res as FeatureStatus[];
-  if (res && typeof res === "object" && Array.isArray((res as { features?: unknown }).features)) {
-    return (res as { features: FeatureStatus[] }).features;
-  }
-  return [];
+  const list = Array.isArray(res)
+    ? res
+    : res && typeof res === "object" && Array.isArray((res as { features?: unknown }).features)
+      ? (res as { features: unknown[] }).features
+      : [];
+  return list.filter((s): s is FeatureStatus => Boolean(s) && typeof s === "object" && "feature_id" in s);
 }
 
 export function isFeatureActive(
@@ -796,7 +823,7 @@ export function isFeatureActive(
   featureId: OptionalFeatureId
 ): boolean {
   if (!Array.isArray(statuses) || statuses.length === 0) return true;
-  const entry = statuses.find((s) => s.feature_id === featureId);
+  const entry = statuses.find((s) => Boolean(s) && s.feature_id === featureId);
   if (!entry) return true;
   return entry.enabled !== false && entry.quarantined !== true;
 }

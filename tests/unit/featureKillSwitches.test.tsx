@@ -320,7 +320,7 @@ describe("Phase 31 FeatureRegistry kill-switches & quarantine UI", () => {
       lyricsEnabled: true,
       lyricsLoaded: true,
       romanizeOverlayEnabled: true,
-      syncedLyrics: [{ timeMs: 0, text: "テスト", romanized: "tesuto" }],
+      syncedLyrics: [{ time_ms: 0, text: "テスト", romanized: "tesuto" }],
       featureStatuses: statuses,
     });
     expect(findNodes(overlayTree, (n) => n.props?.["data-testid"] === "overlay-lyric-romanized")).toHaveLength(0);

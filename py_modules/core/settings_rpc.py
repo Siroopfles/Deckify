@@ -1146,7 +1146,10 @@ def _normalize_enum_and_collection_setting(self: Any, key: str, value: Any) -> _
             return _err(f"Invalid {key}: {value}")
         return pos, None
     if key == "toast_position":
-        return str(value).strip().lower().replace("-", "_"), None
+        pos = str(value).strip().lower().replace("_", "-")
+        if pos not in _CORNER_POSITIONS:
+            return _err(f"Invalid {key}: {value}")
+        return pos, None
     return _normalize_collection_setting(self, key, value)
 
 

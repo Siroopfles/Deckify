@@ -196,7 +196,7 @@ export interface QueueItem {
 }
 
 export interface SyncedLine {
-  timeMs: number;
+  time_ms: number;
   text: string;
   romanized?: string | null;
   translation?: string | null;
@@ -213,6 +213,7 @@ export interface ChordBindingsMap {
   cycle_pinned?: number[] | null;
   toggle_lyrics?: number[] | null;
   pocket_mode?: number[] | null;
+  voice_search?: number[] | null;
 }
 
 export interface DuckingState {
@@ -288,7 +289,7 @@ export interface OverlaySettings {
   audio_features_external_fallback?: boolean;
   toast_enabled?: boolean;
   toast_sound_enabled?: boolean;
-  toast_position?: string;
+  toast_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   silent_banner_enabled?: boolean;
   silent_banner_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   accent_theme?: "spotify_green" | "dynamic_album" | "steamos_blue";
@@ -422,7 +423,7 @@ export interface ShuffleResult {
 
 export interface RepeatResult {
   ok: boolean;
-  repeat_state?: string | null;
+  repeat_state?: "off" | "track" | "context" | null;
   error?: string | null;
 }
 

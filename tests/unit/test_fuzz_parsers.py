@@ -230,7 +230,7 @@ class TestFuzzParsers(unittest.TestCase):
             self.assertIsInstance(text, str)
 
         aligned = align_romalrc_to_lines(
-            [{"timeMs": 1000, "text": "line"}],
+            [{"time_ms": 1000, "text": "line"}],
             raw_lrc,
         )
         self.assertIsInstance(aligned, list)

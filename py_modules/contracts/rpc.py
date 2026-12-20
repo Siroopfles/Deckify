@@ -1,7 +1,7 @@
 """Typed RPC method specifications and response contracts."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from py_modules.contracts.common import contract
 from py_modules.contracts.features import FeatureStatus
@@ -90,7 +90,7 @@ class RepeatResult:
     """Result from set_repeat."""
 
     ok: bool
-    repeat_state: str | None = None
+    repeat_state: Literal["off", "track", "context"] | None = None
     error: str | None = None
 
 

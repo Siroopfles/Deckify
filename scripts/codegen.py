@@ -186,18 +186,18 @@ def _base_to_ts(tp: Any, all_classes: dict[str, type]) -> str:
 
 
 def _to_valibot(tp: Any, all_classes: dict[str, type]) -> str:
-    tp, _ = _unwrap_annotated(tp)
+    tp, meta = _unwrap_annotated(tp)
     members, nullable = _split_union(tp)
     if len(members) > 1:
-        inner = f"v.union([{', '.join(_base_to_valibot(m, all_classes) for m in members)}])"
+        inner = f"v.union([{', '.join(_base_to_valibot(m, all_classes, meta=None) for m in members)}])"
     else:
-        inner = _base_to_valibot(members[0], all_classes)
+        inner = _base_to_valibot(members[0], all_classes, meta=meta)
     if nullable:
         return f"v.nullable({inner})"
     return inner
 
 
-def _base_to_valibot(tp: Any, all_classes: dict[str, type]) -> str:
+def _base_to_valibot(tp: Any, all_classes: dict[str, type], meta: Any = None) -> str:
     origin = get_origin(tp)
     if tp is Any:
         return "v.unknown()"
@@ -205,7 +205,26 @@ def _base_to_valibot(tp: Any, all_classes: dict[str, type]) -> str:
         return "v.string()"
     if tp is bool:
         return "v.boolean()"
-    if tp in (int, float):
+    if tp is int:
+        if meta is not None:
+            pipes = ["v.number()", "v.integer()"]
+            if meta.min is not None:
+                pipes.append(f"v.minValue({meta.min})")
+            if meta.max is not None:
+                pipes.append(f"v.maxValue({meta.max})")
+            if meta.step is not None and isinstance(meta.step, int) and meta.step > 0:
+                pipes.append(f"v.multipleOf({meta.step})")
+            return f"v.pipe({', '.join(pipes)})"
+        return "v.number()"
+    if tp is float:
+        if meta is not None:
+            pipes = ["v.number()", "v.finite()"]
+            if meta.min is not None:
+                pipes.append(f"v.minValue({meta.min})")
+            if meta.max is not None:
+                pipes.append(f"v.maxValue({meta.max})")
+            # D-16 / CONT-06: step stays UI metadata only for floats (IEEE-754 safety)
+            return f"v.pipe({', '.join(pipes)})"
         return "v.number()"
     if tp is type(None):
         return "v.null()"
@@ -232,9 +251,39 @@ def _has_default(f: dataclasses.Field[Any]) -> bool:
     )
 
 
+def _default_value(f: dataclasses.Field[Any]) -> Any:
+    if f.default is not dataclasses.MISSING:
+        return f.default
+    if f.default_factory is not dataclasses.MISSING:
+        return f.default_factory()
+    return None
+
+
+def _collect_transitive_classes(classes: list[type], all_classes: dict[str, type]) -> list[type]:
+    """Compute transitive dataclass dependency closure preserving stable emission order."""
+    seen: set[str] = set()
+    ordered: list[type] = []
+
+    def visit(cls: type) -> None:
+        if cls.__name__ in seen:
+            return
+        seen.add(cls.__name__)
+        hints = get_type_hints(cls, include_extras=True)
+        for f in dataclasses.fields(cls):
+            ft, _ = _unwrap_annotated(hints.get(f.name, f.type))
+            for dep in _collect_dataclass_deps(ft, all_classes):
+                visit(dep)
+        ordered.append(cls)
+
+    for cls in classes:
+        visit(cls)
+    return ordered
+
+
 def _render_module_schema(mod_name: str, classes: list[type], all_classes: dict[str, type]) -> str:
     definitions: dict[str, Any] = {}
-    for cls in classes:
+    closure = _collect_transitive_classes(classes, all_classes)
+    for cls in closure:
         hints = get_type_hints(cls, include_extras=True)
         props: dict[str, Any] = {}
         required: list[str] = []
@@ -250,11 +299,22 @@ def _render_module_schema(mod_name: str, classes: list[type], all_classes: dict[
             "properties": props,
             "required": required,
         }
-    doc = {
+    doc: dict[str, Any] = {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": f"Deckify {mod_name} contracts",
         "definitions": definitions,
     }
+    if mod_name == "rpc":
+        rpc_mod = importlib.import_module("py_modules.contracts.rpc")
+        rpc_specs = getattr(rpc_mod, "RPC_SPECS", {})
+        doc["methods"] = {
+            name: {
+                "name": spec.name,
+                "args": list(spec.args),
+                "return_type": spec.return_type,
+            }
+            for name, spec in sorted(rpc_specs.items())
+        }
     return json.dumps(doc, indent=2) + "\n"
 
 
@@ -295,16 +355,17 @@ def _render_settings_meta_ts(all_classes: dict[str, type]) -> str | None:
     settings_cls = all_classes.get("SettingsV2")
     if settings_cls is None:
         return None
-    meta_map: dict[str, dict[str, Any]] = {}
+    section_maps: dict[str, dict[str, dict[str, Any]]] = {}
     hints = get_type_hints(settings_cls, include_extras=True)
     for section_field in dataclasses.fields(settings_cls):
         section_type, _ = _unwrap_annotated(hints.get(section_field.name, section_field.type))
         if not (isinstance(section_type, type) and dataclasses.is_dataclass(section_type)):
             continue
+        sec_map: dict[str, dict[str, Any]] = {}
         sec_hints = get_type_hints(section_type, include_extras=True)
         for f in dataclasses.fields(section_type):
             _, fmeta = _unwrap_annotated(sec_hints.get(f.name, f.type))
-            default_val = f.default if f.default is not dataclasses.MISSING else None
+            default_val = _default_value(f)
             entry: dict[str, Any] = {
                 "section": section_field.name,
                 "key": f.name,
@@ -321,7 +382,8 @@ def _render_settings_meta_ts(all_classes: dict[str, type]) -> str | None:
                     entry["options"] = list(fmeta.options)
                 if fmeta.description is not None:
                     entry["description"] = fmeta.description
-            meta_map[f"{section_field.name}.{f.name}"] = entry
+            sec_map[f"{section_field.name}.{f.name}"] = entry
+        section_maps[section_field.name] = sec_map
 
     lines = [
         GENERATED_BANNER,
@@ -337,10 +399,176 @@ def _render_settings_meta_ts(all_classes: dict[str, type]) -> str | None:
         "  description?: string;",
         "}",
         "",
-        f"export const SETTINGS_META: Record<string, SettingFieldMeta> = {json.dumps(meta_map, indent=2)};",
-        "",
     ]
+    spreads: list[str] = []
+    for sec_name, sec_map in section_maps.items():
+        const_name = f"{sec_name.upper()}_SETTINGS_META"
+        spreads.append(f"  ...{const_name},")
+        lines.append(f"export const {const_name}: Record<string, SettingFieldMeta> = {json.dumps(sec_map, indent=2)};")
+        lines.append("")
+    lines.append("export const SETTINGS_META: Record<string, SettingFieldMeta> = {")
+    lines.extend(spreads)
+    lines.append("};")
+    lines.append("")
     return "\n".join(lines)
+
+
+def _render_default_settings_py(all_classes: dict[str, type]) -> str | None:
+    settings_cls = all_classes.get("SettingsV2")
+    if settings_cls is None:
+        return None
+    defaults: dict[str, Any] = {}
+    hints = get_type_hints(settings_cls, include_extras=True)
+    for section_field in dataclasses.fields(settings_cls):
+        section_type, _ = _unwrap_annotated(hints.get(section_field.name, section_field.type))
+        if not (isinstance(section_type, type) and dataclasses.is_dataclass(section_type)):
+            continue
+        for f in dataclasses.fields(section_type):
+            defaults[f.name] = _default_value(f)
+
+    def _to_py_literal(val: Any) -> str:
+        if val is None:
+            return "None"
+        if isinstance(val, bool):
+            return "True" if val else "False"
+        if isinstance(val, (int, float)):
+            return repr(val)
+        if isinstance(val, str):
+            return json.dumps(val)
+        if isinstance(val, list):
+            if not val:
+                return "[]"
+            return "[" + ", ".join(_to_py_literal(v) for v in val) + "]"
+        if isinstance(val, dict):
+            if not val:
+                return "{}"
+            inner = "\n".join(
+                f"        {json.dumps(k)}: {_to_py_literal(v)}," for k, v in val.items()
+            )
+            return "{\n" + inner + "\n    }"
+        return repr(val)
+
+    lines = [
+        '"""AUTO-GENERATED BY scripts/codegen.py — DO NOT EDIT MANUALLY."""',
+        "",
+        "from typing import Any",
+        "",
+        "DEFAULT_SETTINGS: dict[str, Any] = {",
+    ]
+    for key, val in defaults.items():
+        lines.append(f"    {json.dumps(key)}: {_to_py_literal(val)},")
+    lines.append("}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _render_engine_settings_block(all_classes: dict[str, type]) -> str:
+    """Render the EngineSettings TS interface from SettingsV2, preserving richer FE types."""
+    settings_cls = all_classes.get("SettingsV2")
+    if settings_cls is None:
+        return ""
+    overrides: dict[str, tuple[str, bool]] = {
+        "audio_backend": ("AudioBackend", False),
+        "audio_quality": ("AudioQuality", False),
+        "bitrate": ("number", False),
+        "normalisation": ("boolean", False),
+        "gapless": ("boolean", False),
+        "autoplay": ("boolean", False),
+        "playlist_folders": ("FolderItem[]", True),
+        "spotify_folder_tree": ("FolderItem[]", True),
+        "game_audio_profiles": ("Record<string, GameAudioProfile>", True),
+        "bluetooth_audio_profiles": ("Record<string, BluetoothAudioProfile>", True),
+        "gamepad_chord_bindings": ("ChordBindingsMap", True),
+        "eq_preset": ("EqualizerPreset", True),
+        "pinned_playlists": ("PinnedPlaylistItem[]", True),
+        "ducking_mode": ("DuckingMode", True),
+        "accent_theme": ("AccentThemeMode", True),
+        "tv_auto_activate_mode": ("TvAutoActivateMode", True),
+        "tv_layout_override": ("TvLayoutOverride", True),
+        "tv_visualizer_style": ("TvVisualizerStyle", True),
+    }
+    lines = ["export interface EngineSettings {"]
+    hints = get_type_hints(settings_cls, include_extras=True)
+    for section_field in dataclasses.fields(settings_cls):
+        section_type, _ = _unwrap_annotated(hints.get(section_field.name, section_field.type))
+        if not (isinstance(section_type, type) and dataclasses.is_dataclass(section_type)):
+            continue
+        sec_hints = get_type_hints(section_type, include_extras=True)
+        for f in dataclasses.fields(section_type):
+            if f.name in overrides:
+                ts_type, is_opt = overrides[f.name]
+            else:
+                ts_type = _to_ts_type(sec_hints.get(f.name, f.type), all_classes)
+                is_opt = True
+            opt = "?" if is_opt else ""
+            lines.append(f"  {f.name}{opt}: {ts_type};")
+    lines.append("  spotify_client_installed?: boolean;")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _render_types_ts(all_classes: dict[str, type], root: Path = ROOT) -> str | None:
+    """Normalize src/contracts/types.ts with generated EngineSettings, RpcEnvelope, and LF endings."""
+    types_path = root / "src" / "contracts" / "types.ts"
+    if not types_path.exists():
+        return None
+    text = types_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    # Ensure RpcEnvelope is re-exported from ./rpc
+    if "  RpcEnvelope," not in text:
+        text = text.replace(
+            "  RpcError,\n",
+            "  RpcEnvelope,\n  RpcError,\n",
+            1,
+        )
+
+    # Ensure LyricsLine uses snake_case time_ms (D-15 / CONT-18)
+    text = text.replace(
+        "export interface LyricsLine {\n  timeMs: number;\n  text: string;\n}",
+        "export interface LyricsLine {\n  time_ms: number;\n  text: string;\n}",
+    )
+
+    # Replace EngineSettings interface with generated SettingsV2-derived block
+    start_marker = "export interface EngineSettings {"
+    start_idx = text.find(start_marker)
+    if start_idx != -1:
+        end_idx = text.find("\n}", start_idx)
+        if end_idx != -1:
+            gen_block = _render_engine_settings_block(all_classes)
+            if gen_block:
+                text = text[:start_idx] + gen_block + text[end_idx + 2 :]
+
+    # Ensure normalizeFeatureStatuses and isFeatureActive filter null entries (CONT-15)
+    old_norm = (
+        "export function normalizeFeatureStatuses(res: unknown): FeatureStatus[] {\n"
+        "  if (Array.isArray(res)) return res as FeatureStatus[];\n"
+        '  if (res && typeof res === "object" && Array.isArray((res as { features?: unknown }).features)) {\n'
+        "    return (res as { features: FeatureStatus[] }).features;\n"
+        "  }\n"
+        "  return [];\n"
+        "}"
+    )
+    new_norm = (
+        "export function normalizeFeatureStatuses(res: unknown): FeatureStatus[] {\n"
+        "  const list = Array.isArray(res)\n"
+        "    ? res\n"
+        '    : res && typeof res === "object" && Array.isArray((res as { features?: unknown }).features)\n'
+        "      ? (res as { features: unknown[] }).features\n"
+        "      : [];\n"
+        '  return list.filter((s): s is FeatureStatus => Boolean(s) && typeof s === "object" && "feature_id" in s);\n'
+        "}"
+    )
+    if old_norm in text:
+        text = text.replace(old_norm, new_norm, 1)
+
+    old_active = "  const entry = statuses.find((s) => s.feature_id === featureId);"
+    new_active = "  const entry = statuses.find((s) => Boolean(s) && s.feature_id === featureId);"
+    if old_active in text:
+        text = text.replace(old_active, new_active, 1)
+
+    if not text.endswith("\n"):
+        text += "\n"
+    return text
 
 
 def render_all() -> dict[str, str]:
@@ -356,6 +584,12 @@ def render_all() -> dict[str, str]:
     settings_meta = _render_settings_meta_ts(all_classes)
     if settings_meta is not None:
         outputs["src/contracts/settingsMeta.ts"] = settings_meta
+    default_settings_py = _render_default_settings_py(all_classes)
+    if default_settings_py is not None:
+        outputs["py_modules/core/default_settings_gen.py"] = default_settings_py
+    types_ts = _render_types_ts(all_classes)
+    if types_ts is not None:
+        outputs["src/contracts/types.ts"] = types_ts
     return outputs
 
 

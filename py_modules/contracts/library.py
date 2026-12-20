@@ -118,7 +118,7 @@ class QueueItem:
 class SyncedLine:
     """Time-synced lyric line (passthrough enabled)."""
 
-    timeMs: int
+    time_ms: int
     text: str
     romanized: str | None = None
     translation: str | None = None
@@ -139,6 +139,7 @@ class ChordBindingsMap:
     cycle_pinned: list[int] | None = None
     toggle_lyrics: list[int] | None = None
     pocket_mode: list[int] | None = None
+    voice_search: list[int] | None = None
 
 
 @contract(passthrough=False)

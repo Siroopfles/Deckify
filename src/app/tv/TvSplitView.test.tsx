@@ -252,8 +252,8 @@ function makeProps(overrides: Partial<TvSplitViewProps> = {}): TvSplitViewProps 
       { id: "q2", uri: "spotify:track:q2", name: "Next Track 2", artist: "Artist 2" },
     ],
     syncedLyrics: [
-      { timeMs: 10000, text: "Waiting in a car", romanized: "Machi no naka" },
-      { timeMs: 40000, text: "Waiting for a ride in the dark", romanized: "Yoru no michi" },
+      { time_ms: 10000, text: "Waiting in a car", romanized: "Machi no naka" },
+      { time_ms: 40000, text: "Waiting for a ride in the dark", romanized: "Yoru no michi" },
     ],
     plainLyrics: null,
     plainRomanizedLines: null,

@@ -1350,11 +1350,11 @@ class TestTier3CrossFeatureCombinations(unittest.IsolatedAsyncioTestCase):
     async def test_tier3_r8_lyrics_sync_and_r11_interactive_seek(self):
         """Pair 2: R8 (Robust Lyrics) + R11 (Interactive Seek Bar & Timestamps)."""
         lyrics_lines = [
-            {"timeMs": 0, "text": "Intro music"},
-            {"timeMs": 15000, "text": "Verse 1 starts"},
-            {"timeMs": 45000, "text": "Chorus erupts"},
+            {"time_ms": 0, "text": "Intro music"},
+            {"time_ms": 15000, "text": "Verse 1 starts"},
+            {"time_ms": 45000, "text": "Chorus erupts"},
         ]
-        seek_target = lyrics_lines[2]["timeMs"]
+        seek_target = lyrics_lines[2]["time_ms"]
         seek_res = await self.plugin.seek_playback(seek_target)
         self.assertTrue(seek_res["ok"])
         self.assertEqual(seek_res["position_ms"], 45000)

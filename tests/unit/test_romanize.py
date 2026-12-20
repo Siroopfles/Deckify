@@ -58,9 +58,9 @@ class RomanizeTests(unittest.TestCase):
 
     def test_netease_romalrc_alignment_and_fallback(self) -> None:
         synced_lines = [
-            {"timeMs": 1000, "text": "Hello world"},
-            {"timeMs": 5000, "text": "さくら"},
-            {"timeMs": 9000, "text": "愛と夢"},
+            {"time_ms": 1000, "text": "Hello world"},
+            {"time_ms": 5000, "text": "さくら"},
+            {"time_ms": 9000, "text": "愛と夢"},
         ]
         # NetEase romalrc provides timestamp within ±250ms for line 2 (5120ms),
         # no match for line 3 (falls back to pure-Python Japanese romanizer)
@@ -87,8 +87,8 @@ class RomanizeTests(unittest.TestCase):
 
     def test_idempotent_romanization(self) -> None:
         original = [
-            {"timeMs": 1000, "text": "さくら"},
-            {"timeMs": 2000, "text": "한국어"},
+            {"time_ms": 1000, "text": "さくら"},
+            {"time_ms": 2000, "text": "한국어"},
         ]
         snapshot = copy.deepcopy(original)
         first = align_romalrc_to_lines(original, romalrc_text="")

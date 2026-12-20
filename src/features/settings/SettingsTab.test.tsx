@@ -466,7 +466,7 @@ const mockStatus: StatusResponse = {
     voice_ducking_hold_delay: 1.2,
     gamepad_chords_enabled: true,
     toast_enabled: true,
-    toast_position: "top_right",
+    toast_position: "top-right",
     overlay_enabled: false,
     overlay_position: "top-right",
     overlay_autohide: false,

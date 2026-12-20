@@ -11,7 +11,7 @@ export interface SettingFieldMeta {
   description?: string;
 }
 
-export const SETTINGS_META: Record<string, SettingFieldMeta> = {
+export const AUDIO_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "audio.device_name": {
     "section": "audio",
     "key": "device_name",
@@ -50,8 +50,8 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "default": 320,
     "min": 96,
     "max": 320,
-    "step": 64,
-    "description": "Target stream bitrate (kbps)"
+    "step": 32,
+    "description": "Target stream bitrate (kbps); step=32 aligns 96/160/320 with (max-min)%step==0"
   },
   "audio.bit_perfect_clock": {
     "section": "audio",
@@ -176,7 +176,18 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "audio.eq_custom_bands": {
     "section": "audio",
     "key": "eq_custom_bands",
-    "default": null
+    "default": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
   },
   "audio.eq_preamp_mode": {
     "section": "audio",
@@ -200,7 +211,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "audio.bluetooth_audio_profiles": {
     "section": "audio",
     "key": "bluetooth_audio_profiles",
-    "default": null
+    "default": {}
   },
   "audio.audio_latency_offset_ms": {
     "section": "audio",
@@ -214,7 +225,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "audio.sink_latency_offsets": {
     "section": "audio",
     "key": "sink_latency_offsets",
-    "default": null
+    "default": {}
   },
   "audio.auto_mute_on_overlay": {
     "section": "audio",
@@ -343,7 +354,10 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "audio",
     "key": "voice_search_mic_source",
     "default": ""
-  },
+  }
+};
+
+export const OVERLAY_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "overlay.overlay_enabled": {
     "section": "overlay",
     "key": "overlay_enabled",
@@ -457,12 +471,12 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "overlay.toast_position": {
     "section": "overlay",
     "key": "toast_position",
-    "default": "top_right",
+    "default": "top-right",
     "options": [
-      "top_left",
-      "top_right",
-      "bottom_left",
-      "bottom_right"
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right"
     ],
     "description": "Notification toast corner"
   },
@@ -585,7 +599,10 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "overlay",
     "key": "canvas_overlay_enabled",
     "default": false
-  },
+  }
+};
+
+export const PLAYBACK_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "playback.spotify_client_id": {
     "section": "playback",
     "key": "spotify_client_id",
@@ -674,27 +691,43 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "playback.playlist_folders": {
     "section": "playback",
     "key": "playlist_folders",
-    "default": null
+    "default": []
   },
   "playback.spotify_folder_tree": {
     "section": "playback",
     "key": "spotify_folder_tree",
-    "default": null
+    "default": []
   },
   "playback.pinned_playlists": {
     "section": "playback",
     "key": "pinned_playlists",
-    "default": null
+    "default": []
   },
   "playback.search_history": {
     "section": "playback",
     "key": "search_history",
-    "default": null
-  },
+    "default": []
+  }
+};
+
+export const FEATURES_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "features.feature_kill_switches": {
     "section": "features",
     "key": "feature_kill_switches",
-    "default": null
+    "default": {
+      "cdp_bridge": true,
+      "spectrum": true,
+      "eco": true,
+      "soundtrack": true,
+      "mpris": true,
+      "equalizer": true,
+      "dock": true,
+      "romanize": true,
+      "stats": true,
+      "backup": true,
+      "input_chords": true,
+      "sleep_timer": true
+    }
   },
   "features.safe_mode_active": {
     "section": "features",
@@ -772,7 +805,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "features.local_music_dirs": {
     "section": "features",
     "key": "local_music_dirs",
-    "default": null
+    "default": []
   },
   "features.cache_quota_mb": {
     "section": "features",
@@ -780,8 +813,8 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "default": 500,
     "min": 250,
     "max": 1024,
-    "step": 64,
-    "description": "Local cover art and cache disk quota (MB)"
+    "step": 2,
+    "description": "Local cover art and cache disk quota (MB); step=2 aligns 250/500/750/1024 with Valibot multipleOf"
   },
   "features.stats_tracking_enabled": {
     "section": "features",
@@ -796,7 +829,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "features.wol_hosts": {
     "section": "features",
     "key": "wol_hosts",
-    "default": null
+    "default": []
   },
   "features.ha_enabled": {
     "section": "features",
@@ -836,7 +869,10 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "section": "features",
     "key": "ha_privacy_redact",
     "default": false
-  },
+  }
+};
+
+export const CHORDS_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "chords.gamepad_chords_enabled": {
     "section": "chords",
     "key": "gamepad_chords_enabled",
@@ -850,7 +886,7 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
   "chords.gamepad_chord_bindings": {
     "section": "chords",
     "key": "gamepad_chord_bindings",
-    "default": null
+    "default": {}
   },
   "chords.trigger_nav_enabled": {
     "section": "chords",
@@ -874,11 +910,14 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     "max": 50,
     "step": 5,
     "description": "Trigger page jump size"
-  },
+  }
+};
+
+export const SOUNDTRACKS_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "soundtracks.game_audio_profiles": {
     "section": "soundtracks",
     "key": "game_audio_profiles",
-    "default": null
+    "default": {}
   },
   "soundtracks.active_game_override_snapshot": {
     "section": "soundtracks",
@@ -928,4 +967,13 @@ export const SETTINGS_META: Record<string, SettingFieldMeta> = {
     ],
     "description": "Default playback mode for game soundtracks"
   }
+};
+
+export const SETTINGS_META: Record<string, SettingFieldMeta> = {
+  ...AUDIO_SETTINGS_META,
+  ...OVERLAY_SETTINGS_META,
+  ...PLAYBACK_SETTINGS_META,
+  ...FEATURES_SETTINGS_META,
+  ...CHORDS_SETTINGS_META,
+  ...SOUNDTRACKS_SETTINGS_META,
 };

@@ -591,7 +591,7 @@ function computeEffectiveLineIndex(params: {
   const effectivePosMs = livePositionMs - trackOffsetMs;
   let idx = -1;
   for (let i = 0; i < syncedLyrics.length; i++) {
-    if (effectivePosMs >= syncedLyrics[i].timeMs) idx = i;
+    if (effectivePosMs >= syncedLyrics[i].time_ms) idx = i;
     else break;
   }
   return idx;
@@ -662,7 +662,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   const parsedKlyricLines = klyricRaw ? parseKlyric(klyricRaw) : [];
   const effectiveSyncedLyrics: SyncedLine[] = syncedLyrics.length > 0
     ? syncedLyrics
-    : parsedKlyricLines.map((k) => ({ timeMs: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine);
+    : parsedKlyricLines.map((k) => ({ time_ms: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine);
   const tlyricLines = tlyricRaw ? parseTlyric(tlyricRaw) : [];
   const effectivePosMs = livePositionMs - trackOffsetMs;
   const effectiveLineIndex = computeEffectiveLineIndex({
@@ -698,11 +698,11 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
             ? parsedKlyricLines[idx].words
             : [];
         const translation = translationEnabled
-          ? (readTranslationText(line) ?? (tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.timeMs) : null))
+          ? (readTranslationText(line) ?? (tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.time_ms) : null))
           : null;
         return (
           <div
-            key={buildLyricLineKey(line.timeMs, line.text, idx)}
+            key={buildLyricLineKey(line.time_ms, line.text, idx)}
             ref={isCurrent ? activeLineRef : undefined}
             data-active={isCurrent ? "true" : "false"}
             className={isCurrent ? "deckify-lyric-line deckify-lyric-line-active" : "deckify-lyric-line"}

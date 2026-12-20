@@ -267,7 +267,13 @@
           "type": "boolean"
         },
         "toast_position": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
         },
         "silent_banner_enabled": {
           "type": "boolean"

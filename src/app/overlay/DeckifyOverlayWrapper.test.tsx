@@ -341,7 +341,7 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(overlayOn2.props.lyricsEnabled).toBe(true);
     expect(overlayOn2.props.autoHideDurationMs).toBe(9000);
     expect(overlayOn2.props.lyricsOffsetMs).toBe(200);
-    expect(overlayOn2.props.syncedLyrics).toEqual([{ timeMs: 1000, text: "Line one" }]);
+    expect(overlayOn2.props.syncedLyrics).toEqual([{ time_ms: 1000, text: "Line one" }]);
     expect(overlayOn2.props.lyricsLoaded).toBe(true);
     expect(overlayOn1.props.visible).toBe(true);
 

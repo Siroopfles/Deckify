@@ -543,9 +543,9 @@ describe("DeckifyOverlay Component", () => {
 
   describe("Live Synced Lyrics & Autohide 2.0 (Phase 10)", () => {
     const sampleLyrics = [
-      { timeMs: 1000, text: "First lyric line" },
-      { timeMs: 3000, text: "Second lyric line" },
-      { timeMs: 6000, text: "Third lyric line" },
+      { time_ms: 1000, text: "First lyric line" },
+      { time_ms: 3000, text: "Second lyric line" },
+      { time_ms: 6000, text: "Third lyric line" },
     ];
 
     it("advances synced lyrics via discrete setTimeout without setInterval or rAF", () => {
@@ -781,8 +781,8 @@ describe("DeckifyOverlay Component", () => {
 
     it("renders dual and romanized_only sub-lines when romanizeOverlayEnabled is true", () => {
       const romanizedSample = [
-        { timeMs: 1000, text: "ありがとう", romanized: "arigatou" },
-        { timeMs: 3000, text: "Hello", romanized: undefined },
+        { time_ms: 1000, text: "ありがとう", romanized: "arigatou" },
+        { time_ms: 3000, text: "Hello", romanized: undefined },
       ];
 
       const { getTree, rerender } = render({
@@ -849,7 +849,7 @@ describe("DeckifyOverlay Component", () => {
         durationMs: 20000,
         lyricsEnabled: true,
         lyricsLoaded: true,
-        syncedLyrics: [{ timeMs: 1000, text: "Suspended line" }],
+        syncedLyrics: [{ time_ms: 1000, text: "Suspended line" }],
       });
 
       const tree = getTree();

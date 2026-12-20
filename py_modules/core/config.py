@@ -119,115 +119,12 @@ DEFAULT_CHORD_BINDINGS: dict[str, list[int]] = {
     "pocket_mode": [],
 }
 
-DEFAULT_SETTINGS = {
-    "device_name": "",
-    "audio_backend": "librespot",
-    "audio_quality": "320",
-    "bitrate": 320,
-    "bit_perfect_clock": True,
-    "spotify_client_id": "",
-    "normalisation": True,
-    "normalisation_pregain": 0.0,
-    "gapless": True,
-    "crossfade_seconds": 0,
-    "autoplay": True,
-    "playlist_folders": [],
-    "spotify_folder_tree": [],
-    "game_audio_profiles": {},
-    "active_game_override_snapshot": None,
-    "soundtrack_launch_debounce": 3.5,
-    "soundtrack_exit_debounce": 3.0,
-    "soundtrack_unbound_policy": "keep_playing",
-    "soundtrack_default_playlist": "",
-    "soundtrack_default_mode": "remember_position",
-    "auto_ducking": True,
-    "auto_ducking_volume": 30,
-    "duck_fade_down_duration": 1.0,
-    "duck_fade_up_duration": 1.5,
-    "ducking_mode": "proportional",
-    "ducking_proportional_pct": 50,
-    "voice_ducking_enabled": True,
-    "voice_ducking_volume": 25,
-    "voice_ducking_hold_delay": 1.2,
-    "gamepad_chords_enabled": True,
-    "silent_banner_enabled": True,
-    "silent_banner_position": "top-right",
+from py_modules.core.default_settings_gen import DEFAULT_SETTINGS as _GENERATED_DEFAULT_SETTINGS
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    **copy.deepcopy(_GENERATED_DEFAULT_SETTINGS),
     "gamepad_chord_bindings": {k: list(v) for k, v in DEFAULT_CHORD_BINDINGS.items()},
-    "toast_enabled": True,
-    "toast_sound_enabled": False,
-    "toast_position": "top_right",
-    "overlay_enabled": False,
-    "overlay_position": "top-right",
-    "overlay_autohide": False,
-    "overlay_show_progress": False,
-    "overlay_lyrics_enabled": False,
-    "overlay_lyrics_offset_ms": 0,
-    "overlay_autohide_duration_s": 6,
-    "romanize_lyrics_enabled": False,
-    "romanize_display_style": "dual",
-    "romanize_overlay_enabled": False,
-    "eq_preset": "flat",
-    "eq_custom_bands": [0.0] * 10,
-    "trigger_nav_enabled": True,
-    "trigger_seek_seconds": 10,
-    "trigger_page_size": 15,
-    "show_controller_hints": True,
-    "pinned_playlists": [],
-    "sleep_timer_fade_enabled": True,
-    "sleep_timer_fade_duration": 30,
-    "dock_auto_switch_enabled": False,
-    "dock_target_sink": "auto",
-    "dock_respect_bluetooth": True,
-    "dock_pause_on_undock": False,
-    "dock_toast_enabled": True,
-    "resilience_auto_resume": True,
-    "resilience_bookmark_expiry_hours": 12,
-    "resilience_bookmark_never_expires": False,
-    "resilience_toast_enabled": True,
-    "resilience_prompt_held_enabled": True,
-    "mpris_enabled": True,
-    "mpris_auto_proxy": True,
-    "accent_theme": "spotify_green",
-    "eco_mode_enabled": True,
-    "eco_timeout_minutes": 15,
-    "eco_sleep_spotify_client": False,
-    "preferred_podcast_speed": 1.0,
-    "search_history": [],
-    "travel_mode_enabled": False,
-    "travel_mode_manual": False,
-    "travel_mode_auto_enabled": True,
-    "travel_mode_show_when_online": False,
-    "offline_min_free_gb": 3.0,
     "offline_storage_path": SPOTIFY_CLIENT_CACHE_DIR,
-    "tv_auto_activate_mode": "off",
-    "tv_layout_override": "auto",
-    "tv_visualizer_enabled": True,
-    "tv_visualizer_style": "left_bars",
-    "tv_burnin_guard_enabled": False,
-    "stats_tracking_enabled": True,
-    "cache_quota_mb": 500,
-    "desktop_chords_opt_in": False,
-    "local_music_dirs": [],
-    "voice_search_enabled": False,
-    "voice_search_binary_path": "",
-    "voice_search_model": "base",
-    "voice_search_language": "auto",
-    "voice_search_mic_source": "",
-    "tv_mini_hud_mode": "auto",
-    "tv_mini_hud_always_visible": False,
-    "canvas_enabled": False,
-    "canvas_overlay_enabled": False,
-    "wol_hosts": [],
-    "ha_enabled": False,
-    "ha_webhook_url": "",
-    "ha_mqtt_host": "",
-    "ha_mqtt_port": 1883,
-    "ha_mqtt_topic": "deckify/events",
-    "ha_allow_non_local": False,
-    "ha_privacy_redact": False,
-    "feature_kill_switches": {fid: True for fid in OPTIONAL_FEATURE_IDS},
-    "safe_mode_active": False,
-    "safe_mode_snapshot": None,
 }
 
 ALLOWED_PLAYBACK_SPEEDS = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
@@ -639,6 +536,26 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
         merged["silent_banner_enabled"] = bool(raw_silent_banner)
     else:
         merged["silent_banner_enabled"] = True
+    raw_toast_pos = merged.get("toast_position", "top-right")
+    if isinstance(raw_toast_pos, str):
+        norm_toast_pos = raw_toast_pos.strip().lower().replace("_", "-")
+    else:
+        norm_toast_pos = "top-right"
+    if norm_toast_pos not in ("top-left", "top-right", "bottom-left", "bottom-right"):
+        norm_toast_pos = "top-right"
+    merged["toast_position"] = norm_toast_pos
+    raw_speed = merged.get("preferred_podcast_speed", 1.0)
+    if isinstance(raw_speed, bool):
+        merged["preferred_podcast_speed"] = 1.0
+    else:
+        try:
+            spd = float(raw_speed)
+            if not math.isfinite(spd) or spd not in ALLOWED_PLAYBACK_SPEEDS:
+                merged["preferred_podcast_speed"] = 1.0
+            else:
+                merged["preferred_podcast_speed"] = spd
+        except (TypeError, ValueError):
+            merged["preferred_podcast_speed"] = 1.0
     raw_banner_pos = merged.get("silent_banner_position", "top-right")
     if isinstance(raw_banner_pos, str):
         norm_banner_pos = raw_banner_pos.strip().lower().replace("_", "-")
@@ -848,6 +765,10 @@ def _save_settings_impl(settings: dict[str, Any], settings_file: str | None = No
             tokens_path = _default_tokens_path(target_file)
             existing_tokens = load_tokens(tokens_path)
             save_tokens({**existing_tokens, **token_updates}, tokens_path)
+        if payload.get("schema_version") == 2:
+            payload = sanitize_v2_settings(payload)
+        else:
+            payload = flat_to_v2(_sanitize_flat_settings(payload))
     atomic_write_json(target_file, payload, mode=0o600)
 
 

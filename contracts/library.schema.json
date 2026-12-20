@@ -528,7 +528,7 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "timeMs": {
+        "time_ms": {
           "type": "integer"
         },
         "text": {
@@ -570,7 +570,7 @@
         }
       },
       "required": [
-        "timeMs",
+        "time_ms",
         "text"
       ]
     },
@@ -683,6 +683,19 @@
           ]
         },
         "pocket_mode": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "voice_search": {
           "anyOf": [
             {
               "type": "array",

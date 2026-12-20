@@ -22,12 +22,12 @@ export function parseLrc(lrcText: string): SyncedLine[] {
       const sec = parseInt(match[2], 10);
       const rawMs = match[3] || "0";
       const ms = parseInt(rawMs.padEnd(3, "0").substring(0, 3), 10);
-      const timeMs = min * 60000 + sec * 1000 + ms;
+      const time_ms = min * 60000 + sec * 1000 + ms;
       const text = match[4].trim();
       if (text) {
-        result.push({ timeMs, text });
+        result.push({ time_ms, text });
       }
     }
   }
-  return result.sort((a, b) => a.timeMs - b.timeMs);
+  return result.sort((a, b) => a.time_ms - b.time_ms);
 }

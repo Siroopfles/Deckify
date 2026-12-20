@@ -508,7 +508,7 @@ class PluginApiTests(unittest.IsolatedAsyncioTestCase):
 
         pos_res = await self.plugin.set_setting("toast_position", "bottom_left")
         self.assertTrue(pos_res["ok"])
-        self.assertEqual(self.plugin._settings["toast_position"], "bottom_left")
+        self.assertEqual(self.plugin._settings["toast_position"], "bottom-left")
 
     async def test_set_setting_device_name(self):
         res = await self.plugin.set_setting("device_name", "Gamer Deck")

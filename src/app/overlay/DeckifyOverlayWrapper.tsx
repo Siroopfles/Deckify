@@ -388,8 +388,11 @@ function useOverlayLyricsSync(
 
 function resolveOverlayPositionConfig(settings: EngineSettings | null) {
   const overlayPosition = settings?.overlay_position || "top-right";
+  const rawToastPos = settings?.toast_position
+    ? settings.toast_position.replace(/_/g, "-")
+    : undefined;
   const bannerPosition =
-    settings?.silent_banner_position || settings?.toast_position || overlayPosition;
+    settings?.silent_banner_position || rawToastPos || overlayPosition;
   return { overlayPosition, bannerPosition };
 }
 

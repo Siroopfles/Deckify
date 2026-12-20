@@ -1292,7 +1292,7 @@ describe("useTriggerNavigation & DeckifyExpandedModal controller dispatch", () =
       handleNextLyricsSource,
       onSelectLyricsSource,
       loadingLyrics: false,
-      syncedLyrics: [{ timeMs: 1000, text: "Hello" }],
+      syncedLyrics: [{ time_ms: 1000, text: "Hello" }],
       plainLyrics: null,
       currentLineIndex: 0,
       onSeekPlayback: vi.fn(),

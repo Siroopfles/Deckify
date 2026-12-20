@@ -89,7 +89,7 @@ describe("fast-check property fuzzing (TEST-03, D-09)", () => {
           const lines = parseLrc(rawLrc);
           expect(Array.isArray(lines)).toBe(true);
           for (let i = 1; i < lines.length; i++) {
-            expect(lines[i].timeMs).toBeGreaterThanOrEqual(lines[i - 1].timeMs);
+            expect(lines[i].time_ms).toBeGreaterThanOrEqual(lines[i - 1].time_ms);
           }
         },
       ),

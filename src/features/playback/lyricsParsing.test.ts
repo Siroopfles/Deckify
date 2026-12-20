@@ -49,14 +49,14 @@ describe("lyricsParsing", () => {
   it("reads inline klyric words and translation text safely", () => {
     expect(
       readKlyricWords({
-        timeMs: 0,
+        time_ms: 0,
         text: "Hi",
         words: [{ startMs: 100, durationMs: 200, text: "Hi" }, null, { start_ms: "bad", text: "" }],
       } as never),
     ).toEqual([{ start_ms: 100, duration_ms: 200, text: "Hi" }]);
-    expect(readKlyricWords({ timeMs: 0, text: "Hi" } as never)).toEqual([]);
-    expect(readTranslationText({ timeMs: 0, text: "Hi", translation: "  Salut  " } as never)).toBe("Salut");
-    expect(readTranslationText({ timeMs: 0, text: "Hi", translation: "   " } as never)).toBeNull();
+    expect(readKlyricWords({ time_ms: 0, text: "Hi" } as never)).toEqual([]);
+    expect(readTranslationText({ time_ms: 0, text: "Hi", translation: "  Salut  " } as never)).toBe("Salut");
+    expect(readTranslationText({ time_ms: 0, text: "Hi", translation: "   " } as never)).toBeNull();
   });
 
   it("builds stable lyric line keys", () => {
