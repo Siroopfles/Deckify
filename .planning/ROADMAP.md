@@ -169,6 +169,33 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] `49-11-PLAN.md` (Wave 5) — All LOW items (`RPC-08..10`, `INT-38..41`, `DOM-31..37`, `FEAT-28..30`, `FE-CORE-27..28`, `APP-29`, `FE-FEAT-25`)
 - [ ] `49-12-PLAN.md` (Wave 6) — Modular CDP test `27-phase49-perf-ux.mjs`, `pnpm run cdp:bundle`, full offline verification pyramid & rate-limit-safe live Steam Machine check (`D-03/D-09`)
 
+### Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
+
+**Goal:** Remove test theater (1-op-1 rewrite to real integration/unit tests), reach 100% coverage across all Python and Vitest layers, make all CI gates blocking (ShellCheck, Codacy, file-size budgets, import layering, compliance), phase the ESLint warning cap down to 0, harden install/uninstall/deploy scripts, build the static site Web Dashboard with strict CSP, sync docs, and close Phase 46 live validation/security (`P46-FU-03`) with two-layer CDP verification.
+**Requirements:** `TEST-04`, `TEST-05`, `TEST-06`, `TEST-07`, `TEST-08`, `TEST-09`, `TEST-10`, `TEST-11`, `TEST-12`, `TEST-13`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-12`, `OPS-13`, `OPS-14`, `P46-FU-03`
+**Depends on:** Phase 49
+**Plans:** 19 plans (8 waves)
+
+- [ ] `50-01-PLAN.md` (Wave 1) — Tracer-plan (Wave 1): bewijs de hele Phase 50-keten op één dunne laag — baseline-meting per laag, één coverage
+- [ ] `50-02-PLAN.md` (Wave 1) — Leg de 1-op-1 theater-mapping vast (D-01), fix check_test_parity.py vóór de herschrijvingen en bouw de grep-ga
+- [ ] `50-03-PLAN.md` (Wave 2) — Herschrijf de VCR-tests zodat ze Deckify's echte clients door cassettes rijden en nooit stil skippen (D-04, TE
+- [ ] `50-04-PLAN.md` (Wave 3) — Vervang de 1939-regelige file-grep suite door echte integratie-/unit-tests die hetzelfde gedrag bewijzen (D-01
+- [ ] `50-05-PLAN.md` (Wave 2) — Splits test_century_coverage.py per module-groep naar echte tests, vervang private-patches door publieke seams
+- [ ] `50-06-PLAN.md` (Wave 4) — Breng py_modules/rpc (6 modules) en py_modules/features (27 modules) naar 100% lines en branches met echte tes
+- [ ] `50-07-PLAN.md` (Wave 5) — Breng py_modules/integrations (26 modules) en main.py (352 regels) naar 100% met cassette- en stub-tests (D-02
+- [ ] `50-08-PLAN.md` (Wave 6) — Dicht de bestaande gaten in de al-gemeten lagen core (32), contracts (7) en domains (28) tot 100% lines en bra
+- [ ] `50-09-PLAN.md` (Wave 2) — Migreer de handmatige react-mock tests in app/shared/i18n naar jsdom/RTL en verhuis featureKillSwitches.test.t
+- [ ] `50-10-PLAN.md` (Wave 3) — Migreer de resterende react-mock tests in src/features (zonder SettingsTab) naar RTL en breng de laag richting
+- [ ] `50-11-PLAN.md` (Wave 4) — Splits de 3188-regelige SettingsTab.test.tsx per sectie, migreer naar RTL en ruim manifest-mock en testnaam op
+- [ ] `50-12-PLAN.md` (Wave 6) — Breng alle resterende Vitest-lagen naar 100% lines/functions/statements/branches inclusief rpcClient-methodes 
+- [ ] `50-13-PLAN.md` (Wave 2) — Bouw de drie ontbrekende gates als scripts met eigen tests vóór ze blokkerend in CI gaan (D-07, TEST-09).
+- [ ] `50-14-PLAN.md` (Wave 3) — Sluit alleen de resterende gaps in de al deels gehardende shell-scripts en bewijs gedrag met fake-HOME tests (
+- [ ] `50-15-PLAN.md` (Wave 5) — Zet ShellCheck, Codacy, file-size, layering en compliance blokkerend in CI, scope permissions per job en fix d
+- [ ] `50-16-PLAN.md` (Wave 3) — Verplaats interne audit-bestanden naar docs/internal zonder iets te verwijderen en synchroniseer alle docs met
+- [ ] `50-17-PLAN.md` (Wave 4) — Bouw de dode Web Dashboard-sectie echt als statisch dashboard met projectstatus, releases, changelog, docs en 
+- [ ] `50-18-PLAN.md` (Wave 7) — Maak de CDP-verificatie twee-laags op de Steam Machine en sluit Phase 46 live af (D-11, D-12, P46-FU-03).
+- [ ] `50-19-PLAN.md` (Wave 8) — Flip de totale coverage-gate naar hard 100% voor Python en Vitest, werk de laatste ESLint-warnings weg tot cap
+
 ## Backlog & Future Milestones
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)

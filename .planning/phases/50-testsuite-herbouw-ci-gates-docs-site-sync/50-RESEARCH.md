@@ -944,33 +944,37 @@ Config: `security_asvs_level: 3`, `security_block_on: "low"` [VERIFIED:
 | A10 | ShellCheck upstream is koalaman/shellcheck; versie/SHA te pinnen door executor | Package Audit | Verkeerde bron = supply-chain risico; checkpoint vóór gebruik |
 | A11 | Code-example signatuur `_spotify_api_request` is schets | Code Examples | Executor leest client.py en gebruikt echte signatuur |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Branch coverage aan of uit bij "100%"?**
-   - What we know: D-02 zegt 100% alle lagen; huidige config noemt geen branch.
-   - What's unclear: of branch-100 binnen fase-scope haalbaar is zonder
-     pragma-explosie.
-   - Recommendation: planner beslist na baseline-meting; default aan, met
-     pragma-beleid als enige uitlaatklep.
-2. **Waar draait de blokkerende CDP-smoke?**
-   - What we know: hardware niet op GitHub-hosted runners; harness bestaat.
-   - What's unclear: self-hosted runner beschikbaar of handmatige gate.
-   - Recommendation: vastleggen als fase/merge-gate met screenshot-bewijs in
-     VALIDATION, tenzij runner aantoonbaar bestaat.
-3. **Codacy-drempel en uitsluitingen?**
-   - What we know: nu non-blocking met max 2147483647; D-07 eist blocking.
-   - What's unclear: huidige issue-aantallen/ruis per regel.
-   - Recommendation: inventaris-taak vóór drempel; uitsluitingen gemotiveerd
-     in repo-config.
-4. **File-size budget-waarden per laag?**
-   - What we know: discretion; god-files tot ~3471 regels volgens audit.
-   - What's unclear: actuele verdeling na Phase 49-splits.
-   - Recommendation: baseline-meting, budget = huidige max per laag met
-     krimpende allowlist (ratchet).
-5. **Playwright voor CDP-runner pinnen of handmatig documenteren?**
-   - What we know: runner verwacht Playwright, niet in package.json.
-   - Recommendation: pinnen als dev-dep met legitimacy-check als canary
-     herhaalbaar moet zijn; anders expliciet handmatig.
+1. **Branch coverage aan of uit bij "100%"? (RESOLVED)**
+   - Resolutie: aan. Plan 50-01 zet branch=true in pyproject.toml als enige
+     configbron en legt de beslissing vast in 50-BASELINE.md; per-laag
+     ratchet via scripts/coverage_ratchet.json plus benoemde CI-stappen
+     (plannen 50-01/06/07/08), totale fail_under 100 in plan 50-19.
+     Pragma alleen met reden op dezelfde regel, geborgd door de
+     theater-gate uit plan 50-02.
+2. **Waar draait de blokkerende CDP-smoke? (RESOLVED)**
+   - Resolutie: blokkerende fase/merge-gate op de Steam Machine met
+     screenshot-bewijs (plan 50-18 taak 3, checkpoint), geen
+     GitHub-hosted CI-job. Canary-route expliciet in plan 50-18 taak 1/2:
+     .github/workflows/canary.yml met schedule op een self-hosted runner
+     met label steam-machine, of zonder runner handmatig-nachtelijk via
+     workflow_dispatch met de schedule uitgeschakeld via
+     vars.CANARY_RUNNER_ENABLED; nooit required check (D-12).
+3. **Codacy-drempel en uitsluitingen? (RESOLVED)**
+   - Resolutie: max-allowed-issues naar 0 voor nieuwe issues in plan
+     50-15 taak 3, ruis opruimen of regels gemotiveerd uitsluiten via
+     .codacy.yml in de repo, tool-fout faalt de job hard (D-07).
+4. **File-size budget-waarden per laag? (RESOLVED)**
+   - Resolutie: baseline-meting in plan 50-13 taak 2 tegen 50-BASELINE.md
+     uit plan 50-01; budget is de huidige max per laag (productie en tests
+     apart) met een alleen-krimpende allowlist als ratchet voor bestaande
+     god-files.
+5. **Playwright voor CDP-runner pinnen of handmatig documenteren? (RESOLVED)**
+   - Resolutie: pinnen als devDependency met exacte versie in
+     pnpm-lock.yaml, na het blocking-human legitimacy-checkpoint in plan
+     50-18 taak 1 en installatie in auto-taak 2, zodat smoke en canary
+     herhaalbaar zijn (T-50-SC).
 
 ## Sources
 
