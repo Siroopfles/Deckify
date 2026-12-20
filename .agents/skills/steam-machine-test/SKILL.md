@@ -94,8 +94,19 @@ When verifying frontend UI, Decky RPC responses, or Spotify Client CDP state dur
      - Exclude specific suites: `node scripts/build-cdp-bundle.mjs --skip 02,05`
      - Combine both: `node scripts/build-cdp-bundle.mjs --only settings,phase39 --skip 17`
      - Rebuild full suite afterward before committing `scripts/steam-cdp-verify.mjs`: `node scripts/build-cdp-bundle.mjs`
-     - Optional runtime filter (without rebuilding): set `globalThis.__DECKIFY_CDP_FILTER__ = { only: ["01", "19"], skip: ["05"] }` before running the bundled script. The result JSON always includes `selectedSuites` and `skippedSuites`.
-   - Pass `filename: "scripts/steam-cdp-verify.mjs"` to `browser_run_code_unsafe` (never write ad-hoc CDP navigation snippets unless debugging something custom). It safely opens QAM + modal, runs the selected suites (all 12 by default: tabs, Search, Playlist drill-down, Track Options, Settings categories/EQ/backup, TvSplitView + live audio spectrum, controller `focusHalo`/D-pad checks, Phase 39 UI revamp), captures immediate per-suite screenshots (`steam-cdp-failure-<suite>.png`) on any failure, and returns `summaryReport`, `selectedSuites`, `skippedSuites`, and `failureScreenshots`.
+   - **Optional runtime filter & watchdog budgets (without rebuilding):** set `globalThis.__DECKIFY_CDP_FILTER__ = { only: ["01", "26"], skip: ["05"], suiteTimeoutMs: 30000, runBudgetMs: 120000 }` before running the bundled script.
+     - `suiteTimeoutMs` (default `30000`): per-suite watchdog timeout so a hanging suite aborts cleanly and logs `WATCHDOG TIMEOUT`.
+     - `runBudgetMs` (default `120000`): global run budget so the script stops gracefully before the 3-minute Playwright MCP tool deadline and still returns the full report.
+     - Pre-suite liveness check (`pingTarget("bpm", 3000)`) aborts early if Steam Big Picture Mode stops responding.
+     - `ensurePlaybackStarted(12000)` is bounded to 12s; idle targets without active playback report `SKIP (idle)` in `01-qam` instead of stalling or false-failing.
+   - **Correlated Steam Machine log watching (`scripts/steam-log-watch.ps1`, read-only over SSH):**
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts/steam-log-watch.ps1 -Action start
+     # ... run scripts/steam-cdp-verify.mjs via Playwright MCP ...
+     powershell -ExecutionPolicy Bypass -File scripts/steam-log-watch.ps1 -Action stop
+     ```
+     Captures only new lines written to `/home/deck/homebrew/logs/Deckify/deckify.log` and `journalctl -u plugin_loader` during the run, highlights `ERROR`/`Traceback`/`CRITICAL`/`Exception`/`validation_error`/`WARN` lines, and saves the diff to `test-results/cdp/latest-steam-logs.txt`. Match timestamps against the `--- TIMELINE (UTC) ---` section in `formattedReport`.
+   - Pass `filename: "scripts/steam-cdp-verify.mjs"` to `browser_run_code_unsafe` (never write ad-hoc CDP navigation snippets unless debugging something custom). It safely opens QAM + modal, runs the selected suites, captures immediate per-suite screenshots (`test-results/cdp/steam-cdp-failure-<suite>.png`) on any failure, and returns `formattedReport` (`SUITE SUMMARY`, `TIMELINE (UTC)`, `ALL ERRORS`, `WARNINGS & SKIPS`, `PAGE DATA OVERVIEW`), `summaryReport`, `selectedSuites`, `skippedSuites`, `allErrors`, `allWarnings`, `pageSnapshots`, and `failureScreenshots`.
 
    For custom read-only CDP snippets, follow this pattern:
    ```js
