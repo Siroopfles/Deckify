@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
   Read-only Steam Machine log marker & diff collector for Deckify CDP runs.
+  Reads the active timestamped Decky log in /home/deck/homebrew/logs/Deckify/*.log
+  AND all new non-debug lines from journalctl -u plugin_loader (no -n truncation).
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/steam-log-watch.ps1 -Action start
   # ... run scripts/steam-cdp-verify.mjs ...
@@ -21,24 +23,35 @@ if ($dir -and -not (Test-Path $dir)) {
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
 
-$logPath = "/home/deck/homebrew/logs/Deckify/deckify.log"
+$logDir = "/home/deck/homebrew/logs/Deckify"
 $sshArgs = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-p", "$Port", $Target)
 
 if ($Action -eq "start") {
-  $remoteCmd = "date -u +%Y-%m-%dT%H:%M:%SZ; wc -l < '$logPath' 2>/dev/null || echo 0"
-  $out = & ssh @sshArgs $remoteCmd
+  $remoteStart = @"
+date -u +%Y-%m-%dT%H:%M:%SZ
+LATEST=`$(ls -1t '$logDir'/*.log 2>/dev/null | while IFS= read -r f; do [ -s "`$f" ] && printf '%s\n' "`$f" && break; done)
+if [ -n "`$LATEST" ]; then
+  printf '%s\n' "`$LATEST"
+  wc -l < "`$LATEST" 2>/dev/null || echo 0
+else
+  echo ""
+  echo 0
+fi
+"@
+  $out = $remoteStart | & ssh @sshArgs "bash -s"
   if ($LASTEXITCODE -ne 0) {
     throw "SSH log marker failed (exit $LASTEXITCODE)"
   }
-  $lines = @($out | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+  $lines = @($out | ForEach-Object { $_.Trim() })
   $marker = @{
     target = $Target
     startedAt = $lines[0]
-    deckifyLogLines = [int]$lines[1]
-    logPath = $logPath
+    activeLogFile = if ($lines.Count -ge 2) { $lines[1] } else { "" }
+    deckifyLogLines = if ($lines.Count -ge 3) { [int]$lines[2] } else { 0 }
+    logDir = $logDir
   }
   $marker | ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
-  Write-Host "[LOG-WATCH] Marker saved: startedAt=$($marker.startedAt), deckifyLogLines=$($marker.deckifyLogLines) -> $StateFile"
+  Write-Host "[LOG-WATCH] Marker saved: startedAt=$($marker.startedAt), file=$($marker.activeLogFile), lines=$($marker.deckifyLogLines) -> $StateFile"
   exit 0
 }
 
@@ -46,22 +59,30 @@ if (-not (Test-Path $StateFile)) {
   throw "No log marker found at $StateFile. Run with -Action start first."
 }
 $marker = Get-Content -Path $StateFile -Raw | ConvertFrom-Json
-$startLine = [int]$marker.deckifyLogLines + 1
 $sinceTs = $marker.startedAt -replace "T", " " -replace "Z", " UTC"
+$prevFile = if ($marker.activeLogFile) { $marker.activeLogFile } else { "" }
+$prevLines = if ($marker.deckifyLogLines) { [int]$marker.deckifyLogLines } else { 0 }
+$startLine = $prevLines + 1
 
 $remoteStop = @"
-echo '=== DECKIFY.LOG (NEW LINES SINCE LINE $startLine) ==='
-if [ -f '$logPath' ]; then
-  sed -n '${startLine},`$p' '$logPath' | tail -n 200
+LATEST=`$(ls -1t '$logDir'/*.log 2>/dev/null | while IFS= read -r f; do [ -s "`$f" ] && printf '%s\n' "`$f" && break; done)
+echo "=== ACTIVE DECKY LOG: `$LATEST ==="
+if [ -n "`$LATEST" ]; then
+  if [ "`$LATEST" = '$prevFile' ]; then
+    sed -n '${startLine},`$p' "`$LATEST"
+  else
+    echo "(new log file rotated during run; showing full file)"
+    cat "`$LATEST"
+  fi
 else
-  echo '(deckify.log not found)'
+  echo "(no non-empty Decky log found in $logDir)"
 fi
-echo ''
-echo '=== PLUGIN_LOADER JOURNAL (SINCE $sinceTs) ==='
-journalctl -u plugin_loader --since '$sinceTs' --no-pager -n 120 2>/dev/null || echo '(journalctl unavailable)'
+echo ""
+echo "=== PLUGIN_LOADER JOURNAL (SINCE $sinceTs, FULL WINDOW) ==="
+journalctl -u plugin_loader --since '$sinceTs' --no-pager 2>/dev/null || echo "(journalctl unavailable)"
 "@
 
-$captured = & ssh @sshArgs $remoteStop
+$captured = $remoteStop | & ssh @sshArgs "bash -s"
 if ($LASTEXITCODE -ne 0) {
   throw "SSH log collection failed (exit $LASTEXITCODE)"
 }
@@ -103,7 +124,7 @@ foreach ($cat in $categories.Keys) {
   }
 }
 
-# Detect SLOW_RPC (>2s) from wsrouter Started/Removing timestamps
+# Detect SLOW_RPC (>=2s) from wsrouter Started/Removing timestamps across FULL journal window
 $rpcStarts = @{}
 $slowRpcs = New-Object System.Collections.Generic.List[string]
 foreach ($line in $captured) {
