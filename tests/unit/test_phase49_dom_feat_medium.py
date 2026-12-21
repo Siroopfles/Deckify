@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import os
 import tempfile
-import urllib.error
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +16,7 @@ from py_modules.core.circuit_breaker import get_breaker, get_lrclib_breaker
 from py_modules.core.storage import StorageService
 from py_modules.domains.library import catalog, discovery, jam, offline, playlists
 from py_modules.domains.playback import controls, local_player, polling, radio, volume
-from py_modules.features import cutscene, dock, eco, ha_emitter, romanize, soundtrack
+from py_modules.features import cutscene, eco, ha_emitter, romanize, soundtrack
 
 
 def _run(coro):
@@ -70,9 +68,11 @@ def test_p46_fu_01_clean_playlist_tracks_trims_on_batch2_failure(tmp_path):
         async def fake_exec(fn, *a, **kw):
             return fn(*a, **kw)
 
-        with patch.object(playlists, "_spotify_api_request", side_effect=fake_api):
-            with patch.object(playlists, "_exec", side_effect=fake_exec):
-                res = _run(playlists.clean_playlist_tracks(plugin, "plABC", items, snapshot_id="snap0"))
+        with (
+            patch.object(playlists, "_spotify_api_request", side_effect=fake_api),
+            patch.object(playlists, "_exec", side_effect=fake_exec),
+        ):
+            res = _run(playlists.clean_playlist_tracks(plugin, "plABC", items, snapshot_id="snap0"))
 
         assert res["ok"] is False
         assert res["partial"] is True

@@ -131,9 +131,7 @@ async def test_storage_usage_and_cache_clear_rpcs(tmp_path: Path, monkeypatch: p
     storage_exec = MagicMock()
     plugin._storage = SimpleNamespace(
         _lock=MagicMock(__enter__=lambda s: None, __exit__=lambda s, *a: None),
-        _require_conn=lambda: MagicMock(
-            __enter__=lambda s: s, __exit__=lambda s, *a: None, execute=storage_exec
-        ),
+        _require_conn=lambda: MagicMock(__enter__=lambda s: s, __exit__=lambda s, *a: None, execute=storage_exec),
     )
     cleared_img = await sr.clear_image_cache(plugin)
     assert cleared_img == {"ok": True, "deleted": 1, "freed_bytes": 3}
@@ -219,7 +217,9 @@ async def test_restore_profile_backup_and_privacy_delegates(tmp_path: Path, monk
 
     # privacy delegates
     monkeypatch.setattr(sr.privacy, "factory_reset", AsyncMock(return_value={"ok": True}))
-    monkeypatch.setattr(sr.privacy, "export_diagnostics_zip", AsyncMock(return_value={"ok": True, "path": "/tmp/d.zip"}))
+    monkeypatch.setattr(
+        sr.privacy, "export_diagnostics_zip", AsyncMock(return_value={"ok": True, "path": "/tmp/d.zip"})
+    )
     assert (await sr.factory_reset(plugin))["ok"] is True
     assert (await sr.export_diagnostics_zip(plugin))["path"] == "/tmp/d.zip"
     assert os.path.basename(str(tmp_path / "offsets.json")) == "offsets.json"

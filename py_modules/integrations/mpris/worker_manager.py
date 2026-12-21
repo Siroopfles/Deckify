@@ -18,9 +18,9 @@ from py_modules.core import resilience as _default_resilience
 from py_modules.core.config import (
     DBUS_SESSION_BUS_ADDRESS,
     DECK_USER,
-    _build_deck_command as _default_build_deck_command,
-    _exec as _default_exec,
 )
+from py_modules.core.config import _build_deck_command as _default_build_deck_command
+from py_modules.core.config import _exec as _default_exec
 from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.integrations.mpris.dbus_wire import (
@@ -181,7 +181,7 @@ class MprisBridge:
             proc.terminate()
         try:
             await asyncio.wait_for(proc.wait(), timeout=timeout)
-        except (asyncio.TimeoutError, Exception):
+        except (TimeoutError, Exception):
             with contextlib.suppress(ProcessLookupError, Exception):
                 proc.kill()
             with contextlib.suppress(asyncio.TimeoutError, Exception):

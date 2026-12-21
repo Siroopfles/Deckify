@@ -6,7 +6,6 @@ import argparse
 import dataclasses
 import importlib
 import json
-import re
 import subprocess
 import sys
 import types
@@ -254,10 +253,7 @@ def _base_to_valibot(tp: Any, all_classes: dict[str, type], meta: Any = None) ->
 
 
 def _has_default(f: dataclasses.Field[Any]) -> bool:
-    return (
-        f.default is not dataclasses.MISSING
-        or f.default_factory is not dataclasses.MISSING
-    )
+    return f.default is not dataclasses.MISSING or f.default_factory is not dataclasses.MISSING
 
 
 def _default_value(f: dataclasses.Field[Any]) -> Any:
@@ -451,9 +447,7 @@ def _render_default_settings_py(all_classes: dict[str, type]) -> str | None:
         if isinstance(val, dict):
             if not val:
                 return "{}"
-            inner = "\n".join(
-                f"        {json.dumps(k)}: {_to_py_literal(v)}," for k, v in val.items()
-            )
+            inner = "\n".join(f"        {json.dumps(k)}: {_to_py_literal(v)}," for k, v in val.items())
             return "{\n" + inner + "\n    }"
         return repr(val)
 
@@ -605,7 +599,8 @@ def _parse_ts_locale(ts_path: Path) -> dict[str, Any]:
         "  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;"
         "  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;"
         "  if (node.kind === ts.SyntaxKind.NullKeyword) return null;"
-        "  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)) {"
+        "  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken"
+        " && ts.isNumericLiteral(node.operand)) {"
         "    return -Number(node.operand.text);"
         "  }"
         "  if (ts.isArrayLiteralExpression(node)) return node.elements.map(evalLiteral);"
@@ -663,9 +658,7 @@ def render_all() -> dict[str, str]:
     by_module, all_classes, topo = _discover_contracts()
     outputs: dict[str, str] = {}
     for mod_name, classes in by_module.items():
-        outputs[f"contracts/{mod_name}.schema.json"] = _render_module_schema(
-            mod_name, classes, all_classes
-        )
+        outputs[f"contracts/{mod_name}.schema.json"] = _render_module_schema(mod_name, classes, all_classes)
     outputs["src/contracts/rpc.ts"] = _render_rpc_ts(topo, all_classes)
     outputs["src/contracts/validators.ts"] = _render_validators_ts(topo, all_classes)
     settings_meta = _render_settings_meta_ts(all_classes)

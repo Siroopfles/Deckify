@@ -17,7 +17,6 @@ import asyncio
 import io
 import json
 import os
-import sys
 import tempfile
 import time
 import unittest
@@ -1782,6 +1781,7 @@ class TestExtraCoverage38(unittest.IsolatedAsyncioTestCase):
 
 
 class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires os.killpg")
     def test_kill_stale_refuses_invalid_and_foreign_pids(self):
         from py_modules.domains.audio import lifecycle
 
@@ -1855,6 +1855,7 @@ class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
             for bad in (-1, 0, 1, True, "4321"):
                 self.assertFalse(lifecycle._is_verified_librespot_pid(bad, proc_root=td))
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: checks 0o700 mode and symlinks")
     def test_onevent_socket_dir_mode_0700_and_symlink_refusal(self):
         from py_modules.domains.audio import lifecycle
 
@@ -1902,6 +1903,7 @@ class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
             self.assertIn("privilege drop", res["error"])
             mock_popen.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires runuser and 0o700 mode")
     async def test_start_librespot_uses_runuser_deck_command(self):
         from py_modules.domains.audio import lifecycle
 
@@ -1985,6 +1987,7 @@ class TestAudioHardening4703(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(engine._cdp_call("Runtime.evaluate"), url)
             mock_conn.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: checks 0o600 mode")
     def test_absolute_binaries_and_ssl_key_permissions(self):
         from py_modules.domains.audio import device, lifecycle
 

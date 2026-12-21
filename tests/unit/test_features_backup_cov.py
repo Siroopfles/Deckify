@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -72,9 +71,8 @@ def test_backup_helper_edge_cases(tmp_path: Path) -> None:
     assert hours == 1.5
 
     target = tmp_path / "sym.json"
-    with patch("os.path.islink", return_value=True):
-        with pytest.raises(ValueError, match="symlink"):
-            _write_json_0600(str(target), {"a": 1})
+    with patch("os.path.islink", return_value=True), pytest.raises(ValueError, match="symlink"):
+        _write_json_0600(str(target), {"a": 1})
 
 
 def test_read_backup_json_and_source_dir_errors(tmp_path: Path) -> None:

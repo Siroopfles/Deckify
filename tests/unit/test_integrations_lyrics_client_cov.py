@@ -127,7 +127,9 @@ class TestLyricsProvidersAndWaterfall:
         breaker.allow_request.return_value = True
         with (
             patch.object(lc, "get_breaker", return_value=breaker),
-            patch.object(lc, "_call_client", side_effect=_mock_client(lambda req, timeout: _FakeResp(b'{"syncedLyrics":"x"}'))),  # -- mock HTTP opener
+            patch.object(
+                lc, "_call_client", side_effect=_mock_client(lambda req, timeout: _FakeResp(b'{"syncedLyrics":"x"}'))
+            ),  # -- mock HTTP opener
         ):
             assert lc._http_lrclib_request("/api/get", {"track_name": "a"}) == {"syncedLyrics": "x"}
             breaker.record_success.assert_called()
@@ -136,7 +138,9 @@ class TestLyricsProvidersAndWaterfall:
         err_429 = urllib.error.HTTPError("https://lrclib.net", 429, "Too Many", {"Retry-After": "bad"}, None)
         with (
             patch.object(lc, "get_breaker", return_value=breaker),
-            patch.object(lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_429))),  # -- mock HTTP 429
+            patch.object(
+                lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_429))
+            ),  # -- mock HTTP 429
         ):
             assert lc._http_lrclib_request("/api/get", {"track_name": "a"}) is None
             breaker.record_failure.assert_called_with(retry_after_s=5.0)
@@ -145,7 +149,9 @@ class TestLyricsProvidersAndWaterfall:
         err_500 = urllib.error.HTTPError("https://lrclib.net", 500, "Server", {}, None)
         with (
             patch.object(lc, "get_breaker", return_value=breaker),
-            patch.object(lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_500))),  # -- mock HTTP 500
+            patch.object(
+                lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_500))
+            ),  # -- mock HTTP 500
         ):
             assert lc._http_lrclib_request("/api/get", {"track_name": "a"}) is None
 
@@ -154,7 +160,9 @@ class TestLyricsProvidersAndWaterfall:
         err_404 = urllib.error.HTTPError("https://lrclib.net", 404, "Not Found", {}, None)
         with (
             patch.object(lc, "get_breaker", return_value=breaker),
-            patch.object(lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_404))),  # -- mock HTTP 404
+            patch.object(
+                lc, "_call_client", side_effect=_mock_client(MagicMock(side_effect=err_404))
+            ),  # -- mock HTTP 404
         ):
             assert lc._http_lrclib_request("/api/get", {"track_name": "a"}) is None
             breaker.record_success.assert_called_once()
@@ -181,7 +189,9 @@ class TestLyricsProvidersAndWaterfall:
         assert res is not None and res["plainLyrics"] == "Plain verse"
 
         # NetEase empty songs
-        with patch.object(lc, "_call_client", return_value=lambda req, timeout: _FakeResp(b'{"result":{"songs":[]}}')):  # -- mock HTTP
+        with patch.object(
+            lc, "_call_client", return_value=lambda req, timeout: _FakeResp(b'{"result":{"songs":[]}}')
+        ):  # -- mock HTTP
             assert lc._impl__fetch_netease_lyrics("Song", "Artist") is None
 
     def test_fetch_lyrics_sync_waterfall_and_fallbacks(self, tmp_path: Path):
@@ -215,7 +225,9 @@ class TestLyricsProvidersAndWaterfall:
                 patch.object(
                     lc,
                     "_call_client",  # -- inject None CDP provider
-                    side_effect=lambda name, default: (lambda: None) if name == "_fetch_spotify_cdp_lyrics" else default,
+                    side_effect=lambda name, default: (
+                        (lambda: None) if name == "_fetch_spotify_cdp_lyrics" else default
+                    ),
                 ),
             ):
                 res = lc._fetch_lyrics_sync("Song", "A, B", duration_sec=100, track_id="inst1", force_refresh=True)

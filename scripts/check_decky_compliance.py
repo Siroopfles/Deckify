@@ -2,23 +2,24 @@
 """Decky Plugin Store compliance, manifest, and Hard Platform Invariants validator (REL-01, TEST-09, D-07).
 
 Hard Platform Invariants & UI Rules Matrix (8 PR invariants + 2 UI invariants):
-+----+---------------------------------------------+------------------+------------------------------------------------------+
-| #  | Invariant                                   | Enforced here?   | Gate / Owning Test Reference                         |
-+----+---------------------------------------------+------------------+------------------------------------------------------+
-| 1  | Pure-stdlib Python runtime                  | YES (AST)        | check_python_stdlib_imports() in this script         |
-| 2  | UID 1000 (deck) drop + shell=False argv     | YES (AST)        | check_python_subprocess_and_safety() in this script  |
-| 3  | Steam CEF CSP Base64 proxy (no i.scdn.co)   | YES (regex)      | check_src_invariants() in this script                |
-| 4  | LD_LIBRARY_PATH stripped before spawn       | YES (AST/text)   | check_python_subprocess_and_safety() in this script  |
-| 5  | __name__ == "_" safety (sys.modules.get)    | YES (regex)      | check_python_subprocess_and_safety() + layout test   |
-| 6  | No bin/py_modules/ shadowing tree           | YES (fs check)   | check_compliance() + test_architecture_layout.py     |
-| 7  | steamwebhelper/Chromium PipeWire isolation  | DOC + TEST       | Unit tests in tests/unit/test_volume*.py and         |
-|    |                                             |                  | tests/unit/test_cutscene*.py; not AST-provable       |
-| 8  | Spotify rate-limit discipline               | DOC + TEST       | docs/SPOTIFY_RATE_LIMITS.md and scheduler/polling    |
-|    |                                             |                  | unit tests in tests/unit/test_spotify*.py            |
-| UI | flow-children="horizontal" (never "row")    | YES (regex)      | check_src_invariants() in this script                |
-| UI | pointerEvents: "none" on HUD overlay        | YES (text check) | check_src_invariants() on DeckifyOverlay.tsx         |
-+----+---------------------------------------------+------------------+------------------------------------------------------+
++----+---------------------------------------------+------------------+------------------------------------------------+
+| #  | Invariant                                   | Enforced here?   | Gate / Owning Test Reference                   |
++----+---------------------------------------------+------------------+------------------------------------------------+
+| 1  | Pure-stdlib Python runtime                  | YES (AST)        | check_python_stdlib_imports() in this script   |
+| 2  | UID 1000 (deck) drop + shell=False argv     | YES (AST)        | check_python_subprocess_and_safety()           |
+| 3  | Steam CEF CSP Base64 proxy (no i.scdn.co)   | YES (regex)      | check_src_invariants() in this script          |
+| 4  | LD_LIBRARY_PATH stripped before spawn       | YES (AST/text)   | check_python_subprocess_and_safety()           |
+| 5  | __name__ == "_" safety (sys.modules.get)    | YES (regex)      | check_python_subprocess_and_safety() + layout  |
+| 6  | No bin/py_modules/ shadowing tree           | YES (fs check)   | check_compliance() + test_architecture_layout  |
+| 7  | steamwebhelper/Chromium PipeWire isolation  | DOC + TEST       | Unit tests in tests/unit/test_volume*.py and   |
+|    |                                             |                  | tests/unit/test_cutscene*.py; not AST-provable |
+| 8  | Spotify rate-limit discipline               | DOC + TEST       | docs/SPOTIFY_RATE_LIMITS.md and scheduler/     |
+|    |                                             |                  | polling unit tests in test_spotify*.py         |
+| UI | flow-children="horizontal" (never "row")    | YES (regex)      | check_src_invariants() in this script          |
+| UI | pointerEvents: "none" on HUD overlay        | YES (text check) | check_src_invariants() on DeckifyOverlay.tsx   |
++----+---------------------------------------------+------------------+------------------------------------------------+
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,21 +82,15 @@ ALLOWED_SUBPROCESS_NO_UID_DROP: dict[str, str] = {
     "py_modules/integrations/steam/system.py": (
         "Runs system-level systemctl poweroff when sleep/shutdown timer expires."
     ),
-    "py_modules/domains/playback/volume.py": (
-        "Delegates PipeWire/pactl invocations via clean-env audio helpers."
-    ),
-    "py_modules/features/dock.py": (
-        "Delegates PipeWire/pactl invocations via clean-env dock audio helpers."
-    ),
+    "py_modules/domains/playback/volume.py": ("Delegates PipeWire/pactl invocations via clean-env audio helpers."),
+    "py_modules/features/dock.py": ("Delegates PipeWire/pactl invocations via clean-env dock audio helpers."),
 }
 
 SUBPROCESS_FUNCS = frozenset({"run", "Popen", "call", "check_output", "check_call"})
 UID_DROP_RE = re.compile(
     r"runuser|sudo|setuid|\buser\s*=|preexec_fn|deck_uid|\b1000\b|_as_deck|drop_priv|_build_deck_command"
 )
-LD_STRIP_RE = re.compile(
-    r"LD_LIBRARY_PATH|clean_env|subprocess_env|strip_ld|_build_deck_command"
-)
+LD_STRIP_RE = re.compile(r"LD_LIBRARY_PATH|clean_env|subprocess_env|strip_ld|_build_deck_command")
 SYS_MODULES_INDEX_RE = re.compile(r"sys\.modules\s*\[\s*__name__\s*\]")
 SCND_URL_RE = re.compile(r"https?://i\.scdn\.co/")
 FLOW_ROW_RE = re.compile(r'flow-children\s*=\s*["\']row["\']')
@@ -158,15 +153,11 @@ def check_python_stdlib_imports(repo: Path, py_files: list[Path]) -> list[str]:
                 for alias in node.names:
                     top = alias.name.split(".")[0]
                     if top not in stdlib and top not in local_roots:
-                        errors.append(
-                            f"Non-stdlib import in {rel}:{node.lineno}: import {alias.name}"
-                        )
+                        errors.append(f"Non-stdlib import in {rel}:{node.lineno}: import {alias.name}")
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 top = node.module.split(".")[0]
                 if top not in stdlib and top not in local_roots:
-                    errors.append(
-                        f"Non-stdlib import in {rel}:{node.lineno}: from {node.module}"
-                    )
+                    errors.append(f"Non-stdlib import in {rel}:{node.lineno}: from {node.module}")
     return errors
 
 
@@ -184,9 +175,7 @@ def _is_string_cmd(expr: ast.expr | None) -> bool:
         return False
     if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
         return True
-    if isinstance(expr, ast.JoinedStr):
-        return True
-    return False
+    return isinstance(expr, ast.JoinedStr)
 
 
 def check_python_subprocess_and_safety(
@@ -203,11 +192,7 @@ def check_python_subprocess_and_safety(
         if legacy_missing_shell_allowlist is None
         else legacy_missing_shell_allowlist
     )
-    uid_allow = (
-        ALLOWED_SUBPROCESS_NO_UID_DROP
-        if no_uid_drop_allowlist is None
-        else no_uid_drop_allowlist
-    )
+    uid_allow = ALLOWED_SUBPROCESS_NO_UID_DROP if no_uid_drop_allowlist is None else no_uid_drop_allowlist
     missing_shell_counts: dict[str, int] = {}
 
     for path in py_files:
@@ -246,9 +231,7 @@ def check_python_subprocess_and_safety(
                 # Check command argument is not a string literal / f-string
                 cmd_expr = node.args[0] if node.args else kw.get("args")
                 if _is_string_cmd(cmd_expr):
-                    errors.append(
-                        f"String command passed to {name} in {rel}:{node.lineno}; use argv list"
-                    )
+                    errors.append(f"String command passed to {name} in {rel}:{node.lineno}; use argv list")
 
                 # Check shell keyword
                 shell_node = kw.get("shell")
@@ -256,13 +239,9 @@ def check_python_subprocess_and_safety(
                     missing_shell_counts[rel] = missing_shell_counts.get(rel, 0) + 1
                     allowed_info = missing_shell_allow.get(rel)
                     if allowed_info is None:
-                        errors.append(
-                            f"Missing explicit shell=False in {name} at {rel}:{node.lineno}"
-                        )
+                        errors.append(f"Missing explicit shell=False in {name} at {rel}:{node.lineno}")
                 elif not (isinstance(shell_node, ast.Constant) and shell_node.value is False):
-                    errors.append(
-                        f"Forbidden non-False shell= argument in {name} at {rel}:{node.lineno}"
-                    )
+                    errors.append(f"Forbidden non-False shell= argument in {name} at {rel}:{node.lineno}")
 
         if saw_subprocess:
             if not has_uid_drop:
@@ -280,9 +259,7 @@ def check_python_subprocess_and_safety(
     for rel, count in missing_shell_counts.items():
         allowed_info = missing_shell_allow.get(rel)
         if allowed_info is not None and count > allowed_info[0]:
-            errors.append(
-                f"Legacy missing shell=False count grew in {rel}: {count} > allowlisted {allowed_info[0]}"
-            )
+            errors.append(f"Legacy missing shell=False count grew in {rel}: {count} > allowlisted {allowed_info[0]}")
 
     return errors
 
@@ -304,21 +281,15 @@ def check_src_invariants(repo: Path) -> list[str]:
             if LINE_COMMENT_RE.match(line):
                 continue
             if SCND_URL_RE.search(line):
-                errors.append(
-                    f"Direct i.scdn.co URL in {rel}:{lineno}; use backend Base64 image proxy (CSP)"
-                )
+                errors.append(f"Direct i.scdn.co URL in {rel}:{lineno}; use backend Base64 image proxy (CSP)")
             if FLOW_ROW_RE.search(line):
-                errors.append(
-                    f'Forbidden flow-children="row" in {rel}:{lineno}; use flow-children="horizontal"'
-                )
+                errors.append(f'Forbidden flow-children="row" in {rel}:{lineno}; use flow-children="horizontal"')
 
     overlay_path = src_dir / "app" / "overlay" / "DeckifyOverlay.tsx"
     if overlay_path.is_file():
         overlay_text = overlay_path.read_text(encoding="utf-8")
         if "pointerEvents" not in overlay_text or '"none"' not in overlay_text and "'none'" not in overlay_text:
-            errors.append(
-                'HUD overlay src/app/overlay/DeckifyOverlay.tsx must preserve pointerEvents: "none"'
-            )
+            errors.append('HUD overlay src/app/overlay/DeckifyOverlay.tsx must preserve pointerEvents: "none"')
 
     return errors
 

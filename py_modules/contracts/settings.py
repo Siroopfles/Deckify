@@ -315,9 +315,7 @@ class PlaybackSettings:
 class FeaturesSettings:
     """Optional subsystem kill-switches, MPRIS, eco-mode, travel-mode, offline, and stats."""
 
-    feature_kill_switches: dict[str, bool] = field(
-        default_factory=lambda: {fid: True for fid in OPTIONAL_FEATURE_IDS}
-    )
+    feature_kill_switches: dict[str, bool] = field(default_factory=lambda: {fid: True for fid in OPTIONAL_FEATURE_IDS})
     safe_mode_active: bool = False
     safe_mode_snapshot: dict[str, bool] | None = None
     mpris_enabled: bool = True
@@ -344,7 +342,9 @@ class FeaturesSettings:
             min=250,
             max=1024,
             step=2,
-            description="Local cover art and cache disk quota (MB); step=2 aligns 250/500/750/1024 with Valibot multipleOf",
+            description=(
+                "Local cover art and cache disk quota (MB); step=2 aligns 250/500/750/1024 with Valibot multipleOf"
+            ),
         ),
     ] = 500
     stats_tracking_enabled: bool = True
@@ -442,9 +442,7 @@ for _domain_name, _domain_cls in SETTINGS_DOMAIN_CLASSES.items():
     for _field in dataclasses.fields(_domain_cls):
         V1_TO_V2_MAP[_field.name] = (_domain_name, _field.name)
 
-V2_TO_V1_MAP: dict[tuple[str, str], str] = {
-    target: flat_key for flat_key, target in V1_TO_V2_MAP.items()
-}
+V2_TO_V1_MAP: dict[tuple[str, str], str] = {target: flat_key for flat_key, target in V1_TO_V2_MAP.items()}
 
 
 def _extract_field_meta() -> dict[tuple[str, str], FieldMeta]:

@@ -8,8 +8,6 @@ import inspect
 import pathlib
 from unittest.mock import MagicMock
 
-import pytest
-
 from py_modules.domains.playback.fsm import PlaybackStateMachine
 from py_modules.domains.playback.local_player import LocalPlayerManager
 from py_modules.features.local_music.metadata import _decode_id3_text, _parse_id3v2_frames

@@ -17,9 +17,8 @@ with patch.dict(
     },
 ):
     from py_modules.core import config as common
-from py_modules.features import equalizer
-
 import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
+from py_modules.features import equalizer
 
 
 class TestEqualizerPriorityOverrides(unittest.IsolatedAsyncioTestCase):

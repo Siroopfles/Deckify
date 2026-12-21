@@ -9,6 +9,7 @@ Implements DSP-04:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import os

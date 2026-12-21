@@ -25,8 +25,7 @@ from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.process import _exec
 from py_modules.core.supervisor import spawn_supervised
-from py_modules.features import dock, equalizer, safe_mode
-from py_modules.integrations.mpris import service as mpris
+from py_modules.features import equalizer, safe_mode
 
 
 def _m(name: str, default: Any, plugin_or_ctx: Any = None) -> Any:

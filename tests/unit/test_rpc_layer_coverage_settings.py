@@ -53,25 +53,55 @@ class TestSettingsRpcMixin(unittest.IsolatedAsyncioTestCase):
         fake_mpris.get_status_dict.return_value = {"ok": True}
 
         with contextlib.ExitStack() as stack:
-            for fn in ("get_status", "get_settings", "set_setting", "get_deprecation_warnings", "get_listening_stats", "reset_listening_stats", "create_profile_backup", "run_safe_mode_diagnostics", "activate_safe_mode", "restore_safe_mode_snapshot", "get_safe_mode_status", "list_profile_backups", "preview_profile_backup", "restore_profile_backup", "delete_profile_backup", "get_storage_usage", "clear_image_cache", "clear_spotify_cache", "get_decky_health", "factory_reset", "export_diagnostics_zip"):
-                stack.enter_context(patch.object(settings_mixin.settings_rpc, fn, new_callable=AsyncMock, return_value={"ok": True}))
-            stack.enter_context(patch.object(settings_mixin.settings_rpc, "_public_settings_payload", return_value={"a": 1}))  # -- rpc mixin forwarding seam
-            stack.enter_context(patch.object(settings_mixin.dock, "get_tv_hardware_context", new_callable=AsyncMock, return_value={"tv": True}))
-            stack.enter_context(patch.object(settings_mixin.steamos_mode, "SteamOSModeDetector", return_value=SimpleNamespace(snapshot=lambda: SimpleNamespace(mode="gaming", drm_connected=True, has_battery=True, overlay_active=True, cdp_polling_active=True, chords_default_active=True, audio_daemon_active=True))))
-            stack.enter_context(patch.object(settings_mixin.system, "get_client_auth_status", new_callable=AsyncMock, return_value={"ok": True}))
+            _am = AsyncMock
+            _ok = {"ok": True}
+            _s_rpc = settings_mixin.settings_rpc
+            _oa = settings_mixin.oauth_server
+            for fn in (
+                "get_status", "get_settings", "set_setting", "get_deprecation_warnings",
+                "get_listening_stats", "reset_listening_stats", "create_profile_backup",
+                "run_safe_mode_diagnostics", "activate_safe_mode", "restore_safe_mode_snapshot",
+                "get_safe_mode_status", "list_profile_backups", "preview_profile_backup",
+                "restore_profile_backup", "delete_profile_backup", "get_storage_usage",
+                "clear_image_cache", "clear_spotify_cache", "get_decky_health",
+                "factory_reset", "export_diagnostics_zip",
+            ):
+                stack.enter_context(patch.object(_s_rpc, fn, new_callable=_am, return_value=_ok))
+            stack.enter_context(
+                patch.object(_s_rpc, "_public_settings_payload", return_value={"a": 1})  # -- rpc seam
+            )
+            _dk = settings_mixin.dock
+            stack.enter_context(patch.object(_dk, "get_tv_hardware_context", new_callable=_am, return_value={"tv": 1}))
+            _snap = SimpleNamespace(
+                mode="gaming", drm_connected=True, has_battery=True, overlay_active=True,
+                cdp_polling_active=True, chords_default_active=True, audio_daemon_active=True,
+            )
+            stack.enter_context(
+                patch.object(
+                    settings_mixin.steamos_mode, "SteamOSModeDetector",
+                    return_value=SimpleNamespace(snapshot=lambda: _snap),
+                )
+            )
+            _sys = settings_mixin.system
+            stack.enter_context(patch.object(_sys, "get_client_auth_status", new_callable=_am, return_value=_ok))
             stack.enter_context(patch.object(settings_mixin.mpris, "MprisBridge", return_value=fake_mpris))
-            for fn in ("start_oauth", "get_auth_status", "get_pending_client_id", "confirm_pending_client_id", "reject_pending_client_id", "logout_spotify"):
-                stack.enter_context(patch.object(settings_mixin.oauth_server, fn, new_callable=AsyncMock, return_value={"ok": True}))
-            m_hoc = stack.enter_context(patch.object(settings_mixin.oauth_server, "_handle_oauth_connection", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_cb = stack.enter_context(patch.object(settings_mixin.oauth_server, "_handle_oauth_callback", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_lp = stack.enter_context(patch.object(settings_mixin.oauth_server, "_send_landing_page", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_ar = stack.enter_context(patch.object(settings_mixin.oauth_server, "_handle_auth_redirect", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_rs = stack.enter_context(patch.object(settings_mixin.oauth_server, "_redirect_to_spotify", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_sh = stack.enter_context(patch.object(settings_mixin.oauth_server, "_send_html", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_hr = stack.enter_context(patch.object(settings_mixin.oauth_server, "_send_http_response", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_to = stack.enter_context(patch.object(settings_mixin.oauth_server, "_auto_shutdown_after_timeout", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            m_st = stack.enter_context(patch.object(settings_mixin.oauth_server, "_stop_oauth_server", new_callable=AsyncMock))  # -- rpc mixin forwarding seam
-            stack.enter_context(patch.object(settings_mixin.oauth_server, "_ensure_token", new_callable=AsyncMock, return_value="tok"))  # -- rpc mixin forwarding seam
+            for fn in (
+                "start_oauth", "get_auth_status", "get_pending_client_id",
+                "confirm_pending_client_id", "reject_pending_client_id", "logout_spotify",
+            ):
+                stack.enter_context(patch.object(_oa, fn, new_callable=_am, return_value={"ok": True}))
+            m_hoc = stack.enter_context(patch.object(_oa, "_handle_oauth_connection", new_callable=_am))  # -- rpc seam
+            m_cb = stack.enter_context(patch.object(_oa, "_handle_oauth_callback", new_callable=_am))  # -- rpc seam
+            m_lp = stack.enter_context(patch.object(_oa, "_send_landing_page", new_callable=_am))  # -- rpc seam
+            m_ar = stack.enter_context(patch.object(_oa, "_handle_auth_redirect", new_callable=_am))  # -- rpc seam
+            m_rs = stack.enter_context(patch.object(_oa, "_redirect_to_spotify", new_callable=_am))  # -- rpc seam
+            m_sh = stack.enter_context(patch.object(_oa, "_send_html", new_callable=_am))  # -- rpc seam
+            m_hr = stack.enter_context(patch.object(_oa, "_send_http_response", new_callable=_am))  # -- rpc seam
+            m_to = stack.enter_context(patch.object(_oa, "_auto_shutdown_after_timeout", new_callable=_am))  # -- seam
+            m_st = stack.enter_context(patch.object(_oa, "_stop_oauth_server", new_callable=_am))  # -- rpc seam
+            stack.enter_context(
+                patch.object(_oa, "_ensure_token", new_callable=_am, return_value="tok")  # -- rpc seam
+            )
             self.assertTrue((await self.p.get_status())["ok"])
             self.assertTrue((await self.p.get_tv_context())["ok"])
             self.assertEqual((await self.p.get_steamos_mode())["mode"], "gaming")
@@ -157,11 +187,13 @@ class TestSettingsRpcMixin(unittest.IsolatedAsyncioTestCase):
         pm.rename_profile.return_value = {"ok": True}
         pm.link_steam_user.return_value = {"ok": True}
 
+        _ok = {"ok": True}
+        _oa = settings_mixin.oauth_server
         with (
             patch.object(settings_mixin, "ProfileManager", return_value=pm),
             patch.object(settings_mixin, "_exec", side_effect=_inline_exec),  # -- rpc mixin forwarding seam
-            patch.object(settings_mixin.oauth_server, "switch_active_profile", new_callable=AsyncMock, return_value={"ok": True}),
-            patch.object(settings_mixin.oauth_server, "handle_active_steam_user", new_callable=AsyncMock, return_value={"ok": True}),
+            patch.object(_oa, "switch_active_profile", new_callable=AsyncMock, return_value=_ok),
+            patch.object(_oa, "handle_active_steam_user", new_callable=AsyncMock, return_value=_ok),
             patch.object(settings_mixin.decky, "emit", new_callable=AsyncMock),
         ):
             res_p = await self.p.get_profiles()
@@ -208,7 +240,7 @@ class TestSettingsRpcMixin(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.p.get_locale("en"))["error"], "locale_not_found")
         with (
             patch.object(settings_mixin.os.path, "isfile", return_value=True),
-            patch.object(settings_mixin, "_read_locale_file", side_effect=OSError("boom")),  # -- rpc mixin forwarding seam
+            patch.object(settings_mixin, "_read_locale_file", side_effect=OSError("boom")),  # -- rpc seam
         ):
             self.assertEqual((await self.p.get_locale("en"))["error"], "locale_read_failed")
         with (

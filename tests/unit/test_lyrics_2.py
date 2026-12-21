@@ -1,10 +1,8 @@
 import json
 import os
-import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 from py_modules.core import config as common  # noqa: E402

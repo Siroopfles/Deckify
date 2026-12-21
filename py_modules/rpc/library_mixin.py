@@ -32,9 +32,6 @@ from py_modules.domains.playback import volume
 from py_modules.domains.playback.local_player import LocalPlayerManager
 from py_modules.features.local_music.metadata import parse_audio_metadata
 from py_modules.features.local_music.scanner import LocalMusicScanner, is_path_within_roots
-from py_modules.integrations.spotify import oauth_server
-from py_modules.integrations.steam import mode as steamos_mode
-from py_modules.integrations.steam import system
 
 _validate_eq_bands = volume.validate_eq_bands
 
@@ -414,7 +411,10 @@ class LibraryRpcMixin:
             if storage is not None and hasattr(storage, "list_local_tracks"):
                 try:
                     for existing in storage.list_local_tracks() or []:
-                        if isinstance(existing, dict) and os.path.normpath(str(existing.get("path") or "")) == clean_path:
+                        if (
+                            isinstance(existing, dict)
+                            and os.path.normpath(str(existing.get("path") or "")) == clean_path
+                        ):
                             raw_key = existing.get("cover_key")
                             if isinstance(raw_key, str) and raw_key.strip():
                                 existing_cover_key = raw_key.strip()

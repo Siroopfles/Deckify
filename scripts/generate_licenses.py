@@ -134,7 +134,8 @@ def render_third_party_licenses(
         )
         for rec in rust_records:
             lines.append(
-                f"| `{rec['name']}` | `{rec['version']}` | {_md_cell(rec['license'])} | {_md_cell(rec['authors'])} | {_md_cell(rec['repository'])} |"
+                f"| `{rec['name']}` | `{rec['version']}` | {_md_cell(rec['license'])}"
+                f" | {_md_cell(rec['authors'])} | {_md_cell(rec['repository'])} |"
             )
 
     lines.append("")

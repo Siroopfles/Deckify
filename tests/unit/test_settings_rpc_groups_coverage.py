@@ -165,9 +165,15 @@ async def test_numeric_duration_and_collection_normalization() -> None:
     assert (await srg._normalize_setting(plugin, "wol_hosts", "x", flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "wol_hosts", ["x"], flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "bad"}], flags))[1]["ok"] is False  # noqa: SLF001
-    assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "name": 12}], flags))[1]["ok"] is False  # noqa: SLF001
-    assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "host": "bad host"}], flags))[1]["ok"] is False  # noqa: SLF001
-    assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "port": 0}], flags))[1]["ok"] is False  # noqa: SLF001
+    assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "name": 12}], flags))[1][
+        "ok"
+    ] is False  # noqa: SLF001
+    assert (
+        await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "host": "bad host"}], flags)
+    )[1]["ok"] is False  # noqa: SLF001
+    assert (await srg._normalize_setting(plugin, "wol_hosts", [{"mac": "AA:BB:CC:DD:EE:FF", "port": 0}], flags))[1][
+        "ok"
+    ] is False  # noqa: SLF001
     good_wol, err = await srg._normalize_setting(  # noqa: SLF001
         plugin,
         "wol_hosts",
@@ -191,7 +197,9 @@ async def test_strings_paths_enums_toggles_side_effects_and_safe_mode() -> None:
     assert (await srg._normalize_setting(plugin, "voice_search_mic_source", "-bad", flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "ha_webhook_url", "ftp://bad", flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "ha_webhook_url", "http://a b/c", flags))[1]["ok"] is False  # noqa: SLF001
-    assert (await srg._normalize_setting(plugin, "ha_webhook_url", "https://ha.local/hook", flags))[0] == "https://ha.local/hook"  # noqa: SLF001
+    assert (await srg._normalize_setting(plugin, "ha_webhook_url", "https://ha.local/hook", flags))[
+        0
+    ] == "https://ha.local/hook"  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "ha_mqtt_host", "bad host", flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "ha_mqtt_topic", "a/+/b", flags))[1]["ok"] is False  # noqa: SLF001
     assert (await srg._normalize_setting(plugin, "ha_mqtt_topic", "deckify/state", flags))[0] == "deckify/state"  # noqa: SLF001
@@ -222,7 +230,9 @@ async def test_strings_paths_enums_toggles_side_effects_and_safe_mode() -> None:
     plugin._mpris_bridge.on_settings_changed.assert_awaited_once()
     await srg._apply_setting_side_effects(plugin, "tv_visualizer_enabled", True, srg._SettingFlags())  # noqa: SLF001
     plugin._spectrum_analyzer.evaluate_state.assert_awaited_once()
-    await srg._apply_setting_side_effects(plugin, "audio_backend", "spotify_client", srg._SettingFlags(backend_changed=True))  # noqa: SLF001
+    await srg._apply_setting_side_effects(
+        plugin, "audio_backend", "spotify_client", srg._SettingFlags(backend_changed=True)
+    )  # noqa: SLF001
     plugin.start_spotify_client.assert_awaited_once()
     await srg._apply_setting_side_effects(plugin, "audio_backend", "librespot", srg._SettingFlags(backend_changed=True))  # noqa: SLF001
     plugin.start_librespot.assert_awaited_once()

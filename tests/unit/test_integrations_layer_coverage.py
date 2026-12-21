@@ -78,9 +78,13 @@ class TestSteamSystemIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res_none["error"], "systemctl poweroff failed")
 
     async def test_get_client_auth_status_success_and_exception(self) -> None:
-        with patch.object(steam_system, "_exec", new=AsyncMock(return_value={"ok": True, "logged_in": True})):  # -- mock executor
+        with patch.object(
+            steam_system, "_exec", new=AsyncMock(return_value={"ok": True, "logged_in": True})
+        ):  # -- mock executor
             self.assertTrue((await steam_system.get_client_auth_status())["logged_in"])
-        with patch.object(steam_system, "_exec", new=AsyncMock(side_effect=RuntimeError("cdp down"))):  # -- mock executor
+        with patch.object(
+            steam_system, "_exec", new=AsyncMock(side_effect=RuntimeError("cdp down"))
+        ):  # -- mock executor
             res = await steam_system.get_client_auth_status()
         self.assertFalse(res["ok"])
         self.assertFalse(res["running"])
@@ -129,7 +133,9 @@ class TestSpotifyAuthEdgeCases(unittest.IsolatedAsyncioTestCase):
 
         fake_resp.read.return_value = json.dumps({"access_token": "tok"}).encode("utf-8")
         with patch.object(spotify_auth.urllib.request, "build_opener", return_value=fake_opener):
-            self.assertEqual(spotify_auth._spotify_token_request({"grant_type": "refresh_token"}), {"access_token": "tok"})
+            self.assertEqual(
+                spotify_auth._spotify_token_request({"grant_type": "refresh_token"}), {"access_token": "tok"}
+            )
 
 
 class TestCdpClientAndCanvasCoverage(unittest.TestCase):
@@ -143,16 +149,22 @@ class TestCdpClientAndCanvasCoverage(unittest.TestCase):
         self.assertEqual(cdp_client._strip_html_linear("A < B <i>ok</i>"), "A < B ok")  # -- direct fallback check
 
         self.assertEqual(cdp_client._safe_image_url(""), "")  # -- direct validator check
-        self.assertEqual(cdp_client._safe_image_url("https://i.scdn.co/a.jpg"), "https://i.scdn.co/a.jpg")  # -- valid https
+        self.assertEqual(
+            cdp_client._safe_image_url("https://i.scdn.co/a.jpg"), "https://i.scdn.co/a.jpg"
+        )  # -- valid https
         self.assertEqual(cdp_client._safe_image_url("data:image/svg+xml;base64,AAA"), "")  # -- block svg
-        self.assertEqual(cdp_client._safe_image_url("data:image/png;base64,AAA"), "data:image/png;base64,AAA")  # -- allow png
+        self.assertEqual(
+            cdp_client._safe_image_url("data:image/png;base64,AAA"), "data:image/png;base64,AAA"
+        )  # -- allow png
         self.assertEqual(cdp_client._safe_image_url("data:text/html,hi"), "")  # -- block non-image data
         self.assertEqual(cdp_client._safe_image_url("http://insecure.example/a.jpg"), "")  # -- block http
 
     def test_is_spotify_client_running_branches(self) -> None:
         self.assertFalse(cdp_client.is_spotify_client_running(None))
         self.assertFalse(cdp_client.is_spotify_client_running(SimpleNamespace(_settings="bad")))
-        self.assertFalse(cdp_client.is_spotify_client_running(SimpleNamespace(_settings={"audio_backend": "librespot"})))
+        self.assertFalse(
+            cdp_client.is_spotify_client_running(SimpleNamespace(_settings={"audio_backend": "librespot"}))
+        )
         proc = MagicMock()
         proc.poll.return_value = None
         self.assertTrue(
@@ -217,18 +229,18 @@ class TestCdpClientAndCanvasCoverage(unittest.TestCase):
             cdp_canvas._cache_set(f"spotify:track:{i:022d}", f"https://canvaz.scdn.co/{i}.mp4")  # -- verify LRU cap
         self.assertEqual(len(cdp_canvas._canvas_cache), cdp_canvas.MAX_CANVAS_CACHE_ENTRIES)
 
+        self.assertEqual(cdp_canvas.get_track_canvas_url("spotify:track:123", enabled=False)["reason"], "disabled")
         self.assertEqual(
-            cdp_canvas.get_track_canvas_url("spotify:track:123", enabled=False)["reason"], "disabled"
-        )
-        self.assertEqual(
-            cdp_canvas.get_track_canvas_url("spotify:track:123", enabled=True, eco_status={"status": "on_battery_active"})["reason"],
+            cdp_canvas.get_track_canvas_url(
+                "spotify:track:123", enabled=True, eco_status={"status": "on_battery_active"}
+            )["reason"],
             "eco_mode",
         )
+        self.assertEqual(cdp_canvas.get_track_canvas_url("bad-uri", enabled=True)["reason"], "invalid_track_uri")
         self.assertEqual(
-            cdp_canvas.get_track_canvas_url("bad-uri", enabled=True)["reason"], "invalid_track_uri"
-        )
-        self.assertEqual(
-            cdp_canvas.get_track_canvas_url("spotify:track:abc123", enabled=True, eval_fn=lambda *_a, **_k: {"ok": False})["reason"],
+            cdp_canvas.get_track_canvas_url(
+                "spotify:track:abc123", enabled=True, eval_fn=lambda *_a, **_k: {"ok": False}
+            )["reason"],
             "unavailable",
         )
         self.assertEqual(
@@ -238,13 +250,13 @@ class TestCdpClientAndCanvasCoverage(unittest.TestCase):
             "unavailable",
         )
         # Cached negative hit
-        self.assertEqual(
-            cdp_canvas.get_track_canvas_url("spotify:track:abc124", enabled=True)["reason"], "unavailable"
-        )
+        self.assertEqual(cdp_canvas.get_track_canvas_url("spotify:track:abc124", enabled=True)["reason"], "unavailable")
         # Invalid URL gets negatively cached
         self.assertEqual(
             cdp_canvas.get_track_canvas_url(
-                "spotify:track:abc125", enabled=True, eval_fn=lambda *_a, **_k: {"ok": True, "url": "https://evil.example/x.mp4"}
+                "spotify:track:abc125",
+                enabled=True,
+                eval_fn=lambda *_a, **_k: {"ok": True, "url": "https://evil.example/x.mp4"},
             )["reason"],
             "invalid_url",
         )
@@ -263,6 +275,7 @@ class TestCdpClientAndCanvasCoverage(unittest.TestCase):
 
 
 class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires asyncio.open_unix_connection")
     async def test_worker_full_session_and_messages(self) -> None:
         stdin_lines = [
             "not-json\n",
@@ -306,7 +319,9 @@ class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
             return fake_session
 
         with (
-            patch.object(mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), MagicMock()))),
+            patch.object(
+                mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), MagicMock()))
+            ),
             patch.object(mpris_worker, "MprisDbusSession", side_effect=make_session),
             patch.object(mpris_worker.sys, "stdin", stdin_buf),
             patch.object(mpris_worker.sys, "stdout", stdout_buf),
@@ -321,6 +336,7 @@ class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
         fake_session.emit_properties_changed.assert_awaited_once()
         fake_session.close.assert_awaited_once()
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires asyncio.open_unix_connection")
     async def test_worker_registration_failures(self) -> None:
         # Failure after session creation closes session
         fake_session = MagicMock()
@@ -328,7 +344,9 @@ class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
         fake_session.close = AsyncMock()
         stdout_buf = io.StringIO()
         with (
-            patch.object(mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), MagicMock()))),
+            patch.object(
+                mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), MagicMock()))
+            ),
             patch.object(mpris_worker, "MprisDbusSession", return_value=fake_session),
             patch.object(mpris_worker.sys, "stdout", stdout_buf),
         ):
@@ -341,7 +359,9 @@ class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
         fake_writer.close.side_effect = OSError("already closed")
         stdout_buf2 = io.StringIO()
         with (
-            patch.object(mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), fake_writer))),
+            patch.object(
+                mpris_worker.asyncio, "open_unix_connection", new=AsyncMock(return_value=(MagicMock(), fake_writer))
+            ),
             patch.object(mpris_worker, "MprisDbusSession", side_effect=RuntimeError("init boom")),
             patch.object(mpris_worker.sys, "stdout", stdout_buf2),
         ):
@@ -353,6 +373,7 @@ class TestMprisWorkerLoop(unittest.IsolatedAsyncioTestCase):
 class TestCdpCacheAndOfflineAndSteamMode(unittest.TestCase):
     def test_cdp_cache_discovery_and_offline_roundtrip_and_errors(self) -> None:
         import tempfile
+
         from py_modules.integrations.cdp import cache as cdp_cache
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -413,8 +434,10 @@ class TestCdpCacheAndOfflineAndSteamMode(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertEqual(res["offline_state"], "paused_low_space")
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires symlink privilege")
     def test_steam_mode_sysfs_and_detection_branches(self) -> None:
         import tempfile
+
         from py_modules.integrations.steam import mode as steam_mode
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -441,12 +464,8 @@ class TestCdpCacheAndOfflineAndSteamMode(unittest.TestCase):
         with patch.object(steam_mode, "read_power_supply_state", side_effect=RuntimeError("no sysfs")):
             self.assertIsNone(steam_mode._resolve_has_battery(None))
 
-        self.assertEqual(
-            steam_mode.detect_steamos_mode(env={}, drm_connected=False, has_battery=False), "headless"
-        )
-        self.assertEqual(
-            steam_mode.detect_steamos_mode(env={}, drm_connected=True, has_battery=True), "headless"
-        )
+        self.assertEqual(steam_mode.detect_steamos_mode(env={}, drm_connected=False, has_battery=False), "headless")
+        self.assertEqual(steam_mode.detect_steamos_mode(env={}, drm_connected=True, has_battery=True), "headless")
         self.assertEqual(
             steam_mode.detect_steamos_mode(env={"WAYLAND_DISPLAY": "wayland-0"}, drm_connected=True, has_battery=True),
             "desktop",

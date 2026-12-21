@@ -6,6 +6,7 @@ god-files are pinned at their measured line count as a hard ceiling. The
 allowlist may ONLY shrink (lower ceilings or removed entries); growing a
 ceiling or adding a new file above budget fails the gate.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,19 +41,43 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
     "py_modules/core/resilience.py": (1279, "Legacy py:core file above 800-line budget; shrink when touched."),
     "py_modules/core/config.py": (818, "Legacy py:core file above 800-line budget; shrink when touched."),
     "py_modules/core/settings_rpc.py": (803, "Legacy py:core file above 800-line budget; shrink when touched."),
-    "py_modules/domains/playback/controls.py": (1031, "Legacy py:domains file above 800-line budget; shrink when touched."),
-    "py_modules/domains/playback/volume.py": (872, "Legacy py:domains file above 800-line budget; shrink when touched."),
-    "py_modules/domains/playback/local_player.py": (831, "Legacy py:domains file above 800-line budget; shrink when touched."),
+    "py_modules/domains/playback/controls.py": (
+        1031,
+        "Legacy py:domains file above 800-line budget; shrink when touched.",
+    ),
+    "py_modules/domains/playback/volume.py": (
+        872,
+        "Legacy py:domains file above 800-line budget; shrink when touched.",
+    ),
+    "py_modules/domains/playback/local_player.py": (
+        831,
+        "Legacy py:domains file above 800-line budget; shrink when touched.",
+    ),
     "py_modules/features/backup.py": (954, "Legacy py:features file above 800-line budget; shrink when touched."),
     "py_modules/features/equalizer.py": (930, "Legacy py:features file above 800-line budget; shrink when touched."),
     "py_modules/features/soundtrack.py": (831, "Legacy py:features file above 800-line budget; shrink when touched."),
-    "py_modules/integrations/cdp/discovery.py": (1286, "Legacy py:integrations file above 800-line budget; shrink when touched."),
-    "py_modules/integrations/cdp/player.py": (1035, "Legacy py:integrations file above 800-line budget; shrink when touched."),
-    "py_modules/integrations/spotify/oauth_server.py": (979, "Legacy py:integrations file above 800-line budget; shrink when touched."),
-    "tests/unit/test_domain_playback_audio_coverage_38.py": (2024, "Legacy py:test file above 800-line budget; shrink when touched."),
+    "py_modules/integrations/cdp/discovery.py": (
+        1286,
+        "Legacy py:integrations file above 800-line budget; shrink when touched.",
+    ),
+    "py_modules/integrations/cdp/player.py": (
+        1035,
+        "Legacy py:integrations file above 800-line budget; shrink when touched.",
+    ),
+    "py_modules/integrations/spotify/oauth_server.py": (
+        979,
+        "Legacy py:integrations file above 800-line budget; shrink when touched.",
+    ),
+    "tests/unit/test_domain_playback_audio_coverage_38.py": (
+        2024,
+        "Legacy py:test file above 800-line budget; shrink when touched.",
+    ),
     "tests/e2e/test_e2e_requirements.py": (1939, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_discovery.py": (1600, "Legacy py:test file above 800-line budget; shrink when touched."),
-    "tests/unit/test_domain_library_coverage_38.py": (1546, "Legacy py:test file above 800-line budget; shrink when touched."),
+    "tests/unit/test_domain_library_coverage_38.py": (
+        1546,
+        "Legacy py:test file above 800-line budget; shrink when touched.",
+    ),
     "tests/unit/test_soundtrack.py": (1341, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_equalizer.py": (1084, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/contract/test_plugin_api.py": (1015, "Legacy py:test file above 800-line budget; shrink when touched."),
@@ -65,18 +90,48 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
     "src/contracts/types.ts": (829, "Legacy ts:contracts file above 800-line budget; shrink when touched."),
     "src/core/pluginRuntime.tsx": (945, "Legacy ts:core file above 800-line budget; shrink when touched."),
     "src/features/library/SearchTab.tsx": (1236, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/settings/BackupManagerCard.tsx": (1063, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/local/LocalMusicTab.tsx": (1005, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/library/DiscoveryTab.tsx": (984, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/library/PlaylistsTab.tsx": (953, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/playback/DevicesTab.tsx": (890, "Legacy ts:features file above 800-line budget; shrink when touched."),
+    "src/features/settings/BackupManagerCard.tsx": (
+        1063,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/local/LocalMusicTab.tsx": (
+        1005,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/library/DiscoveryTab.tsx": (
+        984,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/library/PlaylistsTab.tsx": (
+        953,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/playback/DevicesTab.tsx": (
+        890,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
     "src/features/stats/StatsTab.tsx": (815, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/library/PlaylistCleanerModal.tsx": (802, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/settings/SettingsTab.test.tsx": (3246, "Legacy ts:test file above 800-line budget; shrink when touched."),
+    "src/features/library/PlaylistCleanerModal.tsx": (
+        802,
+        "Legacy ts:features file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/settings/SettingsTab.test.tsx": (
+        3246,
+        "Legacy ts:test file above 800-line budget; shrink when touched.",
+    ),
     "src/core/pluginRuntime.test.tsx": (1884, "Legacy ts:test file above 800-line budget; shrink when touched."),
-    "src/features/library/SearchTab.test.tsx": (1457, "Legacy ts:test file above 800-line budget; shrink when touched."),
-    "src/features/soundtracks/SoundtracksTab.test.tsx": (1448, "Legacy ts:test file above 800-line budget; shrink when touched."),
-    "src/features/library/PlaylistsTab.test.tsx": (828, "Legacy ts:test file above 800-line budget; shrink when touched."),
+    "src/features/library/SearchTab.test.tsx": (
+        1457,
+        "Legacy ts:test file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/soundtracks/SoundtracksTab.test.tsx": (
+        1448,
+        "Legacy ts:test file above 800-line budget; shrink when touched.",
+    ),
+    "src/features/library/PlaylistsTab.test.tsx": (
+        828,
+        "Legacy ts:test file above 800-line budget; shrink when touched.",
+    ),
     "src/app/overlay/DeckifyOverlay.test.tsx": (812, "Legacy ts:test file above 800-line budget; shrink when touched."),
 }
 
@@ -133,13 +188,9 @@ def validate_allowlist_shrink(
         if not reason or not reason.strip():
             errors.append(f"Allowlist entry '{rel}' is missing motivation")
         if rel not in previous:
-            errors.append(
-                f"Allowlist regression: new entry '{rel}' ({ceiling} lines) is not allowed"
-            )
+            errors.append(f"Allowlist regression: new entry '{rel}' ({ceiling} lines) is not allowed")
         elif ceiling > previous[rel][0]:
-            errors.append(
-                f"Allowlist regression: '{rel}' ceiling grew from {previous[rel][0]} to {ceiling}"
-            )
+            errors.append(f"Allowlist regression: '{rel}' ceiling grew from {previous[rel][0]} to {ceiling}")
     return errors
 
 
@@ -176,9 +227,7 @@ def check_file_sizes(
                     f"File size grew above allowlist ceiling: {rel} ({layer}) has {lines} lines > ceiling {ceiling}"
                 )
         elif lines > budget:
-            errors.append(
-                f"File size exceeds layer budget: {rel} ({layer}) has {lines} lines > budget {budget}"
-            )
+            errors.append(f"File size exceeds layer budget: {rel} ({layer}) has {lines} lines > budget {budget}")
 
     return (len(errors) == 0, errors)
 

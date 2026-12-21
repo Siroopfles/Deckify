@@ -159,25 +159,33 @@ async def test_cutscene_query_sink_input_ids_paths() -> None:
     plugin = SimpleNamespace(_settings={"cutscene_auto_pause_enabled": True})
     det = cutscene.CutsceneDetector(plugin)
 
-    with patch.object(cutscene, "_build_deck_command", side_effect=RuntimeError("no drop")):  # -- simulate missing privilege drop
+    with patch.object(
+        cutscene, "_build_deck_command", side_effect=RuntimeError("no drop")
+    ):  # -- simulate missing privilege drop
         assert await det._query_game_sink_input_ids() == []  # noqa: SLF001
 
     ok_res = SimpleNamespace(returncode=0, stdout='Sink Input #42\n\tapplication.name = "HollowKnight"\n')
     with (
-        patch.object(cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})),  # -- stub host pactl command wrapper
+        patch.object(
+            cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})
+        ),  # -- stub host pactl command wrapper
         patch.object(cutscene.subprocess, "run", return_value=ok_res),
     ):
         assert await det._query_game_sink_input_ids() == [42]  # noqa: SLF001
 
     bad_res = SimpleNamespace(returncode=1, stdout="")
     with (
-        patch.object(cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})),  # -- stub host pactl command wrapper
+        patch.object(
+            cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})
+        ),  # -- stub host pactl command wrapper
         patch.object(cutscene.subprocess, "run", return_value=bad_res),
     ):
         assert await det._query_game_sink_input_ids() == []  # noqa: SLF001
 
     with (
-        patch.object(cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})),  # -- stub host pactl command wrapper
+        patch.object(
+            cutscene, "_build_deck_command", return_value=([cutscene.PACTL_BIN], {})
+        ),  # -- stub host pactl command wrapper
         patch.object(cutscene.subprocess, "run", side_effect=OSError("fail")),
     ):
         assert await det._query_game_sink_input_ids() == []  # noqa: SLF001

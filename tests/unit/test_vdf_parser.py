@@ -1,11 +1,9 @@
 import os
 import struct
-import sys
 import tempfile
 import unittest
 import zlib
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 from py_modules.integrations.steam import vdf_parser  # noqa: E402
 
@@ -251,6 +249,7 @@ class TestNonSteamHardening(unittest.TestCase):
 class TestVdfHardening47_02(unittest.TestCase):
     """INT-22: symlink/system icon_path rejection and bounded text reads."""
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires symlink privilege")
     def test_icon_path_system_and_symlink_rejected(self):
         self.assertEqual(vdf_parser._read_image_data_uri("/etc/passwd.png"), "")
         self.assertEqual(vdf_parser._read_image_data_uri("/root/icon.png"), "")
@@ -282,6 +281,7 @@ class TestVdfHardening47_02(unittest.TestCase):
             uri = vdf_parser._read_image_data_uri(target, extra_roots=(root,))
             self.assertTrue(uri.startswith("data:image/png;base64,"))
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires symlink privilege")
     def test_read_text_bounded_and_symlink_refusing(self):
         with tempfile.TemporaryDirectory() as root:
             path = os.path.join(root, "libraryfolders.vdf")

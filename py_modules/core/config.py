@@ -119,7 +119,7 @@ DEFAULT_CHORD_BINDINGS: dict[str, list[int]] = {
     "pocket_mode": [],
 }
 
-from py_modules.core.default_settings_gen import DEFAULT_SETTINGS as _GENERATED_DEFAULT_SETTINGS
+from py_modules.core.default_settings_gen import DEFAULT_SETTINGS as _GENERATED_DEFAULT_SETTINGS  # noqa: E402
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     **copy.deepcopy(_GENERATED_DEFAULT_SETTINGS),
@@ -148,7 +148,9 @@ VALID_PINNED_TYPES = ("playlist", "album", "liked_songs")
 _API_SSL_CTX: ssl.SSLContext | None = None
 for _ca in ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"):
     if os.path.isfile(_ca):
-        _API_SSL_CTX = ssl.create_default_context(cafile=_ca)  # pragma: no cover -- OS CA bundle probe varies by platform
+        _API_SSL_CTX = ssl.create_default_context(
+            cafile=_ca
+        )  # pragma: no cover -- OS CA bundle probe varies by platform
         break  # pragma: no cover -- OS CA bundle probe varies by platform
 if _API_SSL_CTX is None:
     _API_SSL_CTX = ssl.create_default_context()
@@ -451,12 +453,8 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
         merged["overlay_show_progress"] = bool(merged.get("overlay_show_progress", False))
     if not isinstance(merged.get("overlay_lyrics_enabled"), bool):
         merged["overlay_lyrics_enabled"] = bool(merged.get("overlay_lyrics_enabled", False))
-    merged["overlay_lyrics_offset_ms"] = _coerce_finite_int(
-        merged.get("overlay_lyrics_offset_ms", 0), 0, -2000, 2000
-    )
-    merged["overlay_autohide_duration_s"] = _coerce_finite_int(
-        merged.get("overlay_autohide_duration_s", 6), 6, 3, 15
-    )
+    merged["overlay_lyrics_offset_ms"] = _coerce_finite_int(merged.get("overlay_lyrics_offset_ms", 0), 0, -2000, 2000)
+    merged["overlay_autohide_duration_s"] = _coerce_finite_int(merged.get("overlay_autohide_duration_s", 6), 6, 3, 15)
     if not isinstance(merged.get("romanize_lyrics_enabled"), bool):
         merged["romanize_lyrics_enabled"] = bool(merged.get("romanize_lyrics_enabled", False))
     if merged.get("romanize_display_style") not in ("dual", "romanized_only"):
@@ -485,30 +483,20 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
         merged["eq_custom_bands"] = [0.0] * 10
     if not isinstance(merged.get("auto_ducking"), bool):
         merged["auto_ducking"] = bool(merged.get("auto_ducking", True))
-    merged["duck_fade_down_duration"] = _coerce_finite_float(
-        merged.get("duck_fade_down_duration", 1.0), 1.0, 0.5, 3.0
-    )
-    merged["duck_fade_up_duration"] = _coerce_finite_float(
-        merged.get("duck_fade_up_duration", 1.5), 1.5, 0.5, 3.0
-    )
+    merged["duck_fade_down_duration"] = _coerce_finite_float(merged.get("duck_fade_down_duration", 1.0), 1.0, 0.5, 3.0)
+    merged["duck_fade_up_duration"] = _coerce_finite_float(merged.get("duck_fade_up_duration", 1.5), 1.5, 0.5, 3.0)
     if merged.get("ducking_mode") not in ("proportional", "fixed"):
         merged["ducking_mode"] = "proportional"
-    merged["ducking_proportional_pct"] = _coerce_finite_int(
-        merged.get("ducking_proportional_pct", 50), 50, 10, 90
-    )
+    merged["ducking_proportional_pct"] = _coerce_finite_int(merged.get("ducking_proportional_pct", 50), 50, 10, 90)
     if not isinstance(merged.get("voice_ducking_enabled"), bool):
         merged["voice_ducking_enabled"] = bool(merged.get("voice_ducking_enabled", True))
-    merged["voice_ducking_volume"] = _coerce_finite_int(
-        merged.get("voice_ducking_volume", 25), 25, 10, 50
-    )
+    merged["voice_ducking_volume"] = _coerce_finite_int(merged.get("voice_ducking_volume", 25), 25, 10, 50)
     merged["voice_ducking_hold_delay"] = _coerce_finite_float(
         merged.get("voice_ducking_hold_delay", 1.2), 1.2, 0.5, 3.0
     )
     if not isinstance(merged.get("sleep_timer_fade_enabled"), bool):
         merged["sleep_timer_fade_enabled"] = bool(merged.get("sleep_timer_fade_enabled", True))
-    merged["sleep_timer_fade_duration"] = _coerce_finite_int(
-        merged.get("sleep_timer_fade_duration", 30), 30, 5, 120
-    )
+    merged["sleep_timer_fade_duration"] = _coerce_finite_int(merged.get("sleep_timer_fade_duration", 30), 30, 5, 120)
     for _rbool, _rdef in (
         ("resilience_auto_resume", True),
         ("resilience_bookmark_never_expires", False),
@@ -537,10 +525,7 @@ def _sanitize_flat_settings(saved: dict[str, Any]) -> dict[str, Any]:
     else:
         merged["silent_banner_enabled"] = True
     raw_toast_pos = merged.get("toast_position", "top-right")
-    if isinstance(raw_toast_pos, str):
-        norm_toast_pos = raw_toast_pos.strip().lower().replace("_", "-")
-    else:
-        norm_toast_pos = "top-right"
+    norm_toast_pos = raw_toast_pos.strip().lower().replace("_", "-") if isinstance(raw_toast_pos, str) else "top-right"
     if norm_toast_pos not in ("top-left", "top-right", "bottom-left", "bottom-right"):
         norm_toast_pos = "top-right"
     merged["toast_position"] = norm_toast_pos
@@ -664,7 +649,7 @@ def load_settings_v2(
                 if isinstance(bak_data, dict):
                     return migrate_v1_to_v2(bak_data, target_file, target_tokens)
             except Exception as _exc:
-                decky.logger.debug(f'[config:739] suppressed error: {_exc}')
+                decky.logger.debug(f"[config:739] suppressed error: {_exc}")
         return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))
     except OSError:
         return flat_to_v2(copy.deepcopy(DEFAULT_SETTINGS))

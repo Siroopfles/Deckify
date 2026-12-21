@@ -17,7 +17,6 @@ from py_modules.core.config import (
 from py_modules.core.decky_shim import decky
 from py_modules.core.deprecation import DeprecationRegistry
 from py_modules.core.process import _exec
-from py_modules.core.supervisor import spawn_supervised
 from py_modules.core.settings_rpc_groups import (
     _BOOL_SETTING_KEYS,
     _CLIENT_ID_RE,
@@ -29,8 +28,6 @@ from py_modules.core.settings_rpc_groups import (
     _SPOTIFY_URI_OR_ID_RE,
     _STRICT_BOOL_SETTING_KEYS,
     _VOICE_LANG_RE,
-    _Normalized,
-    _SettingFlags,
     _apply_setting_side_effects,
     _clean_text_list,
     _err,
@@ -46,12 +43,15 @@ from py_modules.core.settings_rpc_groups import (
     _normalize_setting,
     _normalize_string_and_path_setting,
     _normalize_toggle_setting,
+    _Normalized,
+    _SettingFlags,
     _validate_setting_key,
     activate_safe_mode,
     get_safe_mode_status,
     restore_safe_mode_snapshot,
     run_safe_mode_diagnostics,
 )
+from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.domains.playback.fsm import get_playback_fsm

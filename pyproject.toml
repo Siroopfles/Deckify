@@ -42,6 +42,14 @@ exclude = ["dist", "node_modules", "artifacts", "scripts/steam-cdp-verify.mjs"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
+[tool.ruff.lint.per-file-ignores]
+# Intentional backward-compatible re-export facades (tests and internal callers import/patch from these paths).
+"py_modules/core/settings_rpc.py" = ["F401"]
+"py_modules/domains/library/discovery.py" = ["F401", "E402"]
+"py_modules/domains/library/playlists.py" = ["F401", "E402"]
+"py_modules/integrations/mpris/service.py" = ["F401", "E402"]
+"py_modules/integrations/spotify/client.py" = ["F401", "E402"]
+
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true

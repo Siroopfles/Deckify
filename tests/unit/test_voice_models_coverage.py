@@ -202,28 +202,27 @@ def test_extract_pinned_archive_validations() -> None:
 
 
 def test_install_binary_usage_and_delete_model() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        with patch.object(models.common, "CACHE_DIR", tmp):
-            # Wrong dest path rejected
-            assert models.install_binary(dest_path=str(Path(tmp) / "other"))["error"] == "invalid_dest_path"
+    with tempfile.TemporaryDirectory() as tmp, patch.object(models.common, "CACHE_DIR", tmp):
+        # Wrong dest path rejected
+        assert models.install_binary(dest_path=str(Path(tmp) / "other"))["error"] == "invalid_dest_path"
 
-            # Empty pin fails closed
-            with patch.object(models, "PINNED_WHISPER_CLI_SHA256", ""):
-                assert models.install_binary()["error"] == "pinned_release_unavailable"
+        # Empty pin fails closed
+        with patch.object(models, "PINNED_WHISPER_CLI_SHA256", ""):
+            assert models.install_binary()["error"] == "pinned_release_unavailable"
 
-            # Usage & delete on empty directory
-            models_dir = str(Path(tmp) / "models")
-            usage = models.get_voice_models_usage(models_dir)
-            assert usage["files"] == 0 and usage["bytes"] == 0
-            assert models.delete_voice_model("bad_id", models_dir)["ok"] is False
-            assert models.delete_voice_model("tiny", models_dir)["ok"] is True
+        # Usage & delete on empty directory
+        models_dir = str(Path(tmp) / "models")
+        usage = models.get_voice_models_usage(models_dir)
+        assert usage["files"] == 0 and usage["bytes"] == 0
+        assert models.delete_voice_model("bad_id", models_dir)["ok"] is False
+        assert models.delete_voice_model("tiny", models_dir)["ok"] is True
 
-            # Install fake model file, check usage and delete
-            os.makedirs(models_dir, exist_ok=True)
-            tiny_path = models.resolve_model_path("tiny", models_dir)
-            Path(tiny_path).write_bytes(b"123456")
-            usage2 = models.get_voice_models_usage(models_dir)
-            assert usage2["files"] == 1 and usage2["bytes"] == 6
-            del_res = models.delete_voice_model("tiny", models_dir)
-            assert del_res == {"ok": True, "deleted_bytes": 6, "error": None}
-            assert not os.path.exists(tiny_path)
+        # Install fake model file, check usage and delete
+        os.makedirs(models_dir, exist_ok=True)
+        tiny_path = models.resolve_model_path("tiny", models_dir)
+        Path(tiny_path).write_bytes(b"123456")
+        usage2 = models.get_voice_models_usage(models_dir)
+        assert usage2["files"] == 1 and usage2["bytes"] == 6
+        del_res = models.delete_voice_model("tiny", models_dir)
+        assert del_res == {"ok": True, "deleted_bytes": 6, "error": None}
+        assert not os.path.exists(tiny_path)

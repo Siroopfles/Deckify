@@ -157,7 +157,9 @@ class TestMarshallerAndUnmarshaller:
         with pytest.raises(dw.DbusProtocolError, match="exceeded array bounds"):
             dw.DbusUnmarshaller(bad_arr).read("as")
         # Dict claiming byte_len=1, actual entry takes more bytes
-        bad_dict = struct.pack("<I", 1) + b"\x00" * 4 + struct.pack("<I", 0) + b"\x00" + b"\x00" * 3 + struct.pack("<I", 0)
+        bad_dict = (
+            struct.pack("<I", 1) + b"\x00" * 4 + struct.pack("<I", 0) + b"\x00" + b"\x00" * 3 + struct.pack("<I", 0)
+        )
         with pytest.raises(dw.DbusProtocolError, match="exceeded array bounds"):
             dw.DbusUnmarshaller(bad_dict).read("a{su}")
 
@@ -173,13 +175,9 @@ class TestPackUnpackAndStream:
         with pytest.raises(dw.DbusProtocolError):
             dw.unpack_dbus_message(b"l\x01\x00\x02" + b"\x00" * 12)
         with pytest.raises(dw.DbusProtocolError):
-            dw.unpack_dbus_message(
-                b"l\x01\x00\x01" + struct.pack("<III", dw.MAX_DBUS_BODY_BYTES + 1, 1, 0)
-            )
+            dw.unpack_dbus_message(b"l\x01\x00\x01" + struct.pack("<III", dw.MAX_DBUS_BODY_BYTES + 1, 1, 0))
         with pytest.raises(dw.DbusProtocolError):
-            dw.unpack_dbus_message(
-                b"l\x01\x00\x01" + struct.pack("<III", 0, 1, dw.MAX_DBUS_BODY_BYTES + 1)
-            )
+            dw.unpack_dbus_message(b"l\x01\x00\x01" + struct.pack("<III", 0, 1, dw.MAX_DBUS_BODY_BYTES + 1))
         with pytest.raises(dw.DbusProtocolError):
             dw.unpack_dbus_message(b"l\x01\x00\x01" + struct.pack("<III", 10, 1, 0))
 

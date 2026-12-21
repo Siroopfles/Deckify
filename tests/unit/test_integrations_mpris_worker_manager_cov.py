@@ -106,7 +106,7 @@ class TestMprisBridgeLifecycle:
         bridge = wm.MprisBridge(_make_plugin())
         proc = MagicMock()
         proc.stdin = MagicMock()
-        proc.wait = AsyncMock(side_effect=[asyncio.TimeoutError(), 0])
+        proc.wait = AsyncMock(side_effect=[TimeoutError(), 0])
         await bridge._terminate_async_proc(proc, timeout=0.01)
         proc.stdin.close.assert_called_once()
         proc.terminate.assert_called_once()
@@ -133,7 +133,9 @@ class TestMprisBridgeLifecycle:
         fake_task = MagicMock()
         fake_task.done.return_value = True
         with (
-            patch.object(wm, "_build_deck_command", return_value=(["python3", "worker.py"], {"LD_LIBRARY_PATH": "/bad"})),  # -- stub deck subprocess env builder
+            patch.object(
+                wm, "_build_deck_command", return_value=(["python3", "worker.py"], {"LD_LIBRARY_PATH": "/bad"})
+            ),  # -- stub deck subprocess env builder
             patch("asyncio.create_subprocess_exec", new_callable=AsyncMock, return_value=ok_proc),
             patch.object(wm, "spawn_supervised", return_value=fake_task),
         ):
@@ -146,7 +148,9 @@ class TestMprisBridgeLifecycle:
         bad_proc.stdout.readline = AsyncMock(return_value=b'{"ok": false}\n')
         bad_proc.wait = AsyncMock(return_value=0)
         with (
-            patch.object(wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})),  # -- stub deck subprocess env builder
+            patch.object(
+                wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})
+            ),  # -- stub deck subprocess env builder
             patch("asyncio.create_subprocess_exec", new_callable=AsyncMock, return_value=bad_proc),
         ):
             await bridge._start_worker()
@@ -155,10 +159,12 @@ class TestMprisBridgeLifecycle:
         # Handshake raises timeout/json error
         err_proc = MagicMock()
         err_proc.stdout = MagicMock()
-        err_proc.stdout.readline = AsyncMock(side_effect=asyncio.TimeoutError())
+        err_proc.stdout.readline = AsyncMock(side_effect=TimeoutError())
         err_proc.wait = AsyncMock(return_value=0)
         with (
-            patch.object(wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})),  # -- stub deck subprocess env builder
+            patch.object(
+                wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})
+            ),  # -- stub deck subprocess env builder
             patch("asyncio.create_subprocess_exec", new_callable=AsyncMock, return_value=err_proc),
         ):
             await bridge._start_worker()
@@ -166,7 +172,9 @@ class TestMprisBridgeLifecycle:
 
         # Spawn itself raises
         with (
-            patch.object(wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})),  # -- stub deck subprocess env builder
+            patch.object(
+                wm, "_build_deck_command", return_value=(["python3", "worker.py"], {})
+            ),  # -- stub deck subprocess env builder
             patch("asyncio.create_subprocess_exec", side_effect=OSError("no exec")),
         ):
             await bridge._start_worker()
@@ -208,8 +216,16 @@ class TestMprisBridgeLifecycle:
             patch.object(wm.os.path, "isabs", return_value=True),
             patch.object(wm.os.path, "islink", return_value=False),
             patch.object(wm.os.path, "exists", return_value=True),
-            patch.object(wm.asyncio, "open_unix_connection", create=True, new_callable=AsyncMock, return_value=(MagicMock(), fake_writer)),
-            patch.object(wm, "_get_dbus_session_cls", return_value=MagicMock(side_effect=RuntimeError("init fail"))),  # -- simulate D-Bus session init failure
+            patch.object(
+                wm.asyncio,
+                "open_unix_connection",
+                create=True,
+                new_callable=AsyncMock,
+                return_value=(MagicMock(), fake_writer),
+            ),
+            patch.object(
+                wm, "_get_dbus_session_cls", return_value=MagicMock(side_effect=RuntimeError("init fail"))
+            ),  # -- simulate D-Bus session init failure
         ):
             await bridge._start_inprocess_session()
         assert bridge._bus_registered is False
@@ -238,8 +254,12 @@ class TestMprisBridgeLifecycle:
         bridge = wm.MprisBridge(plugin)
         with (
             patch.object(wm.shutil, "which", return_value="/usr/bin/mpris-proxy"),
-            patch.object(wm, "_build_deck_command", return_value=(["/usr/bin/mpris-proxy"], {})),  # -- stub mpris-proxy command builder
-            patch.object(wm, "_exec", new_callable=AsyncMock, return_value=SimpleNamespace(returncode=1)),  # -- simulate missing running mpris-proxy
+            patch.object(
+                wm, "_build_deck_command", return_value=(["/usr/bin/mpris-proxy"], {})
+            ),  # -- stub mpris-proxy command builder
+            patch.object(
+                wm, "_exec", new_callable=AsyncMock, return_value=SimpleNamespace(returncode=1)
+            ),  # -- simulate missing running mpris-proxy
             patch.object(wm.subprocess, "Popen", side_effect=OSError("spawn fail")),
         ):
             await bridge._ensure_mpris_proxy()
@@ -255,8 +275,12 @@ class TestMprisBridgeCommandsAndSync:
         with (
             patch.object(bridge, "start", new_callable=AsyncMock) as start_m,
             patch.object(bridge, "stop", new_callable=AsyncMock) as stop_m,
-            patch.object(bridge, "_ensure_mpris_proxy", new_callable=AsyncMock) as ensure_m,  # -- verify proxy start delegation
-            patch.object(bridge, "_stop_mpris_proxy", new_callable=AsyncMock) as stop_p,  # -- verify proxy stop delegation
+            patch.object(
+                bridge, "_ensure_mpris_proxy", new_callable=AsyncMock
+            ) as ensure_m,  # -- verify proxy start delegation
+            patch.object(
+                bridge, "_stop_mpris_proxy", new_callable=AsyncMock
+            ) as stop_p,  # -- verify proxy stop delegation
             patch.object(bridge, "_emit_status", new_callable=AsyncMock),  # -- suppress Decky event emission
         ):
             await bridge.on_settings_changed("mpris_enabled", True)

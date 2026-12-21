@@ -166,8 +166,12 @@ class TestAudioLifecycleKillFallback(unittest.IsolatedAsyncioTestCase):
             _virtual_display=None,
         )
         with (
-            patch.object(lifecycle, "_build_deck_command", return_value=(["true"], {})),  # -- avoid real deck cmd builder
-            patch.object(lifecycle, "_exec", new=AsyncMock(return_value=SimpleNamespace(returncode=0))),  # -- avoid real flatpak kill subprocess
+            patch.object(
+                lifecycle, "_build_deck_command", return_value=(["true"], {})
+            ),  # -- avoid real deck cmd builder
+            patch.object(
+                lifecycle, "_exec", new=AsyncMock(return_value=SimpleNamespace(returncode=0))
+            ),  # -- avoid real flatpak kill subprocess
         ):
             await lifecycle._kill_spotify_client(fake_self)
         sp_proc.terminate.assert_called_once()
@@ -178,6 +182,7 @@ class TestAudioLifecycleKillFallback(unittest.IsolatedAsyncioTestCase):
 class TestLocalPlayerHelpersCoverage(unittest.TestCase):
     """Covers decoder lookup, path validation, env isolation, and service resolution in local_player."""
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: expects /usr/bin/mpv")
     def test_decoder_binary_and_detect_decoder_security(self) -> None:
         self.assertIsNone(local_player._decoder_binary("unknown-player"))
         self.assertIsNone(local_player._decoder_binary("mpv", which_fn=lambda _n: "/tmp/evil/mpv"))
@@ -191,6 +196,7 @@ class TestLocalPlayerHelpersCoverage(unittest.TestCase):
         )
         self.assertIsNone(local_player.detect_decoder(which_fn=lambda _n: None))
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: Windows drive letter matches scheme regex")
     def test_validate_local_audio_path_rejects_unsafe_inputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "music")
@@ -225,7 +231,9 @@ class TestLocalPlayerHelpersCoverage(unittest.TestCase):
         self.assertIsNone(local_player.get_local_player(SimpleNamespace()))
         self.assertIs(local_player.get_local_player(SimpleNamespace(_local_player=mgr)), mgr)
         self.assertIs(
-            local_player.get_local_player(SimpleNamespace(get_service=lambda name: mgr if name == "local_player" else None)),
+            local_player.get_local_player(
+                SimpleNamespace(get_service=lambda name: mgr if name == "local_player" else None)
+            ),
             mgr,
         )
         ctx = SimpleNamespace(get_service=lambda name: mgr if name == "local_player" else None)

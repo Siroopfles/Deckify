@@ -19,14 +19,13 @@ from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
 from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.steam import vdf_parser
 
+
 def _sanitize_cover_url(raw: object) -> str:
     """Allow safe HTTPS cover URLs (e.g. Spotify CDN); reject javascript:, data:, http: (FEAT-23, T-49-18)."""
     if not isinstance(raw, str):
         return ""
     cleaned = raw.strip()
-    if not cleaned or len(cleaned) > MAX_STR:
-        return ""
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+    if not cleaned or len(cleaned) > MAX_STR or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
         return ""
     parsed = urllib.parse.urlparse(cleaned)
     if parsed.scheme.lower() != "https" or not parsed.netloc:

@@ -1,7 +1,5 @@
 import os
-import sys
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from py_modules.core.app_context import AppContext  # noqa: E402

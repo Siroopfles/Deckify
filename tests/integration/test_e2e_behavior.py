@@ -81,11 +81,17 @@ class TestShellScriptsAndContracts(unittest.TestCase):
     """R1 shell syntax checks and R2 SSE/event payload contracts."""
 
     def test_deploy_and_install_scripts_pass_bash_syntax_check(self) -> None:
+        bash_bin = "bash"
+        if os.name == "nt":
+            for cand in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe"):
+                if os.path.isfile(cand):
+                    bash_bin = cand
+                    break
         for script_name in ("deploy.sh", "install.sh"):
             script = PROJECT_ROOT / script_name
             self.assertTrue(script.is_file(), f"{script_name} must exist")
             proc = subprocess.run(
-                ["bash", "-n", str(script)],
+                [bash_bin, "-n", str(script)],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -142,7 +148,7 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
             for i in range(50)
         ]
         self.execute.return_value = {"items": items, "total": 300}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- like seam
             res = await self.plugin.get_playlist_tracks("pl-1", offset=0, fetch_all=False, limit=50)
         self.assertTrue(res["ok"])
         self.assertEqual((len(res["tracks"]), res["total"], res["offset"]), (50, 300, 0))
@@ -152,7 +158,7 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
 
         self.execute.reset_mock()
         self.execute.return_value = {"items": [], "total": 120}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             await self.plugin.get_playlist_tracks("pl-1", offset=50, fetch_all=False, limit=50)
         self.execute.assert_awaited_once_with(
             main._spotify_api_request,
@@ -162,28 +168,30 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
             {"limit": 50, "offset": 50},
         )
 
-        page1 = {"items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100)], "total": 150}
-        page2 = {"items": [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100, 150)], "total": 150}
+        p1_items = [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100)]
+        page1 = {"items": p1_items, "total": 150}
+        p2_items = [{"track": {"id": f"t-{i}", "name": f"T{i}", "artists": []}} for i in range(100, 150)]
+        page2 = {"items": p2_items, "total": 150}
         self.execute.side_effect = [page1, page2]
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             all_res = await self.plugin.get_playlist_tracks("pl-all", offset=0, fetch_all=True)
         self.assertTrue(all_res["ok"])
         self.assertEqual(len(all_res["tracks"]), 150)
 
     async def test_r4_playlist_boundary_cases(self) -> None:
         self.execute.return_value = {"items": [], "total": 0}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             empty = await self.plugin.get_playlist_tracks("pl-empty", offset=0, fetch_all=False)
         self.assertTrue(empty["ok"])
         self.assertEqual((empty["tracks"], empty["total"]), ([], 0))
 
         self.execute.return_value = {"items": [], "total": 50}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             over = await self.plugin.get_playlist_tracks("pl-1", offset=999, fetch_all=False)
         self.assertTrue(over["ok"])
         self.assertEqual(over["tracks"], [])
 
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             await self.plugin.get_playlist_tracks("pl-1", offset=0, limit=100, fetch_all=False)
         self.assertEqual(self.execute.call_args[0][4]["limit"], 100)
 
@@ -219,7 +227,7 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
             "albums": {"items": [{"id": "al1", "name": "Album 1", "images": []}]},
             "playlists": {"items": [{"id": "p1", "name": "Playlist 1", "images": []}]},
         }
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- like seam
             res = await self.plugin.search_spotify(query="rock", limit=50)
         self.assertTrue(res["ok"])
         for key in ("tracks", "artists", "albums", "playlists"):
@@ -232,16 +240,16 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
         self.execute.return_value = {
             "artists": {"items": [{"id": "art-bad", "name": "Bad", "uri": "spotify:artist:art-bad", "images": [{"url": "http://img.jpg"}]}]}
         }
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             res_bad = await self.plugin.search_spotify(query="bad")
         self.assertIsNone(res_bad["artists"][0]["image_url"])
 
         self.execute.return_value = {}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             await self.plugin.search_spotify(query="daft", limit=7)
         self.assertEqual(self.execute.call_args[0][4]["limit"], 7)
 
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             await self.plugin.search_spotify(query="daft", limit=100)
         self.assertEqual(self.execute.call_args[0][4]["limit"], 10)
 
@@ -249,7 +257,7 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
         self.assertTrue(empty["ok"])
         self.assertEqual((empty["tracks"], empty["artists"]), ([], []))
 
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             await self.plugin.search_spotify("AC/DC & Guns N' Roses", offset=25)
         self.assertEqual(self.execute.call_args[0][4]["q"], "AC/DC & Guns N' Roses")
         self.assertEqual(self.execute.call_args[0][4]["offset"], 25)
@@ -274,7 +282,8 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
             if not seen or seen[-1] != tid:
                 seen.append(tid)
         self.assertEqual(seen, ["t1", "t2", "t3"])
-        self.assertEqual((None or "default_music_icon"), "default_music_icon")
+        fallback_icon = None
+        self.assertEqual((fallback_icon or "default_music_icon"), "default_music_icon")
 
     # --- R7 & Phase 10: Overlay settings ---
     async def test_r7_overlay_settings_defaults_persistence_and_validation(self) -> None:
@@ -337,8 +346,10 @@ class TestCoreAndDomainsBehavior(_PluginIntegrationCase):
         expected_public = {k: v for k, v in self.plugin._settings.items() if k not in main._INTERNAL_SETTING_KEYS}
         self.emit.assert_awaited_with("settings_changed", expected_public)
         self.assertNotIn("active_game_override_snapshot", res_bool["settings"])
-        self.assertEqual((await self.plugin.set_setting("overlay_lyrics_offset_ms", -5000))["settings"]["overlay_lyrics_offset_ms"], -2000)
-        self.assertEqual((await self.plugin.set_setting("overlay_autohide_duration_s", 25))["settings"]["overlay_autohide_duration_s"], 15)
+        off_res = await self.plugin.set_setting("overlay_lyrics_offset_ms", -5000)
+        self.assertEqual(off_res["settings"]["overlay_lyrics_offset_ms"], -2000)
+        dur_res = await self.plugin.set_setting("overlay_autohide_duration_s", 25)
+        self.assertEqual(dur_res["settings"]["overlay_autohide_duration_s"], 15)
         self.assertFalse((await self.plugin.set_setting("overlay_lyrics_offset_ms", "invalid"))["ok"])
         self.assertFalse((await self.plugin.set_setting("overlay_autohide_duration_s", "invalid"))["ok"])
 
@@ -493,9 +504,10 @@ class TestFeaturesIntegrationsAndMainBehavior(_PluginIntegrationCase):
     # --- Tier 3: Cross-feature combinations ---
     async def test_tier3_cross_feature_interactions(self) -> None:
         # Pair 1: R4 chunked likes + R10 like toggle
-        chunk_items = [{"track": {"id": f"track_{i}", "name": f"Song {i}", "artists": [{"name": "B"}]}} for i in range(50)]
+        art = [{"name": "B"}]
+        chunk_items = [{"track": {"id": f"track_{i}", "name": f"Song {i}", "artists": art}} for i in range(50)]
         self.execute.return_value = {"items": chunk_items, "total": 300}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             chunk = await self.plugin.get_playlist_tracks("pl-chunk", offset=0, limit=50, fetch_all=False)
         self.assertEqual(len(chunk["tracks"]), 50)
         self.execute.return_value = None
@@ -512,7 +524,7 @@ class TestFeaturesIntegrationsAndMainBehavior(_PluginIntegrationCase):
             "tracks": {"items": [{"id": "t-disco", "name": "Get Lucky", "artists": [{"name": "Daft Punk"}]}]},
             "artists": {"items": [{"id": "a-dp", "name": "Daft Punk", "images": []}]},
         }
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             search_res = await self.plugin.search_spotify("Daft Punk", limit=50)
         found = search_res["tracks"][0]
         self.execute.return_value = None
@@ -528,10 +540,19 @@ class TestFeaturesIntegrationsAndMainBehavior(_PluginIntegrationCase):
     async def test_tier4_discovery_playlist_scroll_and_gameplay_scenarios(self) -> None:
         # Scenario 1: search -> like -> play -> seek -> sanitize
         self.execute.return_value = {
-            "tracks": {"items": [{"id": "t-aero", "name": "Aerodynamic", "artists": [{"name": "Daft Punk"}], "duration_ms": 212000}]},
+            "tracks": {
+                "items": [
+                    {
+                        "id": "t-aero",
+                        "name": "Aerodynamic",
+                        "artists": [{"name": "Daft Punk"}],
+                        "duration_ms": 212000,
+                    }
+                ]
+            },
             "artists": {"items": [{"id": "a-dp", "name": "Daft Punk"}]},
         }
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             s_data = await self.plugin.search_spotify("Daft Punk", limit=50)
         track = s_data["tracks"][0]
         self.execute.return_value = None
@@ -543,13 +564,13 @@ class TestFeaturesIntegrationsAndMainBehavior(_PluginIntegrationCase):
         # Scenario 2: massive playlist chunk 1 & 2 -> add_to_queue -> play_tracks
         c1_items = [{"track": {"id": f"t_{i}", "name": f"Track {i}", "artists": []}} for i in range(50)]
         self.execute.return_value = {"items": c1_items, "total": 500}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock) as mock_like:  # -- like seam
             c1 = await self.plugin.get_playlist_tracks("pl-huge", offset=0, limit=50, fetch_all=False)
         self.assertEqual((len(c1["tracks"]), c1["total"], len(mock_like.call_args[0][1])), (50, 500, 50))
 
         c2_items = [{"track": {"id": f"t_{i}", "name": f"Track {i}", "artists": []}} for i in range(50, 100)]
         self.execute.return_value = {"items": c2_items, "total": 500}
-        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- isolate Spotify like-check seam
+        with patch.object(self.plugin, "_annotate_tracks_liked", new_callable=AsyncMock):  # -- like seam
             c2 = await self.plugin.get_playlist_tracks("pl-huge", offset=50, limit=50, fetch_all=False)
         target = c2["tracks"][25]
         self.execute.return_value = None
@@ -610,7 +631,8 @@ class TestFeaturesIntegrationsAndMainBehavior(_PluginIntegrationCase):
         self.assertTrue((await self.plugin.trigger_ducking(True, reason="voice"))["is_ducked"])
         await self.plugin.trigger_ducking(False, reason="voice")
         self.plugin._settings["voice_ducking_enabled"] = False
-        self.assertEqual((await self.plugin.trigger_ducking(True, reason="voice")).get("skipped"), "voice_ducking_disabled")
+        vd_res = await self.plugin.trigger_ducking(True, reason="voice")
+        self.assertEqual(vd_res.get("skipped"), "voice_ducking_disabled")
 
         # Disabling auto_ducking releases active game ducking (no real sleep)
         self.plugin._settings["auto_ducking"] = True

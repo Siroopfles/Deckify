@@ -130,7 +130,7 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
                     current_is_ignored = True
             elif "application.process.id" in line and f'"{pid}"' in line:
                 current_pid_match = True
-        if sink_input_id is None and current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
+        if not sink_input_id and current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
             sink_input_id = current_id
 
         if sink_input_id and sink_input_id.isdigit():

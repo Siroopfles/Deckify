@@ -77,7 +77,9 @@ class TestVcrImagesProxy(unittest.TestCase):
         fake_public = [(2, 1, 6, "", ("1.1.1.1", 443))]
         with (
             patch("socket.getaddrinfo", return_value=fake_public),
-            patch.object(image_proxy._PinnedHTTPSHandler, "https_open", _vcr_https_open),  # -- vcrpy replaces http.client.HTTPSConnection breaking static super() in subclass
+            patch.object(
+                image_proxy._PinnedHTTPSHandler, "https_open", _vcr_https_open
+            ),  # -- vcrpy replaces http.client.HTTPSConnection breaking static super() in subclass
         ):
             data_uri = image_proxy.get_image(url)
         self.assertIsNotNone(data_uri)
@@ -94,7 +96,9 @@ class TestVcrImagesProxy(unittest.TestCase):
         fake_public = [(2, 1, 6, "", ("1.1.1.1", 443))]
         with (
             patch("socket.getaddrinfo", return_value=fake_public),
-            patch.object(image_proxy._PinnedHTTPSHandler, "https_open", _vcr_https_open),  # -- vcrpy replaces http.client.HTTPSConnection breaking static super() in subclass
+            patch.object(
+                image_proxy._PinnedHTTPSHandler, "https_open", _vcr_https_open
+            ),  # -- vcrpy replaces http.client.HTTPSConnection breaking static super() in subclass
             self.assertRaisesRegex(RuntimeError, "unsupported image format"),
         ):
             image_proxy.get_image(url)

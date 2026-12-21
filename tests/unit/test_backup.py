@@ -2,11 +2,10 @@ import asyncio
 import json
 import os
 import stat
-import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import main  # noqa: E402
 from py_modules.core import config as common  # noqa: E402
@@ -744,7 +743,12 @@ class ProfileBackupManagerTests(unittest.TestCase):
             with open(outside, "w", encoding="utf-8") as fh:
                 fh.write("{}")
             link = os.path.join(backups_dir, "deckify-backup-20261201-120000.json")
-            os.symlink(outside, link)
+            try:
+                os.symlink(outside, link)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Windows client lacks symlink privilege (WinError 1314)")
+                raise
             with self.assertRaises(ValueError):
                 backup._write_json_0600(link, {"x": 1})
             with open(outside, encoding="utf-8") as fh:

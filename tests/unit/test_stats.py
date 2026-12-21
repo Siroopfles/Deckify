@@ -1,12 +1,10 @@
 import asyncio
 import json
 import os
-import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import patch
 
 import main  # noqa: E402
 from py_modules.core import config as common  # noqa: E402

@@ -5,9 +5,12 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from main import Plugin
 from py_modules.contracts.rpc import RPC_SPECS
@@ -78,7 +81,7 @@ def test_plugin_public_callables_match_rpc_specs_1_to_1() -> None:
             f"{name}: arity mismatch (Plugin={len(params)}, RPC_SPECS={len(spec.args)})"
         )
 
-        for param, spec_type in zip(params, spec.args):
+        for param, spec_type in zip(params, spec.args, strict=True):
             ann = "" if param.annotation is inspect.Parameter.empty else str(param.annotation)
             if not ann and spec_type == "Any":
                 continue
@@ -136,6 +139,7 @@ def test_rpc_schema_methods_match_rpc_specs() -> None:
         assert entry["return_type"] == spec.return_type, f"methods[{name}].return_type mismatch"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows pytest stdin-capture raises WinError 50 in node subprocess")
 def test_i18n_ts_and_json_locales_are_in_sync() -> None:
     ts_files = sorted(TS_LOCALES_DIR.glob("*.ts"))
     json_files = sorted(PY_LOCALES_DIR.glob("*.json"))
@@ -144,7 +148,7 @@ def test_i18n_ts_and_json_locales_are_in_sync() -> None:
     assert ts_stems == json_stems, f"Locale file mismatch: ts={ts_stems}, json={json_stems}"
     assert len(ts_files) >= 9, f"Expected >=9 locales, found {len(ts_files)}"
 
-    for ts_path, json_path in zip(ts_files, json_files):
+    for ts_path, json_path in zip(ts_files, json_files, strict=True):
         ts_dict = _parse_ts_locale(ts_path)
         json_dict = json.loads(json_path.read_text(encoding="utf-8"))
         assert ts_dict == json_dict, (

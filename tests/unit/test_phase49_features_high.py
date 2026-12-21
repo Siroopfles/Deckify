@@ -1,16 +1,15 @@
 """Phase 49 Plan 04 Task 1 regression tests for backend feature HIGH defects.
 
 Covers:
-- FEAT-12: stats.py corrupt JSON preservation & game_name=None guard; sleep_timer CancelledError propagation & concurrency guard.
+- FEAT-12: stats.py corrupt JSON preservation & game_name=None guard; sleep_timer CancelledError & concurrency guard.
 - FEAT-14: cutscene/spectrum/dock bounded async subprocess termination & FFT throttling/offloading.
-- FEAT-15: eco.py sysfs offloading; bluetooth_profiles.py lock, no unrelated sink fallback, no global latency corruption.
-- FEAT-17: local_music unmounted SD card preservation, duplicate scan guard, bounded FLAC (<16MB); romanize CJK detection.
+- FEAT-15: eco.py sysfs offloading; bluetooth_profiles.py lock, no unrelated sink fallback, no latency corruption.
+- FEAT-17: local_music unmounted SD preservation, duplicate scan guard, bounded FLAC (<16MB); romanize CJK detection.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import tempfile
 import threading
@@ -102,6 +101,7 @@ def test_sleep_timer_propagates_cancelled_error_and_guards_race():
             logger=MagicMock(),
         )
         from conftest import FakeClock
+
         from py_modules.features.sleep_timer import monotonic_now
 
         mgr = SleepTimerManager(ctx, plugin=plugin)

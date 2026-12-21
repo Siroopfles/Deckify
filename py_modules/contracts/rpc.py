@@ -507,8 +507,12 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_artist_all_tracks": RpcMethodSpec("get_artist_all_tracks", ("str", "int", "int"), "GenericOkResult"),
     "get_artist_info": RpcMethodSpec("get_artist_info", ("str",), "GenericOkResult"),
     "add_to_queue": RpcMethodSpec("add_to_queue", ("str", "str"), "GenericOkResult"),
-    "reorder_queue_track": RpcMethodSpec("reorder_queue_track", ("int", "int", "str", "list[dict[str, Any]] | None"), "GenericOkResult"),
-    "remove_queue_track": RpcMethodSpec("remove_queue_track", ("int", "str", "str", "list[dict[str, Any]] | None"), "GenericOkResult"),
+    "reorder_queue_track": RpcMethodSpec(
+        "reorder_queue_track", ("int", "int", "str", "list[dict[str, Any]] | None"), "GenericOkResult"
+    ),
+    "remove_queue_track": RpcMethodSpec(
+        "remove_queue_track", ("int", "str", "str", "list[dict[str, Any]] | None"), "GenericOkResult"
+    ),
     "clear_queue": RpcMethodSpec("clear_queue", (), "GenericOkResult"),
     "add_track_to_playlist": RpcMethodSpec("add_track_to_playlist", ("str", "str"), "GenericOkResult"),
     "remove_track_from_playlist": RpcMethodSpec(
@@ -556,9 +560,7 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     "get_discovery_feed": RpcMethodSpec("get_discovery_feed", ("str", "bool"), "GenericOkResult"),
     "search_spotify": RpcMethodSpec("search_spotify", ("str", "str", "int", "int"), "GenericOkResult"),
     "get_search_browse_categories": RpcMethodSpec("get_search_browse_categories", (), "GenericOkResult"),
-    "get_browse_category_playlists": RpcMethodSpec(
-        "get_browse_category_playlists", ("str", "str"), "GenericOkResult"
-    ),
+    "get_browse_category_playlists": RpcMethodSpec("get_browse_category_playlists", ("str", "str"), "GenericOkResult"),
     "pull_playback_to_deck": RpcMethodSpec("pull_playback_to_deck", (), "GenericOkResult"),
     "set_device_volume": RpcMethodSpec("set_device_volume", ("str", "int"), "GenericOkResult"),
     "start_spotify_client": RpcMethodSpec("start_spotify_client", (), "GenericOkResult"),
@@ -567,9 +569,7 @@ RPC_SPECS: dict[str, RpcMethodSpec] = {
     ),
     "list_profile_backups": RpcMethodSpec("list_profile_backups", ("str",), "GenericOkResult"),
     "preview_profile_backup": RpcMethodSpec("preview_profile_backup", ("str", "str"), "GenericOkResult"),
-    "restore_profile_backup": RpcMethodSpec(
-        "restore_profile_backup", ("str", "str", "str", "bool"), "GenericOkResult"
-    ),
+    "restore_profile_backup": RpcMethodSpec("restore_profile_backup", ("str", "str", "str", "bool"), "GenericOkResult"),
     "delete_profile_backup": RpcMethodSpec("delete_profile_backup", ("str", "str"), "GenericOkResult"),
     "factory_reset": RpcMethodSpec("factory_reset", ("bool",), "GenericOkResult"),
     "export_diagnostics_zip": RpcMethodSpec("export_diagnostics_zip", (), "GenericOkResult"),

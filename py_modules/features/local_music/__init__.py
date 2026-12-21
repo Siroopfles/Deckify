@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import threading
-from pathlib import Path
 from typing import Any
 
 from py_modules.features.local_music.metadata import (
@@ -14,11 +13,11 @@ from py_modules.features.local_music.metadata import (
     MAX_TAG_BYTES,
     SUPPORTED_EXTENSIONS,
     LocalTrackMetadata,
-    _has_oversized_flac_block,
     decode_synchsafe,
     find_folder_cover,
     parse_audio_metadata,
 )
+from py_modules.features.local_music.metadata import _has_oversized_flac_block as _has_oversized_flac_block
 from py_modules.features.local_music.scanner import (
     LocalMusicScanner as _BaseLocalMusicScanner,
 )

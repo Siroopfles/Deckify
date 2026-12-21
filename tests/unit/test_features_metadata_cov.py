@@ -190,7 +190,9 @@ def test_flac_metadata_and_folder_cover(tmp_path: Path) -> None:
 
     # _read_flac_picture edge cases: short, bad mime, valid
     assert _read_flac_picture(io.BytesIO(b"\x00" * 8), 8) is None
-    bad_pic = struct.pack(">II", 3, 10) + b"image/jpeg" + struct.pack(">I", 0) + b"\x00" * 16 + struct.pack(">I", 4) + b"NOPE"
+    bad_pic = (
+        struct.pack(">II", 3, 10) + b"image/jpeg" + struct.pack(">I", 0) + b"\x00" * 16 + struct.pack(">I", 4) + b"NOPE"
+    )
     assert _read_flac_picture(io.BytesIO(bad_pic), len(bad_pic)) is None
     oversized_pic = (
         struct.pack(">II", 3, 10)

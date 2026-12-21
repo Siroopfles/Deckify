@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import os
+import struct
+import subprocess
 import tempfile
 import threading
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from py_modules.integrations.mpris import dbus_wire
+from py_modules.integrations.mpris import service as mpris_service
 from py_modules.integrations.spotify import client as spotify_client
 
 
@@ -71,8 +76,7 @@ def test_no_duplicate_cache_lock_assignment_in_client_py():
     cache_lock_assigns = [
         node
         for node in tree.body
-        if isinstance(node, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "_CACHE_LOCK" for t in node.targets)
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_CACHE_LOCK" for t in node.targets)
     ]
     assert len(cache_lock_assigns) <= 1, f"Found shadowed _CACHE_LOCK assignments: {len(cache_lock_assigns)}"
 
@@ -104,7 +108,11 @@ def test_cache_lock_api_and_lyrics_operations_independent():
         )
         # Ensure API cache reset does not stall or fail while lyrics lock is held
         with spotify_client._LYRICS_CACHE_LOCK:
-            hit = spotify_client._get_cached_lyrics.__wrapped__ if hasattr(spotify_client._get_cached_lyrics, "__wrapped__") else None
+            hit = (
+                spotify_client._get_cached_lyrics.__wrapped__
+                if hasattr(spotify_client._get_cached_lyrics, "__wrapped__")
+                else None
+            )
             assert hit is None
             with spotify_client._API_CACHE_LOCK:
                 spotify_client._GET_CACHE[("test", "tok", ())] = (time.monotonic() + 30.0, {"ok": True})
@@ -121,13 +129,6 @@ def test_cache_lock_api_and_lyrics_operations_independent():
 # ---------------------------------------------------------------------------
 # Task 2: DbusUnmarshaller hardening (INT-05, INT-06)
 # ---------------------------------------------------------------------------
-
-import asyncio
-import struct
-import subprocess
-from unittest.mock import AsyncMock, MagicMock
-
-from py_modules.integrations.mpris import dbus_wire, service as mpris_service
 
 
 def test_dbus_valid_mpris_round_trip():
@@ -191,6 +192,7 @@ def test_dbus_malformed_headers_raise_protocol_error():
 
 def test_dbus_stream_malformed_header_raises_protocol_error():
     """INT-05: read_dbus_message_from_stream rejects invalid headers with DbusProtocolError."""
+
     async def _check():
         reader = asyncio.StreamReader()
         reader.feed_data(struct.pack("<BBBBIII", ord("l"), 7, 0, 1, 0, 1, 0))
@@ -241,8 +243,10 @@ def test_dbus_deeply_nested_containers_raise_protocol_error_not_recursion_error(
 # Task 3: MPRIS teardown, leak-free register()/close(), restart reset (INT-07..09)
 # ---------------------------------------------------------------------------
 
+
 def test_mpris_session_breaks_on_protocol_error_instead_of_desyncing():
     """INT-05: MprisDbusSession.run exits cleanly on DbusProtocolError rather than looping desynced."""
+
     async def _check():
         reader = asyncio.StreamReader()
         writer = MagicMock()
@@ -262,6 +266,7 @@ def test_mpris_session_breaks_on_protocol_error_instead_of_desyncing():
 
 def test_mpris_proxy_stop_runs_wait_off_event_loop():
     """INT-07: _stop_mpris_proxy uses asyncio.to_thread and escalates terminate -> kill -> wait."""
+
     async def _check():
         plugin = MagicMock()
         plugin._settings = {"mpris_enabled": True}
@@ -313,6 +318,7 @@ def test_mpris_proxy_stop_runs_wait_off_event_loop():
 
 def test_mpris_session_failed_register_closes_writer_and_cancels_reader():
     """INT-08: Failed register() closes the D-Bus writer and cancels/awaits reader task."""
+
     async def _check():
         reader = asyncio.StreamReader()
         writer = MagicMock()
@@ -325,9 +331,9 @@ def test_mpris_session_failed_register_closes_writer_and_cancels_reader():
         with (
             patch.object(session, "authenticate", new_callable=AsyncMock),
             patch.object(session, "call_method", new_callable=AsyncMock, side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError, match="boom"),
         ):
-            with pytest.raises(RuntimeError, match="boom"):
-                await session.register()
+            await session.register()
 
         assert session.bus_registered is False
         assert session._reader_task is None
@@ -339,6 +345,7 @@ def test_mpris_session_failed_register_closes_writer_and_cancels_reader():
 
 def test_mpris_bridge_resets_state_after_worker_handshake_failure_and_can_restart():
     """INT-09: Failed worker handshake terminates subprocess and resets _running so restart succeeds."""
+
     async def _check():
         plugin = MagicMock()
         plugin._settings = {"mpris_enabled": True}
@@ -375,7 +382,11 @@ def test_mpris_bridge_resets_state_after_worker_handshake_failure_and_can_restar
 
         with (
             patch.object(asyncio, "create_subprocess_exec", side_effect=fake_exec),
-            patch.object(mpris_service, "_build_deck_command", return_value=(["python3", "worker.py"], {"LD_LIBRARY_PATH": "/bad"})),
+            patch.object(
+                mpris_service,
+                "_build_deck_command",
+                return_value=(["python3", "worker.py"], {"LD_LIBRARY_PATH": "/bad"}),
+            ),
             patch.object(bridge, "_ensure_mpris_proxy", new_callable=AsyncMock),
             patch.object(bridge, "sync_from_plugin", new_callable=AsyncMock),
             patch.object(bridge, "_emit_status", new_callable=AsyncMock),

@@ -1,11 +1,11 @@
 """Playlist CRUD, folder hierarchy, mix toggles, and track mutation handlers."""
 
-import contextlib
 import secrets
 import sys
 import urllib.error
 
-from py_modules.core.config import SPOTIFY_CDP_PORT, _save_settings as _default_save_settings
+from py_modules.core.config import SPOTIFY_CDP_PORT
+from py_modules.core.config import _save_settings as _default_save_settings
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec as _default_exec
 from py_modules.core.storage import get_active_storage as _default_get_active_storage
@@ -18,12 +18,10 @@ from py_modules.integrations.cdp import client as cdp_client
 from py_modules.integrations.cdp import library as cdp_library
 from py_modules.integrations.cdp.client import is_spotify_client_running as _default_is_spotify_client_running
 from py_modules.integrations.cdp.player import cdp_set_playlist_mix as _default_cdp_set_playlist_mix
-from py_modules.integrations.images.proxy import _image_url, _proxy_folder_tree_images as _default_proxy_folder_tree_images
-from py_modules.integrations.spotify.client import (
-    SpotifyRateLimitError,
-    _parse_spotify_error,
-    _spotify_api_request as _default_spotify_api_request,
-)
+from py_modules.integrations.images.proxy import _image_url
+from py_modules.integrations.images.proxy import _proxy_folder_tree_images as _default_proxy_folder_tree_images
+from py_modules.integrations.spotify.client import _parse_spotify_error
+from py_modules.integrations.spotify.client import _spotify_api_request as _default_spotify_api_request
 
 
 def _parent_attr(name: str, default):

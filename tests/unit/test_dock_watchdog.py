@@ -40,7 +40,9 @@ class TestDockWatchdogRecovery(unittest.IsolatedAsyncioTestCase):
         switcher._running = True
         switcher._monitor_task = done_task
 
-        with patch.object(switcher, "_monitor_loop", new=AsyncMock()):  # -- avoid spawning real pactl monitor loop in unit test
+        with patch.object(
+            switcher, "_monitor_loop", new=AsyncMock()
+        ):  # -- avoid spawning real pactl monitor loop in unit test
             switcher.start()
             new_task = switcher._monitor_task
             self.assertIsNotNone(new_task)

@@ -279,23 +279,23 @@ def check_cross_imports_and_sys_modules(root: Path, allowlist_sys: dict[str, int
             continue
         cnt = 0
         for node in ast.walk(tree):
-            if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute):
-                if (
-                    isinstance(node.value.value, ast.Name)
-                    and node.value.value.id == "sys"
-                    and node.value.attr == "modules"
-                    and isinstance(node.ctx, ast.Store)
-                ):
-                    cnt += 1
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if (
-                    isinstance(node.func.value, ast.Attribute)
-                    and isinstance(node.func.value.value, ast.Name)
-                    and node.func.value.value.id == "sys"
-                    and node.func.value.attr == "modules"
-                    and node.func.attr in {"setdefault", "pop", "update"}
-                ):
-                    cnt += 1
+            if (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.value, ast.Attribute)
+                and isinstance(node.value.value, ast.Name)
+                and node.value.value.id == "sys"
+                and node.value.attr == "modules"
+                and isinstance(node.ctx, ast.Store)
+            ) or (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Attribute)
+                and isinstance(node.func.value.value, ast.Name)
+                and node.func.value.value.id == "sys"
+                and node.func.value.attr == "modules"
+                and node.func.attr in {"setdefault", "pop", "update"}
+            ):
+                cnt += 1
         allowed = allowlist_sys.get(rel, 0)
         if cnt > allowed:
             errors.append(

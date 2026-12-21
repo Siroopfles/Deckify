@@ -87,10 +87,9 @@ class TestImageProxyBehavior(unittest.TestCase):
     def test_fetch_image_blocks_private_dns_ssrf(self):
         with (
             patch("py_modules.integrations.images.proxy.socket.getaddrinfo", return_value=self.PRIVATE_DNS),
-            patch("os.path.isfile", return_value=False),
+            patch("os.path.isfile", return_value=False),self.assertRaises(ValueError) as ctx
         ):
-            with self.assertRaises(ValueError) as ctx:
-                images._fetch_spotify_image("https://i.scdn.co/image/rebound")
+            images._fetch_spotify_image("https://i.scdn.co/image/rebound")
         self.assertIn("non-public", str(ctx.exception))
 
     def test_proxy_folder_tree_skips_non_dict_entries(self):
@@ -164,6 +163,7 @@ class TestCoreSettingsAndCommandBehavior(unittest.TestCase):
             if os.path.exists(temp_path):
                 os.remove(temp_path)
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires /usr/sbin/runuser")
     def test_build_deck_command_wraps_with_runuser_when_root(self):
         with patch("os.geteuid", return_value=0, create=True):
             cmd, env = main._build_deck_command(["flatpak", "run", "spotify"])

@@ -4,25 +4,20 @@ import html
 import re
 import sys
 import time
-import urllib.error
-import urllib.parse
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec as _default_exec
 from py_modules.integrations.cdp.client import is_spotify_client_running as _default_is_spotify_client_running
-from py_modules.integrations.cdp.discovery import (
-    _classify_discovery_kind,
-    cdp_fetch_discovery_mixes as _default_cdp_fetch_discovery_mixes,
-    cdp_search as _default_cdp_search,
-)
+from py_modules.integrations.cdp.discovery import _classify_discovery_kind
+from py_modules.integrations.cdp.discovery import cdp_fetch_discovery_mixes as _default_cdp_fetch_discovery_mixes
+from py_modules.integrations.cdp.discovery import cdp_search as _default_cdp_search
 from py_modules.integrations.cdp.library import cdp_get_playlist_tracks as _default_cdp_get_playlist_tracks
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
-    PRIORITY_BACKGROUND,
     SpotifyRateLimitError,
-    _spotify_api_request as _default_spotify_api_request,
-    is_rate_limit_breaker_open as _default_is_rate_limit_breaker_open,
 )
+from py_modules.integrations.spotify.client import _spotify_api_request as _default_spotify_api_request
+from py_modules.integrations.spotify.client import is_rate_limit_breaker_open as _default_is_rate_limit_breaker_open
 
 
 def _parent_attr(name: str, default):

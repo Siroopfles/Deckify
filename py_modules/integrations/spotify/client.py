@@ -36,9 +36,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _urlopen_no_redirect(req, timeout: float):
-    opener = urllib.request.build_opener(
-        _NoRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX)
-    )
+    opener = urllib.request.build_opener(_NoRedirectHandler(), urllib.request.HTTPSHandler(context=_API_SSL_CTX))
     return opener.open(req, timeout=timeout)
 
 
@@ -47,6 +45,7 @@ def _read_bounded(resp, max_bytes: int) -> bytes:
     if len(data) > max_bytes:
         raise ValueError(f"HTTP response exceeds {max_bytes} byte limit")
     return data
+
 
 PRIORITY_USER = 0
 PRIORITY_POLL = 1
@@ -78,9 +77,7 @@ def _clone_inflight_error(err: BaseException) -> Exception:
     if isinstance(err, SpotifyRateLimitError):
         return SpotifyRateLimitError(str(err), retry_after=err.retry_after)
     if isinstance(err, urllib.error.HTTPError):
-        return urllib.error.HTTPError(
-            err.url, err.code, str(err.msg), err.hdrs, None
-        )
+        return urllib.error.HTTPError(err.url, err.code, str(err.msg), err.hdrs, None)
     if isinstance(err, TimeoutError):
         return TimeoutError(str(err))
     if isinstance(err, ValueError):
@@ -358,7 +355,7 @@ def _spotify_api_request(
                 ttl = _get_cache_ttl(endpoint)
                 if ttl > 0.0:
                     with _API_CACHE_LOCK:
-                        if _CACHE_EPOCH == req_epoch:
+                        if req_epoch == _CACHE_EPOCH:
                             _GET_CACHE[cache_key] = (time.monotonic() + ttl, copy.deepcopy(result))
                             _GET_CACHE.move_to_end(cache_key)
                             while len(_GET_CACHE) > _GET_CACHE_MAX_SIZE:
@@ -382,7 +379,8 @@ def _spotify_api_request(
                 breaker.open_for(cooldown)
                 probe_settled = True
             decky.logger.warning(
-                "Spotify API 429 rate limit on %s %s (retry_after=%.1fs, cooldown=%.1fs, failures=%d) — circuit breaker opened",
+                "Spotify API 429 rate limit on %s %s (retry_after=%.1fs, cooldown=%.1fs, failures=%d)"
+                " — circuit breaker opened",
                 norm_method,
                 endpoint,
                 retry_after,
@@ -476,7 +474,6 @@ from py_modules.integrations.spotify.lyrics_client import (
     _LRC_TIMESTAMP_LINE_RE,
     _LRCLIB_USER_AGENT,
     _LYRICS_CACHE,
-    _LYRICS_CACHE_LOCK as _IMPORTED_LYRICS_CACHE_LOCK,
     _LYRICS_CACHE_TTL_S,
     _clear_lyrics_cache,
     _fetch_lyrics_sync,
@@ -496,5 +493,6 @@ from py_modules.integrations.spotify.lyrics_client import (
     _sanitize_track_id,
     _sanitize_track_title,
 )
+from py_modules.integrations.spotify.lyrics_client import _LYRICS_CACHE_LOCK as _IMPORTED_LYRICS_CACHE_LOCK
 
 _LYRICS_CACHE_LOCK = _IMPORTED_LYRICS_CACHE_LOCK

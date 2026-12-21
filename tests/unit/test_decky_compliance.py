@@ -198,14 +198,13 @@ class TestDeckyCompliance(unittest.TestCase):
             ("eval", "eval('1+1')\n"),
             ("exec", "exec('x=1')\n"),
         ):
-            with self.subTest(call=name):
-                with tempfile.TemporaryDirectory() as tmp:
-                    root = Path(tmp)
-                    self._write_valid_repo(root)
-                    self._write_py_module(root, "py_modules/danger.py", snippet)
-                    ok, errors = check_compliance(root)
-                    self.assertFalse(ok)
-                    self.assertTrue(any(f"Forbidden call '{name}'" in e for e in errors), errors)
+            with self.subTest(call=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self._write_valid_repo(root)
+                self._write_py_module(root, "py_modules/danger.py", snippet)
+                ok, errors = check_compliance(root)
+                self.assertFalse(ok)
+                self.assertTrue(any(f"Forbidden call '{name}'" in e for e in errors), errors)
 
     def test_sys_modules_indexing_fails_get_passes(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -10,8 +10,6 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
-from py_modules.core.decky_shim import decky
-
 
 class StorageCleanerMixin:
     """Local tracks, cleaner snapshots (incl. P46-FU-01 trim), audio features, play history, and releases."""

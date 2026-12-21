@@ -11,8 +11,6 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from py_modules.core import circuit_breaker as cb_mod
 from py_modules.core import db as db_mod
 from py_modules.core import lifecycle_orchestrator as lo_mod
@@ -23,10 +21,8 @@ from py_modules.integrations.cdp import offline as cdp_offline
 from py_modules.integrations.cdp import player as cdp_player
 from py_modules.integrations.mpris import service as mpris_service
 from py_modules.integrations.spotify import client as sp_client
-from py_modules.integrations.steam import input_watch
+from py_modules.integrations.steam import input_watch, vdf_parser
 from py_modules.integrations.steam import mode as steam_mode
-from py_modules.integrations.steam import vdf_parser
-
 
 # ---------------------------------------------------------------------------
 # CORE-06, CORE-08, CORE-10, D-17

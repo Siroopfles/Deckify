@@ -6,10 +6,9 @@ import math
 import os
 import tempfile
 import threading
-import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 
 class TestPhase49BackendHighInt(unittest.TestCase):
@@ -247,8 +246,12 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
 
         # Verify get_discovery_feed partitions in-memory _DISCOVERY_CACHE by profile key
         discovery_releases._DISCOVERY_CACHE.clear()
-        plugin_a = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok-a"), _current_user_id="user-a", _settings={})
-        plugin_b = SimpleNamespace(_ensure_token=AsyncMock(return_value="tok-b"), _current_user_id="user-b", _settings={})
+        plugin_a = SimpleNamespace(
+            _ensure_token=AsyncMock(return_value="tok-a"), _current_user_id="user-a", _settings={}
+        )
+        plugin_b = SimpleNamespace(
+            _ensure_token=AsyncMock(return_value="tok-b"), _current_user_id="user-b", _settings={}
+        )
         with (
             patch.object(
                 discovery_releases,
@@ -283,6 +286,7 @@ class TestPhase49BackendHighDom(unittest.IsolatedAsyncioTestCase):
             _poll_playback=_poll,
             _event_server=SimpleNamespace(get_poll_interval=lambda _p: 0.01),
         )
+
         async def _fake_wait_for(coro, timeout=None):
             coro.close()
             return None

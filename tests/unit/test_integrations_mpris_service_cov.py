@@ -92,9 +92,11 @@ class TestMprisDbusSessionAuthAndRegister:
                 return [3]  # EXISTS (not 1 or 4)
             return []
 
-        with patch.object(session, "call_method", side_effect=fake_call_method):
-            with pytest.raises(RuntimeError, match="returned code 3"):
-                await session.register()
+        with (
+            patch.object(session, "call_method", side_effect=fake_call_method),
+            pytest.raises(RuntimeError, match="returned code 3"),
+        ):
+            await session.register()
         assert session.bus_registered is False
         assert writer.closed is True
 

@@ -12,8 +12,8 @@ from py_modules.domains.library.playlists_crud import _normalize_playlist_id
 from py_modules.integrations.spotify.client import (
     SpotifyRateLimitError,
     _parse_spotify_error,
-    _spotify_api_request as _default_spotify_api_request,
 )
+from py_modules.integrations.spotify.client import _spotify_api_request as _default_spotify_api_request
 
 
 def _parent_attr(name: str, default):

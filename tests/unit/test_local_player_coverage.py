@@ -106,7 +106,10 @@ def test_validate_audio_path_rejects_outside_and_directory() -> None:
     import re
 
     scheme_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,}:)") if os.name == "nt" else lp._SCHEME_RE
-    with tempfile.TemporaryDirectory() as tmp, patch.object(lp, "_SCHEME_RE", scheme_re):  # -- Windows drive letter C:\ matches POSIX scheme regex
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(lp, "_SCHEME_RE", scheme_re),  # -- Windows drive letter C:\
+    ):
         root = Path(tmp) / "music"
         other = Path(tmp) / "other"
         inside = _make_audio_file(root, "a.flac")
@@ -126,7 +129,10 @@ async def test_play_file_mpv_lifecycle_seek_pause_resume_stop() -> None:
     import re
 
     scheme_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,}:)") if os.name == "nt" else lp._SCHEME_RE
-    with tempfile.TemporaryDirectory() as tmp, patch.object(lp, "_SCHEME_RE", scheme_re):  # -- Windows drive letter C:\ matches POSIX scheme regex
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(lp, "_SCHEME_RE", scheme_re),  # -- Windows drive letter C:\
+    ):
         root = Path(tmp) / "music"
         rt = Path(tmp) / "rt"
         song1 = _make_audio_file(root, "Artist/Album/track1.mp3")
@@ -219,7 +225,10 @@ async def test_play_file_error_branches_and_decoders() -> None:
     import re
 
     scheme_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,}:)") if os.name == "nt" else lp._SCHEME_RE
-    with tempfile.TemporaryDirectory() as tmp, patch.object(lp, "_SCHEME_RE", scheme_re):  # -- Windows drive letter C:\ matches POSIX scheme regex
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(lp, "_SCHEME_RE", scheme_re),  # -- Windows drive letter C:\
+    ):
         root = Path(tmp) / "music"
         rt = Path(tmp) / "rt"
         song = _make_audio_file(root, "one.ogg")
@@ -236,7 +245,9 @@ async def test_play_file_error_branches_and_decoders() -> None:
         assert "No audio decoder" in res_no["error"]
 
         # Privilege drop error
-        with patch.object(lp, "_build_deck_command", side_effect=RuntimeError("boom")):  # -- simulate privilege-drop failure
+        with patch.object(
+            lp, "_build_deck_command", side_effect=RuntimeError("boom")  # -- simulate priv-drop error
+        ):
             mgr_priv = lp.LocalPlayerManager(
                 None,
                 runtime_dir=str(rt),
@@ -280,7 +291,10 @@ async def test_ffplay_pause_resume_and_non_seekable_queue_navigation() -> None:
     import re
 
     scheme_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,}:)") if os.name == "nt" else lp._SCHEME_RE
-    with tempfile.TemporaryDirectory() as tmp, patch.object(lp, "_SCHEME_RE", scheme_re):  # -- Windows drive letter C:\ matches POSIX scheme regex
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(lp, "_SCHEME_RE", scheme_re),  # -- Windows drive letter C:\
+    ):
         root = Path(tmp) / "music"
         rt = Path(tmp) / "rt"
         s1 = _make_audio_file(root, "1.mp3")
@@ -348,7 +362,10 @@ async def test_handle_eof_all_modes_and_parse_eof_line() -> None:
     import re
 
     scheme_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,}:)") if os.name == "nt" else lp._SCHEME_RE
-    with tempfile.TemporaryDirectory() as tmp, patch.object(lp, "_SCHEME_RE", scheme_re):  # -- Windows drive letter C:\ matches POSIX scheme regex
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(lp, "_SCHEME_RE", scheme_re),  # -- Windows drive letter C:\
+    ):
         root = Path(tmp) / "music"
         rt = Path(tmp) / "rt"
         s1 = _make_audio_file(root, "a.mp3")

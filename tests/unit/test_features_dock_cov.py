@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -70,7 +68,9 @@ def test_get_detailed_sinks_paths() -> None:
         stdout="Sink #1\n\tName: alsa_output.usb-DAC\n\tDescription: My DAC\n",
     )
     with (
-        patch("py_modules.features.dock._build_deck_command", return_value=(["pactl"], {"PATH": ""})),  # -- stub host pactl env
+        patch(
+            "py_modules.features.dock._build_deck_command", return_value=(["pactl"], {"PATH": ""})
+        ),  # -- stub host pactl env
         patch("subprocess.run", side_effect=[def_proc, list_proc]),
     ):
         sinks, default_sink = get_detailed_sinks()
@@ -83,7 +83,9 @@ def test_get_detailed_sinks_paths() -> None:
         {"name": "alsa_output.usb-Fallback", "description": "Fallback DAC"},
     ]
     with (
-        patch("py_modules.features.dock._build_deck_command", side_effect=RuntimeError("no pactl")),  # -- force fallback path
+        patch(
+            "py_modules.features.dock._build_deck_command", side_effect=RuntimeError("no pactl")
+        ),  # -- force fallback path
         patch("py_modules.features.dock._get_pactl_sinks", return_value=fallback),  # -- stub fallback sink query
     ):
         sinks, default_sink = get_detailed_sinks()
@@ -137,7 +139,9 @@ async def test_dock_switcher_lifecycle_and_terminate_paths() -> None:
     switcher._running = True
     with (
         patch("shutil.which", return_value="/usr/bin/pactl"),
-        patch("py_modules.features.dock._build_deck_command", return_value=(["pactl", "subscribe"], {})),  # -- stub host env
+        patch(
+            "py_modules.features.dock._build_deck_command", return_value=(["pactl", "subscribe"], {})
+        ),  # -- stub host env
         patch("asyncio.create_subprocess_exec", AsyncMock(return_value=fake_proc)),
         patch.object(switcher, "_schedule_debounced_evaluate") as mock_sched,  # -- assert event dispatch without sleep
     ):
@@ -145,7 +149,9 @@ async def test_dock_switcher_lifecycle_and_terminate_paths() -> None:
         async def _stop_on_terminate(_p):
             switcher._running = False
 
-        with patch.object(switcher, "_terminate_proc", side_effect=_stop_on_terminate):  # -- stop monitor loop after EOF
+        with patch.object(
+            switcher, "_terminate_proc", side_effect=_stop_on_terminate
+        ):  # -- stop monitor loop after EOF
             await switcher._monitor_loop()
     mock_sched.assert_called_once()
 
@@ -192,13 +198,17 @@ async def test_dock_switcher_tv_mode_settings_and_evaluate_branches() -> None:
 
     # evaluate_now with bad return from _exec(get_detailed_sinks)
     plugin._settings["dock_auto_switch_enabled"] = True
-    with patch("py_modules.features.dock._exec", AsyncMock(return_value="not-a-tuple")):  # -- simulate malformed executor result
+    with patch(
+        "py_modules.features.dock._exec", AsyncMock(return_value="not-a-tuple")
+    ):  # -- simulate malformed executor result
         await switcher.evaluate_now()
     assert switcher._status == "idle"
 
     # evaluate_now with bluetooth held
     usb_sinks = [{"name": "alsa_output.usb-DAC", "description": "USB DAC", "kind": "usb"}]
-    with patch("py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "bluez_output.HEADSET"))):  # -- simulate BT active
+    with patch(
+        "py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "bluez_output.HEADSET"))
+    ):  # -- simulate BT active
         await switcher.evaluate_now()
     assert switcher._status == "bluetooth_held"
 
@@ -206,7 +216,9 @@ async def test_dock_switcher_tv_mode_settings_and_evaluate_branches() -> None:
     plugin._settings["dock_respect_bluetooth"] = False
     switcher._docked_sink = "alsa_output.usb-DAC"
     eq_mgr._target_hardware_sink = "alsa_output.pci-internal"
-    with patch("py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "alsa_output.usb-DAC"))):  # -- simulate docked sinks
+    with patch(
+        "py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "alsa_output.usb-DAC"))
+    ):  # -- simulate docked sinks
         await switcher.evaluate_now()
     assert switcher._status == "manual_override"
 
@@ -214,7 +226,9 @@ async def test_dock_switcher_tv_mode_settings_and_evaluate_branches() -> None:
     switcher._manual_override = False
     switcher._docked_sink = None
     with (
-        patch("py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "alsa_output.pci-internal"))),  # -- simulate dock attach
+        patch(
+            "py_modules.features.dock._exec", AsyncMock(return_value=(usb_sinks, "alsa_output.pci-internal"))
+        ),  # -- simulate dock attach
         patch.object(dock.volume, "set_audio_sink", AsyncMock(return_value={"ok": False})),
         patch.object(dock.decky, "emit", AsyncMock()) as mock_emit,
     ):

@@ -1,7 +1,5 @@
 import asyncio
 import io
-import sys
-import tempfile
 import time
 import unittest
 from types import SimpleNamespace

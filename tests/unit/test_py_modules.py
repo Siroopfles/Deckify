@@ -1,9 +1,8 @@
 import io
 import json
-import sys
+import os
 import tempfile
 import threading
-import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -77,6 +76,7 @@ class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(loaded["trigger_page_size"], 25)
             self.assertFalse(loaded["show_controller_hints"])
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires /usr/sbin/runuser")
     def test_build_deck_command(self):
         cmd = ["echo", "hello"]
         with patch("os.geteuid", return_value=0, create=True):

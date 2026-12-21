@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Any
 
+from py_modules.core import storage_schema as _storage_schema
 from py_modules.core.db import _SQLITE_IDENT_RE as _SQLITE_IDENT_RE
 from py_modules.core.db import SqliteDatabase
 from py_modules.core.db import _safe_pragma_table_info as _safe_pragma_table_info
@@ -16,7 +17,6 @@ from py_modules.core.db import _safe_table_info as _safe_table_info
 from py_modules.core.migrations import SCHEMA_VERSION as SCHEMA_VERSION
 from py_modules.core.storage_cache import StorageCacheMixin
 from py_modules.core.storage_cleaner import StorageCleanerMixin
-from py_modules.core import storage_schema as _storage_schema
 from py_modules.core.storage_schema import (
     _ACTIVE_STORAGE_LOCK,
     ALLOWED_OUTBOX_MUTATION_TYPES,
@@ -317,7 +317,6 @@ __all__ = [
     "StorageCleanerMixin",
     "StorageSchemaMixin",
     "StorageService",
-    "_ACTIVE_STORAGE",
     "_ACTIVE_STORAGE_LOCK",
     "_SQLITE_IDENT_RE",
     "_safe_pragma_table_info",

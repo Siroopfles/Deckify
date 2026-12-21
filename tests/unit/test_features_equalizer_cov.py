@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from py_modules.features import equalizer
 from py_modules.features.equalizer import (
     EQ_SINK_NAME,
     EqualizerManager,
@@ -115,11 +113,15 @@ async def test_equalizer_routing_start_stop_and_unload(tmp_path: Path) -> None:
         assert await mgr._route_librespot_to_sink(EQ_SINK_NAME) is True
 
     # _route_eq_output_to_sink TypeError returns False
-    with patch("py_modules.features.equalizer._exec", AsyncMock(side_effect=TypeError("old sig"))):  # -- trigger legacy signature fallback
+    with patch(
+        "py_modules.features.equalizer._exec", AsyncMock(side_effect=TypeError("old sig"))
+    ):  # -- trigger legacy signature fallback
         assert await mgr._route_eq_output_to_sink("alsa_output.pci") is False
 
     # _discover_node_id error returns None
-    with patch("py_modules.features.equalizer._exec", AsyncMock(side_effect=RuntimeError("boom"))):  # -- simulate pw-dump failure
+    with patch(
+        "py_modules.features.equalizer._exec", AsyncMock(side_effect=RuntimeError("boom"))
+    ):  # -- simulate pw-dump failure
         assert await mgr._discover_node_id() is None
 
     # _apply_pw_cli_params when inactive
@@ -140,7 +142,9 @@ async def test_equalizer_routing_start_stop_and_unload(tmp_path: Path) -> None:
     assert res["ok"] is False
 
     # _resolve_hardware_sink returns @DEFAULT_SINK@ on error
-    with patch("py_modules.features.equalizer._exec", AsyncMock(side_effect=RuntimeError("boom"))):  # -- simulate pactl failure
+    with patch(
+        "py_modules.features.equalizer._exec", AsyncMock(side_effect=RuntimeError("boom"))
+    ):  # -- simulate pactl failure
         assert await mgr._resolve_hardware_sink() == "@DEFAULT_SINK@"
 
     # apply_preset invalid & flat when inactive
@@ -158,13 +162,17 @@ async def test_equalizer_routing_start_stop_and_unload(tmp_path: Path) -> None:
         assert (await mgr.apply_ephemeral_preset("global"))["ok"] is True
 
     # preview_bands error clears _preview_active; clear_preview when inactive
-    with patch.object(mgr, "_ensure_started_locked", AsyncMock(return_value={"ok": False, "error": "fail"})):  # -- simulate start failure
+    with patch.object(
+        mgr, "_ensure_started_locked", AsyncMock(return_value={"ok": False, "error": "fail"})
+    ):  # -- simulate start failure
         assert (await mgr.preview_bands([2.0] * 10))["ok"] is False
     assert await mgr.clear_preview() == {"ok": True, "restored": False}
 
     # on_sink_changed invalid & inactive
     assert (await mgr.on_sink_changed('bad"sink'))["ok"] is False
-    with patch.object(mgr, "_route_librespot_to_sink", AsyncMock(return_value=True)):  # -- isolate sink change from pactl routing
+    with patch.object(
+        mgr, "_route_librespot_to_sink", AsyncMock(return_value=True)
+    ):  # -- isolate sink change from pactl routing
         res = await mgr.on_sink_changed("alsa_output.pci-internal")
     assert res == {"ok": True, "isolated": False}
 

@@ -1,13 +1,6 @@
 """Targeted offline unit tests for py_modules/core coverage gaps (Phase 38-04).
 
-Covers uncovered branches across:
-- py_modules/core/supervisor.py
-- py_modules/core/feature_registry.py
-- py_modules/core/privacy.py
-- py_modules/core/config.py
-- py_modules/core/storage.py
-- py_modules/core/settings_rpc.py
-- py_modules/core/resilience.py
+Covers: supervisor, feature_registry, privacy, config, storage, settings_rpc, resilience.
 
 All subprocess, socket, PipeWire, and filesystem operations are isolated via
 mocks and temporary directories. No live network or host daemon access occurs.
@@ -21,7 +14,6 @@ import os
 import signal
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -94,11 +86,15 @@ class TestSupervisorCoverage(unittest.IsolatedAsyncioTestCase):
             started.set()
             await asyncio.Event().wait()
 
-        t1 = sup.spawn("worker", _long); assert t1 is not None
+        t1 = sup.spawn("worker", _long)
+        assert t1 is not None
         await started.wait()
         t2_done = asyncio.Event()
-        async def _short() -> None: t2_done.set()
-        t2 = sup.spawn("worker", _short); assert t2 is not None; await asyncio.wait_for(t2_done.wait(), timeout=2.0); await asyncio.sleep(0)
+        async def _short() -> None: return t2_done.set()
+        t2 = sup.spawn("worker", _short)
+        assert t2 is not None
+        await asyncio.wait_for(t2_done.wait(), timeout=2.0)
+        await asyncio.sleep(0)
         self.assertTrue(t1.cancelled())
 
         # Failing task with restart=False returns None without crashing group

@@ -9,8 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from py_modules.features.local_music.metadata import LocalTrackMetadata
 from py_modules.rpc.ecosystem_mixin import EcosystemRpcMixin
 from py_modules.rpc.library_mixin import LibraryRpcMixin

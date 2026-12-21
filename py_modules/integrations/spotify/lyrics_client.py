@@ -47,6 +47,7 @@ def _resolve_safe_cache_path(*args, **kwargs):
 
 def _default__urlopen_no_redirect(req, timeout: float):
     from py_modules.integrations.spotify.client import _NoRedirectHandler
+
     ssl_ctx = _call_client("_API_SSL_CTX", _API_SSL_CTX)
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=ssl_ctx),
@@ -183,21 +184,21 @@ def _parse_lrc_content(raw_text: str) -> dict | None:
                     if isinstance(decoded, str):
                         romalrc = decoded
                 except Exception as _exc:
-                    decky.logger.debug(f'[client:503] suppressed error: {_exc}')
+                    decky.logger.debug(f"[client:503] suppressed error: {_exc}")
             elif tag_key == "deckify-klyric" and tag_val:
                 try:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         klyric = decoded
                 except Exception as _exc:
-                    decky.logger.debug(f'[client:510] suppressed error: {_exc}')
+                    decky.logger.debug(f"[client:510] suppressed error: {_exc}")
             elif tag_key == "deckify-tlyric" and tag_val:
                 try:
                     decoded = json.loads(tag_val)
                     if isinstance(decoded, str):
                         tlyric = decoded
                 except Exception as _exc:
-                    decky.logger.debug(f'[client:517] suppressed error: {_exc}')
+                    decky.logger.debug(f"[client:517] suppressed error: {_exc}")
             continue
         body_lines.append(line)
 
@@ -245,7 +246,7 @@ def _clear_lyrics_cache() -> None:
                             with contextlib.suppress(OSError):
                                 os.remove(f.path)
             except Exception as _exc:
-                decky.logger.debug(f'[client:565] suppressed error: {_exc}')
+                decky.logger.debug(f"[client:565] suppressed error: {_exc}")
 
 
 def _get_cached_lyrics(key: str) -> dict | None:
@@ -276,7 +277,7 @@ def _get_cached_lyrics(key: str) -> dict | None:
                         _LYRICS_CACHE.popitem(last=False)
                     return dict(parsed)
             except Exception as _exc:
-                decky.logger.debug(f'[client:596] suppressed error: {_exc}')
+                decky.logger.debug(f"[client:596] suppressed error: {_exc}")
     return None
 
 
@@ -337,7 +338,7 @@ def _put_cached_lyrics(
                 f.write(lrc_text)
             os.replace(tmp_path, target)
         except Exception as _exc:
-            decky.logger.debug(f'[client:657] suppressed error: {_exc}')
+            decky.logger.debug(f"[client:657] suppressed error: {_exc}")
 
 
 def _sanitize_track_title(title: str) -> str:
@@ -429,7 +430,7 @@ def _http_lrclib_request(endpoint: str, params: dict, timeout: float = 3.5):
     req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
     probe_settled = False
     try:
-        with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(req, timeout=timeout) as resp:  # nosec B310 - constant https://lrclib.net URL
+        with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(req, timeout=timeout) as resp:  # nosec B310 - constant https://lrclib.net URL
             raw = _read_bounded(resp, _call_client("MAX_LYRICS_BYTES", MAX_LYRICS_BYTES)).decode("utf-8")
             data = json.loads(raw)
             breaker.record_success()
@@ -487,7 +488,7 @@ def _impl__fetch_spotify_cdp_lyrics() -> dict | None:
         if isinstance(val, dict) and (val.get("syncedLyrics") or val.get("plainLyrics")):
             return val
     except Exception as _exc:
-        decky.logger.debug(f'[client:797] suppressed error: {_exc}')
+        decky.logger.debug(f"[client:797] suppressed error: {_exc}")
     return None
 
 
@@ -501,7 +502,7 @@ def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             "Referer": "https://music.163.com",
         }
         req = urllib.request.Request(search_url, headers=headers)
-        with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
+        with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
             data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
@@ -513,7 +514,7 @@ def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
 
         lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
         l_req = urllib.request.Request(lyric_url, headers=headers)
-        with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
+        with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
             l_data = json.loads(_read_bounded(l_resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         lrc_text = (l_data.get("lrc") or {}).get("lyric", "")
@@ -550,7 +551,7 @@ def _impl__fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None
         q = urllib.parse.urlencode({"track_name": clean_title, "artist_name": artist})
         url = f"https://api.textyl.co/api/lyrics?{q}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.textyl.co URL
+        with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.textyl.co URL
             data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
         if isinstance(data, list) and data:
             # Array of {time: seconds, text: string}
@@ -564,7 +565,7 @@ def _impl__fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None
             if lines:
                 return {"syncedLyrics": "\n".join(lines), "plainLyrics": None}
     except Exception as _exc:
-        decky.logger.debug(f'[client:874] suppressed error: {_exc}')
+        decky.logger.debug(f"[client:874] suppressed error: {_exc}")
     return None
 
 
@@ -575,13 +576,13 @@ def _impl__fetch_plain_lyrics_fallback(clean_title: str, artist: str) -> dict | 
         t_enc = urllib.parse.quote(clean_title, safe="")
         url = f"https://api.lyrics.ovh/v1/{a_enc}/{t_enc}"
         req = urllib.request.Request(url, headers={"User-Agent": _LRCLIB_USER_AGENT})
-        with _call_client('_urlopen_no_redirect', _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL
+        with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(req, timeout=3.5) as resp:  # nosec B310 - constant https://api.lyrics.ovh URL
             data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
         lyrics = data.get("lyrics")
         if lyrics and lyrics.strip():
             return {"syncedLyrics": None, "plainLyrics": lyrics.strip()}
     except Exception as _exc:
-        decky.logger.debug(f'[client:891] suppressed error: {_exc}')
+        decky.logger.debug(f"[client:891] suppressed error: {_exc}")
     return None
 
 
@@ -639,7 +640,7 @@ def _fetch_lyrics_sync(
 
     # Step 1: Spotify Native CDP
     if provider_offset <= 0:
-        cdp_res = _call_client('_fetch_spotify_cdp_lyrics', _default__fetch_spotify_cdp_lyrics)()
+        cdp_res = _call_client("_fetch_spotify_cdp_lyrics", _default__fetch_spotify_cdp_lyrics)()
         if cdp_res and (cdp_res.get("syncedLyrics") or cdp_res.get("plainLyrics")):
             return _cache_and_return(
                 {
@@ -713,9 +714,9 @@ def _fetch_lyrics_sync(
 
     # Step 3: NetEase Cloud Music
     if provider_offset <= 2:
-        ne_res = _call_client('_fetch_netease_lyrics', _default__fetch_netease_lyrics)(clean_title, a_name)
+        ne_res = _call_client("_fetch_netease_lyrics", _default__fetch_netease_lyrics)(clean_title, a_name)
         if not ne_res and primary_artist != a_name:
-            ne_res = _call_client('_fetch_netease_lyrics', _default__fetch_netease_lyrics)(clean_title, primary_artist)
+            ne_res = _call_client("_fetch_netease_lyrics", _default__fetch_netease_lyrics)(clean_title, primary_artist)
         if ne_res and (ne_res.get("syncedLyrics") or ne_res.get("plainLyrics")):
             return _cache_and_return(
                 {
@@ -731,9 +732,11 @@ def _fetch_lyrics_sync(
 
     # Step 4: Musixmatch fallback
     if provider_offset <= 3:
-        mm_res = _call_client('_fetch_musixmatch_lyrics', _default__fetch_musixmatch_lyrics)(clean_title, a_name)
+        mm_res = _call_client("_fetch_musixmatch_lyrics", _default__fetch_musixmatch_lyrics)(clean_title, a_name)
         if not mm_res and primary_artist != a_name:
-            mm_res = _call_client('_fetch_musixmatch_lyrics', _default__fetch_musixmatch_lyrics)(clean_title, primary_artist)
+            mm_res = _call_client("_fetch_musixmatch_lyrics", _default__fetch_musixmatch_lyrics)(
+                clean_title, primary_artist
+            )
         if mm_res and (mm_res.get("syncedLyrics") or mm_res.get("plainLyrics")):
             return _cache_and_return(
                 {
@@ -745,7 +748,9 @@ def _fetch_lyrics_sync(
             )
 
     # Step 5: Plain-text fallback (Lyrics.ovh)
-    ovh_res = _call_client('_fetch_plain_lyrics_fallback', _default__fetch_plain_lyrics_fallback)(clean_title, primary_artist)
+    ovh_res = _call_client("_fetch_plain_lyrics_fallback", _default__fetch_plain_lyrics_fallback)(
+        clean_title, primary_artist
+    )
     if ovh_res and ovh_res.get("plainLyrics"):
         return _cache_and_return(
             {

@@ -1,6 +1,7 @@
 """UID 1000 D-Bus MPRIS --worker subprocess entrypoint."""
 
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -55,10 +56,8 @@ async def _run_worker_main() -> None:
         if session is not None:
             await session.close()
         elif writer is not None:
-            try:
+            with contextlib.suppress(Exception):
                 writer.close()
-            except Exception:
-                pass
         await _write_line({"type": "registered", "ok": False, "error": str(e)})
         return
 

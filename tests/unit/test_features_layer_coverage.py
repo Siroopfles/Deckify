@@ -12,6 +12,7 @@ Covers missing branches in:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -22,6 +23,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from conftest import FakeClock
+
 from py_modules.features import pocket_mode, sleep_timer, wol
 from py_modules.features.local_music import LocalMusicScanner, _UnmountedPreservingStorage
 from py_modules.features.voice import intent
@@ -113,6 +115,7 @@ class TestWolCoverage(unittest.TestCase):
 
 
 class TestPocketModeCoverage(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX-only: sysfs/symlink behavior")
     def test_pocket_mode_edge_branches(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "backlight"
@@ -163,7 +166,9 @@ class TestPocketModeCoverage(unittest.TestCase):
             self.assertEqual(svc._compute_target_brightness(100, 0), 0)  # -- testing zero dim ratio
 
             # enter() restores previous brightness when _apply_brightness raises
-            with patch.object(svc, "_apply_brightness", side_effect=[RuntimeError("hw"), True]) as m_app:  # -- test rollback
+            with patch.object(
+                svc, "_apply_brightness", side_effect=[RuntimeError("hw"), True]
+            ) as m_app:  # -- test rollback
                 with self.assertRaises(RuntimeError):
                     svc.enter()
                 self.assertEqual(m_app.call_count, 2)
@@ -186,6 +191,7 @@ class TestPocketModeCoverage(unittest.TestCase):
 
 
 class TestSleepTimerCoverage(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires time.clock_gettime")
     async def test_monotonic_now_fallback_when_boottime_fails(self) -> None:
         with patch("time.clock_gettime", side_effect=OSError("unsupported")):
             val = sleep_timer.monotonic_now()
@@ -233,10 +239,8 @@ class TestSleepTimerCoverage(unittest.IsolatedAsyncioTestCase):
         finally:
             if plugin._sleep_timer_task is not None and not plugin._sleep_timer_task.done():
                 plugin._sleep_timer_task.cancel()
-                try:
+                with contextlib.suppress(asyncio.CancelledError):
                     await plugin._sleep_timer_task
-                except asyncio.CancelledError:
-                    pass
 
     async def test_worker_end_of_track_unknown_duration_and_exception_branch(self) -> None:
         fader = SimpleNamespace(_sleep_locked=True, release_sleep_lock=AsyncMock())

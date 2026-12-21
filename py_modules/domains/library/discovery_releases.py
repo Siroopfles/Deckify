@@ -16,25 +16,24 @@ from py_modules.domains.library.discovery_mixes import (
     _STATIC_TTL_SECONDS,
     _TOP_TTL_SECONDS,
     _VALID_DISCOVERY_RANGES,
-    _fetch_made_for_you_section as _default_fetch_made_for_you_section,
     _format_discovery_album,
     _format_discovery_artist,
-    _format_discovery_playlist,
     _format_discovery_track,
     _strip_html,
 )
-from py_modules.integrations.cdp.client import is_spotify_client_running as _default_is_spotify_client_running
-from py_modules.integrations.cdp.discovery import (
-    cdp_fetch_browse_categories as _default_cdp_fetch_browse_categories,
-    cdp_fetch_category_playlists as _default_cdp_fetch_category_playlists,
+from py_modules.domains.library.discovery_mixes import (
+    _fetch_made_for_you_section as _default_fetch_made_for_you_section,
 )
+from py_modules.integrations.cdp.client import is_spotify_client_running as _default_is_spotify_client_running
+from py_modules.integrations.cdp.discovery import cdp_fetch_browse_categories as _default_cdp_fetch_browse_categories
+from py_modules.integrations.cdp.discovery import cdp_fetch_category_playlists as _default_cdp_fetch_category_playlists
 from py_modules.integrations.images.proxy import _image_url
 from py_modules.integrations.spotify.client import (
     PRIORITY_BACKGROUND,
     SpotifyRateLimitError,
-    _spotify_api_request as _default_spotify_api_request,
-    is_rate_limit_breaker_open as _default_is_rate_limit_breaker_open,
 )
+from py_modules.integrations.spotify.client import _spotify_api_request as _default_spotify_api_request
+from py_modules.integrations.spotify.client import is_rate_limit_breaker_open as _default_is_rate_limit_breaker_open
 
 
 def _parent_attr(name: str, default):
