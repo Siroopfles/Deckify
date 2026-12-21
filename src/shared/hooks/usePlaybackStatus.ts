@@ -250,17 +250,13 @@ function mergePolledStatus(params: {
   return s;
 }
 
-export function usePlaybackStatus() {
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const authoritativeRef = useRef<StatusResponse | null>(null);
-  const statusRef = useRef<StatusResponse | null>(null);
-  statusRef.current = status;
+function useOptimisticIntent(
+  setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>,
+  authoritativeRef: React.MutableRefObject<StatusResponse | null>,
+  mountedRef: React.MutableRefObject<boolean>,
+) {
   const intentDeadlineRef = useRef<number>(0);
   const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mountedRef = useRef<boolean>(true);
-  const inFlightRef = useRef<boolean>(false);
-  const pollGenRef = useRef<number>(0);
-
   const clearIntentProtection = useCallback(() => {
     intentDeadlineRef.current = 0;
     if (intentTimerRef.current) {
@@ -268,13 +264,11 @@ export function usePlaybackStatus() {
       intentTimerRef.current = null;
     }
   }, []);
-
   const beginOptimisticIntent = useCallback(
     (patch: Partial<StatusResponse>, windowMs = DEFAULT_INTENT_PROTECTION_MS) => {
       clearIntentProtection();
       intentDeadlineRef.current = nowMs() + windowMs;
       setStatus((prev) => ({ ...(prev ?? createBaseStatus()), ...patch }));
-      // Silent rollback on timeout if no authoritative seq advances before window expires
       intentTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
         intentDeadlineRef.current = 0;
@@ -282,7 +276,23 @@ export function usePlaybackStatus() {
         if (authoritativeRef.current) setStatus(authoritativeRef.current);
       }, windowMs);
     },
-    [clearIntentProtection],
+    [clearIntentProtection, setStatus, authoritativeRef, mountedRef],
+  );
+  return { intentDeadlineRef, clearIntentProtection, beginOptimisticIntent };
+}
+
+export function usePlaybackStatus() {
+  const [status, setStatus] = useState<StatusResponse | null>(null);
+  const authoritativeRef = useRef<StatusResponse | null>(null);
+  const statusRef = useRef<StatusResponse | null>(null);
+  statusRef.current = status;
+  const mountedRef = useRef<boolean>(true);
+  const inFlightRef = useRef<boolean>(false);
+  const pollGenRef = useRef<number>(0);
+  const { intentDeadlineRef, clearIntentProtection, beginOptimisticIntent } = useOptimisticIntent(
+    setStatus,
+    authoritativeRef,
+    mountedRef,
   );
 
   const refreshStatus = useCallback(async () => {
@@ -308,7 +318,7 @@ export function usePlaybackStatus() {
     } finally {
       inFlightRef.current = false;
     }
-  }, [clearIntentProtection]);
+  }, [clearIntentProtection, intentDeadlineRef]);
 
   const clock = usePlaybackClockController({
     ...extractClockInputs(status),

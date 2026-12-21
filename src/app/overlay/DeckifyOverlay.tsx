@@ -360,6 +360,54 @@ const OverlayCanvasVideo: FC<{
   );
 };
 
+function renderOverlayArtwork(params: {
+  art: string | null | undefined;
+  artSize: number;
+  musicIconSize: number;
+  shouldShowCanvas: boolean;
+  shouldPlayCanvas: boolean;
+  canvasUrl?: string | null;
+  onCanvasError: () => void;
+}) {
+  const { art, artSize, musicIconSize, shouldShowCanvas, shouldPlayCanvas, canvasUrl, onCanvasError } = params;
+  if (shouldShowCanvas && canvasUrl) {
+    return (
+      <OverlayCanvasVideo
+        src={canvasUrl}
+        size={artSize}
+        shouldPlay={shouldPlayCanvas}
+        onError={onCanvasError}
+      />
+    );
+  }
+  if (art) {
+    return (
+      <DeckifyImage
+        src={art}
+        width={artSize}
+        height={artSize}
+        style={{ borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
+      />
+    );
+  }
+  return (
+    <div
+      style={{
+        width: artSize,
+        height: artSize,
+        borderRadius: 6,
+        background: "#282828",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <FaMusic size={musicIconSize} color="var(--deckify-accent, #1DB954)" />
+    </div>
+  );
+}
+
 function renderOverlayTrackRow(params: {
   art: string | null | undefined;
   displayTitle: string;
@@ -380,36 +428,15 @@ function renderOverlayTrackRow(params: {
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: isTvCorner ? 12 : 10 }}>
-      {shouldShowCanvas && canvasUrl ? (
-        <OverlayCanvasVideo
-          src={canvasUrl}
-          size={artSize}
-          shouldPlay={shouldPlayCanvas}
-          onError={onCanvasError}
-        />
-      ) : art ? (
-        <DeckifyImage
-          src={art}
-          width={artSize}
-          height={artSize}
-          style={{ borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
-        />
-      ) : (
-        <div
-          style={{
-            width: artSize,
-            height: artSize,
-            borderRadius: 6,
-            background: "#282828",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <FaMusic size={musicIconSize} color="var(--deckify-accent, #1DB954)" />
-        </div>
-      )}
+      {renderOverlayArtwork({
+        art,
+        artSize,
+        musicIconSize,
+        shouldShowCanvas,
+        shouldPlayCanvas,
+        canvasUrl,
+        onCanvasError,
+      })}
       <div style={{ overflow: "hidden", display: "flex", flexDirection: "column", gap: isTvCorner ? 4 : 2 }}>
         <div
           style={{
@@ -448,6 +475,16 @@ function renderOverlayTrackRow(params: {
   );
 }
 
+function getLyricRowMetrics(showDual: boolean, showSingle: boolean, isTvCorner: boolean): React.CSSProperties {
+  if (showDual) {
+    return { minHeight: isTvCorner ? 40 : 32, lineHeight: isTvCorner ? "20px" : "16px", fontSize: isTvCorner ? 14 : 12 };
+  }
+  if (showSingle) {
+    return { height: isTvCorner ? 24 : 20, lineHeight: isTvCorner ? "24px" : "20px", fontSize: isTvCorner ? 14 : 12 };
+  }
+  return { height: isTvCorner ? 22 : 18, lineHeight: isTvCorner ? "22px" : "18px", fontSize: isTvCorner ? 14 : 11 };
+}
+
 function renderOverlayLyricRow(params: {
   display: ReturnType<typeof computeLyricDisplay>;
   isPlaying: boolean;
@@ -463,11 +500,7 @@ function renderOverlayLyricRow(params: {
     showDualRomanized,
     showSingleRomanized,
   } = display;
-  const rowMetrics = showDualRomanized
-    ? { minHeight: isTvCorner ? 40 : 32, lineHeight: isTvCorner ? "20px" : "16px", fontSize: isTvCorner ? 14 : 12 }
-    : showSingleRomanized
-      ? { height: isTvCorner ? 24 : 20, lineHeight: isTvCorner ? "24px" : "20px", fontSize: isTvCorner ? 14 : 12 }
-      : { height: isTvCorner ? 22 : 18, lineHeight: isTvCorner ? "22px" : "18px", fontSize: isTvCorner ? 14 : 11 };
+  const rowMetrics = getLyricRowMetrics(showDualRomanized, showSingleRomanized, isTvCorner);
 
   const lineStyle: React.CSSProperties = {
     display: "block",
@@ -564,6 +597,31 @@ export function normalizeOverlayCorner(position: string): "top-left" | "top-righ
   return "top-right";
 }
 
+function getCornerOffsets(position: string, isTvCorner: boolean): React.CSSProperties {
+  const corner = normalizeOverlayCorner(position);
+  const edge = isTvCorner ? 24 : 16;
+  const isTop = corner.startsWith("top");
+  const isLeft = corner.endsWith("left");
+  return {
+    top: isTop ? edge : undefined,
+    bottom: isTop ? undefined : edge,
+    left: isLeft ? edge : undefined,
+    right: isLeft ? undefined : edge,
+  };
+}
+
+function isOverlayBlurActive(params: {
+  isVisible: boolean;
+  isPlaying: boolean;
+  ecoActive: boolean;
+  animationsSuspended: boolean;
+}): boolean {
+  const { isVisible, isPlaying, ecoActive, animationsSuspended } = params;
+  const isDocHidden = typeof document !== "undefined" && Boolean(document.hidden);
+  const blurEnabled = isVisible && isPlaying && !ecoActive && !animationsSuspended && !isDocHidden;
+  return blurEnabled;
+}
+
 function buildOverlayPosStyle(params: {
   position: string;
   accent: ReturnType<typeof useAccentTheme>["accent"];
@@ -573,23 +631,16 @@ function buildOverlayPosStyle(params: {
   ecoActive: boolean;
   isTvCorner: boolean;
 }): React.CSSProperties {
-  const { position, accent, animationsSuspended, isVisible, isPlaying, ecoActive, isTvCorner } = params;
-  const corner = normalizeOverlayCorner(position);
-  const isTop = corner.startsWith("top");
-  const isLeft = corner.endsWith("left");
-  const edge = isTvCorner ? 24 : 16;
-  const isDocHidden = typeof document !== "undefined" && Boolean(document.hidden);
-  const blurEnabled = isVisible && isPlaying && !ecoActive && !animationsSuspended && !isDocHidden;
+  const { position, accent, animationsSuspended, isVisible, isTvCorner } = params;
+  const isTop = normalizeOverlayCorner(position).startsWith("top");
+  const blurEnabled = isOverlayBlurActive(params);
   return {
     ...getSemanticThemeVars(),
     ...getThemeCssVars(accent, animationsSuspended),
     position: "fixed",
     zIndex: 9999,
     pointerEvents: "none",
-    top: isTop ? edge : undefined,
-    bottom: !isTop ? edge : undefined,
-    left: isLeft ? edge : undefined,
-    right: !isLeft ? edge : undefined,
+    ...getCornerOffsets(position, isTvCorner),
     background: "var(--deckify-bg, rgba(18, 18, 18, 0.88))",
     ...(blurEnabled ? { backdropFilter: "blur(12px)" } : {}),
     border: "1px solid rgba(255, 255, 255, 0.12)",

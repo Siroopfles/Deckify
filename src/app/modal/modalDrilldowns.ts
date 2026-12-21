@@ -412,6 +412,52 @@ function useModalPlaylistHandlers(opts: {
   return { handleCreatePlaylist, handleCreatePlaylistWithTrack, handleUpdatePlaylistDetails, handleDeletePlaylist, handleReorderPlaylistTrack };
 }
 
+async function runOptimisticQueuePlay(params: {
+  clickedTrack: TrackItem;
+  idx: number;
+  queueTracks: TrackItem[];
+  queueSeqRef: React.MutableRefObject<number>;
+  setQueueTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
+  setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>;
+  showToast: (msg: string) => void;
+  refreshStatus: () => void;
+  loadQueue: () => Promise<void>;
+}): Promise<void> {
+  const { clickedTrack, idx, queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue } = params;
+  const seq = ++queueSeqRef.current;
+  const prevTracks = queueTracks;
+  let prevStatus: StatusResponse | null = null;
+  setQueueTracks(queueTracks.slice(idx + 1));
+  const promotedMeta = buildPromotedTrackMeta(clickedTrack);
+  setStatus((prev) => {
+    prevStatus = prev;
+    return prev
+      ? { ...prev, is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta }
+      : ({ is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta } as StatusResponse);
+  });
+  const uris = queueTracks.slice(idx).map((x) => x.uri).filter(Boolean) as string[];
+  const rollback = (msg: string) => {
+    if (seq === queueSeqRef.current) {
+      setQueueTracks(prevTracks);
+      setStatus(prevStatus);
+    }
+    showToast(msg);
+  };
+  try {
+    const res = await rpcClient.playTracks(null, null, uris, 0);
+    if (res && !res.ok) {
+      rollback(res.error || "Failed to start playback");
+      return;
+    }
+    showToast("Playback started");
+  } catch {
+    rollback("Failed to start playback");
+    return;
+  }
+  refreshStatus();
+  setTimeout(async () => { await loadQueue(); await refreshStatus(); }, 600);
+}
+
 function useModalQueueHandlers(opts: {
   queueTracks: TrackItem[];
   queueSeqRef: React.MutableRefObject<number>;
@@ -423,41 +469,11 @@ function useModalQueueHandlers(opts: {
 }) {
   const { queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue } = opts;
 
-  const handlePlayQueueTrack = useCallback(async (clickedTrack: TrackItem, idx: number) => {
-    const seq = ++queueSeqRef.current;
-    const prevTracks = queueTracks;
-    let prevStatus: StatusResponse | null = null;
-    setQueueTracks(queueTracks.slice(idx + 1));
-    const promotedMeta = buildPromotedTrackMeta(clickedTrack);
-    setStatus((prev) => {
-      prevStatus = prev;
-      return prev
-        ? { ...prev, is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta }
-        : ({ is_playing: true, position_ms: 0, track: promotedMeta, track_meta: promotedMeta } as StatusResponse);
-    });
-    const uris = queueTracks.slice(idx).map((x) => x.uri).filter(Boolean) as string[];
-    try {
-      const res = await rpcClient.playTracks(null, null, uris, 0);
-      if (res && !res.ok) {
-        if (seq === queueSeqRef.current) {
-          setQueueTracks(prevTracks);
-          setStatus(prevStatus);
-        }
-        showToast(res.error || "Failed to start playback");
-        return;
-      }
-      showToast("Playback started");
-    } catch {
-      if (seq === queueSeqRef.current) {
-        setQueueTracks(prevTracks);
-        setStatus(prevStatus);
-      }
-      showToast("Failed to start playback");
-      return;
-    }
-    refreshStatus();
-    setTimeout(async () => { await loadQueue(); await refreshStatus(); }, 600);
-  }, [queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue]);
+  const handlePlayQueueTrack = useCallback(
+    (clickedTrack: TrackItem, idx: number) =>
+      runOptimisticQueuePlay({ clickedTrack, idx, queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue }),
+    [queueTracks, queueSeqRef, setQueueTracks, setStatus, showToast, refreshStatus, loadQueue],
+  );
 
   const handleReorderQueueTrack = useCallback(
     async (fromIndex: number, toIndex: number, nextTracks: TrackItem[], preGrabTracks?: TrackItem[]): Promise<boolean> => {

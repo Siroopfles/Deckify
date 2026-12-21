@@ -153,25 +153,10 @@ function useGrabCleanupEffect(
   }, [items, grabbedKeyRef, startGrabIndexRef, setGrabbedKey]);
 }
 
-export function useGrabMoveOrder({
-  items,
-  setItems,
-  onCommit,
-  onCancelToast,
-}: UseGrabMoveOrderOptions): UseGrabMoveOrderResult {
-  const [grabbedKey, setGrabbedKey] = useState<string | null>(null);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const grabbedKeyRef = useRef<string | null>(grabbedKey);
-  grabbedKeyRef.current = grabbedKey;
-  const preGrabSnapshotRef = useRef<TrackItem[]>([]);
-  const startGrabIndexRef = useRef<number>(-1);
-  const busyRef = useRef<boolean>(false);
-  const callbacksRef = useRef({ setItems, onCommit, onCancelToast });
-  callbacksRef.current = { setItems, onCommit, onCancelToast };
-  const pendingFocusRafRef = useRef<number | null>(null);
-  const pendingScrollRafRef = useRef<number | null>(null);
-
+function usePendingRafCleanup(
+  pendingFocusRafRef: React.MutableRefObject<number | null>,
+  pendingScrollRafRef: React.MutableRefObject<number | null>,
+): void {
   useEffect(() => {
     return () => {
       if (typeof cancelAnimationFrame !== "function") return;
@@ -184,8 +169,39 @@ export function useGrabMoveOrder({
         pendingScrollRafRef.current = null;
       }
     };
-  }, []);
+  }, [pendingFocusRafRef, pendingScrollRafRef]);
+}
 
+function useGrabRefs(
+  items: TrackItem[],
+  grabbedKey: string | null,
+  callbacks: Pick<UseGrabMoveOrderOptions, "setItems" | "onCommit" | "onCancelToast">,
+) {
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const grabbedKeyRef = useRef<string | null>(grabbedKey);
+  grabbedKeyRef.current = grabbedKey;
+  const preGrabSnapshotRef = useRef<TrackItem[]>([]);
+  const startGrabIndexRef = useRef<number>(-1);
+  const busyRef = useRef<boolean>(false);
+  const callbacksRef = useRef(callbacks);
+  callbacksRef.current = callbacks;
+  const pendingFocusRafRef = useRef<number | null>(null);
+  const pendingScrollRafRef = useRef<number | null>(null);
+  return { itemsRef, grabbedKeyRef, preGrabSnapshotRef, startGrabIndexRef, busyRef, callbacksRef, pendingFocusRafRef, pendingScrollRafRef };
+}
+
+export function useGrabMoveOrder({
+  items,
+  setItems,
+  onCommit,
+  onCancelToast,
+}: UseGrabMoveOrderOptions): UseGrabMoveOrderResult {
+  const [grabbedKey, setGrabbedKey] = useState<string | null>(null);
+  const { itemsRef, grabbedKeyRef, preGrabSnapshotRef, startGrabIndexRef, busyRef, callbacksRef, pendingFocusRafRef, pendingScrollRafRef } =
+    useGrabRefs(items, grabbedKey, { setItems, onCommit, onCancelToast });
+
+  usePendingRafCleanup(pendingFocusRafRef, pendingScrollRafRef);
   useGrabCleanupEffect(items, grabbedKeyRef, startGrabIndexRef, setGrabbedKey);
 
   const enterGrabMode = useCallback((rowKey: string) => {
@@ -199,7 +215,7 @@ export function useGrabMoveOrder({
     grabbedKeyRef.current = rowKey;
     setGrabbedKey(rowKey);
     scheduleRowFocus(rowKey, pendingFocusRafRef);
-  }, []);
+  }, [busyRef, grabbedKeyRef, itemsRef, pendingFocusRafRef, preGrabSnapshotRef, startGrabIndexRef]);
 
   const moveGrabbed = useCallback((delta: -1 | 1) => {
     const key = grabbedKeyRef.current;
@@ -215,7 +231,7 @@ export function useGrabMoveOrder({
     callbacksRef.current.setItems?.(next);
     scheduleRowScroll(key, pendingScrollRafRef);
     scheduleRowFocus(key, pendingFocusRafRef);
-  }, []);
+  }, [busyRef, callbacksRef, grabbedKeyRef, itemsRef, pendingFocusRafRef, pendingScrollRafRef]);
 
   const commitGrab = useCallback(async () => {
     const key = grabbedKeyRef.current;
@@ -241,7 +257,7 @@ export function useGrabMoveOrder({
     } finally {
       busyRef.current = false;
     }
-  }, []);
+  }, [busyRef, callbacksRef, grabbedKeyRef, itemsRef, preGrabSnapshotRef, startGrabIndexRef]);
 
   const cancelGrab = useCallback((): boolean => {
     if (!grabbedKeyRef.current) return false;
@@ -251,7 +267,7 @@ export function useGrabMoveOrder({
     setGrabbedKey(null);
     callbacksRef.current.onCancelToast?.();
     return true;
-  }, []);
+  }, [callbacksRef, grabbedKeyRef, preGrabSnapshotRef, startGrabIndexRef]);
 
   const handleGamepadDirection = useCallback((e: DirectionEventLike): boolean => {
     if (!grabbedKeyRef.current || !isUpOrDown(e?.detail?.button)) return false;
@@ -259,7 +275,7 @@ export function useGrabMoveOrder({
     e.stopPropagation?.();
     moveGrabbed(e.detail?.button === GamepadButton.DIR_UP ? -1 : 1);
     return true;
-  }, [moveGrabbed]);
+  }, [grabbedKeyRef, moveGrabbed]);
 
   return { grabbedKey, enterGrabMode, moveGrabbed, commitGrab, cancelGrab, handleGamepadDirection };
 }

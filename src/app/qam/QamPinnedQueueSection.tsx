@@ -337,6 +337,57 @@ function useQamOutboxActions(s: QamState, refreshOutboxState: () => Promise<void
   return { handleSyncOutboxNow, handleClearOutbox };
 }
 
+async function executeStartOAuthQr(s: QamState): Promise<void> {
+  try {
+    const res = await backendStartOAuth("qr");
+    if (res.ok && res.landing_url && isSafeQrLandingUrl(res.landing_url)) {
+      s.pendingClientIdConfirmedRef.current = false;
+      s.setPendingClientId(null);
+      s.setQrUrl(res.landing_url);
+    } else if (res.ok && res.landing_url) {
+      console.warn("[Deckify QAM] rejected unsafe OAuth landing_url");
+      toaster.toast({ title: "Deckify", body: "Invalid login URL received from backend.", duration: 3500 });
+    }
+  } catch (err: unknown) { console.debug("[Deckify QAM] startOAuth failed", err); }
+}
+
+async function executeConfirmPendingClientId(s: QamState): Promise<void> {
+  try {
+    const res = await backendConfirmPendingClientId();
+    if (res.ok) {
+      s.pendingClientIdConfirmedRef.current = true;
+      s.setPendingClientId(null);
+      toaster.toast({ title: "Deckify", body: "Client ID saved. Tap Continue on your phone to log in.", duration: 4000 });
+    } else {
+      s.setPendingClientId(null);
+      toaster.toast({ title: "Deckify", body: "Client ID could not be saved. Start the login again.", duration: 4000 });
+    }
+  } catch (err: unknown) { console.debug("[Deckify QAM] confirmPendingClientId failed", err); }
+}
+
+async function executeQuickPlayPinned(
+  s: QamState,
+  pill: PinnedPlaylistItem,
+  refreshStatus: () => Promise<void>,
+): Promise<void> {
+  s.setOptimisticContextUri(pill.uri);
+  try {
+    const res = await backendQuickPlayPinned(pill.uri, pill.type);
+    if (!res?.ok) {
+      s.setOptimisticContextUri(null);
+      toaster.toast({ title: "Deckify", body: res?.error || "Failed to start pinned playlist — check Spotify connection or engine", duration: 3000 });
+    } else {
+      s.setContextUri(pill.uri);
+      runtimeState.cachedContextUri = pill.uri;
+      s.setOptimisticContextUri(null);
+      refreshStatus();
+    }
+  } catch {
+    s.setOptimisticContextUri(null);
+    toaster.toast({ title: "Deckify", body: "Failed to start pinned playlist — check Spotify connection or engine", duration: 3000 });
+  }
+}
+
 export function useQamOutboxAndSettingsActions(
   s: QamState,
   refreshStatus: () => Promise<void>,
@@ -364,24 +415,7 @@ export function useQamOutboxAndSettingsActions(
       toaster.toast({ title: "Deckify", body: res?.ok ? "Music bound to current game!" : res?.error || "Failed to bind music to game", duration: 3000 });
     } catch { toaster.toast({ title: "Deckify", body: "Failed to bind music to game", duration: 3000 }); }
   };
-  const handleQuickPlayPinned = async (pill: PinnedPlaylistItem) => {
-    s.setOptimisticContextUri(pill.uri);
-    try {
-      const res = await backendQuickPlayPinned(pill.uri, pill.type);
-      if (!res?.ok) {
-        s.setOptimisticContextUri(null);
-        toaster.toast({ title: "Deckify", body: res?.error || "Failed to start pinned playlist — check Spotify connection or engine", duration: 3000 });
-      } else {
-        s.setContextUri(pill.uri);
-        runtimeState.cachedContextUri = pill.uri;
-        s.setOptimisticContextUri(null);
-        refreshStatus();
-      }
-    } catch {
-      s.setOptimisticContextUri(null);
-      toaster.toast({ title: "Deckify", body: "Failed to start pinned playlist — check Spotify connection or engine", duration: 3000 });
-    }
-  };
+  const handleQuickPlayPinned = (pill: PinnedPlaylistItem) => executeQuickPlayPinned(s, pill, refreshStatus);
   const handleCycleSpeed = async () => {
     const next = getNextCycleSpeed(s.playbackSpeed);
     try {
@@ -391,33 +425,8 @@ export function useQamOutboxAndSettingsActions(
       else toaster.toast({ title: "Deckify", body: res?.error || "Failed to change playback speed — please try again.", duration: 3000 });
     } catch { toaster.toast({ title: "Deckify", body: "Failed to change playback speed — please try again.", duration: 3000 }); }
   };
-  const handleStartLogin = async () => {
-    try {
-      const res = await backendStartOAuth("qr");
-      if (res.ok && res.landing_url && isSafeQrLandingUrl(res.landing_url)) {
-        s.pendingClientIdConfirmedRef.current = false;
-        s.setPendingClientId(null);
-        s.setQrUrl(res.landing_url);
-      } else if (res.ok && res.landing_url) {
-        console.warn("[Deckify QAM] rejected unsafe OAuth landing_url");
-        toaster.toast({ title: "Deckify", body: "Invalid login URL received from backend.", duration: 3500 });
-      }
-    } catch (err: unknown) { console.debug("[Deckify QAM] startOAuth failed", err); }
-  };
-  const handleConfirmPendingClientId = async () => {
-    try {
-      const res = await backendConfirmPendingClientId();
-      if (res.ok) {
-        // Keep the QR/session: the phone still taps Continue to log in.
-        s.pendingClientIdConfirmedRef.current = true;
-        s.setPendingClientId(null);
-        toaster.toast({ title: "Deckify", body: "Client ID saved. Tap Continue on your phone to log in.", duration: 4000 });
-      } else {
-        s.setPendingClientId(null);
-        toaster.toast({ title: "Deckify", body: "Client ID could not be saved. Start the login again.", duration: 4000 });
-      }
-    } catch (err: unknown) { console.debug("[Deckify QAM] confirmPendingClientId failed", err); }
-  };
+  const handleStartLogin = () => executeStartOAuthQr(s);
+  const handleConfirmPendingClientId = () => executeConfirmPendingClientId(s);
   const handleRejectPendingClientId = async () => {
     try {
       await backendRejectPendingClientId();

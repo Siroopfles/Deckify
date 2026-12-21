@@ -199,6 +199,37 @@ function cleanupTriggerListeners(params: {
  * vgp_onbuttondown / vgp_onbuttonup / keydown fallbacks with 80ms per-action deduplication.
  * All listeners and rAF loops are strictly cleaned up on unmount.
  */
+function attachVgpAndKeyListeners(
+  controllers: Map<string, TriggerController>,
+  isTriggerActive: () => boolean,
+  dispatchAction: (action: ModalButtonAction, e?: TriggerActionEventLike) => void,
+  handleTriggerValue: (controllerId: string, side: TriggerSide, value: number) => void,
+) {
+  const handleVgpButtonDown = (e: Event) => {
+    const btn = extractVgpButton(e);
+    const mappedAction = VGP_ACTION_MAP.get(btn);
+    if (mappedAction) { dispatchAction(mappedAction, e); return; }
+    const side = extractVgpTriggerSide(btn);
+    if (side) handleTriggerValue(extractVgpControllerId(e), side, 1.0);
+  };
+  const handleVgpButtonUp = (e: Event) => {
+    const btn = extractVgpButton(e);
+    const side = extractVgpTriggerSide(btn);
+    if (side) getController(controllers, extractVgpControllerId(e)).processTrigger(side, 0.0, Date.now());
+  };
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (!isTriggerActive()) return;
+    const action = mapKeyDownToAction(e);
+    if (action) dispatchAction(action, e);
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("vgp_onbuttondown", handleVgpButtonDown);
+    window.addEventListener("vgp_onbuttonup", handleVgpButtonUp);
+    window.addEventListener("keydown", handleKeyDown);
+  }
+  return { handleVgpButtonDown, handleVgpButtonUp, handleKeyDown };
+}
+
 export function useTriggerNavigation({
   enabled,
   suppressed,
@@ -260,36 +291,12 @@ export function useTriggerNavigation({
     };
     if (hasGamepadsApi && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
 
-    const handleVgpButtonDown = (e: Event) => {
-      const btn = extractVgpButton(e);
-      const mappedAction = VGP_ACTION_MAP.get(btn);
-      if (mappedAction) {
-        dispatchAction(mappedAction, e);
-        return;
-      }
-      const side = extractVgpTriggerSide(btn);
-      if (side) handleTriggerValue(extractVgpControllerId(e), side, 1.0);
-    };
-
-    const handleVgpButtonUp = (e: Event) => {
-      const btn = extractVgpButton(e);
-      const side = extractVgpTriggerSide(btn);
-      if (side) {
-        getController(controllers, extractVgpControllerId(e)).processTrigger(side, 0.0, Date.now());
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!active || !enabledRef.current || isTextInputFocused()) return;
-      const action = mapKeyDownToAction(e);
-      if (action) dispatchAction(action, e);
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("vgp_onbuttondown", handleVgpButtonDown);
-      window.addEventListener("vgp_onbuttonup", handleVgpButtonUp);
-      window.addEventListener("keydown", handleKeyDown);
-    }
+    const { handleVgpButtonDown, handleVgpButtonUp, handleKeyDown } = attachVgpAndKeyListeners(
+      controllers,
+      isTriggerActive,
+      dispatchAction,
+      handleTriggerValue,
+    );
 
     return () => {
       active = false;

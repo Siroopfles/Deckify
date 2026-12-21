@@ -43,36 +43,37 @@ export function normalizeFolderName(raw: string | null | undefined): string | nu
   return trimmed;
 }
 
-export async function movePlaylistToFolder(
-  params: MovePlaylistToFolderParams,
-): Promise<{ ok: boolean; error?: string | null }> {
-  const { playlistId, currentFolderId, targetFolderId, newFolderName, folders = [] } = params;
+function validateMoveRequest(params: MovePlaylistToFolderParams):
+  | { ok: true; cleanPlaylistId: string; wantsNewFolder: boolean; cleanNewName: string | null }
+  | { ok: false; error: string } {
+  const { playlistId, targetFolderId, newFolderName, folders = [] } = params;
   const cleanPlaylistId = (playlistId ?? "").trim();
-  if (!cleanPlaylistId) {
-    return { ok: false, error: "Missing playlistId" };
-  }
+  if (!cleanPlaylistId) return { ok: false, error: "Missing playlistId" };
 
   const wantsNewFolder = newFolderName !== undefined && newFolderName !== null;
-  let cleanNewName: string | null = null;
-  if (wantsNewFolder) {
-    cleanNewName = normalizeFolderName(newFolderName);
-    if (!cleanNewName) {
-      return { ok: false, error: "Folder name cannot be empty" };
-    }
+  const cleanNewName = wantsNewFolder ? normalizeFolderName(newFolderName) : null;
+  if (wantsNewFolder && !cleanNewName) {
+    return { ok: false, error: "Folder name cannot be empty" };
   }
-
   if (!wantsNewFolder && targetFolderId) {
     const targetFolder = folders.find((f) => f.id === targetFolderId);
     if (isReadOnlyNativeFolder(targetFolder)) {
       return { ok: false, error: "Native Spotify folders are read-only" };
     }
   }
+  return { ok: true, cleanPlaylistId, wantsNewFolder, cleanNewName };
+}
 
-  const currentFolder = currentFolderId
-    ? folders.find((f) => f.id === currentFolderId)
-    : undefined;
-  const canRemoveFromCurrent =
-    Boolean(currentFolderId) && !isReadOnlyNativeFolder(currentFolder);
+export async function movePlaylistToFolder(
+  params: MovePlaylistToFolderParams,
+): Promise<{ ok: boolean; error?: string | null }> {
+  const validated = validateMoveRequest(params);
+  if (!validated.ok) return validated;
+
+  const { currentFolderId, targetFolderId, folders = [] } = params;
+  const { cleanPlaylistId, wantsNewFolder, cleanNewName } = validated;
+  const currentFolder = currentFolderId ? folders.find((f) => f.id === currentFolderId) : undefined;
+  const canRemoveFromCurrent = Boolean(currentFolderId) && !isReadOnlyNativeFolder(currentFolder);
 
   if (canRemoveFromCurrent && (wantsNewFolder || currentFolderId !== targetFolderId)) {
     const removeRes = await rpcClient.managePlaylistFolder(
@@ -89,14 +90,9 @@ export async function movePlaylistToFolder(
   if (cleanNewName) {
     return rpcClient.managePlaylistFolder("create", "", cleanNewName, cleanPlaylistId);
   }
-
-  if (targetFolderId) {
-    if (targetFolderId === currentFolderId) {
-      return { ok: true };
-    }
+  if (targetFolderId && targetFolderId !== currentFolderId) {
     return rpcClient.managePlaylistFolder("add_playlist", targetFolderId, "", cleanPlaylistId);
   }
-
   return { ok: true };
 }
 

@@ -449,24 +449,10 @@ function useJamModalFocusRestore(
   }, [modalContainerRef, returnFocusTarget]);
 }
 
-export const JamQrModal: FC<JamQrModalProps> = ({
-  audioBackend,
-  jamSession,
-  shareUri,
-  shareLabel,
-  loading = false,
-  onClose,
-  onEndJam,
-  onLeaveJam,
-  onSwitchAndStartJam,
-  onRetryJam,
-  returnFocusTarget,
-  onAfterCloseRestoreFocus,
-}) => {
-  const { t } = useTranslation();
-  const modalContainerRef = useRef<HTMLDivElement | null>(null);
-  useJamModalFocusRestore(modalContainerRef, returnFocusTarget, onAfterCloseRestoreFocus);
-
+function useJamModalEscapeKey(
+  modalContainerRef: React.RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+): void {
   useEffect(() => {
     // Decky plugins execute in SharedJSContext while modals render in Steam Big Picture Mode's
     // ownerDocument. Attach the Escape listener to the container's own document/window.
@@ -488,7 +474,27 @@ export const JamQrModal: FC<JamQrModalProps> = ({
       doc.removeEventListener?.("keydown", handleKeyDown, true);
       win?.removeEventListener?.("keydown", handleKeyDown, true);
     };
-  }, [onClose]);
+  }, [modalContainerRef, onClose]);
+}
+
+export const JamQrModal: FC<JamQrModalProps> = ({
+  audioBackend,
+  jamSession,
+  shareUri,
+  shareLabel,
+  loading = false,
+  onClose,
+  onEndJam,
+  onLeaveJam,
+  onSwitchAndStartJam,
+  onRetryJam,
+  returnFocusTarget,
+  onAfterCloseRestoreFocus,
+}) => {
+  const { t } = useTranslation();
+  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+  useJamModalFocusRestore(modalContainerRef, returnFocusTarget, onAfterCloseRestoreFocus);
+  useJamModalEscapeKey(modalContainerRef, onClose);
 
   const isActive = Boolean(jamSession?.active);
   const isHost = Boolean(jamSession?.is_host);

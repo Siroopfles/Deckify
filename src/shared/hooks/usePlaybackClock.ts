@@ -144,24 +144,42 @@ export class PlaybackClockController {
     return this.isScrubbing;
   }
 
-  public updateOptions(options: PlaybackClockOptions): void {
-    const now = nowMs();
+  private applyConfig(options: PlaybackClockOptions): boolean {
     this.onSeekCommit = options.onSeekCommit;
     this.durationMs = options.durationMs;
     this.driftThresholdMs = options.driftThresholdMs ?? 1200;
     this.suppressServerWindowMs = options.suppressServerWindowMs ?? DEFAULT_INTENT_PROTECTION_MS;
     this.debounceSeekMs = options.debounceSeekMs ?? 220;
     this.tickIntervalMs = options.tickIntervalMs ?? 250;
-
     const nextSpeed = normalizePlaybackSpeed(options.playbackSpeed);
     const speedChanged = Math.abs(nextSpeed - this.playbackSpeed) > 0.001;
-    if (speedChanged && !this.isScrubbing) {
-      this.basePosition = this.getInterpolatedPosition(now);
-      this.syncTime = now;
-      this.playbackSpeed = nextSpeed;
-    } else if (speedChanged) {
+    if (speedChanged) {
+      if (!this.isScrubbing) {
+        const now = nowMs();
+        this.basePosition = this.getInterpolatedPosition(now);
+        this.syncTime = now;
+      }
       this.playbackSpeed = nextSpeed;
     }
+    return speedChanged;
+  }
+
+  private handleSuppressionWindow(options: PlaybackClockOptions, now: number, playStateChanged: boolean, speedChanged: boolean): void {
+    if (playStateChanged) {
+      this.basePosition = this.getInterpolatedPosition(now);
+      this.syncTime = now;
+      this.lastSampleTime = now;
+      this.isPlaying = options.isPlaying;
+      this.syncTicker();
+      this.notify();
+    } else if (speedChanged) {
+      this.notify();
+    }
+  }
+
+  public updateOptions(options: PlaybackClockOptions): void {
+    const now = nowMs();
+    const speedChanged = this.applyConfig(options);
 
     const trackChanged = options.trackId !== this.trackId;
     const suspendJump = now - this.lastSampleTime > MAX_CLOCK_DELTA_MS;
@@ -178,16 +196,7 @@ export class PlaybackClockController {
     // D-05: Post-seek suppression window applies only to positionMs, never swallowing isPlaying/trackId changes (SH-09)
     const playStateChanged = options.isPlaying !== this.isPlaying;
     if (this.lastSeekTime !== null && now - this.lastSeekTime < this.suppressServerWindowMs) {
-      if (playStateChanged) {
-        this.basePosition = this.getInterpolatedPosition(now);
-        this.syncTime = now;
-        this.lastSampleTime = now;
-        this.isPlaying = options.isPlaying;
-        this.syncTicker();
-        this.notify();
-      } else if (speedChanged) {
-        this.notify();
-      }
+      this.handleSuppressionWindow(options, now, playStateChanged, speedChanged);
       return;
     }
 

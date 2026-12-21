@@ -155,6 +155,25 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
 
 const tvConnectedBox = { value: false };
 
+function applyOverlayTiming(
+  s: StatusResponse,
+  track: TrackMeta | null,
+  setters: {
+    setEffectiveLatencyOffsetMs: (v: number) => void;
+    setPositionMs: (v: number) => void;
+    setDurationMs: (v: number) => void;
+  },
+): void {
+  const latency =
+    typeof s.effective_latency_offset_ms === "number"
+      ? s.effective_latency_offset_ms
+      : s.settings?.audio_latency_offset_ms;
+  if (typeof latency === "number") setters.setEffectiveLatencyOffsetMs(latency);
+  if (typeof s.position_ms === "number") setters.setPositionMs(s.position_ms);
+  const nextDuration = typeof s.duration_ms === "number" ? s.duration_ms || track?.duration_ms || 0 : track?.duration_ms;
+  if (nextDuration) setters.setDurationMs(nextDuration);
+}
+
 function applyOverlayStatusSnapshot(
   s: StatusResponse,
   setters: {
@@ -170,24 +189,14 @@ function applyOverlayStatusSnapshot(
   const t = s.track || s.track_meta || null;
   if (t) setters.setTrack(t);
   if (typeof s.is_playing === "boolean") setters.setIsPlaying(s.is_playing);
-  if (s.tv_context && typeof s.tv_context.is_tv_connected === "boolean") {
+  if (typeof s.tv_context?.is_tv_connected === "boolean") {
     tvConnectedBox.value = s.tv_context.is_tv_connected;
   }
   if (s.settings) {
     syncNotificationSettings(s.settings);
     setters.setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
   }
-  if (typeof s.effective_latency_offset_ms === "number") {
-    setters.setEffectiveLatencyOffsetMs(s.effective_latency_offset_ms);
-  } else if (typeof s.settings?.audio_latency_offset_ms === "number") {
-    setters.setEffectiveLatencyOffsetMs(s.settings.audio_latency_offset_ms);
-  }
-  if (typeof s.position_ms === "number") setters.setPositionMs(s.position_ms);
-  if (typeof s.duration_ms === "number") {
-    setters.setDurationMs(s.duration_ms || t?.duration_ms || 0);
-  } else if (t?.duration_ms) {
-    setters.setDurationMs(t.duration_ms);
-  }
+  applyOverlayTiming(s, t, setters);
 }
 
 function useOverlayStatusSync() {

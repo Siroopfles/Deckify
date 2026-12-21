@@ -204,6 +204,37 @@ function getTrackDisplayMeta(params: {
   };
 }
 
+function renderTvArtworkOrCanvas(params: {
+  showCanvasVideo: boolean;
+  canvasUrl?: string | null;
+  artworkSrc?: string | null;
+  onCanvasError?: () => void;
+}) {
+  const { showCanvasVideo, canvasUrl, artworkSrc, onCanvasError } = params;
+  const artBoxStyle: React.CSSProperties = {
+    borderRadius: 16,
+    boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
+    flexShrink: 0,
+  };
+  if (showCanvasVideo && canvasUrl) {
+    return (
+      <video
+        data-testid="tv-canvas-video"
+        src={canvasUrl}
+        width={260}
+        height={260}
+        muted
+        loop
+        autoPlay
+        playsInline
+        onError={onCanvasError}
+        style={{ width: 260, height: 260, objectFit: "cover", ...artBoxStyle }}
+      />
+    );
+  }
+  return <DeckifyImage src={artworkSrc} width={260} height={260} style={artBoxStyle} />;
+}
+
 export const TvLeftPane: FC<TvLeftPaneProps> = ({
   status,
   currentPositionMs,
@@ -248,38 +279,12 @@ export const TvLeftPane: FC<TvLeftPaneProps> = ({
         padding: "8px 16px",
       }}
     >
-      {showCanvasVideo && canvasUrl ? (
-        <video
-          data-testid="tv-canvas-video"
-          src={canvasUrl}
-          width={260}
-          height={260}
-          muted
-          loop
-          autoPlay
-          playsInline
-          onError={onCanvasError}
-          style={{
-            width: 260,
-            height: 260,
-            borderRadius: 16,
-            objectFit: "cover",
-            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
-            flexShrink: 0,
-          }}
-        />
-      ) : (
-        <DeckifyImage
-          src={track.artwork_url || track.image_url}
-          width={260}
-          height={260}
-          style={{
-            borderRadius: 16,
-            boxShadow: "0 0 48px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.32), 0 16px 40px rgba(0,0,0,0.6)",
-            flexShrink: 0,
-          }}
-        />
-      )}
+      {renderTvArtworkOrCanvas({
+        showCanvasVideo,
+        canvasUrl,
+        artworkSrc: track.artwork_url || track.image_url,
+        onCanvasError,
+      })}
       {visualizerStyle !== "bottom_strip" && (
         <div style={{ width: "100%", maxWidth: 360 }}>
           <SpectrumVisualizer

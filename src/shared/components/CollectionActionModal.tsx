@@ -112,6 +112,64 @@ function renderFallbackIcon(type: PinnedPlaylistItem["type"]) {
   return <FaListUl size={18} color="#b3b3b3" />;
 }
 
+function renderPlaylistActionRows(params: {
+  collection: CollectionActionItem;
+  isPlaylist: boolean;
+  isEditablePlaylist: boolean;
+  canCleanPlaylist: boolean;
+  moveToFolderLabel: string;
+  cleanPlaylistLabel: string;
+  editPlaylistLabel: string;
+  deletePlaylistLabel: string;
+  onClose: () => void;
+  onMoveToFolder?: (c: CollectionActionItem) => void;
+  onCleanPlaylist?: (c: CollectionActionItem) => void;
+  onEditPlaylist?: (c: CollectionActionItem) => void;
+  onDeletePlaylist?: (c: CollectionActionItem) => void;
+}) {
+  const {
+    collection, isPlaylist, isEditablePlaylist, canCleanPlaylist,
+    moveToFolderLabel, cleanPlaylistLabel, editPlaylistLabel, deletePlaylistLabel,
+    onClose, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
+  } = params;
+  return (
+    <>
+      {isPlaylist && onMoveToFolder && (
+        <InteractiveRow
+          data-testid="collection-move-to-folder"
+          onClick={() => { onMoveToFolder(collection); onClose(); }}
+          style={{ gap: 10 }}
+        >
+          <FaFolderOpen size={12} />
+          <span>{moveToFolderLabel}</span>
+        </InteractiveRow>
+      )}
+      {canCleanPlaylist && onCleanPlaylist && (
+        <InteractiveRow
+          data-testid="collection-action-clean-playlist"
+          onClick={() => { onCleanPlaylist(collection); onClose(); }}
+          style={{ gap: 10 }}
+        >
+          <FaBroom size={12} />
+          <span>{cleanPlaylistLabel}</span>
+        </InteractiveRow>
+      )}
+      {isEditablePlaylist && (
+        <InteractiveRow onClick={() => { onEditPlaylist?.(collection); onClose(); }} style={{ gap: 10 }}>
+          <FaEdit size={12} />
+          <span>{editPlaylistLabel}</span>
+        </InteractiveRow>
+      )}
+      {isPlaylist && (
+        <InteractiveRow onClick={() => { onDeletePlaylist?.(collection); onClose(); }} style={{ gap: 10, color: "#FF5555" }}>
+          <FaTrash size={12} color="#FF5555" />
+          <span>{deletePlaylistLabel}</span>
+        </InteractiveRow>
+      )}
+    </>
+  );
+}
+
 function renderCollectionActionRows(params: {
   collection: CollectionActionItem;
   isPinned: boolean;
@@ -140,10 +198,9 @@ function renderCollectionActionRows(params: {
   onDeletePlaylist?: (c: CollectionActionItem) => void;
 }) {
   const {
-    collection, isPinned, atLimit, isDownloaded, isDownloading, isPlaylist,
-    isEditablePlaylist, canCleanPlaylist, typeLabel, playLabel, pinLabel, offlineLabel, moveToFolderLabel,
-    cleanPlaylistLabel, editPlaylistLabel, deletePlaylistLabel, closeLabel, onClose, onPlay,
-    onTogglePin, onToggleOfflineDownload, onMoveToFolder, onCleanPlaylist, onEditPlaylist, onDeletePlaylist,
+    collection, isPinned, atLimit, isDownloaded, isDownloading,
+    typeLabel, playLabel, pinLabel, offlineLabel, closeLabel,
+    onClose, onPlay, onTogglePin, onToggleOfflineDownload,
   } = params;
   return (
     <Focusable
@@ -180,38 +237,7 @@ function renderCollectionActionRows(params: {
           <span>{offlineLabel}</span>
         </InteractiveRow>
       )}
-      {isPlaylist && onMoveToFolder && (
-        <InteractiveRow
-          data-testid="collection-move-to-folder"
-          onClick={() => { onMoveToFolder(collection); onClose(); }}
-          style={{ gap: 10 }}
-        >
-          <FaFolderOpen size={12} />
-          <span>{moveToFolderLabel}</span>
-        </InteractiveRow>
-      )}
-      {canCleanPlaylist && onCleanPlaylist && (
-        <InteractiveRow
-          data-testid="collection-action-clean-playlist"
-          onClick={() => { onCleanPlaylist(collection); onClose(); }}
-          style={{ gap: 10 }}
-        >
-          <FaBroom size={12} />
-          <span>{cleanPlaylistLabel}</span>
-        </InteractiveRow>
-      )}
-      {isEditablePlaylist && (
-        <InteractiveRow onClick={() => { onEditPlaylist?.(collection); onClose(); }} style={{ gap: 10 }}>
-          <FaEdit size={12} />
-          <span>{editPlaylistLabel}</span>
-        </InteractiveRow>
-      )}
-      {isPlaylist && (
-        <InteractiveRow onClick={() => { onDeletePlaylist?.(collection); onClose(); }} style={{ gap: 10, color: "#FF5555" }}>
-          <FaTrash size={12} color="#FF5555" />
-          <span>{deletePlaylistLabel}</span>
-        </InteractiveRow>
-      )}
+      {renderPlaylistActionRows(params)}
       <InteractiveRow onClick={onClose} style={{ justifyContent: "center", marginTop: 4 }}>
         <span>{`${closeLabel} (B)`}</span>
       </InteractiveRow>

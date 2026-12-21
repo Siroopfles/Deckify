@@ -313,6 +313,63 @@ function renderBundleToolTabs(b: ModalBundle) {
   });
 }
 
+function renderFolderPickerOverlay(b: ModalBundle) {
+  const { core, data, navRt } = b;
+  const col = core.drill.folderPickerCollection;
+  if (!col) return null;
+  const playlistId = col.id || col.uri.split(":").pop() || "";
+  const currentFolder = core.lib.folders.find((f) => (f.playlist_ids ?? []).includes(playlistId));
+  const finishMove = async (targetFolderId: string | null | undefined, newFolderName?: string) => {
+    const res = await movePlaylistToFolder({
+      playlistId,
+      currentFolderId: currentFolder?.id ?? null,
+      ...(newFolderName ? { newFolderName } : { targetFolderId }),
+      folders: core.lib.folders,
+    });
+    if (res?.ok) {
+      const targetName = newFolderName
+        ?? (targetFolderId ? (core.lib.folders.find((f) => f.id === targetFolderId)?.name ?? targetFolderId) : navRt.t("folderPicker.rootNoFolder"));
+      data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: targetName }));
+      await data.loaders.loadFolders();
+      core.drill.setFolderPickerCollection(null);
+    } else {
+      data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
+    }
+  };
+  return (
+    <FolderPickerModal
+      key="folder-picker-overlay"
+      playlistId={playlistId}
+      playlistName={col.name}
+      folders={core.lib.folders}
+      currentFolderId={currentFolder?.id ?? null}
+      onClose={() => core.drill.setFolderPickerCollection(null)}
+      onSelectMove={(targetFolderId) => finishMove(targetFolderId)}
+      onCreateAndMove={(folderName) => finishMove(undefined, folderName)}
+    />
+  );
+}
+
+function renderOnboardingOverlay(b: ModalBundle) {
+  const { core, data } = b;
+  if (!core.ui.showOnboarding) return null;
+  const settings = core.playback.status?.settings as Record<string, unknown> | undefined;
+  return (
+    <OnboardingWizardModal
+      key="onboarding-wizard-overlay"
+      isAuthenticated={Boolean(core.playback.status?.authenticated)}
+      initialEngine={(data.audioBackend === "spotify_client" ? "spotify_client" : "librespot") as OnboardingEngine}
+      initialDynamicGlow={settings?.accent_theme !== "spotify"}
+      initialVolume={typeof core.playback.status?.volume === "number" ? core.playback.status.volume : 70}
+      initialAudioQuality={(settings?.audio_quality as OnboardingAudioQuality | undefined) ?? "320"}
+      initialAutoDucking={settings?.auto_ducking !== false}
+      onClose={() => core.ui.setShowOnboarding(false)}
+      onCompleted={() => core.playback.refreshStatus()}
+      showToast={data.toast.showToast}
+    />
+  );
+}
+
 function renderBundleOverlays(b: ModalBundle) {
   const { core, data, act, navRt } = b;
   const showHints = (core.playback.status?.settings as Record<string, unknown> | undefined)?.show_controller_hints !== false;
@@ -352,68 +409,8 @@ function renderBundleOverlays(b: ModalBundle) {
       onPlayTrack: act.pb.handlePlayTrack, onTogglePin: act.folderPin.handleTogglePin,
       onToggleOfflineDownload: data.offline.handleToggleOfflineDownload,
     }),
-    core.drill.folderPickerCollection && (() => {
-      const col = core.drill.folderPickerCollection;
-      const playlistId = col.id || col.uri.split(":").pop() || "";
-      const currentFolder = core.lib.folders.find((f) => (f.playlist_ids ?? []).includes(playlistId));
-      return (
-        <FolderPickerModal
-          key="folder-picker-overlay"
-          playlistId={playlistId}
-          playlistName={col.name}
-          folders={core.lib.folders}
-          currentFolderId={currentFolder?.id ?? null}
-          onClose={() => core.drill.setFolderPickerCollection(null)}
-          onSelectMove={async (targetFolderId) => {
-            const res = await movePlaylistToFolder({
-              playlistId,
-              currentFolderId: currentFolder?.id ?? null,
-              targetFolderId,
-              folders: core.lib.folders,
-            });
-            if (res?.ok) {
-              const targetName = targetFolderId
-                ? (core.lib.folders.find((f) => f.id === targetFolderId)?.name ?? targetFolderId)
-                : navRt.t("folderPicker.rootNoFolder");
-              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: targetName }));
-              await data.loaders.loadFolders();
-              core.drill.setFolderPickerCollection(null);
-            } else {
-              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
-            }
-          }}
-          onCreateAndMove={async (folderName) => {
-            const res = await movePlaylistToFolder({
-              playlistId,
-              currentFolderId: currentFolder?.id ?? null,
-              newFolderName: folderName,
-              folders: core.lib.folders,
-            });
-            if (res?.ok) {
-              data.toast.showToast(navRt.t("folderPicker.movedToast", { folder: folderName }));
-              await data.loaders.loadFolders();
-              core.drill.setFolderPickerCollection(null);
-            } else {
-              data.toast.showToast(res?.error || navRt.t("folderPicker.moveFailedToast"));
-            }
-          }}
-        />
-      );
-    })(),
-    core.ui.showOnboarding && (
-      <OnboardingWizardModal
-        key="onboarding-wizard-overlay"
-        isAuthenticated={Boolean(core.playback.status?.authenticated)}
-        initialEngine={(data.audioBackend === "spotify_client" ? "spotify_client" : "librespot") as OnboardingEngine}
-        initialDynamicGlow={(core.playback.status?.settings as Record<string, unknown> | undefined)?.accent_theme !== "spotify"}
-        initialVolume={typeof core.playback.status?.volume === "number" ? core.playback.status.volume : 70}
-        initialAudioQuality={((core.playback.status?.settings as Record<string, unknown> | undefined)?.audio_quality as OnboardingAudioQuality | undefined) ?? "320"}
-        initialAutoDucking={(core.playback.status?.settings as Record<string, unknown> | undefined)?.auto_ducking !== false}
-        onClose={() => core.ui.setShowOnboarding(false)}
-        onCompleted={() => core.playback.refreshStatus()}
-        showToast={data.toast.showToast}
-      />
-    ),
+    renderFolderPickerOverlay(b),
+    renderOnboardingOverlay(b),
     renderJamQrOverlay({
       open: core.ui.jamModalOpen, audioBackend: data.audioBackend, jamSession: core.ui.jamSession,
       shareUri: t?.uri || (t?.id ? `spotify:track:${t.id}` : null),

@@ -498,6 +498,68 @@ const QamEcoSleepBanner: FC<{ onWakeAndPlay: () => void }> = ({ onWakeAndPlay })
   );
 };
 
+function getQrLoginPrompt(authenticated: boolean, needsReauth: boolean): string {
+  if (authenticated && needsReauth) return "Spotify permissions updated. Scan QR to reconnect:";
+  if (needsReauth) return "Session expired. Scan QR to reconnect:";
+  return "Log in with Spotify on mobile:";
+}
+
+function getBookmarkDescription(resilienceStatus: QamAuthAndAlertsProps["resilienceStatus"]): string {
+  const heldBookmark = resilienceStatus?.held_bookmark;
+  if (heldBookmark?.track_name) {
+    return `${heldBookmark.track_name}${heldBookmark.artist ? ` — ${heldBookmark.artist}` : ""}`;
+  }
+  return resilienceStatus?.held_reason === "remote_active"
+    ? "Yielded to active remote device"
+    : "Saved playback bookmark";
+}
+
+function PendingClientIdBanner(props: {
+  maskedClientId: string;
+  onConfirm: () => void;
+  onReject: () => void;
+}) {
+  return (
+    <PanelSectionRow>
+      <div
+        data-testid="qam-pending-client-id-banner"
+        style={{
+          ...QAM_CARD_STYLE,
+          padding: "10px 12px",
+          border: "1px solid rgba(29, 185, 84, 0.45)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 6,
+        }}
+      >
+        <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
+          Confirm Spotify Client ID from your phone?
+        </div>
+        <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>
+          Client ID {props.maskedClientId} was entered on the mobile
+          login page. It is only saved if you confirm here.
+        </div>
+        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+          <DeckifyPillButton
+            data-testid="qam-pending-client-id-confirm"
+            onClick={props.onConfirm}
+            style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+          >
+            Confirm &amp; Save
+          </DeckifyPillButton>
+          <DeckifyPillButton
+            data-testid="qam-pending-client-id-reject"
+            onClick={props.onReject}
+            style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
+          >
+            Reject
+          </DeckifyPillButton>
+        </Focusable>
+      </div>
+    </PanelSectionRow>
+  );
+}
+
 export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   authenticated,
   needsReauth,
@@ -513,11 +575,7 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
   onWakeAndPlay,
 }) => {
   const heldBookmark = resilienceStatus?.held_bookmark;
-  const bookmarkDesc = heldBookmark?.track_name
-    ? `${heldBookmark.track_name}${heldBookmark.artist ? ` — ${heldBookmark.artist}` : ""}`
-    : resilienceStatus?.held_reason === "remote_active"
-    ? "Yielded to active remote device"
-    : "Saved playback bookmark";
+  const bookmarkDesc = getBookmarkDescription(resilienceStatus);
 
   return (
     <>
@@ -526,11 +584,7 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
           <PanelSectionRow>
             <div style={{ width: "100%", boxSizing: "border-box", padding: "6px 0", textAlign: "center" }}>
               <p style={{ fontSize: 12, opacity: 0.8, margin: qrUrl ? "0 0 8px 0" : 0 }}>
-                {authenticated && needsReauth
-                  ? "Spotify permissions updated. Scan QR to reconnect:"
-                  : needsReauth
-                  ? "Session expired. Scan QR to reconnect:"
-                  : "Log in with Spotify on mobile:"}
+                {getQrLoginPrompt(authenticated, needsReauth)}
               </p>
               {qrUrl && (
                 <div style={{ display: "inline-block", padding: 8, background: "#fff", borderRadius: 8 }}>
@@ -540,46 +594,11 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
             </div>
           </PanelSectionRow>
           {pendingClientId && (
-            <PanelSectionRow>
-              <div
-                data-testid="qam-pending-client-id-banner"
-                style={{
-                  ...QAM_CARD_STYLE,
-                  padding: "10px 12px",
-                  border: "1px solid rgba(29, 185, 84, 0.45)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
-                <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
-                  Confirm Spotify Client ID from your phone?
-                </div>
-                <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>
-                  Client ID {pendingClientId.maskedClientId} was entered on the mobile
-                  login page. It is only saved if you confirm here.
-                </div>
-                <Focusable
-                  flow-children="horizontal"
-                  style={{ display: "flex", gap: 6, width: "100%" }}
-                >
-                  <DeckifyPillButton
-                    data-testid="qam-pending-client-id-confirm"
-                    onClick={onConfirmPendingClientId}
-                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
-                  >
-                    Confirm &amp; Save
-                  </DeckifyPillButton>
-                  <DeckifyPillButton
-                    data-testid="qam-pending-client-id-reject"
-                    onClick={onRejectPendingClientId}
-                    style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
-                  >
-                    Reject
-                  </DeckifyPillButton>
-                </Focusable>
-              </div>
-            </PanelSectionRow>
+            <PendingClientIdBanner
+              maskedClientId={pendingClientId.maskedClientId}
+              onConfirm={onConfirmPendingClientId}
+              onReject={onRejectPendingClientId}
+            />
           )}
           {!qrUrl && (
             <PanelSectionRow>

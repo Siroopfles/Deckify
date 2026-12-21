@@ -75,21 +75,12 @@ export function shouldAutoShowOnboarding(status: StatusResponse | null | undefin
   return !completed && !status.authenticated;
 }
 
-export function useModalPlaybackCore(opts: {
-  status: StatusResponse | null;
-  setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>;
-  refreshStatus: () => void;
-  showToast: (msg: string) => void;
-  clock: ReturnType<typeof usePlaybackStatus>["clock"];
-}) {
-  const { status, setStatus, refreshStatus, showToast, clock } = opts;
-  const isPlaying = status?.is_playing;
-  const [switchingToDeck, setSwitchingToDeck] = useState(false);
+function useModalTransportCoalescers(
+  refreshStatus: () => void,
+  showActionError: (message?: string | null) => void,
+) {
   const refreshStatusRef = useRef(refreshStatus);
   refreshStatusRef.current = refreshStatus;
-  const showActionError = useCallback((message?: string | null) => {
-    toaster.toast({ title: "Deckify", body: `Action failed: ${message || "Request failed"}. Try again in a moment.`, duration: 3000 });
-  }, []);
   const modalTrackStepRef = useRef(createStepAccumulator(150, async (netSteps) => {
     try {
       const res = await rpcClient.controlPlayback(netSteps > 0 ? "next" : "previous", "");
@@ -109,6 +100,23 @@ export function useModalPlaybackCore(opts: {
     const volCoalescer = modalVolumeCoalescerRef.current;
     return () => { stepAcc.cancel(); volCoalescer.cancel(); };
   }, []);
+  return { modalTrackStepRef, modalVolumeCoalescerRef };
+}
+
+export function useModalPlaybackCore(opts: {
+  status: StatusResponse | null;
+  setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>;
+  refreshStatus: () => void;
+  showToast: (msg: string) => void;
+  clock: ReturnType<typeof usePlaybackStatus>["clock"];
+}) {
+  const { status, setStatus, refreshStatus, showToast, clock } = opts;
+  const isPlaying = status?.is_playing;
+  const [switchingToDeck, setSwitchingToDeck] = useState(false);
+  const showActionError = useCallback((message?: string | null) => {
+    toaster.toast({ title: "Deckify", body: `Action failed: ${message || "Request failed"}. Try again in a moment.`, duration: 3000 });
+  }, []);
+  const { modalTrackStepRef, modalVolumeCoalescerRef } = useModalTransportCoalescers(refreshStatus, showActionError);
 
   const handlePlayPause = useCallback(async () => {
     try {
@@ -117,8 +125,8 @@ export function useModalPlaybackCore(opts: {
     } catch (err: unknown) { showActionError(getErrorMessage(err)); }
     refreshStatus();
   }, [isPlaying, refreshStatus, showActionError]);
-  const handleNext = useCallback(() => { modalTrackStepRef.current.step(1); }, []);
-  const handlePrev = useCallback(() => { modalTrackStepRef.current.step(-1); }, []);
+  const handleNext = useCallback(() => { modalTrackStepRef.current.step(1); }, [modalTrackStepRef]);
+  const handlePrev = useCallback(() => { modalTrackStepRef.current.step(-1); }, [modalTrackStepRef]);
   const handleSwitchToDeck = useCallback(async () => {
     if (switchingToDeck) return;
     setSwitchingToDeck(true);
@@ -159,7 +167,7 @@ export function useModalPlaybackCore(opts: {
     setStatus((prev) => (prev ? { ...prev, volume: target } : prev));
     showToast(`Volume: ${target}%`);
     modalVolumeCoalescerRef.current.trigger(target);
-  }, [status, setStatus, showToast]);
+  }, [status, setStatus, showToast, modalVolumeCoalescerRef]);
   return { switchingToDeck, handlePlayPause, handleNext, handlePrev, handleSwitchToDeck, handleTvControl, handlePlayTrack, handleSeekDelta, handleSeekPlayback, handleVolumeDelta };
 }
 
@@ -248,6 +256,63 @@ export function useModalOpenCollectionHandlers(opts: {
   return { handleOpenPlaylist, handleOpenAlbum, handleSetPlaybackSpeed, handlePlayAiDj };
 }
 
+function applyArtistResponses(params: {
+  topRes: Awaited<ReturnType<typeof rpcClient.getArtistTopTracks>>;
+  albRes: Awaited<ReturnType<typeof rpcClient.getArtistAlbums>>;
+  allRes: Awaited<ReturnType<typeof rpcClient.getArtistAllTracks>>;
+  showToast: (msg: string) => void;
+  setArtistTopTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
+  setArtistAlbums: React.Dispatch<React.SetStateAction<AlbumItem[]>>;
+  setArtistAllTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
+  setArtistAllTracksOffset: React.Dispatch<React.SetStateAction<number>>;
+  setArtistAllTracksHasMore: React.Dispatch<React.SetStateAction<boolean>>;
+}): void {
+  const { topRes, albRes, allRes, showToast, setArtistTopTracks, setArtistAlbums, setArtistAllTracks, setArtistAllTracksOffset, setArtistAllTracksHasMore } = params;
+  if (topRes.ok && topRes.tracks) setArtistTopTracks(topRes.tracks);
+  if (albRes.ok && albRes.albums) setArtistAlbums(albRes.albums);
+  if (allRes.ok) {
+    if (allRes.tracks) setArtistAllTracks(allRes.tracks);
+    setArtistAllTracksOffset(allRes.next_album_offset ?? 3);
+    setArtistAllTracksHasMore(Boolean(allRes.has_more));
+  }
+  if (!topRes.ok && !albRes.ok && !allRes.ok) {
+    showToast("Failed to load artist details — check your connection and try again.");
+  }
+}
+
+async function loadArtistDetails(params: {
+  art: ArtistItem;
+  seq: number;
+  artistOpenSeqRef: React.MutableRefObject<number>;
+  showToast: (msg: string) => void;
+  setActiveArtist: React.Dispatch<React.SetStateAction<ArtistItem | null>>;
+  setArtistTopTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
+  setArtistAlbums: React.Dispatch<React.SetStateAction<AlbumItem[]>>;
+  setArtistAllTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
+  setArtistAllTracksOffset: React.Dispatch<React.SetStateAction<number>>;
+  setArtistAllTracksHasMore: React.Dispatch<React.SetStateAction<boolean>>;
+  setLoadingContent: React.Dispatch<React.SetStateAction<boolean>>;
+}): Promise<void> {
+  const { art, seq, artistOpenSeqRef, showToast, setActiveArtist, setLoadingContent } = params;
+  try {
+    const [topRes, albRes, allRes] = await Promise.all([
+      rpcClient.getArtistTopTracks(art.id), rpcClient.getArtistAlbums(art.id, 0), rpcClient.getArtistAllTracks(art.id, 0, 3),
+    ]);
+    if (seq !== artistOpenSeqRef.current) return;
+    applyArtistResponses({ ...params, topRes, albRes, allRes });
+    if (!art.image_url && art.id) {
+      rpcClient.getArtistInfo(art.id).then((infoRes) => {
+        if (seq !== artistOpenSeqRef.current) return;
+        if (infoRes?.ok && infoRes.artist) setActiveArtist((prev) => (prev && prev.id === art.id ? { ...prev, ...infoRes.artist } : prev));
+      }).catch(() => {});
+    }
+  } catch {
+    if (seq === artistOpenSeqRef.current) showToast("Failed to load artist details — check your connection and try again.");
+  } finally {
+    if (seq === artistOpenSeqRef.current) setLoadingContent(false);
+  }
+}
+
 export function useModalOpenArtistAndShowHandlers(opts: {
   pushNavHistory: () => void;
   showToast: (msg: string) => void;
@@ -284,31 +349,7 @@ export function useModalOpenArtistAndShowHandlers(opts: {
     setActiveArtist(art); setArtistTopTracks([]); setArtistAlbums([]);
     setArtistAllTracks([]); setArtistAllTracksOffset(0); setArtistAllTracksHasMore(false);
     setMode("artists"); setLoadingContent(true);
-    try {
-      const [topRes, albRes, allRes] = await Promise.all([
-        rpcClient.getArtistTopTracks(art.id), rpcClient.getArtistAlbums(art.id, 0), rpcClient.getArtistAllTracks(art.id, 0, 3),
-      ]);
-      if (seq !== artistOpenSeqRef.current) return;
-      if (topRes.ok && topRes.tracks) setArtistTopTracks(topRes.tracks);
-      if (albRes.ok && albRes.albums) setArtistAlbums(albRes.albums);
-      if (allRes.ok) {
-        if (allRes.tracks) setArtistAllTracks(allRes.tracks);
-        setArtistAllTracksOffset(allRes.next_album_offset ?? 3);
-        setArtistAllTracksHasMore(Boolean(allRes.has_more));
-      }
-      if (!topRes.ok && !albRes.ok && !allRes.ok) showToast("Failed to load artist details — check your connection and try again.");
-      if (!art.image_url && art.id) {
-        rpcClient.getArtistInfo(art.id).then((infoRes) => {
-          if (seq !== artistOpenSeqRef.current) return;
-          if (infoRes?.ok && infoRes.artist) setActiveArtist((prev) => (prev && prev.id === art.id ? { ...prev, ...infoRes.artist } : prev));
-        }).catch(() => {});
-      }
-    } catch {
-      if (seq !== artistOpenSeqRef.current) return;
-      showToast("Failed to load artist details — check your connection and try again.");
-    } finally {
-      if (seq === artistOpenSeqRef.current) setLoadingContent(false);
-    }
+    await loadArtistDetails({ art, seq, artistOpenSeqRef, showToast, setActiveArtist, setArtistTopTracks, setArtistAlbums, setArtistAllTracks, setArtistAllTracksOffset, setArtistAllTracksHasMore, setLoadingContent });
   }, [pushNavHistory, showToast, setActiveArtist, setArtistTopTracks, setArtistAlbums, setArtistAllTracks, setArtistAllTracksOffset, setArtistAllTracksHasMore, setMode, setLoadingContent]);
 
   const handleLoadMoreArtistTracks = useCallback(async () => {
