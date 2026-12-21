@@ -82,7 +82,7 @@ validated_on: "2026-12-21"
 - [x] Feedback latency < 60s
 - [ ] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** smoke-verified (2026-12-21, Phase 50 Task 3 — canary evidence pending Task 5)
+**Approval:** validated (2026-12-21, Phase 50 Plan 50-18 — smoke PASS + first canary report reviewed)
 
 ---
 
@@ -103,3 +103,16 @@ validated_on: "2026-12-21"
 - **Bugs caught & fixed by smoke before pass:**
   1. `py_modules/domains/playback/polling.py`: missing `is_active` key on `self._active_device` (failed `SpotifyDeviceSchema` on every `get_status` poll)
   2. `py_modules/contracts/rpc.py`: `LyricsOffsetResult` missing `track_id` and `error` fields (regenerated via `scripts/codegen.py`)
+
+---
+
+## First Non-Blocking Canary Report (Phase 50, Plan 50-18 Task 5 — D-12)
+
+- **Route:** **(b)** — `workflow_dispatch` (with `schedule` gated behind `vars.CANARY_RUNNER_ENABLED == 'true'` in `.github/workflows/canary.yml`; non-blocking, never a required status check)
+- **Artifacts:** `artifacts/canary/canary-first-20261221/` (`results.json`, `logs/`, `screenshots/`)
+- **Outcome (non-blocking):**
+  - **11 PASS:** `02-tabs-and-library` (15/15), `03-search-and-options` (39 results), `04-playlists-drilldown` (14 tracks, 47 items), `06-settings-eq-and-backup`, `07-phase19-22-uat`, `15-phase32-contracts-fsm`, `16-phase35-frontend-ux`, `17-phase36-hardware`, `18-compat-selectors`, `19-phase39-ui-revamp`, `20-phase40-local-multi`
+  - **2 FAIL (non-blocking findings):** `01-qam` (2/6), `21-phase41-studio` (15.1s)
+  - **8 SKIP:** `05-tv-split-view` (idle target), `22-phase42`..`50-phase50` (120s global run budget exceeded)
+  - **0 RPC validation warnings** across all executed suites
+- **Cleanup:** SSH CDP tunnel closed, remote `settings.json` restored.
