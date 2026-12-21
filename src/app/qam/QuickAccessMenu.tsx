@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback, useRef, FC } from "react";
-import { PanelSection, PanelSectionRow, DropdownItem, SliderField, Focusable, DialogButton } from "@decky/ui";
+import { PanelSection, PanelSectionRow, DropdownItem, SliderField, Focusable } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
-import { formatMs } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, formatMs } from "../../shared/components/InteractiveRow";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
 import { isSpokenContent } from "../../shared/utils/playback";
@@ -21,6 +21,23 @@ export { isSafeQrLandingUrl } from "./QamQrLoginPanel";
 import { QamMiniPlayer, QamPodcastControls, QamSecondaryControls, useQamTransportActions } from "./QamControlsLeaf";
 import { PendingClientIdInfo, QamAuthAndAlerts, QamStatusBanner, useQamEventSubscriptions } from "./QamQrLoginPanel";
 import { QAM_CARD_STYLE, QamOfflineOutboxCard, QamPinnedStrip, useQamEngineActions, useQamOutboxAndSettingsActions } from "./QamPinnedQueueSection";
+
+function renderQamDjInterludeBar(positionSec: number) {
+  const pct = Math.min(100, Math.max(8, ((positionSec * 1000) / 25000) * 100));
+  return (
+    <PanelSectionRow>
+      <div style={{ width: "100%", padding: "4px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
+          <span>{formatMs(positionSec * 1000)}</span>
+          <span>DJ X</span>
+        </div>
+        <div style={{ width: "100%", height: 4, borderRadius: 2, background: "rgba(255, 255, 255, 0.2)", overflow: "hidden" }}>
+          <div style={{ width: `${pct}%`, height: "100%", background: "var(--deckify-accent, #1DB954)", borderRadius: 2, transition: "width 0.25s linear" }} />
+        </div>
+      </div>
+    </PanelSectionRow>
+  );
+}
 
 export const QamProgressLeaf: FC<{
   serverPositionMs: number;
@@ -56,27 +73,7 @@ export const QamProgressLeaf: FC<{
   const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (clock.positionMs / durationMs) * 100)) : 0;
 
   if (durationSec <= 0 && mediaType === "dj_interlude") {
-    return (
-      <PanelSectionRow>
-        <div style={{ width: "100%", padding: "4px 0" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
-            <span>{formatMs(positionSec * 1000)}</span>
-            <span>DJ X</span>
-          </div>
-          <div style={{ width: "100%", height: 4, borderRadius: 2, background: "rgba(255, 255, 255, 0.2)", overflow: "hidden" }}>
-            <div
-              style={{
-                width: `${Math.min(100, Math.max(8, ((positionSec * 1000) / 25000) * 100))}%`,
-                height: "100%",
-                background: "var(--deckify-accent, #1DB954)",
-                borderRadius: 2,
-                transition: "width 0.25s linear",
-              }}
-            />
-          </div>
-        </div>
-      </PanelSectionRow>
-    );
+    return renderQamDjInterludeBar(positionSec);
   }
   if (durationSec <= 0) return null;
 
@@ -315,21 +312,25 @@ interface QamProfileEntry {
   nickname?: string | null;
 }
 
+const STEAM_ID64_RE = /^\d{17}$/;
+
 function readActiveSteamId64(): string | null {
   try {
     const win = window as unknown as {
       SteamClient?: { User?: { CurrentUser?: { strSteamID?: string } } };
       App?: { GetCurrentUser?: () => { strSteamID?: string; steamid?: string } };
     };
-    const fromClient = win?.SteamClient?.User?.CurrentUser?.strSteamID;
-    if (typeof fromClient === "string" && /^\d{17}$/.test(fromClient)) return fromClient;
-    const fromApp = win?.App?.GetCurrentUser?.();
-    const candidate = fromApp?.strSteamID || fromApp?.steamid;
-    if (typeof candidate === "string" && /^\d{17}$/.test(candidate)) return candidate;
+    const candidate =
+      win.SteamClient?.User?.CurrentUser?.strSteamID ??
+      (() => {
+        const user = win.App?.GetCurrentUser?.();
+        return user?.strSteamID || user?.steamid;
+      })();
+    return typeof candidate === "string" && STEAM_ID64_RE.test(candidate) ? candidate : null;
   } catch {
     // defensive: ignore missing Steam client globals
+    return null;
   }
-  return null;
 }
 
 function getQamProfileLabel(p: QamProfileEntry): string {
@@ -394,13 +395,13 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
   if (profiles.length === 1) {
     return (
       <PanelSectionRow>
-        <DialogButton
+        <DeckifyPillButton
           data-testid="qam-add-account-btn"
           onClick={() => void rpcClient.startOAuth("qr", "add_account")}
           style={{ width: "100%", minHeight: 36, fontSize: 12, fontWeight: 600 }}
         >
           {t("accounts.addAccount")}
-        </DialogButton>
+        </DeckifyPillButton>
       </PanelSectionRow>
     );
   }
@@ -487,7 +488,7 @@ function renderQamSections({
             <div style={{ fontSize: 12, fontWeight: 600, color: "#FFD54F", lineHeight: 1.35 }}>
               {t("safeMode.qamQuarantineBanner")}
             </div>
-            <DialogButton
+            <DeckifyPillButton
               data-testid="qam-quarantine-action-btn"
               onClick={() => openExpandedView()}
               style={{
@@ -502,7 +503,7 @@ function renderQamSections({
               }}
             >
               {t("safeMode.qamQuarantineAction")}
-            </DialogButton>
+            </DeckifyPillButton>
           </div>
         </PanelSectionRow>
       )}
@@ -555,7 +556,7 @@ function renderQamSections({
           flow-children="horizontal"
           style={{ display: "flex", gap: 6, width: "100%" }}
         >
-          <DialogButton
+          <DeckifyPillButton
             data-testid="qam-tv-mini-hud-toggle"
             onClick={() => void actions.handleToggleTvMiniHud()}
             style={{
@@ -581,8 +582,8 @@ function renderQamSections({
             }}
           >
             {t("tvMiniHud.toggleLabel")}
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="qam-pocket-mode-btn"
             onClick={actions.handleEnterPocketMode}
             style={{
@@ -599,7 +600,7 @@ function renderQamSections({
             }}
           >
             {t("pocketMode.title")}
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </PanelSectionRow>
       <DeckifyErrorBoundary mode="card" label={t("qam.quickActions")} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>

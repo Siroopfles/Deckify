@@ -60,6 +60,11 @@ const DeckifyRouteOpener: FC = () => {
   return null;
 };
 
+function setFocusOutline(e: unknown, outline: string): void {
+  const el = (e as { currentTarget?: HTMLElement | null } | null)?.currentTarget;
+  if (el?.style) el.style.outline = outline;
+}
+
 const MENU_POSITIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 const SteamMenuPositionPickerModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => {
@@ -93,19 +98,13 @@ const SteamMenuPositionPickerModal: FC<{ closeModal?: () => void }> = ({ closeMo
         gap: 12,
       }}
     >
-      <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>
-        {t("steamMenu.pickerTitle")}
-      </div>
+      <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>{t("steamMenu.pickerTitle")}</div>
       <div style={{ fontSize: 12, color: "rgba(255,255,255,0.7)" }}>
         {t("steamMenu.positionLabel", { position: currentPos })}
       </div>
       <Focusable
         flow-children="horizontal"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-          gap: 8,
-        }}
+        style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}
       >
         {MENU_POSITIONS.map((pos) => {
           const isCurrent = pos === currentPos;
@@ -113,28 +112,14 @@ const SteamMenuPositionPickerModal: FC<{ closeModal?: () => void }> = ({ closeMo
             <DialogButton
               key={pos}
               onClick={() => handleSelect(pos)}
-              onGamepadFocus={(e) => {
-                const el = e?.currentTarget as HTMLElement | null;
-                if (el?.style) {
-                  el.style.outline = "2px solid var(--deckify-focus-ring, #fff)";
-                }
-              }}
-              onGamepadBlur={(e) => {
-                const el = e?.currentTarget as HTMLElement | null;
-                if (el?.style) {
-                  el.style.outline = "";
-                }
-              }}
+              onGamepadFocus={(e) => setFocusOutline(e, "2px solid var(--deckify-focus-ring, #fff)")}
+              onGamepadBlur={(e) => setFocusOutline(e, "")}
               style={{
                 minWidth: 0,
                 padding: "8px 0",
                 fontWeight: isCurrent ? 700 : 500,
-                background: isCurrent
-                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.25)"
-                  : undefined,
-                border: isCurrent
-                  ? "1px solid var(--deckify-accent, #1DB954)"
-                  : "1px solid rgba(255,255,255,0.12)",
+                background: isCurrent ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.25)" : undefined,
+                border: isCurrent ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
                 color: isCurrent ? "var(--deckify-accent, #1DB954)" : "#fff",
               }}
             >
@@ -143,9 +128,7 @@ const SteamMenuPositionPickerModal: FC<{ closeModal?: () => void }> = ({ closeMo
           );
         })}
       </Focusable>
-      <DialogButton onClick={() => closeModal?.()}>
-        {t("common.close")}
-      </DialogButton>
+      <DialogButton onClick={() => closeModal?.()}>{t("common.close")}</DialogButton>
     </Focusable>
   );
 };

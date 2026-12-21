@@ -229,7 +229,7 @@ describe("steamMenu", () => {
     const items = makeMenuItems(3, false);
     delete (items[0].props as Record<string, unknown>).icon;
     const innerFn = vi.fn(() => items);
-    const { innerEl, parent, fiberNode } = setupFiberTree(innerFn);
+    const { parent, fiberNode } = setupFiberTree(innerFn);
 
     mockFindInReactTree.mockImplementation((tree, predicate) => {
       if (tree && typeof tree === "object" && "rootFiber" in tree) {

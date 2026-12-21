@@ -1020,16 +1020,12 @@ function useVoiceSearch(params: {
       };
     }
 
-    const stateSub = addEventListener<[VoiceSearchStatePayload]>("voice_search_state", (payload) => {
-      if (cancelled || !payload || typeof payload !== "object") return;
+    const handleVoicePayload = (payload: VoiceSearchStatePayload) => {
       const nextState = typeof payload.state === "string" ? payload.state : "idle";
       setVoiceState(nextState);
       setVoiceStatus((prev) => ({ ...prev, state: nextState }));
-      if (payload.fallback === true || payload.source === "local") {
-        setIsLocalFallback(true);
-      } else if (payload.action === "search" && payload.source === "spotify") {
-        setIsLocalFallback(false);
-      }
+      if (payload.fallback === true || payload.source === "local") setIsLocalFallback(true);
+      else if (payload.action === "search" && payload.source === "spotify") setIsLocalFallback(false);
       if (payload.action === "search" && typeof payload.query === "string" && payload.query.trim()) {
         onSearchQueryRef.current(payload.query.trim());
       } else if (payload.action === "empty") {
@@ -1037,6 +1033,11 @@ function useVoiceSearch(params: {
       } else if (payload.reason === "unavailable") {
         showToastRef.current?.(`${tRef.current("voiceSearch.unavailable")} — ${tRef.current("voiceSearch.unavailableHint")}`);
       }
+    };
+
+    const stateSub = addEventListener<[VoiceSearchStatePayload]>("voice_search_state", (payload) => {
+      if (cancelled || !payload || typeof payload !== "object") return;
+      handleVoicePayload(payload);
     });
 
     return () => {

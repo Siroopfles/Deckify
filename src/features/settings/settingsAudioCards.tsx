@@ -1,11 +1,11 @@
 import { useState, useCallback, useRef } from "react";
-import { DialogButton, DropdownItem, Focusable, SliderField } from "@decky/ui";
+import { DropdownItem, Focusable, SliderField } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
 import { nowMs } from "../../core/time";
 import { FaSlidersH, FaBluetooth } from "react-icons/fa";
 import { ActiveGameOverrideInfo, AudioBackend, AudioSinkInfo, BluetoothAudioProfile, EqualizerPreset, StatusResponse } from "../../contracts/types";
 import { useTranslation } from "../../i18n";
-import { InteractiveRow } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow } from "../../shared/components/InteractiveRow";
 import { EQ_PRESET_CURVES, normalizeEqBands, renderEqBandFaders } from "../../shared/components/EqBandFaders";
 import { EQ_PRESET_LABELS } from "../soundtracks/soundtrackUtils";
 import { EQ_PRESET_ROWS, getSettingMeta } from "./settingsCardHelpers";
@@ -411,7 +411,7 @@ export function renderBluetoothProfilesCard({
         <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
           <FaBluetooth /> {tr("audioDsp.btProfilesTitle", "Bluetooth Audio Profiles")}
         </h3>
-        <DialogButton
+        <DeckifyPillButton
           data-testid="bt-profile-save-current"
           onClick={() => {
             if (!activeBtSink) {
@@ -423,7 +423,7 @@ export function renderBluetoothProfilesCard({
           style={{ width: "auto", minWidth: "auto", minHeight: 36, padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
         >
           {tr("audioDsp.btProfilesSaveCurrent", "Save current BT device as profile")}
-        </DialogButton>
+        </DeckifyPillButton>
       </div>
       {profiles.length === 0 ? (
         <div style={{ fontSize: 12, opacity: 0.65, lineHeight: 1.5 }}>
@@ -473,20 +473,20 @@ export function renderBluetoothProfilesCard({
                   </div>
                 </div>
                 <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  <DialogButton
+                  <DeckifyPillButton
                     data-testid={`bt-profile-calibrate-${profile.prefix}`}
                     onClick={() => onCalibrateProfile(profile)}
                     style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
                   >
                     {tr("audioDsp.btProfilesCalibrateLatency", "Calibrate Latency")}
-                  </DialogButton>
-                  <DialogButton
+                  </DeckifyPillButton>
+                  <DeckifyPillButton
                     data-testid={`bt-profile-delete-${profile.prefix}`}
                     onClick={() => void onDelete(profile.prefix)}
                     style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
                   >
                     {tr("audioDsp.btProfilesDelete", "Delete")}
-                  </DialogButton>
+                  </DeckifyPillButton>
                 </Focusable>
               </div>
             );
@@ -663,13 +663,13 @@ export function renderLatencyCalibrationCard({
           {`${tr("audioDsp.latencyGlobalFallback", "Global Fallback")}: ${clamped >= 0 ? "+" : ""}${clamped} ms`}
         </div>
       </div>
-      <DialogButton
+      <DeckifyPillButton
         data-testid="latency-calibration-launch-btn"
         onClick={onLaunch}
         style={{ width: "auto", minWidth: "auto", minHeight: 40, padding: "8px 14px", fontSize: 12, fontWeight: 700 }}
       >
         {tr("audioDsp.latencyLaunchBtn", "Calibrate A/V Latency")}
-      </DialogButton>
+      </DeckifyPillButton>
     </div>
   );
 }

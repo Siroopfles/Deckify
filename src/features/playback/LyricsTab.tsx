@@ -138,6 +138,18 @@ const COMPACT_TOGGLE_BASE = {
   borderRadius: 12,
 } as const;
 
+function getLyricsToggleStyle(active: boolean, withBorder = true) {
+  return {
+    ...COMPACT_TOGGLE_BASE,
+    fontWeight: withBorder ? COMPACT_TOGGLE_BASE.fontWeight : 700,
+    color: active ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
+    background: active ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
+    ...(withBorder
+      ? { border: active ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid transparent" }
+      : {}),
+  };
+}
+
 export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   trackOffsetMs,
   onNudgeOffset,
@@ -194,12 +206,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         <InteractiveRow
           active={romanizeEnabled}
           onClick={() => onToggleRomanize?.()}
-          style={{
-            ...COMPACT_TOGGLE_BASE,
-            fontWeight: 700,
-            color: romanizeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
-            background: romanizeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
-          }}
+          style={getLyricsToggleStyle(romanizeEnabled, false)}
         >
           <FaLanguage size={12} style={{ marginRight: 4 }} />
           Romanize
@@ -209,12 +216,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         data-testid="lyrics-karaoke-toggle"
         active={karaokeEnabled}
         onClick={() => onToggleKaraoke?.()}
-        style={{
-          ...COMPACT_TOGGLE_BASE,
-          color: karaokeEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
-          background: karaokeEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
-          border: karaokeEnabled ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid transparent",
-        }}
+        style={getLyricsToggleStyle(karaokeEnabled)}
       >
         <FaMicrophone size={11} style={{ marginRight: 4 }} />
         {t("lyrics.karaokeToggle")}
@@ -223,12 +225,7 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         data-testid="lyrics-translation-toggle"
         active={translationEnabled}
         onClick={() => onToggleTranslation?.()}
-        style={{
-          ...COMPACT_TOGGLE_BASE,
-          color: translationEnabled ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.85)",
-          background: translationEnabled ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)" : "rgba(255,255,255,0.08)",
-          border: translationEnabled ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid transparent",
-        }}
+        style={getLyricsToggleStyle(translationEnabled)}
       >
         <FaLanguage size={12} style={{ marginRight: 4 }} />
         {t("lyrics.translationToggle")}
@@ -243,9 +240,9 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
 function renderLyricLineContent(
   text: string,
   romanized: string | null | undefined,
-  romanizeEnabled: boolean,
-  displayStyle: "dual" | "romanized_only",
   options?: {
+    romanizeEnabled?: boolean;
+    displayStyle?: "dual" | "romanized_only";
     isCurrent?: boolean;
     karaokeEnabled?: boolean;
     words?: KlyricWord[];
@@ -254,6 +251,8 @@ function renderLyricLineContent(
     translation?: string | null;
   },
 ) {
+  const romanizeEnabled = options?.romanizeEnabled ?? false;
+  const displayStyle = options?.displayStyle ?? "dual";
   const useKaraoke = Boolean(options?.isCurrent && options?.karaokeEnabled && options?.words && options.words.length > 0);
   const primaryNode = useKaraoke
     ? renderKaraokeWords(options!.words!, options!.effectivePosMs ?? 0)
@@ -322,7 +321,10 @@ const PlainLyricsBody: FC<PlainLyricsBodyProps> = ({
       <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0", fontSize: 14, lineHeight: 1.5, opacity: 0.85 }}>
         {lines.map((line, idx) => (
           <div key={idx}>
-            {renderLyricLineContent(line, plainRomanizedLines[idx], true, romanizeDisplayStyle)}
+            {renderLyricLineContent(line, plainRomanizedLines[idx], {
+              romanizeEnabled: true,
+              displayStyle: romanizeDisplayStyle,
+            })}
           </div>
         ))}
       </div>
@@ -470,7 +472,9 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
                 padding: "8px 12px",
               }}
             >
-              {renderLyricLineContent(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle, {
+              {renderLyricLineContent(line.text, line.romanized, {
+                romanizeEnabled,
+                displayStyle: romanizeDisplayStyle,
                 isCurrent,
                 karaokeEnabled,
                 words,

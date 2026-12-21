@@ -266,13 +266,19 @@ function renderSeedBarItem({
   );
 }
 
-function renderPresetSeedBar(
-  activeSeedKey: string | null,
-  onCopyPreset: (key: SeedPresetKey) => void,
-  onResetFlat: () => void,
-  focus: BtnFocusHandlers,
-  hasAcp5x?: boolean,
-) {
+function renderPresetSeedBar({
+  activeSeedKey,
+  onCopyPreset,
+  onResetFlat,
+  focus,
+  hasAcp5x,
+}: {
+  activeSeedKey: string | null;
+  onCopyPreset: (key: SeedPresetKey) => void;
+  onResetFlat: () => void;
+  focus: BtnFocusHandlers;
+  hasAcp5x?: boolean;
+}) {
   const rows = SEED_PRESET_ROWS.map((row) =>
     row.filter((item) => !(hasAcp5x === false && item.kind === "preset" && item.key === "deck_speakers")),
   );
@@ -631,7 +637,13 @@ export const GameEqModal: FC<GameEqModalProps> = ({
         })}
         <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {renderStatusCaption(bands, previewError)}
-          {renderPresetSeedBar(activeSeedKey, handleCopyPreset, handleResetFlat, btnFocus, hasAcp5x)}
+          {renderPresetSeedBar({
+            activeSeedKey,
+            onCopyPreset: handleCopyPreset,
+            onResetFlat: handleResetFlat,
+            focus: btnFocus,
+            hasAcp5x,
+          })}
           {renderEqBandFaders({ bands, onBandChange: handleBandChange })}
           {onAutoMuteOverlayOverrideChange && (
             <div data-testid="game-eq-overlay-auto-mute-override" style={{ display: "flex", flexDirection: "column", gap: 6 }}>

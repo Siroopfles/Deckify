@@ -95,6 +95,12 @@ function matchesTextQuery(text: string | undefined, query: string): boolean {
   return (text || "").toLowerCase().includes(query);
 }
 
+function isWithinRange(value: number | null | undefined, min: number, max: number, minBound: number, maxBound: number): boolean {
+  if (min <= minBound && max >= maxBound) return true;
+  if (value == null || !Number.isFinite(value)) return false;
+  return value >= min && value <= max;
+}
+
 function matchesAudioFilter(
   track: TrackItem,
   audioFilter: AudioFilterState | undefined,
@@ -105,20 +111,9 @@ function matchesAudioFilter(
   const feat = trackId && featuresById ? featuresById[trackId] : undefined;
   if (!feat) return false;
 
-  const bpmActive = audioFilter.bpmMin > BPM_MIN_BOUND || audioFilter.bpmMax < BPM_MAX_BOUND;
-  if (bpmActive) {
-    if (feat.bpm == null || !Number.isFinite(feat.bpm)) return false;
-    if (feat.bpm < audioFilter.bpmMin || feat.bpm > audioFilter.bpmMax) return false;
-  }
-
-  const energyActive = audioFilter.energyMin > ENERGY_MIN_BOUND || audioFilter.energyMax < ENERGY_MAX_BOUND;
-  if (energyActive) {
-    const energyPct = normalizeEnergyPct(feat.energy);
-    if (energyPct == null) return false;
-    if (energyPct < audioFilter.energyMin || energyPct > audioFilter.energyMax) return false;
-  }
-
-  return true;
+  const bpmOk = isWithinRange(feat.bpm, audioFilter.bpmMin, audioFilter.bpmMax, BPM_MIN_BOUND, BPM_MAX_BOUND);
+  const energyOk = isWithinRange(normalizeEnergyPct(feat.energy), audioFilter.energyMin, audioFilter.energyMax, ENERGY_MIN_BOUND, ENERGY_MAX_BOUND);
+  return bpmOk && energyOk;
 }
 
 const SORT_COMPARATORS: Record<Exclude<TrackSortField, "custom">, (a: TrackItem, b: TrackItem) => number> = {

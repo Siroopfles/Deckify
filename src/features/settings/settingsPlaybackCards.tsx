@@ -1,5 +1,5 @@
 import { CSSProperties, FC, useState, useEffect, useCallback, useRef } from "react";
-import { DialogButton, Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
+import { Focusable, SliderField, TextField, ToggleField } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
 import { FaClock, FaPowerOff, FaWifi, FaHdd } from "react-icons/fa";
 import { AudioBackend, OfflineDownloadItem, ResilienceStatusInfo, StatusResponse } from "../../contracts/types";
@@ -160,18 +160,18 @@ export function renderHeldBookmarkBanner({ bookmark, reasonLabel, onResume, onDi
     </div>
     <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 8 }}>{reasonLabel}</div>
     <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-      <DialogButton
+      <DeckifyPillButton
         style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12, color: "var(--deckify-accent, #1DB954)" }}
         onClick={onResume}
       >
         Resume Bookmark
-      </DialogButton>
-      <DialogButton
+      </DeckifyPillButton>
+      <DeckifyPillButton
         style={{ minWidth: "auto", padding: "6px 12px", fontSize: 12 }}
         onClick={onDismiss}
       >
         Dismiss
-      </DialogButton>
+      </DeckifyPillButton>
     </Focusable>
   </div>
 );

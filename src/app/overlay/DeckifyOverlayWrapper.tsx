@@ -60,6 +60,23 @@ interface BtAudioProfileSwitchedEvent {
   prefix?: string;
 }
 
+function emitBtProfileNotification(ev: BtAudioProfileSwitchedEvent): void {
+  const label = ev.display_name || ev.prefix || "Bluetooth";
+  const body =
+    ev.action === "restored"
+      ? `Audio profile restored (${label} disconnected)`
+      : `Audio profile applied: ${label}`;
+  dispatchNotification({
+    type: "bt_profile_switch",
+    key: `bt_profile:${ev.action ?? "event"}:${label}`,
+    title: "Deckify",
+    text: body,
+    tone: ev.action === "restored" ? "neutral" : "accent",
+    duration: 3000,
+    replace: true,
+  });
+}
+
 const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
   const steamOverlayActiveRef = useRef<boolean>(false);
   const muteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,22 +127,7 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
     const unsubBt = addEventListener<[BtAudioProfileSwitchedEvent | null | undefined]>(
       "bt_audio_profile_switched",
       (ev) => {
-        if (!ev) return;
-        const label = ev.display_name || ev.prefix || "Bluetooth";
-        const body =
-          ev.action === "restored"
-            ? `Audio profile restored (${label} disconnected)`
-            : `Audio profile applied: ${label}`;
-        // FE-CORE-19 (D-13): route through single-channel notification router
-        dispatchNotification({
-          type: "bt_profile_switch",
-          key: `bt_profile:${ev.action ?? "event"}:${label}`,
-          title: "Deckify",
-          text: body,
-          tone: ev.action === "restored" ? "neutral" : "accent",
-          duration: 3000,
-          replace: true,
-        });
+        if (ev) emitBtProfileNotification(ev);
       },
     );
     return () => {
@@ -153,6 +155,41 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
 
 const tvConnectedBox = { value: false };
 
+function applyOverlayStatusSnapshot(
+  s: StatusResponse,
+  setters: {
+    setTrack: (t: TrackMeta) => void;
+    setIsPlaying: (v: boolean) => void;
+    setSettings: React.Dispatch<React.SetStateAction<EngineSettings | null>>;
+    setEffectiveLatencyOffsetMs: (v: number) => void;
+    setPositionMs: (v: number) => void;
+    setDurationMs: (v: number) => void;
+  },
+): void {
+  syncRuntimeStatus(s);
+  const t = s.track || s.track_meta || null;
+  if (t) setters.setTrack(t);
+  if (typeof s.is_playing === "boolean") setters.setIsPlaying(s.is_playing);
+  if (s.tv_context && typeof s.tv_context.is_tv_connected === "boolean") {
+    tvConnectedBox.value = s.tv_context.is_tv_connected;
+  }
+  if (s.settings) {
+    syncNotificationSettings(s.settings);
+    setters.setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
+  }
+  if (typeof s.effective_latency_offset_ms === "number") {
+    setters.setEffectiveLatencyOffsetMs(s.effective_latency_offset_ms);
+  } else if (typeof s.settings?.audio_latency_offset_ms === "number") {
+    setters.setEffectiveLatencyOffsetMs(s.settings.audio_latency_offset_ms);
+  }
+  if (typeof s.position_ms === "number") setters.setPositionMs(s.position_ms);
+  if (typeof s.duration_ms === "number") {
+    setters.setDurationMs(s.duration_ms || t?.duration_ms || 0);
+  } else if (t?.duration_ms) {
+    setters.setDurationMs(t.duration_ms);
+  }
+}
+
 function useOverlayStatusSync() {
   const [track, setTrack] = useState<TrackMeta | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -168,28 +205,14 @@ function useOverlayStatusSync() {
 
     const syncStatus = (s: StatusResponse | null) => {
       if (!mounted || !s) return;
-      syncRuntimeStatus(s);
-      const t = s.track || s.track_meta || null;
-      if (t) setTrack(t);
-      if (typeof s.is_playing === "boolean") setIsPlaying(s.is_playing);
-      if (s.tv_context && typeof s.tv_context.is_tv_connected === "boolean") {
-        tvConnectedBox.value = s.tv_context.is_tv_connected;
-      }
-      if (s.settings) {
-        syncNotificationSettings(s.settings);
-        setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
-      }
-      if (typeof s.effective_latency_offset_ms === "number") {
-        setEffectiveLatencyOffsetMs(s.effective_latency_offset_ms);
-      } else if (typeof s.settings?.audio_latency_offset_ms === "number") {
-        setEffectiveLatencyOffsetMs(s.settings.audio_latency_offset_ms);
-      }
-      if (typeof s.position_ms === "number") setPositionMs(s.position_ms);
-      if (typeof s.duration_ms === "number") {
-        setDurationMs(s.duration_ms || t?.duration_ms || 0);
-      } else if (t?.duration_ms) {
-        setDurationMs(t.duration_ms);
-      }
+      applyOverlayStatusSnapshot(s, {
+        setTrack,
+        setIsPlaying,
+        setSettings,
+        setEffectiveLatencyOffsetMs,
+        setPositionMs,
+        setDurationMs,
+      });
     };
 
     const pollStatusOnce = async () => {

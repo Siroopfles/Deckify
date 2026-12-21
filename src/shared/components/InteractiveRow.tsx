@@ -130,6 +130,14 @@ export function InteractiveRow({
   };
   const showFocus = focused && !suppressFocusHalo;
   const showHighlight = (focused || hovered) && !suppressFocusHalo;
+  const handleFocus = () => {
+    setFocused(true);
+    onFocus?.();
+  };
+  const handleBlur = () => {
+    setFocused(false);
+    onBlur?.();
+  };
   return (
     <Focusable
       noFocusRing
@@ -141,22 +149,10 @@ export function InteractiveRow({
       data-deckify-focused={showFocus ? "true" : undefined}
       onClick={handleActivate}
       onActivate={handleActivate}
-      onFocus={() => {
-        setFocused(true);
-        onFocus?.();
-      }}
-      onBlur={() => {
-        setFocused(false);
-        onBlur?.();
-      }}
-      onGamepadFocus={() => {
-        setFocused(true);
-        onFocus?.();
-      }}
-      onGamepadBlur={() => {
-        setFocused(false);
-        onBlur?.();
-      }}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onGamepadFocus={handleFocus}
+      onGamepadBlur={handleBlur}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onKeyDown={onKeyDown}

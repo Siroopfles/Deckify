@@ -19,6 +19,7 @@ import {
   type SoundtrackPromptPayload,
   type TravelModePayload,
 } from "./qamSnapshotHelpers";
+import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { QAM_CARD_STYLE, gamepadFocusProps } from "./QamPinnedQueueSection";
 
 interface QamSubscriptionHandlers {
@@ -562,20 +563,20 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
                   flow-children="horizontal"
                   style={{ display: "flex", gap: 6, width: "100%" }}
                 >
-                  <DialogButton
+                  <DeckifyPillButton
                     data-testid="qam-pending-client-id-confirm"
                     onClick={onConfirmPendingClientId}
                     style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
                   >
                     Confirm &amp; Save
-                  </DialogButton>
-                  <DialogButton
+                  </DeckifyPillButton>
+                  <DeckifyPillButton
                     data-testid="qam-pending-client-id-reject"
                     onClick={onRejectPendingClientId}
                     style={{ flex: 1, minWidth: "auto", minHeight: 36, fontSize: 12, fontWeight: 700 }}
                   >
                     Reject
-                  </DialogButton>
+                  </DeckifyPillButton>
                 </Focusable>
               </div>
             </PanelSectionRow>

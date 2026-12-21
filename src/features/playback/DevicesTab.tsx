@@ -358,6 +358,8 @@ function useDebouncedDeviceVolume(showToast: (msg: string) => void) {
   return { optimisticVolumes, handleVolumeChange, clearOptimisticVolumes };
 }
 
+const DEVICES_LOAD_ERROR = "Could not load Spotify Connect devices — check your network and press Refresh.";
+
 function useDevicesHub(showToast: (msg: string) => void) {
   const [devices, setDevices] = useState<SpotifyDevice[]>([]);
   const [localDeviceName, setLocalDeviceName] = useState("Deckify");
@@ -388,11 +390,10 @@ function useDevicesHub(showToast: (msg: string) => void) {
         setEngineRunning(Boolean(res.engine_running));
         setEngineSleeping(Boolean(res.engine_sleeping));
       } else {
-        showToast("Could not load Spotify Connect devices — check your network and press Refresh.");
+        showToast(DEVICES_LOAD_ERROR);
       }
     } catch {
-      if (seq !== loadSeqRef.current) return;
-      showToast("Could not load Spotify Connect devices — check your network and press Refresh.");
+      if (seq === loadSeqRef.current) showToast(DEVICES_LOAD_ERROR);
     } finally {
       if (seq === loadSeqRef.current) setIsLoading(false);
     }
@@ -404,16 +405,13 @@ function useDevicesHub(showToast: (msg: string) => void) {
 
   const handlePullPlayback = async () => {
     setIsPulling(true);
+    const failMsg = `Could not pull playback to ${localHardwareLabel} — ensure the local engine is running and try again.`;
     try {
       const res = await rpcClient.pullPlaybackToDeck();
-      showToast(
-        res.ok
-          ? `Playback pulled to ${localHardwareLabel}`
-          : `Could not pull playback to ${localHardwareLabel} — ensure the local engine is running and try again.`,
-      );
+      showToast(res.ok ? `Playback pulled to ${localHardwareLabel}` : failMsg);
       await loadDevices();
     } catch {
-      showToast(`Could not pull playback to ${localHardwareLabel} — ensure the local engine is running and try again.`);
+      showToast(failMsg);
     } finally {
       setIsPulling(false);
     }
@@ -608,28 +606,31 @@ export function isValidWolPort(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 65535;
 }
 
+function parseWolHostItem(item: unknown): WolHostEntry | null {
+  if (!item || typeof item !== "object") return null;
+  const rec = item as Record<string, unknown>;
+  const mac = typeof rec.mac === "string" ? rec.mac.trim() : "";
+  if (!isValidWolMac(mac)) return null;
+  const name = typeof rec.name === "string" ? rec.name.trim() : mac;
+  const rawBroadcast = typeof rec.broadcast_ip === "string" ? rec.broadcast_ip.trim() : "";
+  const host = typeof rec.host === "string" && rec.host.trim() ? rec.host.trim() : undefined;
+  return {
+    id: typeof rec.id === "string" ? rec.id : undefined,
+    name: name || mac,
+    mac,
+    broadcast_ip: isValidWolIpv4(rawBroadcast) ? rawBroadcast : "255.255.255.255",
+    port: isValidWolPort(rec.port) ? rec.port : 9,
+    host,
+    check_port: isValidWolPort(rec.check_port) ? rec.check_port : 22,
+  };
+}
+
 export function parseWolHosts(raw: unknown): WolHostEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: WolHostEntry[] = [];
   for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item as Record<string, unknown>;
-    const mac = typeof rec.mac === "string" ? rec.mac.trim() : "";
-    const name = typeof rec.name === "string" ? rec.name.trim() : mac;
-    if (!isValidWolMac(mac)) continue;
-    const rawBroadcast = typeof rec.broadcast_ip === "string" ? rec.broadcast_ip.trim() : "";
-    const broadcast_ip = isValidWolIpv4(rawBroadcast) ? rawBroadcast : "255.255.255.255";
-    const port = isValidWolPort(rec.port) ? rec.port : 9;
-    const check_port = isValidWolPort(rec.check_port) ? rec.check_port : 22;
-    out.push({
-      id: typeof rec.id === "string" ? rec.id : undefined,
-      name: name || mac,
-      mac,
-      broadcast_ip,
-      port,
-      host: typeof rec.host === "string" && rec.host.trim() ? rec.host.trim() : undefined,
-      check_port,
-    });
+    const parsed = parseWolHostItem(item);
+    if (parsed) out.push(parsed);
   }
   return out;
 }

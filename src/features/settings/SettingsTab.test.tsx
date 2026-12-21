@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockSetSetting = vi.fn().mockResolvedValue({ ok: true });
@@ -1585,7 +1586,7 @@ describe("SettingsTab - Playback Resilience UI (Phase 17, RESIL-01 & RESIL-02)",
 
     const buttons = findNodes(
       heldButtonsGroup,
-      (n) => n.type === DialogButton || n.type === "DialogButton"
+      (n) => n.type === DialogButton || n.type === "DialogButton" || n.type?.name === "DeckifyPillButton"
     );
     const resumeBtn = buttons.find((b) => findText(b) === "Resume Bookmark");
     const dismissBtn = buttons.find((b) => findText(b) === "Dismiss");
@@ -2550,7 +2551,7 @@ describe("SettingsTab - CJK Romanization & Clear Lyrics Cache (Phase 23, LYRICS-
       showToast,
     });
 
-    const buttons = findNodes(tree, (n) => n.type === DialogButton || n.type === "DialogButton");
+    const buttons = findNodes(tree, (n) => n.type === DialogButton || n.type === "DialogButton" || n.type?.name === "DeckifyPillButton");
     const clearBtn = buttons.find((b) => findText(b).includes("Clear Lyrics Cache"));
     expect(clearBtn).toBeDefined();
 

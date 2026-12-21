@@ -82,6 +82,12 @@ export interface StatusHandlers {
   setActiveDeviceId: (id: string | null) => void;
 }
 
+function resolveTrackMeta(status: StatusResponse): TrackMeta | null | undefined {
+  const track = status.track || status.track_meta;
+  if (track) return track;
+  return status.is_playing ? undefined : null;
+}
+
 export function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers): void {
   h.setFsmState(deriveFsmState(status));
   h.setFsmReason(status.error_message ?? null);
@@ -89,15 +95,11 @@ export function applyPlaybackSnapshot(status: StatusResponse, h: StatusHandlers)
   h.setRemoteDeviceName(status.device_name ?? status.active_device?.name ?? null);
   syncRuntimeStatus(status);
   h.setRunning(Boolean(status.running || status.librespot_running || status.spotify_client_running));
-  const t = status.track || status.track_meta;
-  if (t) {
-    h.setTrackMeta(t);
-  } else if (!status.is_playing) {
-    h.setTrackMeta(null);
-  }
+  const nextTrack = resolveTrackMeta(status);
+  if (nextTrack !== undefined) h.setTrackMeta(nextTrack);
   h.setIsPlaying(Boolean(status.is_playing));
   h.setServerPositionMs(status.position_ms || 0);
-  h.setDurationMs(status.duration_ms || t?.duration_ms || 0);
+  h.setDurationMs(status.duration_ms || nextTrack?.duration_ms || 0);
   if (typeof status.volume === "number") h.setVolume(status.volume);
 }
 

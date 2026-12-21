@@ -30,7 +30,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec eslint src/ --max-warnings=122
+      - run: pnpm exec eslint src/ --max-warnings=118
 
   typecheck:
     name: TypeScript
@@ -91,7 +91,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pnpm install --frozen-lockfile
-      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt pytest-cov==7.0.0
+      - run: python3 -m pip install --no-cache-dir -r requirements-dev.txt
       - name: Lint Python (ruff)
         run: ruff check .
       - name: Typecheck Python core & contracts (mypy)
@@ -100,8 +100,22 @@ jobs:
         run: python3 scripts/check_test_parity.py
       - name: Check generated contracts & i18n locales
         run: pnpm run codegen:check
-      - name: Run pytest pyramid with >= 95% core coverage
-        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov=py_modules/core --cov=py_modules/contracts --cov=py_modules/domains --cov-fail-under=95
+      - name: Run pytest pyramid with unified coverage config
+        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov
+      - name: Coverage ratchet contracts
+        run: python3 scripts/check_coverage_ratchet.py --layer contracts
+      - name: Coverage ratchet core
+        run: python3 scripts/check_coverage_ratchet.py --layer core
+      - name: Coverage ratchet domains
+        run: python3 scripts/check_coverage_ratchet.py --layer domains
+      - name: Coverage ratchet features
+        run: python3 scripts/check_coverage_ratchet.py --layer features
+      - name: Coverage ratchet integrations
+        run: python3 scripts/check_coverage_ratchet.py --layer integrations
+      - name: Coverage ratchet rpc
+        run: python3 scripts/check_coverage_ratchet.py --layer rpc
+      - name: Coverage ratchet main
+        run: python3 scripts/check_coverage_ratchet.py --layer main
       - name: Run PR hypothesis fuzz & chaos tests
         run: python3 -m pytest -m "fuzz or chaos"
 

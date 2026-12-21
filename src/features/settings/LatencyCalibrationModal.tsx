@@ -1,5 +1,6 @@
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { DialogButton, Focusable, ModalRoot } from "@decky/ui";
+import { Focusable, ModalRoot } from "@decky/ui";
+import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { useTranslation } from "../../i18n";
 import { nowMs } from "../../core/time";
 
@@ -125,13 +126,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
 
     const ctx = createAudioContextSafe();
     audioCtxRef.current = ctx;
-    if (!ctx) {
-      setAudioFallback(true);
-    } else if (ctx.state === "suspended") {
-      setAudioFallback(true);
-    } else {
-      setAudioFallback(false);
-    }
+    setAudioFallback(!ctx || ctx.state === "suspended");
 
     const triggerBeat = () => {
       lastBeatRef.current = nowMs();
@@ -141,12 +136,7 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
         setPulseActive(false);
       }, 140);
       const activeCtx = audioCtxRef.current;
-      if (activeCtx && activeCtx.state === "running") {
-        const played = playClickTone(activeCtx);
-        setAudioFallback(!played);
-      } else {
-        setAudioFallback(true);
-      }
+      setAudioFallback(!(activeCtx?.state === "running" && playClickTone(activeCtx)));
     };
 
     if (ctx && ctx.state === "suspended") {
@@ -303,13 +293,13 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             </div>
           ) : null}
 
-          <DialogButton
+          <DeckifyPillButton
             data-testid="latency-tap-btn"
             onClick={handleTap}
             style={{ minWidth: 180, fontWeight: 700 }}
           >
             {t("latencyCalibration.tapOnBeat")}
-          </DialogButton>
+          </DeckifyPillButton>
           <div
             data-testid="latency-sample-count"
             style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))" }}
@@ -335,13 +325,13 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
             flow-children="horizontal"
             style={{ display: "flex", alignItems: "center", gap: 8 }}
           >
-            <DialogButton
+            <DeckifyPillButton
               data-testid="latency-nudge-minus"
               onClick={() => handleNudge(-10)}
               style={{ minWidth: 54, padding: "4px 8px" }}
             >
               -10
-            </DialogButton>
+            </DeckifyPillButton>
             <input
               data-testid="latency-offset-slider"
               type="range"
@@ -352,13 +342,13 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
               onChange={(e) => setOffsetMs(clampLatencyOffsetMs(Number(e.target.value)))}
               style={{ flex: 1 }}
             />
-            <DialogButton
+            <DeckifyPillButton
               data-testid="latency-nudge-plus"
               onClick={() => handleNudge(10)}
               style={{ minWidth: 54, padding: "4px 8px" }}
             >
               +10
-            </DialogButton>
+            </DeckifyPillButton>
           </Focusable>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, opacity: 0.65 }}>
             <span>{t("latencyCalibration.minOffsetLabel")}</span>
@@ -371,20 +361,20 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
           flow-children="horizontal"
           style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}
         >
-          <DialogButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>
+          <DeckifyPillButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>
             {t("latencyCalibration.reset")}
-          </DialogButton>
-          <DialogButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>
+          </DeckifyPillButton>
+          <DeckifyPillButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>
             {t("latencyCalibration.cancel")}
-          </DialogButton>
-          <DialogButton
+          </DeckifyPillButton>
+          <DeckifyPillButton
             data-testid="latency-save-btn"
             disabled={saving}
             onClick={() => void handleSave()}
             style={{ minWidth: 88, fontWeight: 700 }}
           >
             {saving ? t("latencyCalibration.saving") : t("latencyCalibration.save")}
-          </DialogButton>
+          </DeckifyPillButton>
         </Focusable>
       </div>
     </ModalRootCompat>

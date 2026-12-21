@@ -59,6 +59,20 @@ function getVisibleLikedTracks(
   });
 }
 
+const SMART_SHUFFLE_BASE_STYLE = { padding: "8px 14px", borderRadius: 20, gap: 6, fontSize: 12, fontWeight: 600 } as const;
+
+function getSmartShuffleStyle(active: boolean, shuffling: boolean) {
+  return {
+    ...SMART_SHUFFLE_BASE_STYLE,
+    opacity: shuffling ? 0.6 : 1,
+    border: active ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.1)",
+    background: active
+      ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
+      : "var(--deckify-surface, rgba(255,255,255,0.06))",
+    color: active ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+  };
+}
+
 function renderLikedSongsHeader({
   title,
   visibleTracks,
@@ -86,9 +100,7 @@ function renderLikedSongsHeader({
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
       <div>
         <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{title}</h2>
-        <span style={{ fontSize: 12, opacity: 0.6 }}>
-          {visibleTracks.length} of {totalLabel} tracks
-        </span>
+        <span style={{ fontSize: 12, opacity: 0.6 }}>{visibleTracks.length} of {totalLabel} tracks</span>
       </div>
       <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {visibleTracks.length > 0 && (
@@ -101,24 +113,8 @@ function renderLikedSongsHeader({
             </InteractiveRow>
             <InteractiveRow
               data-testid="smart-shuffle-btn"
-              onClick={() => {
-                if (!smartShuffling) onSmartShuffle();
-              }}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 20,
-                gap: 6,
-                fontSize: 12,
-                fontWeight: 600,
-                opacity: smartShuffling ? 0.6 : 1,
-                border: smartShuffleActive
-                  ? "1px solid var(--deckify-accent, #1DB954)"
-                  : "1px solid rgba(255,255,255,0.1)",
-                background: smartShuffleActive
-                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
-                  : "var(--deckify-surface, rgba(255,255,255,0.06))",
-                color: smartShuffleActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
-              }}
+              onClick={() => { if (!smartShuffling) onSmartShuffle(); }}
+              style={getSmartShuffleStyle(smartShuffleActive, smartShuffling)}
             >
               <FaMagic size={11} /> {smartShuffleLabel}
             </InteractiveRow>
@@ -126,9 +122,7 @@ function renderLikedSongsHeader({
         )}
         <InteractiveRow
           aria-label={isPinned ? "Unpin from QAM" : "Pin to QAM"}
-          onClick={() =>
-            onTogglePin?.({ uri: "spotify:collection:tracks", name: "Liked Songs", type: "liked_songs", image_url: null })
-          }
+          onClick={() => onTogglePin?.({ uri: "spotify:collection:tracks", name: "Liked Songs", type: "liked_songs", image_url: null })}
           style={{
             padding: "8px 12px",
             borderRadius: 20,
