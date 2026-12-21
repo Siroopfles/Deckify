@@ -8,7 +8,7 @@
       "baseline_lines_pct": 100.0,
       "baseline_branches_pct": 92.86,
       "baseline_combined_pct": 99.87,
-      "floor": 99.8
+      "floor": 100.0
     },
     "core": {
       "source": "py_modules/core",
