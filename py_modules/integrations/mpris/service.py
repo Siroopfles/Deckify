@@ -5,7 +5,7 @@ import contextlib
 import os
 import struct
 import time
-from typing import Any
+from typing import Any, Callable
 
 from py_modules.core import resilience
 from py_modules.core.config import (
