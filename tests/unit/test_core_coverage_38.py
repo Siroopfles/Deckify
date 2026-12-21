@@ -92,14 +92,13 @@ class TestSupervisorCoverage(unittest.IsolatedAsyncioTestCase):
 
         async def _long() -> None:
             started.set()
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
-        t1 = sup.spawn("worker", _long)
-        assert t1 is not None
+        t1 = sup.spawn("worker", _long); assert t1 is not None
         await started.wait()
-        t2 = sup.spawn("worker", lambda: asyncio.sleep(0.01))
-        assert t2 is not None
-        await asyncio.sleep(0.03)
+        t2_done = asyncio.Event()
+        async def _short() -> None: t2_done.set()
+        t2 = sup.spawn("worker", _short); assert t2 is not None; await asyncio.wait_for(t2_done.wait(), timeout=2.0); await asyncio.sleep(0)
         self.assertTrue(t1.cancelled())
 
         # Failing task with restart=False returns None without crashing group
@@ -128,7 +127,7 @@ class TestSupervisorCoverage(unittest.IsolatedAsyncioTestCase):
 
         # cancel_task returns False for missing task, True for active
         self.assertFalse(sup.cancel_task("nonexistent"))
-        t_c = sup.spawn("cancellable", lambda: asyncio.sleep(10))
+        t_c = sup.spawn("cancellable", lambda: asyncio.Event().wait())
         assert t_c is not None
         self.assertTrue(sup.cancel_task("cancellable"))
 
@@ -148,7 +147,7 @@ class TestSupervisorCoverage(unittest.IsolatedAsyncioTestCase):
         await sup.start()
 
         async def _stuck() -> None:
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
         sup._runner_task = asyncio.create_task(_stuck())
         await sup.shutdown(timeout=0.02)
@@ -183,7 +182,8 @@ class TestFeatureRegistryCoverage(unittest.IsolatedAsyncioTestCase):
         reg, _ = self._make_registry()
         # With running loop
         reg._quarantine_sync("mpris", RuntimeError("sync boom"))
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
         self.assertTrue(reg._entries["mpris"].quarantined)
 
         # Without running loop
@@ -740,7 +740,7 @@ class TestSettingsRpcCoverage(unittest.IsolatedAsyncioTestCase):
             res = await settings_rpc.restore_profile_backup(plugin, "a.json", mode="overwrite")
             self.assertTrue(res["ok"])
             self.assertEqual(res["mode"], "replace")
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(0)
 
 
 class TestResilienceCoverage(unittest.IsolatedAsyncioTestCase):
@@ -811,7 +811,7 @@ class TestResilienceCoverage(unittest.IsolatedAsyncioTestCase):
             # process_payload with track_changed and no track_id triggers signature debounce
             res_ev = await srv.process_payload("PLAYER_EVENT=track_changed\nPOSITION_MS=10")
             assert res_ev is not None
-            await asyncio.sleep(0.05)
+            await asyncio.wait_for(srv._debounce_task, timeout=2.0) if srv._debounce_task else None
 
             # _handle_client reads payload and closes writer
             reader = AsyncMock()

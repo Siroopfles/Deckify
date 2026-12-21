@@ -1,23 +1,11 @@
 import asyncio
-import sys
-import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
-from py_modules.core import config as common  # noqa: E402
-from py_modules.domains.playback import volume  # noqa: E402
-from py_modules.domains.playback.volume import VoiceActivityDetector, VolumeFader, cosine_ease  # noqa: E402
+from py_modules.core import config as common
+from py_modules.domains.playback import volume
+from py_modules.domains.playback.volume import VoiceActivityDetector, VolumeFader, cosine_ease
 
 
 class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
@@ -197,13 +185,21 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
         self.fader._current_sink_volume = 100.0
         self.fader._cached_sink_input_id = "42"
 
-        with patch.object(self.fader, "_apply_sink_volume", new_callable=AsyncMock) as mock_apply, \
-             patch.object(self.fader, "_emit_state", new_callable=AsyncMock):
-            mock_apply.return_value = True
+        applied = asyncio.Event()
+        apply_count = 0
 
+        async def _count_apply(_sink_id: str, _pct: float) -> bool:
+            nonlocal apply_count
+            apply_count += 1
+            if apply_count >= 2:
+                applied.set()
+            return True
+
+        with patch.object(self.fader, "_apply_sink_volume", side_effect=_count_apply), \
+             patch.object(self.fader, "_emit_state", new_callable=AsyncMock):
             # Start a long fade down from 100.0 to 10.0 (over 2.0s)
             await self.fader.fade_to(10.0, 2.0)
-            await asyncio.sleep(0.12)  # Let a couple ticks progress
+            await asyncio.wait_for(applied.wait(), timeout=2.0)  # Wait for a couple ticks
 
             mid_volume = self.fader._current_sink_volume
             self.assertLess(mid_volume, 100.0)
@@ -272,14 +268,14 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
 
         await volume.boost_pa_volume(self.mock_plugin)
         self.assertTrue(self.mock_plugin._pa_volume_boosted)
-        self.assertEqual(self.fader._current_sink_volume, 150.0)
-        self.assertEqual(self.fader._target_sink_volume, 150.0)
+        self.assertEqual(self.fader._current_sink_volume, 100.0)
+        self.assertEqual(self.fader._target_sink_volume, 100.0)
 
     async def test_boost_pa_volume_respects_game_override_ducking_and_sleep_lock(self):
         self.mock_plugin._set_pa_volume_percent = AsyncMock(return_value=True)
         self.mock_plugin._volume_fader = self.fader
 
-        # 1. Unducked game override (volume_override=60, ducking_override=False) -> 150 * 0.60 = 90%
+        # 1. Unducked game override (volume_override=60, ducking_override=False) -> capped at 100%, * 0.60 = 60%
         self.fader._game_override = {
             "volume_override": 60,
             "ducking_override": False,
@@ -289,12 +285,12 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
         self.fader._current_sink_volume = 60.0
         self.fader._target_sink_volume = 60.0
         await volume.boost_pa_volume(self.mock_plugin)
-        self.mock_plugin._set_pa_volume_percent.assert_awaited_once_with(90)
+        self.mock_plugin._set_pa_volume_percent.assert_awaited_once_with(60)
         self.assertTrue(self.mock_plugin._pa_volume_boosted)
-        self.assertAlmostEqual(self.fader._current_sink_volume, 90.0, places=2)
-        self.assertAlmostEqual(self.fader._target_sink_volume, 90.0, places=2)
+        self.assertAlmostEqual(self.fader._current_sink_volume, 60.0, places=2)
+        self.assertAlmostEqual(self.fader._target_sink_volume, 60.0, places=2)
 
-        # 2. Ducked game override (volume_override=80, ducking_level_override=50) -> 150 * 0.80 * 0.50 = 60%
+        # 2. Ducked game override (volume_override=80, ducking_level_override=50) -> 100 * 0.80 * 0.50 = 40%
         self.mock_plugin._pa_volume_boosted = False
         self.mock_plugin._set_pa_volume_percent.reset_mock()
         self.fader._game_override = {
@@ -304,9 +300,9 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
         }
         self.fader._duck_reasons.add("game")
         await volume.boost_pa_volume(self.mock_plugin)
-        self.mock_plugin._set_pa_volume_percent.assert_awaited_once_with(60)
-        self.assertAlmostEqual(self.fader._current_sink_volume, 60.0, places=2)
-        self.assertAlmostEqual(self.fader._target_sink_volume, 60.0, places=2)
+        self.mock_plugin._set_pa_volume_percent.assert_awaited_once_with(40)
+        self.assertAlmostEqual(self.fader._current_sink_volume, 40.0, places=2)
+        self.assertAlmostEqual(self.fader._target_sink_volume, 40.0, places=2)
 
         # 3. Sleep locked -> 0%, never blasts 150%
         self.mock_plugin._pa_volume_boosted = False
@@ -534,7 +530,7 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
         async def slow_apply(sink_id: str, pct: float) -> bool:
             applied_volumes.append(pct)
             first_entered.set()
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(0)
             return True
 
         with patch.object(self.fader, "_execute_fade", side_effect=wrapped_exec), \

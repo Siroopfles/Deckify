@@ -95,7 +95,7 @@ class TestSecurityHardening(unittest.IsolatedAsyncioTestCase):
         plugin._pkce_verifier = "stale-verifier"
 
         async def _never():
-            await asyncio.sleep(3600)
+            await asyncio.Event().wait()
 
         plugin._oauth_timeout_task = asyncio.create_task(_never())
 

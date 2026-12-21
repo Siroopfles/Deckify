@@ -6,6 +6,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -29,15 +30,15 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
             if flaky_attempts < 3:
                 raise RuntimeError(f"boom #{flaky_attempts}")
             flaky_recovered.set()
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
         async def healthy_sibling() -> None:
             nonlocal sibling_ticks
             for _ in range(5):
                 sibling_ticks += 1
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0)
             sibling_done.set()
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
         with patch("py_modules.core.supervisor.decky.logger") as mock_logger:
             supervisor.spawn("flaky", flaky_task, restart=True, base_backoff_s=0.01, max_backoff_s=0.02)
@@ -64,7 +65,7 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
             nonlocal cancelled_observed
             started.set()
             try:
-                await asyncio.sleep(60)
+                await asyncio.Event().wait()
             except asyncio.CancelledError:
                 cancelled_observed = True
                 raise
@@ -84,11 +85,12 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
         supervisor = TaskSupervisor()
         await supervisor.start()
 
-        # 1. Real subprocess that ignores nothing and exits on terminate/kill
+        # 1. Real subprocess that blocks on stdin until terminated/killed
         real_proc = await asyncio.create_subprocess_exec(
             sys.executable,
             "-c",
-            "import time; time.sleep(30)",
+            "import sys; sys.stdin.read()",
+            stdin=asyncio.subprocess.PIPE,
             start_new_session=(os.name == "posix"),
         )
         supervisor.register_process(real_proc)
@@ -99,16 +101,18 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
         stub_proc.poll.return_value = None
         stub_proc.returncode = None
         wait_calls = 0
+        release_wait = threading.Event()
 
         def fake_wait() -> int:
             nonlocal wait_calls
             wait_calls += 1
             if wait_calls == 1:
-                import time
-                time.sleep(0.2)
+                release_wait.wait(timeout=0.2)
             stub_proc.returncode = -9
             stub_proc.poll.return_value = -9
             return -9
+
+        stub_proc.kill.side_effect = release_wait.set
 
         stub_proc.wait.side_effect = fake_wait
         supervisor.register_process(stub_proc)
@@ -126,17 +130,18 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
         stub_proc.poll.return_value = None
         stub_proc.returncode = None
         wait_calls = 0
+        release_wait = threading.Event()
 
         def fake_wait() -> int:
             nonlocal wait_calls
             wait_calls += 1
             if wait_calls == 1:
-                import time
-                time.sleep(0.25)
+                release_wait.wait(timeout=0.25)
             stub_proc.returncode = -9
             stub_proc.poll.return_value = -9
             return -9
 
+        stub_proc.kill.side_effect = release_wait.set
         stub_proc.wait.side_effect = fake_wait
         await terminate_process_tree(stub_proc, timeout=0.05)
         stub_proc.terminate.assert_called_once()

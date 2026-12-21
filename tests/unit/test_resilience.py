@@ -180,10 +180,10 @@ class TestLibrespotEventServer(unittest.IsolatedAsyncioTestCase):
         with patch.object(resilience.decky, "emit", new_callable=AsyncMock):
             await server.process_payload("PLAYER_EVENT=track_changed\nTRACK_ID=1111111111111111111111\n")
             first_task = server._debounce_task
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0)
             await server.process_payload("PLAYER_EVENT=track_changed\nTRACK_ID=2222222222222222222222\n")
             second_task = server._debounce_task
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0)
             await server.process_payload("PLAYER_EVENT=track_changed\nTRACK_ID=3333333333333333333333\n")
             # Duplicate identical track should not cancel or re-trigger
             third_task = server._debounce_task
@@ -195,7 +195,7 @@ class TestLibrespotEventServer(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(second_task.cancelled())
             self.plugin._poll_playback.assert_not_awaited()
 
-            await asyncio.sleep(0.12)
+            await asyncio.wait_for(third_task, timeout=2.0)
             self.plugin._poll_playback.assert_awaited_once()
             await server.stop()
 
@@ -434,17 +434,23 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
         )
         mgr.snapshot_from_state(was_playing=True, position_ms=15000, force=True)
 
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
         async def slow_kill():
-            await asyncio.sleep(0.05)
+            entered.set()
+            await release.wait()
 
         self.plugin._kill_librespot.side_effect = slow_kill
 
         with patch.object(resilience.decky, "emit", new_callable=AsyncMock):
             # Fire dbus (_on_deck_resume) and watchdog (_monitor_process) concurrently
-            r1, r2 = await asyncio.gather(
-                mgr.handle_wake_recovery(source="dbus"),
-                mgr.handle_wake_recovery(source="watchdog"),
-            )
+            t1 = asyncio.create_task(mgr.handle_wake_recovery(source="dbus"))
+            await asyncio.wait_for(entered.wait(), timeout=2.0)
+            t2 = asyncio.create_task(mgr.handle_wake_recovery(source="watchdog"))
+            await asyncio.sleep(0)
+            release.set()
+            r1, r2 = await asyncio.gather(t1, t2)
 
         # Exactly one recovery executed; the second was skipped by the 10s cooldown
         restored_count = sum(1 for r in (r1, r2) if r.get("restored"))

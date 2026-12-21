@@ -393,19 +393,20 @@ class LifecycleNonBlockingTests(unittest.IsolatedAsyncioTestCase):
     async def test_lifecycle_nonblocking_kill(self):
         import asyncio
         import subprocess
-        import time
+        import threading
 
         from py_modules.domains.audio import lifecycle
 
-        def _make_slow_proc(pid: int, sleep_s: float = 0.2, timeout_first: bool = False):
+        def _make_slow_proc(pid: int, wait_s: float = 0.2, timeout_first: bool = False):
             calls = {"wait": 0}
+            gate = threading.Event()
             proc = MagicMock()
             proc.pid = pid
             proc.poll.return_value = None
 
             def slow_wait(timeout=None):
                 calls["wait"] += 1
-                time.sleep(sleep_s)
+                gate.wait(timeout=wait_s)
                 if timeout_first and calls["wait"] == 1:
                     raise subprocess.TimeoutExpired(cmd="fake", timeout=timeout or 0)
                 return 0
@@ -431,7 +432,7 @@ class LifecycleNonBlockingTests(unittest.IsolatedAsyncioTestCase):
             nonlocal ticks
             while not done.is_set():
                 ticks += 1
-                await asyncio.sleep(0.02)
+                await asyncio.sleep(0)
 
         with (
             patch.object(lifecycle, "_build_deck_command", return_value=(["true"], {})),

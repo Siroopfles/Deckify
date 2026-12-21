@@ -37,7 +37,7 @@ class TestSupervisorIntegration(unittest.IsolatedAsyncioTestCase):
         async def _worker() -> None:
             started.set()
             try:
-                await asyncio.sleep(60)
+                await asyncio.Event().wait()
             except asyncio.CancelledError:
                 cancelled.set()
                 raise
@@ -61,7 +61,7 @@ class TestSupervisorIntegration(unittest.IsolatedAsyncioTestCase):
             raise RuntimeError("boom in supervised task")
 
         async def _healthy() -> None:
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(0)
             sibling_finished.set()
 
         with patch("py_modules.core.supervisor.decky.logger.warning") as mock_warn:

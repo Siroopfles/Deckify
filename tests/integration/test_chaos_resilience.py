@@ -172,7 +172,7 @@ class TestChaosResilience(unittest.IsolatedAsyncioTestCase):
         await supervisor.start()
 
         async def sleeper_task() -> None:
-            await asyncio.sleep(3600)
+            await asyncio.Event().wait()
 
         for cycle in range(5):
             supervisor.spawn(f"poll_cycle_{cycle}", sleeper_task)

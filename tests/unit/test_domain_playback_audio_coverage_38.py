@@ -25,19 +25,8 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
-
-from py_modules.domains.audio import engine  # noqa: E402
-from py_modules.domains.playback import (  # noqa: E402
+from py_modules.domains.audio import engine
+from py_modules.domains.playback import (
     controls,
     lyrics,
     polling,
@@ -1223,10 +1212,10 @@ class TestVolumeCoverage38(unittest.IsolatedAsyncioTestCase):
         with patch.object(volume, "_exec", new=AsyncMock(side_effect=RuntimeError("pa"))):
             self.assertFalse(await volume.set_pa_volume_percent(plugin, 120))
 
-        # _compute_boost_target & boost_pa_volume
-        self.assertEqual(volume._compute_boost_target(None), 150.0)
+        # _compute_boost_target & boost_pa_volume (capped at 100% by 49-03)
+        self.assertEqual(volume._compute_boost_target(None), 100.0)
         self.assertEqual(volume._compute_boost_target(SimpleNamespace(_sleep_locked=True)), 0.0)
-        self.assertEqual(volume._compute_boost_target(SimpleNamespace(_sleep_locked=False)), 150.0)
+        self.assertEqual(volume._compute_boost_target(SimpleNamespace(_sleep_locked=False)), 100.0)
         plugin._set_pa_volume_percent = AsyncMock(return_value=False)
         await volume.boost_pa_volume(plugin)
         self.assertFalse(plugin._pa_volume_boosted)
@@ -1658,9 +1647,10 @@ class TestExtraCoverage38(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(radio, "_try_cdp_station_radio", new=AsyncMock(return_value=[])),
             patch.object(radio, "_exec", new=AsyncMock(side_effect=SpotifyRateLimitError("429", retry_after=1.0))),
-            self.assertRaises(SpotifyRateLimitError),
         ):
-            await radio.start_radio(plugin, "artist", "a1")
+            rl_res = await radio.start_radio(plugin, "artist", "a1")
+        self.assertFalse(rl_res["ok"])
+        self.assertTrue(rl_res.get("rate_limited"))
 
         # Tier 3 track lookup + LRU eviction
         radio._reset_radio_cache()
@@ -1730,11 +1720,11 @@ class TestExtraCoverage38(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(engine._cdp_get_saved_episodes()["ok"])
             self.assertTrue(engine._cdp_set_playback_speed(1.5)["ok"])
 
-        # boost_pa_volume success with fader
+        # boost_pa_volume success with fader (capped at 100% by 49-03)
         fader_obj = SimpleNamespace(_sleep_locked=False, _fade_task=None, _compute_target_sink_volume=lambda: 120.0)
         p_b = _make_plugin(_volume_fader=fader_obj, _set_pa_volume_percent=AsyncMock(return_value=True))
         await volume.boost_pa_volume(p_b)
-        self.assertEqual(fader_obj._current_sink_volume, 120.0)
+        self.assertEqual(fader_obj._current_sink_volume, 100.0)
 
         # apply_equalizer_preset
         eq = SimpleNamespace(

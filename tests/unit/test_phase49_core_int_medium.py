@@ -228,7 +228,10 @@ def test_int_31_input_watch_suppresses_baseline_and_reopens_reused_path():
 
         with patch("py_modules.integrations.steam.input_watch.os.read", side_effect=reads):
             watcher._on_fd_readable("/dev/hidraw0")
-            await asyncio.sleep(0.05)
+            for _ in range(10):
+                await asyncio.sleep(0)
+                if emitted:
+                    break
 
         assert emitted == [(1, False, "hidraw")]
 
@@ -239,7 +242,10 @@ def test_int_31_input_watch_suppresses_baseline_and_reopens_reused_path():
             vendor_id=input_watch.VALVE_VENDOR_ID,
             product_id=0x1304,
         )
+        loop = asyncio.get_running_loop()
         with (
+            patch.object(loop, "add_reader"),
+            patch.object(loop, "remove_reader"),
             patch("py_modules.integrations.steam.input_watch.os.close") as mock_close,
             patch("py_modules.integrations.steam.input_watch.os.open", return_value=20),
         ):
