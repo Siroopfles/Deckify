@@ -429,7 +429,7 @@ export const ShuffleResultSchema = v.strictObject({
 
 export const RepeatResultSchema = v.strictObject({
   ok: v.boolean(),
-  repeat_state: v.optional(v.nullable(v.picklist(["off", "track", "context"]))),
+  repeat_state: v.optional(v.nullable(v.picklist(["off", "context", "track"]))),
   error: v.optional(v.nullable(v.string())),
 });
 

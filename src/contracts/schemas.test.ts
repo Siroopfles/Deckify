@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as v from "valibot";
 import * as validators from "./validators";
+import { isFeatureActive, normalizeFeatureStatuses, type FeatureStatus } from "./types";
 
 const fixtures = JSON.parse(
   readFileSync(resolve(process.cwd(), "tests/contract/fixtures/strict_schemas_fixtures.json"), "utf8"),
@@ -74,4 +75,33 @@ describe("cross-language v.strictObject contract schemas (TEST-03)", () => {
       });
     });
   }
+});
+
+describe("contracts/types feature status helpers", () => {
+  const sampleFeature: FeatureStatus = {
+    feature_id: "romanize",
+    label: "Romanize",
+    enabled: true,
+    running: true,
+    quarantined: false,
+  };
+
+  it("normalizeFeatureStatuses handles arrays, wrapped objects, invalid items, and non-objects", () => {
+    expect(normalizeFeatureStatuses([sampleFeature, null, "bad", {}])).toEqual([sampleFeature]);
+    expect(normalizeFeatureStatuses({ features: [sampleFeature, { nope: true }] })).toEqual([sampleFeature]);
+    expect(normalizeFeatureStatuses({ features: "not-array" })).toEqual([]);
+    expect(normalizeFeatureStatuses(null)).toEqual([]);
+    expect(normalizeFeatureStatuses("invalid")).toEqual([]);
+  });
+
+  it("isFeatureActive defaults to true when statuses are missing/empty/unlisted and checks enabled/quarantined", () => {
+    expect(isFeatureActive(undefined, "romanize")).toBe(true);
+    expect(isFeatureActive(null, "romanize")).toBe(true);
+    expect(isFeatureActive([], "romanize")).toBe(true);
+    expect(isFeatureActive([sampleFeature], "stats")).toBe(true);
+    expect(isFeatureActive([sampleFeature], "romanize")).toBe(true);
+    expect(isFeatureActive([{ ...sampleFeature, enabled: false }], "romanize")).toBe(false);
+    expect(isFeatureActive([{ ...sampleFeature, quarantined: true }], "romanize")).toBe(false);
+    expect(isFeatureActive([{ ...sampleFeature, enabled: false, quarantined: true }], "romanize")).toBe(false);
+  });
 });

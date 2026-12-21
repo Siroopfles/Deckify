@@ -93,7 +93,7 @@ class RepeatResult:
     """Result from set_repeat."""
 
     ok: bool
-    repeat_state: Literal["off", "track", "context"] | None = None
+    repeat_state: Literal["off", "context", "track"] | None = None
     error: str | None = None
 
 

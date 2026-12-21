@@ -251,8 +251,8 @@
               "type": "string",
               "enum": [
                 "off",
-                "track",
-                "context"
+                "context",
+                "track"
               ]
             },
             {

@@ -428,7 +428,7 @@ export interface ShuffleResult {
 
 export interface RepeatResult {
   ok: boolean;
-  repeat_state?: "off" | "track" | "context" | null;
+  repeat_state?: "off" | "context" | "track" | null;
   error?: string | null;
 }
 

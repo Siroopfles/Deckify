@@ -36,6 +36,12 @@ export default defineConfig({
         functions: 70,
         statements: 70,
         branches: 55,
+        "src/contracts/**/*.{ts,tsx}": {
+          lines: 100,
+          functions: 100,
+          statements: 100,
+          branches: 100,
+        },
       },
     },
   },
