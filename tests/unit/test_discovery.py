@@ -1471,25 +1471,10 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_librespot_cached_subtitle_and_uris_beat_web_mixes(self):
-        cached = {
-            "version": 2,
-            "profiles": {
-                "default": {
-                    "mixes": [
-                        {
-                            "id": "37i9dQZF1EP6YuccBxUcC1",
-                            "uri": "spotify:playlist:37i9dQZF1EP6YuccBxUcC1",
-                            "name": "daylist",
-                            "subtitle": "synthwave tuesday morning",
-                            "owner": "Spotify",
-                            "kind": "core",
-                            "tracks": [{"id": "t1", "uri": "spotify:track:t1", "name": "Song 1"}],
-                            "uris": ["spotify:track:t1"],
-                        }
-                    ]
-                }
-            },
-        }
+        mix_item = {"id": "37i9dQZF1EP6YuccBxUcC1", "uri": "spotify:playlist:37i9dQZF1EP6YuccBxUcC1", "name": "daylist",
+                    "subtitle": "synthwave tuesday morning", "owner": "Spotify", "kind": "core",
+                    "tracks": [{"id": "t1", "uri": "spotify:track:t1", "name": "Song 1"}], "uris": ["spotify:track:t1"]}
+        cached = {"version": 2, "profiles": {"default": {"mixes": [mix_item]}}}
         web_playlists = {
             "items": [
                 {

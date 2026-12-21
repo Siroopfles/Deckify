@@ -121,7 +121,6 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
 
     async def test_track_radio_tier3_top_tracks_403_uses_search_synthesis(self):
         plugin = make_plugin("spotify_client")
-        search_qs: list[str] = []
 
         async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None, **_kwargs):
             if endpoint == "recommendations":
@@ -131,7 +130,6 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
             if endpoint == "artists/art-9/top-tracks":
                 raise urllib.error.HTTPError("https://api.spotify.com", 403, "Forbidden", {}, None)
             if endpoint == "search":
-                search_qs.append(params["q"])
                 if params.get("type") == "playlist":
                     return {"playlists": {"items": []}}
                 if params["q"] == 'artist:"Artist Nine"':
@@ -480,10 +478,7 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
             seen.append((endpoint, params))
             return {"total": 0, "items": []}
 
-        # DOM-14: path-injection artist_id is rejected before any API call
-        inj_res = await rpc_library.get_artist_all_tracks(plugin, "art/1?x=2", album_offset=-5, album_limit=99)
-        self.assertFalse(inj_res.get("ok"))
-
+        self.assertFalse((await rpc_library.get_artist_all_tracks(plugin, "art/1?x=2")).get("ok"))
         with patch.object(lib_catalog, "_exec", side_effect=fake_exec):
             res = await rpc_library.get_artist_all_tracks(plugin, "art_1", album_offset=-5, album_limit=99)
 
@@ -496,17 +491,10 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
     async def test_get_artist_info_returns_proxied_artist_and_delegates_on_plugin(self):
         plugin = make_plugin("spotify_client")
 
-        # DOM-14: artist_id containing whitespace is rejected before any API call
         self.assertFalse((await rpc_library.get_artist_info(plugin, " art 1 ")).get("ok"))
-
         async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None):
             self.assertEqual(endpoint, "artists/art_1")
-            return {
-                "id": "art_1",
-                "name": "Artist One",
-                "uri": "spotify:artist:art_1",
-                "images": [{"url": "https://i.scdn.co/image/art1"}],
-            }
+            return {"id": "art_1", "name": "Artist One", "uri": "spotify:artist:art_1", "images": [{"url": "https://i.scdn.co/image/art1"}]}
 
         with (
             patch.object(lib_catalog, "_exec", side_effect=fake_exec),

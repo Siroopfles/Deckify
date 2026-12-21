@@ -140,17 +140,8 @@ class TestPlaylistsCoverage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(playlists._get_cached_mix_tracks("p1"), [])
             self.assertEqual(playlists._get_cached_mix_meta("p1"), ("", ""))
 
-        cache_state = {
-            "version": 2,
-            "profiles": {
-                "default": {
-                    "mixes": [
-                        "not-a-dict",
-                        {"id": "mix1", "uri": "spotify:playlist:mix1", "name": "Old", "tracks": [{"uri": "t0"}]},
-                    ]
-                }
-            },
-        }
+        m = {"id": "mix1", "uri": "spotify:playlist:mix1", "name": "Old", "tracks": [{"uri": "t0"}]}
+        cache_state = {"version": 2, "profiles": {"default": {"mixes": ["not-a-dict", m]}}}
         saved: list[dict] = []
         with (
             mock.patch.object(playlists, "load_discovery_mixes_cache", return_value=cache_state),
