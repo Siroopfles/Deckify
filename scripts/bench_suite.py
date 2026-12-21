@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -63,22 +63,43 @@ def _bench_rpc_dispatch(root: Path, iterations: int = 200) -> float:
     return round(statistics.median(samples), 4)
 
 
-def _bench_image_proxy(iterations: int = 200) -> float:
-    """Measure median Base64 image proxy encoding latency (ms per 64KB payload)."""
+def _bench_image_proxy(root: Path, iterations: int = 200) -> float:
+    """Measure median cached `images.proxy.get_image()` latency (ms per 64KB PNG)."""
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from py_modules.integrations.images import proxy
+
     payload = b"\x89PNG\r\n\x1a\n" + (b"\x42" * (64 * 1024 - 8))
-    samples: list[float] = []
-    for _ in range(iterations):
-        t0 = time.perf_counter()
-        _ = base64.b64encode(payload).decode("ascii")
-        samples.append((time.perf_counter() - t0) * 1000.0)
-    return round(statistics.median(samples), 4)
+    original_cache_dir = proxy.IMAGE_CACHE_DIR
+    with tempfile.TemporaryDirectory(prefix="deckify-bench-img-") as tmp_dir:
+        proxy.IMAGE_CACHE_DIR = tmp_dir
+        try:
+            digest = proxy.store_local_cover("bench:cover:64kb", "image/png", payload)
+            url = f"{proxy.LOCAL_COVER_PREFIX}{digest}"
+            # Verify real proxy output before timing loop.
+            probe = proxy.get_image(url)
+            if not probe or not probe.startswith("data:image/png;base64,"):
+                raise RuntimeError("image proxy benchmark probe did not return a PNG data URI")
+            samples: list[float] = []
+            for _ in range(iterations):
+                t0 = time.perf_counter()
+                result = proxy.get_image(url)
+                samples.append((time.perf_counter() - t0) * 1000.0)
+                if result is None:
+                    raise RuntimeError("image proxy benchmark call returned None")
+            return round(statistics.median(samples), 4)
+        finally:
+            proxy.IMAGE_CACHE_DIR = original_cache_dir
 
 
-def _bench_js_bundle_parse(root: Path) -> tuple[float, bool]:
-    """Measure `new vm.Script(dist/index.js)` parse time in ms via Node."""
+def _bench_js_bundle_parse(root: Path) -> float:
+    """Measure `new vm.SourceTextModule(dist/index.js)` parse time in ms via Node."""
     bundle_path = root / "dist" / "index.js"
     if not bundle_path.is_file():
-        return (0.0, True)
+        raise FileNotFoundError(
+            f"Required JS bundle not found: {bundle_path}. "
+            "Run `pnpm run build` before running bench_suite.py."
+        )
     node_code = (
         "import fs from 'fs'; "
         "import vm from 'vm'; "
@@ -95,23 +116,18 @@ def _bench_js_bundle_parse(root: Path) -> tuple[float, bool]:
         text=True,
         check=True,
     )
-    return (round(float(proc.stdout.strip().splitlines()[-1]), 3), False)
+    return round(float(proc.stdout.strip().splitlines()[-1]), 3)
 
 
 def run_benchmarks(root: Path) -> tuple[dict[str, float], set[str]]:
     """Run all 4 micro-benchmarks and return (metrics_dict, skipped_keys)."""
-    skipped: set[str] = set()
-    js_ms, js_skipped = _bench_js_bundle_parse(root)
-    if js_skipped:
-        skipped.add("js_bundle_parse_ms")
-
     metrics: dict[str, float] = {
         "main_startup_ms": _bench_main_startup(root),
         "rpc_dispatch_ms": _bench_rpc_dispatch(root),
-        "image_proxy_ms": _bench_image_proxy(),
-        "js_bundle_parse_ms": js_ms,
+        "image_proxy_ms": _bench_image_proxy(root),
+        "js_bundle_parse_ms": _bench_js_bundle_parse(root),
     }
-    return metrics, skipped
+    return metrics, set()
 
 
 def evaluate_results(

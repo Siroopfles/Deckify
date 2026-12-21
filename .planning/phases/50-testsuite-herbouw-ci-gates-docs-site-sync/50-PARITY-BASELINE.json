@@ -1,17 +1,40 @@
 {
+  "_meta": {
+    "phase": "50-testsuite-herbouw-ci-gates-docs-site-sync",
+    "plan": "50-19",
+    "task": "Task 3 (bench_suite + parity baseline)",
+    "snapshot_reason": "Definitive post-rebuild parity baseline after Phase 50 testsuite rebuild (strictly above previous snapshot on all suites and metrics).",
+    "previous_baseline": {
+      "python": {
+        "files": 132,
+        "test_cases": 1552,
+        "assertions": 8284
+      },
+      "vitest": {
+        "files": 80,
+        "test_cases": 666,
+        "assertions": 2981
+      },
+      "total": {
+        "files": 212,
+        "test_cases": 2218,
+        "assertions": 11265
+      }
+    }
+  },
   "python": {
-    "files": 132,
-    "test_cases": 1552,
-    "assertions": 8284
+    "files": 140,
+    "test_cases": 1607,
+    "assertions": 8545
   },
   "vitest": {
-    "files": 80,
-    "test_cases": 666,
-    "assertions": 2981
+    "files": 85,
+    "test_cases": 694,
+    "assertions": 3114
   },
   "total": {
-    "files": 212,
-    "test_cases": 2218,
-    "assertions": 11265
+    "files": 225,
+    "test_cases": 2301,
+    "assertions": 11659
   }
 }
