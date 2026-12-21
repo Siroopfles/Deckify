@@ -5,6 +5,7 @@ import { FaCheck, FaHeadphones, FaMusic, FaSpotify, FaVolumeUp } from "react-ico
 import { rpcClient } from "../../core/rpcClient";
 import { SUPPORTED_LOCALES, SupportedLocale, useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { OnboardingFooter } from "./OnboardingFooter";
 
 export interface OnboardingFlatpakStatus {
   state?: string;
@@ -746,55 +747,15 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
           )}
         </div>
 
-        <Focusable
-          flow-children="horizontal"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-          }}
-        >
-          <DeckifyPillButton
-            data-testid="onboarding-skip-btn"
-            disabled={saving}
-            onClick={() => void handleSkip()}
-            style={{ background: "transparent" }}
-          >
-            {t("onboarding.skipForNow")}
-          </DeckifyPillButton>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {step > 1 && (
-              <DeckifyPillButton
-                data-testid="onboarding-back-btn"
-                disabled={saving}
-                onClick={handleBack}
-              >
-                {t("onboarding.back")}
-              </DeckifyPillButton>
-            )}
-            {step < TOTAL_STEPS ? (
-              <DeckifyPillButton
-                data-testid="onboarding-next-btn"
-                active
-                disabled={saving}
-                onClick={handleNext}
-              >
-                {t("onboarding.next")}
-              </DeckifyPillButton>
-            ) : (
-              <DeckifyPillButton
-                data-testid="onboarding-finish-btn"
-                active
-                disabled={saving}
-                onClick={() => void handleFinish()}
-              >
-                {t("onboarding.finish")}
-              </DeckifyPillButton>
-            )}
-          </div>
-        </Focusable>
+        <OnboardingFooter
+          step={step}
+          totalSteps={TOTAL_STEPS}
+          saving={saving}
+          onSkip={() => void handleSkip()}
+          onBack={handleBack}
+          onNext={handleNext}
+          onFinish={() => void handleFinish()}
+        />
       </Focusable>
     </div>
   );
