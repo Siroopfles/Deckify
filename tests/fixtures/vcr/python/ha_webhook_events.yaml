@@ -1,0 +1,60 @@
+interactions:
+- request:
+    body: '{"event":"play","timestamp":1700000000.0,"source":"deckify","data":{"title":"Offline Track","artist":"Deckify"}}'
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - Bearer REDACTED
+      Content-Type:
+      - application/json
+    method: POST
+    uri: http://192.168.1.50:8123/api/webhook/deckify-ok
+  response:
+    body:
+      string: '{"ok": true}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - Bearer REDACTED
+      Content-Type:
+      - application/json
+    method: POST
+    uri: http://192.168.1.50:8123/api/webhook/deckify-401
+  response:
+    body:
+      string: '{"message": "Unauthorized"}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 401
+      message: Unauthorized
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+    method: POST
+    uri: http://192.168.1.50:8123/api/webhook/deckify-redirect
+  response:
+    body:
+      string: ''
+    headers:
+      Location:
+      - http://192.168.1.50:8123/elsewhere
+    status:
+      code: 302
+      message: Found
+version: 1

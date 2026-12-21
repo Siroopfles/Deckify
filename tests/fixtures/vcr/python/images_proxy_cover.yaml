@@ -1,0 +1,35 @@
+interactions:
+- request:
+    body: null
+    headers:
+      User-Agent:
+      - Deckify/1.0
+    method: GET
+    uri: https://i.scdn.co/image/ab67616d0000b273vcrfixture01
+  response:
+    body:
+      string: !!binary |
+        iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+    headers:
+      Content-Type:
+      - image/png
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      User-Agent:
+      - Deckify/1.0
+    method: GET
+    uri: https://i.scdn.co/image/badcontenttype01
+  response:
+    body:
+      string: '<html>not an image</html>'
+    headers:
+      Content-Type:
+      - text/html
+    status:
+      code: 200
+      message: OK
+version: 1
