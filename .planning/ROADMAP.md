@@ -125,7 +125,7 @@
 
 ## Active Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
 
-Source: [Deckify Complete Audit Report.md](../Deckify%20Complete%20Audit%20Report.md) (272 findings across 12 maps, baseline **4.9 / 10**) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`).
+Source: [Deckify Complete Audit Report.md](../docs/internal/Deckify%20Complete%20Audit%20Report.md) (272 findings across 12 maps, baseline **4.9 / 10**) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`).
 Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.md) (**280** checkboxes, 0 missing).
 
 - [x] **Phase 46: Stop de Bloeding — Data-Loss, Shutdown, Loops & Release-Integriteit** (27 items) — Fix destructive RPC contract swaps (`setSleepTimer`, `restoreProfileBackup`, `reorderPlaylistTracks`, `reorderQueueTrack`, `startRadio`), `release.yml`/`stryker.config.json`/`settings.json`/`test_codegen_contracts.py`, infinite loops (`useTranslation`, `onSwitched`, `closeModal`, `loadLikedTracks`, `createStoreHook`), `factory_reset`, `PlaylistCleanerModal`, `sleep_timer`, and Pocket Mode / Onboarding lockout traps. (completed 2026-12-15)

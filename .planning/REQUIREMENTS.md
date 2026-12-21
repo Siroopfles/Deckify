@@ -1,6 +1,6 @@
 # Requirements: Deckify v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
 
-**Bron:** [Deckify Complete Audit Report.md](../Deckify%20Complete%20Audit%20Report.md) (12 mappen, **272** bevindingen, totaalscore nulmeting **4,9 / 10**)
+**Bron:** [Deckify Complete Audit Report.md](../docs/internal/Deckify%20Complete%20Audit%20Report.md) (12 mappen, **272** bevindingen, totaalscore nulmeting **4,9 / 10**)
 **Aangevuld met:** 8 doorgeschoven UAT/verification-items uit `v0.9.0-beta.1` (`DEF-01`..`DEF-08`)
 **Totaal aantal traceerbare requirements:** **280** (0 ontbrekend, 0 dubbel)
 
