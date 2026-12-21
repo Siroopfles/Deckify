@@ -11,6 +11,91 @@ import { VirtualList } from "../../shared/components/VirtualList";
 
 import { GAMING_MOOD_TILES, GamingMoodTile, SearchHandlers, SearchResultsView, SearchTabProps, buildOfflineSearchResults, renderTileIcon, useSearchController } from "./SearchTab";
 
+const RecentSearchPill: FC<{
+  query: string;
+  onSelectHistory: (q: string) => void;
+  onRemoveHistory: (q: string) => void;
+  onFocusHistoryPill?: (query: string | null) => void;
+}> = ({ query: q, onSelectHistory, onRemoveHistory, onFocusHistoryPill }) => (
+  <Focusable
+    flow-children="horizontal"
+    style={{
+      display: "flex",
+      alignItems: "center",
+      minHeight: 36,
+      borderRadius: 18,
+      background: "rgba(255,255,255,0.08)",
+      maxWidth: 240,
+    }}
+  >
+    <InteractiveRow
+      data-deckify-list-item="true"
+      data-deckify-label={q}
+      onFocus={() => onFocusHistoryPill?.(q)}
+      onBlur={() => onFocusHistoryPill?.(null)}
+      onClick={() => onSelectHistory(q)}
+      onKeyDown={(e) => {
+        if (
+          e?.key === "Delete" ||
+          e?.key === "Backspace" ||
+          e?.key === "y" ||
+          e?.key === "Y" ||
+          e?.key === "x" ||
+          e?.key === "X"
+        ) {
+          e.preventDefault?.();
+          onFocusHistoryPill?.(null);
+          onRemoveHistory(q);
+        }
+      }}
+      style={{
+        minHeight: 36,
+        padding: "4px 6px 4px 14px",
+        borderRadius: "18px 0 0 18px",
+        background: "transparent",
+        width: "auto",
+        minWidth: 0,
+        flex: 1,
+      }}
+    >
+      <span
+        style={{
+          minWidth: 0,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          fontSize: 12,
+          fontWeight: 600,
+        }}
+      >
+        {q}
+      </span>
+    </InteractiveRow>
+    <InteractiveRow
+      aria-label={`Remove ${q}`}
+      onClick={(e) => {
+        e?.stopPropagation?.();
+        onFocusHistoryPill?.(null);
+        onRemoveHistory(q);
+      }}
+      style={{
+        minHeight: 36,
+        padding: "4px 12px 4px 4px",
+        borderRadius: "0 18px 18px 0",
+        background: "transparent",
+        width: "auto",
+        minWidth: "auto",
+        opacity: 0.7,
+        fontWeight: 700,
+        flexShrink: 0,
+        fontSize: 13,
+      }}
+    >
+      ×
+    </InteractiveRow>
+  </Focusable>
+);
+
 const RecentSearchesSection: FC<{
   searchHistory: string[];
   onSelectHistory: (q: string) => void;
@@ -37,84 +122,13 @@ const RecentSearchesSection: FC<{
       </div>
       <Focusable flow-children="horizontal" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         {visibleHistory.map((q) => (
-          <Focusable
+          <RecentSearchPill
             key={q}
-            flow-children="horizontal"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              minHeight: 36,
-              borderRadius: 18,
-              background: "rgba(255,255,255,0.08)",
-              maxWidth: 240,
-            }}
-          >
-            <InteractiveRow
-              data-deckify-list-item="true"
-              data-deckify-label={q}
-              onFocus={() => onFocusHistoryPill?.(q)}
-              onBlur={() => onFocusHistoryPill?.(null)}
-              onClick={() => onSelectHistory(q)}
-              onKeyDown={(e) => {
-                if (
-                  e?.key === "Delete" ||
-                  e?.key === "Backspace" ||
-                  e?.key === "y" ||
-                  e?.key === "Y" ||
-                  e?.key === "x" ||
-                  e?.key === "X"
-                ) {
-                  e.preventDefault?.();
-                  onFocusHistoryPill?.(null);
-                  onRemoveHistory(q);
-                }
-              }}
-              style={{
-                minHeight: 36,
-                padding: "4px 6px 4px 14px",
-                borderRadius: "18px 0 0 18px",
-                background: "transparent",
-                width: "auto",
-                minWidth: 0,
-                flex: 1,
-              }}
-            >
-              <span
-                style={{
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                {q}
-              </span>
-            </InteractiveRow>
-            <InteractiveRow
-              aria-label={`Remove ${q}`}
-              onClick={(e) => {
-                e?.stopPropagation?.();
-                onFocusHistoryPill?.(null);
-                onRemoveHistory(q);
-              }}
-              style={{
-                minHeight: 36,
-                padding: "4px 12px 4px 4px",
-                borderRadius: "0 18px 18px 0",
-                background: "transparent",
-                width: "auto",
-                minWidth: "auto",
-                opacity: 0.7,
-                fontWeight: 700,
-                flexShrink: 0,
-                fontSize: 13,
-              }}
-            >
-              ×
-            </InteractiveRow>
-          </Focusable>
+            query={q}
+            onSelectHistory={onSelectHistory}
+            onRemoveHistory={onRemoveHistory}
+            onFocusHistoryPill={onFocusHistoryPill}
+          />
         ))}
       </Focusable>
     </div>

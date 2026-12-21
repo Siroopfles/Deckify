@@ -175,6 +175,57 @@ const VirtualizedLocalTrackList: FC<{
   );
 };
 
+const LocalTrackInfoText: FC<{
+  title: string;
+  subtitle: string;
+  isActive: boolean;
+}> = ({ title, subtitle, isActive }) => (
+  <div style={{ flex: 1, minWidth: 0 }}>
+    <div
+      style={{
+        fontSize: 14, fontWeight: 600,
+        color: isActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+      }}
+    >
+      {title}
+    </div>
+    <div
+      style={{
+        fontSize: 12, fontWeight: 400,
+        color: "var(--deckify-text-muted, #B8BCBF)",
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+      }}
+    >
+      {subtitle}
+    </div>
+  </div>
+);
+
+const LocalTrackBadges: FC<{ formatLabel: string; durationMs: number }> = ({ formatLabel, durationMs }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span
+        style={{
+          fontSize: 12, fontWeight: 600, padding: "2px 6px", borderRadius: 4,
+          border: "1px solid rgba(255,255,255,0.16)", color: "var(--deckify-text-muted, #B8BCBF)", flexShrink: 0,
+        }}
+      >
+        {t("localMusic.formatBadge", { format: formatLabel })}
+      </span>
+      <span
+        style={{
+          fontSize: 12, fontWeight: 400, color: "var(--deckify-text-muted, #B8BCBF)",
+          fontVariantNumeric: "tabular-nums", minWidth: 36, textAlign: "right", flexShrink: 0,
+        }}
+      >
+        {formatMs(durationMs)}
+      </span>
+    </>
+  );
+};
+
 export const LocalMusicTab: FC<LocalMusicTabProps> = ({
   onOpenSettingsFolders,
   showToast,
@@ -432,60 +483,8 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
             style={{ borderRadius: 6, flexShrink: 0 }}
             fallback={<FaMusic size={14} color="var(--deckify-text-muted, #B8BCBF)" />}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 600,
-                color: isActive
-                  ? "var(--deckify-accent, #1DB954)"
-                  : "var(--deckify-text, #FFFFFF)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {title}
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 400,
-                color: "var(--deckify-text-muted, #B8BCBF)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {subtitle}
-            </div>
-          </div>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              padding: "2px 6px",
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.16)",
-              color: "var(--deckify-text-muted, #B8BCBF)",
-              flexShrink: 0,
-            }}
-          >
-            {t("localMusic.formatBadge", { format: formatLabel })}
-          </span>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 400,
-              color: "var(--deckify-text-muted, #B8BCBF)",
-              fontVariantNumeric: "tabular-nums",
-              minWidth: 36,
-              textAlign: "right",
-              flexShrink: 0,
-            }}
-          >
-            {formatMs(track.duration_ms ?? 0)}
-          </span>
+          <LocalTrackInfoText title={title} subtitle={subtitle} isActive={isActive} />
+          <LocalTrackBadges formatLabel={formatLabel} durationMs={track.duration_ms ?? 0} />
         </InteractiveRow>
         <DeckifyPillButton
           data-testid="local-track-like-btn"

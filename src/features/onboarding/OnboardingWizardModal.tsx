@@ -123,28 +123,10 @@ function useOnboardingFocusRestore(
   }, [containerRef]);
 }
 
-export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
-  isAuthenticated,
-  initialEngine = "librespot",
-  initialDynamicGlow = true,
-  initialVolume = 70,
-  initialAudioQuality = "320",
-  initialAutoDucking = true,
-  onStartLogin,
-  onClose,
-  onCompleted,
-  showToast,
-}) => {
-  const { t, locale, setUiLanguage } = useTranslation();
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  useOnboardingFocusRestore(containerRef, onClose);
-  const [step, setStep] = useState<OnboardingStep>(1);
-  const [dynamicGlow, setDynamicGlow] = useState<boolean>(initialDynamicGlow);
-  const [engine, setEngine] = useState<OnboardingEngine>(initialEngine);
-  const [volume, setVolume] = useState<number>(clampVolumePercent(initialVolume));
-  const [audioQuality, setAudioQuality] = useState<OnboardingAudioQuality>(initialAudioQuality);
-  const [autoDucking, setAutoDucking] = useState<boolean>(initialAutoDucking);
-  const [saving, setSaving] = useState(false);
+function useOnboardingFlatpakInstaller(
+  showToast: OnboardingWizardModalProps["showToast"],
+  t: ReturnType<typeof useTranslation>["t"],
+) {
   const [flatpakStatus, setFlatpakStatus] = useState<OnboardingFlatpakStatus | null>(null);
   const [flatpakBusy, setFlatpakBusy] = useState(false);
 
@@ -217,6 +199,49 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   const flatpakPercent = Number.isFinite(rawFlatpakPercent)
     ? Math.max(0, Math.min(100, Math.round(rawFlatpakPercent)))
     : 0;
+
+  return {
+    flatpakStatus,
+    flatpakBusy,
+    showFlatpakInstaller,
+    flatpakInstalling,
+    flatpakPercent,
+    handleInstallFlatpak,
+    handleCancelFlatpak,
+  };
+}
+
+export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
+  isAuthenticated,
+  initialEngine = "librespot",
+  initialDynamicGlow = true,
+  initialVolume = 70,
+  initialAudioQuality = "320",
+  initialAutoDucking = true,
+  onStartLogin,
+  onClose,
+  onCompleted,
+  showToast,
+}) => {
+  const { t, locale, setUiLanguage } = useTranslation();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useOnboardingFocusRestore(containerRef, onClose);
+  const [step, setStep] = useState<OnboardingStep>(1);
+  const [dynamicGlow, setDynamicGlow] = useState<boolean>(initialDynamicGlow);
+  const [engine, setEngine] = useState<OnboardingEngine>(initialEngine);
+  const [volume, setVolume] = useState<number>(clampVolumePercent(initialVolume));
+  const [audioQuality, setAudioQuality] = useState<OnboardingAudioQuality>(initialAudioQuality);
+  const [autoDucking, setAutoDucking] = useState<boolean>(initialAutoDucking);
+  const [saving, setSaving] = useState(false);
+  const {
+    flatpakStatus,
+    flatpakBusy,
+    showFlatpakInstaller,
+    flatpakInstalling,
+    flatpakPercent,
+    handleInstallFlatpak,
+    handleCancelFlatpak,
+  } = useOnboardingFlatpakInstaller(showToast, t);
 
   const handleSelectLocale = (nextLocale: SupportedLocale) => {
     setUiLanguage(nextLocale);

@@ -313,6 +313,39 @@ function createScrubHandlers(
   };
 }
 
+const ChapterMarkers: FC<{
+  chapters?: Array<{ startMs: number }>;
+  durationMs: number;
+  effectivePositionMs: number;
+}> = ({ chapters, durationMs, effectivePositionMs }) => {
+  if (!chapters || chapters.length < 2 || durationMs <= 0) return null;
+  return (
+    <>
+      {chapters.map((ch) => {
+        const pct = Math.min(100, Math.max(0, (ch.startMs / durationMs) * 100));
+        const isPassed = effectivePositionMs >= ch.startMs;
+        return (
+          <div
+            key={ch.startMs}
+            data-testid="chapter-marker"
+            style={{
+              position: "absolute",
+              left: `${pct}%`,
+              top: "50%",
+              transform: "translate(-50%, -50%)",
+              width: 2,
+              height: 10,
+              borderRadius: 1,
+              background: isPassed ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.45)",
+              pointerEvents: "none",
+            }}
+          />
+        );
+      })}
+    </>
+  );
+};
+
 export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, currentPositionMs, clockController, handleSeekDelta, onSeekPlayback, chapters }) => {
   const livePositionMs = useClockPosition(
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
@@ -386,27 +419,11 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
         >
           <div style={{ width: "100%", height: 12, background: "rgba(255,255,255,0.15)", borderRadius: 6, overflow: "visible", pointerEvents: "none", position: "relative" }}>
             <ProgressFillTrack progressPercent={progressPercent} isFocused={isActive} />
-            {chapters && chapters.length >= 2 && durationMs > 0 && chapters.map((ch) => {
-              const pct = Math.min(100, Math.max(0, (ch.startMs / durationMs) * 100));
-              const isPassed = effectivePositionMs >= ch.startMs;
-              return (
-                <div
-                  key={ch.startMs}
-                  data-testid="chapter-marker"
-                  style={{
-                    position: "absolute",
-                    left: `${pct}%`,
-                    top: "50%",
-                    transform: "translate(-50%, -50%)",
-                    width: 2,
-                    height: 10,
-                    borderRadius: 1,
-                    background: isPassed ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.45)",
-                    pointerEvents: "none",
-                  }}
-                />
-              );
-            })}
+            <ChapterMarkers
+              chapters={chapters}
+              durationMs={durationMs}
+              effectivePositionMs={effectivePositionMs}
+            />
           </div>
         </div>
       </Focusable>
@@ -470,17 +487,28 @@ function readTrackDescription(track?: TrackMeta | TrackItem | null): string {
   return typeof raw === "string" ? raw : "";
 }
 
-export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
-  const { status, currentPositionMs, clockController, playbackSpeed, switchingToDeck = false } = props;
-  const { t } = useTranslation();
-  const { animationsSuspended } = useAccentTheme();
-  const vm = useNowPlayingViewModel(status, playbackSpeed);
-  const { badgesEnabled, keyFormat, allowExternalFallback } = readAudioFeatureSettings(status);
-  const trackId = extractSpotifyTrackId(vm.track);
-  const audioFeature = useTrackAudioFeatures(trackId, badgesEnabled, vm.isSpoken, allowExternalFallback);
+const PocketModeLaunchButton: FC<{ label: string }> = ({ label }) => (
+  <Focusable
+    flow-children="horizontal"
+    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 }}
+  >
+    <DeckifyPillButton
+      data-testid="now-playing-pocket-mode-btn"
+      onClick={() => {
+        void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+        }
+      }}
+      style={{ minHeight: 34, padding: "6px 14px", fontSize: 12, fontWeight: 600 }}
+    >
+      <FaMoon size={12} />
+      <span>{label}</span>
+    </DeckifyPillButton>
+  </Focusable>
+);
 
-  const canvasOptIn = Boolean(status?.settings?.canvas_enabled);
-  const trackUri = vm.track?.uri || (trackId ? `spotify:track:${trackId}` : "");
+function useTrackCanvasUrl(canvasOptIn: boolean, animationsSuspended: boolean, trackUri: string) {
   const [canvasUrl, setCanvasUrl] = useState<string | null>(null);
   const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
 
@@ -504,113 +532,86 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
     };
   }, [canvasOptIn, animationsSuspended, trackUri]);
 
-  const activeCanvasUrl = canvasOptIn && !animationsSuspended && !canvasFailed ? canvasUrl : null;
+  return {
+    activeCanvasUrl: canvasOptIn && !animationsSuspended && !canvasFailed ? canvasUrl : null,
+    onCanvasError: () => setCanvasFailed(true),
+  };
+}
 
-  const trackDescription = readTrackDescription(vm.track);
-  const trackDurationMs = vm.track?.duration_ms ?? 0;
+const NowPlayingTitleBlock: FC<{
+  name?: string | null;
+  artist?: string | null;
+  hasBadge: boolean;
+}> = ({ name, artist, hasBadge }) => (
+  <>
+    <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px 0", color: "#fff" }}>
+      {name || "Playback Idle"}
+    </h1>
+    <p style={{ fontSize: 15, opacity: 0.7, margin: hasBadge ? "0 0 8px 0" : "0 0 16px 0" }}>
+      {artist || "Start playing on Spotify or pick a pinned playlist below to begin."}
+    </p>
+  </>
+);
+
+function useSpokenChapters(track: TrackMeta | TrackItem | null | undefined, isSpoken: boolean, trackId: string | null) {
+  const trackDescription = readTrackDescription(track);
+  const trackDurationMs = track?.duration_ms ?? 0;
   const chapters = useMemo(
-    () => (vm.isSpoken ? parsePodcastChapters(trackDescription, trackDurationMs) : []),
-    [vm.isSpoken, trackDescription, trackDurationMs],
+    () => (isSpoken ? parsePodcastChapters(trackDescription, trackDurationMs) : []),
+    [isSpoken, trackDescription, trackDurationMs],
   );
   const [chaptersExpanded, setChaptersExpanded] = useState(false);
   useEffect(() => {
     setChaptersExpanded(false);
-  }, [trackId, vm.track?.uri]);
+  }, [trackId, track?.uri]);
+  return { chapters, chaptersExpanded, toggleChaptersExpanded: () => setChaptersExpanded((prev) => !prev) };
+}
+
+export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
+  const { status, currentPositionMs, clockController, playbackSpeed, switchingToDeck = false } = props;
+  const { t } = useTranslation();
+  const { animationsSuspended } = useAccentTheme();
+  const vm = useNowPlayingViewModel(status, playbackSpeed);
+  const { badgesEnabled, keyFormat, allowExternalFallback } = readAudioFeatureSettings(status);
+  const trackId = extractSpotifyTrackId(vm.track);
+  const audioFeature = useTrackAudioFeatures(trackId, badgesEnabled, vm.isSpoken, allowExternalFallback);
+  const trackUri = vm.track?.uri || (trackId ? `spotify:track:${trackId}` : "");
+  const { activeCanvasUrl, onCanvasError } = useTrackCanvasUrl(Boolean(status?.settings?.canvas_enabled), animationsSuspended, trackUri);
+  const { chapters, chaptersExpanded, toggleChaptersExpanded } = useSpokenChapters(vm.track, vm.isSpoken, trackId);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        height: "100%",
-        maxWidth: 500,
-        margin: "0 auto",
-        textAlign: "center",
-      }}
-    >
-      <TrackArtwork
-        artwork={vm.artwork}
-        canvasUrl={activeCanvasUrl}
-        onCanvasError={() => setCanvasFailed(true)}
-        isLossless={vm.isLossless}
-      />
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", maxWidth: 500, margin: "0 auto", textAlign: "center" }}>
+      <TrackArtwork artwork={vm.artwork} canvasUrl={activeCanvasUrl} onCanvasError={onCanvasError} isLossless={vm.isLossless} />
       {renderAiDjIndicator(vm.aiDjActive, vm.aiDjSpeaking)}
       {vm.showConnectBanner && (
         <ConnectBanner
-          status={status}
-          fsmState={vm.fsmState}
-          deviceScope={vm.deviceScope}
-          remoteDeviceName={vm.remoteDeviceName}
-          onSwitchToDeck={props.onSwitchToDeck}
-          switchingToDeck={switchingToDeck}
+          status={status} fsmState={vm.fsmState} deviceScope={vm.deviceScope}
+          remoteDeviceName={vm.remoteDeviceName} onSwitchToDeck={props.onSwitchToDeck} switchingToDeck={switchingToDeck}
         />
       )}
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px 0", color: "#fff" }}>
-        {vm.track?.name || "Playback Idle"}
-      </h1>
-      <p style={{ fontSize: 15, opacity: 0.7, margin: badgesEnabled && audioFeature ? "0 0 8px 0" : "0 0 16px 0" }}>
-        {vm.track?.artist || "Start playing on Spotify or pick a pinned playlist below to begin."}
-      </p>
-      {badgesEnabled && !vm.isSpoken && (
-        <AudioFeaturesBadgesRow feature={audioFeature} keyFormat={keyFormat} />
-      )}
+      <NowPlayingTitleBlock name={vm.track?.name} artist={vm.track?.artist} hasBadge={Boolean(badgesEnabled && audioFeature)} />
+      {badgesEnabled && !vm.isSpoken && <AudioFeaturesBadgesRow feature={audioFeature} keyFormat={keyFormat} />}
       {renderNowPlayingProgress({
-        track: vm.track,
-        aiDjSpeaking: vm.aiDjSpeaking,
-        currentPositionMs,
+        track: vm.track, aiDjSpeaking: vm.aiDjSpeaking, currentPositionMs,
         clockController: clockController as PlaybackClockController | null | undefined,
-        handleSeekDelta: props.handleSeekDelta,
-        onSeekPlayback: props.onSeekPlayback,
-        chapters,
+        handleSeekDelta: props.handleSeekDelta, onSeekPlayback: props.onSeekPlayback, chapters,
       })}
       {chapters.length >= 2 && (
         <PodcastChaptersSection
-          chapters={chapters}
-          positionMs={currentPositionMs}
-          expanded={chaptersExpanded}
-          onToggleExpanded={() => setChaptersExpanded((prev) => !prev)}
-          onSeekPlayback={props.onSeekPlayback}
+          chapters={chapters} positionMs={currentPositionMs} expanded={chaptersExpanded}
+          onToggleExpanded={toggleChaptersExpanded} onSeekPlayback={props.onSeekPlayback}
         />
       )}
       {renderTransportRow({
         isSpoken: vm.isSpoken, isPlaying: vm.isPlaying, status, track: vm.track,
-        handlePlayPause: props.handlePlayPause, handleNext: props.handleNext,
-        handlePrev: props.handlePrev, handleToggleRepeat: props.handleToggleRepeat,
-        handleToggleLike: props.handleToggleLike, handleSeekDelta: props.handleSeekDelta,
-        onSetShuffle: props.onSetShuffle, onOpenActions: props.onOpenActions,
+        handlePlayPause: props.handlePlayPause, handleNext: props.handleNext, handlePrev: props.handlePrev,
+        handleToggleRepeat: props.handleToggleRepeat, handleToggleLike: props.handleToggleLike,
+        handleSeekDelta: props.handleSeekDelta, onSetShuffle: props.onSetShuffle, onOpenActions: props.onOpenActions,
       })}
       {renderAiDjButton({ aiDjActive: vm.aiDjActive, isSpotifyClient: vm.isSpotifyClient, onPlayAiDj: props.onPlayAiDj })}
-      {renderJamActionBar({
-        jamSession: props.jamSession,
-        onOpenJamModal: props.onOpenJamModal,
-        onEndJam: props.onEndJam,
-        onEnterTvMode: props.onEnterTvMode,
-      })}
-      <Focusable
-        flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 }}
-      >
-        <DeckifyPillButton
-          data-testid="now-playing-pocket-mode-btn"
-          onClick={() => {
-            void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
-            if (typeof window !== "undefined") {
-              window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
-            }
-          }}
-          style={{ minHeight: 34, padding: "6px 14px", fontSize: 12, fontWeight: 600 }}
-        >
-          <FaMoon size={12} />
-          <span>{t("pocketMode.enterLabel")}</span>
-        </DeckifyPillButton>
-      </Focusable>
-      {vm.isSpoken && renderSpokenSpeedDropdown({
-        playbackSpeed: vm.resolvedSpeed,
-        disabled: !vm.isSpotifyClient,
-        onSelect: (speed) => props.onSetPlaybackSpeed?.(speed),
-      })}
+      {renderJamActionBar({ jamSession: props.jamSession, onOpenJamModal: props.onOpenJamModal, onEndJam: props.onEndJam, onEnterTvMode: props.onEnterTvMode })}
+      <PocketModeLaunchButton label={t("pocketMode.enterLabel")} />
+      {vm.isSpoken && renderSpokenSpeedDropdown({ playbackSpeed: vm.resolvedSpeed, disabled: !vm.isSpotifyClient, onSelect: (speed) => props.onSetPlaybackSpeed?.(speed) })}
       <VolumeBar volume={vm.volume} handleVolumeDelta={props.handleVolumeDelta} />
     </div>
   );

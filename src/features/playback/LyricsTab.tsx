@@ -150,25 +150,14 @@ function getLyricsToggleStyle(active: boolean, withBorder = true) {
   };
 }
 
-export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
-  trackOffsetMs,
-  onNudgeOffset,
-  onResetOffset,
-  romanizeEnabled,
-  showRomanizeToggle = true,
-  onToggleRomanize,
-  karaokeEnabled = true,
-  translationEnabled = false,
-  onToggleKaraoke,
-  onToggleTranslation,
-}) => {
-  const { t } = useTranslation();
+const LyricsOffsetControls: FC<{
+  trackOffsetMs: number;
+  onNudgeOffset?: (deltaMs: number) => void;
+  onResetOffset?: () => void;
+}> = ({ trackOffsetMs, onNudgeOffset, onResetOffset }) => {
   const hasOffset = trackOffsetMs !== 0;
   return (
-    <Focusable
-      flow-children="horizontal"
-      style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}
-    >
+    <>
       <InteractiveRow
         onClick={() => onNudgeOffset?.(-500)}
         style={{ ...COMPACT_TOGGLE_BASE, fontWeight: 700, background: "rgba(255,255,255,0.08)" }}
@@ -202,6 +191,33 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
         <FaUndo size={10} style={{ marginRight: 4 }} />
         Reset
       </InteractiveRow>
+    </>
+  );
+};
+
+export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
+  trackOffsetMs,
+  onNudgeOffset,
+  onResetOffset,
+  romanizeEnabled,
+  showRomanizeToggle = true,
+  onToggleRomanize,
+  karaokeEnabled = true,
+  translationEnabled = false,
+  onToggleKaraoke,
+  onToggleTranslation,
+}) => {
+  const { t } = useTranslation();
+  return (
+    <Focusable
+      flow-children="horizontal"
+      style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}
+    >
+      <LyricsOffsetControls
+        trackOffsetMs={trackOffsetMs}
+        onNudgeOffset={onNudgeOffset}
+        onResetOffset={onResetOffset}
+      />
       {showRomanizeToggle && (
         <InteractiveRow
           active={romanizeEnabled}
@@ -237,57 +253,64 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   );
 };
 
+function renderTranslationLine(translation: string, isCurrent?: boolean) {
+  return (
+    <span
+      data-testid="tlyric-line"
+      style={{
+        fontSize: 12,
+        fontWeight: 400,
+        lineHeight: 1.4,
+        color: "var(--deckify-text-muted, #B8BCBF)",
+        opacity: isCurrent ? 0.95 : 0.65,
+      }}
+    >
+      {translation}
+    </span>
+  );
+}
+
+interface LyricLineContentOptions {
+  romanizeEnabled?: boolean;
+  displayStyle?: "dual" | "romanized_only";
+  isCurrent?: boolean;
+  karaokeEnabled?: boolean;
+  words?: KlyricWord[];
+  effectivePosMs?: number;
+  translationEnabled?: boolean;
+  translation?: string | null;
+}
+
+function getLyricPrimaryNode(text: string, opts: LyricLineContentOptions) {
+  if (opts.isCurrent && opts.karaokeEnabled && opts.words?.length) {
+    return renderKaraokeWords(opts.words, opts.effectivePosMs ?? 0);
+  }
+  return text;
+}
+
 function renderLyricLineContent(
   text: string,
   romanized: string | null | undefined,
-  options?: {
-    romanizeEnabled?: boolean;
-    displayStyle?: "dual" | "romanized_only";
-    isCurrent?: boolean;
-    karaokeEnabled?: boolean;
-    words?: KlyricWord[];
-    effectivePosMs?: number;
-    translationEnabled?: boolean;
-    translation?: string | null;
-  },
+  options?: LyricLineContentOptions,
 ) {
-  const romanizeEnabled = options?.romanizeEnabled ?? false;
-  const displayStyle = options?.displayStyle ?? "dual";
-  const useKaraoke = Boolean(options?.isCurrent && options?.karaokeEnabled && options?.words && options.words.length > 0);
-  const primaryNode = useKaraoke
-    ? renderKaraokeWords(options!.words!, options!.effectivePosMs ?? 0)
-    : text;
-  const showRomanized = Boolean(romanizeEnabled && romanized);
-  const showTranslation = Boolean(options?.translationEnabled && options?.translation);
+  const opts = options ?? {};
+  const primaryNode = getLyricPrimaryNode(text, opts);
+  const showRomanized = Boolean(opts.romanizeEnabled && romanized);
+  const showTranslation = Boolean(opts.translationEnabled && opts.translation);
+  const romanOnly = showRomanized && opts.displayStyle === "romanized_only";
 
-  if (!showRomanized && !showTranslation) {
-    return primaryNode;
-  }
-  if (showRomanized && displayStyle === "romanized_only" && !showTranslation) {
-    return romanized;
-  }
+  if (!showRomanized && !showTranslation) return primaryNode;
+  if (romanOnly && !showTranslation) return romanized;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <span>{showRomanized && displayStyle === "romanized_only" ? romanized : primaryNode}</span>
-      {showRomanized && displayStyle !== "romanized_only" && (
+      <span>{romanOnly ? romanized : primaryNode}</span>
+      {showRomanized && !romanOnly && (
         <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.72, lineHeight: 1.3 }}>
           {romanized}
         </span>
       )}
-      {showTranslation && (
-        <span
-          data-testid="tlyric-line"
-          style={{
-            fontSize: 12,
-            fontWeight: 400,
-            lineHeight: 1.4,
-            color: "var(--deckify-text-muted, #B8BCBF)",
-            opacity: options?.isCurrent ? 0.95 : 0.65,
-          }}
-        >
-          {options!.translation}
-        </span>
-      )}
+      {showTranslation && renderTranslationLine(opts.translation!, opts.isCurrent)}
     </div>
   );
 }
@@ -539,35 +562,13 @@ function runAbortableLyricsAction(
   });
 }
 
-export const LyricsTab: FC<LyricsTabProps> = ({
-  trackName,
-  clockController,
-  artistName,
-  lyricsSource,
-  lyricsCached = false,
-  handleNextLyricsSource,
-  onSelectLyricsSource,
-  loadingLyrics,
-  syncedLyrics,
-  plainLyrics,
-  plainRomanizedLines,
-  currentLineIndex,
-  activeLineRef,
-  onSeekPlayback,
-  trackOffsetMs = 0,
-  sinkLatencyOffsetMs = 0,
-  onNudgeOffset,
-  onResetOffset,
-  romanizeEnabled = false,
-  romanizeDisplayStyle = "dual",
-  onToggleRomanize,
-  karaokeEnabled: karaokeEnabledProp,
-  translationEnabled: translationEnabledProp,
-  onToggleKaraoke,
-  onToggleTranslation,
-  travelModeEnabled = false,
-  featureStatuses,
-}) => {
+function useLyricsToggleState(params: {
+  karaokeEnabledProp?: boolean;
+  translationEnabledProp?: boolean;
+  onToggleKaraoke?: () => void;
+  onToggleTranslation?: () => void;
+}) {
+  const { karaokeEnabledProp, translationEnabledProp, onToggleKaraoke, onToggleTranslation } = params;
   const [localKaraoke, setLocalKaraoke] = useState(true);
   const [localTranslation, setLocalTranslation] = useState(false);
 
@@ -576,9 +577,8 @@ export const LyricsTab: FC<LyricsTabProps> = ({
 
   const handleToggleKaraoke = () => {
     const next = !effectiveKaraoke;
-    if (onToggleKaraoke) {
-      onToggleKaraoke();
-    } else {
+    if (onToggleKaraoke) onToggleKaraoke();
+    else {
       setLocalKaraoke(next);
       void Promise.resolve(rpcClient.setSetting("lyrics_karaoke_enabled", next)).catch(() => {});
     }
@@ -586,14 +586,17 @@ export const LyricsTab: FC<LyricsTabProps> = ({
 
   const handleToggleTranslation = () => {
     const next = !effectiveTranslation;
-    if (onToggleTranslation) {
-      onToggleTranslation();
-    } else {
+    if (onToggleTranslation) onToggleTranslation();
+    else {
       setLocalTranslation(next);
       void Promise.resolve(rpcClient.setSetting("lyrics_translation_enabled", next)).catch(() => {});
     }
   };
 
+  return { effectiveKaraoke, effectiveTranslation, handleToggleKaraoke, handleToggleTranslation };
+}
+
+function useLyricsAbortController() {
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => {
     return () => {
@@ -601,60 +604,55 @@ export const LyricsTab: FC<LyricsTabProps> = ({
       controllerRef.current = null;
     };
   }, []);
+  return controllerRef;
+}
+
+export const LyricsTab: FC<LyricsTabProps> = (props) => {
+  const {
+    trackName, clockController, artistName, lyricsSource, lyricsCached = false,
+    handleNextLyricsSource, onSelectLyricsSource, loadingLyrics, syncedLyrics,
+    plainLyrics, plainRomanizedLines, currentLineIndex, activeLineRef,
+    onSeekPlayback, trackOffsetMs = 0, sinkLatencyOffsetMs = 0,
+    onNudgeOffset, onResetOffset, romanizeEnabled = false,
+    romanizeDisplayStyle = "dual", onToggleRomanize,
+    karaokeEnabled: karaokeEnabledProp, translationEnabled: translationEnabledProp,
+    onToggleKaraoke, onToggleTranslation, travelModeEnabled = false, featureStatuses,
+  } = props;
+  const toggles = useLyricsToggleState({
+    karaokeEnabledProp, translationEnabledProp, onToggleKaraoke, onToggleTranslation,
+  });
+  const controllerRef = useLyricsAbortController();
   const safeNextLyricsSource = () =>
     runAbortableLyricsAction(controllerRef, handleNextLyricsSource, "Next lyrics source error");
   const safeSelectLyricsSource = onSelectLyricsSource
     ? (offset: number, label: string) =>
         runAbortableLyricsAction(controllerRef, () => onSelectLyricsSource(offset, label), "Select lyrics source error")
     : undefined;
-
   const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
   const effectiveRomanizeEnabled = romanizeEnabled && romanizeModuleActive;
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      {renderLyricsHeader({
-        trackName,
-        artistName,
-        lyricsSource,
-        lyricsCached,
-        travelModeEnabled,
-        handleNextLyricsSource: safeNextLyricsSource,
-      })}
+      {renderLyricsHeader({ trackName, artistName, lyricsSource, lyricsCached, travelModeEnabled, handleNextLyricsSource: safeNextLyricsSource })}
       {renderLyricsSourcesBar(lyricsSource, safeSelectLyricsSource)}
       <LyricsNudgeToolbar
-        trackOffsetMs={trackOffsetMs}
-        onNudgeOffset={onNudgeOffset}
-        onResetOffset={onResetOffset}
-        romanizeEnabled={effectiveRomanizeEnabled}
-        showRomanizeToggle={romanizeModuleActive}
-        onToggleRomanize={onToggleRomanize}
-        karaokeEnabled={effectiveKaraoke}
-        translationEnabled={effectiveTranslation}
-        onToggleKaraoke={handleToggleKaraoke}
-        onToggleTranslation={handleToggleTranslation}
+        trackOffsetMs={trackOffsetMs} onNudgeOffset={onNudgeOffset} onResetOffset={onResetOffset}
+        romanizeEnabled={effectiveRomanizeEnabled} showRomanizeToggle={romanizeModuleActive}
+        onToggleRomanize={onToggleRomanize} karaokeEnabled={toggles.effectiveKaraoke}
+        translationEnabled={toggles.effectiveTranslation} onToggleKaraoke={toggles.handleToggleKaraoke}
+        onToggleTranslation={toggles.handleToggleTranslation}
       />
-      {loadingLyrics ? (
-        <SkeletonLyrics />
-      ) : syncedLyrics.length > 0 ? (
+      {loadingLyrics ? <SkeletonLyrics /> : syncedLyrics.length > 0 ? (
         <SyncedLyricsList
-          syncedLyrics={syncedLyrics}
-          currentLineIndex={currentLineIndex}
-          clockController={clockController}
-          activeLineRef={activeLineRef}
-          onSeekPlayback={onSeekPlayback}
-          trackOffsetMs={trackOffsetMs}
-          sinkLatencyOffsetMs={sinkLatencyOffsetMs}
-          romanizeEnabled={effectiveRomanizeEnabled}
-          romanizeDisplayStyle={romanizeDisplayStyle}
-          karaokeEnabled={effectiveKaraoke}
-          translationEnabled={effectiveTranslation}
+          syncedLyrics={syncedLyrics} currentLineIndex={currentLineIndex} clockController={clockController}
+          activeLineRef={activeLineRef} onSeekPlayback={onSeekPlayback} trackOffsetMs={trackOffsetMs}
+          sinkLatencyOffsetMs={sinkLatencyOffsetMs} romanizeEnabled={effectiveRomanizeEnabled}
+          romanizeDisplayStyle={romanizeDisplayStyle} karaokeEnabled={toggles.effectiveKaraoke}
+          translationEnabled={toggles.effectiveTranslation}
         />
       ) : (
         <PlainLyricsBody
-          plainLyrics={plainLyrics}
-          plainRomanizedLines={plainRomanizedLines}
-          romanizeEnabled={effectiveRomanizeEnabled}
-          romanizeDisplayStyle={romanizeDisplayStyle}
+          plainLyrics={plainLyrics} plainRomanizedLines={plainRomanizedLines}
+          romanizeEnabled={effectiveRomanizeEnabled} romanizeDisplayStyle={romanizeDisplayStyle}
         />
       )}
     </div>

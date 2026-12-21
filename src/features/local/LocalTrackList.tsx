@@ -139,6 +139,74 @@ interface TrackActionModalProps {
   onRefreshMetadata: () => void;
 }
 
+const LocalTrackModalHeader: FC<{
+  track: LocalTrackRecord;
+  title: string;
+}> = ({ track, title }) => (
+  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+    <DeckifyImage
+      src={getCoverSrc(track)}
+      width={40}
+      height={40}
+      style={{ borderRadius: 6, flexShrink: 0 }}
+      fallback={<FaMusic size={16} color="var(--deckify-text-muted, #B8BCBF)" />}
+    />
+    <div style={{ minWidth: 0, flex: 1 }}>
+      <div style={{ fontSize: 16, fontWeight: 600, color: "var(--deckify-text, #FFFFFF)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {title}
+      </div>
+      <div style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {track.artist || getFolderDisplayName(getParentFolder(track.path))}
+      </div>
+    </div>
+  </div>
+);
+
+const LocalRevealPathBox: FC<{ path: string }> = ({ path }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid="local-track-reveal-path-box"
+      style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", display: "flex", flexDirection: "column", gap: 4 }}
+    >
+      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--deckify-text-muted, #B8BCBF)" }}>
+        {t("localMusic.revealPathTitle")}
+      </span>
+      <code style={{ fontSize: 12, color: "var(--deckify-text, #FFFFFF)", wordBreak: "break-all" }}>
+        {path}
+      </code>
+    </div>
+  );
+};
+
+const LocalTrackModalActions: FC<{
+  onPlayNext: () => void;
+  onRevealPath: () => void;
+  onRefreshMetadata: () => void;
+  onClose: () => void;
+}> = ({ onPlayNext, onRevealPath, onRefreshMetadata, onClose }) => {
+  const { t } = useTranslation();
+  return (
+    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <DeckifyPillButton data-testid="local-action-play-next-btn" onClick={onPlayNext} style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}>
+        <FaPlay size={12} />
+        <span>{t("localMusic.actionPlayNext")}</span>
+      </DeckifyPillButton>
+      <DeckifyPillButton data-testid="local-action-reveal-path-btn" onClick={onRevealPath} style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}>
+        <FaFolder size={12} />
+        <span>{t("localMusic.actionRevealPath")}</span>
+      </DeckifyPillButton>
+      <DeckifyPillButton data-testid="local-action-refresh-meta-btn" onClick={onRefreshMetadata} style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}>
+        <FaRedo size={12} />
+        <span>{t("localMusic.actionRefreshMetadata")}</span>
+      </DeckifyPillButton>
+      <DeckifyPillButton data-testid="local-action-close-btn" onClick={onClose} style={{ width: "100%", justifyContent: "center" }}>
+        {t("common.close")}
+      </DeckifyPillButton>
+    </Focusable>
+  );
+};
+
 export const LocalTrackActionModal: FC<TrackActionModalProps> = ({
   track,
   showPathInfo,
@@ -147,7 +215,6 @@ export const LocalTrackActionModal: FC<TrackActionModalProps> = ({
   onRevealPath,
   onRefreshMetadata,
 }) => {
-  const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onClose);
   const title = getTrackDisplayTitle(track);
@@ -182,111 +249,16 @@ export const LocalTrackActionModal: FC<TrackActionModalProps> = ({
           gap: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <DeckifyImage
-            src={getCoverSrc(track)}
-            width={40}
-            height={40}
-            style={{ borderRadius: 6, flexShrink: 0 }}
-            fallback={<FaMusic size={16} color="var(--deckify-text-muted, #B8BCBF)" />}
-          />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                fontSize: 16,
-                fontWeight: 600,
-                color: "var(--deckify-text, #FFFFFF)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {title}
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: "var(--deckify-text-muted, #B8BCBF)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {track.artist || getFolderDisplayName(getParentFolder(track.path))}
-            </div>
-          </div>
-        </div>
+        <LocalTrackModalHeader track={track} title={title} />
 
-        {showPathInfo ? (
-          <div
-            data-testid="local-track-reveal-path-box"
-            style={{
-              padding: 12,
-              borderRadius: 8,
-              background: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "var(--deckify-text-muted, #B8BCBF)",
-              }}
-            >
-              {t("localMusic.revealPathTitle")}
-            </span>
-            <code
-              style={{
-                fontSize: 12,
-                color: "var(--deckify-text, #FFFFFF)",
-                wordBreak: "break-all",
-              }}
-            >
-              {track.path}
-            </code>
-          </div>
-        ) : null}
+        {showPathInfo ? <LocalRevealPathBox path={track.path} /> : null}
 
-        <Focusable
-          flow-children="column"
-          style={{ display: "flex", flexDirection: "column", gap: 8 }}
-        >
-          <DeckifyPillButton
-            data-testid="local-action-play-next-btn"
-            onClick={onPlayNext}
-            style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}
-          >
-            <FaPlay size={12} />
-            <span>{t("localMusic.actionPlayNext")}</span>
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="local-action-reveal-path-btn"
-            onClick={onRevealPath}
-            style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}
-          >
-            <FaFolder size={12} />
-            <span>{t("localMusic.actionRevealPath")}</span>
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="local-action-refresh-meta-btn"
-            onClick={onRefreshMetadata}
-            style={{ width: "100%", justifyContent: "flex-start", gap: 8 }}
-          >
-            <FaRedo size={12} />
-            <span>{t("localMusic.actionRefreshMetadata")}</span>
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="local-action-close-btn"
-            onClick={onClose}
-            style={{ width: "100%", justifyContent: "center" }}
-          >
-            {t("common.close")}
-          </DeckifyPillButton>
-        </Focusable>
+        <LocalTrackModalActions
+          onPlayNext={onPlayNext}
+          onRevealPath={onRevealPath}
+          onRefreshMetadata={onRefreshMetadata}
+          onClose={onClose}
+        />
       </Focusable>
     </div>
   );

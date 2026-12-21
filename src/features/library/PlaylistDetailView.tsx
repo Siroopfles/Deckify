@@ -233,6 +233,57 @@ type PlaylistDetailHeaderProps = {
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
 };
 
+function renderPlaylistTitleBlock(
+  activePlaylist: PlaylistDetailHeaderProps["activePlaylist"],
+  trackCount: number,
+  offlineInfo: PlaylistDetailHeaderProps["offlineInfo"],
+) {
+  return (
+    <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+          {activePlaylist.name}
+        </h2>
+        <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
+      </div>
+      {activePlaylist.description && (
+        <div style={{ fontSize: 12, fontWeight: 400, opacity: 0.75, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {stripHtmlTags(activePlaylist.description)}
+        </div>
+      )}
+      <span style={{ fontSize: 12, opacity: 0.6 }}>{trackCount} tracks</span>
+    </div>
+  );
+}
+
+function renderSmartShuffleButton(props: PlaylistDetailHeaderProps) {
+  return (
+    <InteractiveRow
+      data-testid="smart-shuffle-btn"
+      onClick={() => {
+        if (!props.smartShuffling) props.onSmartShuffle();
+      }}
+      style={{
+        ...PILL_BTN_STYLE,
+        minHeight: 40,
+        padding: "8px 14px",
+        fontSize: 12,
+        fontWeight: 600,
+        opacity: props.smartShuffling ? 0.6 : 1,
+        border: props.smartShuffleActive
+          ? "1px solid var(--deckify-accent, #1DB954)"
+          : "1px solid rgba(255,255,255,0.1)",
+        background: props.smartShuffleActive
+          ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
+          : "var(--deckify-surface, rgba(255,255,255,0.06))",
+        color: props.smartShuffleActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+      }}
+    >
+      <FaMagic size={11} /> {props.smartShuffleLabel}
+    </InteractiveRow>
+  );
+}
+
 function renderPlaylistDetailHeader(props: PlaylistDetailHeaderProps) {
   const { activePlaylist, playlistUri, trackCount, audioBackend, mixingBusy, offlineInfo } = props;
   const isPinned = Boolean(props.pinnedUris?.has(playlistUri));
@@ -242,49 +293,14 @@ function renderPlaylistDetailHeader(props: PlaylistDetailHeaderProps) {
         <InteractiveRow onClick={props.onClosePlaylist} style={{ padding: "6px 12px", fontSize: 12, flexShrink: 0 }}>
           ← Back (B)
         </InteractiveRow>
-        <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-              {activePlaylist.name}
-            </h2>
-            <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
-          </div>
-          {activePlaylist.description && (
-            <div style={{ fontSize: 12, fontWeight: 400, opacity: 0.75, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {stripHtmlTags(activePlaylist.description)}
-            </div>
-          )}
-          <span style={{ fontSize: 12, opacity: 0.6 }}>{trackCount} tracks</span>
-        </div>
+        {renderPlaylistTitleBlock(activePlaylist, trackCount, offlineInfo)}
         <InteractiveRow
           onClick={() => props.onPlayTrack("", playlistUri)}
           style={{ ...PILL_BTN_STYLE, marginLeft: "auto", background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 16px" }}
         >
           <FaPlay size={11} /> Play
         </InteractiveRow>
-        <InteractiveRow
-          data-testid="smart-shuffle-btn"
-          onClick={() => {
-            if (!props.smartShuffling) props.onSmartShuffle();
-          }}
-          style={{
-            ...PILL_BTN_STYLE,
-            minHeight: 40,
-            padding: "8px 14px",
-            fontSize: 12,
-            fontWeight: 600,
-            opacity: props.smartShuffling ? 0.6 : 1,
-            border: props.smartShuffleActive
-              ? "1px solid var(--deckify-accent, #1DB954)"
-              : "1px solid rgba(255,255,255,0.1)",
-            background: props.smartShuffleActive
-              ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
-              : "var(--deckify-surface, rgba(255,255,255,0.06))",
-            color: props.smartShuffleActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
-          }}
-        >
-          <FaMagic size={11} /> {props.smartShuffleLabel}
-        </InteractiveRow>
+        {renderSmartShuffleButton(props)}
         {props.onToggleOfflineDownload && (
           <OfflineDownloadButton
             state={offlineInfo.state}
@@ -454,23 +470,54 @@ type PlaylistDetailViewProps = {
   emptyBody: string;
 };
 
+function renderTrackFilterEmptyState(emptyFilteredLabel: string, resetFiltersLabel: string, onResetAllFilters: () => void) {
+  return (
+    <div
+      data-testid="track-filter-empty"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 12,
+        textAlign: "center",
+        padding: "32px 16px",
+        color: "var(--deckify-text-muted, #B8BCBF)",
+        fontSize: 14,
+      }}
+    >
+      <span>{emptyFilteredLabel}</span>
+      <InteractiveRow
+        data-testid="playlist-filter-empty-reset"
+        onClick={onResetAllFilters}
+        style={{ width: "auto", minWidth: "auto", minHeight: 36, padding: "8px 16px", borderRadius: 8, background: "rgba(255,255,255,0.08)", fontSize: 12, fontWeight: 600 }}
+      >
+        {resetFiltersLabel}
+      </InteractiveRow>
+    </div>
+  );
+}
+
+function computeIndexedTracks(props: PlaylistDetailViewProps, trackQuery: string) {
+  const originalIndexMap = new Map<TrackItem, number>();
+  props.stableTracks.forEach((t, idx) => originalIndexMap.set(t, idx));
+  return filterAndSortTracks(props.stableTracks, {
+    query: trackQuery,
+    sortBy: props.trackSortBy,
+    sortDir: props.trackSortDir,
+    metaFilter: props.trackMetaFilter,
+    audioFilter: props.audioFilter,
+    featuresById: props.featuresById,
+  }).map((t) => ({ t, originalIndex: originalIndexMap.get(t) ?? 0 }));
+}
+
 export function renderPlaylistDetailView(props: PlaylistDetailViewProps) {
-  const { activePlaylist, stableTracks, trackFilter, trackMetaFilter, trackSortBy, trackSortDir, audioFilter, featuresById } = props;
+  const { activePlaylist, trackFilter, trackMetaFilter, trackSortBy, trackSortDir, audioFilter } = props;
   const offlineInfo = getItemOfflineInfo({ ...activePlaylist, uri: props.playlistUri }, props.offlineDownloads);
   const trackQuery = trackFilter.trim().toLowerCase();
   const audioActive = isAudioFilterActive(audioFilter);
   const isTrackFilterActive = trackQuery !== "" || trackMetaFilter !== "all" || audioActive;
   const isPlaylistEditable = activePlaylist.is_editable !== false;
-  const originalIndexMap = new Map<TrackItem, number>();
-  stableTracks.forEach((t, idx) => originalIndexMap.set(t, idx));
-  const indexedTracks = filterAndSortTracks(stableTracks, {
-    query: trackQuery,
-    sortBy: trackSortBy,
-    sortDir: trackSortDir,
-    metaFilter: trackMetaFilter,
-    audioFilter,
-    featuresById,
-  }).map((t) => ({ t, originalIndex: originalIndexMap.get(t) ?? 0 }));
+  const indexedTracks = computeIndexedTracks(props, trackQuery);
 
   return (
     <div>
@@ -511,28 +558,7 @@ export function renderPlaylistDetailView(props: PlaylistDetailViewProps) {
       {props.loadingContent ? (
         <SkeletonList count={8} />
       ) : indexedTracks.length === 0 && isTrackFilterActive ? (
-        <div
-          data-testid="track-filter-empty"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 12,
-            textAlign: "center",
-            padding: "32px 16px",
-            color: "var(--deckify-text-muted, #B8BCBF)",
-            fontSize: 14,
-          }}
-        >
-          <span>{props.emptyFilteredLabel}</span>
-          <InteractiveRow
-            data-testid="playlist-filter-empty-reset"
-            onClick={props.onResetAllFilters}
-            style={{ width: "auto", minWidth: "auto", minHeight: 36, padding: "8px 16px", borderRadius: 8, background: "rgba(255,255,255,0.08)", fontSize: 12, fontWeight: 600 }}
-          >
-            {props.resetFiltersLabel}
-          </InteractiveRow>
-        </div>
+        renderTrackFilterEmptyState(props.emptyFilteredLabel, props.resetFiltersLabel, props.onResetAllFilters)
       ) : indexedTracks.length === 0 ? (
         <EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />
       ) : (

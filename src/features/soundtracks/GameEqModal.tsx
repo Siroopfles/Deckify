@@ -569,6 +569,79 @@ function useBtnFocus(): BtnFocusHandlers {
   };
 }
 
+const OverlayAutoMuteOverrideBar: FC<{
+  value: boolean | null | undefined;
+  onChange: (next: boolean | null) => void;
+}> = ({ value, onChange }) => {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="game-eq-overlay-auto-mute-override" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.3, opacity: 0.85 }}>
+        {t("audioDsp.overlayAutoMuteGameOverride")}
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+        {[
+          { value: null as boolean | null, label: t("audioDsp.overlayAutoMuteDefault") },
+          { value: true as boolean | null, label: t("audioDsp.overlayAutoMuteOn") },
+          { value: false as boolean | null, label: t("audioDsp.overlayAutoMuteOff") },
+        ].map((opt) => (
+          <InteractiveRow
+            key={String(opt.value)}
+            active={value === opt.value}
+            onClick={() => onChange(opt.value)}
+            style={{ flex: 1, minHeight: 38, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+          >
+            {opt.label}
+          </InteractiveRow>
+        ))}
+      </Focusable>
+    </div>
+  );
+};
+
+const GameEqModalBody: FC<{
+  bodyRef: React.RefObject<HTMLDivElement | null>;
+  bands: number[];
+  activeSeedKey: string | null;
+  previewError: string | null;
+  hasAcp5x?: boolean;
+  autoMuteOverlayOverride: boolean | null;
+  onAutoMuteOverlayOverrideChange?: (next: boolean | null) => void;
+  onCopyPreset: (key: SeedPresetKey) => void;
+  onResetFlat: () => void;
+  onBandChange: (idx: number, val: number) => void;
+  onDiscard: () => void;
+  onSave: () => void;
+  btnFocus: ReturnType<typeof useBtnFocus>;
+}> = ({
+  bodyRef,
+  bands,
+  activeSeedKey,
+  previewError,
+  hasAcp5x,
+  autoMuteOverlayOverride,
+  onAutoMuteOverlayOverrideChange,
+  onCopyPreset,
+  onResetFlat,
+  onBandChange,
+  onDiscard,
+  onSave,
+  btnFocus,
+}) => (
+  <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    {renderStatusCaption(bands, previewError)}
+    {renderPresetSeedBar({ activeSeedKey, onCopyPreset, onResetFlat, focus: btnFocus, hasAcp5x })}
+    {renderEqBandFaders({ bands, onBandChange })}
+    {onAutoMuteOverlayOverrideChange && (
+      <OverlayAutoMuteOverrideBar
+        value={autoMuteOverlayOverride}
+        onChange={onAutoMuteOverlayOverrideChange}
+      />
+    )}
+    {renderModalFooter(onDiscard, onSave, btnFocus)}
+  </div>
+);
+
 export const GameEqModal: FC<GameEqModalProps> = ({
   isOpen = true,
   gameName,
@@ -586,34 +659,17 @@ export const GameEqModal: FC<GameEqModalProps> = ({
   onAfterCloseRestoreFocus,
 }) => {
   const { t } = useTranslation();
-  const {
-    bands,
-    activeSeedKey,
-    previewError,
-    handleBandChange,
-    handleCopyPreset,
-    handleResetFlat,
-    handleDiscard,
-    handleSave,
-  } = useGameEqState({
-    initialBands,
-    seedBands,
-    isRunningGame,
-    showToast,
-    onSave,
-    onClose,
-    closeModal,
-  });
+  const state = useGameEqState({ initialBands, seedBands, isRunningGame, showToast, onSave, onClose, closeModal });
   const btnFocus = useBtnFocus();
   const bodyRef = useBodyInitialFocus(isOpen, returnFocusTarget, onAfterCloseRestoreFocus);
 
   if (!isOpen) return null;
 
   return (
-    <ModalRootCompat onCancel={handleDiscard} closeModal={handleDiscard}>
+    <ModalRootCompat onCancel={state.handleDiscard} closeModal={state.handleDiscard}>
       <Focusable
         flow-children="column"
-        onCancelButton={handleDiscard}
+        onCancelButton={state.handleDiscard}
         style={{
           width: "100%",
           maxWidth: "min(680px, 88vw)",
@@ -630,46 +686,26 @@ export const GameEqModal: FC<GameEqModalProps> = ({
       >
         {renderModalHeader({
           gameName,
-          bands,
-          onDiscard: handleDiscard,
+          bands: state.bands,
+          onDiscard: state.handleDiscard,
           focus: btnFocus,
           closeLabel: t("common.close"),
         })}
-        <div ref={bodyRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {renderStatusCaption(bands, previewError)}
-          {renderPresetSeedBar({
-            activeSeedKey,
-            onCopyPreset: handleCopyPreset,
-            onResetFlat: handleResetFlat,
-            focus: btnFocus,
-            hasAcp5x,
-          })}
-          {renderEqBandFaders({ bands, onBandChange: handleBandChange })}
-          {onAutoMuteOverlayOverrideChange && (
-            <div data-testid="game-eq-overlay-auto-mute-override" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.3, opacity: 0.85 }}>
-                {t("audioDsp.overlayAutoMuteGameOverride")}
-              </div>
-              <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-                {[
-                  { value: null as boolean | null, label: t("audioDsp.overlayAutoMuteDefault") },
-                  { value: true as boolean | null, label: t("audioDsp.overlayAutoMuteOn") },
-                  { value: false as boolean | null, label: t("audioDsp.overlayAutoMuteOff") },
-                ].map((opt) => (
-                  <InteractiveRow
-                    key={String(opt.value)}
-                    active={autoMuteOverlayOverride === opt.value}
-                    onClick={() => onAutoMuteOverlayOverrideChange(opt.value)}
-                    style={{ flex: 1, minHeight: 38, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
-                  >
-                    {opt.label}
-                  </InteractiveRow>
-                ))}
-              </Focusable>
-            </div>
-          )}
-          {renderModalFooter(handleDiscard, handleSave, btnFocus)}
-        </div>
+        <GameEqModalBody
+          bodyRef={bodyRef}
+          bands={state.bands}
+          activeSeedKey={state.activeSeedKey}
+          previewError={state.previewError}
+          hasAcp5x={hasAcp5x}
+          autoMuteOverlayOverride={autoMuteOverlayOverride}
+          onAutoMuteOverlayOverrideChange={onAutoMuteOverlayOverrideChange}
+          onCopyPreset={state.handleCopyPreset}
+          onResetFlat={state.handleResetFlat}
+          onBandChange={state.handleBandChange}
+          onDiscard={state.handleDiscard}
+          onSave={state.handleSave}
+          btnFocus={btnFocus}
+        />
       </Focusable>
     </ModalRootCompat>
   );

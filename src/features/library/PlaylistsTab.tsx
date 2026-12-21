@@ -737,28 +737,13 @@ function usePendingPlaylistEffects({
   }, [activePlaylistId, setTrackFilter, setTrackMetaFilter, setAudioFilter, setEditingPlaylist]);
 }
 
-function usePlaylistsTabState(props: PlaylistsTabProps) {
-  const { activePlaylist, playlistTracks } = props;
-  const [editingPlaylist, setEditingPlaylist] = useState<PlaylistItem | null>(null);
-  const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState<PlaylistItem | null>(null);
-  const [cleanerPlaylist, setCleanerPlaylist] = useState<PlaylistItem | null>(null);
-  const [trackFilter, setTrackFilter] = useState("");
-  const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
+function usePlaylistSortState() {
   const [trackSortBy, setTrackSortByState] = useState<PlaylistTrackSort>(() => getSessionTrackSort().sortBy);
   const [trackSortDir, setTrackSortDirState] = useState<TrackSortDir>(() => getSessionTrackSort().sortDir);
-  const [audioFilter, setAudioFilter] = useState<AudioFilterState>(DEFAULT_AUDIO_FILTER);
-  const [audioFilterModalOpen, setAudioFilterModalOpen] = useState(false);
-  const [featuresById, setFeaturesById] = useState<Record<string, AudioFeaturesEntry>>({});
-  const [featuresCachedCount, setFeaturesCachedCount] = useState(0);
-  const [smartShuffling, setSmartShuffling] = useState(false);
-  const [smartShuffleActive, setSmartShuffleActive] = useState(false);
-  const tabAbortRef = useRef<AbortController | null>(null);
-
   const setTrackSortBy = (next: PlaylistTrackSort) => {
     setSessionTrackSort({ sortBy: next });
     setTrackSortByState(next);
   };
-
   const toggleTrackSortDir = () => {
     setTrackSortDirState((prev) => {
       const next: TrackSortDir = prev === "asc" ? "desc" : "asc";
@@ -766,15 +751,61 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
       return next;
     });
   };
+  return { trackSortBy, trackSortDir, setTrackSortBy, toggleTrackSortDir };
+}
 
+function useTabAbortController(activePlaylistId?: string, onReset?: () => void) {
+  const tabAbortRef = useRef<AbortController | null>(null);
   useEffect(() => {
     tabAbortRef.current?.abort();
     const controller = new AbortController();
     tabAbortRef.current = controller;
+    onReset?.();
+    return () => controller.abort();
+  }, [activePlaylistId]); // eslint-disable-line react-hooks/exhaustive-deps
+  return tabAbortRef;
+}
+
+async function deletePlaylistWithAbort(opts: {
+  confirmDeletePlaylist: PlaylistItem | null;
+  onDeletePlaylist?: PlaylistsTabProps["onDeletePlaylist"];
+  signal?: AbortSignal;
+  onCleared: () => void;
+}) {
+  const { confirmDeletePlaylist, onDeletePlaylist, signal, onCleared } = opts;
+  if (!confirmDeletePlaylist) return;
+  try {
+    if (onDeletePlaylist) await withAbortSignal(Promise.resolve(onDeletePlaylist(confirmDeletePlaylist)), signal);
+    if (!signal?.aborted) onCleared();
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) return;
+    console.error("[Deckify PlaylistsTab] delete playlist failed:", err);
+    toaster.toast({
+      title: "Deckify",
+      body: err instanceof Error && err.message ? err.message : "Failed to delete playlist. Please try again.",
+      duration: 3500,
+    });
+  }
+}
+
+function usePlaylistsTabState(props: PlaylistsTabProps) {
+  const { activePlaylist, playlistTracks } = props;
+  const [editingPlaylist, setEditingPlaylist] = useState<PlaylistItem | null>(null);
+  const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState<PlaylistItem | null>(null);
+  const [cleanerPlaylist, setCleanerPlaylist] = useState<PlaylistItem | null>(null);
+  const [trackFilter, setTrackFilter] = useState("");
+  const [trackMetaFilter, setTrackMetaFilter] = useState<TrackMetaFilter>("all");
+  const { trackSortBy, trackSortDir, setTrackSortBy, toggleTrackSortDir } = usePlaylistSortState();
+  const [audioFilter, setAudioFilter] = useState<AudioFilterState>(DEFAULT_AUDIO_FILTER);
+  const [audioFilterModalOpen, setAudioFilterModalOpen] = useState(false);
+  const [featuresById, setFeaturesById] = useState<Record<string, AudioFeaturesEntry>>({});
+  const [featuresCachedCount, setFeaturesCachedCount] = useState(0);
+  const [smartShuffling, setSmartShuffling] = useState(false);
+  const [smartShuffleActive, setSmartShuffleActive] = useState(false);
+  const tabAbortRef = useTabAbortController(activePlaylist?.id, () => {
     setSmartShuffling(false);
     setSmartShuffleActive(false);
-    return () => controller.abort();
-  }, [activePlaylist?.id]);
+  });
 
   const stableTracks = useMemo(() => assignStableRowKeys(playlistTracks, "pl"), [playlistTracks]);
   const grab = useGrabMoveOrder({
@@ -824,22 +855,13 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
     setAudioFilter(DEFAULT_AUDIO_FILTER);
   };
 
-  const handleConfirmDelete = async () => {
-    if (!confirmDeletePlaylist) return;
-    const signal = tabAbortRef.current?.signal;
-    try {
-      if (props.onDeletePlaylist) await withAbortSignal(props.onDeletePlaylist(confirmDeletePlaylist), signal);
-      if (!signal?.aborted) setConfirmDeletePlaylist(null);
-    } catch (err) {
-      if (signal?.aborted || isAbortError(err)) return;
-      console.error("[Deckify PlaylistsTab] delete playlist failed:", err);
-      toaster.toast({
-        title: "Deckify",
-        body: err instanceof Error && err.message ? err.message : "Failed to delete playlist. Please try again.",
-        duration: 3500,
-      });
-    }
-  };
+  const handleConfirmDelete = () =>
+    deletePlaylistWithAbort({
+      confirmDeletePlaylist,
+      onDeletePlaylist: props.onDeletePlaylist,
+      signal: tabAbortRef.current?.signal,
+      onCleared: () => setConfirmDeletePlaylist(null),
+    });
 
   return {
     editingPlaylist, setEditingPlaylist, confirmDeletePlaylist, setConfirmDeletePlaylist,
@@ -853,35 +875,49 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
   };
 }
 
+async function runPlaylistSmartShuffle(opts: {
+  activePlaylist: PlaylistItem | null;
+  playlistTracks: TrackItem[];
+  smartShuffling: boolean;
+  signal?: AbortSignal;
+  setSmartShuffling: (v: boolean) => void;
+  setSmartShuffleActive: (v: boolean) => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { activePlaylist, playlistTracks, smartShuffling, signal, setSmartShuffling, setSmartShuffleActive, t } = opts;
+  if (!activePlaylist || smartShuffling) return;
+  setSmartShuffling(true);
+  try {
+    const uris = playlistTracks.map((tr) => tr.uri).filter((u): u is string => Boolean(u));
+    const res = await rpcClient.smartShufflePlaylist(activePlaylist.id, uris, 86400, true);
+    if (signal?.aborted) return;
+    if (res?.ok) {
+      setSmartShuffleActive(true);
+      toaster.toast({
+        title: "Deckify",
+        body: res.used_fallback ? t("smartShuffle.fallbackToast") : t("smartShuffle.activeToast"),
+        duration: 3500,
+      });
+    }
+  } catch (err) {
+    if (signal?.aborted) return;
+    console.debug("[Deckify PlaylistsTab] smart shuffle failed:", err);
+  } finally {
+    if (!signal?.aborted) setSmartShuffling(false);
+  }
+}
+
 export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
   const { activePlaylist, playlistTracks, folders, allUserPlaylists } = props;
   const { t } = useTranslation();
   const s = usePlaylistsTabState(props);
   const playlistUri = activePlaylist ? activePlaylist.uri || (activePlaylist.id ? `spotify:playlist:${activePlaylist.id}` : "") : "";
 
-  const handleSmartShuffle = async () => {
-    if (!activePlaylist || s.smartShuffling) return;
-    const signal = s.tabAbortRef.current?.signal;
-    s.setSmartShuffling(true);
-    try {
-      const uris = playlistTracks.map((tr) => tr.uri).filter((u): u is string => Boolean(u));
-      const res = await rpcClient.smartShufflePlaylist(activePlaylist.id, uris, 86400, true);
-      if (signal?.aborted) return;
-      if (res?.ok) {
-        s.setSmartShuffleActive(true);
-        toaster.toast({
-          title: "Deckify",
-          body: res.used_fallback ? t("smartShuffle.fallbackToast") : t("smartShuffle.activeToast"),
-          duration: 3500,
-        });
-      }
-    } catch (err) {
-      if (signal?.aborted) return;
-      console.debug("[Deckify PlaylistsTab] smart shuffle failed:", err);
-    } finally {
-      if (!signal?.aborted) s.setSmartShuffling(false);
-    }
-  };
+  const handleSmartShuffle = () =>
+    runPlaylistSmartShuffle({
+      activePlaylist, playlistTracks, smartShuffling: s.smartShuffling, signal: s.tabAbortRef.current?.signal,
+      setSmartShuffling: s.setSmartShuffling, setSmartShuffleActive: s.setSmartShuffleActive, t,
+    });
 
   return (
     <div>

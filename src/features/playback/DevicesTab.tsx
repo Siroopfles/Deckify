@@ -709,6 +709,77 @@ function useWolHosts(hostsProp: WolHostEntry[] | undefined, showToast: (msg: str
   return { hosts, wakingKey, checkingKey, statuses, handleWake, handleCheck };
 }
 
+const WolHostRow: FC<{
+  host: WolHostEntry;
+  rowKey: string;
+  hasStatus: boolean;
+  isOnline: boolean;
+  waking: boolean;
+  checking: boolean;
+  onWake: () => void;
+  onCheck: () => void;
+}> = ({ host, rowKey, hasStatus, isOnline, waking, checking, onWake, onCheck }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid={`wol-host-row-${rowKey}`}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        padding: "8px 12px",
+        borderRadius: 8,
+        background: "rgba(255,255,255,0.04)",
+        flexWrap: "wrap",
+      }}
+    >
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>{host.name}</span>
+          {hasStatus && (
+            <span
+              data-testid={`wol-host-status-${rowKey}`}
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                padding: "2px 8px",
+                borderRadius: 999,
+                background: isOnline ? "rgba(29, 185, 84, 0.18)" : "rgba(255, 85, 85, 0.18)",
+                color: isOnline ? "var(--deckify-accent, #1DB954)" : "#FF7777",
+              }}
+            >
+              {isOnline ? t("wol.statusOnline") : t("wol.statusOffline")}
+            </span>
+          )}
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.65 }}>{host.mac}</div>
+      </div>
+      <Focusable
+        flow-children="horizontal"
+        style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
+      >
+        <DeckifyPillButton
+          data-testid={`wol-wake-btn-${rowKey}`}
+          disabled={waking}
+          onClick={onWake}
+          style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
+        >
+          {waking ? t("wol.waking") : t("wol.wakeNow")}
+        </DeckifyPillButton>
+        <DeckifyPillButton
+          data-testid={`wol-check-btn-${rowKey}`}
+          disabled={checking}
+          onClick={onCheck}
+          style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
+        >
+          {t("wol.checkStatus")}
+        </DeckifyPillButton>
+      </Focusable>
+    </div>
+  );
+};
+
 const WolDevicesSection: FC<{
   hosts: WolHostEntry[];
   wakingKey: string | null;
@@ -747,66 +818,18 @@ const WolDevicesSection: FC<{
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {hosts.map((host, idx) => {
             const key = host.id || `${host.mac}-${idx}`;
-            const hasStatus = Object.prototype.hasOwnProperty.call(statuses, key);
-            const isOnline = statuses[key];
             return (
-              <div
+              <WolHostRow
                 key={key}
-                data-testid={`wol-host-row-${key}`}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 10,
-                  padding: "8px 12px",
-                  borderRadius: 8,
-                  background: "rgba(255,255,255,0.04)",
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700 }}>{host.name}</span>
-                    {hasStatus && (
-                      <span
-                        data-testid={`wol-host-status-${key}`}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          background: isOnline ? "rgba(29, 185, 84, 0.18)" : "rgba(255, 85, 85, 0.18)",
-                          color: isOnline ? "var(--deckify-accent, #1DB954)" : "#FF7777",
-                        }}
-                      >
-                        {isOnline ? t("wol.statusOnline") : t("wol.statusOffline")}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 11, opacity: 0.65 }}>{host.mac}</div>
-                </div>
-                <Focusable
-                  flow-children="horizontal"
-                  style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
-                >
-                  <DeckifyPillButton
-                    data-testid={`wol-wake-btn-${key}`}
-                    disabled={wakingKey === key}
-                    onClick={() => onWake(host, key)}
-                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
-                  >
-                    {wakingKey === key ? t("wol.waking") : t("wol.wakeNow")}
-                  </DeckifyPillButton>
-                  <DeckifyPillButton
-                    data-testid={`wol-check-btn-${key}`}
-                    disabled={checkingKey === key}
-                    onClick={() => onCheck(host, key)}
-                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "0 12px", fontSize: 12 }}
-                  >
-                    {t("wol.checkStatus")}
-                  </DeckifyPillButton>
-                </Focusable>
-              </div>
+                host={host}
+                rowKey={key}
+                hasStatus={Object.prototype.hasOwnProperty.call(statuses, key)}
+                isOnline={Boolean(statuses[key])}
+                waking={wakingKey === key}
+                checking={checkingKey === key}
+                onWake={() => onWake(host, key)}
+                onCheck={() => onCheck(host, key)}
+              />
             );
           })}
         </div>
