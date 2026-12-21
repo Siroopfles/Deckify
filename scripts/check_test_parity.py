@@ -10,12 +10,15 @@ import sys
 from pathlib import Path
 
 DEFAULT_BASELINE = (
-    ".planning/milestones/v0.8.0-beta.6-phases/37-verification-pyramid-dx-chaos-soak-fuzzing-live-canary/"
-    "test-parity-baseline.json"
+    ".planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/"
+    "50-PARITY-BASELINE.json"
 )
 
 VITEST_TEST_RE = re.compile(
-    r"\b(?:it|test)\s*(?:\.\s*(?:only|skip|todo|concurrent|sequential|each\s*\([^)]*\)))?\s*\("
+    r"\b(?:it|test)\s*(?:\.\s*(?:only|concurrent|sequential|each\s*\([^)]*\)))?\s*\("
+)
+VITEST_SKIP_RE = re.compile(
+    r"\b(?:it|test)\s*\.\s*(?:skip|todo)(?:\s*\.\s*each\s*\([^)]*\))?\s*\("
 )
 VITEST_EXPECT_RE = re.compile(r"\bexpect\s*\(")
 PY_TEST_DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+test_", re.MULTILINE)
@@ -47,13 +50,20 @@ def _count_python_file(path: Path) -> tuple[int, int]:
 
 def _count_vitest_file(path: Path) -> tuple[int, int]:
     text = path.read_text(encoding="utf-8", errors="replace")
-    return len(VITEST_TEST_RE.findall(text)), len(VITEST_EXPECT_RE.findall(text))
+    # Exclude it.skip / test.skip / it.todo / test.todo (including .each variants).
+    stripped = VITEST_SKIP_RE.sub("", text)
+    return len(VITEST_TEST_RE.findall(stripped)), len(VITEST_EXPECT_RE.findall(text))
 
 
 def collect_counts(root: Path) -> dict[str, dict[str, int]]:
-    py_files = sorted(
-        p for p in (root / "tests").rglob("*.py")
-        if p.is_file() and (p.name.startswith("test_") or p.name.endswith("_test.py"))
+    tests_dir = root / "tests"
+    py_files = (
+        sorted(
+            p for p in tests_dir.rglob("*.py")
+            if p.is_file() and (p.name.startswith("test_") or p.name.endswith("_test.py"))
+        )
+        if tests_dir.is_dir()
+        else []
     )
     py_cases = 0
     py_asserts = 0
@@ -62,10 +72,13 @@ def collect_counts(root: Path) -> dict[str, dict[str, int]]:
         py_cases += c
         py_asserts += a
 
-    ts_files = sorted(
-        p for p in (root / "src").rglob("*.test.*")
-        if p.is_file() and p.suffix in {".ts", ".tsx", ".js", ".jsx"}
-    )
+    ts_file_set: set[Path] = set()
+    for base in (root / "src", tests_dir):
+        if base.is_dir():
+            for p in base.rglob("*.test.*"):
+                if p.is_file() and p.suffix in {".ts", ".tsx", ".js", ".jsx"}:
+                    ts_file_set.add(p)
+    ts_files = sorted(ts_file_set)
     ts_cases = 0
     ts_asserts = 0
     for tf in ts_files:

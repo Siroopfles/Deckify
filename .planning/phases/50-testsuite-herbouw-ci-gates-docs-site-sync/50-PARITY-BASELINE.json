@@ -1,0 +1,17 @@
+{
+  "python": {
+    "files": 118,
+    "test_cases": 1548,
+    "assertions": 7813
+  },
+  "vitest": {
+    "files": 74,
+    "test_cases": 794,
+    "assertions": 4051
+  },
+  "total": {
+    "files": 192,
+    "test_cases": 2342,
+    "assertions": 11864
+  }
+}
