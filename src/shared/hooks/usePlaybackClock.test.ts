@@ -1,9 +1,13 @@
+import { act, renderHook } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
   getScrubStepMs,
+  MAX_CLOCK_DELTA_MS,
   PlaybackClockController,
+  useClockPosition,
   usePlaybackClock,
+  usePlaybackClockController,
 } from "./usePlaybackClock";
 
 beforeEach(() => {
@@ -440,5 +444,244 @@ describe("test_monotonic_clock_ntp_jump_resilience (BUG-05)", () => {
       perfSpy.mockRestore();
       dateSpy.mockRestore();
     }
+  });
+});
+
+describe("PlaybackClockController edge cases", () => {
+  it("resets scrub state on suspend/resume gap > MAX_CLOCK_DELTA_MS", () => {
+    const clock = new PlaybackClockController({
+      serverPositionMs: 10000,
+      isPlaying: true,
+      durationMs: 60000,
+    });
+    const listener = vi.fn();
+    const unsub = clock.subscribe(listener);
+
+    clock.scrubTo(25000);
+    expect(clock.isCurrentlyScrubbing).toBe(true);
+    const beforeGap = listener.mock.calls.length;
+
+    const now = performance.now();
+    const spy = vi.spyOn(performance, "now").mockReturnValue(now + MAX_CLOCK_DELTA_MS + 5000);
+    try {
+      expect(clock.getInterpolatedPosition()).toBe(10000);
+      expect(clock.isCurrentlyScrubbing).toBe(false);
+      expect(listener.mock.calls.length).toBeGreaterThan(beforeGap);
+    } finally {
+      spy.mockRestore();
+    }
+    unsub();
+    clock.destroy();
+  });
+
+  it("handles playState and speed changes during post-seek suppression window", () => {
+    const clock = new PlaybackClockController({
+      serverPositionMs: 10000,
+      isPlaying: true,
+      durationMs: 60000,
+      suppressServerWindowMs: 2000,
+    });
+    clock.seekImmediate(20000);
+    vi.advanceTimersByTime(500);
+
+    // Pause during suppression window -> still honors playState change
+    clock.updateOptions({
+      serverPositionMs: 5000,
+      isPlaying: false,
+      durationMs: 60000,
+      suppressServerWindowMs: 2000,
+    });
+    expect(clock.positionMs).toBe(20500);
+
+    // Speed change during suppression window
+    clock.updateOptions({
+      serverPositionMs: 5000,
+      isPlaying: false,
+      durationMs: 60000,
+      playbackSpeed: 1.5,
+      suppressServerWindowMs: 2000,
+    });
+    expect(clock.positionMs).toBe(20500);
+
+    // While scrubbing, playState toggle updates ticker without overwriting scrubPosition
+    clock.scrubTo(30000);
+    clock.updateOptions({
+      serverPositionMs: 5000,
+      isPlaying: true,
+      durationMs: 60000,
+    });
+    expect(clock.positionMs).toBe(30000);
+    clock.destroy();
+  });
+
+  it("swallows rejected promise and thrown error from onSeekCommit", async () => {
+    const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const clock1 = new PlaybackClockController({
+      serverPositionMs: 0,
+      isPlaying: false,
+      durationMs: 0,
+      onSeekCommit: () => Promise.reject(new Error("rejected")),
+    });
+    clock1.seekImmediate(5000);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(clock1.positionMs).toBe(5000);
+    clock1.destroy();
+
+    const clock2 = new PlaybackClockController({
+      serverPositionMs: 0,
+      isPlaying: false,
+      durationMs: 60000,
+      onSeekCommit: () => {
+        throw new Error("sync throw");
+      },
+    });
+    clock2.seekImmediate(8000);
+    expect(clock2.positionMs).toBe(8000);
+    clock2.destroy();
+    debugSpy.mockRestore();
+  });
+});
+
+describe("usePlaybackClockController & useClockPosition hooks", () => {
+  it("subscribes leaf hook to controller ticks and falls back when null", () => {
+    const { result: fallbackRes } = renderHook(() => useClockPosition(null, 1234));
+    expect(fallbackRes.current).toBe(1234);
+
+    const { result, rerender, unmount } = renderHook(
+      (props: { pos: number; playing: boolean; trackId: string }) => {
+        const ctrl = usePlaybackClockController({
+          serverPositionMs: props.pos,
+          isPlaying: props.playing,
+          durationMs: 60000,
+          trackId: props.trackId,
+          tickIntervalMs: 250,
+        });
+        const pos = useClockPosition(ctrl);
+        return { ctrl, pos };
+      },
+      { initialProps: { pos: 5000, playing: true, trackId: "t1" } },
+    );
+
+    expect(result.current.pos).toBe(5000);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current.pos).toBeGreaterThanOrEqual(5750);
+
+    rerender({ pos: 1000, playing: false, trackId: "t2" });
+    expect(result.current.pos).toBe(1000);
+    unmount();
+  });
+});
+
+describe("usePlaybackClock hook", () => {
+  it("ticks, scrubs, seeks immediately, handles track change, speed change, and errors", async () => {
+    const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const onSeekCommit: (ms: number) => Promise<void> | void = vi.fn(() => Promise.resolve());
+    const { result, rerender, unmount } = renderHook(
+      (props: {
+        serverPositionMs: number;
+        isPlaying: boolean;
+        durationMs: number;
+        trackId: string;
+        playbackSpeed?: number;
+        onSeekCommit?: (ms: number) => Promise<void> | void;
+      }) => usePlaybackClock(props),
+      {
+        initialProps: {
+          serverPositionMs: 10000,
+          isPlaying: true,
+          durationMs: 60000,
+          trackId: "t1",
+          playbackSpeed: 1.0,
+          onSeekCommit,
+        },
+      },
+    );
+
+    expect(result.current.positionMs).toBe(10000);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current.positionMs).toBe(11000);
+
+    // Scrub relative & commit via debounce
+    act(() => {
+      result.current.scrubDelta(5000);
+    });
+    expect(result.current.isScrubbing).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(onSeekCommit).toHaveBeenCalledWith(16000);
+    expect(result.current.isScrubbing).toBe(false);
+
+    // Scrub during speed change & immediate seek
+    act(() => {
+      result.current.scrubTo(25000);
+    });
+    rerender({
+      serverPositionMs: 12000,
+      isPlaying: true,
+      durationMs: 60000,
+      trackId: "t1",
+      playbackSpeed: 2.0,
+      onSeekCommit,
+    });
+    act(() => {
+      result.current.seekImmediate(30000);
+    });
+    expect(onSeekCommit).toHaveBeenLastCalledWith(30000);
+
+    // Speed change while not scrubbing
+    rerender({
+      serverPositionMs: 30000,
+      isPlaying: true,
+      durationMs: 60000,
+      trackId: "t1",
+      playbackSpeed: 1.5,
+      onSeekCommit,
+    });
+
+    // Track change resets scrub state
+    act(() => {
+      result.current.scrubTo(40000);
+    });
+    rerender({
+      serverPositionMs: 500,
+      isPlaying: false,
+      durationMs: 90000,
+      trackId: "t2",
+      playbackSpeed: 1.0,
+      onSeekCommit: () => {
+        throw new Error("sync boom");
+      },
+    });
+    expect(result.current.isScrubbing).toBe(false);
+    expect(result.current.positionMs).toBe(500);
+
+    act(() => {
+      result.current.seekImmediate(2000);
+    });
+    expect(result.current.positionMs).toBe(2000);
+
+    // Rejected promise path
+    rerender({
+      serverPositionMs: 2000,
+      isPlaying: false,
+      durationMs: 90000,
+      trackId: "t2",
+      playbackSpeed: 1.0,
+      onSeekCommit: () => Promise.reject(new Error("async boom")),
+    });
+    act(() => {
+      result.current.seekImmediate(4000);
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    unmount();
+    debugSpy.mockRestore();
   });
 });
