@@ -1,18 +1,14 @@
-"""Shared offline VCR cassette helper with automatic token scrubbing (TEST-04, D-02)."""
+"""Shared offline VCR cassette helper with automatic token scrubbing (TEST-05, D-04)."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
-try:
-    import vcr
+import vcr  # Hard import: missing vcrpy must fail loudly, never skip silently (D-04).
 
-    HAS_VCR = True
-except ImportError:  # pragma: no cover - allows unittest discovery without vcrpy
-    vcr = None  # type: ignore[assignment]
-    HAS_VCR = False
-
+CASSETTE_DIR = str(Path(__file__).resolve().parent / "python")
 SCRUB_KEYS = ("access_token", "refresh_token", "client_secret")
 
 
@@ -50,13 +46,11 @@ def _scrub_response(response: dict) -> dict:
     return response
 
 
-if HAS_VCR:
-    deckify_vcr = vcr.VCR(
-        cassette_library_dir="tests/fixtures/vcr/python",
-        record_mode="none",
-        filter_headers=[("authorization", "Bearer REDACTED"), ("cookie", "REDACTED")],
-        filter_post_data_parameters=["client_secret", "refresh_token", "code"],
-        before_record_response=_scrub_response,
-    )
-else:  # pragma: no cover
-    deckify_vcr = None
+deckify_vcr = vcr.VCR(
+    cassette_library_dir=CASSETTE_DIR,
+    record_mode="none",
+    match_on=["method", "scheme", "host", "port", "path", "query"],
+    filter_headers=[("authorization", "Bearer REDACTED"), ("cookie", "REDACTED")],
+    filter_post_data_parameters=["client_secret", "refresh_token", "code"],
+    before_record_response=_scrub_response,
+)
