@@ -268,7 +268,43 @@ export interface LocalMusicFoldersCardProps {
   showToast: (msg: string) => void;
 }
 
-export const LocalMusicFoldersCard: FC<LocalMusicFoldersCardProps> = ({ showToast }) => {
+const LocalFolderRow: FC<{
+  folder: LocalFolderRecord;
+  isBusy: boolean;
+  onRemove: (path: string) => void;
+}> = ({ folder, isBusy, onRemove }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid={folder.is_default ? "local-folder-default-row" : "local-folder-extra-row"}
+      style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.03)", minWidth: 0 }}
+    >
+      <FaFolder size={12} color="var(--deckify-text-muted, #B8BCBF)" style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--deckify-text, #FFFFFF)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {folder.path}
+      </span>
+      {folder.is_default ? (
+        <span style={{ fontSize: 12, fontWeight: 600, padding: "2px 6px", borderRadius: 4, background: "rgba(255,255,255,0.08)", color: "var(--deckify-text-muted, #B8BCBF)", flexShrink: 0 }}>
+          {t("localMusic.folderDefaultBadge")}
+        </span>
+      ) : null}
+      {folder.exists === false ? (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, padding: "2px 6px", borderRadius: 4, background: "rgba(229, 72, 77, 0.16)", color: "var(--deckify-danger, #E5484D)", flexShrink: 0 }}>
+          <FaExclamationTriangle size={10} />
+          <span>{t("localMusic.folderMissingBadge")}</span>
+        </span>
+      ) : null}
+      {!folder.is_default ? (
+        <DeckifyPillButton data-testid="local-folder-remove-btn" disabled={isBusy} onClick={() => onRemove(folder.path)} style={DANGER_BTN_STYLE}>
+          <FaTrash size={10} />
+          <span>{t("accounts.removeBtn")}</span>
+        </DeckifyPillButton>
+      ) : null}
+    </div>
+  );
+};
+
+function useLocalFoldersController(showToast: (msg: string) => void) {
   const { t } = useTranslation();
   const [folders, setFolders] = useState<LocalFolderRecord[]>([]);
   const [newPath, setNewPath] = useState("");
@@ -280,47 +316,27 @@ export const LocalMusicFoldersCard: FC<LocalMusicFoldersCardProps> = ({ showToas
   const loadFolders = useCallback(async () => {
     try {
       const res = await rpcClient.getLocalLibrary("folders", "");
-      if (res?.ok !== false) {
-        setFolders(normalizeFolders(res?.folders));
-      }
-    } catch {
-      // keep existing folder list
-    }
+      if (res?.ok !== false) setFolders(normalizeFolders(res?.folders));
+    } catch { /* keep existing folder list */ }
   }, []);
 
-  useEffect(() => {
-    void loadFolders();
-  }, [loadFolders]);
+  useEffect(() => { void loadFolders(); }, [loadFolders]);
 
   const handleAdd = useCallback(async () => {
     const trimmed = newPath.trim();
-    if (!trimmed) {
-      setErrorMsg("Enter a valid folder path.");
-      return;
-    }
-    if (folders.some((f) => f.path === trimmed)) {
-      setErrorMsg("Folder is already configured.");
-      return;
-    }
+    if (!trimmed) { setErrorMsg("Enter a valid folder path."); return; }
+    if (folders.some((f) => f.path === trimmed)) { setErrorMsg("Folder is already configured."); return; }
     setIsBusy(true);
     setErrorMsg(null);
     try {
       const res = await rpcClient.addLocalMusicFolder(trimmed);
-      if (res?.ok === false) {
-        setErrorMsg(String(res.error || "Could not add folder."));
-        return;
-      }
+      if (res?.ok === false) { setErrorMsg(String(res.error || "Could not add folder.")); return; }
       setNewPath("");
-      if (res?.folders) {
-        setFolders(normalizeFolders(res.folders));
-      } else {
-        await loadFolders();
-      }
+      if (res?.folders) setFolders(normalizeFolders(res.folders));
+      else await loadFolders();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsBusy(false);
-    }
+    } finally { setIsBusy(false); }
   }, [folders, loadFolders, newPath]);
 
   const handleConfirmRemove = useCallback(async () => {
@@ -328,200 +344,64 @@ export const LocalMusicFoldersCard: FC<LocalMusicFoldersCardProps> = ({ showToas
     setIsBusy(true);
     try {
       const res = await rpcClient.removeLocalMusicFolder(removeTarget);
-      if (res?.ok === false) {
-        showToast(String(res.error || "Could not remove folder."));
-      } else if (res?.folders) {
-        setFolders(normalizeFolders(res.folders));
-      } else {
-        await loadFolders();
-      }
+      if (res?.ok === false) showToast(String(res.error || "Could not remove folder."));
+      else if (res?.folders) setFolders(normalizeFolders(res.folders));
+      else await loadFolders();
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsBusy(false);
-      setRemoveTarget(null);
-    }
+    } finally { setIsBusy(false); setRemoveTarget(null); }
   }, [loadFolders, removeTarget, showToast]);
 
   const handleScan = useCallback(async () => {
     setIsScanning(true);
     try {
       const res = await rpcClient.scanLocalMusic(true);
-      if (res?.ok === false) {
-        showToast(t("localMusic.scanFailedError"));
-      }
+      if (res?.ok === false) showToast(t("localMusic.scanFailedError"));
       await loadFolders();
-    } catch {
-      showToast(t("localMusic.scanFailedError"));
-    } finally {
-      setIsScanning(false);
-    }
+    } catch { showToast(t("localMusic.scanFailedError")); }
+    finally { setIsScanning(false); }
   }, [loadFolders, showToast, t]);
 
+  return { folders, newPath, setNewPath, errorMsg, setErrorMsg, isBusy, isScanning, removeTarget, setRemoveTarget, handleAdd, handleConfirmRemove, handleScan };
+}
+
+export const LocalMusicFoldersCard: FC<LocalMusicFoldersCardProps> = ({ showToast }) => {
+  const { t } = useTranslation();
+  const c = useLocalFoldersController(showToast);
+
   return (
-    <div
-      data-testid="local-music-folders-card"
-      style={{ ...SURFACE_CARD_STYLE, marginBottom: 20 }}
-    >
-      <h3
-        style={{
-          fontSize: 14,
-          fontWeight: 700,
-          color: "var(--deckify-accent, #1DB954)",
-          margin: "0 0 8px 0",
-        }}
-      >
+    <div data-testid="local-music-folders-card" style={{ ...SURFACE_CARD_STYLE, marginBottom: 20 }}>
+      <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: "0 0 8px 0" }}>
         {t("localMusic.foldersTitle")}
       </h3>
-
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
-        {folders.map((folder) => (
-          <div
-            key={folder.path}
-            data-testid={
-              folder.is_default ? "local-folder-default-row" : "local-folder-extra-row"
-            }
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "6px 8px",
-              borderRadius: 6,
-              background: "rgba(255,255,255,0.03)",
-              minWidth: 0,
-            }}
-          >
-            <FaFolder size={12} color="var(--deckify-text-muted, #B8BCBF)" style={{ flexShrink: 0 }} />
-            <span
-              style={{
-                flex: 1,
-                minWidth: 0,
-                fontSize: 12,
-                color: "var(--deckify-text, #FFFFFF)",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {folder.path}
-            </span>
-            {folder.is_default ? (
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                  background: "rgba(255,255,255,0.08)",
-                  color: "var(--deckify-text-muted, #B8BCBF)",
-                  flexShrink: 0,
-                }}
-              >
-                {t("localMusic.folderDefaultBadge")}
-              </span>
-            ) : null}
-            {folder.exists === false ? (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                  background: "rgba(229, 72, 77, 0.16)",
-                  color: "var(--deckify-danger, #E5484D)",
-                  flexShrink: 0,
-                }}
-              >
-                <FaExclamationTriangle size={10} />
-                <span>{t("localMusic.folderMissingBadge")}</span>
-              </span>
-            ) : null}
-            {!folder.is_default ? (
-              <DeckifyPillButton
-                data-testid="local-folder-remove-btn"
-                disabled={isBusy}
-                onClick={() => setRemoveTarget(folder.path)}
-                style={DANGER_BTN_STYLE}
-              >
-                <FaTrash size={10} />
-                <span>{t("accounts.removeBtn")}</span>
-              </DeckifyPillButton>
-            ) : null}
-          </div>
+        {c.folders.map((folder) => (
+          <LocalFolderRow key={folder.path} folder={folder} isBusy={c.isBusy} onRemove={c.setRemoveTarget} />
         ))}
       </div>
-
-      <Focusable
-        flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}
-      >
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <input
           type="text"
           data-testid="local-folder-input"
-          value={newPath}
-          onChange={(e) => {
-            setNewPath(e.target.value);
-            if (errorMsg) setErrorMsg(null);
-          }}
+          value={c.newPath}
+          onChange={(e) => { c.setNewPath(e.target.value); if (c.errorMsg) c.setErrorMsg(null); }}
           placeholder={t("localMusic.foldersAddPlaceholder")}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: "8px 10px",
-            borderRadius: 6,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(0,0,0,0.35)",
-            color: "var(--deckify-text, #FFFFFF)",
-            fontSize: 14,
-          }}
+          style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.14)", background: "rgba(0,0,0,0.35)", color: "var(--deckify-text, #FFFFFF)", fontSize: 14 }}
         />
-        <DeckifyPillButton
-          data-testid="local-folder-add-btn"
-          disabled={isBusy}
-          onClick={() => void handleAdd()}
-          style={{ ...COMPACT_BTN_STYLE, gap: 6 }}
-        >
+        <DeckifyPillButton data-testid="local-folder-add-btn" disabled={c.isBusy} onClick={() => void c.handleAdd()} style={{ ...COMPACT_BTN_STYLE, gap: 6 }}>
           <FaPlus size={10} />
           <span>{t("localMusic.foldersAddBtn")}</span>
         </DeckifyPillButton>
       </Focusable>
-
-      {errorMsg ? (
-        <p
-          style={{
-            margin: "0 0 8px 0",
-            fontSize: 12,
-            color: "var(--deckify-danger, #E5484D)",
-          }}
-        >
-          {errorMsg}
-        </p>
-      ) : null}
-
+      {c.errorMsg ? <p style={{ margin: "0 0 8px 0", fontSize: 12, color: "var(--deckify-danger, #E5484D)" }}>{c.errorMsg}</p> : null}
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-        <DeckifyPillButton
-          data-testid="local-folders-scan-btn"
-          disabled={isScanning}
-          onClick={() => void handleScan()}
-          style={{ ...COMPACT_BTN_STYLE, gap: 6 }}
-        >
+        <DeckifyPillButton data-testid="local-folders-scan-btn" disabled={c.isScanning} onClick={() => void c.handleScan()} style={{ ...COMPACT_BTN_STYLE, gap: 6 }}>
           <FaSync size={11} />
-          <span>
-            {isScanning ? t("localMusic.scanning") : t("localMusic.scanRefresh")}
-          </span>
+          <span>{c.isScanning ? t("localMusic.scanning") : t("localMusic.scanRefresh")}</span>
         </DeckifyPillButton>
       </Focusable>
-
-      {removeTarget ? (
-        <ConfirmRemoveFolderModal
-          folderPath={removeTarget}
-          isBusy={isBusy}
-          onCancel={() => setRemoveTarget(null)}
-          onConfirm={() => void handleConfirmRemove()}
-        />
+      {c.removeTarget ? (
+        <ConfirmRemoveFolderModal folderPath={c.removeTarget} isBusy={c.isBusy} onCancel={() => c.setRemoveTarget(null)} onConfirm={() => void c.handleConfirmRemove()} />
       ) : null}
     </div>
   );

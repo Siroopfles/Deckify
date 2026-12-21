@@ -16,28 +16,28 @@ export default tseslint.config(
       deckify: deckifyPlugin,
     },
     rules: {
-      // Relax recommended rules for existing code
-      "no-empty": "warn",
+      // Strict error rules (promoted from warn)
+      "no-empty": "error",
 
       // React Hooks
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
 
       // Complexity
-      complexity: ["warn", 15],
-      "max-depth": ["warn", 4],
+      complexity: ["error", 15],
+      "max-depth": ["error", 4],
       "max-lines-per-function": [
-        "warn",
+        "error",
         { max: 80, skipBlankLines: true, skipComments: true },
       ],
-      "max-params": ["warn", 4],
+      "max-params": ["error", 4],
 
       // TypeScript tweaks
       "@typescript-eslint/no-unused-vars": [
-        "warn",
+        "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
-      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-explicit-any": "error",
 
       // Custom Deckify AST rules (D-06)
       "deckify/valid-i18n-key": "error",

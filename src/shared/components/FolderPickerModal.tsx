@@ -96,6 +96,101 @@ export async function movePlaylistToFolder(
   return { ok: true };
 }
 
+const FolderPickerItemRow: FC<{
+  folder: PlaylistFolderItem;
+  isCurrent: boolean;
+  onSelect: (folder: PlaylistFolderItem) => void;
+}> = ({ folder, isCurrent, onSelect }) => {
+  const { t } = useTranslation();
+  const readOnly = isReadOnlyNativeFolder(folder);
+  return (
+    <InteractiveRow
+      data-testid={`folder-picker-item-${folder.id}`}
+      aria-disabled={readOnly ? true : undefined}
+      onClick={() => {
+        if (!readOnly) onSelect(folder);
+      }}
+      style={{
+        gap: 10,
+        opacity: readOnly ? 0.5 : 1,
+        cursor: readOnly ? "not-allowed" : "pointer",
+        color: isCurrent ? "var(--deckify-accent, #1DB954)" : "#fff",
+      }}
+    >
+      {readOnly ? <FaLock size={11} /> : <FaFolder size={12} />}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {folder.name}
+        </div>
+        {readOnly && (
+          <div data-testid={`folder-picker-readonly-${folder.id}`} style={{ fontSize: 10, opacity: 0.75 }}>
+            {t("folderPicker.readOnlyNative")}
+          </div>
+        )}
+      </div>
+      {isCurrent && !readOnly && <FaCheck size={11} color="var(--deckify-accent, #1DB954)" />}
+    </InteractiveRow>
+  );
+};
+
+const FolderPickerCreateSection: FC<{
+  showNewInput: boolean;
+  newFolderName: string;
+  nameError: string | null;
+  onOpen: () => void;
+  onNameChange: (val: string) => void;
+  onSubmit: () => void;
+}> = ({ showNewInput, newFolderName, nameError, onOpen, onNameChange, onSubmit }) => {
+  const { t } = useTranslation();
+  if (!showNewInput) {
+    return (
+      <InteractiveRow
+        data-testid="folder-picker-new-toggle"
+        onClick={onOpen}
+        style={{ gap: 10, color: "var(--deckify-accent, #1DB954)" }}
+      >
+        <FaPlus size={12} />
+        <span>{t("folderPicker.newFolder")}</span>
+      </InteractiveRow>
+    );
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+      <TextField
+        value={newFolderName}
+        onChange={(e: { target?: { value?: string } }) =>
+          onNameChange((e?.target?.value ?? "").slice(0, MAX_FOLDER_NAME_LENGTH))
+        }
+        bShowClearAction
+        spellCheck={false}
+        label={t("folderPicker.newFolderPlaceholder")}
+      />
+      {nameError && <div style={{ fontSize: 11, color: "#FF6B6B" }}>{nameError}</div>}
+      <InteractiveRow
+        data-testid="folder-picker-create-submit"
+        onClick={onSubmit}
+        style={{ justifyContent: "center", gap: 8, color: "var(--deckify-accent, #1DB954)" }}
+      >
+        <FaPlus size={11} />
+        <span>{t("folderPicker.createAndMove")}</span>
+      </InteractiveRow>
+    </div>
+  );
+};
+
+const FOLDER_MODAL_BACKDROP_STYLE = {
+  position: "absolute" as const,
+  top: 0, left: 0, right: 0, bottom: 38,
+  background: "rgba(0,0,0,0.85)",
+  display: "flex", alignItems: "center", justifyContent: "center", zIndex: 110,
+};
+
+const FOLDER_MODAL_PANEL_STYLE = {
+  background: "#1c1c1c", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
+  padding: 20, width: 400, maxWidth: "90%", maxHeight: "82%", overflowY: "auto" as const,
+  display: "flex", flexDirection: "column" as const, gap: 8,
+};
+
 export const FolderPickerModal: FC<FolderPickerModalProps> = ({
   playlistName,
   folders,
@@ -110,174 +205,43 @@ export const FolderPickerModal: FC<FolderPickerModalProps> = ({
   const [nameError, setNameError] = useState<string | null>(null);
 
   const handleSelectFolder = (folder: PlaylistFolderItem) => {
-    if (isReadOnlyNativeFolder(folder)) return;
-    void onSelectMove(folder.id);
+    if (!isReadOnlyNativeFolder(folder)) void onSelectMove(folder.id);
   };
 
   const handleCreateSubmit = () => {
     const clean = normalizeFolderName(newFolderName);
-    if (!clean) {
-      setNameError(t("folderPicker.moveFailedToast"));
-      return;
-    }
+    if (!clean) { setNameError(t("folderPicker.moveFailedToast")); return; }
     setNameError(null);
     void onCreateAndMove(clean);
   };
 
   return (
-    <div
-      data-testid="folder-picker-modal"
-      style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 38,
-        background: "rgba(0,0,0,0.85)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 110,
-      }}
-    >
-      <Focusable
-        flow-children="column"
-        onCancelButton={onClose}
-        style={{
-          background: "#1c1c1c",
-          border: "1px solid rgba(255,255,255,0.15)",
-          borderRadius: 14,
-          padding: 20,
-          width: 400,
-          maxWidth: "90%",
-          maxHeight: "82%",
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+    <div data-testid="folder-picker-modal" style={FOLDER_MODAL_BACKDROP_STYLE}>
+      <Focusable flow-children="column" onCancelButton={onClose} style={FOLDER_MODAL_PANEL_STYLE}>
         <div style={{ marginBottom: 4 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>
-            {t("folderPicker.title")}
-          </div>
-          <div
-            style={{
-              fontSize: 12,
-              opacity: 0.65,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
+          <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>{t("folderPicker.title")}</div>
+          <div style={{ fontSize: 12, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {playlistName}
           </div>
         </div>
-
         <InteractiveRow
-          tabIndex={0}
-          data-testid="folder-picker-root"
-          onClick={() => {
-            void onSelectMove(null);
-          }}
-          style={{
-            gap: 10,
-            color: !currentFolderId ? "var(--deckify-accent, #1DB954)" : "#fff",
-          }}
+          tabIndex={0} data-testid="folder-picker-root"
+          onClick={() => void onSelectMove(null)}
+          style={{ gap: 10, color: !currentFolderId ? "var(--deckify-accent, #1DB954)" : "#fff" }}
         >
           <FaFolderOpen size={12} />
           <span style={{ flex: 1 }}>{t("folderPicker.rootNoFolder")}</span>
           {!currentFolderId && <FaCheck size={11} color="var(--deckify-accent, #1DB954)" />}
         </InteractiveRow>
-
-        {folders.map((folder) => {
-          const readOnly = isReadOnlyNativeFolder(folder);
-          const isCurrent = folder.id === currentFolderId;
-          return (
-            <InteractiveRow
-              key={folder.id}
-              data-testid={`folder-picker-item-${folder.id}`}
-              aria-disabled={readOnly ? true : undefined}
-              onClick={() => {
-                if (readOnly) return;
-                handleSelectFolder(folder);
-              }}
-              style={{
-                gap: 10,
-                opacity: readOnly ? 0.5 : 1,
-                cursor: readOnly ? "not-allowed" : "pointer",
-                color: isCurrent ? "var(--deckify-accent, #1DB954)" : "#fff",
-              }}
-            >
-              {readOnly ? <FaLock size={11} /> : <FaFolder size={12} />}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {folder.name}
-                </div>
-                {readOnly && (
-                  <div
-                    data-testid={`folder-picker-readonly-${folder.id}`}
-                    style={{ fontSize: 10, opacity: 0.75 }}
-                  >
-                    {t("folderPicker.readOnlyNative")}
-                  </div>
-                )}
-              </div>
-              {isCurrent && !readOnly && (
-                <FaCheck size={11} color="var(--deckify-accent, #1DB954)" />
-              )}
-            </InteractiveRow>
-          );
-        })}
-
-        {!showNewInput ? (
-          <InteractiveRow
-            data-testid="folder-picker-new-toggle"
-            onClick={() => {
-              setShowNewInput(true);
-              setNameError(null);
-            }}
-            style={{ gap: 10, color: "var(--deckify-accent, #1DB954)" }}
-          >
-            <FaPlus size={12} />
-            <span>{t("folderPicker.newFolder")}</span>
-          </InteractiveRow>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
-            <TextField
-              value={newFolderName}
-              onChange={(e: { target?: { value?: string } }) => {
-                setNewFolderName((e?.target?.value ?? "").slice(0, MAX_FOLDER_NAME_LENGTH));
-                if (nameError) setNameError(null);
-              }}
-              bShowClearAction
-              spellCheck={false}
-              label={t("folderPicker.newFolderPlaceholder")}
-            />
-            {nameError && (
-              <div style={{ fontSize: 11, color: "#FF6B6B" }}>{nameError}</div>
-            )}
-            <InteractiveRow
-              data-testid="folder-picker-create-submit"
-              onClick={handleCreateSubmit}
-              style={{
-                justifyContent: "center",
-                gap: 8,
-                color: "var(--deckify-accent, #1DB954)",
-              }}
-            >
-              <FaPlus size={11} />
-              <span>{t("folderPicker.createAndMove")}</span>
-            </InteractiveRow>
-          </div>
-        )}
-
+        {folders.map((folder) => (
+          <FolderPickerItemRow key={folder.id} folder={folder} isCurrent={folder.id === currentFolderId} onSelect={handleSelectFolder} />
+        ))}
+        <FolderPickerCreateSection
+          showNewInput={showNewInput} newFolderName={newFolderName} nameError={nameError}
+          onOpen={() => { setShowNewInput(true); setNameError(null); }}
+          onNameChange={(val) => { setNewFolderName(val); if (nameError) setNameError(null); }}
+          onSubmit={handleCreateSubmit}
+        />
         <InteractiveRow onClick={onClose} style={{ justifyContent: "center", marginTop: 4 }}>
           <span>{`${t("common.close")} (B)`}</span>
         </InteractiveRow>

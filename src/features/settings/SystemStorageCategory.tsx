@@ -208,6 +208,80 @@ function renderHaSecretsSection(input: {
   );
 }
 
+function useHaEmitterSecrets(
+  showToast: (msg: string) => void,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  const [hasWebhookToken, setHasWebhookToken] = useState(false);
+  const [hasMqttCreds, setHasMqttCreds] = useState(false);
+  const [webhookTokenInput, setWebhookTokenInput] = useState("");
+  const [mqttUsernameInput, setMqttUsernameInput] = useState("");
+  const [mqttPasswordInput, setMqttPasswordInput] = useState("");
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    rpcClient.getHaStatus().then((res) => {
+      if (cancelled || !res?.ok) return;
+      setHasWebhookToken(Boolean(res.has_webhook_token));
+      setHasMqttCreds(Boolean(res.has_mqtt_credentials));
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSaveSecrets = async () => {
+    setBusy(true);
+    try {
+      const res = await rpcClient.saveHaSecrets(
+        webhookTokenInput.trim() ? webhookTokenInput.trim() : null,
+        mqttUsernameInput.trim() ? mqttUsernameInput.trim() : null,
+        mqttPasswordInput ? mqttPasswordInput : null,
+      );
+      if (res?.ok) {
+        setHasWebhookToken(Boolean(res.has_webhook_token ?? (hasWebhookToken || webhookTokenInput.trim())));
+        setHasMqttCreds(Boolean(res.has_mqtt_credentials ?? (hasMqttCreds || mqttPasswordInput || mqttUsernameInput.trim())));
+        setWebhookTokenInput(""); setMqttUsernameInput(""); setMqttPasswordInput("");
+        showToast(t("haEmitter.secretsSaved"));
+      } else showToast(String(res?.error || "Failed to save credentials"));
+    } catch { showToast("Failed to save credentials"); }
+    finally { setBusy(false); }
+  };
+
+  const handleClearSecrets = async () => {
+    setBusy(true);
+    try {
+      const res = await rpcClient.clearHaSecrets();
+      if (res?.ok) {
+        setHasWebhookToken(false); setHasMqttCreds(false);
+        setWebhookTokenInput(""); setMqttUsernameInput(""); setMqttPasswordInput("");
+        showToast(t("haEmitter.secretsCleared"));
+      } else showToast(String(res?.error || "Failed to clear credentials"));
+    } catch { showToast("Failed to clear credentials"); }
+    finally { setBusy(false); }
+  };
+
+  const handleTestEmit = async () => {
+    setBusy(true);
+    try {
+      const res = await rpcClient.testHaEmit();
+      const msg = res?.ok ? t("haEmitter.testOk") : t("haEmitter.testFailed", { error: String(res?.error || "error") });
+      setTestResult({ ok: Boolean(res?.ok), text: msg });
+      showToast(msg);
+    } catch (err) {
+      const msg = t("haEmitter.testFailed", { error: err instanceof Error ? err.message : String(err) });
+      setTestResult({ ok: false, text: msg });
+      showToast(msg);
+    } finally { setBusy(false); }
+  };
+
+  return {
+    hasWebhookToken, hasMqttCreds, webhookTokenInput, mqttUsernameInput, mqttPasswordInput,
+    busy, testResult, setWebhookTokenInput, setMqttUsernameInput, setMqttPasswordInput,
+    handleSaveSecrets, handleClearSecrets, handleTestEmit, t,
+  };
+}
+
 export const HaEmitterSettingsCard: FC<{
   enabled: boolean;
   webhookUrl: string;
@@ -231,108 +305,15 @@ export const HaEmitterSettingsCard: FC<{
   showToast,
   t,
 }) => {
-  const [hasWebhookToken, setHasWebhookToken] = useState(false);
-  const [hasMqttCreds, setHasMqttCreds] = useState(false);
-  const [webhookTokenInput, setWebhookTokenInput] = useState("");
-  const [mqttUsernameInput, setMqttUsernameInput] = useState("");
-  const [mqttPasswordInput, setMqttPasswordInput] = useState("");
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    rpcClient
-      .getHaStatus()
-      .then((res) => {
-        if (cancelled || !res?.ok) return;
-        setHasWebhookToken(Boolean(res.has_webhook_token));
-        setHasMqttCreds(Boolean(res.has_mqtt_credentials));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleSaveSecrets = async () => {
-    setBusy(true);
-    try {
-      const res = await rpcClient.saveHaSecrets(
-        webhookTokenInput.trim() ? webhookTokenInput.trim() : null,
-        mqttUsernameInput.trim() ? mqttUsernameInput.trim() : null,
-        mqttPasswordInput ? mqttPasswordInput : null,
-      );
-      if (res?.ok) {
-        setHasWebhookToken(Boolean(res.has_webhook_token ?? (hasWebhookToken || webhookTokenInput.trim())));
-        setHasMqttCreds(Boolean(res.has_mqtt_credentials ?? (hasMqttCreds || mqttPasswordInput || mqttUsernameInput.trim())));
-        setWebhookTokenInput("");
-        setMqttUsernameInput("");
-        setMqttPasswordInput("");
-        showToast(t("haEmitter.secretsSaved"));
-      } else {
-        showToast(String(res?.error || "Failed to save credentials"));
-      }
-    } catch {
-      showToast("Failed to save credentials");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleClearSecrets = async () => {
-    setBusy(true);
-    try {
-      const res = await rpcClient.clearHaSecrets();
-      if (res?.ok) {
-        setHasWebhookToken(false);
-        setHasMqttCreds(false);
-        setWebhookTokenInput("");
-        setMqttUsernameInput("");
-        setMqttPasswordInput("");
-        showToast(t("haEmitter.secretsCleared"));
-      } else {
-        showToast(String(res?.error || "Failed to clear credentials"));
-      }
-    } catch {
-      showToast("Failed to clear credentials");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleTestEmit = async () => {
-    setBusy(true);
-    try {
-      const res = await rpcClient.testHaEmit();
-      if (res?.ok) {
-        const msg = t("haEmitter.testOk");
-        setTestResult({ ok: true, text: msg });
-        showToast(msg);
-      } else {
-        const msg = t("haEmitter.testFailed", { error: String(res?.error || "error") });
-        setTestResult({ ok: false, text: msg });
-        showToast(msg);
-      }
-    } catch (err) {
-      const msg = t("haEmitter.testFailed", { error: err instanceof Error ? err.message : String(err) });
-      setTestResult({ ok: false, text: msg });
-      showToast(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const secrets = useHaEmitterSecrets(showToast, t);
 
   return (
     <div
       data-testid="settings-ha-card"
       style={{
-        marginBottom: 20,
-        padding: 14,
-        borderRadius: 10,
+        marginBottom: 20, padding: 14, borderRadius: 10,
         background: "var(--deckify-surface, rgba(255,255,255,0.04))",
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
+        display: "flex", flexDirection: "column", gap: 10,
       }}
     >
       <div>
@@ -342,51 +323,22 @@ export const HaEmitterSettingsCard: FC<{
         <div style={{ fontSize: 12, opacity: 0.72 }}>{t("haEmitter.desc")}</div>
       </div>
 
-      <ToggleField
-        label={t("haEmitter.enableLabel")}
-        checked={enabled}
-        onChange={(checked) => void updateSetting("ha_enabled", checked)}
-      />
-
-      <TextField
-        label={t("haEmitter.webhookUrl")}
-        value={webhookUrl}
-        onChange={(e) => void updateSetting("ha_webhook_url", e.target.value)}
-      />
-      <TextField
-        label={t("haEmitter.mqttHost")}
-        value={mqttHost}
-        onChange={(e) => void updateSetting("ha_mqtt_host", e.target.value)}
-      />
+      <ToggleField label={t("haEmitter.enableLabel")} checked={enabled} onChange={(checked) => void updateSetting("ha_enabled", checked)} />
+      <TextField label={t("haEmitter.webhookUrl")} value={webhookUrl} onChange={(e) => void updateSetting("ha_webhook_url", e.target.value)} />
+      <TextField label={t("haEmitter.mqttHost")} value={mqttHost} onChange={(e) => void updateSetting("ha_mqtt_host", e.target.value)} />
       <TextField
         label={t("haEmitter.mqttPort")}
         value={String(mqttPort)}
         onChange={(e) => {
           const parsed = Number.parseInt(e.target.value, 10);
-          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 65535) {
-            void updateSetting("ha_mqtt_port", parsed);
-          }
+          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 65535) void updateSetting("ha_mqtt_port", parsed);
         }}
       />
-      <TextField
-        label={t("haEmitter.mqttTopic")}
-        value={mqttTopic}
-        onChange={(e) => void updateSetting("ha_mqtt_topic", e.target.value)}
-      />
+      <TextField label={t("haEmitter.mqttTopic")} value={mqttTopic} onChange={(e) => void updateSetting("ha_mqtt_topic", e.target.value)} />
+      <ToggleField label={t("haEmitter.allowNonLocal")} description={t("haEmitter.localOnlyHint")} checked={allowNonLocal} onChange={(checked) => void updateSetting("ha_allow_non_local", checked)} />
+      <ToggleField label={t("haEmitter.privacyRedact")} checked={privacyRedact} onChange={(checked) => void updateSetting("ha_privacy_redact", checked)} />
 
-      <ToggleField
-        label={t("haEmitter.allowNonLocal")}
-        description={t("haEmitter.localOnlyHint")}
-        checked={allowNonLocal}
-        onChange={(checked) => void updateSetting("ha_allow_non_local", checked)}
-      />
-      <ToggleField
-        label={t("haEmitter.privacyRedact")}
-        checked={privacyRedact}
-        onChange={(checked) => void updateSetting("ha_privacy_redact", checked)}
-      />
-
-      {renderHaSecretsSection({ hasWebhookToken, hasMqttCreds, webhookTokenInput, mqttUsernameInput, mqttPasswordInput, busy, testResult, setWebhookTokenInput, setMqttUsernameInput, setMqttPasswordInput, handleSaveSecrets, handleClearSecrets, handleTestEmit, t })}
+      {renderHaSecretsSection(secrets)}
     </div>
   );
 };

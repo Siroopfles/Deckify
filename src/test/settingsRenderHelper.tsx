@@ -139,13 +139,8 @@ export function renderSettingsCategory(options: SettingsRenderOptions = {}): Set
   };
 }
 
-export function createMockSettingsApi() {
+function createStorageAndBackupMocks() {
   return {
-    setSetting: vi.fn().mockResolvedValue({ ok: true }),
-    setSleepTimer: vi.fn().mockResolvedValue({ ok: true }),
-    setEqBands: vi.fn().mockResolvedValue({ ok: true }),
-    restoreBookmark: vi.fn().mockResolvedValue({ ok: true }),
-    dismissBookmark: vi.fn().mockResolvedValue({ ok: true }),
     getOfflineDownloadsList: vi.fn().mockResolvedValue({
       ok: true,
       items: [],
@@ -184,6 +179,11 @@ export function createMockSettingsApi() {
     clearImageCache: vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 12 }),
     clearSpotifyCache: vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 120 }),
     clearAllCache: vi.fn().mockResolvedValue({ ok: true, freed_bytes: 1024 * 1024 * 132 }),
+  };
+}
+
+function createSafeModeAndSystemMocks() {
+  return {
     getDeckyHealth: vi.fn().mockResolvedValue({
       ok: true,
       decky_version: "3.1.0",
@@ -234,5 +234,17 @@ export function createMockSettingsApi() {
     getBluetoothProfiles: vi.fn().mockResolvedValue({ ok: true, profiles: [] }),
     addEventListener: vi.fn(() => "listener-token"),
     removeEventListener: vi.fn(),
+  };
+}
+
+export function createMockSettingsApi() {
+  return {
+    setSetting: vi.fn().mockResolvedValue({ ok: true }),
+    setSleepTimer: vi.fn().mockResolvedValue({ ok: true }),
+    setEqBands: vi.fn().mockResolvedValue({ ok: true }),
+    restoreBookmark: vi.fn().mockResolvedValue({ ok: true }),
+    dismissBookmark: vi.fn().mockResolvedValue({ ok: true }),
+    ...createStorageAndBackupMocks(),
+    ...createSafeModeAndSystemMocks(),
   };
 }

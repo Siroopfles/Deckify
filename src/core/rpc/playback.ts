@@ -141,13 +141,16 @@ export const playbackRpc = {
     invokeValidated<[], GenericOkResult>("clear_queue", GenericOkResultSchema),
 
   playTracks: (
-    contextUri: string | null,
-    offsetUri: string | null,
-    uris: string[] | null,
-    position: number,
-    positionMs?: number | null,
-  ): Promise<GenericOkResult> =>
-    positionMs !== undefined
+    ...args: [
+      contextUri: string | null,
+      offsetUri: string | null,
+      uris: string[] | null,
+      position: number,
+      positionMs?: number | null,
+    ]
+  ): Promise<GenericOkResult> => {
+    const [contextUri, offsetUri, uris, position, positionMs] = args;
+    return positionMs !== undefined
       ? invokeValidated<
           [string | null, string | null, string[] | null, number, number | null],
           GenericOkResult
@@ -170,7 +173,8 @@ export const playbackRpc = {
           offsetUri,
           uris,
           position,
-        ),
+        );
+  },
 
   startRadio: (
     ...args: [seedType: string, seedId: string, seedUri?: string, seedName?: string, artistName?: string]

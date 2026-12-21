@@ -58,29 +58,30 @@ function normalizeMockStatus(raw: any) {
   };
 }
 
+const CALLABLE_MOCKS: Record<string, (...args: any[]) => any> = {
+  handle_app_lifetime_event: (...args: any[]) => mockHandleAppLifetimeEvent(...args),
+  trigger_ducking: (...args: any[]) => mockTriggerDucking(...args),
+  get_status: async (...args: any[]) => normalizeMockStatus(await mockGetStatus(...args)),
+  get_auth_status: (...args: any[]) => mockGetAuthStatus(...args),
+  get_devices: (...args: any[]) => mockGetDevices(...args),
+  get_ducking_state: (...args: any[]) => mockGetDuckingState(...args),
+  bind_current_music_to_game: (...args: any[]) => mockBindCurrentMusicToGame(...args),
+  quick_play_pinned: (...args: any[]) => mockQuickPlayPinned(...args),
+  get_lyrics: (...args: any[]) => mockGetLyrics(...args),
+  set_setting: (...args: any[]) => mockSetSetting(...args),
+  get_image: (...args: any[]) => mockGetImage(...args),
+  restore_bookmark: (...args: any[]) => mockRestoreBookmark(...args),
+  dismiss_bookmark: (...args: any[]) => mockDismissBookmark(...args),
+  control_playback: (...args: any[]) => mockControlPlayback(...args),
+  set_volume: (...args: any[]) => mockSetVolume(...args),
+  toggle_like_track: (...args: any[]) => mockToggleLike(...args),
+  get_track_lyrics_offset: (...args: any[]) => mockGetTrackLyricsOffset(...args),
+  set_playback_speed: (...args: any[]) => mockSetPlaybackSpeed(...args),
+  set_travel_mode: (...args: any[]) => mockSetTravelMode(...args),
+};
+
 vi.mock("@decky/api", () => ({
-  callable: (name: string) => {
-    if (name === "handle_app_lifetime_event") return (...args: any[]) => mockHandleAppLifetimeEvent(...args);
-    if (name === "trigger_ducking") return (...args: any[]) => mockTriggerDucking(...args);
-    if (name === "get_status") return async (...args: any[]) => normalizeMockStatus(await mockGetStatus(...args));
-    if (name === "get_auth_status") return (...args: any[]) => mockGetAuthStatus(...args);
-    if (name === "get_devices") return (...args: any[]) => mockGetDevices(...args);
-    if (name === "get_ducking_state") return (...args: any[]) => mockGetDuckingState(...args);
-    if (name === "bind_current_music_to_game") return (...args: any[]) => mockBindCurrentMusicToGame(...args);
-    if (name === "quick_play_pinned") return (...args: any[]) => mockQuickPlayPinned(...args);
-    if (name === "get_lyrics") return (...args: any[]) => mockGetLyrics(...args);
-    if (name === "set_setting") return (...args: any[]) => mockSetSetting(...args);
-    if (name === "get_image") return (...args: any[]) => mockGetImage(...args);
-    if (name === "restore_bookmark") return (...args: any[]) => mockRestoreBookmark(...args);
-    if (name === "dismiss_bookmark") return (...args: any[]) => mockDismissBookmark(...args);
-    if (name === "control_playback") return (...args: any[]) => mockControlPlayback(...args);
-    if (name === "set_volume") return (...args: any[]) => mockSetVolume(...args);
-    if (name === "toggle_like_track") return (...args: any[]) => mockToggleLike(...args);
-    if (name === "get_track_lyrics_offset") return (...args: any[]) => mockGetTrackLyricsOffset(...args);
-    if (name === "set_playback_speed") return (...args: any[]) => mockSetPlaybackSpeed(...args);
-    if (name === "set_travel_mode") return (...args: any[]) => mockSetTravelMode(...args);
-    return vi.fn().mockResolvedValue({ ok: true });
-  },
+  callable: (name: string) => CALLABLE_MOCKS[name] ?? vi.fn().mockResolvedValue({ ok: true }),
   addEventListener: vi.fn(() => vi.fn()),
   removeEventListener: vi.fn(),
   definePlugin: (fn: () => any) => {
@@ -258,25 +259,17 @@ import { DeckifyOverlay } from "../app/overlay/DeckifyOverlay";
 // eslint-disable-next-line no-restricted-imports -- legacy test imports app banner directly (shrink-only allowlist, D-07)
 import { SilentBanner } from "../app/overlay/SilentBanner";
 
+function isMatchingWrapperChild(child: any, typeTarget: "Overlay" | "SilentBanner"): boolean {
+  if (!child || typeof child !== "object") return false;
+  const targetComp = typeTarget === "Overlay" ? DeckifyOverlay : SilentBanner;
+  const targetName = typeTarget === "Overlay" ? "DeckifyOverlay" : "SilentBanner";
+  return child.type === targetComp || child.type?.name === targetName || child.type === typeTarget;
+}
+
 function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {
   const children = wrapperTree?.props?.children;
   const list = Array.isArray(children) ? children : children ? [children] : [];
-  for (const child of list) {
-    if (!child || typeof child !== "object") continue;
-    if (
-      typeTarget === "Overlay" &&
-      (child.type === DeckifyOverlay || child.type?.name === "DeckifyOverlay" || child.type === "Overlay")
-    ) {
-      return child;
-    }
-    if (
-      typeTarget === "SilentBanner" &&
-      (child.type === SilentBanner || child.type?.name === "SilentBanner" || child.type === "SilentBanner")
-    ) {
-      return child;
-    }
-  }
-  return undefined;
+  return list.find((child) => isMatchingWrapperChild(child, typeTarget));
 }
 
 function flattenNodes(node: any): any[] {
