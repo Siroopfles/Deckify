@@ -1,0 +1,52 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Authorization:
+      - Bearer REDACTED
+    method: GET
+    uri: https://api.spotify.com/v1/me/player
+  response:
+    body:
+      string: '{"error": {"status": 401, "message": "The access token expired"}}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 401
+      message: Unauthorized
+- request:
+    body: null
+    headers:
+      Authorization:
+      - Bearer REDACTED
+    method: GET
+    uri: https://api.spotify.com/v1/me/player/devices
+  response:
+    body:
+      string: '{"error": {"status": 429, "message": "API rate limit exceeded"}}'
+    headers:
+      Content-Type:
+      - application/json
+      Retry-After:
+      - '7'
+    status:
+      code: 429
+      message: Too Many Requests
+- request:
+    body: null
+    headers:
+      Authorization:
+      - Bearer REDACTED
+    method: GET
+    uri: https://api.spotify.com/v1/me/player/queue
+  response:
+    body:
+      string: '{not-valid-json'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1
