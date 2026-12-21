@@ -7,16 +7,6 @@ import zlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
 from py_modules.integrations.steam import vdf_parser  # noqa: E402
 
 

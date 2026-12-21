@@ -33,6 +33,8 @@ if "decky" not in sys.modules:
         DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
         DECKY_PLUGIN_DIR=tempfile.gettempdir(),
         DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_LOG_DIR=tempfile.gettempdir(),
+        DECKY_PLUGIN_VERSION="0.8.0-test",
         logger=MagicMock(),
         emit=AsyncMock(),
     )

@@ -34,8 +34,7 @@ class ImageTests(unittest.TestCase):
 
     def test_spotify_cdn_domains(self):
         from py_modules.integrations.images import proxy as images
-        if not hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"):
-            self.skipTest("Waiting for ALLOWED_SPOTIFY_DOMAINS in Task 2")
+        self.assertTrue(hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"))
         valid_urls = [
             "https://i.scdn.co/image/abc",
             "https://mosaic.scdn.co/300/1234",
@@ -50,12 +49,11 @@ class ImageTests(unittest.TestCase):
         ]
         for url in valid_urls:
             with self.subTest(url=url):
-                _validate_image_url(url)
+                self.assertIsNone(_validate_image_url(url))
 
     def test_mosaic_and_spotify_uri_variations(self):
         from py_modules.integrations.images import proxy as images
-        if not hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"):
-            self.skipTest("Waiting for mosaic normalization in Task 2")
+        self.assertTrue(hasattr(images, "ALLOWED_SPOTIFY_DOMAINS"))
         self.assertEqual(
             _proxy_spotify_image_url("spotify:image:mosaic:abc:def:ghi:jkl"),
             "https://mosaic.scdn.co/300/abcdefghijkl",
@@ -155,7 +153,7 @@ class ImageTests(unittest.TestCase):
         ]
         for url in valid_steam_urls:
             with self.subTest(url=url):
-                _validate_image_url(url)
+                self.assertIsNone(_validate_image_url(url))
 
     def test_fetch_spotify_image_sends_user_agent(self):
         msg = Message()

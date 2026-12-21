@@ -306,8 +306,10 @@ def test_recorder_privacy_temp_voice_wav_unlinks_on_exception() -> None:
 
 
 def test_recorder_safe_unlink_ignores_missing() -> None:
-    safe_unlink(None)
-    safe_unlink("/tmp/definitely-does-not-exist-deckify-voice-12345.wav")
+    missing = "/tmp/definitely-does-not-exist-deckify-voice-12345.wav"
+    assert safe_unlink(None) is None
+    assert safe_unlink(missing) is None
+    assert not os.path.exists(missing)
 
 
 def test_recorder_build_parec_cmd_validation() -> None:

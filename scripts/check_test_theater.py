@@ -112,22 +112,11 @@ ALLOWLIST_REACT_MOCK: dict[str, int] = {
 # Check 3: sys.modules mutations outside tests/conftest.py (plans 50-04, 50-05)
 ALLOWLIST_SYS_MODULES: dict[str, int] = {
     "tests/e2e/test_e2e_requirements.py": 1,  # plan 50-04
-    "tests/integration/test_spotify.py": 1,  # plan 50-05 / 50-07
-    "tests/unit/test_app_context.py": 1,  # plan 50-05
-    "tests/unit/test_backup.py": 1,  # plan 50-05
-    "tests/unit/test_connect_hub.py": 1,  # plan 50-05
-    "tests/unit/test_core_coverage_38.py": 1,  # plan 50-05
-    "tests/unit/test_discovery.py": 1,  # plan 50-05
-    "tests/unit/test_domain_playback_audio_coverage_38.py": 1,  # plan 50-05
-    "tests/unit/test_lyrics_2.py": 1,  # plan 50-05
-    "tests/unit/test_pinned_playlists.py": 1,  # plan 50-05
-    "tests/unit/test_py_modules.py": 1,  # plan 50-05
-    "tests/unit/test_rate_limiter_scheduler.py": 1,  # plan 50-05
-    "tests/unit/test_soundtrack.py": 1,  # plan 50-05
-    "tests/unit/test_stats.py": 1,  # plan 50-05
-    "tests/unit/test_token_refresh.py": 1,  # plan 50-05
-    "tests/unit/test_vdf_parser.py": 1,  # plan 50-05
-    "tests/unit/test_volume.py": 1,  # plan 50-05
+    "tests/integration/test_spotify.py": 1,  # plan 50-07 (pre-existing test_429_breaker_capped_at_60s failure)
+    "tests/unit/test_discovery.py": 1,  # plan 50-08 (pre-existing retry_after cap failure)
+    "tests/unit/test_domain_playback_audio_coverage_38.py": 1,  # plan 50-08 (pre-existing volume/radio failures)
+    "tests/unit/test_soundtrack.py": 1,  # plan 50-06 (pre-existing bind_current_music failure)
+    "tests/unit/test_volume.py": 1,  # plan 50-08 (pre-existing boost_pa_volume failures)
 }
 
 # Check 4: console.log in test files (plan 50-04)
@@ -207,14 +196,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
 }
 
 # Check 6: Python test functions without assert/raises (plan 50-05)
-ALLOWLIST_NO_ASSERT: dict[str, set[str]] = {
-    "tests/unit/test_core_coverage_38.py": {"test_wait_process_no_wait_fn"},
-    "tests/unit/test_device_and_engine.py": {"test_suspend_resume_monitor_loop_busctl_missing"},
-    "tests/unit/test_images.py": {"test_spotify_cdn_domains", "test_steam_cdn_domains_are_allowed"},
-    "tests/unit/test_py_modules.py": {"test_validate_image_url_accepts_valid_hosts"},
-    "tests/unit/test_supervisor.py": {"test_spawn_supervised_resolves_through_subsystem_plugin"},
-    "tests/unit/test_voice_search_service.py": {"test_recorder_safe_unlink_ignores_missing"},
-}
+ALLOWLIST_NO_ASSERT: dict[str, set[str]] = {}
 
 # Check 7: non-zero time.sleep / asyncio.sleep in tests (plans 50-04, 50-06, 50-07, 50-08)
 ALLOWLIST_SLEEPS: dict[str, int] = {

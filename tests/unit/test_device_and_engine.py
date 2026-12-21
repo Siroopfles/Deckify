@@ -118,7 +118,8 @@ class DeviceModuleTests(unittest.IsolatedAsyncioTestCase):
         # and this test hung forever in `busctl monitor` on hosts/CI with
         # busctl installed.
         with patch("os.path.isfile", return_value=False), patch("os.access", return_value=False):
-            await asyncio.wait_for(monitor._monitor_loop(), timeout=5)
+            result = await asyncio.wait_for(monitor._monitor_loop(), timeout=5)
+            self.assertIsNone(result)
             # Exits cleanly when busctl is missing
 
     async def test_suspend_resume_monitor_loop_events(self):

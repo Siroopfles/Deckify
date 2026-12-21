@@ -8,17 +8,6 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
-
 from py_modules.core.circuit_breaker import get_breaker  # noqa: E402
 from py_modules.domains.playback import polling as playback_polling  # noqa: E402
 from py_modules.domains.playback.fsm import PlaybackStateMachine  # noqa: E402

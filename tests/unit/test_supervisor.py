@@ -84,8 +84,10 @@ class TestSupervisorIntegration(unittest.IsolatedAsyncioTestCase):
         async def _job() -> None:
             done.set()
 
-        spawn_supervised(subsystem, "sub_job", _job)
+        task = spawn_supervised(subsystem, "sub_job", _job)
         await asyncio.wait_for(done.wait(), timeout=2.0)
+        self.assertTrue(done.is_set())
+        self.assertIsNotNone(task)
         await sup.shutdown(timeout=2.0)
 
     async def test_spawn_supervised_fallback_without_supervisor(self) -> None:

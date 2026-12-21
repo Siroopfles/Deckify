@@ -683,6 +683,7 @@ async def play_tracks(
         if e.code == 404:
             transfer_play = not bool(body)
             transfer_res = await _try_transfer(transfer_play)
+            power_gov = getattr(plugin, "_power_governor", None)
             if (
                 not transfer_res.get("ok")
                 and power_gov is not None

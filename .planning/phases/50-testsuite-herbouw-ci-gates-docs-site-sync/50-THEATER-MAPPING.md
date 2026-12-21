@@ -94,13 +94,13 @@ De overige **116** gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py`
 
 | Bestand | Regel | Functie | Actie / vervanging | Plan | Status |
 |---------|-------|---------|--------------------|------|--------|
-| `tests/unit/test_core_coverage_38.py` | L84 | `test_wait_process_no_wait_fn` | Expliciete assert op return/state/no-raise toevoegen | 50-05 | open |
-| `tests/unit/test_device_and_engine.py` | L113 | `test_suspend_resume_monitor_loop_busctl_missing` | Expliciete assert op loop-exit/log toevoegen | 50-05 | open |
-| `tests/unit/test_images.py` | L35 | `test_spotify_cdn_domains` | Stale `skipTest` vervangen door echte allowlist-assert | 50-05 | open |
-| `tests/unit/test_images.py` | L149 | `test_steam_cdn_domains_are_allowed` | Expliciete assert op allowlist-uitkomst toevoegen | 50-05 | open |
-| `tests/unit/test_py_modules.py` | L117 | `test_validate_image_url_accepts_valid_hosts` | Expliciete assert per geldige host toevoegen | 50-05 | open |
-| `tests/unit/test_supervisor.py` | L78 | `test_spawn_supervised_resolves_through_subsystem_plugin` | Expliciete assert op spawned taak/resultaat toevoegen | 50-05 | open |
-| `tests/unit/test_voice_search_service.py` | L308 | `test_recorder_safe_unlink_ignores_missing` | Expliciete assert dat pad niet bestaat & geen exception optreedt | 50-05 | open |
+| `tests/unit/test_core_coverage_38.py` | L84 | `test_wait_process_no_wait_fn` | Expliciete `assertIsNone` op return toegevoegd | 50-05 | vervangen |
+| `tests/unit/test_device_and_engine.py` | L113 | `test_suspend_resume_monitor_loop_busctl_missing` | Expliciete `assertIsNone` op loop-exit toegevoegd | 50-05 | vervangen |
+| `tests/unit/test_images.py` | L35 | `test_spotify_cdn_domains` | Stale `skipTest` vervangen door echte allowlist-assert (`assertTrue` + `assertIsNone`) | 50-05 | vervangen |
+| `tests/unit/test_images.py` | L149 | `test_steam_cdn_domains_are_allowed` | Expliciete `assertIsNone` per Steam CDN host toegevoegd | 50-05 | vervangen |
+| `tests/unit/test_py_modules.py` | L117 | `test_validate_image_url_accepts_valid_hosts` | Expliciete `assertIsNone` per geldige host toegevoegd | 50-05 | vervangen |
+| `tests/unit/test_supervisor.py` | L78 | `test_spawn_supervised_resolves_through_subsystem_plugin` | Expliciete asserts op `done.is_set()` en spawned taak toegevoegd | 50-05 | vervangen |
+| `tests/unit/test_voice_search_service.py` | L308 | `test_recorder_safe_unlink_ignores_missing` | Expliciete asserts dat `safe_unlink` `None` retourneert en pad niet bestaat | 50-05 | vervangen |
 
 ---
 
@@ -133,7 +133,7 @@ Alle overige 53 bestanden met <12 patches worden afgedekt door de krimpen-only a
 ## 6. `sys.modules` mutaties buiten `tests/conftest.py` (TEST-12)
 
 Cross-test imports (`from test_* import`): **0** resterend (`tests/conftest.py` verzorgt de centrale `decky`-stub).
-`sys.modules` mutaties buiten `tests/conftest.py`: **18** regels (17 test-setup mutaties + 1 string-literal in `tests/unit/test_architecture_layout.py:60`):
+`sys.modules` mutaties buiten `tests/conftest.py`: **6** resterend (was 18: 11 redundant `decky`-stubs verwijderd in 50-05; 1 in `tests/e2e/test_e2e_requirements.py` voor 50-04; 5 in bestanden met pre-existing failures die in 50-06/50-07/50-08 worden opgelost; 1 string-literal in `tests/unit/test_architecture_layout.py:60`):
 
 | Bestand | Regel | Code | Eigenaar-plan |
 |---------|-------|------|---------------|
@@ -162,9 +162,9 @@ Cross-test imports (`from test_* import`): **0** resterend (`tests/conftest.py` 
 
 - **Handmatige `vi.mock("react", ...)`:** 56 occurrences in `src/**/*.test.{ts,tsx}` — migratie naar jsdom + `@testing-library/react` in plannen **50-09** (`app`/`shared`/`i18n`), **50-10** (`features/library` e.a.) en **50-11** (`SettingsTab`).
 - **`console.log` in tests:** `src/core/fuzz.test.ts:37` — verwijderen/vervangen in plan **50-04**.
-- **`skipTest` calls (6):**
-  - `tests/unit/test_images.py:38` — stale: `"Waiting for ALLOWED_SPOTIFY_DOMAINS in Task 2"` → vervangen in **50-05**.
-  - `tests/unit/test_images.py:58` — stale: `"Waiting for mosaic normalization in Task 2"` → vervangen in **50-05**.
+- **`skipTest` calls (6 → 4):**
+  - `tests/unit/test_images.py:38` — stale: `"Waiting for ALLOWED_SPOTIFY_DOMAINS in Task 2"` → **vervangen in 50-05**.
+  - `tests/unit/test_images.py:58` — stale: `"Waiting for mosaic normalization in Task 2"` → **vervangen in 50-05**.
   - `tests/unit/test_backup.py:449`, `tests/unit/test_steamos_mode.py:124`, `tests/unit/test_storage_dashboard.py:62,85` — platform-afhankelijke symlink-skips (behouden of guard op echte capability met documentatie).
 - **`pragma: no cover` zonder `-- reden` (5):**
   - `py_modules/core/config.py:151,152` → **50-08**

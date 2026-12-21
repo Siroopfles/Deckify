@@ -29,19 +29,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_LOG_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_VERSION="0.8.0-test",
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
-
 from py_modules.core import (  # noqa: E402
     config,
     privacy,
@@ -82,7 +69,8 @@ class TestSupervisorCoverage(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(supervisor._send_group_signal(proc, signal.SIGTERM))
 
     async def test_wait_process_no_wait_fn(self) -> None:
-        await supervisor._wait_process(SimpleNamespace(), 1.0)
+        result = await supervisor._wait_process(SimpleNamespace(), 1.0)
+        self.assertIsNone(result)
 
     async def test_supervisor_lifecycle_and_edge_cases(self) -> None:
         sup = supervisor.TaskSupervisor()

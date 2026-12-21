@@ -4,16 +4,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=".",
-        DECKY_PLUGIN_DIR=".",
-        DECKY_PLUGIN_RUNTIME_DIR=".",
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
 from py_modules.core.app_context import AppContext  # noqa: E402
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))

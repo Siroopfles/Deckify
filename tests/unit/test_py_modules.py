@@ -8,16 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=Mock(),
-        emit=AsyncMock(),
-    ),
-)
 from py_modules.core import config as common  # noqa: E402
 from py_modules.core import process as core_process  # noqa: E402
 from py_modules.domains import library as rpc_library  # noqa: E402
@@ -122,7 +112,7 @@ class PyModulesImagesTests(unittest.TestCase):
         ]
         for url in valid_urls:
             with self.subTest(url=url):
-                images._validate_image_url(url)
+                self.assertIsNone(images._validate_image_url(url))
 
     def test_validate_image_url_rejects_invalid(self):
         invalid_urls = [

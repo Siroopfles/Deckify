@@ -8,9 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-if "decky" not in sys.modules:
-    sys.modules["decky"] = MagicMock()
-
 from py_modules.domains import playback as rpc_playback
 from py_modules.domains.playback import controls as playback_controls
 from py_modules.domains.playback import volume  # noqa: E402

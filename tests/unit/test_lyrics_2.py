@@ -7,16 +7,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.error import HTTPError
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=Mock(),
-        emit=AsyncMock(),
-    ),
-)
 from py_modules.core import config as common  # noqa: E402
 from py_modules.domains.playback import lyrics_offsets  # noqa: E402
 from py_modules.integrations.spotify import client as spotify  # noqa: E402
