@@ -185,7 +185,7 @@ jobs:
 
           cp plugin.json main.py package.json LICENSE THIRD_PARTY_LICENSES NOTICE staging/Deckify/
           cp -r py_modules/* staging/Deckify/py_modules/
-          rm -rf staging/Deckify/py_modules/__pycache__
+          find staging/Deckify/py_modules \( -name '__pycache__' -o -name '*.pyc' \) -exec rm -rf {} +
           FRONTEND_INDEX=$(find artifacts/frontend -name "index.js" -type f | head -n 1)
           LIBRESPOT_BIN=$(find artifacts/librespot -name "librespot" -type f | head -n 1)
           if [ -z "$FRONTEND_INDEX" ] || [ -z "$LIBRESPOT_BIN" ]; then

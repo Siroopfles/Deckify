@@ -41,6 +41,11 @@ def load_rust_licenses(rust_json_path: Path) -> list[dict[str, Any]]:
     return data
 
 
+def _md_cell(value: str) -> str:
+    """Normalize line endings and escape Markdown table pipes."""
+    return value.replace("\r\n", "\n").replace("\r", "\n").replace("\n", " ").replace("|", "\\|").strip()
+
+
 def _flatten_npm_packages(npm_data: dict[str, list[dict[str, Any]]]) -> list[dict[str, str]]:
     """Flatten pnpm licenses map into deterministic sorted records (no local paths)."""
     records: list[dict[str, str]] = []
@@ -90,9 +95,10 @@ def render_third_party_licenses(
         "| --- | --- | --- | --- | --- |",
     ]
     for rec in npm_records:
-        author = rec["author"] or "-"
-        homepage = rec["homepage"] or "-"
-        lines.append(f"| `{rec['name']}` | `{rec['versions']}` | {rec['license']} | {author} | {homepage} |")
+        author = _md_cell(rec["author"]) or "-"
+        homepage = _md_cell(rec["homepage"]) or "-"
+        lic = _md_cell(rec["license"])
+        lines.append(f"| `{rec['name']}` | `{rec['versions']}` | {lic} | {author} | {homepage} |")
 
     if rust_data:
         rust_records: list[dict[str, str]] = []
@@ -128,7 +134,7 @@ def render_third_party_licenses(
         )
         for rec in rust_records:
             lines.append(
-                f"| `{rec['name']}` | `{rec['version']}` | {rec['license']} | {rec['authors']} | {rec['repository']} |"
+                f"| `{rec['name']}` | `{rec['version']}` | {_md_cell(rec['license'])} | {_md_cell(rec['authors'])} | {_md_cell(rec['repository'])} |"
             )
 
     lines.append("")
