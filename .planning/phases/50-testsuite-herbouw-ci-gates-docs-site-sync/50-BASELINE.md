@@ -85,6 +85,44 @@ python3 -m pytest tests/unit tests/contract tests/integration tests/e2e \
 
 ---
 
+## 3b. Plan 50-10 — `src/features/` (excl. `settings/`) Per-File Coverage Meting
+
+**Datum:** 2026-12-21 (na RTL-migratie van alle 18 niet-settings feature-testbestanden + ESLint splits)  
+**Resultaat:** 20/20 testbestanden, 159/159 tests groen. Totaal niet-settings `src/features/`: **69.07% lines, 62.91% functions, 66.70% statements**.  
+**Status 100%-ratchet (D-02):** `vitest.config.ts` globale vloeren blijven ongewijzigd (70% lines/functions/statements, 55% branches); de 100%-glob threshold op `src/features/**` is nog **niet** ingeschakeld omdat 27 bestanden nog onder 100% zitten (onderstaande gatenlijst). Na deze meting zijn aanvullende RTL-tests toegevoegd voor `RecentTab.tsx`, `LikedSongsTab.tsx` en `AudioFeaturesFilterModal.tsx`.
+
+| Bestand | Lines % | Branches % | Functions % | Statements % |
+|---------|---------|------------|-------------|--------------|
+| `src/features/library/LikedSongsTab.tsx` | 0.0% *(test toegevoegd)* | 0.0% | 0.0% | 0.0% |
+| `src/features/library/RecentTab.tsx` | 0.0% *(test toegevoegd)* | 0.0% | 0.0% | 0.0% |
+| `src/features/library/AudioFeaturesFilterModal.tsx` | 11.3% *(test toegevoegd)* | 0.0% | 0.0% | 10.4% |
+| `src/features/library/PlaylistCleanerModal.tsx` | 22.7% | 24.1% | 17.6% | 21.4% |
+| `src/features/local/LocalTrackList.tsx` | 44.5% | 38.3% | 42.9% | 43.8% |
+| `src/features/playback/NowPlayingTab.tsx` | 47.5% | 44.2% | 52.1% | 44.9% |
+| `src/features/playback/NowPlayingControlsLeaf.tsx` | 49.6% | 42.5% | 55.5% | 45.6% |
+| `src/features/local/LocalMusicTab.tsx` | 56.4% | 47.5% | 41.9% | 53.2% |
+| `src/features/playback/LyricsTab.tsx` | 63.8% | 72.6% | 59.0% | 62.4% |
+| `src/features/library/PlaylistsTab.tsx` | 64.7% | 55.0% | 51.0% | 60.9% |
+| `src/features/soundtracks/SoundtrackProfileEditor.tsx` | 69.1% | 90.6% | 55.3% | 69.1% |
+| `src/features/library/DiscoveryTab.tsx` | 76.8% | 59.3% | 69.3% | 74.9% |
+| `src/features/playback/QueueTab.tsx` | 77.6% | 60.2% | 74.3% | 73.9% |
+| `src/features/playback/DevicesTab.tsx` | 79.6% | 63.0% | 81.0% | 77.7% |
+| `src/features/library/PlaylistDetailView.tsx` | 79.8% | 40.0% | 65.8% | 73.2% |
+| `src/features/library/SearchTab.tsx` | 80.4% | 66.7% | 76.8% | 78.8% |
+| `src/features/stats/StatsTab.tsx` | 82.5% | 57.6% | 73.5% | 80.9% |
+| `src/features/onboarding/OnboardingWizardModal.tsx` | 83.2% | 72.0% | 61.4% | 77.0% |
+| `src/features/soundtracks/GameEqModal.tsx` | 84.1% | 81.5% | 70.0% | 83.4% |
+| `src/features/library/VoiceSearchLeaf.tsx` | 85.3% | 61.9% | 95.2% | 83.3% |
+| `src/features/library/PlaylistPickerModal.tsx` | 88.0% | 69.2% | 73.5% | 86.8% |
+| `src/features/library/AlbumsTab.tsx` | 88.1% | 63.5% | 82.6% | 88.4% |
+| `src/features/soundtracks/SoundtracksTab.tsx` | 88.2% | 66.3% | 85.5% | 88.0% |
+| `src/features/library/ArtistsTab.tsx` | 89.7% | 62.9% | 83.3% | 87.8% |
+| `src/features/library/PodcastsTab.tsx` | 92.5% | 66.0% | 84.0% | 92.5% |
+| `src/features/soundtracks/soundtrackUtils.ts` | 97.2% | 84.9% | 100.0% | 92.9% |
+| `src/features/playback/lyricsParsing.ts` | 98.5% | 80.3% | 84.6% | 94.9% |
+
+---
+
 ## 4. Omgevingsafwijking (Termux)
 
 - `hypothesis==6.173.3` faalt bij het bouwen op `aarch64-unknown-linux-android` omdat de build-dependency `maturin` geen ondersteunde `rustup` target triple vindt.
