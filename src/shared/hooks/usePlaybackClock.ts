@@ -588,197 +588,146 @@ interface ClockSyncParams {
   setDisplayPositionMs: (v: number) => void;
 }
 
-function useClockServerSync(params: ClockSyncParams) {
+function applyClockServerSync(params: ClockSyncParams): void {
   const {
-    serverPositionMs,
-    isPlaying,
-    trackId,
-    durationMs,
-    driftThresholdMs,
-    suppressServerWindowMs,
-    isScrubbing,
-    safeSpeed,
-    getInterpolatedPosition,
-    basePositionRef,
-    syncTimeRef,
-    lastSampleTimeRef,
-    speedRef,
-    prevTrackIdRef,
-    prevIsPlayingRef,
-    lastSeekTimeRef,
-    seekTimerRef,
-    setIsScrubbing,
-    setScrubPositionMs,
-    setDisplayPositionMs,
+    serverPositionMs, isPlaying, trackId, durationMs, driftThresholdMs,
+    suppressServerWindowMs, isScrubbing, safeSpeed, getInterpolatedPosition,
+    basePositionRef, syncTimeRef, lastSampleTimeRef, speedRef, prevTrackIdRef,
+    prevIsPlayingRef, lastSeekTimeRef, seekTimerRef, setIsScrubbing,
+    setScrubPositionMs, setDisplayPositionMs,
   } = params;
+  const now = nowMs();
+  const speedChanged = Math.abs(safeSpeed - speedRef.current) > 0.001;
+  if (speedChanged && !isScrubbing) {
+    const anchoredPos = getInterpolatedPosition();
+    basePositionRef.current = anchoredPos;
+    syncTimeRef.current = now;
+    speedRef.current = safeSpeed;
+    setDisplayPositionMs(anchoredPos);
+  } else if (speedChanged) {
+    speedRef.current = safeSpeed;
+  }
 
-  useEffect(() => {
-    const now = nowMs();
-    const speedChanged = Math.abs(safeSpeed - speedRef.current) > 0.001;
-    if (speedChanged && !isScrubbing) {
-      const anchoredPos = getInterpolatedPosition();
-      basePositionRef.current = anchoredPos;
-      syncTimeRef.current = now;
-      speedRef.current = safeSpeed;
-      setDisplayPositionMs(anchoredPos);
-    } else if (speedChanged) {
-      speedRef.current = safeSpeed;
-    }
-
-    const trackChanged = trackId !== prevTrackIdRef.current;
-    const suspendJump = now - lastSampleTimeRef.current > MAX_CLOCK_DELTA_MS;
-    if (trackChanged || suspendJump) {
-      prevTrackIdRef.current = trackId;
-      prevIsPlayingRef.current = isPlaying;
-      if (seekTimerRef.current) {
-        clearTimeout(seekTimerRef.current);
-        seekTimerRef.current = null;
-      }
-      lastSeekTimeRef.current = null;
-      setIsScrubbing(false);
-      setScrubPositionMs(0);
-      const clamped = clampPosition(serverPositionMs, durationMs);
-      basePositionRef.current = clamped;
-      syncTimeRef.current = now;
-      lastSampleTimeRef.current = now;
-      setDisplayPositionMs(clamped);
-      return;
-    }
-
-    if (
-      (lastSeekTimeRef.current !== null && now - lastSeekTimeRef.current < suppressServerWindowMs) ||
-      isScrubbing
-    ) {
-      return;
-    }
-
-    const playStateChanged = isPlaying !== prevIsPlayingRef.current;
+  const trackChanged = trackId !== prevTrackIdRef.current;
+  const suspendJump = now - lastSampleTimeRef.current > MAX_CLOCK_DELTA_MS;
+  if (trackChanged || suspendJump) {
     prevTrackIdRef.current = trackId;
     prevIsPlayingRef.current = isPlaying;
-
-    const drift = Math.abs(serverPositionMs - getInterpolatedPosition());
-    if (playStateChanged || drift > driftThresholdMs) {
-      const clamped = clampPosition(serverPositionMs, durationMs);
-      basePositionRef.current = clamped;
-      syncTimeRef.current = now;
-      lastSampleTimeRef.current = now;
-      setDisplayPositionMs(clamped);
+    if (seekTimerRef.current) {
+      clearTimeout(seekTimerRef.current);
+      seekTimerRef.current = null;
     }
+    lastSeekTimeRef.current = null;
+    setIsScrubbing(false);
+    setScrubPositionMs(0);
+    const clamped = clampPosition(serverPositionMs, durationMs);
+    basePositionRef.current = clamped;
+    syncTimeRef.current = now;
+    lastSampleTimeRef.current = now;
+    setDisplayPositionMs(clamped);
+    return;
+  }
+
+  if (
+    (lastSeekTimeRef.current !== null && now - lastSeekTimeRef.current < suppressServerWindowMs) ||
+    isScrubbing
+  ) {
+    return;
+  }
+
+  const playStateChanged = isPlaying !== prevIsPlayingRef.current;
+  prevTrackIdRef.current = trackId;
+  prevIsPlayingRef.current = isPlaying;
+  const drift = Math.abs(serverPositionMs - getInterpolatedPosition());
+  if (playStateChanged || drift > driftThresholdMs) {
+    const clamped = clampPosition(serverPositionMs, durationMs);
+    basePositionRef.current = clamped;
+    syncTimeRef.current = now;
+    lastSampleTimeRef.current = now;
+    setDisplayPositionMs(clamped);
+  }
+}
+
+function useClockServerSync(params: ClockSyncParams) {
+  useEffect(() => {
+    applyClockServerSync(params);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    serverPositionMs,
-    isPlaying,
-    trackId,
-    durationMs,
-    driftThresholdMs,
-    suppressServerWindowMs,
-    isScrubbing,
-    safeSpeed,
-    getInterpolatedPosition,
-    basePositionRef,
-    syncTimeRef,
-    lastSampleTimeRef,
-    speedRef,
-    prevTrackIdRef,
-    prevIsPlayingRef,
-    lastSeekTimeRef,
-    seekTimerRef,
-    setIsScrubbing,
-    setScrubPositionMs,
-    setDisplayPositionMs,
+    params.serverPositionMs, params.isPlaying, params.trackId, params.durationMs,
+    params.driftThresholdMs, params.suppressServerWindowMs, params.isScrubbing,
+    params.safeSpeed, params.getInterpolatedPosition, params.basePositionRef,
+    params.syncTimeRef, params.lastSampleTimeRef, params.speedRef,
+    params.prevTrackIdRef, params.prevIsPlayingRef, params.lastSeekTimeRef,
+    params.seekTimerRef, params.setIsScrubbing, params.setScrubPositionMs,
+    params.setDisplayPositionMs,
   ]);
+}
+
+function useClockRefsAndState(options: PlaybackClockOptions) {
+  const safeSpeed = normalizePlaybackSpeed(options.playbackSpeed ?? 1.0);
+  const basePositionRef = useRef<number>(options.serverPositionMs);
+  const syncTimeRef = useRef<number>(nowMs());
+  const lastSampleTimeRef = useRef<number>(syncTimeRef.current);
+  const speedRef = useRef<number>(safeSpeed);
+  const prevTrackIdRef = useRef<string | null | undefined>(options.trackId);
+  const prevIsPlayingRef = useRef<boolean>(options.isPlaying);
+  const lastSeekTimeRef = useRef<number | null>(null);
+  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSeekCommitRef = useRef(options.onSeekCommit);
+  onSeekCommitRef.current = options.onSeekCommit;
+  const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
+  const [scrubPositionMs, setScrubPositionMs] = useState<number>(options.serverPositionMs);
+  const [displayPositionMs, setDisplayPositionMs] = useState<number>(options.serverPositionMs);
+  return {
+    safeSpeed, basePositionRef, syncTimeRef, lastSampleTimeRef, speedRef,
+    prevTrackIdRef, prevIsPlayingRef, lastSeekTimeRef, seekTimerRef, onSeekCommitRef,
+    isScrubbing, setIsScrubbing, scrubPositionMs, setScrubPositionMs,
+    displayPositionMs, setDisplayPositionMs,
+  };
 }
 
 /**
  * React hook providing live interpolated playback clock and debounced seeking.
  */
-export function usePlaybackClock({
-  serverPositionMs,
-  isPlaying,
-  durationMs,
-  trackId,
-  playbackSpeed = 1.0,
-  driftThresholdMs = 1200,
-  suppressServerWindowMs = DEFAULT_INTENT_PROTECTION_MS,
-  debounceSeekMs = 220,
-  tickIntervalMs = 250,
-  onSeekCommit,
-}: PlaybackClockOptions): UsePlaybackClockResult {
-  const safeSpeed = normalizePlaybackSpeed(playbackSpeed);
-  const basePositionRef = useRef<number>(serverPositionMs);
-  const syncTimeRef = useRef<number>(nowMs());
-  const lastSampleTimeRef = useRef<number>(syncTimeRef.current);
-  const speedRef = useRef<number>(safeSpeed);
-  const prevTrackIdRef = useRef<string | null | undefined>(trackId);
-  const prevIsPlayingRef = useRef<boolean>(isPlaying);
-  const lastSeekTimeRef = useRef<number | null>(null);
-  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onSeekCommitRef = useRef(onSeekCommit);
-  onSeekCommitRef.current = onSeekCommit;
-
-  const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
-  const [scrubPositionMs, setScrubPositionMs] = useState<number>(serverPositionMs);
-  const [displayPositionMs, setDisplayPositionMs] = useState<number>(serverPositionMs);
+export function usePlaybackClock(options: PlaybackClockOptions): UsePlaybackClockResult {
+  const {
+    serverPositionMs, isPlaying, durationMs, trackId,
+    driftThresholdMs = 1200,
+    suppressServerWindowMs = DEFAULT_INTENT_PROTECTION_MS,
+    debounceSeekMs = 220,
+    tickIntervalMs = 250,
+  } = options;
+  const state = useClockRefsAndState(options);
+  const {
+    basePositionRef, syncTimeRef, lastSampleTimeRef, speedRef,
+    isScrubbing, scrubPositionMs, displayPositionMs, setDisplayPositionMs,
+  } = state;
 
   const getInterpolatedPosition = useCallback(() => {
     const now = nowMs();
     if (now - lastSampleTimeRef.current > MAX_CLOCK_DELTA_MS) {
       lastSampleTimeRef.current = now;
       syncTimeRef.current = now;
-      return durationMs > 0
-        ? Math.min(durationMs, Math.max(0, basePositionRef.current))
-        : Math.max(0, basePositionRef.current);
+      return clampPosition(basePositionRef.current, durationMs);
     }
     lastSampleTimeRef.current = now;
-    const elapsed = isPlaying
-      ? Math.max(0, now - syncTimeRef.current) * speedRef.current
-      : 0;
-    const computed = basePositionRef.current + elapsed;
-    return durationMs > 0 ? Math.min(durationMs, Math.max(0, computed)) : Math.max(0, computed);
-  }, [isPlaying, durationMs]);
+    const elapsed = isPlaying ? Math.max(0, now - syncTimeRef.current) * speedRef.current : 0;
+    return clampPosition(basePositionRef.current + elapsed, durationMs);
+  }, [isPlaying, durationMs, basePositionRef, lastSampleTimeRef, speedRef, syncTimeRef]);
 
   useEffect(() => {
     if (!isPlaying || isScrubbing) return;
     const id = setInterval(() => setDisplayPositionMs(getInterpolatedPosition()), tickIntervalMs);
     return () => clearInterval(id);
-  }, [isPlaying, isScrubbing, tickIntervalMs, getInterpolatedPosition]);
+  }, [isPlaying, isScrubbing, tickIntervalMs, getInterpolatedPosition, setDisplayPositionMs]);
 
   useClockServerSync({
-    serverPositionMs,
-    isPlaying,
-    trackId,
-    durationMs,
-    driftThresholdMs,
-    suppressServerWindowMs,
-    isScrubbing,
-    safeSpeed,
-    getInterpolatedPosition,
-    basePositionRef,
-    syncTimeRef,
-    lastSampleTimeRef,
-    speedRef,
-    prevTrackIdRef,
-    prevIsPlayingRef,
-    lastSeekTimeRef,
-    seekTimerRef,
-    setIsScrubbing,
-    setScrubPositionMs,
-    setDisplayPositionMs,
+    serverPositionMs, isPlaying, trackId, durationMs, driftThresholdMs,
+    suppressServerWindowMs, getInterpolatedPosition, ...state,
   });
 
   const { scrubTo, scrubDelta, seekImmediate } = useClockScrubActions({
-    durationMs,
-    debounceSeekMs,
-    isScrubbing,
-    scrubPositionMs,
-    getInterpolatedPosition,
-    basePositionRef,
-    syncTimeRef,
-    lastSeekTimeRef,
-    seekTimerRef,
-    onSeekCommitRef,
-    setIsScrubbing,
-    setScrubPositionMs,
-    setDisplayPositionMs,
+    durationMs, debounceSeekMs, getInterpolatedPosition, ...state,
   });
 
   return {

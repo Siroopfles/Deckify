@@ -351,6 +351,33 @@ const syncTrackMetadataCache = (meta: unknown): TrackMeta | null => {
   return parsed;
 };
 
+const dispatchTrackChangeToast = (
+  parsed: TrackMeta,
+  dedupTrackId: string,
+  resolvedArtwork: string | null,
+): void => {
+  dispatchNotification({
+    type: "track_change",
+    key: `track_change:${dedupTrackId}`,
+    title: parsed.name,
+    text: parsed.artist || "Deckify",
+    duration: 3500,
+    playSound: toastSoundEnabled,
+    ...(toastSoundEnabled ? { sound: 1 } : {}),
+    onClick: openExpandedView,
+    logo: resolvedArtwork ? (
+      <DeckifyImage
+        src={resolvedArtwork}
+        width={48}
+        height={48}
+        style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", display: "block" }}
+      />
+    ) : (
+      <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
+    ),
+  });
+};
+
 export const handleTrackMetadataNotification = async (meta: unknown): Promise<void> => {
   const parsed = syncTrackMetadataCache(meta);
   if (!parsed || !parsed.name) return;
@@ -385,26 +412,7 @@ export const handleTrackMetadataNotification = async (meta: unknown): Promise<vo
   }
   const resolvedArtwork = await safeRpc(() => resolveProxiedArtworkAsync(artwork));
   if (seq !== trackNotificationSeq) return;
-  dispatchNotification({
-    type: "track_change",
-    key: `track_change:${dedupTrackId}`,
-    title: parsed.name,
-    text: parsed.artist || "Deckify",
-    duration: 3500,
-    playSound: toastSoundEnabled,
-    ...(toastSoundEnabled ? { sound: 1 } : {}),
-    onClick: openExpandedView,
-    logo: resolvedArtwork ? (
-      <DeckifyImage
-        src={resolvedArtwork}
-        width={48}
-        height={48}
-        style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", display: "block" }}
-      />
-    ) : (
-      <FaSpotify color="var(--deckify-accent, #1DB954)" size={32} />
-    ),
-  });
+  dispatchTrackChangeToast(parsed, dedupTrackId, resolvedArtwork);
 };
 
 const fetchTrackIdFromStatus = async (): Promise<string | undefined> => {
@@ -501,64 +509,51 @@ const handleToggleLyricsChord = async (): Promise<void> => {
   notifyMessage("Couldn't save lyrics setting", "error");
 };
 
-const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
-  switch (actionId) {
-    case "previous":
-      void backendControlPlayback("previous", "").catch(() => {});
-      notifyMessage("⏮ Previous", "accent");
-      break;
-    case "next":
-      void backendControlPlayback("next", "").catch(() => {});
-      notifyMessage("⏭ Next", "accent");
-      break;
-    case "play_pause": {
-      const wasPlaying = cachedIsPlaying;
-      cachedIsPlaying = !wasPlaying;
-      void backendControlPlayback("play_pause", "").catch(() => {});
-      notifyMessage(wasPlaying ? "⏸ Paused" : "⏯ Playing", "accent");
-      break;
+const handleVoiceSearchChord = async (): Promise<void> => {
+  // Non-focus-stealing chord trigger (T-43-10): SilentBanner only, no modal.
+  try {
+    const res = await rpcClient.startVoiceSearch("chord");
+    if (res && res.ok === false) {
+      const msg = typeof res.error === "string" && res.error ? res.error : "Microphone or whisper-cli unavailable";
+      notifyMessage(msg, "neutral");
+    } else if (res?.action === "stopping") {
+      notifyMessage("Processing...", "neutral");
     }
-    case "volume_up":
-      await handleVolumeChord(5);
-      break;
-    case "volume_down":
-      await handleVolumeChord(-5);
-      break;
-    case "toggle_like":
-      await handleLikeChord();
-      break;
-    case "cycle_pinned":
-      await handlePinnedCycleChord();
-      break;
-    case "toggle_lyrics":
-      await handleToggleLyricsChord();
-      break;
-    case "voice_search": {
-      // Non-focus-stealing chord trigger (T-43-10): SilentBanner only, no modal.
-      try {
-        const res = await rpcClient.startVoiceSearch("chord");
-        if (res && res.ok === false) {
-          notifyMessage(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "Microphone or whisper-cli unavailable",
-            "neutral",
-          );
-        } else if (res?.action === "stopping") {
-          notifyMessage("Processing...", "neutral");
-        }
-      } catch {
-        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
-      }
-      break;
-    }
-    case "pocket_mode": {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
-      }
-      break;
-    }
+  } catch {
+    notifyMessage("Microphone or whisper-cli unavailable", "neutral");
   }
+};
+
+const CHORD_HANDLERS: Partial<Record<ChordActionId, () => Promise<void> | void>> = {
+  previous: () => {
+    void backendControlPlayback("previous", "").catch(() => {});
+    notifyMessage("⏮ Previous", "accent");
+  },
+  next: () => {
+    void backendControlPlayback("next", "").catch(() => {});
+    notifyMessage("⏭ Next", "accent");
+  },
+  play_pause: () => {
+    const wasPlaying = cachedIsPlaying;
+    cachedIsPlaying = !wasPlaying;
+    void backendControlPlayback("play_pause", "").catch(() => {});
+    notifyMessage(wasPlaying ? "⏸ Paused" : "⏯ Playing", "accent");
+  },
+  volume_up: () => handleVolumeChord(5),
+  volume_down: () => handleVolumeChord(-5),
+  toggle_like: () => handleLikeChord(),
+  cycle_pinned: () => handlePinnedCycleChord(),
+  toggle_lyrics: () => handleToggleLyricsChord(),
+  voice_search: () => handleVoiceSearchChord(),
+  pocket_mode: () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
+    }
+  },
+};
+
+const executeChordAction = async (actionId: ChordActionId): Promise<void> => {
+  await CHORD_HANDLERS[actionId]?.();
 };
 
 const getInputSource = (): GamepadInputSourceLike | null => {
@@ -746,6 +741,39 @@ const registerSteamResumeListener = (
   }
 };
 
+const VOICE_ACTION_MESSAGES: Record<string, [string, "accent" | "neutral"]> = {
+  empty: ["No speech detected", "neutral"],
+  pause: ["Playback paused", "accent"],
+  resume: ["Playback resumed", "accent"],
+  next: ["Skipped to next track", "accent"],
+  previous: ["Returned to previous track", "accent"],
+  like: ["Added to Liked Songs", "accent"],
+};
+
+const handleVoiceSearchStatePayload = (
+  payload: { state?: string; source?: string; action?: string; query?: string; reason?: string } | null | undefined,
+): void => {
+  if (!payload || typeof payload !== "object" || payload.source !== "chord") return;
+  if (payload.state === "listening") {
+    notifyMessage("Listening...", "accent");
+    return;
+  }
+  if (payload.state === "transcribing" || payload.state === "routing") {
+    notifyMessage("Processing...", "neutral");
+    return;
+  }
+  if (payload.reason === "unavailable") {
+    notifyMessage("Microphone or whisper-cli unavailable", "neutral");
+    return;
+  }
+  if (payload.action === "played") {
+    notifyMessage(payload.query ? `Playing ${payload.query}` : "Playing", "accent");
+    return;
+  }
+  const msg = payload.action ? VOICE_ACTION_MESSAGES[payload.action] : undefined;
+  if (msg) notifyMessage(msg[0], msg[1]);
+};
+
 export const setupChordListener = (): (() => void) | null => {
   try {
     const win = typeof window !== "undefined" ? (window as unknown as SteamInputWindow) : null;
@@ -791,28 +819,7 @@ export const setupChordListener = (): (() => void) | null => {
     };
     const resumeEventSub = addEventListener<[unknown]>("deck_resumed", handleResume);
     const voiceStateSub = addEventListener<[{ state?: string; source?: string; action?: string; query?: string; reason?: string }]>("voice_search_state", (payload) => {
-      if (disposed || !payload || typeof payload !== "object" || payload.source !== "chord") return;
-      if (payload.state === "listening") {
-        notifyMessage("Listening...", "accent");
-      } else if (payload.state === "transcribing" || payload.state === "routing") {
-        notifyMessage("Processing...", "neutral");
-      } else if (payload.action === "empty") {
-        notifyMessage("No speech detected", "neutral");
-      } else if (payload.reason === "unavailable") {
-        notifyMessage("Microphone or whisper-cli unavailable", "neutral");
-      } else if (payload.action === "played") {
-        notifyMessage(payload.query ? `Playing ${payload.query}` : "Playing", "accent");
-      } else if (payload.action === "pause") {
-        notifyMessage("Playback paused", "accent");
-      } else if (payload.action === "resume") {
-        notifyMessage("Playback resumed", "accent");
-      } else if (payload.action === "next") {
-        notifyMessage("Skipped to next track", "accent");
-      } else if (payload.action === "previous") {
-        notifyMessage("Returned to previous track", "accent");
-      } else if (payload.action === "like") {
-        notifyMessage("Added to Liked Songs", "accent");
-      }
+      if (!disposed) handleVoiceSearchStatePayload(payload);
     });
     const steamResumeHandle = registerSteamResumeListener(win, handleResume);
 

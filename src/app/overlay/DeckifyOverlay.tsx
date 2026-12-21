@@ -1,4 +1,5 @@
 import { FC, useState, useEffect, useMemo, useRef } from "react";
+import { scheduleOverlayLyricTicks } from "./overlayLyricTimer";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import {
@@ -168,14 +169,8 @@ function useOverlayActiveLyric(params: {
   syncedLyrics: SyncedLine[];
 }): number {
   const {
-    track,
-    isPlaying,
-    positionMs,
-    lyricsEnabled,
-    lyricsOffsetMs,
-    trackLyricsOffsetMs,
-    sinkLatencyOffsetMs,
-    syncedLyrics,
+    track, isPlaying, positionMs, lyricsEnabled,
+    lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs, syncedLyrics,
   } = params;
   const [activeLineIndex, setActiveLineIndex] = useState<number>(-1);
   const lyricTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -200,10 +195,7 @@ function useOverlayActiveLyric(params: {
     if (!isPlaying) {
       if (syncedLyrics.length > 0) {
         const effectivePosMs = computeEffectiveLyricPosMs(
-          posAnchorRef.current,
-          lyricsOffsetMs,
-          trackLyricsOffsetMs,
-          sinkLatencyOffsetMs,
+          posAnchorRef.current, lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs,
         );
         setActiveLineIndex(findActiveLyricIndex(syncedLyrics, effectivePosMs));
       }
@@ -213,51 +205,13 @@ function useOverlayActiveLyric(params: {
       setActiveLineIndex(-1);
       return;
     }
-
-    let cancelled = false;
-    const clearPending = () => {
-      if (lyricTimerRef.current) {
-        clearTimeout(lyricTimerRef.current);
-        lyricTimerRef.current = null;
-      }
-    };
-
-    const scheduleNext = () => {
-      clearPending();
-      if (cancelled || (typeof document !== "undefined" && document.hidden)) return;
-      const effectivePosMs = computeEffectiveLyricPosMs(
-        posAnchorRef.current,
-        lyricsOffsetMs,
-        trackLyricsOffsetMs,
-        sinkLatencyOffsetMs,
-      );
-      const idx = findActiveLyricIndex(syncedLyrics, effectivePosMs);
-      const nextIdx = idx + 1;
-      if (nextIdx < syncedLyrics.length) {
-        lyricTimerRef.current = setTimeout(scheduleNext, Math.max(16, syncedLyrics[nextIdx].time_ms - effectivePosMs));
-      }
-      setActiveLineIndex(idx);
-    };
-
-    const handleVisibilityChange = () => {
-      if (typeof document !== "undefined" && document.hidden) {
-        clearPending();
-      } else {
-        scheduleNext();
-      }
-    };
-
-    scheduleNext();
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
-    return () => {
-      cancelled = true;
-      clearPending();
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange);
-      }
-    };
+    return scheduleOverlayLyricTicks({
+      lyricTimerRef, posAnchorRef, syncedLyrics,
+      lyricsOffsetMs, trackLyricsOffsetMs, sinkLatencyOffsetMs,
+      computeEffectivePosMs: computeEffectiveLyricPosMs,
+      findActiveIndex: findActiveLyricIndex,
+      setActiveLineIndex,
+    });
   }, [
     lyricsEnabled, syncedLyrics, isPlaying, positionMs, lyricsOffsetMs,
     trackLyricsOffsetMs, sinkLatencyOffsetMs, track?.track_id, track?.id, track?.name,

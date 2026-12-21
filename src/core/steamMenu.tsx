@@ -191,6 +191,75 @@ function injectMenuItems(output: unknown, s: State): unknown {
   return replaced.replaced ? replaced.node : output;
 }
 
+function cloneWithInnerWrapper(params: {
+  result: RenderOutput;
+  middle: MenuElement;
+  childrenArr: MenuElement[];
+  element: MenuElement;
+  innerWrapper: (...args: unknown[]) => unknown;
+}): RenderOutput {
+  const { result, middle, childrenArr, element, innerWrapper } = params;
+  const clonedElement = isValidElement(element)
+    ? createElement(
+        innerWrapper as unknown as ComponentType<Record<string, unknown>>,
+        {
+          ...(element.props as Record<string, unknown>),
+          ...(element.key != null ? { key: element.key } : {}),
+        },
+      )
+    : ({ ...element, type: innerWrapper } as MenuElement);
+  const nextChildren = [...childrenArr] as unknown as ReactNode[];
+  nextChildren[0] = clonedElement as unknown as ReactNode;
+  const nextMiddle = isValidElement(middle)
+    ? cloneElement(middle as ReactElement<Record<string, unknown>>, undefined, nextChildren)
+    : { ...middle, props: { ...middle.props, children: nextChildren } };
+  return isValidElement(result)
+    ? cloneElement(
+        result as ReactElement<Record<string, unknown>>,
+        undefined,
+        nextMiddle as unknown as ReactNode,
+      )
+    : ({ ...result, props: { ...result.props, children: nextMiddle } } as RenderOutput);
+}
+
+function patchRenderResult(
+  result: RenderOutput | null | undefined,
+  stateRef: State,
+  hooks: {
+    getInnerOriginal: () => ((...args: unknown[]) => unknown) | undefined;
+    setInnerOriginal: (fn: (...args: unknown[]) => unknown) => void;
+    getInnerWrapper: () => ((...args: unknown[]) => unknown) | undefined;
+    setInnerWrapper: (fn: (...args: unknown[]) => unknown) => void;
+    isDisposed: () => boolean;
+  },
+): RenderOutput | null | undefined {
+  const middle = result?.props?.children;
+  const childrenArr = middle?.props?.children;
+  const element = Array.isArray(childrenArr) ? childrenArr[0] : undefined;
+  if (!result || !middle || !Array.isArray(childrenArr) || !element?.type || typeof element.type !== "function") {
+    return result;
+  }
+  let innerWrapper = hooks.getInnerWrapper();
+  if (!innerWrapper) {
+    const innerOriginal = element.type;
+    hooks.setInnerOriginal(innerOriginal);
+    innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
+      const innerOut = innerOriginal.apply(this, innerArgs);
+      if (hooks.isDisposed()) return innerOut;
+      try {
+        return injectMenuItems(innerOut, stateRef);
+      } catch (err) {
+        console.debug("[Deckify Steam Menu] inject error:", err);
+        return innerOut;
+      }
+    };
+    hooks.setInnerWrapper(innerWrapper);
+  }
+  return element.type === hooks.getInnerOriginal()
+    ? cloneWithInnerWrapper({ result, middle: middle as unknown as MenuElement, childrenArr, element, innerWrapper })
+    : result;
+}
+
 function install(s: State): boolean {
   const root = document.getElementById("root");
   if (!root) return false;
@@ -209,55 +278,13 @@ function install(s: State): boolean {
     const result = original.apply(this, args) as RenderOutput | null | undefined;
     if (disposed) return result;
     try {
-      const middle = result?.props?.children;
-      const childrenArr = middle?.props?.children;
-      const element = Array.isArray(childrenArr) ? childrenArr[0] : undefined;
-      if (!result || !middle || !Array.isArray(childrenArr) || !element?.type || typeof element.type !== "function") {
-        return result;
-      }
-
-      if (!innerWrapper) {
-        innerOriginal = element.type;
-        innerWrapper = function (this: unknown, ...innerArgs: unknown[]) {
-          const innerOut = innerOriginal?.apply(this, innerArgs);
-          if (disposed) return innerOut;
-          try {
-            return injectMenuItems(innerOut, s);
-          } catch (err) {
-            console.debug("[Deckify Steam Menu] inject error:", err);
-            return innerOut;
-          }
-        };
-      }
-
-      if (element.type === innerOriginal) {
-        const clonedElement = isValidElement(element)
-          ? createElement(
-              innerWrapper as unknown as ComponentType<Record<string, unknown>>,
-              {
-                ...(element.props as Record<string, unknown>),
-                ...(element.key != null ? { key: element.key } : {}),
-              },
-            )
-          : ({ ...element, type: innerWrapper } as MenuElement);
-        const nextChildren = [...childrenArr] as unknown as ReactNode[];
-        nextChildren[0] = clonedElement as unknown as ReactNode;
-        const nextMiddle = isValidElement(middle)
-          ? cloneElement(
-              middle as ReactElement<Record<string, unknown>>,
-              undefined,
-              nextChildren,
-            )
-          : { ...middle, props: { ...middle.props, children: nextChildren } };
-        return isValidElement(result)
-          ? cloneElement(
-              result as ReactElement<Record<string, unknown>>,
-              undefined,
-              nextMiddle as unknown as ReactNode,
-            )
-          : { ...result, props: { ...result.props, children: nextMiddle } };
-      }
-      return result;
+      return patchRenderResult(result, s, {
+        getInnerOriginal: () => innerOriginal,
+        setInnerOriginal: (fn) => { innerOriginal = fn; },
+        getInnerWrapper: () => innerWrapper,
+        setInnerWrapper: (fn) => { innerWrapper = fn; },
+        isDisposed: () => disposed,
+      });
     } catch (err) {
       console.debug("[Deckify Steam Menu] wrapper error:", err);
       return result;

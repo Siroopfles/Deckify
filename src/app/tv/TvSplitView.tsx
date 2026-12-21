@@ -168,6 +168,86 @@ function renderTvKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
   );
 }
 
+function resolveRowKaraokeWords(
+  line: SyncedLine,
+  isCurrent: boolean,
+  karaokeEnabled: boolean,
+  parsedKlyricLines: ReturnType<typeof parseKlyric>,
+) {
+  if (!karaokeEnabled || !isCurrent) return [];
+  const inlineWords = readKlyricWords(line);
+  if (inlineWords.length > 0) return inlineWords;
+  const matched = parsedKlyricLines.find((k) => Math.abs(k.timeMs - line.time_ms) <= 1500);
+  return matched?.words ?? [];
+}
+
+function resolveRowTranslation(
+  line: SyncedLine,
+  translationEnabled: boolean,
+  tlyricLines: ReturnType<typeof parseTlyric>,
+): string | null {
+  if (!translationEnabled) return null;
+  const inline = readTranslationText(line);
+  if (inline) return inline;
+  return tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.time_ms) : null;
+}
+
+const TvSyncedLyricRow: FC<{
+  line: SyncedLine;
+  idx: number;
+  isCurrent: boolean;
+  activeLineRef: React.RefObject<HTMLDivElement | null>;
+  parsedKlyricLines: ReturnType<typeof parseKlyric>;
+  tlyricLines: ReturnType<typeof parseTlyric>;
+  karaokeEnabled: boolean;
+  translationEnabled: boolean;
+  romanizeEnabled: boolean;
+  romanizeDisplayStyle: "dual" | "romanized_only";
+  effectivePosMs: number;
+}> = ({
+  line, isCurrent, activeLineRef, parsedKlyricLines, tlyricLines,
+  karaokeEnabled, translationEnabled, romanizeEnabled, romanizeDisplayStyle, effectivePosMs,
+}) => {
+  const words = resolveRowKaraokeWords(line, isCurrent, karaokeEnabled, parsedKlyricLines);
+  const showDualRomanized = Boolean(
+    romanizeEnabled && line.romanized && romanizeDisplayStyle !== "romanized_only",
+  );
+  const translation = resolveRowTranslation(line, translationEnabled, tlyricLines);
+  return (
+    <div
+      ref={isCurrent ? activeLineRef : undefined}
+      data-active={isCurrent ? "true" : "false"}
+      className={isCurrent ? "deckify-lyric-line deckify-lyric-line-active" : "deckify-lyric-line"}
+      style={{
+        fontSize: isCurrent ? "calc(24px * var(--deckify-scale, 1))" : "calc(18px * var(--deckify-scale, 1))",
+        fontWeight: isCurrent ? 700 : 400,
+        lineHeight: isCurrent ? 1.2 : 1.5,
+        color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
+        overflowWrap: "anywhere",
+        wordBreak: "break-word",
+      }}
+    >
+      {words.length > 0 ? (
+        <>
+          {renderTvKaraokeWords(words, effectivePosMs)}
+          {showDualRomanized && (
+            <div data-testid="tv-romanized-line" className="deckify-lyric-romanized" style={{ fontSize: "0.72em", fontWeight: 400, opacity: 0.78, lineHeight: 1.3, marginTop: 2 }}>
+              {line.romanized}
+            </div>
+          )}
+        </>
+      ) : (
+        renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)
+      )}
+      {translation && (
+        <div data-testid="tv-tlyric-line" className="deckify-lyric-translation" style={{ fontSize: "0.78em", fontWeight: 400, color: "var(--deckify-text-muted, rgba(255,255,255,0.62))", marginTop: 2 }}>
+          {translation}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   syncedLyrics,
   plainLyrics,
@@ -189,28 +269,17 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     currentPositionMs,
   );
-  const parsedKlyricLines = useMemo(
-    () => (klyricRaw ? parseKlyric(klyricRaw) : []),
-    [klyricRaw],
-  );
+  const parsedKlyricLines = useMemo(() => (klyricRaw ? parseKlyric(klyricRaw) : []), [klyricRaw]);
   const effectiveSyncedLyrics: SyncedLine[] = useMemo(
-    () =>
-      syncedLyrics.length > 0
-        ? syncedLyrics
-        : parsedKlyricLines.map((k) => ({ time_ms: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine),
+    () => syncedLyrics.length > 0
+      ? syncedLyrics
+      : parsedKlyricLines.map((k) => ({ time_ms: k.timeMs, text: k.text, words: k.words }) as unknown as SyncedLine),
     [syncedLyrics, parsedKlyricLines],
   );
-  const tlyricLines = useMemo(
-    () => (tlyricRaw ? parseTlyric(tlyricRaw) : []),
-    [tlyricRaw],
-  );
+  const tlyricLines = useMemo(() => (tlyricRaw ? parseTlyric(tlyricRaw) : []), [tlyricRaw]);
   const effectivePosMs = livePositionMs - trackOffsetMs;
   const effectiveLineIndex = computeEffectiveLineIndex({
-    syncedLyrics: effectiveSyncedLyrics,
-    currentLineIndex,
-    clockController,
-    livePositionMs,
-    trackOffsetMs,
+    syncedLyrics: effectiveSyncedLyrics, currentLineIndex, clockController, livePositionMs, trackOffsetMs,
   });
 
   const activeLineRef = useRef<HTMLDivElement | null>(null);
@@ -226,93 +295,22 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
 
   return (
     <div data-testid="tv-lyrics-pane" tabIndex={0} style={TV_LYRICS_PANE_STYLE}>
-      {loadingLyrics && !hasSynced && plainLines.length === 0 && (
-        <SkeletonLyrics />
-      )}
-      {effectiveSyncedLyrics.map((line, idx) => {
-        const isCurrent = idx === effectiveLineIndex;
-        const inlineWords = readKlyricWords(line);
-        const matchedKlyric =
-          karaokeEnabled && isCurrent && inlineWords.length === 0 && parsedKlyricLines.length > 0
-            ? parsedKlyricLines.find((k) => Math.abs(k.timeMs - line.time_ms) <= 1500)
-            : undefined;
-        const words = karaokeEnabled && isCurrent && inlineWords.length > 0
-          ? inlineWords
-          : matchedKlyric?.words?.length
-            ? matchedKlyric.words
-            : [];
-        const showDualRomanized = Boolean(
-          romanizeEnabled && line.romanized && romanizeDisplayStyle !== "romanized_only",
-        );
-        const translation = translationEnabled
-          ? (readTranslationText(line) ?? (tlyricLines.length > 0 ? matchTlyricLine(tlyricLines, line.time_ms) : null))
-          : null;
-        return (
-          <div
-            key={buildLyricLineKey(line.time_ms, line.text, idx)}
-            ref={isCurrent ? activeLineRef : undefined}
-            data-active={isCurrent ? "true" : "false"}
-            className={isCurrent ? "deckify-lyric-line deckify-lyric-line-active" : "deckify-lyric-line"}
-            style={{
-              fontSize: isCurrent ? "calc(24px * var(--deckify-scale, 1))" : "calc(18px * var(--deckify-scale, 1))",
-              fontWeight: isCurrent ? 700 : 400,
-              lineHeight: isCurrent ? 1.2 : 1.5,
-              color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
-              overflowWrap: "anywhere",
-              wordBreak: "break-word",
-            }}
-          >
-            {words.length > 0 ? (
-              <>
-                {renderTvKaraokeWords(words, effectivePosMs)}
-                {showDualRomanized && (
-                  <div
-                    data-testid="tv-romanized-line"
-                    className="deckify-lyric-romanized"
-                    style={{
-                      fontSize: "0.72em",
-                      fontWeight: 400,
-                      opacity: 0.78,
-                      lineHeight: 1.3,
-                      marginTop: 2,
-                    }}
-                  >
-                    {line.romanized}
-                  </div>
-                )}
-              </>
-            ) : (
-              renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)
-            )}
-            {translation && (
-              <div
-                data-testid="tv-tlyric-line"
-                className="deckify-lyric-translation"
-                style={{
-                  fontSize: "0.78em",
-                  fontWeight: 400,
-                  color: "var(--deckify-text-muted, rgba(255,255,255,0.62))",
-                  marginTop: 2,
-                }}
-              >
-                {translation}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {loadingLyrics && !hasSynced && plainLines.length === 0 && <SkeletonLyrics />}
+      {effectiveSyncedLyrics.map((line, idx) => (
+        <TvSyncedLyricRow
+          key={buildLyricLineKey(line.time_ms, line.text, idx)}
+          line={line} idx={idx} isCurrent={idx === effectiveLineIndex}
+          activeLineRef={activeLineRef} parsedKlyricLines={parsedKlyricLines}
+          tlyricLines={tlyricLines} karaokeEnabled={Boolean(karaokeEnabled)}
+          translationEnabled={Boolean(translationEnabled)} romanizeEnabled={romanizeEnabled}
+          romanizeDisplayStyle={romanizeDisplayStyle} effectivePosMs={effectivePosMs}
+        />
+      ))}
       {plainLines.map((line, idx) => (
         <div
           key={buildLyricLineKey(idx, line, idx)}
           className="deckify-lyric-line"
-          style={{
-            fontSize: "calc(18px * var(--deckify-scale, 1))",
-            fontWeight: 400,
-            lineHeight: 1.5,
-            color: "rgba(255,255,255,0.82)",
-            overflowWrap: "anywhere",
-            wordBreak: "break-word",
-          }}
+          style={{ fontSize: "calc(18px * var(--deckify-scale, 1))", fontWeight: 400, lineHeight: 1.5, color: "rgba(255,255,255,0.82)", overflowWrap: "anywhere", wordBreak: "break-word" }}
         >
           {renderDualLyricText(line, plainRomanizedLines?.[idx], romanizeEnabled, romanizeDisplayStyle)}
         </div>
@@ -393,6 +391,31 @@ const TvRightPane: FC<TvRightPaneProps> = ({
   );
 };
 
+function getTvActiveTrackUri(status: TvSplitViewProps["status"]): string {
+  const activeTrack = status?.track_meta ?? status?.track;
+  if (activeTrack?.uri) return activeTrack.uri;
+  return activeTrack?.track_id ? `spotify:track:${activeTrack.track_id}` : "";
+}
+
+function useTvCanvas(
+  status: TvSplitViewProps["status"],
+  canvasEnabled: boolean | undefined,
+  canvasUrlProp: string | null | undefined,
+  animationsSuspended: boolean,
+) {
+  const effectiveCanvasOptIn = Boolean(canvasEnabled ?? status?.settings?.canvas_enabled);
+  const trackUri = getTvActiveTrackUri(status);
+  const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
+  useEffect(() => { setCanvasFailed(false); }, [trackUri, canvasUrlProp]);
+  const fetchedCanvasUrl = useTrackCanvasUrl(
+    effectiveCanvasOptIn && !animationsSuspended && canvasUrlProp === undefined,
+    trackUri,
+  );
+  const active = effectiveCanvasOptIn && !animationsSuspended && !canvasFailed;
+  const resolvedCanvasUrl = active ? (canvasUrlProp ?? fetchedCanvasUrl) : null;
+  return { resolvedCanvasUrl, onCanvasError: () => setCanvasFailed(true) };
+}
+
 export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const {
     status, currentPositionMs, clockController, trackOffsetMs, queueTracks, syncedLyrics, plainLyrics,
@@ -410,30 +433,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const { animationsSuspended } = useAccentTheme();
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
   const { t } = useTranslation();
-  const isPlaying = Boolean(status?.is_playing);
-  const effectiveCanvasOptIn = Boolean(canvasEnabled ?? status?.settings?.canvas_enabled);
-  const activeTrack = status?.track_meta ?? status?.track ?? null;
-  const trackUri =
-    activeTrack?.uri || (activeTrack?.track_id ? `spotify:track:${activeTrack.track_id}` : "");
-  const [canvasFailed, setCanvasFailed] = useState<boolean>(false);
-
-  useEffect(() => {
-    setCanvasFailed(false);
-  }, [trackUri]);
-
-  useEffect(() => {
-    setCanvasFailed(false);
-  }, [canvasUrlProp]);
-
-  const fetchedCanvasUrl = useTrackCanvasUrl(
-    effectiveCanvasOptIn && !animationsSuspended && canvasUrlProp === undefined,
-    trackUri,
-  );
-
-  const resolvedCanvasUrl =
-    effectiveCanvasOptIn && !animationsSuspended && !canvasFailed
-      ? (canvasUrlProp !== undefined ? canvasUrlProp : fetchedCanvasUrl)
-      : null;
+  const { resolvedCanvasUrl, onCanvasError } = useTvCanvas(status, canvasEnabled, canvasUrlProp, animationsSuspended);
 
   return (
     <div
@@ -441,9 +441,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       data-active-tab={activeTab}
       onKeyDown={(e) => {
         resetIdleTimer();
-        if (e?.key === "Escape" || e?.key === "Backspace") {
-          onExitTvMode?.();
-        }
+        if (e?.key === "Escape" || e?.key === "Backspace") onExitTvMode?.();
       }}
       onPointerDown={resetIdleTimer}
       onFocus={resetIdleTimer}
@@ -456,47 +454,42 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
         transition: "opacity 800ms ease", overflow: "hidden",
       }}
     >
-      <DeckifyErrorBoundary
-        mode="card"
-        label="TV Split View"
-        tryAgainLabel={t("common.tryAgain")}
-        errorMessage={t("common.errorLoadSection")}
-      >
-      <TvTopBar
-        romanizeEnabled={effectiveRomanizeEnabled} visualizerEnabled={effectiveVisualizerEnabled}
-        visualizerStyle={visualizerStyle} romanizeActive={romanizeActive} spectrumActive={spectrumActive}
-        jamSession={jamSession}
-        onToggleRomanize={onToggleRomanize} onToggleVisualizer={onToggleVisualizer}
-        onCycleVisualizerStyle={onCycleVisualizerStyle} onOpenJamModal={onOpenJamModal}
-        onExitTvMode={onExitTvMode}
-      />
-      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
-        <TvLeftPane
-          status={status} currentPositionMs={currentPositionMs} clockController={clockController}
-          visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
-          animationsSuspended={animationsSuspended}
-          canvasUrl={resolvedCanvasUrl} onCanvasError={() => setCanvasFailed(true)}
-          onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
+      <DeckifyErrorBoundary mode="card" label="TV Split View" tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
+        <TvTopBar
+          romanizeEnabled={effectiveRomanizeEnabled} visualizerEnabled={effectiveVisualizerEnabled}
+          visualizerStyle={visualizerStyle} romanizeActive={romanizeActive} spectrumActive={spectrumActive}
+          jamSession={jamSession}
+          onToggleRomanize={onToggleRomanize} onToggleVisualizer={onToggleVisualizer}
+          onCycleVisualizerStyle={onCycleVisualizerStyle} onOpenJamModal={onOpenJamModal}
+          onExitTvMode={onExitTvMode}
         />
-        <TvRightPane
-          queueTracks={queueTracks} syncedLyrics={syncedLyrics} plainLyrics={plainLyrics}
-          plainRomanizedLines={plainRomanizedLines} klyricRaw={klyricRaw} tlyricRaw={tlyricRaw}
-          karaokeEnabled={karaokeEnabled} translationEnabled={translationEnabled} loadingLyrics={loadingLyrics}
-          currentLineIndex={currentLineIndex} currentPositionMs={currentPositionMs}
-          clockController={clockController} trackOffsetMs={trackOffsetMs}
-          romanizeEnabled={effectiveRomanizeEnabled}
-          romanizeDisplayStyle={romanizeDisplayStyle} animationsSuspended={animationsSuspended}
-          onPlayQueueItem={onPlayQueueItem}
-        />
-      </div>
-      {spectrumActive && visualizerStyle === "bottom_strip" && (
-        <div style={{ width: "100%", flexShrink: 0 }}>
-          <SpectrumVisualizer
-            isPlaying={isPlaying} enabled={effectiveVisualizerEnabled}
-            styleMode={visualizerStyle} animationsSuspended={animationsSuspended}
+        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
+          <TvLeftPane
+            status={status} currentPositionMs={currentPositionMs} clockController={clockController}
+            visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}
+            animationsSuspended={animationsSuspended}
+            canvasUrl={resolvedCanvasUrl} onCanvasError={onCanvasError}
+            onControl={onControl} onToggleLike={onToggleLike} onSeek={onSeek} onSeekDelta={onSeekDelta}
+          />
+          <TvRightPane
+            queueTracks={queueTracks} syncedLyrics={syncedLyrics} plainLyrics={plainLyrics}
+            plainRomanizedLines={plainRomanizedLines} klyricRaw={klyricRaw} tlyricRaw={tlyricRaw}
+            karaokeEnabled={karaokeEnabled} translationEnabled={translationEnabled} loadingLyrics={loadingLyrics}
+            currentLineIndex={currentLineIndex} currentPositionMs={currentPositionMs}
+            clockController={clockController} trackOffsetMs={trackOffsetMs}
+            romanizeEnabled={effectiveRomanizeEnabled}
+            romanizeDisplayStyle={romanizeDisplayStyle} animationsSuspended={animationsSuspended}
+            onPlayQueueItem={onPlayQueueItem}
           />
         </div>
-      )}
+        {spectrumActive && visualizerStyle === "bottom_strip" && (
+          <div style={{ width: "100%", flexShrink: 0 }}>
+            <SpectrumVisualizer
+              isPlaying={Boolean(status?.is_playing)} enabled={effectiveVisualizerEnabled}
+              styleMode={visualizerStyle} animationsSuspended={animationsSuspended}
+            />
+          </div>
+        )}
       </DeckifyErrorBoundary>
     </div>
   );

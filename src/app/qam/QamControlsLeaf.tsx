@@ -28,20 +28,8 @@ interface QamTransportRowProps {
   onToggleLike: () => void;
 }
 
-const QamTransportRow: FC<QamTransportRowProps> = ({
-  isPlaying,
-  shuffleState,
-  repeatState,
-  isLiked,
-  onToggleShuffle,
-  onPrev,
-  onPlayPause,
-  onNext,
-  onCycleRepeat,
-  onToggleLike,
-}) => {
+function useQamVoiceSearch() {
   const { t } = useTranslation();
-  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [voiceAvailable, setVoiceAvailable] = useState<boolean>(false);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
   const [voiceListening, setVoiceListening] = useState<boolean>(false);
@@ -71,35 +59,83 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
 
   const voiceUnavailable = !voiceAvailable || !voiceEnabled;
   const handleVoicePress = () => {
-    if (voiceUnavailable) {
+    const showToast = (body: string) => {
       try {
-        toaster.toast({
-          title: t("voiceSearch.title"),
-          body: `${t("voiceSearch.unavailable")} — ${t("voiceSearch.unavailableHint")}`,
-          duration: 3500,
-        });
+        toaster.toast({ title: t("voiceSearch.title"), body, duration: 3500 });
       } catch {
         // Ignore toast errors in headless/test environments.
       }
+    };
+    if (voiceUnavailable) {
+      showToast(`${t("voiceSearch.unavailable")} — ${t("voiceSearch.unavailableHint")}`);
       return;
     }
     if (voiceListening) {
       void rpcClient.stopVoiceSearch?.()?.catch(() => {});
       return;
     }
-    void rpcClient.startVoiceSearch?.("qam")?.catch(() => {
-      try {
-        toaster.toast({
-          title: t("voiceSearch.title"),
-          body: t("voiceSearch.unavailableHint"),
-          duration: 3500,
-        });
-      } catch {
-        // Ignore toast errors.
-      }
-    });
+    void rpcClient.startVoiceSearch?.("qam")?.catch(() => showToast(t("voiceSearch.unavailableHint")));
   };
+  return { voiceUnavailable, voiceListening, handleVoicePress };
+}
 
+const getActiveToggleStyle = (active: boolean): Record<string, unknown> => ({
+  minWidth: "auto",
+  minHeight: 36,
+  padding: "6px 10px",
+  borderRadius: 8,
+  background: active ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
+  border: active ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
+  color: active ? "var(--deckify-accent, #1DB954)" : undefined,
+});
+
+const getSkipBtnStyle = (): Record<string, unknown> => ({
+  minWidth: "auto",
+  minHeight: 38,
+  padding: "7px 12px",
+  borderRadius: 8,
+  background: "rgba(255, 255, 255, 0.07)",
+  border: "1px solid rgba(255, 255, 255, 0.10)",
+});
+
+const QamVoiceButton: FC<{
+  focusedKey: string | null;
+  setFocusedKey: React.Dispatch<React.SetStateAction<string | null>>;
+  blurAnd: (fn: () => void) => (e?: ButtonClickEvent) => void;
+}> = ({ focusedKey, setFocusedKey, blurAnd }) => {
+  const { t } = useTranslation();
+  const { voiceUnavailable, voiceListening, handleVoicePress } = useQamVoiceSearch();
+  const ariaLabel = voiceUnavailable
+    ? t("voiceSearch.unavailable")
+    : voiceListening
+      ? t("voiceSearch.tapToStop")
+      : t("voiceSearch.title");
+  return (
+    <DialogButton
+      data-testid="qam-voice-search-btn"
+      aria-label={ariaLabel}
+      onClick={blurAnd(handleVoicePress)}
+      {...gamepadFocusProps("voice", focusedKey, setFocusedKey, {
+        minWidth: "auto",
+        minHeight: 36,
+        padding: "6px 10px",
+        borderRadius: 8,
+        opacity: voiceUnavailable ? 0.45 : 1,
+        background: voiceListening ? "rgba(229, 72, 77, 0.22)" : "rgba(255, 255, 255, 0.05)",
+        border: voiceListening ? "1px solid rgba(229, 72, 77, 0.65)" : "1px solid rgba(255, 255, 255, 0.08)",
+        color: voiceListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
+      })}
+    >
+      {voiceListening ? <FaStop size={12} /> : voiceUnavailable ? <FaMicrophoneSlash size={13} /> : <FaMicrophone size={13} />}
+    </DialogButton>
+  );
+};
+
+const QamTransportRow: FC<QamTransportRowProps> = ({
+  isPlaying, shuffleState, repeatState, isLiked,
+  onToggleShuffle, onPrev, onPlayPause, onNext, onCycleRepeat, onToggleLike,
+}) => {
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const blurAnd = (fn: () => void) => (e?: ButtonClickEvent) => {
     (e?.currentTarget as { blur?: () => void } | null)?.blur?.();
     fn();
@@ -108,53 +144,20 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
     <PanelSectionRow>
       <Focusable
         data-deckify-qam-transport="true"
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          gap: 6,
-          alignItems: "center",
-          width: "100%",
-          padding: "2px 0",
-        }}
+        style={{ display: "flex", justifyContent: "center", gap: 6, alignItems: "center", width: "100%", padding: "2px 0" }}
         flow-children="horizontal"
       >
-        <DialogButton
-          aria-label="Shuffle"
-          onClick={blurAnd(onToggleShuffle)}
-          {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 36,
-            padding: "6px 10px",
-            borderRadius: 8,
-            background: shuffleState ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
-            border: shuffleState ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
-            color: shuffleState ? "var(--deckify-accent, #1DB954)" : undefined,
-          })}
-        >
+        <DialogButton aria-label="Shuffle" onClick={blurAnd(onToggleShuffle)} {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, getActiveToggleStyle(shuffleState))}>
           <FaRandom size={13} />
         </DialogButton>
-        <DialogButton
-          aria-label="Previous"
-          onClick={blurAnd(onPrev)}
-          {...gamepadFocusProps("prev", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 38,
-            padding: "7px 12px",
-            borderRadius: 8,
-            background: "rgba(255, 255, 255, 0.07)",
-            border: "1px solid rgba(255, 255, 255, 0.10)",
-          })}
-        >
+        <DialogButton aria-label="Previous" onClick={blurAnd(onPrev)} {...gamepadFocusProps("prev", focusedKey, setFocusedKey, getSkipBtnStyle())}>
           <FaStepBackward size={13} />
         </DialogButton>
         <DialogButton
           aria-label={isPlaying ? "Pause" : "Play"}
           onClick={blurAnd(onPlayPause)}
           {...gamepadFocusProps("play", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 40,
-            padding: "8px 18px",
-            borderRadius: 999,
+            minWidth: "auto", minHeight: 40, padding: "8px 18px", borderRadius: 999,
             background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)",
             border: "1px solid var(--deckify-accent, #1DB954)",
             color: "var(--deckify-accent, #1DB954)",
@@ -162,74 +165,17 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
         >
           {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
         </DialogButton>
-        <DialogButton
-          aria-label="Next"
-          onClick={blurAnd(onNext)}
-          {...gamepadFocusProps("next", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 38,
-            padding: "7px 12px",
-            borderRadius: 8,
-            background: "rgba(255, 255, 255, 0.07)",
-            border: "1px solid rgba(255, 255, 255, 0.10)",
-          })}
-        >
+        <DialogButton aria-label="Next" onClick={blurAnd(onNext)} {...gamepadFocusProps("next", focusedKey, setFocusedKey, getSkipBtnStyle())}>
           <FaStepForward size={13} />
         </DialogButton>
-        <DialogButton
-          aria-label="Repeat"
-          onClick={blurAnd(onCycleRepeat)}
-          {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 36,
-            padding: "6px 10px",
-            borderRadius: 8,
-            background: repeatState !== "off" ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
-            border: repeatState !== "off" ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
-            color: repeatState !== "off" ? "var(--deckify-accent, #1DB954)" : undefined,
-          })}
-        >
+        <DialogButton aria-label="Repeat" onClick={blurAnd(onCycleRepeat)} {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, getActiveToggleStyle(repeatState !== "off"))}>
           <FaRedo size={13} />
           {repeatState === "track" && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
         </DialogButton>
-        <DialogButton
-          aria-label={isLiked ? "Unlike" : "Like"}
-          onClick={blurAnd(onToggleLike)}
-          {...gamepadFocusProps("like", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 36,
-            padding: "6px 10px",
-            borderRadius: 8,
-            background: isLiked ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : "rgba(255, 255, 255, 0.05)",
-            border: isLiked ? "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.55)" : "1px solid rgba(255, 255, 255, 0.08)",
-            color: isLiked ? "var(--deckify-accent, #1DB954)" : undefined,
-          })}
-        >
+        <DialogButton aria-label={isLiked ? "Unlike" : "Like"} onClick={blurAnd(onToggleLike)} {...gamepadFocusProps("like", focusedKey, setFocusedKey, getActiveToggleStyle(isLiked))}>
           {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
         </DialogButton>
-        <DialogButton
-          data-testid="qam-voice-search-btn"
-          aria-label={voiceUnavailable ? t("voiceSearch.unavailable") : voiceListening ? t("voiceSearch.tapToStop") : t("voiceSearch.title")}
-          onClick={blurAnd(handleVoicePress)}
-          {...gamepadFocusProps("voice", focusedKey, setFocusedKey, {
-            minWidth: "auto",
-            minHeight: 36,
-            padding: "6px 10px",
-            borderRadius: 8,
-            opacity: voiceUnavailable ? 0.45 : 1,
-            background: voiceListening ? "rgba(229, 72, 77, 0.22)" : "rgba(255, 255, 255, 0.05)",
-            border: voiceListening ? "1px solid rgba(229, 72, 77, 0.65)" : "1px solid rgba(255, 255, 255, 0.08)",
-            color: voiceListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
-          })}
-        >
-          {voiceListening ? (
-            <FaStop size={12} />
-          ) : voiceUnavailable ? (
-            <FaMicrophoneSlash size={13} />
-          ) : (
-            <FaMicrophone size={13} />
-          )}
-        </DialogButton>
+        <QamVoiceButton focusedKey={focusedKey} setFocusedKey={setFocusedKey} blurAnd={blurAnd} />
       </Focusable>
     </PanelSectionRow>
   );
@@ -582,8 +528,7 @@ export const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
   );
 };
 
-export function useQamTransportActions(
-  s: QamState,
+function useQamTransportCoalescers(
   refreshStatus: () => Promise<void>,
   showActionError: (msg?: string | null) => void,
 ) {
@@ -622,7 +567,39 @@ export function useQamTransportActions(
     const step = trackStepAccumulatorRef.current;
     return () => { vol.cancel(); step.cancel(); };
   }, []);
+  return { volumeCoalescerRef, trackStepAccumulatorRef };
+}
 
+async function runOptimisticToggle<T>(params: {
+  setVal: (v: T) => void;
+  prev: T;
+  next: T;
+  rpc: () => Promise<{ ok?: boolean; error?: string | null } | undefined>;
+  showActionError: (msg?: string | null) => void;
+}): Promise<void> {
+  const { setVal, prev, next, rpc, showActionError } = params;
+  setVal(next);
+  try {
+    const res = await rpc();
+    if (res && res.ok === false) {
+      setVal(prev);
+      showActionError(res.error);
+    }
+  } catch (err: unknown) {
+    setVal(prev);
+    showActionError(getErrorMessage(err));
+  }
+}
+
+export function useQamTransportActions(
+  s: QamState,
+  refreshStatus: () => Promise<void>,
+  showActionError: (msg?: string | null) => void,
+) {
+  const { volumeCoalescerRef, trackStepAccumulatorRef } = useQamTransportCoalescers(
+    refreshStatus,
+    showActionError,
+  );
   const handlePlayPause = async () => {
     try {
       const res = await backendControlPlayback(s.isPlaying ? "pause" : "play", "");
@@ -632,36 +609,24 @@ export function useQamTransportActions(
     }
     refreshStatus();
   };
-  const handleToggleShuffle = async () => {
-    const prev = s.shuffleState;
-    const next = !prev;
-    s.setShuffleState(next);
-    try {
-      const res = await backendSetShuffle(next, "");
-      if (res && res.ok === false) {
-        s.setShuffleState(prev);
-        showActionError(res.error);
-      }
-    } catch (err: unknown) {
-      s.setShuffleState(prev);
-      showActionError(getErrorMessage(err));
-    }
-  };
-  const handleCycleRepeat = async () => {
+  const handleToggleShuffle = () =>
+    runOptimisticToggle({
+      setVal: s.setShuffleState,
+      prev: s.shuffleState,
+      next: !s.shuffleState,
+      rpc: () => backendSetShuffle(!s.shuffleState, ""),
+      showActionError,
+    });
+  const handleCycleRepeat = () => {
     const order: ("off" | "context" | "track")[] = ["off", "context", "track"];
-    const prev = s.repeatState;
-    const next = order[(order.indexOf(prev) + 1) % order.length];
-    s.setRepeatState(next);
-    try {
-      const res = await backendSetRepeat(next, "");
-      if (res && res.ok === false) {
-        s.setRepeatState(prev);
-        showActionError(res.error);
-      }
-    } catch (err: unknown) {
-      s.setRepeatState(prev);
-      showActionError(getErrorMessage(err));
-    }
+    const next = order[(order.indexOf(s.repeatState) + 1) % order.length];
+    return runOptimisticToggle({
+      setVal: s.setRepeatState,
+      prev: s.repeatState,
+      next,
+      rpc: () => backendSetRepeat(next, ""),
+      showActionError,
+    });
   };
   const handleToggleLike = async () => {
     const tid = s.trackMeta?.track_id || s.trackMeta?.id;

@@ -199,6 +199,52 @@ function applyOverlayStatusSnapshot(
   applyOverlayTiming(s, t, setters);
 }
 
+function subscribeOverlayEvents(handlers: {
+  setTrack: (t: TrackMeta) => void;
+  setIsPlaying: (p: boolean) => void;
+  setSettings: React.Dispatch<React.SetStateAction<EngineSettings | null>>;
+  setPositionMs: (p: number) => void;
+  setDurationMs: (d: number) => void;
+  onEcoChange: (paused: boolean) => void;
+  onVisible: () => void;
+}): () => void {
+  const unsubMeta = addEventListener<[TrackMeta | null | undefined]>("track_metadata", (meta) => {
+    if (!meta) return;
+    handlers.setTrack(meta);
+    if (meta.duration_ms) handlers.setDurationMs(meta.duration_ms);
+  });
+  const unsubLibre = addEventListener<[LibrespotEventPayload | null | undefined]>("librespot_event", (ev) => {
+    if (ev?.event === "playing") handlers.setIsPlaying(true);
+    else if (ev?.event === "paused" || ev?.event === "stopped") handlers.setIsPlaying(false);
+    if (typeof ev?.position_ms === "number") handlers.setPositionMs(ev.position_ms);
+    if (typeof ev?.duration_ms === "number") handlers.setDurationMs(ev.duration_ms);
+  });
+  const unsubSettings = addEventListener<[Partial<EngineSettings> | null | undefined]>("settings_changed", (st) => {
+    if (!st) return;
+    syncNotificationSettings(st);
+    handlers.setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
+  });
+  const unsubEco = addEventListener<[EcoStatusPayload | null | undefined]>("eco_status_changed", (ev) => {
+    if (!ev) return;
+    handlers.onEcoChange(Boolean(ev.animations_suspended || ev.status === "on_battery_active"));
+  });
+  const handleVisibilityChange = () => {
+    if (typeof document !== "undefined" && !document.hidden) handlers.onVisible();
+  };
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  return () => {
+    removeEventListener("track_metadata", unsubMeta);
+    removeEventListener("librespot_event", unsubLibre);
+    removeEventListener("settings_changed", unsubSettings);
+    removeEventListener("eco_status_changed", unsubEco);
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
+  };
+}
+
 function useOverlayStatusSync() {
   const [track, setTrack] = useState<TrackMeta | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -211,79 +257,35 @@ function useOverlayStatusSync() {
     let mounted = true;
     let inFlight = false;
     let ecoPaused = false;
-
-    const syncStatus = (s: StatusResponse | null) => {
-      if (!mounted || !s) return;
-      applyOverlayStatusSnapshot(s, {
-        setTrack,
-        setIsPlaying,
-        setSettings,
-        setEffectiveLatencyOffsetMs,
-        setPositionMs,
-        setDurationMs,
-      });
-    };
-
     const pollStatusOnce = async () => {
-      if (!mounted || inFlight) return;
-      if (ecoPaused) return;
+      if (!mounted || inFlight || ecoPaused) return;
       if (typeof document !== "undefined" && document.hidden) return;
       inFlight = true;
       try {
         const s = await backendGetStatus();
-        syncStatus(s);
+        if (mounted && s) {
+          applyOverlayStatusSnapshot(s, {
+            setTrack, setIsPlaying, setSettings,
+            setEffectiveLatencyOffsetMs, setPositionMs, setDurationMs,
+          });
+        }
       } catch (err) {
         console.debug("Deckify: overlay status poll failed:", err);
       } finally {
         inFlight = false;
       }
     };
-
     void pollStatusOnce();
-
-    const unsubMeta = addEventListener<[TrackMeta | null | undefined]>("track_metadata", (meta) => {
-      if (!meta) return;
-      setTrack(meta);
-      if (meta.duration_ms) setDurationMs(meta.duration_ms);
+    const cleanupEvents = subscribeOverlayEvents({
+      setTrack, setIsPlaying, setSettings, setPositionMs, setDurationMs,
+      onEcoChange: (paused) => { ecoPaused = paused; },
+      onVisible: () => { void pollStatusOnce(); },
     });
-    const unsubLibre = addEventListener<[LibrespotEventPayload | null | undefined]>("librespot_event", (ev) => {
-      if (ev?.event === "playing") setIsPlaying(true);
-      else if (ev?.event === "paused" || ev?.event === "stopped") setIsPlaying(false);
-      if (typeof ev?.position_ms === "number") setPositionMs(ev.position_ms);
-      if (typeof ev?.duration_ms === "number") setDurationMs(ev.duration_ms);
-    });
-    const unsubSettings = addEventListener<[Partial<EngineSettings> | null | undefined]>("settings_changed", (st) => {
-      if (!st) return;
-      syncNotificationSettings(st);
-      setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
-    });
-    const unsubEco = addEventListener<[EcoStatusPayload | null | undefined]>("eco_status_changed", (ev) => {
-      if (!ev) return;
-      ecoPaused = Boolean(ev.animations_suspended || ev.status === "on_battery_active");
-    });
-    const handleVisibilityChange = () => {
-      if (typeof document !== "undefined" && !document.hidden) {
-        void pollStatusOnce();
-      }
-    };
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
-
-    const poll = setInterval(() => {
-      void pollStatusOnce();
-    }, 4000);
-
+    const poll = setInterval(() => { void pollStatusOnce(); }, 4000);
     return () => {
       mounted = false;
       clearInterval(poll);
-      removeEventListener("track_metadata", unsubMeta);
-      removeEventListener("librespot_event", unsubLibre);
-      removeEventListener("settings_changed", unsubSettings);
-      removeEventListener("eco_status_changed", unsubEco);
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange);
-      }
+      cleanupEvents();
     };
   }, []);
 
@@ -446,43 +448,8 @@ function resolveOverlayConfig(settings: EngineSettings | null, modalOpen: boolea
   };
 }
 
-export const DeckifyOverlayWrapper: FC = () => {
-  const { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs } = useOverlayStatusSync();
-  const [modalOpen, setModalOpen] = useState<boolean>(runtimeState.bigOpen);
-  const [bannerVisible, setBannerVisible] = useState<boolean>(false);
-  const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
-  const { featureStatuses } = useFeatureStatuses();
-
-  useEffect(() => {
-    const listener = (open: boolean) => setModalOpen(open);
-    modalOpenListeners.add(listener);
-    setModalOpen(runtimeState.bigOpen);
-    return () => {
-      modalOpenListeners.delete(listener);
-    };
-  }, []);
-
-  const cfg = resolveOverlayConfig(settings, modalOpen);
-  const { syncedLyrics, lyricsLoaded, trackLyricsOffsetMs } = useOverlayLyricsSync(
-    cfg.overlayEnabled && cfg.lyricsEnabled,
-    track,
-    durationMs,
-  );
+function usePocketModeState() {
   const [pocketModeActive, setPocketModeActive] = useState<boolean>(false);
-  const hudVisible = cfg.visible && Boolean(track?.name);
-  const anyHudVisible =
-    ((bannerVisible || (cfg.overlayEnabled && overlayVisible)) && !modalOpen) || pocketModeActive;
-
-  useGamescopeNotificationComposition(anyHudVisible);
-
-  // Phase 44 hooks placed after existing hooks to preserve slot stability
-  const ecoActive = useEcoActive();
-  const displayMode = resolveDisplayMode(settings, tvConnectedBox.value);
-  const alwaysVisible = Boolean(settings?.tv_mini_hud_always_visible);
-  const canvasOverlayEnabled = Boolean(
-    settings?.canvas_enabled && settings?.canvas_overlay_enabled && !ecoActive,
-  );
-  const canvasUrl = useOverlayCanvasUrl(canvasOverlayEnabled, track);
 
   useEffect(() => {
     const onPocketToggle = () => {
@@ -514,6 +481,52 @@ export const DeckifyOverlayWrapper: FC = () => {
       removeEventListener("pocket_mode_changed", unsubPocket);
     };
   }, []);
+
+  const unlockPocketMode = () => {
+    setPocketModeActive(false);
+    void Promise.resolve(rpcClient.exitPocketMode()).catch(() => {});
+  };
+
+  return { pocketModeActive, unlockPocketMode };
+}
+
+export const DeckifyOverlayWrapper: FC = () => {
+  const { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs } = useOverlayStatusSync();
+  const [modalOpen, setModalOpen] = useState<boolean>(runtimeState.bigOpen);
+  const [bannerVisible, setBannerVisible] = useState<boolean>(false);
+  const [overlayVisible, setOverlayVisible] = useState<boolean>(false);
+  const { featureStatuses } = useFeatureStatuses();
+
+  useEffect(() => {
+    const listener = (open: boolean) => setModalOpen(open);
+    modalOpenListeners.add(listener);
+    setModalOpen(runtimeState.bigOpen);
+    return () => {
+      modalOpenListeners.delete(listener);
+    };
+  }, []);
+
+  const cfg = resolveOverlayConfig(settings, modalOpen);
+  const { syncedLyrics, lyricsLoaded, trackLyricsOffsetMs } = useOverlayLyricsSync(
+    cfg.overlayEnabled && cfg.lyricsEnabled,
+    track,
+    durationMs,
+  );
+  const { pocketModeActive, unlockPocketMode } = usePocketModeState();
+  const hudVisible = cfg.visible && Boolean(track?.name);
+  const anyHudVisible =
+    ((bannerVisible || (cfg.overlayEnabled && overlayVisible)) && !modalOpen) || pocketModeActive;
+
+  useGamescopeNotificationComposition(anyHudVisible);
+
+  // Phase 44 hooks placed after existing hooks to preserve slot stability
+  const ecoActive = useEcoActive();
+  const displayMode = resolveDisplayMode(settings, tvConnectedBox.value);
+  const alwaysVisible = Boolean(settings?.tv_mini_hud_always_visible);
+  const canvasOverlayEnabled = Boolean(
+    settings?.canvas_enabled && settings?.canvas_overlay_enabled && !ecoActive,
+  );
+  const canvasUrl = useOverlayCanvasUrl(canvasOverlayEnabled, track);
 
   return (
     <>
@@ -553,10 +566,7 @@ export const DeckifyOverlayWrapper: FC = () => {
       />
       <PocketModeOverlay
         active={pocketModeActive}
-        onUnlock={() => {
-          setPocketModeActive(false);
-          void Promise.resolve(rpcClient.exitPocketMode()).catch(() => {});
-        }}
+        onUnlock={unlockPocketMode}
       />
     </>
   );

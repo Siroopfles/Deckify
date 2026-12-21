@@ -281,6 +281,45 @@ function useOptimisticIntent(
   return { intentDeadlineRef, clearIntentProtection, beginOptimisticIntent };
 }
 
+function usePlaybackStatusEvents(params: {
+  mountedRef: { current: boolean };
+  statusRef: { current: StatusResponse | null };
+  authoritativeRef: { current: StatusResponse | null };
+  pollGenRef: { current: number };
+  refreshStatus: () => Promise<void>;
+  clearIntentProtection: () => void;
+  setStatus: (s: StatusResponse | null) => void;
+}) {
+  const { mountedRef, statusRef, authoritativeRef, pollGenRef, refreshStatus, clearIntentProtection, setStatus } = params;
+  useEffect(() => {
+    mountedRef.current = true;
+    void refreshStatus();
+    const id = setInterval(() => { void refreshStatus(); }, 1500);
+    const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
+      if (!mountedRef.current) return;
+      const prev = statusRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (!next) return;
+      if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
+        authoritativeRef.current = next;
+        const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
+        const seqAdvanced =
+          typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
+        if (bootChanged || seqAdvanced) clearIntentProtection();
+      }
+      statusRef.current = next;
+      setStatus(next);
+    });
+    return () => {
+      mountedRef.current = false;
+      pollGenRef.current += 1;
+      clearInterval(id);
+      cleanupEvents();
+      clearIntentProtection();
+    };
+  }, [authoritativeRef, clearIntentProtection, mountedRef, pollGenRef, refreshStatus, setStatus, statusRef]);
+}
+
 export function usePlaybackStatus() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const authoritativeRef = useRef<StatusResponse | null>(null);
@@ -325,41 +364,10 @@ export function usePlaybackStatus() {
     onSeekCommit: commitSeekWithToast,
   });
 
-  useEffect(() => {
-    mountedRef.current = true;
-    void refreshStatus();
-    const id = setInterval(() => {
-      void refreshStatus();
-    }, 1500);
-    const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
-      if (!mountedRef.current) return;
-      const prev = statusRef.current;
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      if (!next) return;
-      if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
-        authoritativeRef.current = next;
-        const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
-        const seqAdvanced =
-          typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
-        if (bootChanged || seqAdvanced) {
-          clearIntentProtection();
-        }
-      }
-      statusRef.current = next;
-      setStatus(next);
-    });
-    return () => {
-      mountedRef.current = false;
-      pollGenRef.current += 1;
-      clearInterval(id);
-      cleanupEvents();
-      clearIntentProtection();
-    };
-  }, [refreshStatus, clearIntentProtection]);
-
-  const fsmState: FsmState = deriveFsmState(status);
-  const deviceScope: DeviceScope = status?.device_scope ?? "local";
-  const reason: string | null = status?.error_message ?? null;
+  usePlaybackStatusEvents({
+    mountedRef, statusRef, authoritativeRef, pollGenRef,
+    refreshStatus, clearIntentProtection, setStatus,
+  });
 
   return {
     status,
@@ -367,9 +375,9 @@ export function usePlaybackStatus() {
     currentPositionMs: clock.positionMs,
     refreshStatus,
     clock,
-    fsmState,
-    deviceScope,
-    reason,
+    fsmState: deriveFsmState(status) as FsmState,
+    deviceScope: (status?.device_scope ?? "local") as DeviceScope,
+    reason: (status?.error_message ?? null) as string | null,
     beginOptimisticIntent,
   };
 }

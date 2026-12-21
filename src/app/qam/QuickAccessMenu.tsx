@@ -192,6 +192,39 @@ function useQamState() {
 
 export type QamState = ReturnType<typeof useQamState>;
 
+async function syncQamPendingClientId(st: QamState, mountedRef: { current: boolean }): Promise<void> {
+  const pending = await backendGetPendingClientId().catch(() => null);
+  if (!mountedRef.current || !pending) return;
+  if (pending.pending) {
+    st.setPendingClientId({
+      maskedClientId: pending.masked_client_id ?? "",
+      expiresInSeconds: pending.expires_in_seconds ?? 0,
+    });
+    return;
+  }
+  if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
+    st.setQrUrl(null);
+  }
+  st.setPendingClientId(null);
+}
+
+async function syncQamAuthAndPending(st: QamState, mountedRef: { current: boolean }): Promise<void> {
+  const auth = await backendGetAuthStatus().catch(() => null);
+  if (!mountedRef.current) return;
+  if (auth) {
+    st.setAuthenticated(auth.authenticated);
+    st.setNeedsReauth(auth.needs_reauth);
+    if (auth.authenticated && !auth.needs_reauth && st.qrUrl) {
+      st.setQrUrl(null);
+      st.setPendingClientId(null);
+    }
+  }
+  // Gap-fix 47-02: lightweight pending check, only while the QR login
+  // is open and only on this existing refresh interval.
+  if (!st.qrUrl || (auth && auth.authenticated && !auth.needs_reauth)) return;
+  await syncQamPendingClientId(st, mountedRef);
+}
+
 function useQamRefreshers(s: QamState) {
   const lastStatusRef = useRef<StatusResponse | null>(null);
   const inFlightRef = useRef(false);
@@ -210,38 +243,10 @@ function useQamRefreshers(s: QamState) {
     const st = sRef.current;
     try {
       const status = await backendGetStatus();
-      if (!mountedRef.current) return;
-      if (!status || !shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) return;
+      if (!mountedRef.current || !status || !shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) return;
       lastStatusRef.current = status;
       applyStatusSnapshot(status, st);
-      const auth = await backendGetAuthStatus().catch(() => null);
-      if (!mountedRef.current) return;
-      if (auth) {
-        st.setAuthenticated(auth.authenticated);
-        st.setNeedsReauth(auth.needs_reauth);
-        if (auth.authenticated && !auth.needs_reauth && st.qrUrl) {
-          st.setQrUrl(null);
-          st.setPendingClientId(null);
-        }
-      }
-      // Gap-fix 47-02: lightweight pending check, only while the QR login
-      // is open and only on this existing refresh interval.
-      if (st.qrUrl && (!auth || !auth.authenticated || auth.needs_reauth)) {
-        const pending = await backendGetPendingClientId().catch(() => null);
-        if (!mountedRef.current) return;
-        if (pending?.pending) {
-          st.setPendingClientId({
-            maskedClientId: pending.masked_client_id ?? "",
-            expiresInSeconds: pending.expires_in_seconds ?? 0,
-          });
-        } else if (pending) {
-          if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
-            // Expired (or rejected elsewhere): the QR nonce is dead.
-            st.setQrUrl(null);
-          }
-          st.setPendingClientId(null);
-        }
-      }
+      await syncQamAuthAndPending(st, mountedRef);
     } catch (err: unknown) {
       console.debug("[Deckify QAM] refreshStatus failed", err);
     } finally {
@@ -337,6 +342,40 @@ function getQamProfileLabel(p: QamProfileEntry): string {
   return (p.nickname || p.display_name || p.spotify_user_id || p.profile_id || "").trim();
 }
 
+async function handleQamProfileSwitch(params: {
+  targetId: string;
+  activeProfileId: string;
+  profiles: QamProfileEntry[];
+  setActiveProfileId: (id: string) => void;
+  setIsSwitching: (b: boolean) => void;
+  onSwitched: () => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}): Promise<void> {
+  const { targetId, activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, t } = params;
+  if (targetId === "__add_account__") {
+    await rpcClient.startOAuth("qr", "add_account");
+    return;
+  }
+  if (!targetId || targetId === activeProfileId) return;
+  setIsSwitching(true);
+  try {
+    const res = await rpcClient.switchProfile(targetId);
+    if (res?.ok === false) {
+      toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+      return;
+    }
+    const targetProfile = profiles.find((p) => p.profile_id === targetId);
+    const name = targetProfile ? getQamProfileLabel(targetProfile) : targetId;
+    setActiveProfileId(targetId);
+    toaster.toast({ title: "Deckify", body: t("accounts.switchedToast", { name }), duration: 3000 });
+    onSwitched();
+  } catch {
+    toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
+  } finally {
+    setIsSwitching(false);
+  }
+}
+
 const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
   const { t } = useTranslation();
   const [profiles, setProfiles] = useState<QamProfileEntry[]>([]);
@@ -359,39 +398,22 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
     void loadProfiles();
     const steamId = readActiveSteamId64();
     if (steamId) {
-      rpcClient
-        .notifyActiveSteamUser(steamId)
-        .then((res) => {
-          if (res?.switched) {
-            const name = String(res.profile_name || res.display_name || res.active_profile_id || "");
-            toaster.toast({
-              title: "Deckify",
-              body: t("accounts.switchedToast", { name }),
-              duration: 3000,
-            });
-            void loadProfiles();
-            onSwitched();
-          }
-        })
-        .catch(() => {
-          // ignore auto-switch errors
-        });
+      rpcClient.notifyActiveSteamUser(steamId).then((res) => {
+        if (!res?.switched) return;
+        const name = String(res.profile_name || res.display_name || res.active_profile_id || "");
+        toaster.toast({ title: "Deckify", body: t("accounts.switchedToast", { name }), duration: 3000 });
+        void loadProfiles();
+        onSwitched();
+      }).catch(() => {});
     }
     const unsub = addEventListener<[Record<string, unknown>]>("profiles_changed", (payload) => {
-      if (payload && Array.isArray(payload.profiles)) {
-        setProfiles(payload.profiles as QamProfileEntry[]);
-      }
-      if (payload && typeof payload.active_profile_id === "string") {
-        setActiveProfileId(payload.active_profile_id);
-      }
+      if (payload && Array.isArray(payload.profiles)) setProfiles(payload.profiles as QamProfileEntry[]);
+      if (payload && typeof payload.active_profile_id === "string") setActiveProfileId(payload.active_profile_id);
     });
-    return () => {
-      removeEventListener("profiles_changed", unsub);
-    };
+    return () => { removeEventListener("profiles_changed", unsub); };
   }, [loadProfiles, onSwitched, t]);
 
   if (profiles.length === 0) return null;
-
   if (profiles.length === 1) {
     return (
       <PanelSectionRow>
@@ -405,16 +427,13 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
       </PanelSectionRow>
     );
   }
-
   const options = [
-    ...profiles.map((p) => {
-      const label = getQamProfileLabel(p);
-      const suffix = p.profile_id === activeProfileId ? ` (${t("accounts.activeBadge")})` : "";
-      return { data: p.profile_id, label: `${label}${suffix}` };
-    }),
+    ...profiles.map((p) => ({
+      data: p.profile_id,
+      label: `${getQamProfileLabel(p)}${p.profile_id === activeProfileId ? ` (${t("accounts.activeBadge")})` : ""}`,
+    })),
     { data: "__add_account__", label: t("accounts.addAccount") },
   ];
-
   return (
     <PanelSectionRow>
       <DropdownItem
@@ -423,35 +442,88 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
         disabled={isSwitching}
         rgOptions={options}
         selectedOption={activeProfileId}
-        onChange={async (opt) => {
-          const targetId = String(opt.data ?? "");
-          if (targetId === "__add_account__") {
-            await rpcClient.startOAuth("qr", "add_account");
-            return;
-          }
-          if (!targetId || targetId === activeProfileId) return;
-          setIsSwitching(true);
-          try {
-            const res = await rpcClient.switchProfile(targetId);
-            if (res?.ok === false) {
-              toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
-              return;
-            }
-            const targetProfile = profiles.find((p) => p.profile_id === targetId);
-            const name = targetProfile ? getQamProfileLabel(targetProfile) : targetId;
-            setActiveProfileId(targetId);
-            toaster.toast({ title: "Deckify", body: t("accounts.switchedToast", { name }), duration: 3000 });
-            onSwitched();
-          } catch {
-            toaster.toast({ title: "Deckify", body: t("accounts.switchFailedToast"), duration: 3000 });
-          } finally {
-            setIsSwitching(false);
-          }
-        }}
+        onChange={(opt) => void handleQamProfileSwitch({
+          targetId: String(opt.data ?? ""), activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, t,
+        })}
       />
     </PanelSectionRow>
   );
 };
+
+const QamQuarantineBanner: FC<{ t: ReturnType<typeof useTranslation>["t"] }> = ({ t }) => (
+  <PanelSectionRow>
+    <div
+      data-testid="qam-quarantine-banner"
+      style={{
+        ...QAM_CARD_STYLE,
+        background: "rgba(255, 193, 7, 0.12)",
+        border: "1px solid rgba(255, 193, 7, 0.35)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+      }}
+    >
+      <div style={{ fontSize: 12, fontWeight: 600, color: "#FFD54F", lineHeight: 1.35 }}>
+        {t("safeMode.qamQuarantineBanner")}
+      </div>
+      <DeckifyPillButton
+        data-testid="qam-quarantine-action-btn"
+        onClick={() => openExpandedView()}
+        style={{
+          minHeight: 32, padding: "4px 10px", fontSize: 11, fontWeight: 700, borderRadius: 6,
+          border: "1px solid rgba(255, 193, 7, 0.45)", background: "rgba(255, 193, 7, 0.16)", color: "#FFD54F",
+        }}
+      >
+        {t("safeMode.qamQuarantineAction")}
+      </DeckifyPillButton>
+    </div>
+  </PanelSectionRow>
+);
+
+const QamEcoQuickActions: FC<{
+  tvHudOn: boolean;
+  onToggleTvHud: () => void;
+  onEnterPocket: () => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}> = ({ tvHudOn, onToggleTvHud, onEnterPocket, t }) => (
+  <PanelSectionRow>
+    <Focusable data-testid="qam-eco44-quick-actions" flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+      <DeckifyPillButton
+        data-testid="qam-tv-mini-hud-toggle"
+        onClick={onToggleTvHud}
+        style={{
+          flex: 1, minWidth: "auto", minHeight: 34, padding: "4px 8px", fontSize: 11, fontWeight: 600, borderRadius: 8,
+          border: tvHudOn ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
+          background: tvHudOn ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)" : "rgba(255,255,255,0.06)",
+          color: tvHudOn ? "var(--deckify-accent, #1DB954)" : "#fff",
+        }}
+      >
+        {t("tvMiniHud.toggleLabel")}
+      </DeckifyPillButton>
+      <DeckifyPillButton
+        data-testid="qam-pocket-mode-btn"
+        onClick={onEnterPocket}
+        style={{
+          flex: 1, minWidth: "auto", minHeight: 34, padding: "4px 8px", fontSize: 11, fontWeight: 600, borderRadius: 8,
+          border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", color: "#fff",
+        }}
+      >
+        {t("pocketMode.title")}
+      </DeckifyPillButton>
+    </Focusable>
+  </PanelSectionRow>
+);
+
+const QamIdleCard: FC = () => (
+  <PanelSectionRow>
+    <div style={QAM_CARD_STYLE}>
+      <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>Playback Idle</div>
+      <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
+        Start playing on Spotify or pick a pinned playlist below to begin.
+      </div>
+    </div>
+  </PanelSectionRow>
+);
 
 function renderQamSections({
   s, ecoSleepVisible, featureStatuses, refreshStatus, handleProfileSwitched, transport, engine, actions, t,
@@ -472,41 +544,7 @@ function renderQamSections({
         onStartEngine={() => void engine.handleToggleEngine(true)}
         onSwitchToDeck={() => void engine.handleSwitchToDeck()}
       />
-      {hasQuarantinedFeature && (
-        <PanelSectionRow>
-          <div
-            data-testid="qam-quarantine-banner"
-            style={{
-              ...QAM_CARD_STYLE,
-              background: "rgba(255, 193, 7, 0.12)",
-              border: "1px solid rgba(255, 193, 7, 0.35)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#FFD54F", lineHeight: 1.35 }}>
-              {t("safeMode.qamQuarantineBanner")}
-            </div>
-            <DeckifyPillButton
-              data-testid="qam-quarantine-action-btn"
-              onClick={() => openExpandedView()}
-              style={{
-                minHeight: 32,
-                padding: "4px 10px",
-                fontSize: 11,
-                fontWeight: 700,
-                borderRadius: 6,
-                border: "1px solid rgba(255, 193, 7, 0.45)",
-                background: "rgba(255, 193, 7, 0.16)",
-                color: "#FFD54F",
-              }}
-            >
-              {t("safeMode.qamQuarantineAction")}
-            </DeckifyPillButton>
-          </div>
-        </PanelSectionRow>
-      )}
+      {hasQuarantinedFeature && <QamQuarantineBanner t={t} />}
       <QamAuthAndAlerts
         authenticated={s.authenticated} needsReauth={s.needsReauth} qrUrl={s.qrUrl}
         onStartLogin={actions.handleStartLogin}
@@ -535,74 +573,18 @@ function renderQamSections({
         onNext={() => transport.trackStepAccumulatorRef.current.step(1)}
         onCycleRepeat={transport.handleCycleRepeat} onToggleLike={transport.handleToggleLike}
       />
-      {s.authenticated && !s.needsReauth && !s.trackMeta?.name && (
-        <PanelSectionRow>
-          <div style={QAM_CARD_STYLE}>
-            <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>Playback Idle</div>
-            <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
-              Start playing on Spotify or pick a pinned playlist below to begin.
-            </div>
-          </div>
-        </PanelSectionRow>
-      )}
+      {s.authenticated && !s.needsReauth && !s.trackMeta?.name && <QamIdleCard />}
       <QamPinnedStrip
         pinnedPlaylists={s.settings.pinned_playlists || []}
         activeContextUri={s.optimisticContextUri ?? s.contextUri}
         onQuickPlayPinned={actions.handleQuickPlayPinned}
       />
-      <PanelSectionRow>
-        <Focusable
-          data-testid="qam-eco44-quick-actions"
-          flow-children="horizontal"
-          style={{ display: "flex", gap: 6, width: "100%" }}
-        >
-          <DeckifyPillButton
-            data-testid="qam-tv-mini-hud-toggle"
-            onClick={() => void actions.handleToggleTvMiniHud()}
-            style={{
-              flex: 1,
-              minWidth: "auto",
-              minHeight: 34,
-              padding: "4px 8px",
-              fontSize: 11,
-              fontWeight: 600,
-              borderRadius: 8,
-              border:
-                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
-                  ? "1px solid var(--deckify-accent, #1DB954)"
-                  : "1px solid rgba(255,255,255,0.12)",
-              background:
-                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
-                  ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)"
-                  : "rgba(255,255,255,0.06)",
-              color:
-                (s.settings.tv_mini_hud_mode ?? "auto") === "on"
-                  ? "var(--deckify-accent, #1DB954)"
-                  : "#fff",
-            }}
-          >
-            {t("tvMiniHud.toggleLabel")}
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="qam-pocket-mode-btn"
-            onClick={actions.handleEnterPocketMode}
-            style={{
-              flex: 1,
-              minWidth: "auto",
-              minHeight: 34,
-              padding: "4px 8px",
-              fontSize: 11,
-              fontWeight: 600,
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.06)",
-              color: "#fff",
-            }}
-          >
-            {t("pocketMode.title")}
-          </DeckifyPillButton>
-        </Focusable>
-      </PanelSectionRow>
+      <QamEcoQuickActions
+        tvHudOn={(s.settings.tv_mini_hud_mode ?? "auto") === "on"}
+        onToggleTvHud={() => void actions.handleToggleTvMiniHud()}
+        onEnterPocket={actions.handleEnterPocketMode}
+        t={t}
+      />
       <DeckifyErrorBoundary mode="card" label={t("qam.quickActions")} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
         <>
           <QamSecondaryControls
