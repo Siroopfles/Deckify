@@ -174,7 +174,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 **Goal:** Remove test theater (1-op-1 rewrite to real integration/unit tests), reach 100% coverage across all Python and Vitest layers, make all CI gates blocking (ShellCheck, Codacy, file-size budgets, import layering, compliance), phase the ESLint warning cap down to 0, harden install/uninstall/deploy scripts, build the static site Web Dashboard with strict CSP, sync docs, and close Phase 46 live validation/security (`P46-FU-03`) with two-layer CDP verification.
 **Requirements:** `TEST-04`, `TEST-05`, `TEST-06`, `TEST-07`, `TEST-08`, `TEST-09`, `TEST-10`, `TEST-11`, `TEST-12`, `TEST-13`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-12`, `OPS-13`, `OPS-14`, `P46-FU-03`
 **Depends on:** Phase 49
-**Plans:** 8/19 plans executed (9 waves)
+**Plans:** 9/19 plans executed (9 waves)
 - [x] 50-01-PLAN.md
 - [x] 50-02-PLAN.md
 - [x] 50-03-PLAN.md
@@ -188,7 +188,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] 50-11-PLAN.md
 - [ ] 50-12-PLAN.md
 - [x] 50-13-PLAN.md
-- [ ] 50-14-PLAN.md
+- [x] 50-14-PLAN.md
 - [ ] 50-15-PLAN.md
 - [ ] 50-16-PLAN.md
 - [ ] 50-17-PLAN.md
