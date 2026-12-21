@@ -1,3 +1,4 @@
+#!/bin/sh
 STAGED_FILES=$(git diff --cached --name-only || true)
 
 if [ -z "$STAGED_FILES" ]; then
@@ -11,7 +12,12 @@ elif [ -n "${LOCALAPPDATA:-}" ]; then
   if [ -x "$LOCALAPPDATA/Microsoft/WinGet/Links/gitleaks.exe" ]; then
     GITLEAKS_BIN="$LOCALAPPDATA/Microsoft/WinGet/Links/gitleaks.exe"
   else
-    GITLEAKS_BIN=$(ls "$LOCALAPPDATA"/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_*/gitleaks.exe 2>/dev/null | head -n 1 || true)
+    for _gl_candidate in "$LOCALAPPDATA"/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_*/gitleaks.exe; do
+      if [ -x "$_gl_candidate" ]; then
+        GITLEAKS_BIN="$_gl_candidate"
+        break
+      fi
+    done
   fi
 fi
 
