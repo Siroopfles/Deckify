@@ -8,11 +8,14 @@ on:
       - assets/**
       - install.sh
       - uninstall.sh
+      - package.json
+      - CHANGELOG.md
       - .github/workflows/deploy-pages.yml
 
   workflow_dispatch:
 
 permissions:
+  contents: read
   pages: write
   id-token: write
 
@@ -31,11 +34,158 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REPO: Siroopfles/Deckify
         run: |
-          mkdir _site
+          set -euo pipefail
+          mkdir -p _site
           cp install.sh uninstall.sh _site/
           cp site/index.html _site/
+          cp site/dashboard-data.json _site/dashboard-data.json
           cp -r assets _site/assets
+
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          repo = os.environ.get("TARGET_REPO", "Siroopfles/Deckify")
+          token = os.environ.get("GITHUB_TOKEN", "")
+          fallback_path = Path("site/dashboard-data.json")
+          out_path = Path("_site/dashboard-data.json")
+
+          data = json.loads(fallback_path.read_text(encoding="utf-8"))
+          data["repo"] = repo
+          data["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          # Sync version from package.json
+          try:
+              pkg = json.loads(Path("package.json").read_text(encoding="utf-8"))
+              if isinstance(pkg.get("version"), str) and pkg["version"]:
+                  data["version"] = pkg["version"]
+          except Exception as exc:
+              print(f"WARN: failed to read package.json: {exc}")
+
+          # Sync changelog highlights from CHANGELOG.md
+          try:
+              changelog_text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+              sections = []
+              header_re = re.compile(r"^## \[([^\]]+)\]\s*-\s*(\S+)", re.MULTILINE)
+              matches = list(header_re.finditer(changelog_text))
+              for idx, match in enumerate(matches[:3]):
+                  start = match.end()
+                  end = matches[idx + 1].start() if idx + 1 < len(matches) else len(changelog_text)
+                  body = changelog_text[start:end]
+                  highlights = []
+                  for line in body.splitlines():
+                      stripped = line.strip()
+                      if stripped.startswith("- "):
+                          item = re.sub(r"\(\[[0-9a-f]+\]\([^)]+\)\)", "", stripped[2:]).strip()
+                          if item:
+                              highlights.append(item)
+                      if len(highlights) >= 5:
+                          break
+                  sections.append({
+                      "version": match.group(1),
+                      "date": match.group(2),
+                      "highlights": highlights,
+                  })
+              if sections:
+                  data["changelog"] = sections
+                  data["releases"] = [
+                      {
+                          "tag": s["version"],
+                          "date": s["date"],
+                          "name": f"v{s['version']}",
+                          "url": f"https://github.com/{repo}/releases/tag/v{s['version']}",
+                      }
+                      for s in sections
+                  ]
+          except Exception as exc:
+              print(f"WARN: failed to parse CHANGELOG.md: {exc}")
+
+          def gh_get(url: str):
+              headers = {
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "deckify-pages-builder",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              }
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=10) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          api_ok = False
+          try:
+              releases_api = gh_get(f"https://api.github.com/repos/{repo}/releases?per_page=5")
+              if isinstance(releases_api, list) and releases_api:
+                  data["releases"] = [
+                      {
+                          "tag": str(r.get("tag_name") or "").lstrip("v"),
+                          "date": str(r.get("published_at") or "")[:10],
+                          "name": str(r.get("name") or r.get("tag_name") or ""),
+                          "url": str(r.get("html_url") or f"https://github.com/{repo}/releases"),
+                      }
+                      for r in releases_api[:5]
+                  ]
+                  api_ok = True
+          except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+              print(f"WARN: GitHub releases API fallback engaged: {exc}")
+
+          ci_status = "neutral"
+          ci_value = repo
+          try:
+              runs = gh_get(f"https://api.github.com/repos/{repo}/actions/workflows/ci.yml/runs?branch=main&per_page=1")
+              wf_runs = runs.get("workflow_runs") if isinstance(runs, dict) else None
+              if isinstance(wf_runs, list) and wf_runs:
+                  conclusion = str(wf_runs[0].get("conclusion") or wf_runs[0].get("status") or "unknown")
+                  ci_value = conclusion
+                  ci_status = "ok" if conclusion == "success" else ("fail" if conclusion == "failure" else "neutral")
+                  api_ok = True
+          except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+              print(f"WARN: GitHub CI API fallback engaged: {exc}")
+
+          data["source"] = "github-api" if api_ok else "repo-fallback"
+          data["badges"] = [
+              {
+                  "id": "version",
+                  "label": "Version",
+                  "value": f"v{data['version']}",
+                  "status": "info",
+                  "url": f"https://github.com/{repo}/releases",
+              },
+              {
+                  "id": "ci",
+                  "label": "CI",
+                  "value": ci_value,
+                  "status": ci_status,
+                  "url": f"https://github.com/{repo}/actions/workflows/ci.yml",
+              },
+              {
+                  "id": "pages",
+                  "label": "Pages",
+                  "value": "static CSP",
+                  "status": "ok",
+                  "url": f"https://github.com/{repo}/actions/workflows/deploy-pages.yml",
+              },
+              {
+                  "id": "license",
+                  "label": "License",
+                  "value": "GPL-3.0",
+                  "status": "ok",
+                  "url": f"https://github.com/{repo}/blob/main/LICENSE",
+              },
+          ]
+
+          out_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          print(f"Generated {out_path} (source={data['source']}, version={data['version']})")
+          PY
 
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
 

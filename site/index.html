@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deckify — Spotify for Steam Deck</title>
-<meta name="description" content="A Spotify music manager for Steam Deck, built as a Decky Loader plugin. Spotify Connect, playback controls, web dashboard, and more.">
+<meta name="description" content="A Spotify music manager for Steam Deck, built as a Decky Loader plugin. Spotify Connect, playback controls, static project dashboard, and more.">
 <meta name="theme-color" content="#1a1a2e">
 <link rel="icon" href="assets/logo.png">
 <style>
@@ -166,6 +166,50 @@ section+section{border-top:1px solid var(--border)}
 }
 .copy-btn-sm:hover{background:var(--accent-dim);color:#fff}
 
+/* dashboard */
+.dashboard-meta{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:14px;margin-top:24px;
+}
+.dash-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px;
+}
+.dash-card h3{font-size:0.95rem;font-weight:600;margin-bottom:8px}
+.dash-label{font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em}
+.dash-value{font-size:1.05rem;font-weight:600;margin-top:4px;word-break:break-word}
+.dash-badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.dash-badge{
+  display:inline-flex;align-items:center;border-radius:6px;overflow:hidden;
+  border:1px solid var(--border);font-size:0.8rem;font-weight:600;
+  background:var(--surface);color:var(--text);
+}
+.dash-badge:hover{border-color:var(--accent);text-decoration:none}
+.dash-badge-label{padding:4px 8px;background:#23233a;color:var(--muted)}
+.dash-badge-value{padding:4px 10px;color:var(--text)}
+.dash-badge-ok .dash-badge-value{background:rgba(29,185,84,.2);color:#7cf0a2}
+.dash-badge-info .dash-badge-value{background:rgba(88,166,255,.18);color:#9ad0ff}
+.dash-badge-fail .dash-badge-value{background:rgba(248,81,73,.2);color:#ffa198}
+.dash-badge-neutral .dash-badge-value{background:var(--border);color:var(--text)}
+.dash-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+  gap:16px;margin-top:20px;
+}
+.dash-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.dash-list li{font-size:0.9rem;color:var(--muted)}
+.dash-list strong{color:var(--text)}
+.dash-docs{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;margin-top:12px;
+}
+.dash-doc-link{
+  display:block;padding:12px 14px;background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;color:var(--text);
+}
+.dash-doc-link:hover{border-color:var(--accent);text-decoration:none}
+.dash-doc-link span{display:block;font-size:0.8rem;color:var(--muted);margin-top:2px}
+.dash-note{margin-top:16px;font-size:0.82rem;color:var(--muted)}
+
 /* section headings */
 section h2{font-size:1.6rem;font-weight:700;margin-bottom:4px}
 section h2+p{color:var(--muted);margin-bottom:0}
@@ -257,6 +301,82 @@ footer .links a+a{margin-left:16px}
         <p data-i18n="feat_i18n"></p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- Project Dashboard (Static build-time data) -->
+<section id="dashboard" aria-labelledby="dashboard-heading">
+  <div class="container">
+    <h2 id="dashboard-heading" data-i18n="dashboard_title">Project Dashboard</h2>
+    <p data-i18n="dashboard_desc">Static build-time snapshot of Deckify status, releases, changelog, documentation, and CI badges. No runtime link to the plugin and no LAN web UI.</p>
+
+    <div class="dash-badges" id="dashboard-badges">
+      <a class="dash-badge dash-badge-info" href="https://github.com/Siroopfles/Deckify/releases" target="_blank" rel="noopener noreferrer">
+        <span class="dash-badge-label">Version</span>
+        <span class="dash-badge-value">v0.8.0-beta.6</span>
+      </a>
+      <a class="dash-badge dash-badge-neutral" href="https://github.com/Siroopfles/Deckify/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer">
+        <span class="dash-badge-label">CI</span>
+        <span class="dash-badge-value">Siroopfles/Deckify</span>
+      </a>
+      <a class="dash-badge dash-badge-ok" href="https://github.com/Siroopfles/Deckify/actions/workflows/deploy-pages.yml" target="_blank" rel="noopener noreferrer">
+        <span class="dash-badge-label">Pages</span>
+        <span class="dash-badge-value">static CSP</span>
+      </a>
+      <a class="dash-badge dash-badge-ok" href="https://github.com/Siroopfles/Deckify/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+        <span class="dash-badge-label">License</span>
+        <span class="dash-badge-value">GPL-3.0</span>
+      </a>
+    </div>
+
+    <div class="dashboard-meta" id="dashboard-status">
+      <div class="dash-card">
+        <div class="dash-label" data-i18n="dash_version_lbl">Version</div>
+        <div class="dash-value" id="dash-version">v0.8.0-beta.6</div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-label" data-i18n="dash_repo_lbl">Repository</div>
+        <div class="dash-value" id="dash-repo">Siroopfles/Deckify</div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-label" data-i18n="dash_stage_lbl">Status</div>
+        <div class="dash-value" id="dash-stage">beta · static only</div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-label" data-i18n="dash_updated_lbl">Snapshot</div>
+        <div class="dash-value" id="dash-updated">2026-12-21</div>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+      <div class="dash-card">
+        <h3 data-i18n="dash_releases_title">Latest Releases</h3>
+        <ul class="dash-list" id="dashboard-releases">
+          <li><a href="https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.6" target="_blank" rel="noopener noreferrer">v0.8.0-beta.6</a> — 2026-12-13</li>
+          <li><a href="https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.5" target="_blank" rel="noopener noreferrer">v0.8.0-beta.5</a> — 2026-12-06</li>
+          <li><a href="https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.4" target="_blank" rel="noopener noreferrer">v0.8.0-beta.4</a> — 2026-12-06</li>
+        </ul>
+      </div>
+      <div class="dash-card">
+        <h3 data-i18n="dash_changelog_title">Changelog Summary</h3>
+        <ul class="dash-list" id="dashboard-changelog">
+          <li><strong>0.8.0-beta.6:</strong> ESLint cleanup, sanitized settings payload, removed transitional shims, RPC parity enforced.</li>
+          <li><strong>0.8.0-beta.5:</strong> Release workflow handles blocked changelog push cleanly.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="dash-card" id="dashboard-docs-card">
+      <h3 data-i18n="dash_docs_title">Documentation</h3>
+      <div class="dash-docs" id="dashboard-docs">
+        <a class="dash-doc-link" href="https://github.com/Siroopfles/Deckify/blob/main/README.md" target="_blank" rel="noopener noreferrer">README<span>Features, installation, setup, and usage.</span></a>
+        <a class="dash-doc-link" href="https://github.com/Siroopfles/Deckify/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG<span>Full release history and notable changes.</span></a>
+        <a class="dash-doc-link" href="https://github.com/Siroopfles/Deckify/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY<span>Supported versions and SHA-256 verification.</span></a>
+        <a class="dash-doc-link" href="https://github.com/Siroopfles/Deckify/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">CONTRIBUTING<span>Dev setup, test standards, and invariants.</span></a>
+      </div>
+    </div>
+
+    <p class="dash-note" id="dashboard-source-note" data-i18n="dash_source_note">Build-time data generated from repository metadata (dashboard-data.json). No runtime requests to api.github.com or Deckify plugin endpoints.</p>
   </div>
 </section>
 

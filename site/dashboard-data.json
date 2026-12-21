@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "repo": "Siroopfles/Deckify",
+  "version": "0.8.0-beta.6",
+  "generated_at": "2026-12-21T00:00:00Z",
+  "source": "repo-fallback",
+  "status": {
+    "stage": "beta",
+    "branch": "main",
+    "license": "GPL-3.0",
+    "platform": "SteamOS 3.5+ / Decky Loader",
+    "static_only": true,
+    "summary": "Static build-time project dashboard. No runtime link to the plugin and no LAN web UI."
+  },
+  "badges": [
+    {
+      "id": "version",
+      "label": "Version",
+      "value": "v0.8.0-beta.6",
+      "status": "info",
+      "url": "https://github.com/Siroopfles/Deckify/releases"
+    },
+    {
+      "id": "ci",
+      "label": "CI",
+      "value": "Siroopfles/Deckify",
+      "status": "neutral",
+      "url": "https://github.com/Siroopfles/Deckify/actions/workflows/ci.yml"
+    },
+    {
+      "id": "pages",
+      "label": "Pages",
+      "value": "static CSP",
+      "status": "ok",
+      "url": "https://github.com/Siroopfles/Deckify/actions/workflows/deploy-pages.yml"
+    },
+    {
+      "id": "license",
+      "label": "License",
+      "value": "GPL-3.0",
+      "status": "ok",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/LICENSE"
+    }
+  ],
+  "releases": [
+    {
+      "tag": "0.8.0-beta.6",
+      "date": "2026-12-13",
+      "name": "v0.8.0-beta.6",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.6"
+    },
+    {
+      "tag": "0.8.0-beta.5",
+      "date": "2026-12-06",
+      "name": "v0.8.0-beta.5",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.5"
+    },
+    {
+      "tag": "0.8.0-beta.4",
+      "date": "2026-12-06",
+      "name": "v0.8.0-beta.4",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.4"
+    },
+    {
+      "tag": "0.8.0-beta.2",
+      "date": "2026-12-06",
+      "name": "v0.8.0-beta.2",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.2"
+    },
+    {
+      "tag": "0.8.0-beta.1",
+      "date": "2026-12-06",
+      "name": "v0.8.0-beta.1",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.8.0-beta.1"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.8.0-beta.6",
+      "date": "2026-12-13",
+      "highlights": [
+        "Eliminate ESLint warnings in core, entrypoint, overlay, TV, hooks, utils, shared, and common modules.",
+        "Sanitize get_settings via _public_settings_payload and privatize Plugin.shutdown_system.",
+        "Migrate Python imports and remove 25 transitional py_modules/*.py shims.",
+        "Remove duplicate RPCs and enforce reverse parity."
+      ]
+    },
+    {
+      "version": "0.8.0-beta.5",
+      "date": "2026-12-06",
+      "highlights": [
+        "Allow release workflow to continue if changelog push to main is blocked."
+      ]
+    }
+  ],
+  "docs": [
+    {
+      "label": "README",
+      "description": "Features, installation, Spotify Connect setup, and usage.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/README.md"
+    },
+    {
+      "label": "CHANGELOG",
+      "description": "Full release history and notable changes.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/CHANGELOG.md"
+    },
+    {
+      "label": "SECURITY",
+      "description": "Supported versions, _root privilege model, and SHA-256 verification.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/SECURITY.md"
+    },
+    {
+      "label": "CONTRIBUTING",
+      "description": "Local dev setup, test standards, and the 8 Hard Platform Invariants.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/CONTRIBUTING.md"
+    },
+    {
+      "label": "COMPATIBILITY",
+      "description": "SteamOS, Decky Loader, and hardware compatibility notes.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/docs/COMPATIBILITY.md"
+    },
+    {
+      "label": "ADRs",
+      "description": "Architecture Decision Records for core platform invariants.",
+      "url": "https://github.com/Siroopfles/Deckify/blob/main/docs/adr/README.md"
+    }
+  ]
+}

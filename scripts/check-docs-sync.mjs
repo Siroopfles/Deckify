@@ -19,14 +19,32 @@ if (!canonicalVersion || typeof canonicalVersion !== "string") {
 }
 
 const pluginJsonPath = path.join(ROOT, "plugin.json");
-if (fs.existsSync(pluginJsonPath)) {
-  const pluginJson = JSON.parse(fs.readFileSync(pluginJsonPath, "utf8"));
-  if (pluginJson.version !== undefined && pluginJson.version !== canonicalVersion) {
-    console.error(
-      `ERROR: plugin.json version (${pluginJson.version}) does not match package.json (${canonicalVersion}).`,
-    );
-    process.exit(1);
-  }
+if (!fs.existsSync(pluginJsonPath)) {
+  console.error("ERROR: plugin.json is missing.");
+  process.exit(1);
+}
+const pluginJson = JSON.parse(fs.readFileSync(pluginJsonPath, "utf8"));
+if (!pluginJson.name || typeof pluginJson.name !== "string") {
+  console.error("ERROR: plugin.json is missing a valid name string.");
+  process.exit(1);
+}
+if (!pluginJson.author || typeof pluginJson.author !== "string") {
+  console.error("ERROR: plugin.json is missing a valid author string.");
+  process.exit(1);
+}
+if (pluginJson.api_version !== 1) {
+  console.error(`ERROR: plugin.json api_version (${pluginJson.api_version}) must be 1.`);
+  process.exit(1);
+}
+if (pluginJson.publish?.image && pluginJson.publish.image.includes("adv-inn")) {
+  console.error("ERROR: plugin.json publish.image must not reference upstream adv-inn.");
+  process.exit(1);
+}
+if (pluginJson.version !== undefined && pluginJson.version !== canonicalVersion) {
+  console.error(
+    `ERROR: plugin.json version (${pluginJson.version}) does not match package.json (${canonicalVersion}).`,
+  );
+  process.exit(1);
 }
 
 const DOC_TARGETS = [
@@ -156,6 +174,31 @@ function extractRelativeRefs(content, isMarkdown) {
   return [...new Set(refs.filter(Boolean))];
 }
 
+function resolveSiteAssetExists(relRef) {
+  const normalized = relRef.replace(/\\/g, "/").replace(/^\.\//, "");
+  // GitHub Pages deploy copies site/* -> _site/ and assets/ -> _site/assets/.
+  if (normalized.startsWith("assets/")) {
+    return fs.existsSync(path.resolve(ROOT, normalized));
+  }
+  return fs.existsSync(path.resolve(ROOT, "site", normalized));
+}
+
+function checkTargetBlankRel(content, fileLabel) {
+  const foundErrors = [];
+  const anchorRe = /<a\b[^>]*>/gi;
+  let match;
+  while ((match = anchorRe.exec(content)) !== null) {
+    const tag = match[0];
+    if (!/\btarget=["']_blank["']/i.test(tag)) continue;
+    const relMatch = tag.match(/\brel=["']([^"']*)["']/i);
+    const tokens = relMatch ? relMatch[1].toLowerCase().split(/\s+/).filter(Boolean) : [];
+    if (!tokens.includes("noopener") || !tokens.includes("noreferrer")) {
+      foundErrors.push(`${fileLabel}: target="_blank" link missing rel="noopener noreferrer": ${tag}`);
+    }
+  }
+  return foundErrors;
+}
+
 const errors = [];
 
 for (const doc of DOC_TARGETS) {
@@ -189,13 +232,17 @@ for (const doc of DOC_TARGETS) {
 
   for (const relRef of refs) {
     const fromDocDir = path.resolve(docDir, relRef);
-    const fromRoot = path.resolve(ROOT, relRef);
     const exists =
-      fs.existsSync(fromDocDir) ||
-      (doc.file === "site/index.html" && fs.existsSync(fromRoot));
+      doc.file === "site/index.html"
+        ? resolveSiteAssetExists(relRef)
+        : fs.existsSync(fromDocDir);
     if (!exists) {
       errors.push(`${doc.file}: broken relative link/image "${relRef}"`);
     }
+  }
+
+  if (doc.file === "site/index.html") {
+    errors.push(...checkTargetBlankRel(content, doc.file));
   }
 }
 
