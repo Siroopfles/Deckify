@@ -1,0 +1,50 @@
+name: Steam Machine Canary
+
+# Non-blocking hardware canary targeting Siroopfles/Deckify only.
+# NEVER add this workflow as a required status check in branch protection (D-12).
+# Route (b) default: schedule is gated behind vars.CANARY_RUNNER_ENABLED == 'true';
+# run manually via workflow_dispatch when no always-on self-hosted runner is registered.
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: Steam Machine Nightly Canary (non-blocking)
+    if: github.repository == 'Siroopfles/Deckify' && (github.event_name == 'workflow_dispatch' || vars.CANARY_RUNNER_ENABLED == 'true')
+    runs-on: [self-hosted, steam-machine]
+    continue-on-error: true
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build CDP bundle
+        run: node scripts/build-cdp-bundle.mjs
+      - name: Run full Steam Machine canary (CDP + playback + OAuth status + overlay)
+        env:
+          CANARY_OUT_DIR: artifacts/canary/nightly-${{ github.run_id }}
+        run: |
+          mkdir -p "${CANARY_OUT_DIR}"
+          bash scripts/steam-machine-test.sh --out-dir "${CANARY_OUT_DIR}"
+      - name: Upload canary report artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: steam-machine-canary-${{ github.run_id }}
+          path: artifacts/canary/
+          if-no-files-found: warn
+          retention-days: 14
