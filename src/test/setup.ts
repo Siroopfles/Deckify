@@ -1,10 +1,24 @@
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, render, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+
+/**
+ * Shared Vitest + jsdom + RTL setup (D-03, T-50-18).
+ *
+ * Boundary policy:
+ * - React itself is NEVER mocked in component/hook tests.
+ * - Only @decky/ui primitives (which depend on Steam GamepadUI globals) may be
+ *   doubled via `./deckyUiMock.tsx` (`createDeckyUiMock`).
+ */
 
 // Ensure each RTL render unmounts cleanly between tests (jsdom environment).
 afterEach(() => {
   cleanup();
 });
+
+export function renderComponent(ui: ReactElement, options?: RenderOptions) {
+  return render(ui, options);
+}
 
 // Minimal jsdom stubs for browser APIs referenced by Deckify components/hooks.
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
