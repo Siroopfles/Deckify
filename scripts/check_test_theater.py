@@ -42,10 +42,7 @@ SLEEP_RE = re.compile(r"\b(?:time\.sleep|asyncio\.sleep)\s*\(([^)]*)\)")
 # ---------------------------------------------------------------------------
 
 # Check 1: pragma: no cover / v8 ignore without `-- <reason>` (plans 50-06, 50-07, 50-08)
-ALLOWLIST_PRAGMA: dict[str, int] = {
-    "py_modules/core/config.py": 2,  # plan 50-08
-    "py_modules/domains/audio/lifecycle.py": 1,  # plan 50-08
-}
+ALLOWLIST_PRAGMA: dict[str, int] = {}
 
 # Check 2: manual vi.mock("react", ...) (plans 50-09, 50-10, 50-11)
 ALLOWLIST_REACT_MOCK: dict[str, int] = {
@@ -87,11 +84,8 @@ ALLOWLIST_REACT_MOCK: dict[str, int] = {
 
 # Check 3: sys.modules mutations outside tests/conftest.py (plans 50-04, 50-05)
 ALLOWLIST_SYS_MODULES: dict[str, int] = {
-    "tests/e2e/test_e2e_requirements.py": 1,  # plan 50-04
     "tests/unit/test_discovery.py": 1,  # plan 50-08 (pre-existing retry_after cap failure)
-    "tests/unit/test_domain_playback_audio_coverage_38.py": 1,  # plan 50-08 (pre-existing volume/radio failures)
     "tests/unit/test_soundtrack.py": 1,  # plan 50-06 (pre-existing bind_current_music failure)
-    "tests/unit/test_volume.py": 1,  # plan 50-08 (pre-existing boost_pa_volume failures)
 }
 
 # Check 4: console.log in test files (plan 50-04)
@@ -174,18 +168,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
 ALLOWLIST_NO_ASSERT: dict[str, set[str]] = {}
 
 # Check 7: non-zero time.sleep / asyncio.sleep in tests (plans 50-04, 50-06, 50-07, 50-08)
-ALLOWLIST_SLEEPS: dict[str, int] = {
-    "tests/e2e/test_e2e_requirements.py": 6,  # plan 50-04
-    "tests/integration/test_chaos_resilience.py": 1,  # plan 50-08
-    "tests/unit/test_core_coverage_38.py": 8,  # plan 50-08
-    "tests/unit/test_device_and_engine.py": 2,  # plan 50-08
-    "tests/unit/test_phase49_core_int_medium.py": 1,  # plan 50-08
-    "tests/unit/test_resilience.py": 4,  # plan 50-08
-    "tests/unit/test_security_hardening.py": 1,  # plan 50-08
-    "tests/unit/test_supervisor.py": 2,  # plan 50-08
-    "tests/unit/test_task_supervisor.py": 7,  # plan 50-08
-    "tests/unit/test_volume.py": 2,  # plan 50-08
-}
+ALLOWLIST_SLEEPS: dict[str, int] = {}
 
 
 def _rel(path: Path, root: Path) -> str:

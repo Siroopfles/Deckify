@@ -148,8 +148,8 @@ VALID_PINNED_TYPES = ("playlist", "album", "liked_songs")
 _API_SSL_CTX: ssl.SSLContext | None = None
 for _ca in ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"):
     if os.path.isfile(_ca):
-        _API_SSL_CTX = ssl.create_default_context(cafile=_ca)  # pragma: no cover
-        break  # pragma: no cover
+        _API_SSL_CTX = ssl.create_default_context(cafile=_ca)  # pragma: no cover -- OS CA bundle probe varies by platform
+        break  # pragma: no cover -- OS CA bundle probe varies by platform
 if _API_SSL_CTX is None:
     _API_SSL_CTX = ssl.create_default_context()
 

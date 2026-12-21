@@ -543,7 +543,7 @@ async def _kill_spotify_client(self):
             sp_proc.terminate()
             await _wait_proc_nonblocking(sp_proc, 3)
         except Exception:
-            with contextlib.suppress(Exception):  # pragma: no cover
+            with contextlib.suppress(Exception):
                 sp_proc.kill()
     try:
         cmd, env = _m("_build_deck_command", _build_deck_command)([_FLATPAK_BIN, "kill", SPOTIFY_FLATPAK_ID])
