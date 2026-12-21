@@ -66,6 +66,45 @@ const DOC_TARGETS = [
       { label: "license", pattern: /GPL-3\.0/ },
     ],
   },
+  {
+    file: "SECURITY.md",
+    sections: [
+      { label: "supported versions", pattern: /^##\s+Supported Versions\b/m },
+      { label: "root privilege disclosure", pattern: /_root/ },
+      { label: "sha-256 install verification", pattern: /SHA256SUMS\.txt/ },
+    ],
+    forbid: [
+      { label: "stale v0.2-beta version", pattern: /v0\.2-beta/ },
+    ],
+  },
+  {
+    file: "CHANGELOG.md",
+    sections: [
+      { label: "changelog header", pattern: /^#\s+Changelog\b/m },
+    ],
+  },
+  {
+    file: "CONTRIBUTING.md",
+    requireVersion: false,
+    sections: [
+      { label: "pytest standard", pattern: /python3 -m pytest/ },
+      { label: "node 22 prerequisite", pattern: /Node\.js.*22/i },
+      { label: "8 hard platform invariants", pattern: /8 Hard Platform Invariants/ },
+    ],
+    forbid: [
+      { label: "broken unittest discover command", pattern: /unittest discover/ },
+    ],
+  },
+];
+
+const NO_STALE_REFS_FILES = [
+  "README.md",
+  "SECURITY.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "docs/COMPATIBILITY.md",
+  "docs/adr/README.md",
+  "docs/adr/0002-ld-library-path-stripping.md",
 ];
 
 function isRelativeTarget(target) {
@@ -128,13 +167,19 @@ for (const doc of DOC_TARGETS) {
 
   const content = fs.readFileSync(docPath, "utf8");
 
-  if (!content.includes(canonicalVersion)) {
+  if (doc.requireVersion !== false && !content.includes(canonicalVersion)) {
     errors.push(`${doc.file}: missing canonical version "${canonicalVersion}"`);
   }
 
   for (const section of doc.sections) {
     if (!section.pattern.test(content)) {
       errors.push(`${doc.file}: missing required core section "${section.label}"`);
+    }
+  }
+
+  for (const rule of doc.forbid || []) {
+    if (rule.pattern.test(content)) {
+      errors.push(`${doc.file}: contains forbidden content "${rule.label}"`);
     }
   }
 
@@ -151,6 +196,18 @@ for (const doc of DOC_TARGETS) {
     if (!exists) {
       errors.push(`${doc.file}: broken relative link/image "${relRef}"`);
     }
+  }
+}
+
+for (const relPath of NO_STALE_REFS_FILES) {
+  const fullPath = path.join(ROOT, relPath);
+  if (!fs.existsSync(fullPath)) continue;
+  const content = fs.readFileSync(fullPath, "utf8");
+  if (/\bspotifyd\b/i.test(content)) {
+    errors.push(`${relPath}: contains phantom "spotifyd" reference`);
+  }
+  if (/node(?:\.js)?\s+20\b/i.test(content)) {
+    errors.push(`${relPath}: contains stale Node 20 reference (expected Node 22)`);
   }
 }
 

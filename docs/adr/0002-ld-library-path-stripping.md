@@ -5,7 +5,7 @@
 
 ## Context and Problem Statement
 
-Decky Loader (`plugin_loader`) is packaged with PyInstaller and injects `LD_LIBRARY_PATH` into its Python runtime environment pointing to its own bundled shared libraries (such as older `libssl` and `libcrypto`). When Deckify spawns SteamOS system binaries or bundled executables (`librespot`, `spotifyd`, `pactl`, `openssl`, `dbus-send`) from `main.py` or `py_modules/`, those subprocesses inherit Decky Loader's `LD_LIBRARY_PATH` and dynamically link against PyInstaller's incompatible shared libraries instead of SteamOS system libraries, causing immediate symbol-lookup failures or crashes.
+Decky Loader (`plugin_loader`) is packaged with PyInstaller and injects `LD_LIBRARY_PATH` into its Python runtime environment pointing to its own bundled shared libraries (such as older `libssl` and `libcrypto`). When Deckify spawns SteamOS system binaries or bundled executables (`librespot`, `pactl`, `openssl`, `dbus-send`) from `main.py` or `py_modules/`, those subprocesses inherit Decky Loader's `LD_LIBRARY_PATH` and dynamically link against PyInstaller's incompatible shared libraries instead of SteamOS system libraries, causing immediate symbol-lookup failures or crashes.
 
 ## Decision Drivers
 
@@ -26,7 +26,7 @@ Chosen option: **Strip `LD_LIBRARY_PATH` at import time in `main.py` and in subp
 ### Consequences
 
 - **Positive:**
-  - `librespot`, `spotifyd`, `pactl`, `openssl`, and `mpris` worker subprocesses link cleanly against SteamOS system libraries.
+  - `librespot`, `pactl`, `openssl`, and `mpris` worker subprocesses link cleanly against SteamOS system libraries.
   - Prevents subtle ABI mismatches across SteamOS updates without duplicating environment sanitization at every call site.
 - **Negative:**
   - If a future external binary genuinely required a custom library path, it would need an explicit per-process `env` override rather than relying on inherited `LD_LIBRARY_PATH`.

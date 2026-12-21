@@ -6,7 +6,7 @@ This document defines the supported operating environments, Decky Loader targets
 
 | SteamOS Version | Python Runtime | Audio Stack | Environment Notes | Status |
 |---|---|---|---|---|
-| **SteamOS 3.5** | Python 3.11+ (pure-stdlib) | PipeWire / `pactl` compatibility | Strips `LD_LIBRARY_PATH` when spawning `librespot` / `spotifyd` to avoid Steam runtime library conflicts | Supported |
+| **SteamOS 3.5** | Python 3.11+ (pure-stdlib) | PipeWire / `pactl` compatibility | Strips `LD_LIBRARY_PATH` when spawning `librespot` to avoid Steam runtime library conflicts | Supported |
 | **SteamOS 3.6** | Python 3.11+ (pure-stdlib) | PipeWire / `pactl` sink switching | Supports `DockAudioSwitcher` HDMI/USB sink detection and auto-pause on sink disconnect | Supported |
 | **SteamOS 3.7+** | Python 3.11+ (pure-stdlib) | PipeWire native | Verified against updated CEF/GamepadUI targets and systemd `plugin_loader` lifecycle | Supported |
 

@@ -85,7 +85,7 @@ Each user must register a Spotify App at [developer.spotify.com](https://develop
 
 ### Prerequisites
 
-- Node.js 20.19+ on the 20.x line (matching CI), 22.13+ on the 22.x line, or 24+
+- Node.js 22.13+ (22.x LTS recommended, matching CI) or 24+
 - pnpm v9
 - Python 3.11+ to run the backend tests
 
@@ -99,7 +99,7 @@ pnpm run build    # builds native plugin bundle (dist/index.js)
 ### Checks
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m pytest tests/unit tests/contract -v
 pnpm run typecheck
 pnpm run lint
 pnpm test

@@ -1,6 +1,24 @@
 # Changelog
 
 All notable changes to Deckify (`Siroopfles/Deckify`) are documented in this file.
+
+## [0.8.0-beta.6] - 2026-12-13
+
+### Bug Fixes
+
+- *(37.4-02)* Eliminate ESLint warnings in core, entrypoint, overlay, and TV modules ([f0d426b](https://github.com/Siroopfles/Deckify/commit/f0d426b))
+- *(37.4-02)* Eliminate ESLint warnings in hooks, utils, shared, and common components ([7887f25](https://github.com/Siroopfles/Deckify/commit/7887f25))
+- *(37.4.1-01)* Sanitize `get_settings` via `_public_settings_payload` ([3a93e9e](https://github.com/Siroopfles/Deckify/commit/3a93e9e))
+- *(37.4.1-01)* Privatize `Plugin.shutdown_system` to `_shutdown_system` ([942729f](https://github.com/Siroopfles/Deckify/commit/942729f))
+
+### Refactoring
+
+- *(37.4-01)* Migrate Python imports and remove 25 transitional `py_modules/*.py` shims ([bcc3096](https://github.com/Siroopfles/Deckify/commit/bcc3096))
+- *(37.4-03)* Eliminate ESLint warnings in `QuickAccessMenu` and `DeckifyExpandedModal` ([c50a786](https://github.com/Siroopfles/Deckify/commit/c50a786))
+- *(37.4-04)* Eliminate ESLint warnings across `src/features` ([2c6fb26](https://github.com/Siroopfles/Deckify/commit/2c6fb26))
+- *(37.4-05)* Remove frontend shims, consolidate `src/shared`, eliminate circular dependency ([10ed7ee](https://github.com/Siroopfles/Deckify/commit/10ed7ee))
+- *(37.4.1-01)* Remove duplicate RPCs and enforce reverse parity ([dd45b43](https://github.com/Siroopfles/Deckify/commit/dd45b43))
+
 ## [0.8.0-beta.5] - 2026-12-06
 
 ### Bug Fixes
@@ -82,10 +100,7 @@ All notable changes to Deckify (`Siroopfles/Deckify`) are documented in this fil
 
 chore(deps): consolidate Dependabot updates and guard empty Codacy SARIF ([816c9c0](https://github.com/Siroopfles/Deckify/commit/816c9c0e4e84e996f4edd46c590fa34d5f380b76))
 - Merge remote-tracking branch 'origin/main' ([4ae1a52](https://github.com/Siroopfles/Deckify/commit/4ae1a521f9bbe166732b543fe36b1896a10da3e9))
-- Merge branch 'gsd/phase-35-frontend-engineering-controller-ux-performance-i18n'
-
-# Conflicts:
-#	py_modules/integrations/spotify/client.py ([cbf8a5a](https://github.com/Siroopfles/Deckify/commit/cbf8a5a4c4a5aa775a9caf8bd0d8b3fa5b6b1359))
+- Merge branch 'gsd/phase-35-frontend-engineering-controller-ux-performance-i18n' ([cbf8a5a](https://github.com/Siroopfles/Deckify/commit/cbf8a5a4c4a5aa775a9caf8bd0d8b3fa5b6b1359))
 
 ### Performance
 

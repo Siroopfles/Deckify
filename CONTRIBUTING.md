@@ -10,7 +10,7 @@ All pull requests target **`Siroopfles/Deckify`** (`https://github.com/Siroopfle
 
 ### Prerequisites
 
-- **Node.js** 20+ and **pnpm** 9+
+- **Node.js** 22+ and **pnpm** 9+
 - **Python** 3.11+
 - **Git**
 
@@ -32,8 +32,8 @@ All pull requests target **`Siroopfles/Deckify`** (`https://github.com/Siroopfle
 3. Run the verification suite:
 
    ```bash
-   # Python backend unit tests
-   python3 -m unittest discover -s tests -p "test_*.py"   # or `py -m unittest` on Windows
+   # Python backend unit & contract tests
+   python3 -m pytest tests/unit tests/contract   # or `py -m pytest` on Windows
 
    # Frontend Vitest suite
    pnpm test
@@ -90,7 +90,7 @@ Deckify uses [Conventional Commits](https://www.conventionalcommits.org/):
 ### Pull Request Checklist
 
 1. Create a feature branch from `main` in your fork of `Siroopfles/Deckify`.
-2. Ensure `pnpm test`, `python3 -m unittest discover -s tests -p "test_*.py"`, `pnpm codegen:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm build` all pass.
+2. Ensure `pnpm test`, `python3 -m pytest tests/unit tests/contract`, `pnpm codegen:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm build` all pass.
 3. Verify `.husky/pre-commit` passes cleanly (if `gitleaks` or `bandit` are installed locally, they will run on staged files; GitHub Actions CI enforces all SAST and audit gates unconditionally).
 4. Open a PR targeting **`Siroopfles/Deckify`** (`main`) and complete the PR template checklist.
 

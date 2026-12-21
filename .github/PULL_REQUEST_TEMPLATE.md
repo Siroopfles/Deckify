@@ -23,7 +23,7 @@ Closes #
 ## Verification & Security Checklist
 
 - [ ] `pnpm test` passes
-- [ ] `python3 -m unittest discover -s tests -p "test_*.py"` passes
+- [ ] `python3 -m pytest tests/unit tests/contract` passes
 - [ ] `pnpm codegen:check` passes (if contracts changed)
 - [ ] `pnpm lint`, `pnpm typecheck`, and `pnpm build` pass
 - [ ] No hardcoded secrets, unredacted token logging, or path-traversal regressions
