@@ -23,6 +23,7 @@ class UninstallTests(unittest.TestCase):
         self.home = self.directory / "home with spaces"
         self.plugin = self.home / "homebrew/plugins/Deckify"
         self.plugin.mkdir(parents=True)
+        (self.plugin / "plugin.json").write_text('{"name": "Deckify"}\n', encoding="utf-8")
         self.log = self.directory / "commands"
         self.bin = self.directory / "bin"
         self.bin.mkdir()
@@ -32,22 +33,37 @@ class UninstallTests(unittest.TestCase):
             'printf "\\n" >> "$COMMAND_LOG"\n'
             'if [ "$1" = rm ] && [ "$FAIL_REMOVE" = 1 ]; then exit 1; fi\n'
             'if [ "$1 $2" = "systemctl stop" ] && [ "$FAIL_STOP" = 1 ]; then exit 1; fi\n'
+            'if [ "$1" = pkill ]; then rm -f "$LIBRESPOT_FLAG"; exit 0; fi\n'
             "exit 0\n",
             encoding="utf-8",
             newline="\n",
         )
         sudo.chmod(0o755)
+        pgrep = self.bin / "pgrep"
+        pgrep.write_text(
+            '#!/bin/sh\n[ -f "$LIBRESPOT_FLAG" ]\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        pgrep.chmod(0o755)
+        self.librespot_flag = self.directory / "librespot.running"
         self.script = self.directory / "uninstall.sh"
         source = Path(__file__).resolve().parents[2] / "uninstall.sh"
         self.script.write_text(source.read_text(), encoding="utf-8", newline="\n")
 
     def run_script(self, *args, **overrides):
+        librespot_running = overrides.pop("LIBRESPOT_RUNNING", "0")
+        if librespot_running == "1":
+            self.librespot_flag.write_text("running\n", encoding="utf-8")
+        elif self.librespot_flag.exists():
+            self.librespot_flag.unlink()
         env = {
             **os.environ,
             "TEST_HOME": overrides.pop("HOME", shell_path(self.home)),
             "TEST_SCRIPT": shell_path(self.script),
             "TEST_BIN": shell_path(self.bin),
             "COMMAND_LOG": shell_path(self.log),
+            "LIBRESPOT_FLAG": shell_path(self.librespot_flag),
             "FAIL_REMOVE": "0",
             "FAIL_STOP": "0",
             **overrides,
@@ -115,16 +131,55 @@ class UninstallTests(unittest.TestCase):
         )
 
     def test_purge_works_after_plugin_was_already_removed(self):
+        (self.plugin / "plugin.json").unlink()
         self.plugin.rmdir()
         result, commands = self.run_script("--purge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(commands), 4)
+        self.assertEqual(commands[1], ["rm", "-rf", "--", shell_path(self.home / ".cache/deckify")])
 
     def test_missing_plugin_without_purge_does_not_touch_service_or_data(self):
+        (self.plugin / "plugin.json").unlink()
         self.plugin.rmdir()
         result, commands = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(commands, [])
+
+    def test_missing_or_wrong_marker_refuses_to_remove(self):
+        (self.plugin / "plugin.json").unlink()
+        result, commands = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marker", result.stderr)
+        self.assertEqual(commands, [])
+
+        (self.plugin / "plugin.json").write_text('{"name": "OtherPlugin"}\n', encoding="utf-8")
+        result, commands = self.run_script("--purge")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marker", result.stderr)
+        self.assertEqual(commands, [])
+
+    def test_symlink_marker_refuses_to_remove(self):
+        marker = self.plugin / "plugin.json"
+        target = self.directory / "fake_plugin.json"
+        target.write_text('{"name": "Deckify"}\n', encoding="utf-8")
+        marker.unlink()
+        marker.symlink_to(target)
+        result, commands = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(commands, [])
+
+    def test_orphaned_librespot_process_is_stopped_before_removal(self):
+        result, commands = self.run_script(LIBRESPOT_RUNNING="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            commands,
+            [
+                ["systemctl", "stop", "plugin_loader"],
+                ["pkill", "-TERM", "-f", shell_path(self.plugin / "bin/librespot")],
+                ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
+                ["systemctl", "start", "plugin_loader"],
+            ],
+        )
 
     def test_failure_to_remove_still_starts_loader(self):
         result, commands = self.run_script("--purge", FAIL_REMOVE="1")
@@ -148,7 +203,7 @@ class UninstallTests(unittest.TestCase):
         result, commands = self.run_script("--help")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(commands, [])
-        for home in ["/", "", "relative/path"]:
+        for home in ["/", "", "relative/path", "/tmp/../etc"]:
             with self.subTest(home=home):
                 result, commands = self.run_script("--purge", HOME=home)
                 self.assertNotEqual(result.returncode, 0)
