@@ -8,7 +8,7 @@ import os
 import sqlite3
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from py_modules.core.atomic_io import quarantine_corrupt_file
 from py_modules.core.db import _SQLITE_IDENT_RE as _SQLITE_IDENT_RE
@@ -77,7 +77,7 @@ class StorageSchemaMixin:
     _active_profile_id: str
 
     if TYPE_CHECKING:
-        def flush_all_coalesced(self, reason: str = "manual") -> dict[str, Any]: ...
+        def flush_all_coalesced(self, reason: str = "periodic", now: float | None = None) -> dict[str, Any]: ...
 
     @property
     def db_path(self) -> str:
@@ -118,7 +118,7 @@ class StorageSchemaMixin:
         rows = _safe_table_info(conn, table_name)
         return any(str(r["name"]) == column_name for r in rows)
 
-    def __enter__(self) -> StorageService:
+    def __enter__(self) -> Self:
         if not self._initialized:
             self.initialize()
         return self
