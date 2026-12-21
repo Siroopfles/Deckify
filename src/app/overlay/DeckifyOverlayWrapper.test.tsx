@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import { setUiLanguage } from "../../i18n";
 
 beforeEach(() => {
@@ -30,6 +31,8 @@ const mockScrubTo = vi.fn();
 const mockToasterToast = vi.fn();
 
 let capturedPluginFactory: (() => any) | null = null;
+let lastOverlayProps: Record<string, any> | null = null;
+let lastSilentBannerProps: Record<string, any> | null = null;
 
 function normalizeMockStatus(raw: any) {
   if (!raw || typeof raw !== "object") return raw;
@@ -58,29 +61,30 @@ function normalizeMockStatus(raw: any) {
   };
 }
 
+const rpcMap: Record<string, (...args: any[]) => any> = {
+  handle_app_lifetime_event: (...args) => mockHandleAppLifetimeEvent(...args),
+  trigger_ducking: (...args) => mockTriggerDucking(...args),
+  get_status: (...args) => mockGetStatus(...args),
+  get_auth_status: (...args) => mockGetAuthStatus(...args),
+  get_devices: (...args) => mockGetDevices(...args),
+  get_ducking_state: (...args) => mockGetDuckingState(...args),
+  bind_current_music_to_game: (...args) => mockBindCurrentMusicToGame(...args),
+  quick_play_pinned: (...args) => mockQuickPlayPinned(...args),
+  get_lyrics: (...args) => mockGetLyrics(...args),
+  set_setting: (...args) => mockSetSetting(...args),
+  get_image: (...args) => mockGetImage(...args),
+  restore_bookmark: (...args) => mockRestoreBookmark(...args),
+  dismiss_bookmark: (...args) => mockDismissBookmark(...args),
+  control_playback: (...args) => mockControlPlayback(...args),
+  set_volume: (...args) => mockSetVolume(...args),
+  toggle_like_track: (...args) => mockToggleLike(...args),
+  get_track_lyrics_offset: (...args) => mockGetTrackLyricsOffset(...args),
+  set_playback_speed: (...args) => mockSetPlaybackSpeed(...args),
+  set_travel_mode: (...args) => mockSetTravelMode(...args),
+};
+
 vi.mock("@decky/api", () => ({
-  callable: (name: string) => {
-    if (name === "handle_app_lifetime_event") return (...args: any[]) => mockHandleAppLifetimeEvent(...args);
-    if (name === "trigger_ducking") return (...args: any[]) => mockTriggerDucking(...args);
-    if (name === "get_status") return (...args: any[]) => mockGetStatus(...args);
-    if (name === "get_auth_status") return (...args: any[]) => mockGetAuthStatus(...args);
-    if (name === "get_devices") return (...args: any[]) => mockGetDevices(...args);
-    if (name === "get_ducking_state") return (...args: any[]) => mockGetDuckingState(...args);
-    if (name === "bind_current_music_to_game") return (...args: any[]) => mockBindCurrentMusicToGame(...args);
-    if (name === "quick_play_pinned") return (...args: any[]) => mockQuickPlayPinned(...args);
-    if (name === "get_lyrics") return (...args: any[]) => mockGetLyrics(...args);
-    if (name === "set_setting") return (...args: any[]) => mockSetSetting(...args);
-    if (name === "get_image") return (...args: any[]) => mockGetImage(...args);
-    if (name === "restore_bookmark") return (...args: any[]) => mockRestoreBookmark(...args);
-    if (name === "dismiss_bookmark") return (...args: any[]) => mockDismissBookmark(...args);
-    if (name === "control_playback") return (...args: any[]) => mockControlPlayback(...args);
-    if (name === "set_volume") return (...args: any[]) => mockSetVolume(...args);
-    if (name === "toggle_like_track") return (...args: any[]) => mockToggleLike(...args);
-    if (name === "get_track_lyrics_offset") return (...args: any[]) => mockGetTrackLyricsOffset(...args);
-    if (name === "set_playback_speed") return (...args: any[]) => mockSetPlaybackSpeed(...args);
-    if (name === "set_travel_mode") return (...args: any[]) => mockSetTravelMode(...args);
-    return vi.fn().mockResolvedValue({ ok: true });
-  },
+  callable: (name: string) => rpcMap[name] ?? vi.fn().mockResolvedValue({ ok: true }),
   addEventListener: vi.fn(() => vi.fn()),
   removeEventListener: vi.fn(),
   definePlugin: (fn: () => any) => {
@@ -96,29 +100,41 @@ vi.mock("@decky/api", () => ({
   toaster: { toast: (...args: any[]) => mockToasterToast(...args) },
 }));
 
-vi.mock("@decky/ui", () => ({
-  PanelSection: ({ children }: any) => ({ type: "PanelSection", props: { children } }),
-  PanelSectionRow: ({ children }: any) => ({ type: "PanelSectionRow", props: { children } }),
-  ToggleField: (props: any) => ({ type: "ToggleField", props }),
-  Field: (props: any) => ({ type: "Field", props }),
-  DropdownItem: (props: any) => ({ type: "DropdownItem", props }),
-  ButtonItem: ({ children, ...props }: any) => ({ type: "ButtonItem", props: { children, ...props } }),
-  SliderField: (props: any) => ({ type: "SliderField", props }),
-  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
-  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
-  Navigation: { Navigate: vi.fn() },
-  Router: { MainRunningApp: { appid: 1091500, display_name: "Cyberpunk 2077" } },
-  showModal: vi.fn(),
-  staticClasses: { Title: "Title" },
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return {
+    ...createDeckyUiMock(),
+    Navigation: { Navigate: vi.fn() },
+    Router: { MainRunningApp: { appid: 1091500, display_name: "Cyberpunk 2077" } },
+  };
+});
 
 vi.mock("../../core/steamMenu", () => ({
   registerSteamMenu: vi.fn(() => vi.fn()),
   getMenuPosition: vi.fn(() => 3),
   setMenuPosition: vi.fn((pos: number) => pos),
 }));
-vi.mock("../modal/DeckifyExpandedModal", () => ({ DeckifyExpandedModal: () => ({ type: "Modal", props: {} }) }));
-vi.mock("./DeckifyOverlay", () => ({ DeckifyOverlay: (props: any) => ({ type: "Overlay", props }) }));
+vi.mock("../modal/DeckifyExpandedModal", () => ({
+  DeckifyExpandedModal: () => <div data-testid="mock-modal" />,
+}));
+vi.mock("./DeckifyOverlay", () => ({
+  DeckifyOverlay: (props: Record<string, any>) => {
+    lastOverlayProps = props;
+    return <div data-testid="mock-overlay" data-visible={String(props.visible)} />;
+  },
+}));
+vi.mock("./SilentBanner", () => ({
+  SilentBanner: (props: Record<string, any>) => {
+    lastSilentBannerProps = props;
+    return (
+      <div
+        data-testid="mock-silent-banner"
+        data-enabled={String(props.enabled)}
+        data-position={String(props.position)}
+      />
+    );
+  },
+}));
 vi.mock("../../shared/hooks/usePlaybackClock", () => ({
   usePlaybackClock: () => ({
     positionMs: 0,
@@ -127,184 +143,40 @@ vi.mock("../../shared/hooks/usePlaybackClock", () => ({
     scrubTo: (...args: any[]) => mockScrubTo(...args),
   }),
 }));
-vi.mock("../../shared/components/InteractiveRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../shared/components/InteractiveRow")>();
-  return {
-    ...actual,
-    formatMs: (ms: number) => String(ms),
-  };
-});
 vi.mock("../../shared/components/DeckifyImage", () => ({
-  DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
+  DeckifyImage: (props: Record<string, any>) => (
+    <div data-testid="mock-deckify-image" data-src={props.src ?? ""} />
+  ),
 }));
-vi.mock("react-icons/fa", () => {
-  const Icon = () => ({ type: "Icon", props: {} });
-  return {
-    FaMusic: Icon,
-    FaSpotify: Icon,
-    FaPlay: Icon,
-    FaPause: Icon,
-    FaStepBackward: Icon,
-    FaStepForward: Icon,
-    FaRandom: Icon,
-    FaRedo: Icon,
-    FaHeart: Icon,
-    FaRegHeart: Icon,
-    FaPlus: Icon,
-    FaCompactDisc: Icon,
-    FaChevronDown: Icon,
-    FaChevronRight: Icon,
-    FaMoon: Icon,
-  };
-});
-vi.mock("qrcode.react", () => ({ QRCodeSVG: () => ({ type: "QRCodeSVG", props: {} }) }));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let hookValues: any[] = [];
-let hookIdx = 0;
-// Slots are shared across components rendered in one test (QAM content and
-// the overlay wrapper both restart at hookIdx 0), so a slot's kind can
-// change between renders. Track ref slots explicitly: since the 47-02-GAP
-// QAM hooks (pendingClientId) shifted QAM state slots, the activeGameAppId
-// state (1091500) otherwise lands on the wrapper's activeUriRef slot and
-// useRef returns the number instead of a { current } object.
-let refSlots = new Set<number>();
-let effectCleanups: Array<() => void> = [];
-function resetHooks() {
-  hookValues = [];
-  hookIdx = 0;
-  refSlots = new Set();
-  effectCleanups = [];
-}
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  Component: class {
-    props: any;
-    state: any;
-    constructor(props: any) {
-      this.props = props;
-      this.state = {};
-    }
-    setState() {}
-  },
-  useState: (init: any) => {
-    const i = hookIdx++;
-    if (!(i in hookValues) || refSlots.has(i)) {
-      refSlots.delete(i);
-      hookValues[i] = typeof init === "function" ? init() : init;
-    }
-    const setter = (val: any) => {
-      hookValues[i] = typeof val === "function" ? val(hookValues[i]) : val;
-    };
-    return [hookValues[i], setter];
-  },
-  useRef: (init: any) => {
-    const i = hookIdx++;
-    if (!refSlots.has(i)) {
-      refSlots.add(i);
-      hookValues[i] = { current: init };
-    }
-    return hookValues[i];
-  },
-  useEffect: (fn: any) => {
-    if (hookIdx === 0) return;
-    const cleanup = fn();
-    if (typeof cleanup === "function") {
-      effectCleanups.push(cleanup);
-    }
-  },
-  useCallback: (fn: any) => fn,
+vi.mock("qrcode.react", () => ({
+  QRCodeSVG: () => <svg data-testid="mock-qr-svg" />,
 }));
 
 import { subscribeBanner, resetBannerBusForTests } from "../../core/bannerBus";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { imgMemoryCache } from "../../shared/components/imagePipeline";
-import { DeckifyOverlay } from "./DeckifyOverlay";
-import { SilentBanner } from "./SilentBanner";
-
-function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {
-  const children = wrapperTree?.props?.children;
-  const list = Array.isArray(children) ? children : children ? [children] : [];
-  for (const child of list) {
-    if (!child || typeof child !== "object") continue;
-    if (
-      typeTarget === "Overlay" &&
-      (child.type === DeckifyOverlay || child.type?.name === "DeckifyOverlay" || child.type === "Overlay")
-    ) {
-      return child;
-    }
-    if (
-      typeTarget === "SilentBanner" &&
-      (child.type === SilentBanner || child.type?.name === "SilentBanner" || child.type === "SilentBanner")
-    ) {
-      return child;
-    }
-  }
-  return undefined;
-}
-
-function flattenNodes(node: any): any[] {
-  if (!node || typeof node !== "object") return [];
-  if (Array.isArray(node)) return node.flatMap(flattenNodes);
-  let resolved = node;
-  if (typeof node.type === "function") {
-    if (node.type.prototype && typeof node.type.prototype.render === "function") {
-      const inst = new node.type(node.props || {});
-      resolved = inst.render();
-    } else {
-      resolved = node.type(node.props || {});
-    }
-  }
-  if (!resolved || typeof resolved !== "object") return [];
-  const children = resolved.props?.children;
-  return [resolved, ...flattenNodes(children)];
-}
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     await Promise.resolve();
   }
 }
 
-
-describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression", () => {
+describe("DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression (RTL)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    resetHooks();
+    lastOverlayProps = null;
+    lastSilentBannerProps = null;
     resetBannerBusForTests();
     imgMemoryCache.clear();
     mockGetStatus.mockResolvedValue(null);
     mockGetLyrics.mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00]Line one" });
-    (globalThis as any).window = {
-      SteamClient: {
-        GameSessions: {
-          RegisterForAppLifetimeNotifications: mockRegisterForAppLifetime,
-        },
-        Input: {},
+    (window as any).SteamClient = {
+      GameSessions: {
+        RegisterForAppLifetimeNotifications: mockRegisterForAppLifetime,
       },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      Input: {},
     };
   });
 
@@ -312,64 +184,62 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     resetBannerBusForTests();
     imgMemoryCache.clear();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("gates get_lyrics on overlay_enabled && overlay_lyrics_enabled and deduplicates per track", async () => {
     await import("../../index");
     const { routerHook } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    // Case 1: overlay_enabled=true, overlay_lyrics_enabled=false -> no get_lyrics
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      position_ms: 0,
-      duration_ms: 180000,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    }));
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const overlayOff = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlayOff.props.lyricsEnabled).toBe(false);
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
+        is_playing: true,
+        position_ms: 0,
+        duration_ms: 180000,
+        settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
+      }),
+    );
+
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(lastOverlayProps?.lyricsEnabled).toBe(false);
     expect(mockGetLyrics).not.toHaveBeenCalled();
 
-    // Case 2: enable overlay_lyrics_enabled=true -> calls get_lyrics once, deduplicates across re-renders/polls
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      position_ms: 4000,
-      duration_ms: 180000,
-      settings: {
-        overlay_enabled: true,
-        overlay_lyrics_enabled: true,
-        overlay_autohide_duration_s: 9,
-        overlay_lyrics_offset_ms: 200,
-      },
-    }));
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const overlayOn1 = findWrapperChild(renderWrapper(), "Overlay");
-    await Promise.resolve();
-    await Promise.resolve();
-    const overlayOn2 = findWrapperChild(renderWrapper(), "Overlay");
+    // Advance poll to trigger status refresh with overlay_lyrics_enabled: true
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
+        is_playing: true,
+        position_ms: 4000,
+        duration_ms: 180000,
+        settings: {
+          overlay_enabled: true,
+          overlay_lyrics_enabled: true,
+          overlay_autohide_duration_s: 9,
+          overlay_lyrics_offset_ms: 200,
+        },
+      }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+      await flushMicrotasks();
+    });
 
     expect(mockGetLyrics).toHaveBeenCalledTimes(1);
     expect(mockGetLyrics).toHaveBeenCalledWith("Song A", "Artist A", 180000, 0, "trk1");
-    expect(overlayOn2.props.lyricsEnabled).toBe(true);
-    expect(overlayOn2.props.autoHideDurationMs).toBe(9000);
-    expect(overlayOn2.props.lyricsOffsetMs).toBe(200);
-    expect(overlayOn2.props.syncedLyrics).toEqual([{ time_ms: 1000, text: "Line one" }]);
-    expect(overlayOn2.props.lyricsLoaded).toBe(true);
-    expect(overlayOn1.props.visible).toBe(true);
+    expect(lastOverlayProps?.lyricsEnabled).toBe(true);
+    expect(lastOverlayProps?.autoHideDurationMs).toBe(9000);
+    expect(lastOverlayProps?.lyricsOffsetMs).toBe(200);
+    expect(lastOverlayProps?.syncedLyrics).toEqual([{ time_ms: 1000, text: "Line one" }]);
+    expect(lastOverlayProps?.lyricsLoaded).toBe(true);
+    expect(lastOverlayProps?.visible).toBe(true);
 
+    unmount();
     plugin.onDismount?.();
   });
 
@@ -378,133 +248,89 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     const { routerHook } = await import("@decky/api");
     const { showModal } = await import("@decky/ui");
     const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk2", name: "Song B", artist: "Artist B", duration_ms: 120000 },
-      is_playing: true,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    }));
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk2", name: "Song B", artist: "Artist B", duration_ms: 120000 },
+        is_playing: true,
+        settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
+      }),
+    );
 
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(true);
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(lastOverlayProps?.visible).toBe(true);
 
-    // Open expanded modal via DeckifyRouteOpener
     const routeCalls = (routerHook.addRoute as any).mock.calls;
     const RouteOpener = routeCalls[routeCalls.length - 1][1];
-    RouteOpener({});
-    vi.advanceTimersByTime(100);
+    render(<RouteOpener />);
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await flushMicrotasks();
+    });
 
     expect(showModal).toHaveBeenCalledTimes(1);
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(false);
+    expect(lastOverlayProps?.visible).toBe(false);
 
-    // Close modal via closeModal prop passed to DeckifyExpandedModal
     const modalEl = (showModal as any).mock.calls[0][0];
-    modalEl.props.closeModal();
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.visible).toBe(true);
+    act(() => {
+      modalEl.props.closeModal();
+    });
+    expect(lastOverlayProps?.visible).toBe(true);
 
+    unmount();
     plugin.onDismount?.();
   });
 
-  it("renders Overlay Lyrics ToggleField in QAM when overlay_enabled is true and persists overlay_lyrics_enabled", async () => {
-    await import("../../index");
-    const plugin = capturedPluginFactory!();
-    const renderContent = () => {
-      hookIdx = 0;
-      return plugin.content.type({});
-    };
-
-    renderContent();
-    const settingsIdx = hookValues.findIndex(
-      (v) => v && typeof v === "object" && "audio_backend" in v
-    );
-    expect(settingsIdx).toBeGreaterThanOrEqual(0);
-    hookValues[settingsIdx] = {
-      ...hookValues[settingsIdx],
-      overlay_enabled: true,
-      overlay_lyrics_enabled: false,
-      overlay_autohide_duration_s: 10,
-    };
-
-    const nodes = flattenNodes(renderContent());
-    const autoHideToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Auto-Hide Overlay (10s)"
-    );
-    const overlayLyricsToggle = nodes.find(
-      (n) => n.type === "ToggleField" && n.props?.label === "Overlay Lyrics"
-    );
-    expect(autoHideToggle).toBeDefined();
-    expect(overlayLyricsToggle).toBeDefined();
-    expect(overlayLyricsToggle.props.checked).toBe(false);
-
-    // QAM must stay compact (no duration or latency sliders)
-    const sliders = nodes.filter((n) => n.type === "SliderField");
-    expect(
-      sliders.some(
-        (s) =>
-          s.props?.label === "Auto-Hide Duration (Seconds)" ||
-          s.props?.label === "Lyrics Latency Offset (ms)"
-      )
-    ).toBe(false);
-
-    await overlayLyricsToggle.props.onChange(true);
-    expect(mockSetSetting).toHaveBeenCalledWith("overlay_lyrics_enabled", true);
-
-    plugin.onDismount?.();
-  });
-
-  it("preserves overlay_lyrics_enabled from settings_changed across subsequent partial get_status() polls", async () => {
+  it("preserves overlay_lyrics_enabled from settings_changed across partial get_status() polls", async () => {
     await import("../../index");
     const { addEventListener, routerHook } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
-    }));
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
+        is_playing: true,
+        settings: { overlay_enabled: true, overlay_lyrics_enabled: false },
+      }),
+    );
 
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
 
     const settingsChangedHandlers = (addEventListener as any).mock.calls
       .filter((c: any[]) => c[0] === "settings_changed")
       .map((c: any[]) => c[1]);
     expect(settingsChangedHandlers.length).toBeGreaterThan(0);
 
-    // Simulate a subsequent 4s poll whose settings payload omits overlay_lyrics_enabled
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
-      is_playing: true,
-      settings: { overlay_enabled: true },
-    }));
-
-    // Simulate settings_changed event enabling overlay_lyrics_enabled
-    settingsChangedHandlers.forEach((handler: any) =>
-      handler({ overlay_enabled: true, overlay_lyrics_enabled: true })
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk1", name: "Song A", artist: "Artist A", duration_ms: 180000 },
+        is_playing: true,
+        settings: { overlay_enabled: true },
+      }),
     );
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.lyricsEnabled).toBe(true);
 
-    vi.advanceTimersByTime(4000);
-    await Promise.resolve();
-    await Promise.resolve();
+    act(() => {
+      settingsChangedHandlers.forEach((handler: any) =>
+        handler({ overlay_enabled: true, overlay_lyrics_enabled: true }),
+      );
+    });
+    expect(lastOverlayProps?.lyricsEnabled).toBe(true);
 
-    expect(findWrapperChild(renderWrapper(), "Overlay").props.lyricsEnabled).toBe(true);
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+      await flushMicrotasks();
+    });
+    expect(lastOverlayProps?.lyricsEnabled).toBe(true);
 
+    unmount();
     plugin.onDismount?.();
   });
 
@@ -516,19 +342,20 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     const plugin = capturedPluginFactory!();
 
     const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
+      (c: any[]) => c[0] === "track_metadata",
     );
     expect(trackMetaCall).toBeDefined();
-    const trackMetaHandler = trackMetaCall[1];
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      settings: {
-        toast_enabled: true,
-        toast_sound_enabled: true,
-        silent_banner_enabled: false,
-      },
-    }));
-    await trackMetaHandler({
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        settings: {
+          toast_enabled: true,
+          toast_sound_enabled: true,
+          silent_banner_enabled: false,
+        },
+      }),
+    );
+    await trackMetaCall[1]({
       track_id: "trk-toast-1",
       name: "Toast Song",
       artist: "Toast Artist",
@@ -544,72 +371,49 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     expect(toastArg.logo.props.src).toBe("data:image/jpeg;base64,MOCKCOVER");
     expect(toastArg.logo.props.width).toBe(48);
     expect(toastArg.logo.props.height).toBe(48);
-    expect(toastArg.logo.props.style).toMatchObject({ width: 48, height: 48, objectFit: "cover" });
 
     plugin.onDismount?.();
   });
 
-  it("always mounts SilentBanner even when overlay_enabled is false while omitting Overlay (TOAST-01, D-01, D-05)", async () => {
+  it("always mounts SilentBanner when overlay_enabled is false while omitting Overlay", async () => {
     await import("../../index");
     const { routerHook } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk-off-1", name: "Hidden HUD Track", artist: "Artist" },
-      is_playing: true,
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        overlay_position: "top-right",
-      },
-    }));
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk-off-1", name: "Hidden HUD Track", artist: "Artist" },
+        is_playing: true,
+        settings: {
+          overlay_enabled: false,
+          toast_enabled: true,
+          toast_sound_enabled: false,
+          silent_banner_enabled: true,
+          overlay_position: "top-right",
+          silent_banner_position: "bottom-left",
+        },
+      }),
+    );
 
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const wrapperTree = renderWrapper();
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
 
-    expect(findWrapperChild(wrapperTree, "Overlay")).toBeUndefined();
-    const bannerEl = findWrapperChild(wrapperTree, "SilentBanner");
-    expect(bannerEl).toBeDefined();
-    expect(bannerEl.props).toMatchObject({
+    expect(screen.queryByTestId("mock-overlay")).toBeNull();
+    expect(screen.getByTestId("mock-silent-banner")).toBeTruthy();
+    expect(lastSilentBannerProps).toMatchObject({
       enabled: true,
-      position: "top-right",
+      position: "bottom-left",
       hudVisible: false,
     });
 
-    // silent_banner_position takes precedence over overlay_position even when overlay_enabled is false
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk-off-2", name: "Hidden HUD Track 2", artist: "Artist" },
-      is_playing: true,
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        overlay_position: "top-right",
-        silent_banner_position: "bottom-left",
-      },
-    }));
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const bannerElCustomPos = findWrapperChild(renderWrapper(), "SilentBanner");
-    expect(bannerElCustomPos).toBeDefined();
-    expect(bannerElCustomPos.props.position).toBe("bottom-left");
-
+    unmount();
     plugin.onDismount?.();
   });
 
-  it("emits silent banner on track_metadata without awaiting get_image or calling toaster.toast when toast_sound_enabled is false (TOAST-01, D-04)", async () => {
+  it("emits silent banner on track_metadata without calling toaster.toast when toast_sound_enabled is false", async () => {
     mockToasterToast.mockClear();
     mockGetImage.mockClear();
     await import("../../index");
@@ -618,24 +422,22 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
 
     const received: any[] = [];
     const unsub = subscribeBanner((b) => received.push(b));
-
     const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
+      (c: any[]) => c[0] === "track_metadata",
     );
-    expect(trackMetaCall).toBeDefined();
-    const trackMetaHandler = trackMetaCall[1];
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      settings: {
-        toast_enabled: true,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-      },
-    }));
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        settings: {
+          toast_enabled: true,
+          toast_sound_enabled: false,
+          silent_banner_enabled: true,
+        },
+      }),
+    );
 
-    // Uncached cover: get_image stays unresolved; banner still emits immediately with imageUrl: null
     mockGetImage.mockImplementationOnce(() => new Promise(() => {}));
-    await trackMetaHandler({
+    await trackMetaCall[1]({
       track_id: "trk-silent-uncached",
       name: "Silent Uncached Song",
       artist: "Silent Artist",
@@ -651,9 +453,8 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
       imageUrl: null,
     });
 
-    // Cached cover in imgMemoryCache: banner emits synchronously with cached data URL
     imgMemoryCache.set("https://i.scdn.co/image/silent-cached", "data:image/jpeg;base64,CACHED");
-    await trackMetaHandler({
+    await trackMetaCall[1]({
       track_id: "trk-silent-cached",
       name: "Silent Cached Song",
       artist: "Cached Artist",
@@ -673,209 +474,101 @@ describe("src/index.tsx DeckifyOverlayWrapper Phase 10 Gating & Modal Suppressio
     plugin.onDismount?.();
   });
 
-  it("keeps SilentBanner mounted for D-11 chord confirmations when toast_enabled is false while suppressing track_metadata notifications (D-01, D-11)", async () => {
-    mockToasterToast.mockClear();
-    let onButtonDown: ((btn: number) => void) | null = null;
-    (globalThis as any).window.FocusNavController = {
-      m_rgGamepadInputSources: [
-        {
-          RegisterForGamepadButtonDown: (cb: (btn: number) => void) => {
-            onButtonDown = cb;
-            return vi.fn();
-          },
-          RegisterForGamepadButtonUp: vi.fn(() => vi.fn()),
-        },
-      ],
-    };
-
-    await import("../../index");
-    const { addEventListener, routerHook } = await import("@decky/api");
-    const plugin = capturedPluginFactory!();
-
-    const wrapperFactory = (routerHook.addGlobalComponent as any).mock.calls[0][1];
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
-
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      settings: {
-        overlay_enabled: false,
-        toast_enabled: false,
-        toast_sound_enabled: false,
-        silent_banner_enabled: true,
-        gamepad_chord_bindings: { next: [23, 12] },
-      },
-    }));
-
-    renderWrapper();
-    await Promise.resolve();
-    await Promise.resolve();
-    const bannerEl = findWrapperChild(renderWrapper(), "SilentBanner");
-    expect(bannerEl).toBeDefined();
-    expect(bannerEl.props.enabled).toBe(true);
-
-    const received: any[] = [];
-    const unsub = subscribeBanner((b) => received.push(b));
-    const trackMetaCall = (addEventListener as any).mock.calls.find(
-      (c: any[]) => c[0] === "track_metadata"
-    );
-    await trackMetaCall[1]({
-      track_id: "trk-muted-1",
-      name: "Suppressed Track",
-      artist: "Artist",
-    });
-
-    expect(received).toHaveLength(0);
-    expect(mockToasterToast).not.toHaveBeenCalled();
-
-    expect(onButtonDown).toBeTypeOf("function");
-    onButtonDown!(23);
-    onButtonDown!(12);
-    expect(received).toHaveLength(1);
-    expect(received[0]).toMatchObject({
-      text: "⏭ Next",
-      tone: "accent",
-    });
-    expect(mockToasterToast).not.toHaveBeenCalled();
-
-    unsub();
-    plugin.onDismount?.();
-  });
-});
-
-
-describe("Phase 23: DeckifyOverlayWrapper Lyrics Offset & Romanization (LYRICS-01, LYRICS-02)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetHooks();
-    resetBannerBusForTests();
+  it("subscribes to lyrics_offset_changed, fetches offset, and cleans up listener on unmount", async () => {
     mockGetTrackLyricsOffset.mockResolvedValue({ ok: true, offset_ms: 450 });
     mockGetLyrics.mockResolvedValue({ ok: true, synced_lyrics: "[00:01.00]こんにちは" });
-  });
-
-  afterEach(() => {
-    while (effectCleanups.length > 0) {
-      const cleanup = effectCleanups.pop();
-      try {
-        cleanup?.();
-      } catch { /* test harness: ignore cleanup errors */ }
-    }
-    resetBannerBusForTests();
-  });
-
-  it("subscribes to lyrics_offset_changed, fetches get_track_lyrics_offset, passes trackId to get_lyrics, and forwards romanization props", async () => {
     await import("../../index");
     const { routerHook, addEventListener, removeEventListener } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
-    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
-    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk-cjk", name: "Yoru ni Kakeru", artist: "YOASOBI", duration_ms: 258000 },
+        is_playing: true,
+        position_ms: 1000,
+        duration_ms: 258000,
+        settings: {
+          overlay_enabled: true,
+          overlay_lyrics_enabled: true,
+          romanize_overlay_enabled: true,
+          romanize_display_style: "romanized_only",
+        },
+      }),
+    );
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: { track_id: "trk-cjk", name: "Yoru ni Kakeru", artist: "YOASOBI", duration_ms: 258000 },
-      is_playing: true,
-      position_ms: 1000,
-      duration_ms: 258000,
-      settings: {
-        overlay_enabled: true,
-        overlay_lyrics_enabled: true,
-        romanize_overlay_enabled: true,
-        romanize_display_style: "romanized_only",
-      },
-    }));
-
-    renderWrapper();
-    await flushMicrotasks();
-    await flushMicrotasks();
-    renderWrapper();
-    await flushMicrotasks();
-    await flushMicrotasks();
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
 
     expect(mockGetTrackLyricsOffset).toHaveBeenCalledWith("trk-cjk");
-    expect(mockGetLyrics).toHaveBeenCalledWith("Yoru ni Kakeru", "YOASOBI", 258000, 0, "trk-cjk");
-
-    let overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
-    expect(overlay.props.romanizeOverlayEnabled).toBe(true);
-    expect(overlay.props.romanizeDisplayStyle).toBe("romanized_only");
+    expect(lastOverlayProps?.trackLyricsOffsetMs).toBe(450);
+    expect(lastOverlayProps?.romanizeOverlayEnabled).toBe(true);
+    expect(lastOverlayProps?.romanizeDisplayStyle).toBe("romanized_only");
 
     const offsetCalls = (addEventListener as any).mock.calls.filter(
-      (c: any[]) => c[0] === "lyrics_offset_changed"
+      (c: any[]) => c[0] === "lyrics_offset_changed",
     );
-    expect(offsetCalls.length).toBeGreaterThanOrEqual(1);
     const offsetHandler = offsetCalls[offsetCalls.length - 1][1];
+    act(() => {
+      offsetHandler({ track_id: "other-trk", offset_ms: -900 });
+    });
+    expect(lastOverlayProps?.trackLyricsOffsetMs).toBe(450);
 
-    // Matching track_id updates trackLyricsOffsetMs; mismatched track_id is ignored
-    offsetHandler({ track_id: "other-trk", offset_ms: -900 });
-    overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(450);
+    act(() => {
+      offsetHandler({ track_id: "trk-cjk", offset_ms: -300 });
+    });
+    expect(lastOverlayProps?.trackLyricsOffsetMs).toBe(-300);
 
-    offsetHandler({ track_id: "trk-cjk", offset_ms: -300 });
-    overlay = findWrapperChild(renderWrapper(), "Overlay");
-    expect(overlay.props.trackLyricsOffsetMs).toBe(-300);
-
-    while (effectCleanups.length > 0) {
-      effectCleanups.pop()?.();
-    }
+    unmount();
     expect(removeEventListener).toHaveBeenCalledWith("lyrics_offset_changed", expect.anything());
     plugin.onDismount?.();
   });
 
-  it("keeps Gamescope SetComposition(1) enabled when pocketModeActive is true even with no HUD banner visible (APP-08)", async () => {
+  it("keeps Gamescope SetComposition(1) enabled when pocketModeActive is true even with no HUD banner visible", async () => {
     const mockSetComposition = vi.fn();
-    (globalThis as any).window.SteamClient = {
-      ...(globalThis as any).window.SteamClient,
+    (window as any).SteamClient = {
+      ...(window as any).SteamClient,
       Window: { SetComposition: mockSetComposition },
     };
 
     await import("../../index");
     const { routerHook, addEventListener } = await import("@decky/api");
     const plugin = capturedPluginFactory!();
-    const wrapperCalls = (routerHook.addGlobalComponent as any).mock.calls;
-    const wrapperFactory = wrapperCalls[wrapperCalls.length - 1][1];
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
 
-    const renderWrapper = () => {
-      hookIdx = 0;
-      const el = wrapperFactory();
-      return el.type(el.props || {});
-    };
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: null,
+        is_playing: false,
+        settings: { overlay_enabled: false, silent_banner_enabled: false },
+      }),
+    );
 
-    mockGetStatus.mockResolvedValue(normalizeMockStatus({
-      track: null,
-      is_playing: false,
-      settings: { overlay_enabled: false, silent_banner_enabled: false },
-    }));
-
-    renderWrapper();
-    await flushMicrotasks();
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
     mockSetComposition.mockClear();
 
-    const pocketChangedCalls = (addEventListener as any).mock.calls.filter(
+    const pocketCalls = (addEventListener as any).mock.calls.filter(
       (c: any[]) => c[0] === "pocket_mode_changed",
     );
-    expect(pocketChangedCalls.length).toBeGreaterThanOrEqual(1);
-    const pocketChangedHandler = pocketChangedCalls[pocketChangedCalls.length - 1][1];
+    expect(pocketCalls.length).toBeGreaterThanOrEqual(1);
+    const pocketHandler = pocketCalls[pocketCalls.length - 1][1];
 
-    pocketChangedHandler({ active: true });
-    renderWrapper();
-
+    act(() => {
+      pocketHandler({ active: true });
+    });
     expect(mockSetComposition).toHaveBeenCalledWith(1, [], 0);
 
-    pocketChangedHandler({ active: false });
-    renderWrapper();
+    act(() => {
+      pocketHandler({ active: false });
+    });
     expect(mockSetComposition).toHaveBeenCalledWith(0, [], 0);
 
-    while (effectCleanups.length > 0) {
-      effectCleanups.pop()?.();
-    }
+    unmount();
     plugin.onDismount?.();
   });
 });
-

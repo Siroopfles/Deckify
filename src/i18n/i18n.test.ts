@@ -4,30 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getLocaleMock = vi.fn();
 
-vi.mock("react", () => ({
-  useState: (initial: unknown) => [initial, vi.fn()],
-  useEffect: vi.fn(),
-  useCallback: (fn: unknown) => fn,
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
 vi.mock("@decky/ui", () => ({
   showModal: vi.fn(),
 }));

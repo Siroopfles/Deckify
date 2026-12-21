@@ -1,12 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("react", () => ({
-  useState: (initial: unknown) => [initial, vi.fn()],
-  useRef: (initial: unknown) => ({ current: initial }),
-  useCallback: <T>(fn: T) => fn,
-  useEffect: (fn: () => void) => fn(),
-}));
-
 import {
   getScrubStepMs,
   PlaybackClockController,

@@ -1,65 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 
-const hookStates: unknown[] = [];
-let hookCursor = 0;
-const effectCleanups: Array<(() => void) | void> = [];
 const eventListeners = new Map<string, Set<(payload: unknown) => void>>();
 
-vi.mock("react", () => ({
-  useState: (initial: unknown) => {
-    const idx = hookCursor++;
-    if (!(idx in hookStates)) {
-      hookStates[idx] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-    }
-    const setState = (next: unknown) => {
-      hookStates[idx] =
-        typeof next === "function" ? (next as (prev: unknown) => unknown)(hookStates[idx]) : next;
-    };
-    return [hookStates[idx], setState];
-  },
-  useRef: (initial: unknown) => {
-    const idx = hookCursor++;
-    if (!(idx in hookStates)) {
-      hookStates[idx] = { current: initial };
-    }
-    return hookStates[idx];
-  },
-  useEffect: (fn: () => void | (() => void)) => {
-    const idx = hookCursor++;
-    if (!(idx in effectCleanups)) {
-      effectCleanups[idx] = fn();
-    }
-  },
-  useCallback: (fn: unknown) => fn,
-  useMemo: (fn: () => unknown) => fn(),
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  Fragment: "Fragment",
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  Fragment: "Fragment",
-}));
-
-vi.mock("@decky/ui", () => ({
-  DialogButton: "DialogButton",
-  Focusable: "Focusable",
-  ModalRoot: "ModalRoot",
-  NavEntryPositionPreferences: { FIRST: 0 },
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("@decky/api", () => ({
   addEventListener: (event: string, cb: (payload: unknown) => void) => {
@@ -74,20 +21,16 @@ vi.mock("@decky/api", () => ({
   toaster: { toast: vi.fn() },
 }));
 
-vi.mock("react-icons/fa", () => ({
-  FaPlane: "FaPlane",
-}));
-
-vi.mock("../../shared/hooks/useFeatureStatuses", () => ({
-  useFeatureStatuses: () => ({ featureStatuses: [], setFeatureStatuses: vi.fn() }),
-}));
-
 const mockClock = {
   positionMs: 42000,
   subscribe: vi.fn(() => () => {}),
   onLocalSeek: vi.fn(),
   onServerSample: vi.fn(),
 };
+
+vi.mock("../../shared/hooks/useFeatureStatuses", () => ({
+  useFeatureStatuses: () => ({ featureStatuses: [], setFeatureStatuses: vi.fn() }),
+}));
 
 vi.mock("../../shared/hooks/usePlaybackStatus", () => ({
   usePlaybackStatus: () => ({
@@ -115,40 +58,50 @@ vi.mock("../../shared/hooks/useTriggerNavigation", () => ({
   useTriggerNavigation: vi.fn(),
 }));
 
-vi.mock("../../shared/components/Sidebar", () => ({ Sidebar: "Sidebar" }));
+vi.mock("../../shared/components/Sidebar", () => ({
+  Sidebar: ({ onSelectMode }: { onSelectMode: (m: string) => void }) => (
+    <button type="button" data-testid="mock-sidebar-playlists" onClick={() => onSelectMode("playlists")}>
+      Playlists
+    </button>
+  ),
+}));
 vi.mock("../../shared/components/TrackActionModal", () => ({
-  TrackActionModal: "TrackActionModal",
+  TrackActionModal: () => null,
   recordPlaylistAddCount: vi.fn(),
 }));
 vi.mock("../../shared/components/CollectionActionModal", () => ({
-  CollectionActionModal: "CollectionActionModal",
+  CollectionActionModal: () => null,
 }));
-vi.mock("../../shared/components/JamQrModal", () => ({ JamQrModal: "JamQrModal" }));
-vi.mock("../../shared/components/OfflineStatusUI", () => ({}));
+vi.mock("../../shared/components/JamQrModal", () => ({ JamQrModal: () => null }));
 vi.mock("../../shared/components/PlaybackStatusPill", () => ({
-  PlaybackStatusPill: "PlaybackStatusPill",
+  PlaybackStatusPill: () => null,
   isDegradedFsmState: () => false,
 }));
-vi.mock("../tv/TvSplitView", () => ({ TvSplitView: "TvSplitView" }));
-vi.mock("../../features/playback/NowPlayingTab", () => ({ NowPlayingTab: "NowPlayingTab" }));
-vi.mock("../../features/playback/LyricsTab", () => ({ LyricsTab: "LyricsTab" }));
-vi.mock("../../features/library/DiscoveryTab", () => ({ DiscoveryTab: "DiscoveryTab" }));
-vi.mock("../../features/library/PlaylistsTab", () => ({ PlaylistsTab: "PlaylistsTab" }));
-vi.mock("../../features/library/LikedSongsTab", () => ({ LikedSongsTab: "LikedSongsTab" }));
-vi.mock("../../features/library/AlbumsTab", () => ({ AlbumsTab: "AlbumsTab" }));
-vi.mock("../../features/library/ArtistsTab", () => ({ ArtistsTab: "ArtistsTab" }));
-vi.mock("../../features/library/RecentTab", () => ({ RecentTab: "RecentTab" }));
-vi.mock("../../features/library/PodcastsTab", () => ({ PodcastsTab: "PodcastsTab" }));
-vi.mock("../../features/stats/StatsTab", () => ({ StatsTab: "StatsTab" }));
-vi.mock("../../features/library/SearchTab", () => ({ SearchTab: "SearchTab" }));
-vi.mock("../../features/playback/QueueTab", () => ({ QueueTab: "QueueTab" }));
-vi.mock("../../features/playback/DevicesTab", () => ({ DevicesTab: "DevicesTab" }));
-vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: "SoundtracksTab" }));
-vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: "SettingsTab" }));
-vi.mock("../../shared/components/ActionLegendBar", () => ({ ActionLegendBar: "ActionLegendBar" }));
-vi.mock("../../shared/components/DeckifyErrorBoundary", () => ({
-  DeckifyErrorBoundary: "DeckifyErrorBoundary",
+vi.mock("../tv/TvSplitView", () => ({
+  TvSplitView: ({ activeTab, clockController }: { activeTab?: string; clockController?: unknown }) => (
+    <div
+      data-testid="mock-tv-split-view"
+      data-active-tab={activeTab ?? ""}
+      data-has-clock={String(clockController === mockClock)}
+    />
+  ),
 }));
+vi.mock("../../features/playback/NowPlayingTab", () => ({ NowPlayingTab: () => null }));
+vi.mock("../../features/playback/LyricsTab", () => ({ LyricsTab: () => null }));
+vi.mock("../../features/library/DiscoveryTab", () => ({ DiscoveryTab: () => null }));
+vi.mock("../../features/library/PlaylistsTab", () => ({ PlaylistsTab: () => null }));
+vi.mock("../../features/library/LikedSongsTab", () => ({ LikedSongsTab: () => null }));
+vi.mock("../../features/library/AlbumsTab", () => ({ AlbumsTab: () => null }));
+vi.mock("../../features/library/ArtistsTab", () => ({ ArtistsTab: () => null }));
+vi.mock("../../features/library/RecentTab", () => ({ RecentTab: () => null }));
+vi.mock("../../features/library/PodcastsTab", () => ({ PodcastsTab: () => null }));
+vi.mock("../../features/stats/StatsTab", () => ({ StatsTab: () => null }));
+vi.mock("../../features/library/SearchTab", () => ({ SearchTab: () => null }));
+vi.mock("../../features/playback/QueueTab", () => ({ QueueTab: () => null }));
+vi.mock("../../features/playback/DevicesTab", () => ({ DevicesTab: () => null }));
+vi.mock("../../features/soundtracks/SoundtracksTab", () => ({ SoundtracksTab: () => null }));
+vi.mock("../../features/settings/SettingsTab", () => ({ SettingsTab: () => null }));
+vi.mock("../../shared/components/ActionLegendBar", () => ({ ActionLegendBar: () => null }));
 vi.mock("../../core/themeBus", () => ({
   getThemeCssVars: () => ({}),
   registerThemeDocument: () => () => {},
@@ -164,29 +117,8 @@ vi.mock("../../i18n", () => ({
 
 import { DeckifyExpandedModal, resolveTvModeActive } from "./DeckifyExpandedModal";
 
-function findNode(node: unknown, predicate: (n: Record<string, unknown>) => boolean): Record<string, unknown> | null {
-  if (!node || typeof node !== "object") return null;
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = findNode(child, predicate);
-      if (found) return found;
-    }
-    return null;
-  }
-  const el = node as Record<string, unknown>;
-  if (predicate(el)) return el;
-  const props = el.props as Record<string, unknown> | undefined;
-  if (props?.children) {
-    return findNode(props.children, predicate);
-  }
-  return null;
-}
-
-describe("resolveTvModeActive & state-preserving Handheld <-> TvSplitView transitions", () => {
+describe("resolveTvModeActive & state-preserving Handheld <-> TvSplitView transitions (RTL)", () => {
   beforeEach(() => {
-    hookStates.length = 0;
-    hookCursor = 0;
-    effectCleanups.length = 0;
     eventListeners.clear();
   });
 
@@ -200,57 +132,36 @@ describe("resolveTvModeActive & state-preserving Handheld <-> TvSplitView transi
     expect(resolveTvModeActive(undefined, false, false, 2560)).toBe(true);
   });
 
-  it("preserves activeTab, focusedIndexRef, and clockController across Handheld <-> TvSplitView switches", () => {
-    const renderTree = () => {
-      hookCursor = 0;
-      return DeckifyExpandedModal({ closeModal: vi.fn() });
-    };
+  it("preserves activeTab and clockController across Handheld <-> TvSplitView switches", () => {
+    render(<DeckifyExpandedModal closeModal={vi.fn()} />);
 
-    // 1. Initial Handheld render
-    let tree = renderTree();
-    let shell = findNode(
-      tree,
-      (el) => (el.props as Record<string, unknown> | undefined)?.["data-testid"] === "deckify-modal-shell",
-    );
-    expect(shell?.props).toMatchObject({ "data-tv-mode": "false", "data-active-tab": "now_playing" });
+    const shell = () => screen.getByTestId("deckify-modal-shell");
+    expect(shell().getAttribute("data-tv-mode")).toBe("false");
+    expect(shell().getAttribute("data-active-tab")).toBe("now_playing");
 
-    // 2. Switch active tab via Sidebar.onSelectMode -> "playlists"
-    const sidebar = findNode(tree, (el) => el.type === "Sidebar");
-    expect(sidebar).not.toBeNull();
-    (sidebar!.props as { onSelectMode: (m: string) => void }).onSelectMode("playlists");
+    act(() => {
+      screen.getByTestId("mock-sidebar-playlists").click();
+    });
+    expect(shell().getAttribute("data-tv-mode")).toBe("false");
+    expect(shell().getAttribute("data-active-tab")).toBe("playlists");
 
-    tree = renderTree();
-    shell = findNode(
-      tree,
-      (el) => (el.props as Record<string, unknown> | undefined)?.["data-testid"] === "deckify-modal-shell",
-    );
-    expect(shell?.props).toMatchObject({ "data-tv-mode": "false", "data-active-tab": "playlists" });
-
-    // 3. Transition to TvSplitView via dock_audio_switched("docked")
     const dockHandlers = eventListeners.get("dock_audio_switched");
     expect(dockHandlers?.size).toBeGreaterThan(0);
-    dockHandlers!.forEach((cb) => cb({ action: "docked" }));
 
-    tree = renderTree();
-    shell = findNode(
-      tree,
-      (el) => (el.props as Record<string, unknown> | undefined)?.["data-testid"] === "deckify-modal-shell",
-    );
-    expect(shell?.props).toMatchObject({ "data-tv-mode": "true", "data-active-tab": "playlists" });
+    act(() => {
+      dockHandlers!.forEach((cb) => cb({ action: "docked" }));
+    });
+    expect(shell().getAttribute("data-tv-mode")).toBe("true");
+    expect(shell().getAttribute("data-active-tab")).toBe("playlists");
 
-    const tvView = findNode(tree, (el) => el.type === "TvSplitView");
-    expect(tvView).not.toBeNull();
-    expect((tvView!.props as { activeTab?: string; clockController?: unknown }).activeTab).toBe("playlists");
-    expect((tvView!.props as { clockController?: unknown }).clockController).toBe(mockClock);
+    const tvView = screen.getByTestId("mock-tv-split-view");
+    expect(tvView.getAttribute("data-active-tab")).toBe("playlists");
+    expect(tvView.getAttribute("data-has-clock")).toBe("true");
 
-    // 4. Transition back to Handheld via dock_audio_switched("undocked") — activeTab must stay "playlists"!
-    dockHandlers!.forEach((cb) => cb({ action: "undocked" }));
-
-    tree = renderTree();
-    shell = findNode(
-      tree,
-      (el) => (el.props as Record<string, unknown> | undefined)?.["data-testid"] === "deckify-modal-shell",
-    );
-    expect(shell?.props).toMatchObject({ "data-tv-mode": "false", "data-active-tab": "playlists" });
+    act(() => {
+      dockHandlers!.forEach((cb) => cb({ action: "undocked" }));
+    });
+    expect(shell().getAttribute("data-tv-mode")).toBe("false");
+    expect(shell().getAttribute("data-active-tab")).toBe("playlists");
   });
 });

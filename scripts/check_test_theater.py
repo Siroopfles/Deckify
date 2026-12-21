@@ -51,15 +51,6 @@ ALLOWLIST_PRAGMA: dict[str, int] = {
 
 # Check 2: manual vi.mock("react", ...) (plans 50-09, 50-10, 50-11)
 ALLOWLIST_REACT_MOCK: dict[str, int] = {
-    "src/app/modal/DeckifyExpandedModal.tabs.test.tsx": 1,  # plan 50-09
-    "src/app/modal/DeckifyExpandedModal.test.tsx": 1,  # plan 50-09
-    "src/app/modal/TvLayoutTransition.test.tsx": 1,  # plan 50-09
-    "src/app/overlay/DeckifyOverlay.test.tsx": 1,  # plan 50-09
-    "src/app/overlay/DeckifyOverlayWrapper.test.tsx": 1,  # plan 50-09
-    "src/app/overlay/PocketModeOverlay.test.tsx": 1,  # plan 50-09
-    "src/app/overlay/SilentBanner.test.tsx": 1,  # plan 50-09
-    "src/app/qam/QuickAccessMenu.test.tsx": 1,  # plan 50-09
-    "src/app/tv/TvSplitView.test.tsx": 1,  # plan 50-09
     "src/core/pluginRuntime.test.tsx": 1,  # plan 50-09
     "src/core/rpcClient.test.ts": 1,  # plan 50-09
     "src/core/steamMenu.test.ts": 1,  # plan 50-09
@@ -89,24 +80,11 @@ ALLOWLIST_REACT_MOCK: dict[str, int] = {
     "src/features/soundtracks/GameEqModal.test.tsx": 1,  # plan 50-10
     "src/features/soundtracks/SoundtracksTab.test.tsx": 1,  # plan 50-10
     "src/features/stats/StatsTab.test.tsx": 1,  # plan 50-10
-    "src/i18n/i18n.test.ts": 1,  # plan 50-09
-    "src/i18n/index.test.ts": 1,  # plan 50-09
     "src/phase49AppFeaturesHigh.test.ts": 1,  # plan 50-09
     "src/phase49CoreSharedHigh.test.ts": 1,  # plan 50-09
     "src/phase49Critical.test.ts": 1,  # plan 50-09
     "src/phase49FrontendMedium.test.ts": 1,  # plan 50-09
     "src/phase49Low.test.ts": 1,  # plan 50-09
-    "src/shared/components/CollectionActionModal.test.tsx": 1,  # plan 50-09
-    "src/shared/components/DeckifyErrorBoundary.test.tsx": 1,  # plan 50-09
-    "src/shared/components/DeckifyImage.test.ts": 1,  # plan 50-09
-    "src/shared/components/InteractiveRow.test.tsx": 1,  # plan 50-09
-    "src/shared/components/JamQrModal.test.tsx": 1,  # plan 50-09
-    "src/shared/components/Sidebar.test.tsx": 1,  # plan 50-09
-    "src/shared/components/TrackActionModal.test.tsx": 1,  # plan 50-09
-    "src/shared/components/VirtualList.test.tsx": 1,  # plan 50-09
-    "src/shared/hooks/usePlaybackClock.test.ts": 1,  # plan 50-09
-    "src/shared/utils/accentTheme.test.ts": 1,  # plan 50-09
-    "tests/unit/featureKillSwitches.test.tsx": 1,  # plan 50-09
 }
 
 # Check 3: sys.modules mutations outside tests/conftest.py (plans 50-04, 50-05)

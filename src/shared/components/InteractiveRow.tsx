@@ -36,6 +36,7 @@ export interface InteractiveRowProps {
   "data-row-key"?: string;
   "data-testid"?: string;
   "aria-label"?: string;
+  "aria-disabled"?: boolean;
 }
 
 export { formatMs } from "../../utils";
@@ -118,6 +119,7 @@ export function InteractiveRow({
   "data-row-key": dataRowKey,
   "data-testid": dataTestId,
   "aria-label": ariaLabel,
+  "aria-disabled": ariaDisabled,
 }: InteractiveRowProps) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -142,6 +144,7 @@ export function InteractiveRow({
     <Focusable
       noFocusRing
       aria-label={ariaLabel}
+      aria-disabled={ariaDisabled}
       data-deckify-list-item={dataDeckifyListItem}
       data-deckify-label={dataDeckifyLabel}
       data-row-key={dataRowKey}

@@ -4,14 +4,6 @@ vi.mock("@decky/api", () => ({
   callable: () => vi.fn(async () => ({ ok: false })),
 }));
 
-vi.mock("react", () => ({
-  useState: <T>(initial: T | (() => T)) => {
-    const val = typeof initial === "function" ? (initial as () => T)() : initial;
-    return [val, vi.fn()];
-  },
-  useEffect: vi.fn(),
-}));
-
 import {
   CLASSIC_SPOTIFY_GREEN,
   STEAMOS_DECK_BLUE,

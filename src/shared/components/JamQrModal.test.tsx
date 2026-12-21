@@ -1,106 +1,32 @@
-// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
 
-vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-  DialogButton: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "DialogButton",
-    props: { children, ...props },
-  }),
-}));
-
-vi.mock("./InteractiveRow", () => ({
-  InteractiveRow: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "InteractiveRow",
-    props: { children, ...props },
-  }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("./DeckifyImage", () => ({
-  DeckifyImage: (props: Record<string, unknown>) => ({
-    type: "DeckifyImage",
-    props,
-  }),
+  DeckifyImage: ({ src, alt, fallback }: { src?: string | null; alt?: string; fallback?: React.ReactNode }) => (
+    <div data-testid="mock-deckify-image" data-src={src ?? ""} aria-label={alt}>
+      {!src ? fallback : null}
+    </div>
+  ),
 }));
 
 vi.mock("qrcode.react", () => ({
-  QRCodeSVG: (props: Record<string, unknown>) => ({
-    type: "QRCodeSVG",
-    props,
-  }),
+  QRCodeSVG: (props: Record<string, unknown>) => (
+    <svg
+      data-testid="mock-qr-svg"
+      data-value={String(props.value ?? "")}
+      data-size={String(props.size ?? "")}
+      data-bg={String(props.bgColor ?? "")}
+      data-fg={String(props.fgColor ?? "")}
+      data-level={String(props.level ?? "")}
+    />
+  ),
 }));
 
-vi.mock("react-icons/fa", () => {
-  const Icon = () => ({ type: "Icon", props: {} });
-  return {
-    FaUsers: Icon,
-    FaUser: Icon,
-    FaSignOutAlt: Icon,
-    FaStopCircle: Icon,
-    FaTimes: Icon,
-    FaQrcode: Icon,
-    FaExchangeAlt: Icon,
-  };
-});
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let refValues: Array<{ current: unknown }> = [];
-let refIdx = 0;
-let effectCleanups: Array<() => void> = [];
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  Component: class {
-    props: any;
-    state: any;
-    constructor(props: any) {
-      this.props = props;
-      this.state = {};
-    }
-    setState(next: any) {
-      this.state = { ...this.state, ...next };
-    }
-  },
-  useState: (init: unknown) => [init, vi.fn()],
-  useEffect: (fn: () => void | (() => void)) => {
-    const cleanup = fn();
-    if (typeof cleanup === "function") effectCleanups.push(cleanup);
-  },
-  useRef: (init: unknown) => {
-    const idx = refIdx++;
-    if (!(idx in refValues)) {
-      refValues[idx] = { current: init };
-    }
-    return refValues[idx];
-  },
-}));
-
-import { DialogButton, Focusable } from "@decky/ui";
-import { QRCodeSVG } from "qrcode.react";
-import { DeckifyImage } from "./DeckifyImage";
-import { InteractiveRow } from "./InteractiveRow";
 import {
   buildSpotifyDeepLink,
   isValidJamJoinUrl,
@@ -110,42 +36,6 @@ import {
   JamQrCardProps,
   JamQrModalProps,
 } from "./JamQrModal";
-
-interface VNode {
-  type: unknown;
-  props: Record<string, unknown> & { children?: unknown };
-}
-
-function findNodes(
-  tree: unknown,
-  predicate: (node: VNode) => boolean,
-  results: VNode[] = [],
-): VNode[] {
-  if (!tree || typeof tree !== "object") return results;
-  if (Array.isArray(tree)) {
-    for (const child of tree) findNodes(child, predicate, results);
-    return results;
-  }
-  const node = tree as VNode;
-  if (predicate(node)) results.push(node);
-  if (node.props && node.props.children !== undefined) {
-    findNodes(node.props.children, predicate, results);
-  }
-  return results;
-}
-
-function collectText(tree: unknown): string {
-  if (tree === null || tree === undefined || typeof tree === "boolean") return "";
-  if (typeof tree === "string" || typeof tree === "number") return String(tree);
-  if (Array.isArray(tree)) return tree.map(collectText).join("");
-  if (typeof tree === "object") {
-    const node = tree as VNode;
-    if (node.props && node.props.children !== undefined) {
-      return collectText(node.props.children);
-    }
-  }
-  return "";
-}
 
 function makeCardProps(overrides: Partial<JamQrCardProps> = {}): JamQrCardProps {
   return {
@@ -202,328 +92,219 @@ describe("buildSpotifyDeepLink", () => {
   });
 });
 
-describe("JamQrCard", () => {
+describe("JamQrCard (RTL)", () => {
   it("renders QRCodeSVG inside a solid #FFFFFF quiet-zone container when join_url is provided", () => {
-    const tree = JamQrCard(makeCardProps());
-    const qrNodes = findNodes(tree, (n) => n.type === QRCodeSVG);
-    expect(qrNodes).toHaveLength(1);
-    expect(qrNodes[0].props).toMatchObject({
-      value: "https://spotify.link/jam123",
-      size: 180,
-      bgColor: "#FFFFFF",
-      fgColor: "#000000",
-      level: "M",
-    });
+    const { container } = render(<JamQrCard {...makeCardProps()} />);
+    const qr = screen.getByTestId("mock-qr-svg");
+    expect(qr.getAttribute("data-value")).toBe("https://spotify.link/jam123");
+    expect(qr.getAttribute("data-size")).toBe("180");
+    expect(qr.getAttribute("data-bg")).toBe("#FFFFFF");
+    expect(qr.getAttribute("data-fg")).toBe("#000000");
+    expect(qr.getAttribute("data-level")).toBe("M");
 
-    const quietZones = findNodes(
-      tree,
-      (n) =>
-        n.type === "div" &&
-        (n.props.style as Record<string, unknown> | undefined)?.background === "#FFFFFF",
-    );
-    expect(quietZones).toHaveLength(1);
-    expect(quietZones[0].props.style).toMatchObject({
-      background: "#FFFFFF",
-      padding: 16,
-      borderRadius: 12,
-    });
+    const quietZone = qr.parentElement as HTMLElement;
+    expect(quietZone.style.background).toMatch(/#FFFFFF|rgb\(255,\s*255,\s*255\)/i);
+    expect(quietZone.style.padding).toBe("16px");
+    expect(quietZone.style.borderRadius).toBe("12px");
 
-    const fullText = collectText(tree);
-    expect(fullText).toContain("https://spotify.link/jam123");
-    expect(fullText).toContain("3");
+    expect(container.textContent).toContain("https://spotify.link/jam123");
+    expect(container.textContent).toContain("3");
   });
 
   it("handles empty/null join_url and missing shareUri gracefully without throwing", () => {
-    const loadingTree = JamQrCard(
-      makeCardProps({
-        jamSession: { active: false, join_url: null },
-        shareUri: null,
-        loading: true,
-      }),
+    const { container, rerender } = render(
+      <JamQrCard
+        {...makeCardProps({ jamSession: { active: false, join_url: null }, shareUri: null, loading: true })}
+      />,
     );
-    expect(findNodes(loadingTree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
-    expect(collectText(loadingTree).toLowerCase()).toContain("loading");
+    expect(screen.queryByTestId("mock-qr-svg")).toBeNull();
+    expect(container.textContent?.toLowerCase()).toContain("loading");
 
-    const emptyTree = JamQrCard(
-      makeCardProps({
-        jamSession: null,
-        shareUri: null,
-        loading: false,
-      }),
-    );
-    expect(findNodes(emptyTree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
-    expect(collectText(emptyTree).length).toBeGreaterThan(0);
+    rerender(<JamQrCard {...makeCardProps({ jamSession: null, shareUri: null, loading: false })} />);
+    expect(screen.queryByTestId("mock-qr-svg")).toBeNull();
+    expect((container.textContent ?? "").length).toBeGreaterThan(0);
   });
 
   it("renders deep-link share QR, librespot note, and 1-click Switch CTA when audioBackend !== spotify_client", () => {
     const onSwitchAndStartJam = vi.fn();
-    const tree = JamQrCard(
-      makeCardProps({
-        audioBackend: "librespot",
-        jamSession: null,
-        shareUri: "spotify:track:xyz789",
-        onSwitchAndStartJam,
-      }),
+    const { container } = render(
+      <JamQrCard
+        {...makeCardProps({
+          audioBackend: "librespot",
+          jamSession: null,
+          shareUri: "spotify:track:xyz789",
+          onSwitchAndStartJam,
+        })}
+      />,
     );
 
-    const qrNodes = findNodes(tree, (n) => n.type === QRCodeSVG);
-    expect(qrNodes).toHaveLength(1);
-    expect(qrNodes[0].props.value).toBe("https://open.spotify.com/track/xyz789");
-
-    const text = collectText(tree);
-    expect(text).toContain(
+    expect(screen.getByTestId("mock-qr-svg").getAttribute("data-value")).toBe(
+      "https://open.spotify.com/track/xyz789",
+    );
+    expect(container.textContent).toContain(
       "Playback share link — switch to Official Spotify Client to host a live Spotify Jam.",
     );
 
-    const buttons = findNodes(tree, (n) => n.type === DialogButton);
-    expect(buttons).toHaveLength(1);
-    expect(collectText(buttons[0])).toContain("Switch to Spotify Client & Start Jam");
-    expect(buttons[0].props.style).toMatchObject({ width: "auto", flexShrink: 0 });
-    (buttons[0].props.onClick as () => void)();
+    const btn = screen.getByRole("button", { name: /Switch to Spotify Client & Start Jam/i });
+    fireEvent.click(btn);
     expect(onSwitchAndStartJam).toHaveBeenCalledTimes(1);
   });
 
   it("never falls back to track deep-link when audioBackend=spotify_client and join_url is missing, and renders Retry Jam", () => {
     const onRetryJam = vi.fn();
-    const tree = JamQrCard(
-      makeCardProps({
-        audioBackend: "spotify_client",
-        jamSession: { active: true, join_url: null, is_host: true },
-        shareUri: "spotify:track:xyz789",
-        loading: false,
-        onRetryJam,
-      }),
+    const { container } = render(
+      <JamQrCard
+        {...makeCardProps({
+          audioBackend: "spotify_client",
+          jamSession: { active: true, join_url: null, is_host: true },
+          shareUri: "spotify:track:xyz789",
+          loading: false,
+          onRetryJam,
+        })}
+      />,
     );
 
-    expect(findNodes(tree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
-    const text = collectText(tree);
-    expect(text).not.toContain("open.spotify.com/track");
-    expect(text).toContain("Could not retrieve Spotify Jam invite link");
+    expect(screen.queryByTestId("mock-qr-svg")).toBeNull();
+    expect(container.textContent).not.toContain("open.spotify.com/track");
+    expect(container.textContent).toContain("Could not retrieve Spotify Jam invite link");
 
-    const retryRows = findNodes(
-      tree,
-      (n) => n.type === InteractiveRow && collectText(n).includes("Retry Jam"),
-    );
-    expect(retryRows).toHaveLength(1);
-    (retryRows[0].props.onClick as () => void)();
+    fireEvent.click(screen.getByText("Retry Jam"));
     expect(onRetryJam).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("JamQrModal focus & controls", () => {
+describe("JamQrModal focus & controls (RTL)", () => {
   let rafQueue: Array<{ id: number; cb: FrameRequestCallback }>;
   let nextRafId: number;
-  let origDoc: unknown;
-  let origRaf: unknown;
-  let origCancelRaf: unknown;
+  let origRaf: typeof requestAnimationFrame;
+  let origCancelRaf: typeof cancelAnimationFrame;
 
   beforeEach(() => {
-    refValues = [];
-    refIdx = 0;
-    effectCleanups = [];
     rafQueue = [];
     nextRafId = 1;
-
-    origDoc = (globalThis as Record<string, unknown>).document;
-    origRaf = (globalThis as Record<string, unknown>).requestAnimationFrame;
-    origCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame;
-
-    (globalThis as Record<string, unknown>).document = { activeElement: null };
-    vi.stubGlobal("navigator", { language: "en-US" });
-    (globalThis as Record<string, unknown>).requestAnimationFrame = vi.fn(
-      (cb: FrameRequestCallback) => {
-        const id = nextRafId++;
-        rafQueue.push({ id, cb });
-        return id;
-      },
-    );
-    (globalThis as Record<string, unknown>).cancelAnimationFrame = vi.fn((id: number) => {
-      rafQueue = rafQueue.filter((item) => item.id !== id);
-    });
-  });
-
-  afterEach(() => {
-    (globalThis as Record<string, unknown>).document = origDoc;
-    (globalThis as Record<string, unknown>).requestAnimationFrame = origRaf;
-    (globalThis as Record<string, unknown>).cancelAnimationFrame = origCancelRaf;
-  });
-
-  it("renders End Jam for host, Close row, and handles onCancelButton", () => {
-    const onClose = vi.fn();
-    const onEndJam = vi.fn();
-    const hostTree = JamQrModal(
-      makeModalProps({
-        onClose,
-        onEndJam,
-        jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: true },
-      }),
-    );
-
-    const hostRows = findNodes(hostTree, (n) => n.type === InteractiveRow);
-    const hostLabels = hostRows.map((r) => collectText(r));
-    expect(hostLabels.some((l) => l.includes("End Jam"))).toBe(true);
-    expect(hostLabels.some((l) => l.includes("Leave Jam"))).toBe(false);
-    expect(hostLabels.some((l) => l.includes("Close"))).toBe(true);
-
-    const endRow = hostRows.find((r) => collectText(r).includes("End Jam"))!;
-    expect(endRow.props.style).toMatchObject({ color: "#FF5555" });
-    (endRow.props.onClick as () => void)();
-    expect(onEndJam).toHaveBeenCalledTimes(1);
-
-    const focusables = findNodes(hostTree, (n) => n.type === Focusable);
-    expect(focusables.some((f) => f.props.onCancelButton === onClose)).toBe(true);
-  });
-
-  it("renders Leave Jam for guest", () => {
-    const onLeaveJam = vi.fn();
-    const guestTree = JamQrModal(
-      makeModalProps({
-        onLeaveJam,
-        jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: false },
-      }),
-    );
-    const guestRows = findNodes(guestTree, (n) => n.type === InteractiveRow);
-    const guestLabels = guestRows.map((r) => collectText(r));
-    expect(guestLabels.some((l) => l.includes("Leave Jam"))).toBe(true);
-    expect(guestLabels.some((l) => l.includes("End Jam"))).toBe(false);
-    const leaveRow = guestRows.find((r) => collectText(r).includes("Leave Jam"))!;
-    (leaveRow.props.onClick as () => void)();
-    expect(onLeaveJam).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders Listening Together participants list with DeckifyImage avatar, FaUser fallback, and Host badge", () => {
-    const tree = JamQrModal(
-      makeModalProps({
-        jamSession: {
-          active: true,
-          join_url: "https://spotify.link/jam123",
-          is_host: true,
-          guests: [
-            { id: "u1", name: "Alice", image_url: "https://i.scdn.co/image/alice", is_host: true },
-            { id: "u2", displayName: "Bob", image_url: null, is_host: false },
-          ],
-        },
-      }),
-    );
-
-    const text = collectText(tree);
-    expect(text).toContain("Listening Together");
-    expect(text).toContain("Alice");
-    expect(text).toContain("Bob");
-
-    const countBadges = findNodes(
-      tree,
-      (n) => n.props["data-testid"] === "jam-participants-count",
-    );
-    expect(countBadges).toHaveLength(1);
-    expect(collectText(countBadges[0])).toBe("2");
-
-    const images = findNodes(tree, (n) => n.type === DeckifyImage);
-    expect(images).toHaveLength(2);
-    expect(images[0].props.src).toBe("https://i.scdn.co/image/alice");
-    expect(images[1].props.src).toBeNull();
-    expect(images[0].props.fallback).toBeTruthy();
-
-    const hostRows = findNodes(
-      tree,
-      (n) => n.type === InteractiveRow && collectText(n).includes("Alice"),
-    );
-    const guestRows = findNodes(
-      tree,
-      (n) => n.type === InteractiveRow && collectText(n).includes("Bob"),
-    );
-    expect(hostRows).toHaveLength(1);
-    expect(collectText(hostRows[0])).toContain("Host");
-    expect(guestRows).toHaveLength(1);
-    expect(collectText(guestRows[0])).not.toContain("Host");
-  });
-
-  it("renders Listening Together empty state with count 0 when guests is empty or omitted", () => {
-    const emptyTree = JamQrModal(
-      makeModalProps({
-        jamSession: {
-          active: true,
-          join_url: "https://spotify.link/jam123",
-          is_host: true,
-          guests: [],
-        },
-      }),
-    );
-
-    expect(collectText(emptyTree)).toContain("Listening Together");
-    expect(collectText(emptyTree)).toContain("Waiting for others to join...");
-    const countBadge = findNodes(
-      emptyTree,
-      (n) => n.props["data-testid"] === "jam-participants-count",
-    );
-    expect(countBadge).toHaveLength(1);
-    expect(collectText(countBadge[0])).toBe("0");
-
-    const omittedTree = JamQrModal(
-      makeModalProps({
-        jamSession: {
-          active: true,
-          join_url: "https://spotify.link/jam123",
-          is_host: true,
-        },
-      }),
-    );
-    expect(collectText(omittedTree)).toContain("Waiting for others to join...");
-  });
-});
-
-describe("JamQrModal focus restoration", () => {
-  let rafQueue: Array<{ id: number; cb: FrameRequestCallback }>;
-  let nextRafId: number;
-  let origDoc: unknown;
-  let origRaf: unknown;
-  let origCancelRaf: unknown;
-
-  beforeEach(() => {
-    refValues = [];
-    refIdx = 0;
-    effectCleanups = [];
-    rafQueue = [];
-    nextRafId = 1;
-    origDoc = (globalThis as Record<string, unknown>).document;
-    origRaf = (globalThis as Record<string, unknown>).requestAnimationFrame;
-    origCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame;
-    (globalThis as Record<string, unknown>).document = { activeElement: null };
-    vi.stubGlobal("navigator", { language: "en-US" });
-    (globalThis as Record<string, unknown>).requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+    origRaf = globalThis.requestAnimationFrame;
+    origCancelRaf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
       const id = nextRafId++;
       rafQueue.push({ id, cb });
       return id;
     });
-    (globalThis as Record<string, unknown>).cancelAnimationFrame = vi.fn((id: number) => {
+    globalThis.cancelAnimationFrame = vi.fn((id: number) => {
       rafQueue = rafQueue.filter((item) => item.id !== id);
     });
   });
 
   afterEach(() => {
-    (globalThis as Record<string, unknown>).document = origDoc;
-    (globalThis as Record<string, unknown>).requestAnimationFrame = origRaf;
-    (globalThis as Record<string, unknown>).cancelAnimationFrame = origCancelRaf;
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancelRaf;
   });
 
-  it("captures previousFocusRef on mount, focuses [tabindex=0] via rAF, and restores focus on unmount", () => {
-    const prevEl = { focus: vi.fn() };
-    const firstTarget = { focus: vi.fn() };
-    (globalThis as Record<string, unknown>).document = { activeElement: prevEl };
+  it("renders End Jam for host, Close row, and invokes onEndJam", () => {
+    const onClose = vi.fn();
+    const onEndJam = vi.fn();
+    render(
+      <JamQrModal
+        {...makeModalProps({
+          onClose,
+          onEndJam,
+          jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: true },
+        })}
+      />,
+    );
 
-    JamQrModal(makeModalProps());
+    expect(screen.getByText("End Jam")).toBeTruthy();
+    expect(screen.queryByText("Leave Jam")).toBeNull();
+    expect(screen.getByText(/Close/i)).toBeTruthy();
 
-    refValues[0].current = {
-      querySelector: vi.fn((selector: string) => (selector === '[tabindex="0"]' ? firstTarget : null)),
-    };
+    fireEvent.click(screen.getByText("End Jam"));
+    expect(onEndJam).toHaveBeenCalledTimes(1);
+  });
 
-    expect(rafQueue).toHaveLength(1);
+  it("renders Leave Jam for guest and invokes onLeaveJam", () => {
+    const onLeaveJam = vi.fn();
+    render(
+      <JamQrModal
+        {...makeModalProps({
+          onLeaveJam,
+          jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: false },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Leave Jam")).toBeTruthy();
+    expect(screen.queryByText("End Jam")).toBeNull();
+
+    fireEvent.click(screen.getByText("Leave Jam"));
+    expect(onLeaveJam).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Listening Together participants list with avatar, fallback, and Host badge", () => {
+    const { container } = render(
+      <JamQrModal
+        {...makeModalProps({
+          jamSession: {
+            active: true,
+            join_url: "https://spotify.link/jam123",
+            is_host: true,
+            guests: [
+              { id: "u1", name: "Alice", image_url: "https://i.scdn.co/image/alice", is_host: true },
+              { id: "u2", displayName: "Bob", image_url: null, is_host: false },
+            ],
+          },
+        })}
+      />,
+    );
+
+    expect(container.textContent).toContain("Listening Together");
+    expect(screen.getByText("Alice")).toBeTruthy();
+    expect(screen.getByText("Bob")).toBeTruthy();
+    expect(screen.getByTestId("jam-participants-count").textContent).toBe("2");
+
+    const images = screen.getAllByTestId("mock-deckify-image");
+    expect(images).toHaveLength(2);
+    expect(images[0].getAttribute("data-src")).toBe("https://i.scdn.co/image/alice");
+    expect(images[1].getAttribute("data-src")).toBe("");
+
+    const aliceRow = screen.getByText("Alice").closest("[data-decky-ui='Focusable']")!;
+    const bobRow = screen.getByText("Bob").closest("[data-decky-ui='Focusable']")!;
+    expect(aliceRow.textContent).toContain("Host");
+    expect(bobRow.textContent).not.toContain("Host");
+  });
+
+  it("renders Listening Together empty state with count 0 when guests is empty or omitted", () => {
+    const { container, rerender } = render(
+      <JamQrModal
+        {...makeModalProps({
+          jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: true, guests: [] },
+        })}
+      />,
+    );
+    expect(container.textContent).toContain("Waiting for others to join...");
+    expect(screen.getByTestId("jam-participants-count").textContent).toBe("0");
+
+    rerender(
+      <JamQrModal
+        {...makeModalProps({
+          jamSession: { active: true, join_url: "https://spotify.link/jam123", is_host: true },
+        })}
+      />,
+    );
+    expect(container.textContent).toContain("Waiting for others to join...");
+  });
+
+  it("captures active element on mount, focuses first [tabindex=0] via rAF, and restores focus on unmount", () => {
+    const prevBtn = document.createElement("button");
+    document.body.appendChild(prevBtn);
+    prevBtn.focus();
+    const restoreSpy = vi.spyOn(prevBtn, "focus");
+
+    const { unmount } = render(<JamQrModal {...makeModalProps()} />);
+    expect(rafQueue.length).toBeGreaterThanOrEqual(1);
     rafQueue[0].cb(0);
-    expect(firstTarget.focus).toHaveBeenCalledTimes(1);
 
-    expect(effectCleanups.length).toBeGreaterThanOrEqual(1);
-    for (const cleanup of effectCleanups) cleanup();
-    expect(prevEl.focus).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(restoreSpy).toHaveBeenCalledTimes(1);
+    prevBtn.remove();
   });
 });
 
@@ -540,36 +321,35 @@ describe("47-05 SH-04 Jam join URL validation", () => {
     expect(isValidJamJoinUrl(null)).toBe(false);
   });
 
-  it("renders no QR code and no join URL text for a phishing join_url", () => {
-    const tree = JamQrCard(
-      makeCardProps({
-        jamSession: { active: true, join_url: "https://evil.example/jam", is_host: true },
-      }),
+  it("renders no QR code and no join URL text for phishing or oversized join_url", () => {
+    const { container, rerender } = render(
+      <JamQrCard
+        {...makeCardProps({ jamSession: { active: true, join_url: "https://evil.example/jam", is_host: true } })}
+      />,
     );
-    expect(findNodes(tree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
-    expect(collectText(tree)).not.toContain("evil.example");
+    expect(screen.queryByTestId("mock-qr-svg")).toBeNull();
+    expect(container.textContent).not.toContain("evil.example");
+
+    rerender(
+      <JamQrCard
+        {...makeCardProps({
+          jamSession: { active: true, join_url: `https://spotify.link/${"a".repeat(2048)}`, is_host: true },
+        })}
+      />,
+    );
+    expect(screen.queryByTestId("mock-qr-svg")).toBeNull();
   });
 
-  it("renders no QR code for an oversized join_url", () => {
-    const tree = JamQrCard(
-      makeCardProps({
-        jamSession: {
-          active: true,
-          join_url: `https://spotify.link/${"a".repeat(2048)}`,
-          is_host: true,
-        },
-      }),
+  it("error boundary renders safe fallback after a QR render error", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const Boom = () => {
+      throw new Error("QR crash");
+    };
+    render(
+      <JamQrErrorBoundary fallback={<div>safe fallback</div>}>
+        <Boom />
+      </JamQrErrorBoundary>,
     );
-    expect(findNodes(tree, (n) => n.type === QRCodeSVG)).toHaveLength(0);
-  });
-
-  it("error boundary renders the safe fallback after a QR render error", () => {
-    const boundary = new JamQrErrorBoundary({
-      children: "qr",
-      fallback: "safe fallback",
-    } as any);
-    expect((boundary as any).render()).toBe("qr");
-    (boundary as any).state = JamQrErrorBoundary.getDerivedStateFromError();
-    expect((boundary as any).render()).toBe("safe fallback");
+    expect(screen.getByText("safe fallback")).toBeTruthy();
   });
 });

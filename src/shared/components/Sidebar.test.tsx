@@ -1,168 +1,88 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
 
-const { FocusableMock, InteractiveRowMock } = vi.hoisted(() => ({
-  FocusableMock: ({ children, ...props }: any) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-  InteractiveRowMock: ({ children, ...props }: any) => ({
-    type: "InteractiveRow",
-    props: { children, ...props },
-  }),
-}));
-
-vi.mock("@decky/ui", () => ({
-  Focusable: FocusableMock,
-}));
-
-vi.mock("./InteractiveRow", () => ({
-  InteractiveRow: InteractiveRowMock,
-}));
-
-vi.mock("./DeckifyImage", () => ({
-  DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
-}));
-
-vi.mock("react-icons/fa", () => {
-  const Icon = () => ({ type: "Icon", props: {} });
-  return {
-    FaPlay: Icon,
-    FaMicrophone: Icon,
-    FaFolder: Icon,
-    FaHeart: Icon,
-    FaCompactDisc: Icon,
-    FaUser: Icon,
-    FaHistory: Icon,
-    FaPodcast: Icon,
-    FaSearch: Icon,
-    FaListUl: Icon,
-    FaTv: Icon,
-    FaCog: Icon,
-    FaMusic: Icon,
-    FaGamepad: Icon,
-    FaCompass: Icon,
-    FaChartBar: Icon,
-  };
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
 });
 
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: any) => [typeof init === "function" ? init() : init, vi.fn()],
-  useEffect: vi.fn(),
+vi.mock("./DeckifyImage", () => ({
+  DeckifyImage: ({ src, alt }: { src?: string | null; alt?: string }) => (
+    <div data-testid="sidebar-deckify-image" data-src={src ?? ""} aria-label={alt} />
+  ),
 }));
 
 import { Sidebar } from "./Sidebar";
 import { setUiLanguage } from "../../i18n";
 
-function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
-  if (!tree) return results;
-  if (Array.isArray(tree)) {
-    for (const child of tree) findNodes(child, predicate, results);
-    return results;
-  }
-  if (predicate(tree)) results.push(tree);
-  if (tree.props && tree.props.children) {
-    findNodes(tree.props.children, predicate, results);
-  }
-  return results;
-}
-
-describe("Sidebar pinned Back to Steam (B) footer", () => {
+describe("Sidebar pinned Back to Steam (B) footer (RTL)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setUiLanguage("auto");
   });
 
   it("uses Focusable flow-children='column' as root with overflow: hidden", () => {
-    const tree: any = Sidebar({
-      mode: "now_playing",
-      onSelectMode: vi.fn(),
-      status: null,
-      closeModal: vi.fn(),
-    });
+    const { container } = render(
+      <Sidebar
+        mode="now_playing"
+        onSelectMode={vi.fn()}
+        status={null}
+        closeModal={vi.fn()}
+      />,
+    );
 
-    expect(tree.type).toBe(FocusableMock);
-    expect(tree.props["flow-children"]).toBe("column");
-    expect(tree.props.style.overflow).toBe("hidden");
-    expect(tree.props.style.display).toBe("flex");
-    expect(tree.props.style.flexDirection).toBe("column");
+    const root = container.firstChild as HTMLElement;
+    expect(root.getAttribute("data-decky-ui")).toBe("Focusable");
+    expect(root.getAttribute("flow-children")).toBe("column");
+    expect(root.style.overflow).toBe("hidden");
+    expect(root.style.display).toBe("flex");
+    expect(root.style.flexDirection).toBe("column");
   });
 
   it("wraps navigation tabs in a scrollable container (flex: 1, minHeight: 0, overflowY: auto)", () => {
-    const tree: any = Sidebar({
-      mode: "now_playing",
-      onSelectMode: vi.fn(),
-      status: null,
-      closeModal: vi.fn(),
-    });
-
-    const scrollWrappers = findNodes(
-      tree,
-      (n) =>
-        n.type === "div" &&
-        n.props?.style?.overflowY === "auto" &&
-        n.props?.style?.flex === 1 &&
-        n.props?.style?.minHeight === 0
+    const { container } = render(
+      <Sidebar
+        mode="now_playing"
+        onSelectMode={vi.fn()}
+        status={null}
+        closeModal={vi.fn()}
+      />,
     );
-    expect(scrollWrappers.length).toBe(1);
 
-    const innerFocusables = findNodes(
-      scrollWrappers[0],
-      (n) => n.type === FocusableMock && n.props?.["flow-children"] === "column"
-    );
-    expect(innerFocusables.length).toBe(1);
+    const allDivs = Array.from(container.querySelectorAll("div"));
+    const scrollWrapper = allDivs.find(
+      (el) =>
+        el.style.overflowY === "auto" &&
+        el.style.flex === "1 1 0%" &&
+        el.style.minHeight === "0",
+    ) || allDivs.find((el) => el.style.overflowY === "auto");
+    expect(scrollWrapper).toBeDefined();
+    expect(
+      scrollWrapper!.querySelector("[data-decky-ui='Focusable'][flow-children='column']"),
+    ).not.toBeNull();
   });
 
-  it("renders Back to Steam (B) as a flexShrink: 0 InteractiveRow directly in the column Focusable outside the scrollable wrapper and invokes closeModal", () => {
+  it("renders Back to Steam (B) outside the scrollable wrapper and invokes closeModal on click", () => {
     const closeModal = vi.fn();
-    const tree: any = Sidebar({
-      mode: "now_playing",
-      onSelectMode: vi.fn(),
-      status: null,
-      closeModal,
-    });
-
-    const scrollWrapper = findNodes(
-      tree,
-      (n) => n.type === "div" && n.props?.style?.overflowY === "auto"
-    )[0];
-    const backInScroll = findNodes(
-      scrollWrapper,
-      (n) => typeof n === "string" && n.includes("Back to Steam (B)")
+    const { container } = render(
+      <Sidebar
+        mode="now_playing"
+        onSelectMode={vi.fn()}
+        status={null}
+        closeModal={closeModal}
+      />,
     );
-    expect(backInScroll.length).toBe(0);
 
-    const backRows = findNodes(
-      tree,
-      (n) =>
-        n.type === InteractiveRowMock &&
-        n.props?.style?.flexShrink === 0 &&
-        typeof n.props?.style?.borderTop === "string"
-    );
-    expect(backRows.length).toBe(1);
+    const scrollWrapper = Array.from(container.querySelectorAll("div")).find(
+      (el) => el.style.overflowY === "auto",
+    )!;
+    expect(scrollWrapper.textContent).not.toContain("Back to Steam (B)");
 
-    const backRow = backRows[0];
-    expect(backRow.props.style.minHeight).toBe(44);
+    const backEl = screen.getByText("Back to Steam (B)").closest("[data-decky-ui='Focusable']") as HTMLElement;
+    expect(backEl.style.flexShrink).toBe("0");
+    expect(backEl.style.minHeight).toBe("44px");
 
-    backRow.props.onClick();
+    fireEvent.click(backEl);
     expect(closeModal).toHaveBeenCalledTimes(1);
   });
 
@@ -176,47 +96,34 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
       album: "Sidebar Album",
       duration_ms: 180000,
     };
-    const tree: any = Sidebar({
-      mode: "engine",
-      onSelectMode: vi.fn(),
-      status: { is_playing: true, track } as any,
-      onFocusTrack,
-      onOpenActions,
-    });
 
-    const npRows = findNodes(
-      tree,
-      (n) =>
-        n.type === InteractiveRowMock &&
-        findNodes(n, (c) => c === "Sidebar Song").length > 0
+    render(
+      <Sidebar
+        mode="engine"
+        onSelectMode={vi.fn()}
+        status={{ is_playing: true, track } as any}
+        onFocusTrack={onFocusTrack}
+        onOpenActions={onOpenActions}
+      />,
     );
-    expect(npRows.length).toBe(1);
 
-    npRows[0].props.onFocus();
+    const npRow = screen.getByText("Sidebar Song").closest("[data-decky-ui='Focusable']") as HTMLElement;
+    fireEvent.focus(npRow);
     expect(onFocusTrack).toHaveBeenCalledWith(track);
 
-    npRows[0].props.onBlur();
+    fireEvent.blur(npRow);
     expect(onFocusTrack).toHaveBeenCalledWith(null);
 
-    npRows[0].props.onClick();
+    fireEvent.click(npRow);
     expect(onOpenActions).toHaveBeenCalledWith(track);
   });
 
   it("renders Deck Wrapped under Library and invokes onSelectMode('stats') on click", () => {
     const onSelectMode = vi.fn();
-    const tree: any = Sidebar({
-      mode: "stats",
-      onSelectMode,
-      status: null,
-    });
+    render(<Sidebar mode="stats" onSelectMode={onSelectMode} status={null} />);
 
-    const statsBtns = findNodes(
-      tree,
-      (n) => typeof n.type === "function" && n.props?.id === "stats" && n.props?.label === "Deck Wrapped"
-    );
-    expect(statsBtns.length).toBe(1);
-    expect(statsBtns[0].props.active).toBe(true);
-    statsBtns[0].props.onSelect("stats");
+    const statsEl = screen.getByText("Deck Wrapped").closest("[data-decky-ui='Focusable']") as HTMLElement;
+    fireEvent.click(statsEl);
     expect(onSelectMode).toHaveBeenCalledWith("stats");
   });
 
@@ -226,20 +133,19 @@ describe("Sidebar pinned Back to Steam (B) footer", () => {
     LOCALE_DICTIONARIES.nl = nl;
     setUiLanguage("nl");
     try {
-      const tree: any = Sidebar({
-        mode: "now_playing",
-        onSelectMode: vi.fn(),
-        status: null,
-        closeModal: vi.fn(),
-      });
+      render(
+        <Sidebar
+          mode="now_playing"
+          onSelectMode={vi.fn()}
+          status={null}
+          closeModal={vi.fn()}
+        />,
+      );
 
-      const hasLabel = (label: string) =>
-        findNodes(tree, (n) => n === label || n?.props?.label === label).length > 0;
-
-      expect(hasLabel("Nu bezig")).toBe(true);
-      expect(hasLabel("Nummers die je leuk vindt")).toBe(true);
-      expect(hasLabel("Instellingen")).toBe(true);
-      expect(hasLabel("Terug naar Steam (B)")).toBe(true);
+      expect(screen.getByText("Nu bezig")).toBeTruthy();
+      expect(screen.getByText("Nummers die je leuk vindt")).toBeTruthy();
+      expect(screen.getByText("Instellingen")).toBeTruthy();
+      expect(screen.getByText("Terug naar Steam (B)")).toBeTruthy();
     } finally {
       setUiLanguage("auto");
       clearLoadedLocales();

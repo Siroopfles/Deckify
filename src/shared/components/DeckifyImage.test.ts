@@ -12,35 +12,6 @@ vi.mock("../../core/themeBus", () => ({
   useAccentTheme: () => ({ animationsSuspended: false }),
 }));
 
-// DeckifyImage.tsx is JSX and imports react hooks, but react is a peer
-// dependency (provided by Decky at runtime) and is not installed, so mock
-// react + the JSX runtimes like the other component suites (e.g.
-// JamQrModal.test.tsx). Without these the suite fails to even import.
-vi.mock("react", () => ({
-  useEffect: () => {},
-  useState: (init: any) => [typeof init === "function" ? init() : init, () => {}],
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
 import { getInitialDeckifyImageState } from "./DeckifyImage";
 import {
   ImageLruCache,
