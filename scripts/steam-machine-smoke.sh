@@ -193,7 +193,7 @@ echo "[PASS] Backend RPC/import smoke passed"
 # 8. Capture journalctl + latest Decky log and check for Traceback/ERROR
 ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "journalctl -u plugin_loader -n 150 --no-pager" \
   > "${OUT_DIR}/logs/plugin_loader.journal.log" 2>&1 || true
-ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "ls -t '${REMOTE_LOGS_DIR}'/*.log 2>/dev/null | head -1 | xargs -r tail -n 200" \
+ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "ls -t '${REMOTE_LOGS_DIR}'/*.log 2>/dev/null | head -1 | xargs -r -d '\n' tail -n 200" \
   > "${OUT_DIR}/logs/deckify.latest.log" 2>&1 || true
 
 if grep -E "Traceback \(most recent call last\)" "${OUT_DIR}/logs/deckify.latest.log" >/dev/null 2>&1; then
@@ -253,11 +253,27 @@ try {
   fs.writeFileSync(path.join(outDir, "smoke-results.json"), JSON.stringify(result, null, 2));
   console.log((result.summaryReport || []).join("\n"));
 
-  // Always save a non-empty screenshot artifact from Steam BPM or QAM
+  // Save a non-empty screenshot artifact from Steam Big Picture Mode or QAM (not the blank launcher tab)
   const shotPath = path.join(outDir, "screenshots", "qam-smoke.png");
-  const pages = browser.contexts().flatMap((c) => c.pages());
-  const target = pages[0] || page;
-  await target.screenshot({ path: shotPath }).catch(() => {});
+  const failShot = Array.isArray(result.failureScreenshots) ? result.failureScreenshots[0] : null;
+  if (failShot && fs.existsSync(failShot)) {
+    fs.copyFileSync(failShot, shotPath);
+  } else {
+    const steam = await browser.browserType().connectOverCDP("http://127.0.0.1:18080").catch(() => null);
+    if (steam) {
+      try {
+        const sPages = steam.contexts().flatMap((c) => c.pages());
+        const titles = await Promise.all(sPages.map((p) => p.title().catch(() => "")));
+        const qamOrBpm =
+          sPages.find((_, i) => titles[i] === "Steam Big Picture Mode") ||
+          sPages.find((_, i) => titles[i] === "QuickAccess_uid2") ||
+          sPages[0];
+        if (qamOrBpm) await qamOrBpm.screenshot({ path: shotPath }).catch(() => {});
+      } finally {
+        await steam.close().catch(() => {});
+      }
+    }
+  }
 
   if (!result.ok || (result.pageErrors && result.pageErrors.length > 0)) {
     process.exitCode = 1;

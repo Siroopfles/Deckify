@@ -523,6 +523,7 @@ async def _sync_device_bookmark_volume(self, data, item, track_id, is_playing) -
             "id": device["id"],
             "name": device.get("name", "Unknown"),
             "type": device.get("type", "unknown"),
+            "is_active": bool(device.get("is_active", True)),
         }
         prev_id = self._active_device.get("id") if self._active_device else None
         self._active_device = new_device

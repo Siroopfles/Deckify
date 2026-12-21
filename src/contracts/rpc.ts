@@ -514,6 +514,8 @@ export interface LyricsResult {
 export interface LyricsOffsetResult {
   ok: boolean;
   offset_ms?: number | null;
+  track_id?: string | null;
+  error?: string | null;
 }
 
 export interface PlaybackSpeedResult {

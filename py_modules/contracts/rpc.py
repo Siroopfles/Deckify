@@ -227,6 +227,8 @@ class LyricsOffsetResult:
 
     ok: bool
     offset_ms: int | None = None
+    track_id: str | None = None
+    error: str | None = None
 
 
 @contract(passthrough=False)

@@ -515,6 +515,8 @@ export const LyricsResultSchema = v.strictObject({
 export const LyricsOffsetResultSchema = v.strictObject({
   ok: v.boolean(),
   offset_ms: v.optional(v.nullable(v.number())),
+  track_id: v.optional(v.nullable(v.string())),
+  error: v.optional(v.nullable(v.string())),
 });
 
 export const PlaybackSpeedResultSchema = v.strictObject({
