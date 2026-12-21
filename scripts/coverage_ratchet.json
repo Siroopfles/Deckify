@@ -50,7 +50,7 @@
       "baseline_lines_pct": 92.46,
       "baseline_branches_pct": 67.65,
       "baseline_combined_pct": 88.84,
-      "floor": 88.0
+      "floor": 100.0
     }
   }
 }

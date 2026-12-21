@@ -25,7 +25,7 @@ for _dir in [
     os.path.join(os.path.dirname(__file__), "bin"),
 ]:
     if _dir and os.path.isdir(_dir) and _dir not in sys.path:
-        sys.path.insert(0, _dir)  # pragma: no cover
+        sys.path.insert(0, _dir)  # pragma: no cover -- Decky Loader sys.path bootstrap
 
 
 from py_modules.core import config as common  # noqa: E402
