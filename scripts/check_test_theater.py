@@ -43,7 +43,6 @@ SLEEP_RE = re.compile(r"\b(?:time\.sleep|asyncio\.sleep)\s*\(([^)]*)\)")
 
 # Check 1: pragma: no cover / v8 ignore without `-- <reason>` (plans 50-06, 50-07, 50-08)
 ALLOWLIST_PRAGMA: dict[str, int] = {
-    "main.py": 1,  # plan 50-07
     "py_modules/core/config.py": 2,  # plan 50-08
     "py_modules/domains/audio/lifecycle.py": 1,  # plan 50-08
 }
@@ -89,7 +88,6 @@ ALLOWLIST_REACT_MOCK: dict[str, int] = {
 # Check 3: sys.modules mutations outside tests/conftest.py (plans 50-04, 50-05)
 ALLOWLIST_SYS_MODULES: dict[str, int] = {
     "tests/e2e/test_e2e_requirements.py": 1,  # plan 50-04
-    "tests/integration/test_spotify.py": 1,  # plan 50-07 (pre-existing test_429_breaker_capped_at_60s failure)
     "tests/unit/test_discovery.py": 1,  # plan 50-08 (pre-existing retry_after cap failure)
     "tests/unit/test_domain_playback_audio_coverage_38.py": 1,  # plan 50-08 (pre-existing volume/radio failures)
     "tests/unit/test_soundtrack.py": 1,  # plan 50-06 (pre-existing bind_current_music failure)
@@ -156,7 +154,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/unit/test_py_modules.py": 19,  # plan 50-07
     "tests/unit/test_queue_studio.py": 14,  # plan 50-08
     "tests/unit/test_radio_waterfall.py": 4,  # plan 50-08
-    "tests/unit/test_rate_limiter_scheduler.py": 3,  # plan 50-07
+    "tests/unit/test_rate_limiter_scheduler.py": 2,  # plan 50-07
     "tests/unit/test_resilience.py": 2,  # plan 50-08
     "tests/unit/test_security_hardening.py": 6,  # plan 50-08
     "tests/unit/test_settings_v2_migration.py": 4,  # plan 50-08
@@ -179,15 +177,9 @@ ALLOWLIST_NO_ASSERT: dict[str, set[str]] = {}
 ALLOWLIST_SLEEPS: dict[str, int] = {
     "tests/e2e/test_e2e_requirements.py": 6,  # plan 50-04
     "tests/integration/test_chaos_resilience.py": 1,  # plan 50-08
-    "tests/integration/test_mpris.py": 2,  # plan 50-07
-    "tests/integration/test_spotify.py": 1,  # plan 50-07
     "tests/unit/test_core_coverage_38.py": 8,  # plan 50-08
     "tests/unit/test_device_and_engine.py": 2,  # plan 50-08
-    "tests/unit/test_final_coverage.py": 2,  # plan 50-07
-    "tests/unit/test_multi_account_oauth.py": 3,  # plan 50-07
     "tests/unit/test_phase49_core_int_medium.py": 1,  # plan 50-08
-    "tests/unit/test_py_modules.py": 1,  # plan 50-07
-    "tests/unit/test_rate_limiter_scheduler.py": 3,  # plan 50-07
     "tests/unit/test_resilience.py": 4,  # plan 50-08
     "tests/unit/test_security_hardening.py": 1,  # plan 50-08
     "tests/unit/test_supervisor.py": 2,  # plan 50-08

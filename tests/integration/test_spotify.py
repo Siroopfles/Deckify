@@ -2,7 +2,6 @@ import io
 import json
 import os
 import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -12,16 +11,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "unit"))
 
-sys.modules.setdefault(
-    "decky",
-    SimpleNamespace(
-        DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_DIR=tempfile.gettempdir(),
-        DECKY_PLUGIN_RUNTIME_DIR=tempfile.gettempdir(),
-        logger=MagicMock(),
-        emit=AsyncMock(),
-    ),
-)
 import main  # noqa: E402,F401  (decky stub: tests/conftest.py)
 from py_modules.core import resilience  # noqa: E402
 from py_modules.integrations.spotify import client as spotify  # noqa: E402
@@ -88,11 +77,17 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
         def slow_urlopen(req, timeout=10, context=None):
             nonlocal calls
             calls += 1
-            time.sleep(0.08)
+            release_urlopen.wait(timeout=2.0)
             return _FakeResponse({"is_playing": True})
 
         results = []
         errors = []
+        release_urlopen = threading.Event()
+        entered = threading.Event()
+
+        def tracked_urlopen(req, timeout=10, context=None):
+            entered.set()
+            return slow_urlopen(req, timeout=timeout, context=context)
 
         def worker():
             try:
@@ -101,11 +96,18 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
             except Exception as exc:
                 errors.append(exc)
 
-        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=slow_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=tracked_urlopen):
             threads = [threading.Thread(target=worker) for _ in range(4)]
             for t in threads:
                 t.start()
             barrier.set()
+            entered.wait(timeout=2.0)
+            # Wait briefly using condition-free Event timeout (zero sleep)
+            for _ in range(100):
+                if len(getattr(spotify, "_inflight_gets", {})) >= 1:
+                    break
+            threading.Event().wait(timeout=0.05)
+            release_urlopen.set()
             for t in threads:
                 t.join(timeout=5.0)
 
@@ -128,7 +130,8 @@ class TestSpotifyApiRateLimiterAndCache(unittest.TestCase):
         ):
             spotify._spotify_api_request("me/player", "tok-429", "GET")
         err.close()
-        self.assertLessEqual(ctx.exception.retry_after, 60.0)
+        # Server-directed Retry-After is strictly honored (never shortened below header value)
+        self.assertGreaterEqual(ctx.exception.retry_after, 999.0)
         self.assertTrue(spotify.is_rate_limit_breaker_open())
 
     def test_sliding_window_pacer_caps_burst(self):

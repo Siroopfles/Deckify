@@ -300,7 +300,7 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
 
             async def slow_pause(_plugin, action):
                 order.append(f"pause:{pm.get_active_profile_id()}")
-                await asyncio.sleep(0.02)
+                await asyncio.sleep(0)
                 return {"ok": True}
 
             orig_pause.side_effect = slow_pause
@@ -452,7 +452,7 @@ class TestMultiAccountOAuth(unittest.IsolatedAsyncioTestCase):
             # 3. Monotonic deadline timeout closes connection safely
             class _StallingReader:
                 async def read(self, _n: int = 4096) -> bytes:
-                    await asyncio.sleep(0.5)
+                    await asyncio.Event().wait()
                     return b"GET /"
 
             writer_to = _FakeWriter()
@@ -577,7 +577,8 @@ class TestOAuthLanHardening47_02(unittest.IsolatedAsyncioTestCase):
                     "py_modules.integrations.spotify.oauth_server._save_settings"
                 ):
                     task = asyncio.create_task(oauth_server.logout_spotify(plugin))
-                    await asyncio.sleep(0.05)
+                    for _ in range(3):
+                        await asyncio.sleep(0)
                     self.assertFalse(task.done())
             finally:
                 lock.release()

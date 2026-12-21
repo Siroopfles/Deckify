@@ -72,7 +72,8 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(mon._proc)
 
         # test _monitor_loop when stdout is None
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), \
+             patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec") as mock_exec:
             proc_no_out = MagicMock()
             proc_no_out.stdout = None
@@ -81,7 +82,8 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
             await mon._monitor_loop()
 
         # test _monitor_loop when line triggers sleep callback
-        with patch("os.path.exists", return_value=True), \
+        with patch("os.path.isfile", return_value=True), \
+             patch("os.access", return_value=True), \
              patch("asyncio.create_subprocess_exec") as mock_exec:
             proc_out = MagicMock()
             proc_out.stdout.readline = AsyncMock(return_value=b"PrepareForSleep=true\n")
@@ -475,7 +477,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_tasks_lifecycle_management(self):
         # 1. Start monitor when already running
-        mock_task = asyncio.create_task(asyncio.sleep(10))
+        mock_task = asyncio.create_task(asyncio.Event().wait())
         self.plugin._monitor_task = mock_task
         self.plugin._start_monitor()
         self.assertEqual(self.plugin._monitor_task, mock_task)
@@ -485,7 +487,7 @@ class FinalCoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.plugin._monitor_task)
 
         # 3. Start api poll when already running
-        mock_poll_task = asyncio.create_task(asyncio.sleep(10))
+        mock_poll_task = asyncio.create_task(asyncio.Event().wait())
         self.plugin._api_poll_task = mock_poll_task
         self.plugin._start_api_poll()
         self.assertEqual(self.plugin._api_poll_task, mock_poll_task)

@@ -2,6 +2,7 @@ import io
 import json
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from types import SimpleNamespace
@@ -96,11 +97,16 @@ class PyModulesCommonTests(unittest.IsolatedAsyncioTestCase):
         res = await core_process._exec(blocking_fn, 5, 7, timeout=2)
         self.assertEqual(res, 12)
 
-        def slow_fn():
-            time.sleep(0.5)
+        gate = threading.Event()
 
-        with self.assertRaises(TimeoutError):
-            await core_process._exec(slow_fn, timeout=0.05)
+        def slow_fn():
+            gate.wait(timeout=2.0)
+
+        try:
+            with self.assertRaises(TimeoutError):
+                await core_process._exec(slow_fn, timeout=0.05)
+        finally:
+            gate.set()
 
 
 class PyModulesImagesTests(unittest.TestCase):

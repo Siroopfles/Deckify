@@ -56,7 +56,13 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
         t_poll.start()
         bg_started.wait(timeout=1.0)
         poll_started.wait(timeout=1.0)
-        time.sleep(0.03)
+        # Wait until both background and poll threads are registered in the scheduler wait queue
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            with scheduler._cond:
+                if len(getattr(scheduler, "_waiters", ())) >= 2:
+                    break
+            threading.Event().wait(timeout=0.005)
 
         # PRIORITY_USER must immediately acquire a reserved token ahead of queued poll/background
         user_ok = scheduler.acquire(spotify_client.PRIORITY_USER, timeout=0.5)
@@ -87,7 +93,12 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
         def waiter(prio: int, timeout: float) -> None:
             ready.wait(timeout=1.0)
             if prio == spotify_client.PRIORITY_USER:
-                time.sleep(0.005)
+                deadline = time.monotonic() + 1.0
+                while time.monotonic() < deadline:
+                    with scheduler._cond:
+                        if len(getattr(scheduler, "_waiters", ())) >= 2:
+                            break
+                    threading.Event().wait(timeout=0.002)
             ok = scheduler.acquire(prio, timeout=timeout)
             if ok:
                 with order_lock:
@@ -118,18 +129,24 @@ class TestTokenBucketSchedulerAndBreakers(unittest.TestCase):
             hdrs={"Retry-After": "0.15"},
             fp=io.BytesIO(b""),
         )
-        with patch.object(spotify_client, "_BREAKER_BASE_SECONDS", 0.05), patch(
+        from tests.conftest import FakeClock
+
+        clock = FakeClock(auto_advance=False)
+        with patch.object(time, "monotonic", side_effect=clock.monotonic), patch.object(
+            spotify_client, "_BREAKER_BASE_SECONDS", 0.05
+        ), patch(
             "py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=err
-        ), self.assertRaises(spotify_client.SpotifyRateLimitError) as ctx:
-            spotify_client._spotify_api_request("me/player", "tok-429", "GET")
-        err.close()
+        ):
+            with self.assertRaises(spotify_client.SpotifyRateLimitError) as ctx:
+                spotify_client._spotify_api_request("me/player", "tok-429", "GET")
+            err.close()
 
-        self.assertGreaterEqual(ctx.exception.retry_after, 0.14)
-        self.assertTrue(spotify_client.is_rate_limit_breaker_open())
-        self.assertTrue(get_breaker("spotify_api").is_open())
+            self.assertGreaterEqual(ctx.exception.retry_after, 0.14)
+            self.assertTrue(spotify_client.is_rate_limit_breaker_open())
+            self.assertTrue(get_breaker("spotify_api").is_open())
 
-        time.sleep(0.2)
-        self.assertFalse(spotify_client.is_rate_limit_breaker_open())
+            clock.advance(0.2)
+            self.assertFalse(spotify_client.is_rate_limit_breaker_open())
 
     def test_lrclib_breaker_records_failures_and_short_circuits(self) -> None:
         lrclib_breaker = get_breaker("lrclib")

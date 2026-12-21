@@ -154,18 +154,17 @@ class TestMprisDbusSessionProtocol(unittest.IsolatedAsyncioTestCase):
         self.server_messages = []
         self.client_to_server_queue = asyncio.Queue()
 
+        self._accepted = asyncio.Event()
+
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
             self.bus_reader = reader
             self.bus_writer = writer
+            self._accepted.set()
 
         self.server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
         port = self.server.sockets[0].getsockname()[1]
         self.client_reader, self.client_writer = await asyncio.open_connection("127.0.0.1", port)
-        # Wait until server accepted
-        for _ in range(50):
-            if hasattr(self, "bus_reader"):
-                break
-            await asyncio.sleep(0.01)
+        await asyncio.wait_for(self._accepted.wait(), timeout=2.0)
 
     async def asyncTearDown(self):
         if hasattr(self, "session") and self.session:
@@ -251,7 +250,7 @@ class TestMprisDbusSessionProtocol(unittest.IsolatedAsyncioTestCase):
         # Dynamic Position while Playing
         self.session._playback_status = "Playing"
         self.session.update_position_anchor(10_000_000)
-        await asyncio.sleep(0.03)
+        self.session._position_anchor_mono -= 0.03
         pos_reply = await self._bus_call(
             11, mpris.DBUS_PROPERTIES_IFACE, "Get", "ss", [mpris.MPRIS_PLAYER_IFACE, "Position"]
         )
@@ -474,14 +473,16 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Metadata", last_changed2)
 
     async def test_mpris_proxy_supervision_external_vs_managed(self):
+        from py_modules.integrations.mpris import worker_manager as mpris_wm
+
         plugin = self._make_fake_plugin()
         bridge = mpris.MprisBridge(plugin)
 
         # Case 1: pgrep finds existing mpris-proxy -> do NOT spawn
         with (
-            patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"),
-            patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=0))),
-            patch.object(mpris.subprocess, "Popen") as mock_popen,
+            patch.object(mpris_wm.shutil, "which", return_value="/usr/bin/mpris-proxy"),
+            patch.object(mpris_wm, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=0))),
+            patch.object(mpris_wm.subprocess, "Popen") as mock_popen,
         ):
             await bridge._ensure_mpris_proxy()
             mock_popen.assert_not_called()
@@ -492,10 +493,10 @@ class TestMprisBridgeIntegration(unittest.IsolatedAsyncioTestCase):
         # Case 2: pgrep returns 1 -> spawn via _build_deck_command with LD_LIBRARY_PATH stripped
         fake_proc = MagicMock()
         with (
-            patch.object(mpris.shutil, "which", return_value="/usr/bin/mpris-proxy"),
-            patch.object(mpris, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=1))),
+            patch.object(mpris_wm.shutil, "which", return_value="/usr/bin/mpris-proxy"),
+            patch.object(mpris_wm, "_exec", AsyncMock(return_value=SimpleNamespace(returncode=1))),
             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/pyinstaller"}),
-            patch.object(mpris.subprocess, "Popen", return_value=fake_proc) as mock_popen,
+            patch.object(mpris_wm.subprocess, "Popen", return_value=fake_proc) as mock_popen,
         ):
             await bridge._ensure_mpris_proxy()
             mock_popen.assert_called_once()
