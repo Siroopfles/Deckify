@@ -1,53 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: unknown, props: Record<string, unknown>, key: unknown) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react", () => ({
-  useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, vi.fn()],
-  useEffect: vi.fn(),
-  useMemo: (fn: () => unknown) => fn(),
-  useRef: (init: unknown) => ({ current: init }),
-  useCallback: (fn: unknown) => fn,
-}));
-
-vi.mock("react-icons/fa", () => {
-  const Icon = () => ({ type: "Icon", props: {} });
-  return {
-    FaCheckCircle: Icon,
-    FaCheckSquare: Icon,
-    FaExclamationTriangle: Icon,
-    FaRegSquare: Icon,
-  };
-});
-
 vi.mock("@decky/api", () => ({
   toaster: { toast: vi.fn() },
 }));
 
-vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("../../core/rpcClient", () => ({
   rpcClient: {
@@ -55,17 +15,6 @@ vi.mock("../../core/rpcClient", () => ({
     cleanPlaylistTracks: vi.fn(),
     undoPlaylistClean: vi.fn(),
   },
-}));
-
-vi.mock("../../i18n", () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
-}));
-
-vi.mock("../../shared/components/InteractiveRow", () => ({
-  InteractiveRow: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "InteractiveRow",
-    props: { children, ...props },
-  }),
 }));
 
 import {

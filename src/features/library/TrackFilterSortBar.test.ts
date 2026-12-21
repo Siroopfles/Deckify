@@ -1,43 +1,17 @@
+import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
-  TextField: (props: any) => ({ type: "TextField", props }),
-  Dropdown: (props: any) => ({ type: "Dropdown", props }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  const base = createDeckyUiMock();
+  return {
+    ...base,
+    Dropdown: (props: Record<string, unknown>) =>
+      React.createElement(base.DropdownItem, props as Parameters<typeof base.DropdownItem>[0]),
+  };
+});
 
-vi.mock("../../shared/components/InteractiveRow", () => ({
-  InteractiveRow: ({ children, ...props }: any) => ({ type: "InteractiveRow", props: { children, ...props } }),
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, vi.fn()],
-  useEffect: () => {},
-  useRef: (init: any) => ({ current: init }),
-}));
-
-import { TextField } from "@decky/ui";
 import { TrackItem } from "../../contracts/types";
 import { setUiLanguage } from "../../i18n";
 import {
@@ -90,17 +64,6 @@ const SAMPLE_FEATURES: Record<string, AudioFeaturesEntry> = {
   // t3 intentionally uncached to test partial cache coverage
 };
 
-function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
-  if (!tree) return results;
-  if (Array.isArray(tree)) {
-    for (const child of tree) findNodes(child, predicate, results);
-    return results;
-  }
-  if (predicate(tree)) results.push(tree);
-  if (tree.props?.children) findNodes(tree.props.children, predicate, results);
-  return results;
-}
-
 describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
   beforeEach(() => {
     resetSessionTrackSort();
@@ -116,7 +79,6 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
   });
 
   it("sorts by all 5 modes in both asc and desc order", () => {
-    // Default / custom preserves input order regardless of direction
     expect(filterAndSortTracks(SAMPLE_TRACKS, { sortBy: "custom", sortDir: "asc" }).map((t) => t.id)).toEqual([
       "t1",
       "t2",
@@ -128,7 +90,6 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
       "t3",
     ]);
 
-    // Title
     expect(filterAndSortTracks(SAMPLE_TRACKS, { sortBy: "title", sortDir: "asc" }).map((t) => t.id)).toEqual([
       "t2",
       "t3",
@@ -140,7 +101,6 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
       "t2",
     ]);
 
-    // Artist
     expect(filterAndSortTracks(SAMPLE_TRACKS, { sortBy: "artist", sortDir: "asc" }).map((t) => t.id)).toEqual([
       "t3",
       "t2",
@@ -152,7 +112,6 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
       "t3",
     ]);
 
-    // Date Added
     expect(filterAndSortTracks(SAMPLE_TRACKS, { sortBy: "added_at", sortDir: "asc" }).map((t) => t.id)).toEqual([
       "t2",
       "t3",
@@ -164,7 +123,6 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
       "t2",
     ]);
 
-    // Duration
     expect(filterAndSortTracks(SAMPLE_TRACKS, { sortBy: "duration", sortDir: "asc" }).map((t) => t.id)).toEqual([
       "t2",
       "t1",
@@ -212,40 +170,45 @@ describe("TrackFilterSortBar helpers (LIB-02 / D-06 / D-07)", () => {
     ).toEqual(["t2"]);
   });
 
-  it("renders flow-children='horizontal', no autoFocus, clear button, sort controls, and active filter dot", () => {
+  it("renders flow-children='horizontal', no autoFocus, clear button, sort controls, focus behavior, and active filter dot", () => {
     const onQueryChange = vi.fn();
     const onSortByChange = vi.fn();
     const onSortDirToggle = vi.fn();
     const onOpenAudioFilter = vi.fn();
 
-    const tree: any = TrackFilterSortBar({
-      query: "char",
-      onQueryChange,
-      sortBy: "title",
-      sortDir: "desc",
-      onSortByChange,
-      onSortDirToggle,
-      onOpenAudioFilter,
-      audioFilterActive: true,
-    });
+    const { container } = render(
+      React.createElement(TrackFilterSortBar, {
+        query: "char",
+        onQueryChange,
+        sortBy: "title",
+        sortDir: "desc",
+        onSortByChange,
+        onSortDirToggle,
+        onOpenAudioFilter,
+        audioFilterActive: true,
+      }),
+    );
 
-    expect(tree.props["flow-children"]).toBe("horizontal");
-    const inputs = findNodes(tree, (n) => n.type === TextField);
-    expect(inputs).toHaveLength(1);
-    expect(inputs[0].props.autoFocus).toBeUndefined();
+    const bar = container.querySelector('[flow-children="horizontal"]');
+    expect(bar).not.toBeNull();
 
-    const clearBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "playlist-search-clear-btn")[0];
+    const input = container.querySelector("input[type='text']") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(input.value).toBe("char");
+    expect(document.activeElement).not.toBe(input);
+
+    const clearBtn = screen.getByTestId("playlist-search-clear-btn");
+    fireEvent.focus(clearBtn);
     expect(clearBtn).toBeDefined();
-    clearBtn.props.onClick();
+    fireEvent.click(clearBtn);
     expect(onQueryChange).toHaveBeenCalledWith("");
 
-    const sortDirBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "playlist-sort-dir-btn")[0];
-    expect(sortDirBtn).toBeDefined();
-    expect(sortDirBtn.props["aria-label"]).toBe("Descending");
-    sortDirBtn.props.onClick();
+    const sortDirBtn = screen.getByTestId("playlist-sort-dir-btn");
+    expect(sortDirBtn.getAttribute("aria-label")).toBe("Descending");
+    fireEvent.focus(sortDirBtn);
+    fireEvent.click(sortDirBtn);
     expect(onSortDirToggle).toHaveBeenCalledTimes(1);
 
-    const filterDot = findNodes(tree, (n) => n.props?.["data-testid"] === "playlist-audio-filter-dot")[0];
-    expect(filterDot).toBeDefined();
+    expect(screen.getByTestId("playlist-audio-filter-dot")).not.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mockGetPlaylists = vi.fn();
 const mockGetSavedAlbums = vi.fn();
@@ -6,96 +7,27 @@ const mockSearchSpotify = vi.fn();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
-    if (name === "get_playlists") return (...args: any[]) => mockGetPlaylists(...args);
-    if (name === "get_saved_albums") return (...args: any[]) => mockGetSavedAlbums(...args);
-    if (name === "search_spotify") return (...args: any[]) => mockSearchSpotify(...args);
+    if (name === "get_playlists") return (...args: unknown[]) => mockGetPlaylists(...args);
+    if (name === "get_saved_albums") return (...args: unknown[]) => mockGetSavedAlbums(...args);
+    if (name === "search_spotify") return (...args: unknown[]) => mockSearchSpotify(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
 }));
 
-vi.mock("@decky/ui", () => ({
-  ModalRoot: ({ children, ...props }: any) => ({ type: "ModalRoot", props: { children, ...props } }),
-  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
-  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
-  TextField: (props: any) => ({ type: "TextField", props }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("../../shared/components/DeckifyImage", () => ({
-  DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
-}));
-
-vi.mock("react-icons/fa", () => ({
-  FaMusic: () => ({ type: "FaMusic" }),
-  FaCompactDisc: () => ({ type: "FaCompactDisc" }),
-  FaSearch: () => ({ type: "FaSearch" }),
-  FaTimes: () => ({ type: "FaTimes" }),
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let stateValues: any[] = [];
-let stateIdx = 0;
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: any) => {
-    const idx = stateIdx++;
-    if (!(idx in stateValues)) {
-      stateValues[idx] = typeof init === "function" ? init() : init;
-    }
-    const setter = (val: any) => {
-      stateValues[idx] = typeof val === "function" ? val(stateValues[idx]) : val;
-    };
-    return [stateValues[idx], setter];
-  },
-  useEffect: (fn: any) => fn(),
-  useRef: (init: any) => ({ current: init }),
+  DeckifyImage: (props: Record<string, unknown>) => (
+    <div data-testid="deckify-image" data-src={String(props.src ?? "")} />
+  ),
 }));
 
 import { PlaylistPickerModal } from "./PlaylistPickerModal";
-import { InteractiveRow } from "../../shared/components/InteractiveRow";
 import { toSelection } from "../soundtracks/soundtrackUtils";
-
-function typeName(n: any): string {
-  return typeof n?.type === "string" ? n.type : n?.type?.name || "";
-}
-
-function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
-  if (!tree) return results;
-  if (Array.isArray(tree)) {
-    for (const child of tree) findNodes(child, predicate, results);
-    return results;
-  }
-  if (predicate(tree)) results.push(tree);
-  if (tree.props && tree.props.children) {
-    findNodes(tree.props.children, predicate, results);
-  }
-  return results;
-}
-
-function findText(tree: any): string {
-  if (!tree) return "";
-  if (typeof tree === "string" || typeof tree === "number") return String(tree);
-  if (Array.isArray(tree)) return tree.map(findText).join(" ");
-  if (tree.props && tree.props.children) return findText(tree.props.children);
-  return "";
-}
+import { setUiLanguage } from "../../i18n";
 
 const samplePlaylists = [
   { id: "p1", name: "Synthwave Mix", uri: "spotify:playlist:p1", image_url: "https://i.scdn.co/p1.jpg", track_count: 25 },
@@ -107,71 +39,71 @@ const sampleAlbums = [
 describe("PlaylistPickerModal Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal("navigator", { language: "en-US" });
-    stateValues = [];
-    stateIdx = 0;
+    setUiLanguage("en");
     mockGetPlaylists.mockResolvedValue({ ok: true, playlists: samplePlaylists });
     mockGetSavedAlbums.mockResolvedValue({ ok: true, albums: sampleAlbums });
     mockSearchSpotify.mockResolvedValue({ ok: true, playlists: samplePlaylists, albums: sampleAlbums });
   });
 
   it("renders null when closed", () => {
-    const tree = PlaylistPickerModal({
-      isOpen: false,
-      onClose: vi.fn(),
-      onSelect: vi.fn(),
-    });
-    expect(tree).toBeNull();
+    const { container } = render(
+      <PlaylistPickerModal isOpen={false} onClose={vi.fn()} onSelect={vi.fn()} />,
+    );
+    expect(container.firstChild).toBeNull();
   });
 
-  it("renders My Playlists, My Albums, and Spotify Search tabs (D-05)", () => {
-    const tree = PlaylistPickerModal({
-      isOpen: true,
-      onClose: vi.fn(),
-      onSelect: vi.fn(),
-      initialPlaylists: samplePlaylists,
-      initialAlbums: sampleAlbums,
+  it("renders My Playlists, My Albums, and Spotify Search tabs and switches with focus feedback (D-05)", async () => {
+    render(
+      <PlaylistPickerModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        initialPlaylists={samplePlaylists}
+        initialAlbums={sampleAlbums}
+      />,
+    );
+
+    expect(screen.getByText("Select Soundtrack Music")).not.toBeNull();
+    expect(screen.getByText("My Playlists")).not.toBeNull();
+    expect(screen.getByText("My Albums")).not.toBeNull();
+    expect(screen.getByText("Spotify Search")).not.toBeNull();
+
+    const albumsTabBtn = screen.getByText("My Albums").closest('[data-decky-ui="Focusable"]') as HTMLElement;
+    expect(albumsTabBtn).not.toBeNull();
+    fireEvent.focus(albumsTabBtn);
+    fireEvent.click(albumsTabBtn);
+    await waitFor(() => {
+      expect(screen.getByText("Tron Legacy OST")).not.toBeNull();
     });
 
-    const text = findText(tree);
-    expect(text).toContain("Select Soundtrack Music");
-    expect(text).toContain("My Playlists");
-    expect(text).toContain("My Albums");
-    expect(text).toContain("Spotify Search");
-
-    // Switch to My Albums tab
-    const tabRows = findNodes(tree, (n) => n.type === InteractiveRow);
-    const albumsTabBtn = tabRows.find((r) => findText(r).includes("My Albums"));
-    expect(albumsTabBtn).toBeDefined();
-    albumsTabBtn.props.onClick();
-    expect(stateValues[0]).toBe("albums");
-
-    // Switch to Spotify Search tab
-    const searchTabBtn = tabRows.find((r) => findText(r).includes("Spotify Search"));
-    expect(searchTabBtn).toBeDefined();
-    searchTabBtn.props.onClick();
-    expect(stateValues[0]).toBe("search");
+    const searchTabBtn = screen.getByText("Spotify Search").closest('[data-decky-ui="Focusable"]') as HTMLElement;
+    expect(searchTabBtn).not.toBeNull();
+    fireEvent.focus(searchTabBtn);
+    fireEvent.click(searchTabBtn);
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/search/i)).not.toBeNull();
+    });
   });
 
   it("invokes onSelect with { uri, name, image } and closes modal when clicking an item", () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
 
-    const tree = PlaylistPickerModal({
-      isOpen: true,
-      onClose,
-      onSelect,
-      initialPlaylists: samplePlaylists,
-      initialAlbums: sampleAlbums,
-    });
+    render(
+      <PlaylistPickerModal
+        isOpen={true}
+        onClose={onClose}
+        onSelect={onSelect}
+        initialPlaylists={samplePlaylists}
+        initialAlbums={sampleAlbums}
+      />,
+    );
 
-    const itemRow = findNodes(
-      tree,
-      (n) => n.type === InteractiveRow && findText(n).includes("Synthwave Mix")
-    )[0];
-    expect(itemRow).toBeDefined();
+    const itemRow = screen.getByText("Synthwave Mix").closest('[data-decky-ui="Focusable"]') as HTMLElement;
+    expect(itemRow).not.toBeNull();
 
-    itemRow.props.onClick();
+    fireEvent.focus(itemRow);
+    fireEvent.click(itemRow);
     expect(onSelect).toHaveBeenCalledWith({
       uri: "spotify:playlist:p1",
       name: "Synthwave Mix",
@@ -182,42 +114,39 @@ describe("PlaylistPickerModal Component", () => {
 
   it("closes modal when clicking Close button", () => {
     const onClose = vi.fn();
-    const tree = PlaylistPickerModal({
-      isOpen: true,
-      onClose,
-      onSelect: vi.fn(),
-      initialPlaylists: samplePlaylists,
-    });
+    render(
+      <PlaylistPickerModal
+        isOpen={true}
+        onClose={onClose}
+        onSelect={vi.fn()}
+        initialPlaylists={samplePlaylists}
+      />,
+    );
 
-    const closeBtn = findNodes(tree, (n) => typeName(n) === "DialogButton" && findText(n).includes("Close"))[0];
-    expect(closeBtn).toBeDefined();
-    closeBtn.props.onClick();
+    const closeBtn = screen.getByRole("button", { name: /Close/i });
+    fireEvent.focus(closeBtn);
+    fireEvent.click(closeBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("queries playlists and saved albums at offset 0 and supports showModal closeModal (Gap 2)", () => {
+  it("queries playlists and saved albums at offset 0 and supports showModal closeModal (Gap 2)", async () => {
     const closeModal = vi.fn();
     const onSelect = vi.fn();
 
-    // Default isOpen=true, fetches playlists at offset 0
-    PlaylistPickerModal({
-      closeModal,
-      onSelect,
-    });
-    expect(mockGetPlaylists).toHaveBeenCalledWith(0);
+    render(<PlaylistPickerModal closeModal={closeModal} onSelect={onSelect} />);
 
-    // Switch to albums tab and re-render to fetch saved albums at offset 0
-    stateValues[0] = "albums";
-    stateIdx = 0;
-    const tree = PlaylistPickerModal({
-      closeModal,
-      onSelect,
-      initialPlaylists: samplePlaylists,
+    await waitFor(() => {
+      expect(mockGetPlaylists).toHaveBeenCalledWith(0);
     });
-    expect(mockGetSavedAlbums).toHaveBeenCalledWith(0);
 
-    const closeBtn = findNodes(tree, (n) => typeName(n) === "DialogButton" && findText(n).includes("Close"))[0];
-    closeBtn.props.onClick();
+    const albumsTabBtn = screen.getByText("My Albums").closest('[data-decky-ui="Focusable"]') as HTMLElement;
+    fireEvent.click(albumsTabBtn);
+    await waitFor(() => {
+      expect(mockGetSavedAlbums).toHaveBeenCalledWith(0);
+    });
+
+    const closeBtn = screen.getByRole("button", { name: /Close/i });
+    fireEvent.click(closeBtn);
     expect(closeModal).toHaveBeenCalledTimes(1);
   });
 

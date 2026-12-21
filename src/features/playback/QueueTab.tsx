@@ -328,7 +328,10 @@ function renderReorderButton(isGrabbed: boolean, onGrabToggle: () => void) {
   return (
     <InteractiveRow
       aria-label="Reorder track"
-      onClick={onGrabToggle}
+      onClick={(e) => {
+        e?.stopPropagation?.();
+        onGrabToggle();
+      }}
       style={{
         ...COMPACT_BTN_STYLE,
         background: isGrabbed ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)" : COMPACT_BTN_STYLE.background,
@@ -358,7 +361,8 @@ function renderQueueInlineControls(opts: {
       {onRemoveQueueTrack && (
         <InteractiveRow
           aria-label="Remove track"
-          onClick={() => {
+          onClick={(e) => {
+            e?.stopPropagation?.();
             if (adjacentRowKey && typeof document !== "undefined" && typeof requestAnimationFrame === "function") {
               requestAnimationFrame(() => {
                 const row = document.querySelector(

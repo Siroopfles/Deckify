@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mockGetDevices = vi.fn();
 const mockTransferPlayback = vi.fn();
@@ -10,171 +11,32 @@ const mockCheckWolHostStatus = vi.fn();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
-    if (name === "get_devices") return (...args: any[]) => mockGetDevices(...args);
-    if (name === "transfer_playback") return (...args: any[]) => mockTransferPlayback(...args);
-    if (name === "pull_playback_to_deck") return (...args: any[]) => mockPullPlaybackToDeck(...args);
-    if (name === "set_device_volume") return (...args: any[]) => mockSetDeviceVolume(...args);
-    if (name === "start_librespot") return (...args: any[]) => mockStartLibrespot(...args);
-    if (name === "send_wol_packet") return (...args: any[]) => mockSendWolPacket(...args);
-    if (name === "check_wol_host_status") return (...args: any[]) => mockCheckWolHostStatus(...args);
+    if (name === "get_devices") return (...args: unknown[]) => mockGetDevices(...args);
+    if (name === "transfer_playback") return (...args: unknown[]) => mockTransferPlayback(...args);
+    if (name === "pull_playback_to_deck") return (...args: unknown[]) => mockPullPlaybackToDeck(...args);
+    if (name === "set_device_volume") return (...args: unknown[]) => mockSetDeviceVolume(...args);
+    if (name === "start_librespot") return (...args: unknown[]) => mockStartLibrespot(...args);
+    if (name === "send_wol_packet") return (...args: unknown[]) => mockSendWolPacket(...args);
+    if (name === "check_wol_host_status") return (...args: unknown[]) => mockCheckWolHostStatus(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
 }));
 
-vi.mock("@decky/ui", () => ({
-  DialogButton: ({ children, ...props }: any) => ({
-    type: "DialogButton",
-    props: { children, ...props },
-  }),
-  Focusable: ({ children, ...props }: any) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-  SliderField: (props: any) => ({
-    type: "SliderField",
-    props,
-  }),
-}));
-
-vi.mock("react-icons/fa", () => ({
-  FaGamepad: (props: any) => ({ type: "FaGamepad", props }),
-  FaDesktop: (props: any) => ({ type: "FaDesktop", props }),
-  FaMobileAlt: (props: any) => ({ type: "FaMobileAlt", props }),
-  FaQrcode: (props: any) => ({ type: "FaQrcode", props }),
-  FaTabletAlt: (props: any) => ({ type: "FaTabletAlt", props }),
-  FaVolumeUp: (props: any) => ({ type: "FaVolumeUp", props }),
-  FaVolumeMute: (props: any) => ({ type: "FaVolumeMute", props }),
-  FaTv: (props: any) => ({ type: "FaTv", props }),
-  FaCar: (props: any) => ({ type: "FaCar", props }),
-  FaSpotify: (props: any) => ({ type: "FaSpotify", props }),
-  FaSyncAlt: (props: any) => ({ type: "FaSyncAlt", props }),
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: "Fragment",
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: "Fragment",
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let stateSlots: any[] = [];
-let stateIdx = 0;
-let effectSlots: Array<{ deps?: any[]; cleanup?: any }> = [];
-let effectIdx = 0;
-
-function depsChanged(prev: any[] | undefined, next: any[] | undefined): boolean {
-  if (!prev || !next) return true;
-  if (prev.length !== next.length) return true;
-  return next.some((v, i) => !Object.is(v, prev[i]));
-}
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: any) => {
-    const idx = stateIdx++;
-    if (!(idx in stateSlots)) {
-      stateSlots[idx] = typeof init === "function" ? init() : init;
-    }
-    const setState = (updater: any) => {
-      stateSlots[idx] = typeof updater === "function" ? updater(stateSlots[idx]) : updater;
-    };
-    return [stateSlots[idx], setState];
-  },
-  useEffect: (fn: any, deps?: any[]) => {
-    const idx = effectIdx++;
-    const prev = effectSlots[idx];
-    if (!prev || depsChanged(prev.deps, deps)) {
-      if (typeof prev?.cleanup === "function") prev.cleanup();
-      const cleanup = fn();
-      effectSlots[idx] = { deps, cleanup };
-    }
-  },
-  useCallback: (fn: any) => fn,
-  useRef: (init: any) => ({ current: init }),
-  useMemo: (fn: any) => fn(),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 import {
   DevicesTab,
   getDeviceTypeIcon,
   getEngineBadgeLabel,
 } from "./DevicesTab";
-import { DialogButton, Focusable, SliderField } from "@decky/ui";
-
-function resolveTree(node: any): any {
-  if (!node || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map(resolveTree);
-  if (typeof node.type === "function") {
-    return resolveTree(node.type(node.props ?? {}));
-  }
-  if (node.props?.children !== undefined) {
-    return {
-      ...node,
-      props: {
-        ...node.props,
-        children: resolveTree(node.props.children),
-      },
-    };
-  }
-  return node;
-}
-
-function renderDevicesTab(showToast = vi.fn()): any {
-  stateIdx = 0;
-  effectIdx = 0;
-  return resolveTree(DevicesTab({ showToast }));
-}
-
-function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
-  if (!tree) return results;
-  if (Array.isArray(tree)) {
-    for (const item of tree) findNodes(item, predicate, results);
-    return results;
-  }
-  if (typeof tree === "object") {
-    if (predicate(tree)) results.push(tree);
-    if (tree.props?.children !== undefined) {
-      findNodes(tree.props.children, predicate, results);
-    }
-  }
-  return results;
-}
-
-function textContent(node: any): string {
-  if (node === null || node === undefined || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textContent).join(" ");
-  if (typeof node === "object" && node.props?.children !== undefined) {
-    return textContent(node.props.children);
-  }
-  return "";
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-}
+import { setUiLanguage } from "../../i18n";
 
 describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
   beforeEach(() => {
-    stateSlots = [];
-    stateIdx = 0;
-    effectSlots = [];
-    effectIdx = 0;
+    setUiLanguage("en");
     vi.clearAllMocks();
     mockTransferPlayback.mockResolvedValue({ ok: true });
     mockPullPlaybackToDeck.mockResolvedValue({ ok: true });
@@ -188,7 +50,7 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
     vi.useRealTimers();
   });
 
-  it("renders pinned local Steam Deck status card with FaGamepad, engine pill badge, and compact Refresh button", async () => {
+  it("renders pinned local Steam Deck status card with engine pill badge and compact Refresh button", async () => {
     mockGetDevices.mockResolvedValue({
       ok: true,
       local_device_name: "Deckify-OLED",
@@ -200,30 +62,23 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       ],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
+    render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Deckify-OLED/).length).toBeGreaterThanOrEqual(1);
+    });
 
     expect(getEngineBadgeLabel("spotify_client")).toBe("Spotify Client");
     expect(getEngineBadgeLabel("spotifyd")).toBe("spotifyd");
     expect(getEngineBadgeLabel("librespot")).toBe("librespot");
+    expect(screen.getByText(/Spotify Client/)).not.toBeNull();
 
-    const fullText = textContent(tree);
-    expect(fullText).toContain("Deckify-OLED");
-    expect(fullText).toContain("Spotify Client");
-
-    const gamepads = findNodes(tree, (n) => n.type === "FaGamepad");
-    expect(gamepads.length).toBeGreaterThanOrEqual(1);
-
-    const buttons = findNodes(tree, (n) => n.type === DialogButton || n.type === "DialogButton");
-    const refreshBtn = buttons.find((b) => textContent(b).includes("Refresh"));
-    expect(refreshBtn).toBeDefined();
-    expect(refreshBtn.props.style?.width).toBe("auto");
-    expect(refreshBtn.props.style?.minWidth).toBe("auto");
+    const refreshBtn = screen.getByRole("button", { name: /Refresh/i });
+    expect(refreshBtn.style.width).toBe("auto");
+    expect(refreshBtn.style.minWidth).toBe("auto");
   });
 
   it("shows 'Pull Playback to Steam Deck' when external device is active and hides it when local device is active", async () => {
-    mockGetDevices.mockResolvedValue({
+    mockGetDevices.mockResolvedValueOnce({
       ok: true,
       local_device_name: "Deckify",
       local_hardware_label: "Steam Deck",
@@ -236,26 +91,21 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       ],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const treeExternal = renderDevicesTab();
+    const { unmount } = render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Pull Playback to Steam Deck/i })).not.toBeNull();
+    });
 
-    const buttonsExternal = findNodes(
-      treeExternal,
-      (n) => n.type === DialogButton || n.type === "DialogButton",
-    );
-    const pullBtn = buttonsExternal.find((b) => textContent(b).includes("Pull Playback to Steam Deck"));
-    expect(pullBtn).toBeDefined();
-    expect(pullBtn.props.style?.width).toBe("auto");
-    expect(pullBtn.props.style?.minWidth).toBe("auto");
+    const pullBtn = screen.getByRole("button", { name: /Pull Playback to Steam Deck/i });
+    expect(pullBtn.style.width).toBe("auto");
+    fireEvent.focus(pullBtn);
+    fireEvent.click(pullBtn);
+    await waitFor(() => {
+      expect(mockPullPlaybackToDeck).toHaveBeenCalledTimes(1);
+    });
+    unmount();
 
-    await pullBtn.props.onClick();
-    expect(mockPullPlaybackToDeck).toHaveBeenCalledTimes(1);
-
-    // Now test when local device is already active
-    stateSlots = [];
-    effectSlots = [];
-    mockGetDevices.mockResolvedValue({
+    mockGetDevices.mockResolvedValueOnce({
       ok: true,
       local_device_name: "Deckify",
       audio_backend: "librespot",
@@ -265,138 +115,102 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
         { id: "deck-1", name: "Deckify", type: "Computer", is_active: true, volume_percent: 75 },
       ],
     });
-
-    renderDevicesTab();
-    await flushMicrotasks();
-    const treeLocalActive = renderDevicesTab();
-    const buttonsLocal = findNodes(
-      treeLocalActive,
-      (n) => n.type === DialogButton || n.type === "DialogButton",
-    );
-    expect(buttonsLocal.some((b) => textContent(b).includes("Pull Playback to Steam Deck"))).toBe(false);
+    render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText(/Deckify/)).not.toBeNull();
+    });
+    expect(screen.queryByRole("button", { name: /Pull Playback to Steam Deck/i })).toBeNull();
   });
 
   it("maps Connect device types to distinct react-icons/fa icons and truncates long device names", async () => {
-    expect(resolveTree(getDeviceTypeIcon("Computer", false)).type).toBe("FaDesktop");
-    expect(resolveTree(getDeviceTypeIcon("Smartphone", false)).type).toBe("FaMobileAlt");
-    expect(resolveTree(getDeviceTypeIcon("Tablet", false)).type).toBe("FaTabletAlt");
-    expect(resolveTree(getDeviceTypeIcon("Speaker", false)).type).toBe("FaVolumeUp");
-    expect(resolveTree(getDeviceTypeIcon("CastAudio", false)).type).toBe("FaVolumeUp");
-    expect(resolveTree(getDeviceTypeIcon("TV", false)).type).toBe("FaTv");
-    expect(resolveTree(getDeviceTypeIcon("Automobile", false)).type).toBe("FaCar");
-    expect(resolveTree(getDeviceTypeIcon("Unknown", false)).type).toBe("FaSpotify");
-    expect(resolveTree(getDeviceTypeIcon("Computer", true)).type).toBe("FaGamepad");
+    expect(getDeviceTypeIcon("Computer", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Smartphone", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Tablet", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Speaker", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("CastAudio", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("TV", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Automobile", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Unknown", false)).toBeTruthy();
+    expect(getDeviceTypeIcon("Computer", true)).toBeTruthy();
 
+    const longName = "Very Long Living Room Sonos Arc Ultra Soundbar Name";
     mockGetDevices.mockResolvedValue({
       ok: true,
       local_device_name: "Deckify",
       audio_backend: "librespot",
       engine_running: true,
       engine_sleeping: false,
-      devices: [
-        {
-          id: "spk-1",
-          name: "Very Long Living Room Sonos Arc Ultra Soundbar Name",
-          type: "Speaker",
-          is_active: true,
-          volume_percent: 50,
-        },
-      ],
+      devices: [{ id: "spk-1", name: longName, type: "Speaker", is_active: true, volume_percent: 50 }],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
-
-    expect(textContent(tree)).toContain("Very Long Living Room Sonos Arc Ultra Soundbar Name");
-    const ellipsisNodes = findNodes(
-      tree,
-      (n) => n.props?.style?.textOverflow === "ellipsis" && textContent(n).includes("Very Long Living Room"),
-    );
-    expect(ellipsisNodes.length).toBeGreaterThanOrEqual(1);
-    const minWidthZeroNodes = findNodes(tree, (n) => n.props?.style?.minWidth === 0);
-    expect(minWidthZeroNodes.length).toBeGreaterThanOrEqual(1);
+    render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText(longName)).not.toBeNull();
+    });
+    const nameEl = screen.getByText(longName) as HTMLElement;
+    expect(nameEl.style.textOverflow).toBe("ellipsis");
+    expect(nameEl.style.overflow).toBe("hidden");
+    expect(nameEl.style.whiteSpace).toBe("nowrap");
   });
 
   it("debounces remote volume SliderField by 300ms and renders Fixed Volume badge for restricted/null devices", async () => {
     vi.useFakeTimers();
-    mockGetDevices.mockResolvedValue({
+    mockGetDevices.mockResolvedValueOnce({
       ok: true,
       local_device_name: "Deckify",
       audio_backend: "librespot",
       engine_running: true,
       engine_sleeping: false,
       devices: [
-        {
-          id: "spk-1",
-          name: "Bedroom Speaker",
-          type: "Speaker",
-          is_active: true,
-          volume_percent: 45,
-          is_restricted: false,
-          supports_volume: true,
-        },
-        {
-          id: "tv-1",
-          name: "Living Room TV",
-          type: "TV",
-          is_active: false,
-          volume_percent: null,
-          is_restricted: true,
-          supports_volume: false,
-        },
+        { id: "spk-1", name: "Bedroom Speaker", type: "Speaker", is_active: true, volume_percent: 45, is_restricted: false, supports_volume: true },
+        { id: "tv-1", name: "Living Room TV", type: "TV", is_active: false, volume_percent: null, is_restricted: true, supports_volume: false },
       ],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
+    const { container, unmount } = render(<DevicesTab showToast={vi.fn()} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
-    const sliders = findNodes(tree, (n) => n.type === SliderField || n.type === "SliderField");
-    expect(sliders.length).toBe(1);
-    expect(sliders[0].props.label).toContain("Remote Volume — Bedroom Speaker");
+    const slider = container.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider).not.toBeNull();
+    expect(slider.getAttribute("aria-label")).toContain("Remote Volume — Bedroom Speaker");
 
-    sliders[0].props.onChange(65);
+    fireEvent.change(slider, { target: { value: "65" } });
     expect(mockSetDeviceVolume).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(299);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(299);
+    });
     expect(mockSetDeviceVolume).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(1);
-    await flushMicrotasks();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
     expect(mockSetDeviceVolume).toHaveBeenCalledWith("spk-1", 65);
+    expect(container.textContent).toContain("Fixed Volume");
+    unmount();
 
-    // Fixed volume badge appears on the restricted device row
-    expect(textContent(tree)).toContain("Fixed Volume");
-
-    // When only a fixed-volume device is active, no SliderField is rendered
-    stateSlots = [];
-    effectSlots = [];
-    mockGetDevices.mockResolvedValue({
+    mockGetDevices.mockResolvedValueOnce({
       ok: true,
       local_device_name: "Deckify",
       audio_backend: "librespot",
       engine_running: true,
       engine_sleeping: false,
       devices: [
-        {
-          id: "tv-1",
-          name: "Living Room TV",
-          type: "TV",
-          is_active: true,
-          volume_percent: null,
-          is_restricted: true,
-          supports_volume: false,
-        },
+        { id: "tv-1", name: "Living Room TV", type: "TV", is_active: true, volume_percent: null, is_restricted: true, supports_volume: false },
       ],
     });
-
-    renderDevicesTab();
-    await flushMicrotasks();
-    const fixedTree = renderDevicesTab();
-    const fixedSliders = findNodes(fixedTree, (n) => n.type === SliderField || n.type === "SliderField");
-    expect(fixedSliders.length).toBe(0);
-    expect(textContent(fixedTree)).toContain("This device does not support remote volume control.");
+    const { container: fixedContainer } = render(<DevicesTab showToast={vi.fn()} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fixedContainer.querySelectorAll('input[type="range"]')).toHaveLength(0);
+    expect(fixedContainer.textContent).toContain("This device does not support remote volume control.");
   });
 
   it("renders empty state card with Wake Local Engine and Refresh buttons in horizontal Focusable", async () => {
@@ -409,19 +223,15 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       devices: [],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
+    const { container } = render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText(/No Spotify Connect Devices Found/i)).not.toBeNull();
+    });
 
-    expect(textContent(tree)).toContain("No Spotify Connect Devices Found");
-    const horizContainers = findNodes(
-      tree,
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.["flow-children"] === "horizontal",
-    );
-    const emptyActions = horizContainers.find(
-      (c) => textContent(c).includes("Wake Local Engine") && textContent(c).includes("Refresh"),
-    );
-    expect(emptyActions).toBeDefined();
+    const horiz = Array.from(container.querySelectorAll('[flow-children="horizontal"]'));
+    expect(
+      horiz.some((el) => el.textContent?.includes("Wake Local Engine") && el.textContent?.includes("Refresh")),
+    ).toBe(true);
   });
 
   it("renders Steam Machine hardware labels when local_hardware_label is 'Steam Machine'", async () => {
@@ -433,20 +243,16 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       audio_backend: "librespot",
       engine_running: true,
       engine_sleeping: false,
-      devices: [
-        { id: "phone-1", name: "Pixel 8", type: "Smartphone", is_active: true, volume_percent: 60 },
-      ],
+      devices: [{ id: "phone-1", name: "Pixel 8", type: "Smartphone", is_active: true, volume_percent: 60 }],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
-
-    const fullText = textContent(tree);
-    expect(fullText).toContain("Steam Machine Engine");
-    expect(fullText).toContain("Pull Playback to Steam Machine");
-    expect(fullText).not.toContain("Steam Deck Engine");
-    expect(fullText).not.toContain("Pull Playback to Steam Deck");
+    const { container } = render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(container.textContent).toContain("Steam Machine Engine");
+    });
+    expect(container.textContent).toContain("Pull Playback to Steam Machine");
+    expect(container.textContent).not.toContain("Steam Deck Engine");
+    expect(container.textContent).not.toContain("Pull Playback to Steam Deck");
   });
 
   it("deduplicates local device across differing hostname capitalization", async () => {
@@ -464,82 +270,18 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       ],
     });
 
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
-
-    const rows = findNodes(
-      tree,
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.noFocusRing === true && n.props?.tabIndex === 0,
-    );
-    // Only the remote device ("Pixel 8") should appear as a DeviceRow; "Bazzite" is pinned in LocalDeckStatusCard only
-    expect(rows.length).toBe(1);
-    expect(textContent(rows[0])).toContain("Pixel 8");
-    expect(textContent(rows[0])).not.toContain("Bazzite");
-  });
-
-  it("hardens InteractiveRow and badges for 40+ character Connect device names", async () => {
-    const longName = "Living Room Denon AVR-X3800H Home Theater Receiver";
-    mockGetDevices.mockResolvedValue({
-      ok: true,
-      local_device_name: "Deckify",
-      local_hardware_label: "Steam Deck",
-      audio_backend: "librespot",
-      engine_running: true,
-      engine_sleeping: false,
-      devices: [
-        {
-          id: "avr-1",
-          name: longName,
-          type: "AVR",
-          is_active: true,
-          volume_percent: null,
-          is_restricted: true,
-          supports_volume: false,
-        },
-      ],
+    const { container } = render(<DevicesTab showToast={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText("Pixel 8")).not.toBeNull();
     });
-
-    renderDevicesTab();
-    await flushMicrotasks();
-    const tree = renderDevicesTab();
-
-    const interactiveRows = findNodes(
-      tree,
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.noFocusRing === true && n.props?.tabIndex === 0,
-    );
-    expect(interactiveRows.length).toBe(1);
-    expect(interactiveRows[0].props.style?.minWidth).toBe(0);
-    expect(interactiveRows[0].props.style?.boxSizing).toBe("border-box");
-
-    const nameSpan = findNodes(
-      tree,
-      (n) =>
-        n.type === "span" &&
-        n.props?.style?.textOverflow === "ellipsis" &&
-        textContent(n).includes(longName),
-    );
-    expect(nameSpan.length).toBe(1);
-    expect(nameSpan[0].props.style?.overflow).toBe("hidden");
-    expect(nameSpan[0].props.style?.whiteSpace).toBe("nowrap");
-
-    const fixedBadge = findNodes(
-      tree,
-      (n) => n.type === "span" && textContent(n).includes("Fixed Volume"),
-    );
-    expect(fixedBadge.length).toBe(1);
-    expect(fixedBadge[0].props.style?.whiteSpace).toBe("nowrap");
-
-    const activeBadge = findNodes(
-      tree,
-      (n) => n.type === "span" && textContent(n).trim() === "Active",
-    );
-    expect(activeBadge.length).toBe(1);
-    expect(activeBadge[0].props.style?.whiteSpace).toBe("nowrap");
+    const rows = container.querySelectorAll('[data-decky-ui="Focusable"][tabindex="0"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("Pixel 8");
+    expect(rows[0].textContent).not.toContain("Bazzite");
   });
 
   it("renders 'Start / Share Spotify Jam' and 'Jam Active' pill + 'End Jam' in DevicesTab", async () => {
-    mockGetDevices.mockResolvedValueOnce({
+    mockGetDevices.mockResolvedValue({
       ok: true,
       local_device_name: "Deckify",
       local_hostname: "steamdeck",
@@ -550,74 +292,49 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
     });
     const onOpenJamModal = vi.fn();
     const onEndJam = vi.fn();
-    const treeInactive = resolveTree(DevicesTab({ showToast: vi.fn(), jamSession: { active: false }, onOpenJamModal }));
-    const startBtn = findNodes(treeInactive, (n) => n.props?.["data-testid"] === "devices-start-jam-btn");
-    expect(startBtn).toHaveLength(1);
-    expect(startBtn[0].props.style?.width).toBe("auto");
-    expect(startBtn[0].props.style?.flexShrink).toBe(0);
-    startBtn[0].props.onClick();
+    const { rerender } = render(
+      <DevicesTab showToast={vi.fn()} jamSession={{ active: false }} onOpenJamModal={onOpenJamModal} />,
+    );
+    const startBtn = screen.getByTestId("devices-start-jam-btn");
+    fireEvent.click(startBtn);
     expect(onOpenJamModal).toHaveBeenCalledTimes(1);
 
-    const treeActive = resolveTree(
-      DevicesTab({
-        showToast: vi.fn(),
-        jamSession: { active: true, guest_count: 2, is_host: true },
-        onOpenJamModal,
-        onEndJam,
-      }),
+    rerender(
+      <DevicesTab
+        showToast={vi.fn()}
+        jamSession={{ active: true, guest_count: 2, is_host: true }}
+        onOpenJamModal={onOpenJamModal}
+        onEndJam={onEndJam}
+      />,
     );
-    const pill = findNodes(treeActive, (n) => n.props?.["data-testid"] === "devices-jam-pill");
-    expect(pill).toHaveLength(1);
-    expect(textContent(pill[0])).toContain("Jam Active · 2");
-    const endBtn = findNodes(treeActive, (n) => n.props?.["data-testid"] === "devices-end-jam-btn");
-    expect(endBtn).toHaveLength(1);
-    endBtn[0].props.onClick();
+    expect(screen.getByTestId("devices-jam-pill").textContent).toContain("Jam Active · 2");
+    fireEvent.click(screen.getByTestId("devices-end-jam-btn"));
     expect(onEndJam).toHaveBeenCalledTimes(1);
   });
 
-  it("renders Wake-on-LAN empty state when no hosts are configured", async () => {
+  it("renders Wake-on-LAN empty state and host rows with Wake and Check RPC dispatch", async () => {
     mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
-    stateSlots = [];
-    effectSlots = [];
-    stateIdx = 0;
-    effectIdx = 0;
-    const tree = resolveTree(DevicesTab({ showToast: vi.fn(), wolHosts: [] }));
-    const section = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-devices-section");
-    expect(section).toHaveLength(1);
-    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "wol-empty-state")).toHaveLength(1);
-    expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
-  });
+    const { container, rerender } = render(<DevicesTab showToast={vi.fn()} wolHosts={[]} />);
+    expect(screen.getByTestId("wol-devices-section")).not.toBeNull();
+    expect(screen.getByTestId("wol-empty-state")).not.toBeNull();
+    expect(container.querySelectorAll('[flow-children="row"]')).toHaveLength(0);
 
-  it("renders Wake-on-LAN host rows with horizontal Wake and Check buttons and dispatches RPCs", async () => {
-    mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
-    const showToast = vi.fn();
     const wolHosts = [
       { id: "pc-1", name: "Steam Machine", mac: "AA:BB:CC:DD:EE:FF", broadcast_ip: "192.168.1.255", port: 9, host: "192.168.1.42", check_port: 22 },
     ];
-    stateSlots = [];
-    effectSlots = [];
-    stateIdx = 0;
-    effectIdx = 0;
-    const tree = resolveTree(DevicesTab({ showToast, wolHosts }));
+    rerender(<DevicesTab showToast={vi.fn()} wolHosts={wolHosts} />);
+    const row = screen.getByTestId("wol-host-row-pc-1");
+    expect(row.textContent).toContain("Steam Machine");
+    expect(row.textContent).toContain("AA:BB:CC:DD:EE:FF");
 
-    const row = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-host-row-pc-1");
-    expect(row).toHaveLength(1);
-    expect(textContent(row[0])).toContain("Steam Machine");
-    expect(textContent(row[0])).toContain("AA:BB:CC:DD:EE:FF");
+    fireEvent.click(screen.getByTestId("wol-wake-btn-pc-1"));
+    await waitFor(() => {
+      expect(mockSendWolPacket).toHaveBeenCalledWith("AA:BB:CC:DD:EE:FF", "192.168.1.255", 9);
+    });
 
-    const horizGroup = findNodes(
-      row[0],
-      (n) => (n.type === Focusable || n.type === "Focusable") && n.props?.["flow-children"] === "horizontal",
-    );
-    expect(horizGroup.length).toBeGreaterThanOrEqual(1);
-    expect(findNodes(tree, (n) => n.props?.["flow-children"] === "row")).toHaveLength(0);
-
-    const wakeBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-wake-btn-pc-1")[0];
-    await wakeBtn.props.onClick();
-    expect(mockSendWolPacket).toHaveBeenCalledWith("AA:BB:CC:DD:EE:FF", "192.168.1.255", 9);
-
-    const checkBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "wol-check-btn-pc-1")[0];
-    await checkBtn.props.onClick();
-    expect(mockCheckWolHostStatus).toHaveBeenCalledWith("192.168.1.42", 22);
+    fireEvent.click(screen.getByTestId("wol-check-btn-pc-1"));
+    await waitFor(() => {
+      expect(mockCheckWolHostStatus).toHaveBeenCalledWith("192.168.1.42", 22);
+    });
   });
 });

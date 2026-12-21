@@ -1,149 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { EpisodeItem, ShowItem } from "../../contracts/types";
-import type { PodcastsTabProps } from "./PodcastsTab";
-
-interface VNode {
-  type: unknown;
-  props?: Record<string, unknown>;
-}
-
-const stateSlots: unknown[] = [];
-let stateIdx = 0;
-
-function makeNode(type: unknown, props: Record<string, unknown>, key?: unknown): VNode {
-  return {
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  };
-}
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: makeNode,
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: makeNode,
-  jsxs: makeNode,
-}));
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: unknown) => {
-    const idx = stateIdx++;
-    if (!(idx in stateSlots)) {
-      stateSlots[idx] = typeof init === "function" ? (init as () => unknown)() : init;
-    }
-    const setState = (val: unknown) => {
-      stateSlots[idx] =
-        typeof val === "function" ? (val as (prev: unknown) => unknown)(stateSlots[idx]) : val;
-    };
-    return [stateSlots[idx], setState];
-  },
-  useEffect: (fn: () => void) => fn(),
-  useCallback: <T,>(fn: T) => fn,
-  useRef: <T,>(init: T) => ({ current: init }),
-  useMemo: <T,>(fn: () => T) => fn(),
-  forwardRef: (fn: unknown) => fn,
-  useImperativeHandle: vi.fn(),
-}));
-
-vi.mock("../../shared/components/VirtualList", () => ({
-  VirtualList: ({ items, renderItem, emptyState, ...props }: any) => ({
-    type: "VirtualList",
-    props: {
-      ...props,
-      items,
-      children: items.length === 0 ? emptyState : items.map((item: any, idx: number) => renderItem(item, idx, false)),
-    },
-  }),
-}));
 
 vi.mock("@decky/api", () => ({
   callable: () => vi.fn(),
 }));
 
-vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-  DialogButton: ({ children, ...props }: Record<string, unknown>) => ({
-    type: "DialogButton",
-    props: { children, ...props },
-  }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("../../shared/components/DeckifyImage", () => ({
-  DeckifyImage: (props: Record<string, unknown>) => ({
-    type: "DeckifyImage",
-    props,
-  }),
+  DeckifyImage: (props: Record<string, unknown>) => (
+    <div data-testid="deckify-image" data-src={String(props.src ?? "")} />
+  ),
+}));
+
+vi.mock("../../shared/components/VirtualList", () => ({
+  VirtualList: ({ items, renderItem, emptyState }: { items: unknown[]; renderItem: (item: unknown, idx: number, focused: boolean) => React.ReactNode; emptyState?: React.ReactNode }) => (
+    <div data-testid="virtual-list-mock">
+      {items.length === 0 ? emptyState : items.map((item, idx) => <div key={idx}>{renderItem(item, idx, false)}</div>)}
+    </div>
+  ),
 }));
 
 import { PodcastsTab } from "./PodcastsTab";
-import { InteractiveRow } from "../../shared/components/InteractiveRow";
-
-function expandTree(node: unknown): unknown {
-  if (!node || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map(expandTree);
-  const vnode = node as VNode;
-  if (typeof vnode.type === "function") {
-    const fn = vnode.type as (p: Record<string, unknown>) => unknown;
-    return expandTree(fn(vnode.props || {}));
-  }
-  if (vnode.props && vnode.props.children !== undefined) {
-    return {
-      ...vnode,
-      props: {
-        ...vnode.props,
-        children: expandTree(vnode.props.children),
-      },
-    };
-  }
-  return vnode;
-}
-
-function renderPodcastsTab(props: PodcastsTabProps): VNode {
-  stateIdx = 0;
-  return expandTree(PodcastsTab(props)) as VNode;
-}
-
-function findNodes(
-  tree: unknown,
-  predicate: (node: VNode) => boolean,
-  results: VNode[] = []
-): VNode[] {
-  if (!tree || typeof tree !== "object") return results;
-  if (Array.isArray(tree)) {
-    for (const item of tree) findNodes(item, predicate, results);
-    return results;
-  }
-  const vnode = tree as VNode;
-  if (predicate(vnode)) results.push(vnode);
-  if (vnode.props && vnode.props.children !== undefined) {
-    findNodes(vnode.props.children, predicate, results);
-  }
-  return results;
-}
-
-function findText(tree: unknown): string {
-  if (tree == null || typeof tree === "boolean") return "";
-  if (typeof tree === "string" || typeof tree === "number") return String(tree);
-  if (Array.isArray(tree)) {
-    return tree.every((c) => typeof c === "string" || typeof c === "number")
-      ? tree.map(String).join("")
-      : tree.map(findText).join(" ");
-  }
-  const vnode = tree as VNode;
-  if (vnode.props && vnode.props.children !== undefined) {
-    return findText(vnode.props.children);
-  }
-  return "";
-}
-
-function cleanText(tree: unknown): string {
-  return findText(tree).replace(/\s+/g, " ").trim();
-}
+import { setUiLanguage } from "../../i18n";
 
 const mockShows: ShowItem[] = [
   {
@@ -191,36 +74,27 @@ const mockEpisodes: EpisodeItem[] = [
 
 describe("PodcastsTab layout and show drill-down", () => {
   beforeEach(() => {
-    stateSlots.length = 0;
-    stateIdx = 0;
+    setUiLanguage("en");
   });
 
   it("renders Followed Podcasts and Saved Episodes with horizontal EpisodeFilterBar", () => {
-    const tree = renderPodcastsTab({
-      savedShows: mockShows,
-      savedEpisodes: mockEpisodes,
-      onPlayTrack: vi.fn(),
-    });
-
-    const text = cleanText(tree);
-    expect(text).toContain("Followed Podcasts (1)");
-    expect(text).toContain("Tech Talk Weekly");
-    expect(text).toContain("Saved Episodes (3)");
-
-    const horizontalFocusables = findNodes(
-      tree,
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal"
+    const { container } = render(
+      <PodcastsTab
+        savedShows={mockShows}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={vi.fn()}
+      />,
     );
-    expect(horizontalFocusables.length).toBeGreaterThanOrEqual(1);
 
-    const rowFocusables = findNodes(
-      tree,
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "row"
-    );
-    expect(rowFocusables).toHaveLength(0);
+    expect(screen.getByText(/Followed Podcasts \(1\)/)).not.toBeNull();
+    expect(screen.getAllByText("Tech Talk Weekly").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Saved Episodes \(3\)/)).not.toBeNull();
 
-    const buttons = findNodes(tree, (n) => n.type === "DialogButton");
-    expect(buttons.map((b) => cleanText(b))).toEqual(["All", "Unplayed", "In Progress"]);
+    expect(container.querySelectorAll('[flow-children="horizontal"]').length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll('[flow-children="row"]')).toHaveLength(0);
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["All", "Unplayed", "In Progress"]);
   });
 
   it("opens a show on click and renders ShowEpisodesView with Back to Podcasts", () => {
@@ -228,169 +102,107 @@ describe("PodcastsTab layout and show drill-down", () => {
     const onCloseShow = vi.fn();
     const onPlayTrack = vi.fn();
 
-    const listTree = renderPodcastsTab({
-      savedShows: mockShows,
-      savedEpisodes: mockEpisodes,
-      onPlayTrack,
-      onOpenShow,
-    });
+    const { container, rerender } = render(
+      <PodcastsTab
+        savedShows={mockShows}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={onPlayTrack}
+        onOpenShow={onOpenShow}
+      />,
+    );
 
-    const showRow = findNodes(
-      listTree,
-      (n) => n.type === InteractiveRow || n.props?.["data-deckify-label"] === "Tech Talk Weekly"
-    )[0];
-    expect(showRow).toBeDefined();
-    (showRow.props?.onClick as () => void)();
+    const showRow = container.querySelector('[data-deckify-label="Tech Talk Weekly"]') as HTMLElement;
+    expect(showRow).not.toBeNull();
+    fireEvent.focus(showRow);
+    fireEvent.click(showRow);
     expect(onOpenShow).toHaveBeenCalledWith(mockShows[0]);
 
-    const showTree = renderPodcastsTab({
-      savedShows: mockShows,
-      savedEpisodes: mockEpisodes,
-      onPlayTrack,
-      activeShow: mockShows[0],
-      showEpisodes: mockEpisodes,
-      onCloseShow,
-    });
-
-    const showText = cleanText(showTree);
-    expect(showText).toContain("Back to Podcasts");
-    expect(showText).toContain("Tech Talk Weekly");
-
-    const backBtn = findNodes(
-      showTree,
-      (n) => typeof n.props?.onClick === "function" && cleanText(n).includes("Back to Podcasts")
-    )[0];
-    expect(backBtn).toBeDefined();
-    (backBtn.props?.onClick as () => void)();
-    expect(onCloseShow).toHaveBeenCalledTimes(1);
-
-    const horizontalFocusables = findNodes(
-      showTree,
-      (n) => n.type === "Focusable" && n.props?.["flow-children"] === "horizontal"
+    rerender(
+      <PodcastsTab
+        savedShows={mockShows}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={onPlayTrack}
+        activeShow={mockShows[0]}
+        showEpisodes={mockEpisodes}
+        onCloseShow={onCloseShow}
+      />,
     );
-    expect(horizontalFocusables.length).toBeGreaterThanOrEqual(1);
+
+    expect(screen.getByText(/Back to Podcasts/)).not.toBeNull();
+    const backBtn = screen.getByText(/Back to Podcasts/).closest('[data-decky-ui="Focusable"]') as HTMLElement;
+    fireEvent.focus(backBtn);
+    fireEvent.click(backBtn);
+    expect(onCloseShow).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll('[flow-children="horizontal"]').length).toBeGreaterThanOrEqual(1);
   });
 });
 
 describe("PodcastsTab progress bars and filtering", () => {
   beforeEach(() => {
-    stateSlots.length = 0;
-    stateIdx = 0;
+    setUiLanguage("en");
   });
 
   it("renders Played badge + 100% bar, remaining time badge + partial bar, and omits bar/badge when unplayed", () => {
-    const tree = renderPodcastsTab({
-      savedShows: [],
-      savedEpisodes: mockEpisodes,
-      onPlayTrack: vi.fn(),
-    });
-
-    const episodeRows = findNodes(
-      tree,
-      (n) => n.props?.["data-deckify-list-item"] === "true"
+    const { container } = render(
+      <PodcastsTab
+        savedShows={[]}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={vi.fn()}
+      />,
     );
+
+    const episodeRows = container.querySelectorAll('[data-deckify-list-item="true"]');
     expect(episodeRows).toHaveLength(3);
 
     const playedRow = episodeRows[0];
-    expect(cleanText(playedRow)).toContain("Played");
-    const playedBar = findNodes(
-      playedRow,
-      (n) =>
-        n.type === "div" &&
-        (n.props?.style as Record<string, unknown> | undefined)?.width === "100%" &&
-        (n.props?.style as Record<string, unknown> | undefined)?.height === "100%"
-    );
-    expect(playedBar).toHaveLength(1);
+    expect(playedRow.textContent).toContain("Played");
+    expect(playedRow.querySelector('div[style*="width: 100%"]')).not.toBeNull();
 
     const progressRow = episodeRows[1];
-    expect(cleanText(progressRow)).toContain("15m left");
-    const progressBar = findNodes(
-      progressRow,
-      (n) =>
-        n.type === "div" &&
-        (n.props?.style as Record<string, unknown> | undefined)?.width === "50%" &&
-        (n.props?.style as Record<string, unknown> | undefined)?.height === "100%"
-    );
-    expect(progressBar).toHaveLength(1);
+    expect(progressRow.textContent).toContain("15m left");
+    expect(progressRow.querySelector('div[style*="width: 50%"]')).not.toBeNull();
 
     const unplayedRow = episodeRows[2];
-    expect(cleanText(unplayedRow)).not.toContain("Played");
-    expect(cleanText(unplayedRow)).not.toContain("left");
-    const unplayedBar = findNodes(
-      unplayedRow,
-      (n) =>
-        n.type === "div" &&
-        (n.props?.style as Record<string, unknown> | undefined)?.height === "100%"
-    );
-    expect(unplayedBar).toHaveLength(0);
-  });
-});
-
-describe("PodcastsTab episode filtering", () => {
-  beforeEach(() => {
-    stateSlots.length = 0;
-    stateIdx = 0;
+    expect(unplayedRow.textContent).not.toContain("Played");
+    expect(unplayedRow.textContent).not.toContain("left");
+    expect(unplayedRow.querySelector('div[style*="height: 100%"]')).toBeNull();
   });
 
   it("filters episodes via Unplayed / In Progress pills and renders No Matching Episodes when empty", () => {
-    const baseProps: PodcastsTabProps = {
-      savedShows: [],
-      savedEpisodes: mockEpisodes,
-      onPlayTrack: vi.fn(),
-    };
-
-    const tree1 = renderPodcastsTab(baseProps);
-    const unplayedBtn = findNodes(
-      tree1,
-      (n) => n.type === "DialogButton" && cleanText(n) === "Unplayed"
-    )[0];
-    (unplayedBtn.props?.onClick as () => void)();
-
-    const treeUnplayed = renderPodcastsTab(baseProps);
-    const unplayedRows = findNodes(
-      treeUnplayed,
-      (n) => n.props?.["data-deckify-list-item"] === "true"
+    const { container, rerender } = render(
+      <PodcastsTab
+        savedShows={[]}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={vi.fn()}
+      />,
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Unplayed" }));
+    const unplayedRows = container.querySelectorAll('[data-deckify-list-item="true"]');
     expect(unplayedRows).toHaveLength(1);
-    expect(cleanText(unplayedRows[0])).toContain("Brand New Episode");
+    expect(unplayedRows[0].textContent).toContain("Brand New Episode");
 
-    const inProgressBtn = findNodes(
-      treeUnplayed,
-      (n) => n.type === "DialogButton" && cleanText(n) === "In Progress"
-    )[0];
-    (inProgressBtn.props?.onClick as () => void)();
-
-    const treeInProgress = renderPodcastsTab(baseProps);
-    const inProgressRows = findNodes(
-      treeInProgress,
-      (n) => n.props?.["data-deckify-list-item"] === "true"
-    );
+    fireEvent.click(screen.getByRole("button", { name: "In Progress" }));
+    const inProgressRows = container.querySelectorAll('[data-deckify-list-item="true"]');
     expect(inProgressRows).toHaveLength(1);
-    expect(cleanText(inProgressRows[0])).toContain("In Progress Episode");
+    expect(inProgressRows[0].textContent).toContain("In Progress Episode");
 
-    stateSlots.length = 0;
-    const emptyFilterProps: PodcastsTabProps = {
-      savedShows: [],
-      savedEpisodes: [mockEpisodes[0]],
-      onPlayTrack: vi.fn(),
-    };
-    const treeEmptyInit = renderPodcastsTab(emptyFilterProps);
-    const emptyUnplayedBtn = findNodes(
-      treeEmptyInit,
-      (n) => n.type === "DialogButton" && cleanText(n) === "Unplayed"
-    )[0];
-    (emptyUnplayedBtn.props?.onClick as () => void)();
-
-    const treeEmpty = renderPodcastsTab(emptyFilterProps);
-    expect(cleanText(treeEmpty)).toContain("No Matching Episodes");
-    expect(findNodes(treeEmpty, (n) => n.type === "DialogButton")).toHaveLength(3);
+    rerender(
+      <PodcastsTab
+        savedShows={[]}
+        savedEpisodes={[mockEpisodes[0]]}
+        onPlayTrack={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unplayed" }));
+    expect(screen.getByText(/No Matching Episodes/i)).not.toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(3);
   });
 });
 
 describe("PodcastsTab Travel Mode filtering & offline badges (CDP-02)", () => {
   beforeEach(() => {
-    stateSlots.length = 0;
-    stateIdx = 0;
+    setUiLanguage("en");
   });
 
   it("filters shows and episodes to downloaded items in Travel Mode, renders OfflineBadge, and shows travel-mode-empty when empty", () => {
@@ -405,31 +217,35 @@ describe("PodcastsTab Travel Mode filtering & offline badges (CDP-02)", () => {
     };
     const onExitTravelMode = vi.fn();
 
-    const tree = renderPodcastsTab({
-      savedShows: mockShows,
-      savedEpisodes: mockEpisodes,
-      onPlayTrack: vi.fn(),
-      travelModeEnabled: true,
-      onExitTravelMode,
-      offlineDownloads,
-      onToggleOfflineDownload: vi.fn(),
-    });
+    const { container, rerender } = render(
+      <PodcastsTab
+        savedShows={mockShows}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={vi.fn()}
+        travelModeEnabled={true}
+        onExitTravelMode={onExitTravelMode}
+        offlineDownloads={offlineDownloads}
+        onToggleOfflineDownload={vi.fn()}
+      />,
+    );
 
-    expect(findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")).toHaveLength(1);
-    const text = cleanText(tree);
+    expect(screen.getByTestId("travel-mode-banner")).not.toBeNull();
+    const text = container.textContent ?? "";
     expect(text).toContain("In Progress Episode");
     expect(text).not.toContain("Finished Episode");
     expect(text).not.toContain("Brand New Episode");
     expect(text).not.toContain("Followed Podcasts");
-    expect(findNodes(tree, (n) => n.props?.["aria-label"] === "Downloaded for offline")).toHaveLength(1);
+    expect(container.querySelectorAll('[aria-label="Downloaded for offline"]')).toHaveLength(1);
 
-    const emptyTree = renderPodcastsTab({
-      savedShows: mockShows,
-      savedEpisodes: mockEpisodes,
-      onPlayTrack: vi.fn(),
-      travelModeEnabled: true,
-      offlineDownloads: {},
-    });
-    expect(findNodes(emptyTree, (n) => n.props?.["data-testid"] === "travel-mode-empty")).toHaveLength(1);
+    rerender(
+      <PodcastsTab
+        savedShows={mockShows}
+        savedEpisodes={mockEpisodes}
+        onPlayTrack={vi.fn()}
+        travelModeEnabled={true}
+        offlineDownloads={{}}
+      />,
+    );
+    expect(screen.getByTestId("travel-mode-empty")).not.toBeNull();
   });
 });

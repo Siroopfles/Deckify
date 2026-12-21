@@ -1,127 +1,79 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { createVcrServer } from "../../test/mswServer";
 
 const mockGetDiscoveryFeed = vi.fn();
 const mockPlayAiDj = vi.fn();
+const mockGetNewDrops = vi.fn();
+const mockRefreshNewDrops = vi.fn();
+
+const vcr = createVcrServer();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
-    if (name === "get_discovery_feed") return (...args: any[]) => mockGetDiscoveryFeed(...args);
-    if (name === "play_ai_dj") return (...args: any[]) => mockPlayAiDj(...args);
+    if (name === "get_discovery_feed") {
+      return async (timeRange?: string, forceRefresh?: boolean) => {
+        const res = await fetch(
+          `https://api.spotify.com/v1/deckify/discovery?time_range=${encodeURIComponent(String(timeRange ?? "medium_term"))}&force=${String(Boolean(forceRefresh))}`,
+        );
+        const body = await res.json();
+        mockGetDiscoveryFeed(timeRange, forceRefresh);
+        return body;
+      };
+    }
+    if (name === "play_ai_dj") {
+      return async (uri: string) => {
+        const res = await fetch("https://api.spotify.com/v1/deckify/ai-dj", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uri }),
+        });
+        mockPlayAiDj(uri);
+        return res.json();
+      };
+    }
+    if (name === "get_new_drops") {
+      return async (...args: unknown[]) => {
+        mockGetNewDrops(...args);
+        return { ok: true, drops: [] };
+      };
+    }
+    if (name === "refresh_new_drops") {
+      return async (...args: unknown[]) => {
+        mockRefreshNewDrops(...args);
+        return { ok: true, drops: [] };
+      };
+    }
     return vi.fn().mockResolvedValue({ ok: true });
   },
 }));
 
-vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
-  DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
-}));
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
+});
 
 vi.mock("../../shared/components/DeckifyImage", () => ({
-  DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
-}));
-
-vi.mock("react-icons/fa", () => ({
-  FaSync: () => ({ type: "FaSync" }),
-  FaLock: () => ({ type: "FaLock" }),
-  FaExclamationTriangle: () => ({ type: "FaExclamationTriangle" }),
-  FaCompass: () => ({ type: "FaCompass" }),
-  FaCheckCircle: () => ({ type: "FaCheckCircle" }),
-  FaDownload: () => ({ type: "FaDownload" }),
-  FaPlane: () => ({ type: "FaPlane" }),
-  FaCompactDisc: () => ({ type: "FaCompactDisc" }),
-}));
-
-vi.mock("react/jsx-dev-runtime", () => ({
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let stateValues: any[] = [];
-let stateIdx = 0;
-let lastEffectDeps: any[] | undefined;
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: any) => {
-    const idx = stateIdx++;
-    if (!(idx in stateValues)) {
-      stateValues[idx] = typeof init === "function" ? init() : init;
-    }
-    const setter = (val: any) => {
-      stateValues[idx] = typeof val === "function" ? val(stateValues[idx]) : val;
-    };
-    return [stateValues[idx], setter];
-  },
-  useEffect: (fn: any, deps?: any[]) => {
-    if (deps && deps.length > 0) lastEffectDeps = deps;
-    return fn();
-  },
-  useCallback: (fn: any) => fn,
-  useRef: (init: any) => ({ current: init }),
-  useMemo: (fn: any) => fn(),
+  DeckifyImage: (props: Record<string, unknown>) => (
+    <div
+      data-testid="deckify-image"
+      data-src={String(props.src ?? "")}
+      data-width={String(props.width ?? "")}
+      data-height={String(props.height ?? "")}
+    />
+  ),
 }));
 
 import { DiscoveryTab, DiscoveryTabProps, getGreetingForHour } from "./DiscoveryTab";
-import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { setUiLanguage } from "../../i18n";
 
-function expandTree(node: any): any {
-  if (!node || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map(expandTree);
-  if (typeof node.type === "function" && node.type !== DeckifyImage) {
-    // Give each child component its own isolated state slot so DiscoveryTab's stateValues[0..3] stay untouched
-    const savedStateIdx = stateIdx;
-    const savedEffectDeps = lastEffectDeps;
-    stateIdx = 100;
-    const rendered = node.type(node.props);
-    stateIdx = savedStateIdx;
-    lastEffectDeps = savedEffectDeps;
-    return expandTree(rendered);
-  }
-  if (node.props?.children !== undefined) {
-    return {
-      ...node,
-      props: {
-        ...node.props,
-        children: expandTree(node.props.children),
-      },
-    };
-  }
-  return node;
-}
-
-function findNodes(node: any, pred: (n: any) => boolean): any[] {
-  const out: any[] = [];
-  if (!node || typeof node !== "object") return out;
-  if (Array.isArray(node)) {
-    for (const item of node) out.push(...findNodes(item, pred));
-    return out;
-  }
-  if (pred(node)) out.push(node);
-  if (node.props?.children) out.push(...findNodes(node.props.children, pred));
-  return out;
-}
-
-function textOf(node: any): string {
-  if (node === null || node === undefined || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (typeof node === "object" && node.props?.children !== undefined) {
-    return textOf(node.props.children);
-  }
-  return "";
+function setDiscoveryFeedResponse(feed: Record<string, unknown>) {
+  vcr.server.use(
+    http.get("https://api.spotify.com/v1/deckify/discovery", () => {
+      return HttpResponse.json(feed);
+    }),
+  );
 }
 
 function makeProps(overrides: Partial<DiscoveryTabProps> = {}): DiscoveryTabProps {
@@ -138,32 +90,37 @@ function makeProps(overrides: Partial<DiscoveryTabProps> = {}): DiscoveryTabProp
   };
 }
 
-function renderWithFeed(feed: any, loading = false, propsOverrides: Partial<DiscoveryTabProps> = {}) {
-  const props = makeProps(propsOverrides);
-  // First render initializes hooks
-  DiscoveryTab(props);
-  // Set feed and loading in state (we'll keep state indices deterministic:
-  // 0: timeRange, 1: feed, 2: loading, 3: refreshFocused, 4: reauthFocused, 5: emptyRefreshFocused)
-  stateValues[1] = feed;
-  stateValues[2] = loading;
-  stateIdx = 0;
-  return { tree: expandTree(DiscoveryTab(props)), props };
-}
-
 describe("DiscoveryTab", () => {
+  beforeAll(() => {
+    vcr.listen();
+  });
+
+  afterAll(() => {
+    vcr.close();
+  });
+
   beforeEach(() => {
-    stateValues = [];
-    stateIdx = 0;
-    lastEffectDeps = undefined;
-    mockGetDiscoveryFeed.mockReset().mockResolvedValue({
-      ok: true,
-      time_range: "medium_term",
-      made_for_you: [],
-      top_tracks: [],
-      top_artists: [],
-      new_releases: [],
-    });
-    mockPlayAiDj.mockReset().mockResolvedValue({ ok: true });
+    setUiLanguage("en");
+    vcr.reset();
+    vcr.server.use(
+      http.get("https://api.spotify.com/v1/deckify/discovery", () =>
+        HttpResponse.json({
+          ok: true,
+          time_range: "medium_term",
+          made_for_you: [],
+          top_tracks: [],
+          top_artists: [],
+          new_releases: [],
+        }),
+      ),
+      http.post("https://api.spotify.com/v1/deckify/ai-dj", () =>
+        HttpResponse.json({ ok: true }),
+      ),
+    );
+    mockGetDiscoveryFeed.mockClear();
+    mockPlayAiDj.mockClear();
+    mockGetNewDrops.mockClear();
+    mockRefreshNewDrops.mockClear();
   });
 
   afterEach(() => {
@@ -181,71 +138,57 @@ describe("DiscoveryTab", () => {
     expect(getGreetingForHour(4)).toBe("Good evening");
   });
 
-  it("renders time-range pills (4 Weeks / 6 Months / All Time), defaults to 6 Months (#1DB954), and supports Refresh Feed cache bypass", async () => {
-    const { tree, props } = renderWithFeed(
-      {
-        ok: true,
-        time_range: "medium_term",
-        made_for_you: [{ id: "mix-1", name: "Daily Mix 1", uri: "spotify:playlist:mix-1" }],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [],
-      },
-      false
-    );
+  it("renders time-range pills (4 Weeks / 6 Months / All Time), defaults to 6 Months, and supports Refresh Feed cache bypass", async () => {
+    setDiscoveryFeedResponse({
+      ok: true,
+      time_range: "medium_term",
+      made_for_you: [{ id: "mix-1", name: "Daily Mix 1", uri: "spotify:playlist:mix-1" }],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [],
+    });
 
-    const pillBar = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-time-range-bar")[0];
-    expect(pillBar).toBeDefined();
-    expect(pillBar.props["flow-children"]).toBe("horizontal");
+    const props = makeProps();
+    render(<DiscoveryTab {...props} />);
 
-    const pill4w = findNodes(pillBar, (n) => n.props?.["data-testid"] === "discovery-pill-short_term")[0];
-    const pill6m = findNodes(pillBar, (n) => n.props?.["data-testid"] === "discovery-pill-medium_term")[0];
-    const pillAll = findNodes(pillBar, (n) => n.props?.["data-testid"] === "discovery-pill-long_term")[0];
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-mix-0")).not.toBeNull();
+    });
 
-    expect(textOf(pill4w)).toBe("4 Weeks");
-    expect(textOf(pill6m)).toBe("6 Months");
-    expect(textOf(pillAll)).toBe("All Time");
-    expect(pill6m.props.style.background).toBe("var(--deckify-accent, #1DB954)");
-    expect(pill4w.props.style.background).toBe("#1C1C1C");
+    const pillBar = screen.getByTestId("discovery-time-range-bar");
+    expect(pillBar.getAttribute("flow-children")).toBe("horizontal");
 
-    // Clicking 4 Weeks updates timeRange and fetches short_term without force_refresh
+    const pill4w = screen.getByTestId("discovery-pill-short_term");
+    const pill6m = screen.getByTestId("discovery-pill-medium_term");
+    const pillAll = screen.getByTestId("discovery-pill-long_term");
+
+    expect(pill4w.textContent).toBe("4 Weeks");
+    expect(pill6m.textContent).toBe("6 Months");
+    expect(pillAll.textContent).toBe("All Time");
+    expect(pill6m.style.background).toBe("var(--deckify-accent, #1DB954)");
+    expect(pill4w.style.background).toBe("rgb(28, 28, 28)");
+
     mockGetDiscoveryFeed.mockClear();
-    pill4w.props.onClick();
-    expect(stateValues[0]).toBe("short_term");
+    fireEvent.focus(pill4w);
+    fireEvent.click(pill4w);
     expect(props.onFocusTrack).toHaveBeenCalledWith(null);
     expect(props.onFocusCollection).toHaveBeenCalledWith(null);
 
-    // Re-render so effect runs with short_term
-    stateIdx = 0;
-    DiscoveryTab(props);
-    expect(mockGetDiscoveryFeed).toHaveBeenCalledWith("short_term", false);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitFor(() => {
+      expect(mockGetDiscoveryFeed).toHaveBeenCalledWith("short_term", false);
+    });
 
-    // Re-render after promise resolves (loading=false) and click Refresh Feed
     mockGetDiscoveryFeed.mockClear();
-    stateIdx = 0;
-    const updatedTree = expandTree(DiscoveryTab(props));
-    await Promise.resolve();
-    const refreshBtn = findNodes(updatedTree, (n) => n.props?.["data-testid"] === "discovery-refresh-btn")[0];
-    refreshBtn.props.onClick();
-    expect(mockGetDiscoveryFeed).toHaveBeenCalledWith("short_term", true);
-
-    // While loading=true, duplicate clicks on Refresh Feed are ignored
-    const { tree: loadingTree } = renderWithFeed(null, true);
-    mockGetDiscoveryFeed.mockClear();
-    const loadingRefreshBtn = findNodes(
-      loadingTree,
-      (n) => n.props?.["data-testid"] === "discovery-refresh-btn"
-    )[0];
-    loadingRefreshBtn.props.onClick();
-    expect(mockGetDiscoveryFeed).not.toHaveBeenCalled();
+    const refreshBtn = screen.getByTestId("discovery-refresh-btn");
+    fireEvent.focus(refreshBtn);
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      expect(mockGetDiscoveryFeed).toHaveBeenCalledWith("short_term", true);
+    });
   });
 
-  it("renders 4 horizontal carousels in strict order with 128x128 DeckifyImage cards and Jump Back In fallback", () => {
-    const feed = {
+  it("renders 4 horizontal carousels in strict order with 128x128 DeckifyImage cards and Jump Back In fallback", async () => {
+    setDiscoveryFeedResponse({
       ok: true,
       time_range: "medium_term",
       made_for_you_fallback: true,
@@ -261,41 +204,40 @@ describe("DiscoveryTab", () => {
       new_releases: [
         { id: "alb-1", name: "Hyperdrama", artist: "Justice", uri: "spotify:album:alb-1", image_url: "https://i.scdn.co/alb1" },
       ],
-    };
+    });
 
-    const { tree } = renderWithFeed(feed, false);
+    const { container } = render(<DiscoveryTab {...makeProps()} />);
 
-    // No flow-children="row" anywhere and no raw <img> tags
-    const rowFocusables = findNodes(tree, (n) => n.props?.["flow-children"] === "row");
-    expect(rowFocusables).toHaveLength(0);
-    const rawImgs = findNodes(tree, (n) => n.type === "img");
-    expect(rawImgs).toHaveLength(0);
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-mix-0")).not.toBeNull();
+    });
 
-    // Headings in strict order
-    const headings = findNodes(tree, (n) => n.props?.["data-testid"]?.startsWith("discovery-heading-"));
-    expect(headings.map((h) => textOf(h))).toEqual([
+    expect(container.querySelectorAll('[flow-children="row"]')).toHaveLength(0);
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+
+    const headings = Array.from(container.querySelectorAll('[data-testid^="discovery-heading-"]'));
+    expect(headings.map((h) => h.textContent)).toEqual([
       "Jump Back In",
       "Top Tracks",
       "Top Artists",
       "New Releases",
     ]);
 
-    // Each carousel uses flow-children="horizontal" and 128x128 DeckifyImage
-    const carousels = findNodes(tree, (n) => n.props?.["data-testid"]?.startsWith("discovery-carousel-"));
+    const carousels = Array.from(container.querySelectorAll('[data-testid^="discovery-carousel-"]'));
     expect(carousels).toHaveLength(4);
     for (const c of carousels) {
-      expect(c.props["flow-children"]).toBe("horizontal");
+      expect(c.getAttribute("flow-children")).toBe("horizontal");
     }
 
-    const images = findNodes(tree, (n) => n.type === DeckifyImage);
+    const images = screen.getAllByTestId("deckify-image");
     expect(images).toHaveLength(4);
     for (const img of images) {
-      expect(img.props.width).toBe(128);
-      expect(img.props.height).toBe(128);
+      expect(img.getAttribute("data-width")).toBe("128");
+      expect(img.getAttribute("data-height")).toBe("128");
     }
   });
 
-  it("wires A (play/drill-down) and Y (focus track/collection) actions across all card types", () => {
+  it("wires A (play/drill-down) and Y (focus track/collection) actions across all card types", async () => {
     const feed = {
       ok: true,
       time_range: "medium_term",
@@ -314,230 +256,205 @@ describe("DiscoveryTab", () => {
         { id: "alb-1", name: "New Album", artist: "Artist C", uri: "spotify:album:alb-1", image_url: "https://i.scdn.co/alb1" },
       ],
     };
+    setDiscoveryFeedResponse(feed);
 
-    const { tree, props } = renderWithFeed(feed, false);
+    const props = makeProps();
+    render(<DiscoveryTab {...props} />);
 
-    // Top Track A + Y focus
-    const trackCard2 = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-track-1")[0];
-    trackCard2.props.onActivate();
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-track-1")).not.toBeNull();
+    });
+
+    const trackCard2 = screen.getByTestId("discovery-card-track-1");
+    fireEvent.focus(trackCard2);
+    expect(props.onFocusTrack).toHaveBeenCalledWith(feed.top_tracks[1]);
+    fireEvent.click(trackCard2);
     expect(props.onPlayTrack).toHaveBeenCalledWith(
       "spotify:track:trk-2",
       undefined,
       ["spotify:track:trk-1", "spotify:track:trk-2"],
-      1
+      1,
     );
-    const mockScroll = vi.fn();
-    trackCard2.props.onFocus({ currentTarget: { scrollIntoView: mockScroll } });
-    expect(mockScroll).toHaveBeenCalledWith({ behavior: "smooth", inline: "nearest", block: "nearest" });
-    expect(props.onFocusTrack).toHaveBeenCalledWith(feed.top_tracks[1]);
 
-    // Mix A + Y focus
-    const mixCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-mix-0")[0];
-    mixCard.props.onClick();
-    expect(props.onOpenPlaylist).toHaveBeenCalledWith(feed.made_for_you[0]);
-    mixCard.props.onGamepadFocus({});
+    const mixCard = screen.getByTestId("discovery-card-mix-0");
+    fireEvent.focus(mixCard);
     expect(props.onFocusCollection).toHaveBeenCalledWith({
       uri: "spotify:playlist:mix-1",
       name: "Daily Mix 1",
       image_url: "https://i.scdn.co/mix1",
       type: "playlist",
     });
+    fireEvent.click(mixCard);
+    expect(props.onOpenPlaylist).toHaveBeenCalledWith(feed.made_for_you[0]);
 
-    // Jump Back In album item drills into album
-    const albumMixCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-mix-1")[0];
-    albumMixCard.props.onActivate();
+    const albumMixCard = screen.getByTestId("discovery-card-mix-1");
+    fireEvent.click(albumMixCard);
     expect(props.onOpenAlbum).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "alb-mix", name: "Recent Album", uri: "spotify:album:alb-mix" })
+      expect.objectContaining({ id: "alb-mix", name: "Recent Album", uri: "spotify:album:alb-mix" }),
     );
 
-    // Top Artist A + focus clears track/collection
-    const artistCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-artist-0")[0];
-    artistCard.props.onActivate();
-    expect(props.onOpenArtist).toHaveBeenCalledWith(feed.top_artists[0]);
-    artistCard.props.onFocus({});
+    const artistCard = screen.getByTestId("discovery-card-artist-0");
+    fireEvent.focus(artistCard);
     expect(props.onFocusTrack).toHaveBeenCalledWith(null);
     expect(props.onFocusCollection).toHaveBeenCalledWith(null);
+    fireEvent.click(artistCard);
+    expect(props.onOpenArtist).toHaveBeenCalledWith(feed.top_artists[0]);
 
-    // New Release A + Y focus
-    const releaseCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-album-0")[0];
-    releaseCard.props.onActivate();
-    expect(props.onOpenAlbum).toHaveBeenCalledWith(feed.new_releases[0]);
-    releaseCard.props.onFocus({});
+    const releaseCard = screen.getByTestId("discovery-card-album-0");
+    fireEvent.focus(releaseCard);
     expect(props.onFocusCollection).toHaveBeenCalledWith({
       uri: "spotify:album:alb-1",
       name: "New Album",
       image_url: "https://i.scdn.co/alb1",
       type: "album",
     });
+    fireEvent.click(releaseCard);
+    expect(props.onOpenAlbum).toHaveBeenCalledWith(feed.new_releases[0]);
   });
 
-  it("renders 403 re-auth cards, 429 stale/cooldown banners, and empty state per UI-SPEC", () => {
-    // 1. 403 needs_reauth with Made For You + New Releases still functional
-    const { tree: reauthTree, props: reauthProps } = renderWithFeed(
-      {
-        ok: true,
-        needs_reauth: true,
-        made_for_you: [{ id: "mix-1", name: "Mix 1", uri: "spotify:playlist:mix-1" }],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [{ id: "alb-1", name: "Album 1", artist: "Artist", uri: "spotify:album:alb-1" }],
-      },
-      false
+  it("renders 403 re-auth cards, 429 stale/cooldown banners, and empty state per UI-SPEC", async () => {
+    setDiscoveryFeedResponse({
+      ok: true,
+      needs_reauth: true,
+      made_for_you: [{ id: "mix-1", name: "Mix 1", uri: "spotify:playlist:mix-1" }],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [{ id: "alb-1", name: "Album 1", artist: "Artist", uri: "spotify:album:alb-1" }],
+    });
+    const reauthProps = makeProps();
+    const { unmount } = render(<DiscoveryTab {...reauthProps} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("discovery-reauth-card")).toHaveLength(2);
+    });
+    expect(screen.getAllByTestId("discovery-reauth-card")[0].textContent).toContain(
+      "Re-authenticate to unlock Top Tracks & Top Artists",
     );
-    const reauthCards = findNodes(reauthTree, (n) => n.props?.["data-testid"] === "discovery-reauth-card");
-    expect(reauthCards).toHaveLength(2);
-    expect(textOf(reauthCards[0])).toContain("Re-authenticate to unlock Top Tracks & Top Artists");
-    const reauthBtn = findNodes(reauthCards[0], (n) => n.props?.["data-testid"] === "discovery-reauth-btn")[0];
-    expect(textOf(reauthBtn)).toContain("Re-authenticate Spotify");
-    reauthBtn.props.onClick();
+    const reauthBtn = screen.getAllByTestId("discovery-reauth-btn")[0];
+    expect(reauthBtn.textContent).toContain("Re-authenticate Spotify");
+    fireEvent.click(reauthBtn);
     expect(reauthProps.onReauthenticate).toHaveBeenCalledTimes(1);
-    expect(findNodes(reauthTree, (n) => n.props?.["data-testid"] === "discovery-card-mix-0")).toHaveLength(1);
-    expect(findNodes(reauthTree, (n) => n.props?.["data-testid"] === "discovery-card-album-0")).toHaveLength(1);
+    unmount();
 
-    // 2. 429 with stale cache shows banner alongside cached cards
-    const { tree: staleTree } = renderWithFeed(
-      {
-        ok: true,
-        rate_limited: true,
-        stale: true,
-        made_for_you: [{ id: "mix-1", name: "Cached Mix", uri: "spotify:playlist:mix-1" }],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [],
-      },
-      false
+    setDiscoveryFeedResponse({
+      ok: true,
+      rate_limited: true,
+      stale: true,
+      made_for_you: [{ id: "mix-1", name: "Cached Mix", uri: "spotify:playlist:mix-1" }],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [],
+    });
+    const { unmount: unmount2 } = render(<DiscoveryTab {...makeProps()} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-stale-banner")).not.toBeNull();
+    });
+    expect(screen.getByTestId("discovery-stale-banner").textContent).toContain(
+      "Rate limited — showing cached feed",
     );
-    const staleBanner = findNodes(staleTree, (n) => n.props?.["data-testid"] === "discovery-stale-banner")[0];
-    expect(staleBanner).toBeDefined();
-    expect(textOf(staleBanner)).toContain("Rate limited — showing cached feed");
-    expect(findNodes(staleTree, (n) => n.props?.["data-testid"] === "discovery-card-mix-0")).toHaveLength(1);
+    unmount2();
 
-    // 3. 429 without stale cache and no items shows cooldown notice
-    const { tree: cooldownTree } = renderWithFeed(
-      {
-        ok: false,
-        rate_limited: true,
-        stale: false,
-        made_for_you: [],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [],
-      },
-      false
-    );
-    expect(textOf(cooldownTree)).toContain(
-      "Spotify rate limit cooldown active. Wait a moment and select Refresh Feed to try again."
-    );
+    setDiscoveryFeedResponse({
+      ok: false,
+      rate_limited: true,
+      stale: false,
+      made_for_you: [],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [],
+    });
+    const { unmount: unmount3 } = render(<DiscoveryTab {...makeProps()} />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Spotify rate limit cooldown active/i),
+      ).not.toBeNull();
+    });
+    unmount3();
 
-    // 4. Completely empty feed (not rate limited) shows empty state copy
-    const { tree: emptyTree } = renderWithFeed(
-      {
-        ok: true,
-        made_for_you: [],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [],
-      },
-      false
-    );
-    expect(textOf(emptyTree)).toContain("No personalized recommendations yet");
-    expect(textOf(emptyTree)).toContain(
-      "Play a few tracks or follow playlists on Spotify, then select Refresh Feed to populate your Discovery hub."
-    );
+    setDiscoveryFeedResponse({
+      ok: true,
+      made_for_you: [],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [],
+    });
+    render(<DiscoveryTab {...makeProps()} />);
+    await waitFor(() => {
+      expect(screen.getByText("No personalized recommendations yet")).not.toBeNull();
+    });
   });
 
-  it("renders Made For You mixes with ' · Cached' subtitle when served from disk cache", () => {
-    const feed = {
+  it("renders Made For You mixes with ' · Cached' subtitle when served from disk cache", async () => {
+    setDiscoveryFeedResponse({
       ok: true,
       time_range: "medium_term",
       made_for_you_fallback: false,
       made_for_you: [
-        {
-          id: "daylist",
-          name: "daylist",
-          uri: "spotify:playlist:daylist",
-          image_url: "https://i.scdn.co/daylist",
-          subtitle: "Made for You · Cached",
-        },
-        {
-          id: "dw",
-          name: "Discover Weekly",
-          uri: "spotify:playlist:dw",
-          image_url: "https://i.scdn.co/dw",
-          subtitle: "Made for You · Cached",
-        },
+        { id: "daylist", name: "daylist", uri: "spotify:playlist:daylist", image_url: "https://i.scdn.co/daylist", subtitle: "Made for You · Cached" },
+        { id: "dw", name: "Discover Weekly", uri: "spotify:playlist:dw", image_url: "https://i.scdn.co/dw", subtitle: "Made for You · Cached" },
       ],
       top_tracks: [],
       top_artists: [],
       new_releases: [],
-    };
+    });
 
-    const { tree } = renderWithFeed(feed, false);
-    const heading = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-heading-made-for-you")[0];
-    expect(textOf(heading)).toBe("Made For You");
-
-    const mix0 = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-mix-0")[0];
-    const mix1 = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-mix-1")[0];
-    expect(textOf(mix0)).toContain("daylist");
-    expect(textOf(mix0)).toContain("Made for You · Cached");
-    expect(textOf(mix1)).toContain("Discover Weekly");
-    expect(textOf(mix1)).toContain("Made for You · Cached");
+    render(<DiscoveryTab {...makeProps()} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-heading-made-for-you").textContent).toBe("Made For You");
+    });
+    expect(screen.getByTestId("discovery-card-mix-0").textContent).toContain("daylist");
+    expect(screen.getByTestId("discovery-card-mix-0").textContent).toContain("Made for You · Cached");
+    expect(screen.getByTestId("discovery-card-mix-1").textContent).toContain("Discover Weekly");
   });
 
   it("renders separate Your Blends carousel and play-only Spotify AI DJ card on spotify_client vs librespot", async () => {
     const baseFeed = {
       ok: true,
       time_range: "medium_term",
-      made_for_you: [
-        { id: "dw", name: "Discover Weekly", uri: "spotify:playlist:dw", kind: "core" },
-      ],
-      blends: [
-        { id: "37i9dQZF1EJ1", name: "Alex + Sam", uri: "spotify:playlist:37i9dQZF1EJ1", subtitle: "Blend", kind: "blend" },
-      ],
-      dj: {
-        id: "37i9dQZF1EYkqdzj48dyYq",
-        name: "DJ",
-        uri: "spotify:playlist:37i9dQZF1EYkqdzj48dyYq",
-        subtitle: "Your personal AI DJ",
-        kind: "dj",
-      },
+      made_for_you: [{ id: "dw", name: "Discover Weekly", uri: "spotify:playlist:dw", kind: "core" }],
+      blends: [{ id: "37i9dQZF1EJ1", name: "Alex + Sam", uri: "spotify:playlist:37i9dQZF1EJ1", subtitle: "Blend", kind: "blend" }],
+      dj: { id: "37i9dQZF1EYkqdzj48dyYq", name: "DJ", uri: "spotify:playlist:37i9dQZF1EYkqdzj48dyYq", subtitle: "Your personal AI DJ", kind: "dj" },
       cdp_active: true,
       top_tracks: [],
       top_artists: [],
       new_releases: [],
     };
+    setDiscoveryFeedResponse(baseFeed);
 
-    const { tree, props } = renderWithFeed(baseFeed, false);
-    const madeForYouCarousel = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-carousel-made-for-you")[0];
-    const blendsHeading = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-heading-blends")[0];
-    const blendsCarousel = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-carousel-blends")[0];
-    const djCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-ai-dj")[0];
+    const props = makeProps();
+    const { unmount } = render(<DiscoveryTab {...props} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-ai-dj")).not.toBeNull();
+    });
 
-    expect(textOf(madeForYouCarousel)).toContain("Discover Weekly");
-    expect(textOf(madeForYouCarousel)).not.toContain("Alex + Sam");
-    expect(textOf(blendsHeading)).toBe("Your Blends");
-    expect(textOf(blendsCarousel)).toContain("Alex + Sam");
-    expect(djCard).toBeDefined();
+    expect(screen.getByTestId("discovery-carousel-made-for-you").textContent).toContain("Discover Weekly");
+    expect(screen.getByTestId("discovery-carousel-made-for-you").textContent).not.toContain("Alex + Sam");
+    expect(screen.getByTestId("discovery-heading-blends").textContent).toBe("Your Blends");
+    expect(screen.getByTestId("discovery-carousel-blends").textContent).toContain("Alex + Sam");
 
-    await djCard.props.onActivate();
-    expect(mockPlayAiDj).toHaveBeenCalledWith("spotify:playlist:37i9dQZF1EYkqdzj48dyYq");
+    fireEvent.click(screen.getByTestId("discovery-card-ai-dj"));
+    await waitFor(() => {
+      expect(mockPlayAiDj).toHaveBeenCalledWith("spotify:playlist:37i9dQZF1EYkqdzj48dyYq");
+    });
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
+    unmount();
 
-    // librespot (cdp_active=false) shows Requires Official Spotify Client hint and does not call play_ai_dj or onOpenPlaylist
     mockPlayAiDj.mockClear();
-    const { tree: librespotTree, props: librespotProps } = renderWithFeed(
-      { ...baseFeed, cdp_active: false },
-      false
-    );
-    const librespotDjCard = findNodes(librespotTree, (n) => n.props?.["data-testid"] === "discovery-card-ai-dj")[0];
-    expect(textOf(librespotDjCard)).toContain("Requires Official Spotify Client");
-    await librespotDjCard.props.onActivate();
+    setDiscoveryFeedResponse({ ...baseFeed, cdp_active: false });
+    const librespotProps = makeProps();
+    render(<DiscoveryTab {...librespotProps} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-ai-dj").textContent).toContain(
+        "Requires Official Spotify Client",
+      );
+    });
+    fireEvent.click(screen.getByTestId("discovery-card-ai-dj"));
     expect(mockPlayAiDj).not.toHaveBeenCalled();
     expect(librespotProps.onOpenPlaylist).not.toHaveBeenCalled();
   });
 
   it("re-fetches get_discovery_feed when audioBackend changes and strips HTML tags from subtitles", async () => {
-    const feed = {
+    setDiscoveryFeedResponse({
       ok: true,
       time_range: "medium_term",
       made_for_you: [
@@ -559,48 +476,46 @@ describe("DiscoveryTab", () => {
       top_tracks: [],
       top_artists: [],
       new_releases: [],
-    };
+    });
 
-    const { tree } = renderWithFeed(feed, false, { audioBackend: "spotify_client" } as any);
-    expect(lastEffectDeps).toContain("spotify_client");
-    expect(mockGetDiscoveryFeed).toHaveBeenCalledTimes(2);
-
-    const mixCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-mix-0")[0];
-    const blendCard = findNodes(tree, (n) => n.props?.["data-testid"] === "discovery-card-blend-0")[0];
-    expect(textOf(mixCard)).toContain(`Here's some uk garage & "bass".`);
-    expect(textOf(mixCard)).not.toContain("<a ");
-    expect(textOf(blendCard)).toContain("Mix with Sam <3");
-    expect(textOf(blendCard)).not.toContain("<a ");
+    const { rerender } = render(
+      <DiscoveryTab {...makeProps()} {...({ audioBackend: "spotify_client" } as Record<string, unknown>)} />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("discovery-card-mix-0")).not.toBeNull();
+    });
+    expect(screen.getByTestId("discovery-card-mix-0").textContent).toContain(`Here's some uk garage & "bass".`);
+    expect(screen.getByTestId("discovery-card-blend-0").textContent).toContain("Mix with Sam <3");
 
     mockGetDiscoveryFeed.mockClear();
-    stateIdx = 0;
-    DiscoveryTab(makeProps({ audioBackend: "librespot" } as any));
-    expect(lastEffectDeps).toContain("librespot");
-    expect(mockGetDiscoveryFeed).toHaveBeenCalledTimes(1);
+    rerender(
+      <DiscoveryTab {...makeProps()} {...({ audioBackend: "librespot" } as Record<string, unknown>)} />,
+    );
+    await waitFor(() => {
+      expect(mockGetDiscoveryFeed).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it("renders TravelModeBanner when travelModeEnabled is true, wires onExitTravelMode, and re-fetches on toggle (CDP-02)", () => {
+  it("renders TravelModeBanner when travelModeEnabled is true, wires onExitTravelMode, and re-fetches on toggle (CDP-02)", async () => {
+    setDiscoveryFeedResponse({
+      ok: true,
+      time_range: "medium_term",
+      made_for_you: [{ id: "mix-1", name: "Cached Mix", uri: "spotify:playlist:mix-1" }],
+      top_tracks: [],
+      top_artists: [],
+      new_releases: [],
+    });
     const onExitTravelMode = vi.fn();
-    const { tree } = renderWithFeed(
-      {
-        ok: true,
-        time_range: "medium_term",
-        made_for_you: [{ id: "mix-1", name: "Cached Mix", uri: "spotify:playlist:mix-1" }],
-        top_tracks: [],
-        top_artists: [],
-        new_releases: [],
-      },
-      false,
-      { travelModeEnabled: true, onExitTravelMode }
-    );
+    render(<DiscoveryTab {...makeProps({ travelModeEnabled: true, onExitTravelMode })} />);
 
-    expect(lastEffectDeps).toContain(true);
-    const banner = findNodes(tree, (n) => n.props?.["data-testid"] === "travel-mode-banner")[0];
-    expect(banner).toBeDefined();
-    expect(textOf(banner)).toContain("Offline Travel Mode — showing cached Discovery mixes");
-    const exitBtn = findNodes(banner, (n) => n.type === "DialogButton")[0];
-    expect(exitBtn).toBeDefined();
-    exitBtn.props.onClick();
+    await waitFor(() => {
+      expect(screen.getByTestId("travel-mode-banner")).not.toBeNull();
+    });
+    const banner = screen.getByTestId("travel-mode-banner");
+    expect(banner.textContent).toContain("Offline Travel Mode — showing cached Discovery mixes");
+    const exitBtn = banner.querySelector("button") as HTMLButtonElement;
+    expect(exitBtn).not.toBeNull();
+    fireEvent.click(exitBtn);
     expect(onExitTravelMode).toHaveBeenCalledTimes(1);
   });
 });

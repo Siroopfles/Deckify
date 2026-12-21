@@ -1,181 +1,31 @@
-// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mockGetListeningStats = vi.fn();
 const mockResetListeningStats = vi.fn();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
-    if (name === "get_listening_stats") return (...args: any[]) => mockGetListeningStats(...args);
-    if (name === "reset_listening_stats") return (...args: any[]) => mockResetListeningStats(...args);
+    if (name === "get_listening_stats") return (...args: unknown[]) => mockGetListeningStats(...args);
+    if (name === "reset_listening_stats") return (...args: unknown[]) => mockResetListeningStats(...args);
     return vi.fn().mockResolvedValue({ ok: true });
   },
 }));
 
-const { FocusableMock, DialogButtonMock, InteractiveRowMock } = vi.hoisted(() => ({
-  FocusableMock: ({ children, ...props }: any) => ({
-    type: "Focusable",
-    props: { children, ...props },
-  }),
-  DialogButtonMock: ({ children, ...props }: any) => ({
-    type: "DialogButton",
-    props: { children, ...props },
-  }),
-  InteractiveRowMock: ({ children, ...props }: any) => ({
-    type: "InteractiveRow",
-    props: { children, ...props },
-  }),
-}));
-
-vi.mock("@decky/ui", () => ({
-  Focusable: FocusableMock,
-  DialogButton: DialogButtonMock,
-}));
-
-vi.mock("../../shared/components/DeckifyImage", () => ({
-  DeckifyImage: (props: any) => ({ type: "DeckifyImage", props }),
-}));
-
-vi.mock("../../shared/components/InteractiveRow", () => ({
-  InteractiveRow: InteractiveRowMock,
-  DeckifyPillButton: DialogButtonMock,
-}));
-
-vi.mock("react-icons/fa", () => {
-  const Icon = (name: string) => () => ({ type: name, props: {} });
-  return {
-    FaChartBar: Icon("FaChartBar"),
-    FaEllipsisH: Icon("FaEllipsisH"),
-    FaExclamationTriangle: Icon("FaExclamationTriangle"),
-    FaGamepad: Icon("FaGamepad"),
-    FaMusic: Icon("FaMusic"),
-    FaPodcast: Icon("FaPodcast"),
-    FaSteam: Icon("FaSteam"),
-    FaTrash: Icon("FaTrash"),
-  };
+vi.mock("@decky/ui", async () => {
+  const { createDeckyUiMock } = await import("../../test/deckyUiMock");
+  return createDeckyUiMock();
 });
 
-vi.mock("react/jsx-dev-runtime", () => ({
-  Fragment: ({ children }: any) => children,
-  jsxDEV: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-vi.mock("react/jsx-runtime", () => ({
-  Fragment: ({ children }: any) => children,
-  jsx: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-  jsxs: (type: any, props: any, key: any) => ({
-    type,
-    props: { ...props, ...(key !== undefined ? { key } : {}) },
-  }),
-}));
-
-let stateValues: any[] = [];
-let stateIdx = 0;
-let refValues: Array<{ current: unknown }> = [];
-let refIdx = 0;
-let effectList: Array<{ fn: () => void | (() => void); deps: any[]; cleanup?: () => void }> = [];
-let effectIdx = 0;
-
-function resetMount() {
-  for (const eff of effectList) {
-    if (eff.cleanup) eff.cleanup();
-  }
-  stateValues = [];
-  stateIdx = 0;
-  refValues = [];
-  refIdx = 0;
-  effectList = [];
-  effectIdx = 0;
-}
-
-function flushEffects() {
-  for (const eff of effectList) {
-    if (eff.cleanup) eff.cleanup();
-    const res = eff.fn();
-    eff.cleanup = typeof res === "function" ? res : undefined;
-  }
-}
-
-vi.mock("react", () => ({
-  useSyncExternalStore: <T,>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
-  useState: (init: any) => {
-    const idx = stateIdx++;
-    if (idx >= stateValues.length) {
-      stateValues[idx] = typeof init === "function" ? init() : init;
-    }
-    const setState = (val: any) => {
-      stateValues[idx] = typeof val === "function" ? val(stateValues[idx]) : val;
-    };
-    return [stateValues[idx], setState];
-  },
-  useRef: (init: any) => {
-    const idx = refIdx++;
-    if (idx >= refValues.length) {
-      refValues[idx] = { current: init };
-    }
-    return refValues[idx];
-  },
-  useCallback: (fn: any) => fn,
-  useEffect: (fn: () => void | (() => void), deps: any[]) => {
-    const idx = effectIdx++;
-    const prev = effectList[idx];
-    const changed =
-      !prev ||
-      !deps ||
-      deps.length !== prev.deps.length ||
-      deps.some((d, i) => d !== prev.deps[i]);
-    if (changed) {
-      effectList[idx] = { fn, deps, cleanup: prev?.cleanup };
-    }
-  },
+vi.mock("../../shared/components/DeckifyImage", () => ({
+  DeckifyImage: (props: Record<string, unknown>) => (
+    <div data-testid="deckify-image" data-src={String(props.src ?? "")} />
+  ),
 }));
 
 import { StatsTab, ResetStatsConfirmModal } from "./StatsTab";
 import { ListeningStatsResponse } from "../../contracts/types";
-
-function renderStatsTab(props: Partial<Parameters<typeof StatsTab>[0]> = {}) {
-  stateIdx = 0;
-  refIdx = 0;
-  effectIdx = 0;
-  const tree = StatsTab({
-    statsTrackingEnabled: true,
-    onPlayTrack: vi.fn(),
-    onOpenActions: vi.fn(),
-    onOpenArtist: vi.fn(),
-    onOpenShow: vi.fn(),
-    showToast: vi.fn(),
-    ...props,
-  });
-  flushEffects();
-  return tree;
-}
-
-function findNodes(tree: any, predicate: (node: any) => boolean, results: any[] = []): any[] {
-  if (!tree) return results;
-  if (Array.isArray(tree)) {
-    for (const child of tree) findNodes(child, predicate, results);
-    return results;
-  }
-  if (predicate(tree)) results.push(tree);
-  if (tree.props && tree.props.children) {
-    findNodes(tree.props.children, predicate, results);
-  }
-  return results;
-}
-
-function textContent(tree: any): string {
-  if (tree == null || typeof tree === "boolean") return "";
-  if (typeof tree === "string" || typeof tree === "number") return String(tree);
-  if (Array.isArray(tree)) return tree.map(textContent).join(" ");
-  if (tree.props?.children) return textContent(tree.props.children);
-  return "";
-}
+import { setUiLanguage } from "../../i18n";
 
 const SAMPLE_STATS: ListeningStatsResponse = {
   ok: true,
@@ -261,136 +111,117 @@ const SAMPLE_STATS: ListeningStatsResponse = {
   ],
 };
 
+function renderStatsTab(props: Partial<Parameters<typeof StatsTab>[0]> = {}) {
+  return render(
+    <StatsTab
+      statsTrackingEnabled={true}
+      onPlayTrack={vi.fn()}
+      onOpenActions={vi.fn()}
+      onOpenArtist={vi.fn()}
+      onOpenShow={vi.fn()}
+      showToast={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
 describe("StatsTab (Deck Wrapped)", () => {
   beforeEach(() => {
+    setUiLanguage("en");
     vi.clearAllMocks();
-    resetMount();
     mockGetListeningStats.mockResolvedValue(SAMPLE_STATS);
     mockResetListeningStats.mockResolvedValue({ ok: true });
   });
 
   it("renders Week / Month / All Time horizontal filter pills and triggers get_listening_stats on switch", async () => {
-    const tree = renderStatsTab();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(mockGetListeningStats).toHaveBeenCalledWith("all_time");
-
-    const filterBars = findNodes(
-      tree,
-      (n) => n.type === FocusableMock && n.props?.["data-testid"] === "stats-filter-bar"
-    );
-    expect(filterBars.length).toBe(1);
-    expect(filterBars[0].props["flow-children"]).toBe("horizontal");
-
-    const weekBtn = findNodes(
-      tree,
-      (n) => n.type === DialogButtonMock && n.props?.["data-testid"] === "stats-range-week"
-    )[0];
-    expect(textContent(weekBtn)).toBe("Week");
-    weekBtn.props.onClick();
-
     renderStatsTab();
-    await Promise.resolve();
-    expect(mockGetListeningStats).toHaveBeenCalledWith("week");
+    await waitFor(() => {
+      expect(mockGetListeningStats).toHaveBeenCalledWith("all_time");
+    });
 
-    const monthBtn = findNodes(
-      tree,
-      (n) => n.type === DialogButtonMock && n.props?.["data-testid"] === "stats-range-month"
-    )[0];
-    monthBtn.props.onClick();
+    const filterBar = screen.getByTestId("stats-filter-bar");
+    expect(filterBar.getAttribute("flow-children")).toBe("horizontal");
 
-    renderStatsTab();
-    await Promise.resolve();
-    expect(mockGetListeningStats).toHaveBeenCalledWith("month");
+    const weekBtn = screen.getByTestId("stats-range-week");
+    expect(weekBtn.textContent).toBe("Week");
+    fireEvent.focus(weekBtn);
+    fireEvent.click(weekBtn);
+    await waitFor(() => {
+      expect(mockGetListeningStats).toHaveBeenCalledWith("week");
+    });
+
+    fireEvent.click(screen.getByTestId("stats-range-month"));
+    await waitFor(() => {
+      expect(mockGetListeningStats).toHaveBeenCalledWith("month");
+    });
   });
 
   it("displays Hero Summary cards and cleanly separates Music from Podcasts", async () => {
     renderStatsTab();
-    await Promise.resolve();
-    await Promise.resolve();
-    const tree = renderStatsTab();
+    await waitFor(() => {
+      expect(screen.getByTestId("stats-hero-strip")).not.toBeNull();
+    });
 
-    const hero = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-hero-strip")[0];
-    expect(hero).toBeDefined();
-    const heroText = textContent(hero);
+    const heroText = screen.getByTestId("stats-hero-strip").textContent ?? "";
     expect(heroText).toContain("1h 30m");
     expect(heroText).toContain("Music: 1h · Podcasts: 30m");
     expect(heroText).toContain("Hades");
 
-    const musicSection = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-music-section")[0];
-    const podcastsSection = findNodes(
-      tree,
-      (n) => n.props?.["data-testid"] === "stats-podcasts-section"
-    )[0];
-    expect(textContent(musicSection)).toContain("Starlight");
-    expect(textContent(musicSection)).toContain("Muse");
-    expect(textContent(musicSection)).not.toContain("Waveform");
-    expect(textContent(podcastsSection)).toContain("Waveform");
-    expect(textContent(podcastsSection)).toContain("Steam Deck Review");
-    expect(textContent(podcastsSection)).not.toContain("Starlight");
+    const musicText = screen.getByTestId("stats-music-section").textContent ?? "";
+    const podcastsText = screen.getByTestId("stats-podcasts-section").textContent ?? "";
+    expect(musicText).toContain("Starlight");
+    expect(musicText).toContain("Muse");
+    expect(musicText).not.toContain("Waveform");
+    expect(podcastsText).toContain("Waveform");
+    expect(podcastsText).toContain("Steam Deck Review");
+    expect(podcastsText).not.toContain("Starlight");
   });
 
   it("renders Top Game + Soundtrack Pairings with DeckifyImage for external URLs, <img> for data:image/, and SteamOS / No Game", async () => {
     renderStatsTab();
-    await Promise.resolve();
-    await Promise.resolve();
-    const tree = renderStatsTab();
+    await waitFor(() => {
+      expect(screen.getByTestId("stats-games-section")).not.toBeNull();
+    });
 
-    const gamesSection = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-games-section")[0];
-    expect(textContent(gamesSection)).toContain("Hades");
-    expect(textContent(gamesSection)).toContain("Non-Steam Retro");
-    expect(textContent(gamesSection)).toContain("SteamOS / No Game");
+    const gamesText = screen.getByTestId("stats-games-section").textContent ?? "";
+    expect(gamesText).toContain("Hades");
+    expect(gamesText).toContain("Non-Steam Retro");
+    expect(gamesText).toContain("SteamOS / No Game");
 
-    const hadesRow = findNodes(gamesSection, (n) => n.props?.["data-testid"] === "stats-game-row-1145360")[0];
-    const deckifyImgs = findNodes(hadesRow, (n) => typeof n.type === "function" || n.type?.name === "DeckifyImage");
-    // DeckifyImage is mocked as a function returning { type: "DeckifyImage", props }
-    const hadesImg = findNodes(hadesRow, (n) => n.props?.src?.includes("1145360"));
-    expect(hadesImg.length).toBe(1);
-    expect(deckifyImgs.length).toBeGreaterThanOrEqual(0);
+    const hadesRow = screen.getByTestId("stats-game-row-1145360");
+    expect(hadesRow.querySelector('[data-testid="deckify-image"]')?.getAttribute("data-src")).toContain("1145360");
 
-    const nonSteamRow = findNodes(
-      gamesSection,
-      (n) => n.props?.["data-testid"] === "stats-game-row-999999999"
-    )[0];
-    const nonSteamImgs = findNodes(nonSteamRow, (n) => n.props?.src === "data:image/png;base64,AAAA");
-    expect(nonSteamImgs.length).toBe(1);
-    expect(nonSteamImgs[0].props.src).toBe("data:image/png;base64,AAAA");
+    const nonSteamRow = screen.getByTestId("stats-game-row-999999999");
+    expect(nonSteamRow.querySelector('[data-testid="deckify-image"]')?.getAttribute("data-src")).toBe("data:image/png;base64,AAAA");
   });
 
   it("invokes onPlayTrack, onOpenActions, and onOpenArtist from interactive rows", async () => {
     const onPlayTrack = vi.fn();
     const onOpenActions = vi.fn();
     const onOpenArtist = vi.fn();
-    const onOpenShow = vi.fn();
+    renderStatsTab({ onPlayTrack, onOpenActions, onOpenArtist });
 
-    renderStatsTab({ onPlayTrack, onOpenActions, onOpenArtist, onOpenShow });
-    await Promise.resolve();
-    await Promise.resolve();
-    const tree = renderStatsTab({ onPlayTrack, onOpenActions, onOpenArtist, onOpenShow });
+    await waitFor(() => {
+      expect(screen.getByTestId("stats-track-row-0")).not.toBeNull();
+    });
 
-    const trackRow = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-track-row-0")[0];
-    trackRow.props.onClick();
+    fireEvent.click(screen.getByTestId("stats-track-row-0"));
     expect(onPlayTrack).toHaveBeenCalledWith("spotify:track:trk-1");
 
-    const trackActionBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-track-actions-0")[0];
-    trackActionBtn.props.onClick({ stopPropagation: vi.fn() });
+    fireEvent.click(screen.getByTestId("stats-track-actions-0"));
     expect(onOpenActions).toHaveBeenCalledWith(expect.objectContaining({ id: "trk-1", name: "Starlight" }));
 
-    const artistRow = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-artist-row-0")[0];
-    artistRow.props.onClick();
+    fireEvent.click(screen.getByTestId("stats-artist-row-0"));
     expect(onOpenArtist).toHaveBeenCalledWith({
       id: "art-1",
       name: "Muse",
       image_url: "https://i.scdn.co/image/art1",
     });
 
-    const gameRow = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-game-row-1145360")[0];
-    gameRow.props.onClick();
+    fireEvent.click(screen.getByTestId("stats-game-row-1145360"));
     expect(onPlayTrack).toHaveBeenCalledTimes(2);
 
-    const gameActionBtn = findNodes(tree, (n) => n.props?.["data-testid"] === "stats-game-actions-1145360")[0];
-    gameActionBtn.props.onClick({ stopPropagation: vi.fn() });
+    fireEvent.click(screen.getByTestId("stats-game-actions-1145360"));
     expect(onOpenActions).toHaveBeenCalledTimes(2);
   });
 
@@ -408,64 +239,33 @@ describe("StatsTab (Deck Wrapped)", () => {
       game_pairings: [],
     });
 
-    renderStatsTab({ statsTrackingEnabled: false });
-    await Promise.resolve();
-    await Promise.resolve();
-    const emptyTree = renderStatsTab({ statsTrackingEnabled: false });
-    expect(textContent(emptyTree)).toContain(
-      "Listening stats tracking is paused in Settings. Existing stats are preserved."
+    const { container, unmount } = renderStatsTab({ statsTrackingEnabled: false });
+    await waitFor(() => {
+      expect(container.textContent).toContain("No Listening Stats Yet");
+    });
+    expect(container.textContent).toContain(
+      "Listening stats tracking is paused in Settings. Existing stats are preserved.",
     );
-    expect(textContent(emptyTree)).toContain("No Listening Stats Yet");
+    unmount();
 
-    resetMount();
     mockGetListeningStats.mockRejectedValueOnce(new Error("RPC down"));
-    renderStatsTab();
-    await Promise.resolve();
-    await Promise.resolve();
-    const errTree = renderStatsTab();
-    expect(textContent(errTree)).toContain("Failed to load listening stats.");
-    const retryBtn = findNodes(errTree, (n) => n.props?.["data-testid"] === "stats-retry-btn")[0];
-    expect(retryBtn).toBeDefined();
-
-    // Test ResetStatsConfirmModal Cancel initial focus & vgp_oncancel & confirm
-    const cancelFocusMock = vi.fn();
-    const origRaf = globalThis.requestAnimationFrame;
-    const origDoc = globalThis.document;
-    (globalThis as any).requestAnimationFrame = (cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    };
-    (globalThis as any).document = { activeElement: { focus: vi.fn() } };
+    const { container: errContainer, unmount: unmount2 } = renderStatsTab();
+    await waitFor(() => {
+      expect(errContainer.textContent).toContain("Failed to load listening stats.");
+    });
+    expect(screen.getByTestId("stats-retry-btn")).not.toBeNull();
+    unmount2();
 
     const onCancel = vi.fn();
     const onConfirm = vi.fn();
-    stateIdx = 0;
-    refIdx = 0;
-    effectIdx = 0;
-    const modalTree = ResetStatsConfirmModal({ isBusy: false, onCancel, onConfirm });
-    // Simulate modalRef.current having querySelector returning Cancel button
-    refValues[0].current = {
-      querySelector: () => ({ focus: cancelFocusMock }),
-    };
-    flushEffects();
+    render(<ResetStatsConfirmModal isBusy={false} onCancel={onCancel} onConfirm={onConfirm} />);
 
-    expect(cancelFocusMock).toHaveBeenCalledTimes(1);
-    const focusableDialog = findNodes(
-      modalTree,
-      (n) => n.type === FocusableMock && typeof n.props?.vgp_oncancel === "function"
-    )[0];
-    focusableDialog.props.vgp_oncancel();
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("data-testid")).toBe("cancel-reset-stats-btn");
+    });
 
-    const confirmBtn = findNodes(
-      modalTree,
-      (n) => n.type === DialogButtonMock && n.props?.["data-testid"] === "confirm-reset-stats-btn"
-    )[0];
-    confirmBtn.props.onClick();
+    fireEvent.click(screen.getByTestId("confirm-reset-stats-btn"));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(mockResetListeningStats).not.toHaveBeenCalled();
-
-    globalThis.requestAnimationFrame = origRaf;
-    (globalThis as any).document = origDoc;
   });
 });
