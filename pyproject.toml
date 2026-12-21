@@ -18,10 +18,13 @@ markers = [
 
 [tool.coverage.run]
 source = ["py_modules", "main"]
+branch = true
 omit = ["tests/*", "*/node_modules/*"]
 
 [tool.coverage.report]
-fail_under = 95
+# Ratchet start value matching 2026-12-21 combined (lines+branches) baseline (83.00%); raised toward 100 in plan 50-19.
+# Per-layer floors live in scripts/coverage_ratchet.json (core/contracts/domains locked >= 95.0).
+fail_under = 83
 exclude_lines = [
   "pragma: no cover",
   "def __repr__",
