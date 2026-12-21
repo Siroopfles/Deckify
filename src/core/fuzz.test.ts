@@ -23,8 +23,12 @@ import {
 } from "../shared/utils/playback";
 import { RpcValidationError, invokeValidated } from "./rpcClient";
 
+const { mockRpcReturn } = vi.hoisted(() => ({
+  mockRpcReturn: { value: null as unknown },
+}));
+
 vi.mock("@decky/api", () => ({
-  callable: () => async () => null,
+  callable: () => async () => mockRpcReturn.value,
 }));
 
 const FUZZ_PROFILE =
@@ -33,8 +37,6 @@ const NUM_RUNS = FUZZ_PROFILE === "nightly" ? 5000 : 100;
 const FUZZ_SEED = Number(
   (typeof process !== "undefined" && process.env?.DECKIFY_FUZZ_SEED) || "20260405",
 );
-
-console.log(`[fuzz] fast-check profile=${FUZZ_PROFILE} numRuns=${NUM_RUNS} seed=${FUZZ_SEED}`);
 
 const FUZZ_PARAMS: fc.Parameters<unknown> = {
   numRuns: NUM_RUNS,
@@ -164,24 +166,42 @@ describe("fast-check property fuzzing (TEST-03, D-09)", () => {
   });
 
   it("untrusted CDP/API payloads rejected cleanly via RpcValidationError without crashing", async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.anything(), async (untrusted) => {
-        const parsed = v.safeParse(StatusResponseSchema, untrusted);
-        if (!parsed.success) {
-          const err = new RpcValidationError("fuzz_method", parsed.issues);
-          expect(err.name).toBe("RpcValidationError");
-          expect(err.message).toContain("fuzz_method");
-        }
-        await expect(invokeValidated("get_status", StatusResponseSchema)).resolves.toMatchObject({
-          ok: false,
-          error: {
-            code: "validation_error",
-            retryable: false,
-            message: expect.stringContaining("get_status"),
-          },
-        });
-      }),
-      { ...FUZZ_PARAMS, numRuns: Math.min(NUM_RUNS, 100) },
-    );
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const untrustedArb = fc.oneof(
+        fc.anything(),
+        fc.constant(null),
+        fc.constant(undefined),
+        fc.constant({ ok: "not-a-bool", is_playing: 123 }),
+        fc.constant({ ok: true, track: { title: 42 } }),
+        fc.constant([1, 2, 3]),
+        fc.constant("<script>alert(1)</script>"),
+      );
+      await fc.assert(
+        fc.asyncProperty(untrustedArb, async (untrusted) => {
+          mockRpcReturn.value = untrusted;
+          const parsed = v.safeParse(StatusResponseSchema, untrusted);
+          const result = await invokeValidated("get_status", StatusResponseSchema);
+          if (!parsed.success) {
+            const err = new RpcValidationError("fuzz_method", parsed.issues);
+            expect(err.name).toBe("RpcValidationError");
+            expect(err.message).toContain("fuzz_method");
+            expect(result).toMatchObject({
+              ok: false,
+              error: {
+                code: "validation_error",
+                retryable: false,
+                message: expect.stringContaining("get_status"),
+              },
+            });
+          } else {
+            expect(result).toEqual(parsed.output);
+          }
+        }),
+        { ...FUZZ_PARAMS, numRuns: Math.min(NUM_RUNS, 100) },
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
