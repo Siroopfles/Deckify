@@ -36,7 +36,7 @@
       "baseline_lines_pct": 82.47,
       "baseline_branches_pct": 69.67,
       "baseline_combined_pct": 78.94,
-      "floor": 78.0
+      "floor": 81.0
     },
     "rpc": {
       "source": "py_modules/rpc",
