@@ -7,8 +7,8 @@
 
 | Categorie | Aantal | Primaire eigenaar-plannen |
 |-----------|--------|---------------------------|
-| File-grep tests in `tests/e2e/test_e2e_requirements.py` | 36 | 50-04 (gedrag) / 50-13 (invariant-gates) |
-| Overige gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py` | 116 | 50-04 (migreren naar `tests/integration/test_e2e_behavior.py` / `tests/e2e/`) |
+| File-grep tests in `tests/e2e/test_e2e_requirements.py` | 36 → 0 (bestand verwijderd) | 50-04 (gedrag) / 50-13 (invariant-gates, open) / 50-09..50-11 (RTL) |
+| Overige gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py` | 116 → 0 (gemigreerd naar `tests/integration/test_e2e_behavior.py`) | 50-04 |
 | Methods in `tests/unit/test_century_coverage.py` | 7 | 50-05 (splits naar module-groep gedragstests) |
 | `tests/unit/featureKillSwitches.test.tsx` (329 r.) | 1 bestand | 50-09 (verhuis naar `src/features/featureKillSwitches.test.tsx`) |
 | No-assert Python testfuncties (AST-check) | 7 | 50-05 |
@@ -29,8 +29,8 @@
 |---------------|-------|---------------------------------|--------------------------|------|--------|
 | `TestTier1FeatureCoverage.test_r1_release_workflow_copies_py_modules` | L120 | Release workflow kopieert `py_modules` | AST/YAML-gate of release-structuur check in `scripts/` | 50-13 | verwezen-naar-50-13 (open) |
 | `TestTier1FeatureCoverage.test_r1_release_tarball_structure_includes_py_modules` | L129 | Release tarball bevat `py_modules` | Packaging-integratietest / gate | 50-13 | verwezen-naar-50-13 (open) |
-| `TestTier1FeatureCoverage.test_r1_deploy_script_syncs_py_modules` | L137 | `deploy.sh` synct `py_modules` | Subprocess-test in `tests/unit/test_deploy_script.py` | 50-04 / 50-14 | open |
-| `TestTier1FeatureCoverage.test_r1_install_script_targets_siroopfles_repo` | L146 | `install.sh` target `Siroopfles/Deckify` | Subprocess-test in `tests/unit/test_install_script.py` | 50-04 / 50-14 | open |
+| `TestTier1FeatureCoverage.test_r1_deploy_script_syncs_py_modules` | L137 | `deploy.sh` synct `py_modules` | `bash -n` in `tests/integration/test_e2e_behavior.py` + subprocess-test `50-14` | 50-04 / 50-14 | deels-vervangen (syntax; inhoud 50-14) |
+| `TestTier1FeatureCoverage.test_r1_install_script_targets_siroopfles_repo` | L146 | `install.sh` target `Siroopfles/Deckify` | `bash -n` in `tests/integration/test_e2e_behavior.py` + subprocess-test `50-14` | 50-04 / 50-14 | deels-vervangen (syntax; inhoud 50-14) |
 | `TestTier1FeatureCoverage.test_r1_ci_workflow_executes_python_unittests` | L156 | `ci.yml` draait pytest | YAML-config check / compliance-gate | 50-13 | verwezen-naar-50-13 (open) |
 | `TestTier1FeatureCoverage.test_r1_ci_workflow_executes_vitest` | L165 | `ci.yml` draait vitest | YAML-config check / compliance-gate | 50-13 | verwezen-naar-50-13 (open) |
 | `TestTier1FeatureCoverage.test_r2_app_eliminates_75ms_gamepad_polling_interval` | L177 | Geen 75ms gamepad-polling loop | Gedragstest met fake timers op overlay/runtime | 50-09 | open |
@@ -49,11 +49,11 @@
 | `TestTier1FeatureCoverage.test_r10_universal_heart_indicator_in_queue_view` | L718 | Hart-indicator in queue view | RTL-render test van QueueTab | 50-10 | open |
 | `TestTier1FeatureCoverage.test_r10_universal_heart_indicator_in_album_and_top_views` | L723 | Hart-indicator in album/top views | RTL-render test van AlbumsTab/Top | 50-10 | open |
 | `TestTier1FeatureCoverage.test_r11_interactive_seek_bar_element_in_modal` | L766 | Interactieve seek bar in modal | RTL-interactietest van seek bar | 50-09 | open |
-| `TestTier1FeatureCoverage.test_r12_cdp_evaluate_parameter_ordering_in_set_native_playlist_mix` | L778 | CDP parameter-volgorde in `set_native_playlist_mix` | Python unit-test met mocked CDP transport | 50-04 / 50-07 | open |
-| `TestTier2BoundaryAndCornerCases.test_r1_b1_deploy_script_handles_dashboard_only_flag` | L849 | `deploy.sh` ondersteunt dashboard-only vlag | Subprocess-test in `tests/unit/test_deploy_script.py` | 50-04 / 50-14 | open |
+| `TestTier1FeatureCoverage.test_r12_cdp_evaluate_parameter_ordering_in_set_native_playlist_mix` | L778 | CDP parameter-volgorde in `set_native_playlist_mix` | `tests/integration/test_e2e_behavior.py::TestFeaturesIntegrationsAndMainBehavior::test_r12_native_mix_cdp_parameter_ordering_and_states` | 50-04 | vervangen |
+| `TestTier2BoundaryAndCornerCases.test_r1_b1_deploy_script_handles_dashboard_only_flag` | L849 | `deploy.sh` ondersteunt dashboard-only vlag | `bash -n` in `tests/integration/test_e2e_behavior.py` + subprocess-test `50-14` | 50-04 / 50-14 | deels-vervangen (syntax; inhoud 50-14) |
 | `TestTier2BoundaryAndCornerCases.test_r1_b3_release_yml_handles_py_modules_recursive_copy` | L868 | `release.yml` kopieert `py_modules` recursief | YAML-gate in `scripts/` | 50-13 | verwezen-naar-50-13 (open) |
 | `TestTier2BoundaryAndCornerCases.test_r1_b4_ci_yml_handles_clean_python_and_node_dependencies` | L873 | `ci.yml` installeert schone Python/Node deps | YAML-gate in `scripts/` | 50-13 | verwezen-naar-50-13 (open) |
-| `TestTier2BoundaryAndCornerCases.test_r1_b5_deploy_script_handles_spaces_and_quotes` | L878 | `deploy.sh` escapet spaties en quotes | Subprocess-test in `tests/unit/test_deploy_script.py` | 50-04 / 50-14 | open |
+| `TestTier2BoundaryAndCornerCases.test_r1_b5_deploy_script_handles_spaces_and_quotes` | L878 | `deploy.sh` escapet spaties en quotes | `bash -n` in `tests/integration/test_e2e_behavior.py` + subprocess-test `50-14` | 50-04 / 50-14 | deels-vervangen (syntax; inhoud 50-14) |
 | `TestTier2BoundaryAndCornerCases.test_r3_b1_no_mixed_dutch_english_hybrid_strings` | L932 | Geen gemengde NL/EN strings | i18n-locale check (`codegen:check` / eslint) | 50-09 | open |
 | `TestTier2BoundaryAndCornerCases.test_r3_b2_dynamic_templates_with_placeholders_english` | L938 | Dynamische templates met placeholders kloppen | i18n-locale check | 50-09 | open |
 | `TestTier2BoundaryAndCornerCases.test_r3_b3_case_variations_aan_uit_fully_removed` | L944 | Geen NL `AAN`/`UIT` in EN locale | i18n-locale test | 50-09 | open |
@@ -64,7 +64,12 @@
 | `TestTier4RealWorldScenarios.test_ducking_settings_tab_card_ui` | L1711 | Ducking settings kaart | `SettingsTab` sectie-test | 50-11 | open |
 | `TestTier4RealWorldScenarios.test_sound01_frontend_soundtracks_ui_and_qam_bind_contracts` | L1757 | Soundtracks UI & QAM bind contracts | RTL-componenttest van SoundtracksTab | 50-10 | open |
 
-De overige **116** gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py` worden in plan **50-04** gemigreerd naar echte integratie-/gedragstests in `tests/integration/test_e2e_behavior.py` en `tests/e2e/`, zonder verlies van scenario-dekking.
+De overige **116** gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py` zijn in plan **50-04** gemigreerd naar echte integratie-/gedragstests in `tests/integration/test_e2e_behavior.py` (21 test-methodes, 0 real sleeps, 0 `sys.modules`-mutaties), en `tests/e2e/test_e2e_requirements.py` is verwijderd.
+
+**Status `50-04` (TEST-06):**
+- `src/core/fuzz.test.ts`: top-level `console.log` verwijderd (TEST-13); `invokeValidated` fuzz voert nu echte untrusted payloads via hoisted mock in plaats van 100× `null` en assert fail-closed `validation_error` / gevalideerde output.
+- `tests/unit/test_kill_switch_behavior.py`: toegevoegd — assert per-feature isolatie, lifecycle start/stop, quarantine-emissie en afwijzing van onbekende feature-ID's op `FeatureRegistry`.
+- `src/features/featureKillSwitches.test.tsx`: in plan `50-09` verhuisd uit `tests/unit/` en gemigreerd naar RTL.
 
 ---
 
@@ -161,7 +166,7 @@ Cross-test imports (`from test_* import`): **0** resterend (`tests/conftest.py` 
 ## 7. Overig theater: `react`-mocks, `console.log`, `skipTest`, `pragma: no cover`
 
 - **Handmatige `vi.mock("react", ...)`:** 56 occurrences in `src/**/*.test.{ts,tsx}` — migratie naar jsdom + `@testing-library/react` in plannen **50-09** (`app`/`shared`/`i18n`), **50-10** (`features/library` e.a.) en **50-11** (`SettingsTab`).
-- **`console.log` in tests:** `src/core/fuzz.test.ts:37` — verwijderen/vervangen in plan **50-04**.
+- **`console.log` in tests:** `src/core/fuzz.test.ts:37` — **verwijderd in plan 50-04**.
 - **`skipTest` calls (6 → 4):**
   - `tests/unit/test_images.py:38` — stale: `"Waiting for ALLOWED_SPOTIFY_DOMAINS in Task 2"` → **vervangen in 50-05**.
   - `tests/unit/test_images.py:58` — stale: `"Waiting for mosaic normalization in Task 2"` → **vervangen in 50-05**.
