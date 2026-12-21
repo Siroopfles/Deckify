@@ -559,8 +559,8 @@ class TestPhase28PluginRPCs(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(status["items"]["spotify:playlist:done"]["progress"], 100)
             self.assertEqual(status["items"]["spotify:album:avail"]["offline_state"], "downloaded")
             self.assertEqual(status["items"]["spotify:album:avail"]["progress"], 100)
-            self.assertEqual(status["items"]["spotify:album:new"]["offline_state"], "downloaded")
-            self.assertEqual(status["items"]["spotify:album:new"]["progress"], 100)
+            self.assertEqual(status["items"]["spotify:album:new"]["offline_state"], "not_downloaded")
+            self.assertEqual(status["items"]["spotify:album:new"]["progress"], 0)
 
     def test_cdp_jam_probes_short_links_and_current_session_schemas(self):
         start_exprs = []
@@ -700,6 +700,7 @@ class TestOfflineStorageHardening4703(unittest.TestCase):
             self.assertEqual(resolved, "")
             self.assertTrue(err)
 
+    @unittest.skipIf(os.name == "nt", "POSIX-only: requires symlink privilege")
     def test_rejects_symlink_escape_to_root(self):
         with tempfile.TemporaryDirectory() as td:
             link = os.path.join(td, "escape")

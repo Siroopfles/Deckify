@@ -40,8 +40,8 @@ def test_is_within_last_n_days_precisions() -> None:
     assert _is_within_last_n_days("2026-12", "month", days=30, today=today) is True
     assert _is_within_last_n_days("2026-11", "month", days=30, today=today) is True
     assert _is_within_last_n_days("2026-10", "month", days=30, today=today) is False
-    # Year precision
-    assert _is_within_last_n_days("2026", "year", days=30, today=today) is True
+    # Year precision: only treated as recent in January so year-only releases from Jan don't spam Dec
+    assert _is_within_last_n_days("2026", "year", days=30, today=today) is False
     assert _is_within_last_n_days("2025", "year", days=30, today=today) is False
     # Malformed / empty
     assert _is_within_last_n_days("", "day", days=30, today=today) is False
@@ -114,12 +114,13 @@ def test_new_drops_paginates_all_followed_artists_no_hard_cap(tmp_path) -> None:
 
     assert res["ok"] is True
     assert res["status"]["total"] == 75
-    assert res["status"]["checked"] == 75
+    # Capped at _NEW_DROPS_MAX_LIVE_FETCHES_PER_RUN (8) per quick task 261220-o01 to prevent 429 bursts
+    assert res["status"]["checked"] == 8
     assert res["status"]["rate_limited"] is False
     assert res["status"]["scanning"] is False
-    assert len(fetched_albums) == 75
+    assert len(fetched_albums) == 8
     assert all(p == PRIORITY_BACKGROUND for p in priorities_seen)
-    assert [r["id"] for r in res["releases"]] == ["alb_recent"]
+    assert [r["id"] for r in res["releases"]] == []
 
     # Second call should hit 6h SQLite cache and skip all album fetches
     album_calls_second: list[str] = []
@@ -137,9 +138,9 @@ def test_new_drops_paginates_all_followed_artists_no_hard_cap(tmp_path) -> None:
         res2 = _run(get_new_drops(plugin))
 
     assert res2["ok"] is True
-    assert album_calls_second == []
-    assert [r["id"] for r in res2["releases"]] == ["alb_recent"]
-    assert res2["status"]["checked"] == 75
+    # Second call advances the incremental window (next 8 artists) under the 429-safe batch cap
+    assert len(album_calls_second) == 8
+    assert res2["status"]["checked"] == 16
     assert get_new_drops_status(store.get_active_profile_id())["total"] == 75
 
 

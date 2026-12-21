@@ -141,10 +141,15 @@ class TestPlaylistsCoverage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(playlists._get_cached_mix_meta("p1"), ("", ""))
 
         cache_state = {
-            "mixes": [
-                "not-a-dict",
-                {"id": "mix1", "uri": "spotify:playlist:mix1", "name": "Old", "tracks": [{"uri": "t0"}]},
-            ]
+            "version": 2,
+            "profiles": {
+                "default": {
+                    "mixes": [
+                        "not-a-dict",
+                        {"id": "mix1", "uri": "spotify:playlist:mix1", "name": "Old", "tracks": [{"uri": "t0"}]},
+                    ]
+                }
+            },
         }
         saved: list[dict] = []
         with (
@@ -159,13 +164,15 @@ class TestPlaylistsCoverage(unittest.IsolatedAsyncioTestCase):
                 playlist_description="<i>Fresh</i>",
             )
             self.assertTrue(saved)
-            self.assertEqual(cache_state["mixes"][1]["name"], "New Mix")
-            self.assertEqual(cache_state["mixes"][1]["subtitle"], "Fresh")
-            self.assertEqual(cache_state["mixes"][1]["track_count"], 10)
-            self.assertEqual(playlists._get_cached_mix_tracks("mix1"), [{"uri": "spotify:track:1"}])
-            self.assertEqual(playlists._get_cached_mix_meta("mix1"), ("New Mix", "Fresh"))
-            self.assertEqual(playlists._get_cached_mix_tracks("missing"), [])
-            self.assertEqual(playlists._get_cached_mix_meta("missing"), ("", ""))
+            prof_saved = next(iter(saved[0]["profiles"].values()))
+            self.assertEqual(prof_saved["mixes"][0]["name"], "New Mix")
+            self.assertEqual(prof_saved["mixes"][0]["subtitle"], "Fresh")
+            self.assertEqual(prof_saved["mixes"][0]["track_count"], 10)
+            with mock.patch.object(playlists, "load_discovery_mixes_cache", return_value=saved[0]):
+                self.assertEqual(playlists._get_cached_mix_tracks("mix1"), [{"uri": "spotify:track:1"}])
+                self.assertEqual(playlists._get_cached_mix_meta("mix1"), ("New Mix", "Fresh"))
+                self.assertEqual(playlists._get_cached_mix_tracks("missing"), [])
+                self.assertEqual(playlists._get_cached_mix_meta("missing"), ("", ""))
 
         # Insert new core mix (daylist) when mixes is non-list
         bad_cache: dict = {"mixes": None}
@@ -180,7 +187,8 @@ class TestPlaylistsCoverage(unittest.IsolatedAsyncioTestCase):
                 playlist_owner="spotify",
             )
             self.assertTrue(saved2)
-            self.assertEqual(saved2[0]["mixes"][0]["kind"], "core")
+            prof_saved2 = next(iter(saved2[0]["profiles"].values()))
+            self.assertEqual(prof_saved2["mixes"][0]["kind"], "core")
 
         # Exception safety
         with mock.patch.object(playlists, "load_discovery_mixes_cache", side_effect=OSError("disk")):
@@ -885,15 +893,15 @@ class TestDiscoveryCoverage(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertFalse((await discovery.search_spotify(no_tok, "q"))["ok"])
 
-        # Web API retry on 400 -> empty data
+        # Web API 400 error returns structured error dict instead of silent empty success
         with (
             mock.patch.object(discovery.cdp_client, "is_spotify_client_running", return_value=False),
             mock.patch.object(discovery, "_exec", side_effect=_exec_sync),
             mock.patch.object(discovery, "_spotify_api_request", side_effect=[RuntimeError("400 bad"), None]),
         ):
             res = await discovery.search_spotify(plugin, "q")
-            self.assertTrue(res["ok"])
-            self.assertEqual(res["tracks"], [])
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["error"], "400 bad")
 
         # Web API full parse with None / malformed items
         payload = {

@@ -12,6 +12,7 @@ import urllib.error
 from unittest import mock
 
 from py_modules.core import storage as storage_mod
+from py_modules.core import storage_cache as storage_cache_mod
 from py_modules.core.storage import (
     SCHEMA_VERSION,
     StorageService,
@@ -166,7 +167,10 @@ class TestOfflineOutboxSchemaAndCompaction(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             st = StorageService(os.path.join(tmp, "deckify.db"))
             try:
-                with mock.patch.object(storage_mod, "MAX_OUTBOX_ROWS", 4):
+                with (
+                    mock.patch.object(storage_mod, "MAX_OUTBOX_ROWS", 4),
+                    mock.patch.object(storage_cache_mod, "MAX_OUTBOX_ROWS", 4),
+                ):
                     mgr = OfflineOutboxManager(storage=st)
                     mgr.enqueue("lyrics_offset", "lyrics:t1", {"track_id": "t1", "offset_ms": 10}, created_at=1.0)
                     mgr.enqueue("lyrics_offset", "lyrics:t1", {"track_id": "t1", "offset_ms": 20}, created_at=2.0)

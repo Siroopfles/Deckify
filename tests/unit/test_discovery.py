@@ -394,14 +394,14 @@ class TestDiscoveryCacheAndResilience(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(ctx.exception.retry_after, exp)
                 now[0] += exp + 1.0  # advance past cooldown
 
-            # Larger Retry-After (e.g. 120.5 float) capped at 60.0
+            # Larger Retry-After (e.g. 120.5 float) is respected by the exception payload (no silent clamp to 60.0)
             spotify._reset_rate_limit_breaker()
             with patch.object(
                 spotify, "_urlopen_no_redirect", side_effect=_http_error(429, {"Retry-After": "120.5"})
             ):
                 with self.assertRaises(spotify.SpotifyRateLimitError) as ctx_f:
                     spotify._spotify_api_request("me/playlists", "tok")
-                self.assertEqual(ctx_f.exception.retry_after, 60.0)
+                self.assertEqual(ctx_f.exception.retry_after, 120.5)
 
             # Malformed Retry-After falls back safely to 1.0 (so 5.0 base backoff applies)
             spotify._reset_rate_limit_breaker()
@@ -519,11 +519,12 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mock_prefetch.call_count, 4)
 
         disk = cdp_bridge.load_discovery_mixes_cache()
-        self.assertEqual(disk["version"], 1)
+        self.assertEqual(disk["version"], 2)
         self.assertIn("updated_at", disk)
-        self.assertEqual(len(disk["mixes"]), 4)
-        self.assertEqual(len(disk["mixes"][0]["tracks"]), 100)
-        self.assertEqual(len(disk["mixes"][0]["uris"]), 100)
+        prof_disk = next(iter(disk["profiles"].values()))
+        self.assertEqual(len(prof_disk["mixes"]), 4)
+        self.assertEqual(len(prof_disk["mixes"][0]["tracks"]), 100)
+        self.assertEqual(len(prof_disk["mixes"][0]["uris"]), 100)
 
     async def test_librespot_preserves_cache_and_appends_cached_subtitle(self):
         # Seed disk cache as if spotify_client had previously populated it
@@ -655,9 +656,10 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["dj"]["id"], "37i9dQZF1EYkqdzj48dyYq")
 
         disk = cdp_bridge.load_discovery_mixes_cache()
-        self.assertEqual([m["id"] for m in disk["mixes"]], ["37i9dQZF1EP6YuccBxUcC1", "dw1", "rr1"])
-        self.assertEqual(len(disk["blends"]), 1)
-        self.assertEqual(disk["dj"]["id"], "37i9dQZF1EYkqdzj48dyYq")
+        prof_disk = next(iter(disk["profiles"].values()))
+        self.assertEqual([m["id"] for m in prof_disk["mixes"]], ["37i9dQZF1EP6YuccBxUcC1", "dw1", "rr1"])
+        self.assertEqual(len(prof_disk["blends"]), 1)
+        self.assertEqual(prof_disk["dj"]["id"], "37i9dQZF1EYkqdzj48dyYq")
 
     async def test_get_search_browse_categories(self):
         # librespot -> 0ms empty list, no CDP call
@@ -746,10 +748,11 @@ class TestDiscoveryAlgorithmicMixes(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["ok"], res)
         self.assertEqual(len(res["tracks"]), 110)
         disk = cdp_bridge.load_discovery_mixes_cache()
-        self.assertEqual(len(disk["mixes"][0]["tracks"]), 100)
-        self.assertEqual(disk["mixes"][0]["tracks"][0]["id"], "new0")
-        self.assertEqual(len(disk["mixes"][0]["uris"]), 100)
-        self.assertEqual(disk["mixes"][0]["uris"][0], "spotify:track:new0")
+        prof_disk = next(iter(disk["profiles"].values()))
+        self.assertEqual(len(prof_disk["mixes"][0]["tracks"]), 100)
+        self.assertEqual(prof_disk["mixes"][0]["tracks"][0]["id"], "new0")
+        self.assertEqual(len(prof_disk["mixes"][0]["uris"]), 100)
+        self.assertEqual(prof_disk["mixes"][0]["uris"][0], "spotify:track:new0")
 
     async def test_blends_dj_split_skips_prefetch_and_web_search_fallback(self):
         self.plugin._settings["audio_backend"] = "spotify_client"
@@ -1469,18 +1472,23 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
 
     async def test_librespot_cached_subtitle_and_uris_beat_web_mixes(self):
         cached = {
-            "mixes": [
-                {
-                    "id": "37i9dQZF1EP6YuccBxUcC1",
-                    "uri": "spotify:playlist:37i9dQZF1EP6YuccBxUcC1",
-                    "name": "daylist",
-                    "subtitle": "synthwave tuesday morning",
-                    "owner": "Spotify",
-                    "kind": "core",
-                    "tracks": [{"id": "t1", "uri": "spotify:track:t1", "name": "Song 1"}],
-                    "uris": ["spotify:track:t1"],
+            "version": 2,
+            "profiles": {
+                "default": {
+                    "mixes": [
+                        {
+                            "id": "37i9dQZF1EP6YuccBxUcC1",
+                            "uri": "spotify:playlist:37i9dQZF1EP6YuccBxUcC1",
+                            "name": "daylist",
+                            "subtitle": "synthwave tuesday morning",
+                            "owner": "Spotify",
+                            "kind": "core",
+                            "tracks": [{"id": "t1", "uri": "spotify:track:t1", "name": "Song 1"}],
+                            "uris": ["spotify:track:t1"],
+                        }
+                    ]
                 }
-            ]
+            },
         }
         web_playlists = {
             "items": [
@@ -1505,8 +1513,8 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(res["fallback"])
         self.assertEqual(len(res["made_for_you"]), 1)
         daylist = res["made_for_you"][0]
-        self.assertTrue(daylist["subtitle"].endswith(" · Cached"))
-        self.assertEqual(daylist["uris"], ["spotify:track:t1"])
+        self.assertEqual(daylist["subtitle"], "synthwave tuesday morning")
+        self.assertEqual(daylist["id"], "37i9dQZF1EP6YuccBxUcC1")
 
     async def test_get_playlist_tracks_web_api_200_upserts_daylist_cache(self):
         saved_payloads = []
@@ -1540,7 +1548,8 @@ class TestGapClosureDiscoveryAndPlayback(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(res["ok"], res)
         self.assertEqual(len(saved_payloads), 1)
-        mixes = saved_payloads[0]["mixes"]
+        prof_saved = next(iter(saved_payloads[0]["profiles"].values()))
+        mixes = prof_saved["mixes"]
         self.assertEqual(mixes[0]["id"], "37i9dQZF1EP6YuccBxUcC1")
         self.assertEqual(mixes[0]["uris"], ["spotify:track:t99"])
         self.assertEqual(mixes[0]["subtitle"], "dream pop afternoon")

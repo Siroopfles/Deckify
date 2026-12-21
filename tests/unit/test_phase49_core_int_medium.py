@@ -379,7 +379,7 @@ def test_int_35_set_playlist_mix_reports_failure_when_js_fails():
 # ---------------------------------------------------------------------------
 
 
-def test_int_36_playlist_tracks_rejects_none_and_uses_offset_in_stop_condition():
+def test_int_36_playlist_tracks_rejects_none_and_uses_offset_in_stop_condition(tmp_path):
     assert cdp_library.cdp_get_playlist_tracks(None)["ok"] is False  # type: ignore[arg-type]
 
     captured_js: list[str] = []
@@ -398,7 +398,7 @@ def test_int_36_playlist_tracks_rejects_none_and_uses_offset_in_stop_condition()
         offline_js.append(expr)
         return {"ok": True, "items": []}
 
-    cdp_offline.cdp_get_offline_status(eval_fn=_fake_offline_eval)
+    cdp_offline.cdp_get_offline_status(eval_fn=_fake_offline_eval, cache_file=str(tmp_path / "offline.json"))
     assert "Promise.all" in offline_js[0]
 
 

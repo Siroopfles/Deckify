@@ -121,8 +121,9 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
 
     async def test_track_radio_tier3_top_tracks_403_uses_search_synthesis(self):
         plugin = make_plugin("spotify_client")
+        search_qs: list[str] = []
 
-        async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None):
+        async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None, **_kwargs):
             if endpoint == "recommendations":
                 return {"tracks": []}
             if endpoint == "tracks/trk-9":
@@ -130,9 +131,13 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
             if endpoint == "artists/art-9/top-tracks":
                 raise urllib.error.HTTPError("https://api.spotify.com", 403, "Forbidden", {}, None)
             if endpoint == "search":
-                self.assertEqual(params["q"], "artist:Artist Nine")
-                self.assertEqual(params["limit"], 10)
-                return {"tracks": {"items": [{"uri": "spotify:track:synth-1"}, {"uri": "spotify:track:synth-2"}]}}
+                search_qs.append(params["q"])
+                if params.get("type") == "playlist":
+                    return {"playlists": {"items": []}}
+                if params["q"] == 'artist:"Artist Nine"':
+                    self.assertEqual(params["limit"], 10)
+                    return {"tracks": {"items": [{"uri": "spotify:track:synth-1"}, {"uri": "spotify:track:synth-2"}]}}
+                return {"tracks": {"items": []}}
             if endpoint == "artists/art-9/albums":
                 return {"items": []}
             raise AssertionError(f"Unexpected endpoint: {endpoint}")
@@ -357,7 +362,7 @@ class TestStartRadioWaterfall(unittest.IsolatedAsyncioTestCase):
                             ]
                         }
                     }
-                if q == "artist:Seed Artist":
+                if q in ("artist:Seed Artist", 'artist:"Seed Artist"'):
                     return {
                         "tracks": {
                             "items": [
@@ -475,24 +480,31 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
             seen.append((endpoint, params))
             return {"total": 0, "items": []}
 
+        # DOM-14: path-injection artist_id is rejected before any API call
+        inj_res = await rpc_library.get_artist_all_tracks(plugin, "art/1?x=2", album_offset=-5, album_limit=99)
+        self.assertFalse(inj_res.get("ok"))
+
         with patch.object(lib_catalog, "_exec", side_effect=fake_exec):
-            res = await rpc_library.get_artist_all_tracks(plugin, "art/1?x=2", album_offset=-5, album_limit=99)
+            res = await rpc_library.get_artist_all_tracks(plugin, "art_1", album_offset=-5, album_limit=99)
 
         self.assertTrue(res.get("ok"))
         self.assertFalse(res.get("has_more"))
-        self.assertEqual(seen[0][0], "artists/art%2F1%3Fx%3D2/albums")
+        self.assertEqual(seen[0][0], "artists/art_1/albums")
         self.assertEqual(seen[0][1]["limit"], 5)
         self.assertEqual(seen[0][1]["offset"], 0)
 
     async def test_get_artist_info_returns_proxied_artist_and_delegates_on_plugin(self):
         plugin = make_plugin("spotify_client")
 
+        # DOM-14: artist_id containing whitespace is rejected before any API call
+        self.assertFalse((await rpc_library.get_artist_info(plugin, " art 1 ")).get("ok"))
+
         async def fake_exec(fn, endpoint, token, method="GET", params=None, body=None):
-            self.assertEqual(endpoint, "artists/art%201")
+            self.assertEqual(endpoint, "artists/art_1")
             return {
-                "id": "art 1",
+                "id": "art_1",
                 "name": "Artist One",
-                "uri": "spotify:artist:art 1",
+                "uri": "spotify:artist:art_1",
                 "images": [{"url": "https://i.scdn.co/image/art1"}],
             }
 
@@ -500,7 +512,7 @@ class TestArtistDiscographyPagination(unittest.IsolatedAsyncioTestCase):
             patch.object(lib_catalog, "_exec", side_effect=fake_exec),
             patch.object(lib_catalog, "_image_url", return_value="data:image/jpeg;base64,ABC"),
         ):
-            res = await rpc_library.get_artist_info(plugin, " art 1 ")
+            res = await rpc_library.get_artist_info(plugin, " art_1 ")
 
         self.assertTrue(res.get("ok"))
         self.assertEqual(res["artist"]["name"], "Artist One")

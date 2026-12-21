@@ -47,7 +47,7 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
         plugin = self._make_plugin()
         api_calls = []
 
-        def fake_api(endpoint, token, method="GET", params=None, body=None):
+        def fake_api(endpoint, token, method="GET", params=None, body=None, **_kwargs):
             api_calls.append((endpoint, params))
             if endpoint == "recommendations":
                 raise RuntimeError("404 deprecated")
@@ -55,15 +55,19 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
                 raise spotify.SpotifyRateLimitError("Rate limited", retry_after=12.0)
             raise AssertionError(f"Unexpected follow-up call after 429: {endpoint}")
 
-        with patch.object(playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=[])), patch.object(
-            playback_radio, "_spotify_api_request", side_effect=fake_api
-        ), self.assertRaises(spotify.SpotifyRateLimitError):
-            await rpc_playback.start_radio(
+        with (
+            patch.object(playback_radio, "_try_cdp_station_radio", AsyncMock(return_value=[])),  # -- isolate CDP seam
+            patch.object(playback_radio, "_spotify_api_request", side_effect=fake_api),  # -- isolate Spotify API seam
+        ):
+            res = await rpc_playback.start_radio(
                 plugin,
                 seed_type="track",
                 seed_id="4uLU6hMCjMI75M1A2tKUQC",
             )
 
+        self.assertFalse(res["ok"])
+        self.assertTrue(res.get("rate_limited"))
+        self.assertIn("Rate limited", res.get("error", ""))
         # Must abort right after tracks/{id} 429 without firing search/top-tracks/albums
         self.assertEqual(len(api_calls), 2)
         self.assertEqual(api_calls[0][0], "recommendations")
@@ -73,7 +77,7 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
         plugin = self._make_plugin()
         api_calls = []
 
-        def fake_api(endpoint, token, method="GET", params=None, body=None):
+        def fake_api(endpoint, token, method="GET", params=None, body=None, **_kwargs):
             api_calls.append((endpoint, params))
             if endpoint == "recommendations":
                 raise RuntimeError("404 deprecated")
@@ -125,7 +129,7 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
         calls = []
         play_attempts = 0
 
-        def fake_api(endpoint, token, method="GET", params=None, body=None):
+        def fake_api(endpoint, token, method="GET", params=None, body=None, **_kwargs):
             nonlocal play_attempts
             calls.append((method, endpoint, params, body))
             if endpoint == "me/player/play" and method == "PUT":
@@ -179,7 +183,7 @@ class TestRadioWaterfallRateLimitAndCache(unittest.IsolatedAsyncioTestCase):
         )
         play_attempts = 0
 
-        def fake_api(endpoint, token, method="GET", params=None, body=None):
+        def fake_api(endpoint, token, method="GET", params=None, body=None, **_kwargs):
             nonlocal play_attempts
             if endpoint == "me/player/play" and method == "PUT":
                 play_attempts += 1

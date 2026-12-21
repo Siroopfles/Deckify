@@ -146,7 +146,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/unit/test_privacy_reset.py": 2,  # plan 50-08
     "tests/unit/test_py_modules.py": 19,  # plan 50-07
     "tests/unit/test_queue_studio.py": 14,  # plan 50-08
-    "tests/unit/test_radio_waterfall.py": 4,  # plan 50-08
+    "tests/unit/test_radio_waterfall.py": 3,  # plan 50-08
     "tests/unit/test_rate_limiter_scheduler.py": 2,  # plan 50-07
     "tests/unit/test_resilience.py": 2,  # plan 50-08
     "tests/unit/test_security_hardening.py": 6,  # plan 50-08
