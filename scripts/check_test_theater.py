@@ -148,7 +148,6 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/unit/test_audio_features.py": 10,  # plan 50-08
     "tests/unit/test_cache_bounds.py": 2,  # plan 50-08
     "tests/unit/test_cdp_browse_dom_fallback.py": 4,  # plan 50-07
-    "tests/unit/test_century_coverage.py": 8,  # plan 50-05
     "tests/unit/test_chapters_netease_lyrics.py": 1,  # plan 50-07
     "tests/unit/test_connect_hub.py": 7,  # plan 50-08
     "tests/unit/test_core_coverage_38.py": 5,  # plan 50-05 / 50-08

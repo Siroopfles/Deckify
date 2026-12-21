@@ -72,13 +72,13 @@ De overige **116** gedrag/contract-tests in `tests/e2e/test_e2e_requirements.py`
 
 | Method | Regel | Gedrag dat bewezen moet worden | Vervangende test-locatie | Plan | Status |
 |--------|-------|---------------------------------|--------------------------|------|--------|
-| `CenturyCoverageTests.test_images_full_coverage` | L36 | Redirect-validatie, content-type/size-limit, SSRF block, folder tree proxy | `tests/unit/test_images.py` / `tests/unit/test_core_behavior.py` | 50-05 | open |
-| `CenturyCoverageTests.test_spotify_full_coverage` | L106 | Empty POST body, rootlist folder parsing, error paths | `tests/integration/test_spotify.py` / VCR `50-03` | 50-05 / 50-03 | open |
-| `CenturyCoverageTests.test_device_monitor_retry_and_eof` | L124 | Device monitor retry & EOF handling | `tests/unit/test_domains_behavior.py` | 50-05 | open |
-| `CenturyCoverageTests.test_engine_full_coverage` | L156 | Audio engine start/stop/fallback paden | `tests/unit/test_domains_behavior.py` | 50-05 | open |
-| `CenturyCoverageTests.test_main_system_helpers_and_paths` | L256 | `main.py` systeem-helpers en padresolutie | `tests/unit/test_features.py` / `50-07` main-tests | 50-05 / 50-07 | open |
-| `CenturyCoverageTests.test_main_settings_and_playback_branches` | L326 | Settings- en playback-branches op `Plugin` | `tests/unit/test_features.py` / `50-07` main-tests | 50-05 / 50-07 | open |
-| `CenturyCoverageTests.test_main_century_final_lines` | L528 | Overige `Plugin` edge-case branches | `tests/unit/test_features.py` / `50-07` main-tests | 50-05 / 50-07 | open |
+| `CenturyCoverageTests.test_images_full_coverage` | L36 | Redirect-validatie, content-type/size-limit, SSRF block, folder tree proxy | `tests/unit/test_core_behavior.py::TestImageProxyBehavior` | 50-05 | vervangen |
+| `CenturyCoverageTests.test_spotify_full_coverage` | L106 | Empty POST body, rootlist folder parsing, error paths | `tests/unit/test_core_behavior.py::TestSpotifyClientEdgeCases` (en VCR `50-03`) | 50-05 / 50-03 | vervangen |
+| `CenturyCoverageTests.test_device_monitor_retry_and_eof` | L124 | Device monitor retry & EOF handling | `tests/unit/test_domains_behavior.py::TestAudioDeviceMonitorBehavior` | 50-05 | vervangen |
+| `CenturyCoverageTests.test_engine_full_coverage` | L156 | Audio engine start/stop/fallback paden | `tests/unit/test_domains_behavior.py::TestAudioEngineBehavior` | 50-05 | vervangen |
+| `CenturyCoverageTests.test_main_system_helpers_and_paths` | L256 | `main.py` systeem-helpers en padresolutie | `tests/unit/test_core_behavior.py::TestCoreSettingsAndCommandBehavior` & `tests/unit/test_domains_behavior.py::TestPluginDomainBehavior` (restant 50-07) | 50-05 / 50-07 | vervangen |
+| `CenturyCoverageTests.test_main_settings_and_playback_branches` | L326 | Settings- en playback-branches op `Plugin` | `tests/unit/test_domains_behavior.py::TestPluginDomainBehavior` (restant 50-07) | 50-05 / 50-07 | vervangen |
+| `CenturyCoverageTests.test_main_century_final_lines` | L528 | Overige `Plugin` edge-case branches | `tests/unit/test_domains_behavior.py::TestPluginDomainBehavior` (restant 50-07) | 50-05 / 50-07 | vervangen |
 
 ---
 
