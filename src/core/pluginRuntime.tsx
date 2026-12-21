@@ -2,6 +2,7 @@ import { showModal } from "@decky/ui";
 import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "./rpcClient";
 import { FaSpotify } from "react-icons/fa";
+// eslint-disable-next-line no-restricted-imports -- legacy core runtime opens app expanded modal via showModal (shrink-only allowlist, D-07)
 import { DeckifyExpandedModal } from "../app/modal/DeckifyExpandedModal";
 import { BannerTone } from "./bannerBus";
 import {

@@ -47,7 +47,9 @@ import { SettingsTab } from "./settings/SettingsTab";
 import { setLastSettingsCategory } from "./settings/settingsRegistry";
 import { Sidebar } from "../shared/components/Sidebar";
 import { LyricsTab } from "./playback/LyricsTab";
+// eslint-disable-next-line no-restricted-imports -- legacy feature kill-switch test verifies app TV split view (shrink-only allowlist, D-07)
 import { TvSplitView } from "../app/tv/TvSplitView";
+// eslint-disable-next-line no-restricted-imports -- legacy feature kill-switch test verifies app overlay (shrink-only allowlist, D-07)
 import { DeckifyOverlay } from "../app/overlay/DeckifyOverlay";
 
 function makeStatuses(

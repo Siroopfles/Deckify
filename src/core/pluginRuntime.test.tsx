@@ -253,7 +253,9 @@ vi.mock("react", () => ({
 import { subscribeBanner, resetBannerBusForTests } from "./bannerBus";
 import { resetThemeBusForTest } from "./themeBus";
 import { setChordRecordingActive, isChordRecordingActive } from "./chords";
+// eslint-disable-next-line no-restricted-imports -- legacy test imports app overlay directly (shrink-only allowlist, D-07)
 import { DeckifyOverlay } from "../app/overlay/DeckifyOverlay";
+// eslint-disable-next-line no-restricted-imports -- legacy test imports app banner directly (shrink-only allowlist, D-07)
 import { SilentBanner } from "../app/overlay/SilentBanner";
 
 function findWrapperChild(wrapperTree: any, typeTarget: "Overlay" | "SilentBanner"): any {

@@ -1,0 +1,22 @@
+# Codacy repository configuration (D-07, OPS-10, T-50-34)
+# Only generated, vendored, build-output, and non-source planning artifacts are
+# excluded here; all application source and security checks stay enabled.
+---
+exclude_paths:
+  # Build outputs and compiled bundles (derived from src/ and scripts/cdp-tests/)
+  - "dist/**"
+  - "scripts/steam-cdp-verify.mjs"
+  - "coverage/**"
+  - "htmlcov/**"
+  - "artifacts/**"
+  - "test-results/**"
+  # Dependencies and vendored caches
+  - "node_modules/**"
+  - ".venv/**"
+  - "**/__pycache__/**"
+  # Generated contract/schema bindings (regenerated and verified via codegen:check)
+  - "src/contracts/generated/**"
+  - "src/i18n/generated/**"
+  # GSD planning/audit metadata and agent skill prompts (not shipped runtime code)
+  - ".planning/**"
+  - ".agents/**"

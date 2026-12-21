@@ -61,6 +61,85 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/features/**/*.{ts,tsx}"],
+    rules: {
+      // Import layering (D-07): app -> features -> core/contracts/shared/i18n
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["../app", "../app/**", "../../app", "../../app/**", "../../../app", "../../../app/**", "@/app/**"],
+              message: "Layering violation: features must not import from app.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/core/**/*.{ts,tsx}", "src/contracts/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "../features",
+                "../features/**",
+                "../../features",
+                "../../features/**",
+                "../../../features",
+                "../../../features/**",
+                "@/features/**",
+                "../app",
+                "../app/**",
+                "../../app",
+                "../../app/**",
+                "../../../app",
+                "../../../app/**",
+                "@/app/**",
+              ],
+              message: "Layering violation: core/contracts must not import from features or app.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/shared/**/*.{ts,tsx}", "src/i18n/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "../features",
+                "../features/**",
+                "../../features",
+                "../../features/**",
+                "../../../features",
+                "../../../features/**",
+                "@/features/**",
+                "../app",
+                "../app/**",
+                "../../app",
+                "../../app/**",
+                "../../../app",
+                "../../../app/**",
+                "@/app/**",
+              ],
+              message: "Layering violation: shared/i18n must not import from features or app.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.test.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",

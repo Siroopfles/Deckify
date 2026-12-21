@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   lint:
@@ -98,6 +97,10 @@ jobs:
         run: mypy py_modules/contracts py_modules/core
       - name: Check test parity
         run: python3 scripts/check_test_parity.py
+      - name: Check test theater (6 checks)
+        run: python3 scripts/check_test_theater.py
+      - name: Check real sleeps in tests
+        run: python3 scripts/check_test_theater.py --check-sleeps
       - name: Check generated contracts & i18n locales
         run: pnpm run codegen:check
       - name: Run pytest pyramid with unified coverage config
@@ -259,6 +262,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check Decky Store compliance
         run: python3 scripts/check_decky_compliance.py --check
+      - name: Check file-size budgets
+        run: python3 scripts/check_file_size.py
+      - name: Check Python import layering
+        run: python3 scripts/check_import_layering.py
+      - name: Check docs and site sync
+        run: node scripts/check-docs-sync.mjs
       - name: Check license attribution drift
         run: python3 scripts/generate_licenses.py --check
 

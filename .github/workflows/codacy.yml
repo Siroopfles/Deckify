@@ -51,19 +51,23 @@ jobs:
           format: sarif
           # Adjust severity of non-security issues
           gh-code-scanning-compat: true
-          # Force 0 exit code to allow SARIF file generation
-          # This will handover control about PR rejection to the GitHub side
-          max-allowed-issues: 2147483647
+          # Fail the job when any new issue is reported (D-07, OPS-10)
+          max-allowed-issues: 0
 
       - name: Check SARIF output
         id: check_sarif
         shell: bash
         run: |
-          if [ -s results.sarif ] && jq -e '(.runs | length) > 0' results.sarif >/dev/null 2>&1; then
-            echo "has_runs=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_runs=false" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ ! -s results.sarif ]; then
+            echo "ERROR: Codacy did not produce a non-empty results.sarif (tool error or unreachable Codacy)" >&2
+            exit 1
           fi
+          if ! jq -e '(.runs | length) > 0' results.sarif >/dev/null 2>&1; then
+            echo "ERROR: results.sarif contains no analysis runs" >&2
+            exit 1
+          fi
+          echo "has_runs=true" >> "$GITHUB_OUTPUT"
 
       # Upload the SARIF file generated in the previous step
       - name: Upload SARIF results file
