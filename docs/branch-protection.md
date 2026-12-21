@@ -17,16 +17,21 @@ Configure a GitHub **Repository Ruleset** targeting `refs/heads/main` (default b
      - Require conversation resolution before merging: Enabled
    - **Require status checks to pass before merging:**
      - Require branches to be up to date before merging: Enabled
-     - Required checks (from `.github/workflows/ci.yml`):
+     - Required checks (from `.github/workflows/ci.yml` and `.github/workflows/codacy.yml`):
        - `ESLint`
        - `TypeScript`
+       - `ShellCheck`
        - `Vitest`
-       - `Python Unit Tests`
+       - `Python Verification Pyramid` (includes test parity, test theater 6 checks, real-sleep gate, coverage ratchets, and PR hypothesis fuzz/chaos)
        - `Secret Scan (Gitleaks)`
        - `SAST (Bandit & Semgrep)`
        - `Dependency Audits`
-       - `Decky Compliance & Licenses`
+       - `Decky Compliance & Licenses` (includes Decky Store compliance, file-size budgets, Python import layering, docs/site sync, and license attribution drift)
+       - `Micro-Benchmarks`
+       - `Codacy Security Scan` (from `.github/workflows/codacy.yml`, `max-allowed-issues: 0`, fails hard on empty/invalid SARIF)
        - `Build`
+
+     Note: `Nightly Deep Fuzz & Mutation Gates` only runs on `schedule` and `workflow_dispatch`, so it is intentionally **not** a required PR status check.
 
 ## Release-Bot / GitHub App Bypass for `CHANGELOG.md` Commit-Back
 
