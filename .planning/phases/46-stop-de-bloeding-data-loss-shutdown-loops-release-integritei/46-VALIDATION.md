@@ -1,10 +1,11 @@
 ---
 phase: "46"
 slug: "stop-de-bloeding-data-loss-shutdown-loops-release-integritei"
-status: draft
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-15"
+validated_on: "2026-12-21"
 ---
 
 # Phase 46 — Validation Strategy
@@ -81,4 +82,24 @@ created: "2026-12-15"
 - [x] Feedback latency < 60s
 - [ ] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** smoke-verified (2026-12-21, Phase 50 Task 3 — canary evidence pending Task 5)
+
+---
+
+## Live Hardware Smoke Evidence (Phase 50, Plan 50-18 Task 3 — P46-FU-03)
+
+- **Target:** `deck@192.168.178.208:22` (Steam Machine, SteamOS)
+- **Script:** `scripts/steam-machine-smoke.sh` (non-destructive, `BatchMode=yes`, `ConnectTimeout=5`)
+- **Result:** PASS (exit code `0`)
+  - No `bin/py_modules` shadow directory on target
+  - SHA-256 match for `dist/index.js` and `main.py`
+  - `plugin_loader` active
+  - Backend RPC/import smoke passed (`BACKEND_IMPORT_OK`)
+  - Latest Deckify log (`deckify.latest.log`, 7,429 bytes): zero `Traceback`
+  - PipeWire (`pactl info`, `sink-inputs` ignoring `steamwebhelper`/`Chromium`) and `librespot` status captured
+  - `01-qam`: `5/6` (`SKIP` — idle target, UI healthy, 0 RPC warnings)
+  - `50-phase50-feature-smoke`: **`11/11` PASS** (0 `pageErrors`, 0 `consoleErrors`, 0 `rpcWarnings`, 0 `flow-children="row"`, `focusMoves=true`, `pointerEvents=none` on overlay, Settings modal rendered cleanly)
+- **Artifacts:** `artifacts/canary/smoke-20261221T171204Z/` (`qam-smoke.png` 3,666,457 bytes, `smoke-results.json`, `logs/deckify.latest.log`, `logs/backend-rpc-smoke.log`, `logs/audio-pipewire.log`, `logs/plugin_loader.journal.log`)
+- **Bugs caught & fixed by smoke before pass:**
+  1. `py_modules/domains/playback/polling.py`: missing `is_active` key on `self._active_device` (failed `SpotifyDeviceSchema` on every `get_status` poll)
+  2. `py_modules/contracts/rpc.py`: `LyricsOffsetResult` missing `track_id` and `error` fields (regenerated via `scripts/codegen.py`)
