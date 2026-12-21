@@ -153,13 +153,9 @@ interface OAuthQrModalProps {
   onClose: () => void;
 }
 
-const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
-  const { t } = useTranslation();
-  const modalRef = useRef<HTMLDivElement | null>(null);
+function useQrModalCancel(modalRef: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
   const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEscapeAndRestoreFocus(modalRef, onClose);
   useEffect(() => {
     const el = modalRef.current;
@@ -170,87 +166,25 @@ const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
       onCloseRef.current();
     };
     el?.addEventListener?.("vgp_oncancel", handleCancel);
-    return () => {
-      el?.removeEventListener?.("vgp_oncancel", handleCancel);
-    };
-  }, []);
+    return () => { el?.removeEventListener?.("vgp_oncancel", handleCancel); };
+  }, [modalRef]);
+}
+
+const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
+  const { t } = useTranslation();
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useQrModalCancel(modalRef, onClose);
 
   return (
-    <div
-      ref={modalRef}
-      role="dialog"
-      aria-modal="true"
-      data-testid="accounts-oauth-qr-modal"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "rgba(0,0,0,0.72)",
-      }}
-    >
-      <Focusable
-        onCancelButton={onClose}
-        style={{
-          width: 340,
-          maxWidth: "90vw",
-          borderRadius: 10,
-          padding: 20,
-          background: "var(--deckify-surface, #1C1C1C)",
-          border: "1px solid var(--deckify-border, rgba(255,255,255,0.14))",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 14,
-        }}
-      >
-        <h3
-          style={{
-            margin: 0,
-            fontSize: 16,
-            fontWeight: 600,
-            color: "var(--deckify-accent, #1DB954)",
-          }}
-        >
-          {t("accounts.addAccount")}
-        </h3>
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 8,
-            background: "#FFFFFF",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
+    <div ref={modalRef} role="dialog" aria-modal="true" data-testid="accounts-oauth-qr-modal" style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.72)" }}>
+      <Focusable onCancelButton={onClose} style={{ width: 340, maxWidth: "90vw", borderRadius: 10, padding: 20, background: "var(--deckify-surface, #1C1C1C)", border: "1px solid var(--deckify-border, rgba(255,255,255,0.14))", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--deckify-accent, #1DB954)" }}>{t("accounts.addAccount")}</h3>
+        <div style={{ padding: 12, borderRadius: 8, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <QRCodeSVG value={landingUrl} size={180} />
         </div>
-        <div
-          data-testid="accounts-oauth-qr-url"
-          style={{
-            fontSize: 11,
-            opacity: 0.8,
-            wordBreak: "break-all",
-            textAlign: "center",
-            maxWidth: "100%",
-          }}
-        >
-          {landingUrl}
-        </div>
-        <Focusable
-          flow-children="horizontal"
-          style={{ display: "flex", justifyContent: "flex-end", width: "100%", gap: 8 }}
-        >
-          <DeckifyPillButton
-            data-testid="accounts-oauth-qr-close-btn"
-            onClick={onClose}
-            style={{ ...COMPACT_BTN_STYLE, borderRadius: 4 }}
-          >
-            {t("common.close")}
-          </DeckifyPillButton>
+        <div data-testid="accounts-oauth-qr-url" style={{ fontSize: 11, opacity: 0.8, wordBreak: "break-all", textAlign: "center", maxWidth: "100%" }}>{landingUrl}</div>
+        <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", width: "100%", gap: 8 }}>
+          <DeckifyPillButton data-testid="accounts-oauth-qr-close-btn" onClick={onClose} style={{ ...COMPACT_BTN_STYLE, borderRadius: 4 }}>{t("common.close")}</DeckifyPillButton>
         </Focusable>
       </Focusable>
     </div>

@@ -97,6 +97,128 @@ export interface LatencyCalibrationModalProps {
   t?: (key: string) => string;
 }
 
+function useLatencyCalibrationEngine(isOpen: boolean, initialOffsetMs: number, sinkKey: string | null) {
+  const [offsetMs, setOffsetMs] = useState<number>(() => clampLatencyOffsetMs(initialOffsetMs));
+  const [samples, setSamples] = useState<number[]>([]);
+  const [pulseActive, setPulseActive] = useState<boolean>(false);
+  const [audioFallback, setAudioFallback] = useState<boolean>(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const lastBeatRef = useRef<number>(nowMs());
+  const pulseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { setOffsetMs(clampLatencyOffsetMs(initialOffsetMs)); setSamples([]); }, [initialOffsetMs, sinkKey, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const ctx = createAudioContextSafe();
+    audioCtxRef.current = ctx;
+    setAudioFallback(!ctx || ctx.state === "suspended");
+    const triggerBeat = () => {
+      lastBeatRef.current = nowMs();
+      setPulseActive(true);
+      if (pulseTimeoutRef.current !== null) clearTimeout(pulseTimeoutRef.current);
+      pulseTimeoutRef.current = setTimeout(() => setPulseActive(false), 140);
+      const activeCtx = audioCtxRef.current;
+      setAudioFallback(!(activeCtx?.state === "running" && playClickTone(activeCtx)));
+    };
+    if (ctx && ctx.state === "suspended") {
+      void resumeAudioContextSafe(ctx).then((running) => { if (audioCtxRef.current === ctx) setAudioFallback(!running); });
+    }
+    triggerBeat();
+    const interval = setInterval(triggerBeat, BEAT_INTERVAL_MS);
+    return () => {
+      clearInterval(interval);
+      if (pulseTimeoutRef.current !== null) { clearTimeout(pulseTimeoutRef.current); pulseTimeoutRef.current = null; }
+      const existing = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (existing && typeof existing.close === "function") {
+        try { void Promise.resolve(existing.close()).catch(() => {}); } catch { /* ignore */ }
+      }
+    };
+  }, [isOpen]);
+
+  const handleTap = useCallback(() => {
+    let ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") { ctx = createAudioContextSafe(); audioCtxRef.current = ctx; }
+    if (!ctx) setAudioFallback(true);
+    else void resumeAudioContextSafe(ctx).then((running) => { if (audioCtxRef.current === ctx) { setAudioFallback(!running); if (running) playClickTone(ctx); } });
+    const now = nowMs();
+    const prevBeat = lastBeatRef.current;
+    const nextBeat = prevBeat + BEAT_INTERVAL_MS;
+    const delta = computeTapDeltaMs(now, Math.abs(now - prevBeat) <= Math.abs(nextBeat - now) ? prevBeat : nextBeat);
+    setSamples((prev) => { const next = [...prev, delta].slice(-MAX_TAP_SAMPLES); setOffsetMs(computeAverageOffsetMs(next)); return next; });
+  }, []);
+
+  return { offsetMs, setOffsetMs, samples, setSamples, pulseActive, audioFallback, handleTap };
+}
+
+function renderLatencyPulseSection(input: {
+  pulseActive: boolean;
+  offsetMs: number;
+  audioFallback: boolean;
+  samples: number[];
+  handleTap: () => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { pulseActive, offsetMs, audioFallback, samples, handleTap, t } = input;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "12px 0" }}>
+      <div
+        data-testid="latency-pulse-ring"
+        data-active={pulseActive ? "true" : "false"}
+        style={{
+          width: 64, height: 64, borderRadius: "50%",
+          border: `3px solid ${pulseActive ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.28)"}`,
+          background: pulseActive ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.28)" : "rgba(255,255,255,0.06)",
+          transform: pulseActive ? "scale(1.14)" : "scale(1.0)",
+          transition: "transform 110ms ease-out, background 110ms ease-out, border-color 110ms ease-out",
+          display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14, color: "var(--deckify-text, #FFFFFF)",
+        }}
+      >
+        {offsetMs > 0 ? `+${offsetMs}` : `${offsetMs}`}ms
+      </div>
+      {audioFallback ? (
+        <div data-testid="latency-visual-fallback-note" style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))", textAlign: "center" }}>
+          {t("latencyCalibration.visualFallbackNote")}
+        </div>
+      ) : null}
+      <DeckifyPillButton data-testid="latency-tap-btn" onClick={handleTap} style={{ minWidth: 180, fontWeight: 700 }}>
+        {t("latencyCalibration.tapOnBeat")}
+      </DeckifyPillButton>
+      <div data-testid="latency-sample-count" style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))" }}>
+        {samples.length > 0 ? t("latencyCalibration.sampleCount", { count: samples.length, max: MAX_TAP_SAMPLES, avg: computeAverageOffsetMs(samples) }) : t("latencyCalibration.tapHint")}
+      </div>
+    </div>
+  );
+}
+
+function renderLatencyOffsetControls(input: {
+  offsetMs: number;
+  setOffsetMs: (v: number) => void;
+  handleNudge: (d: number) => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { offsetMs, setOffsetMs, handleNudge, t } = input;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+        <span>{t("latencyCalibration.fineOffset")}</span>
+        <span data-testid="latency-offset-value" style={{ fontWeight: 700 }}>{offsetMs > 0 ? `+${offsetMs} ms` : `${offsetMs} ms`}</span>
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <DeckifyPillButton data-testid="latency-nudge-minus" onClick={() => handleNudge(-10)} style={{ minWidth: 54, padding: "4px 8px" }}>-10</DeckifyPillButton>
+        <input data-testid="latency-offset-slider" type="range" min={MIN_LATENCY_OFFSET_MS} max={MAX_LATENCY_OFFSET_MS} step={10} value={offsetMs} onChange={(e) => setOffsetMs(clampLatencyOffsetMs(Number(e.target.value)))} style={{ flex: 1 }} />
+        <DeckifyPillButton data-testid="latency-nudge-plus" onClick={() => handleNudge(10)} style={{ minWidth: 54, padding: "4px 8px" }}>+10</DeckifyPillButton>
+      </Focusable>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, opacity: 0.65 }}>
+        <span>{t("latencyCalibration.minOffsetLabel")}</span>
+        <span>{t("latencyCalibration.zeroOffsetLabel")}</span>
+        <span>{t("latencyCalibration.maxOffsetLabel")}</span>
+      </div>
+    </div>
+  );
+}
+
 export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
   isOpen = true,
   targetLabel,
@@ -106,273 +228,34 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const [offsetMs, setOffsetMs] = useState<number>(() => clampLatencyOffsetMs(initialOffsetMs));
-  const [samples, setSamples] = useState<number[]>([]);
-  const [pulseActive, setPulseActive] = useState<boolean>(false);
-  const [audioFallback, setAudioFallback] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
-
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const lastBeatRef = useRef<number>(nowMs());
-  const pulseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setOffsetMs(clampLatencyOffsetMs(initialOffsetMs));
-    setSamples([]);
-  }, [initialOffsetMs, sinkKey, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const ctx = createAudioContextSafe();
-    audioCtxRef.current = ctx;
-    setAudioFallback(!ctx || ctx.state === "suspended");
-
-    const triggerBeat = () => {
-      lastBeatRef.current = nowMs();
-      setPulseActive(true);
-      if (pulseTimeoutRef.current !== null) clearTimeout(pulseTimeoutRef.current);
-      pulseTimeoutRef.current = setTimeout(() => {
-        setPulseActive(false);
-      }, 140);
-      const activeCtx = audioCtxRef.current;
-      setAudioFallback(!(activeCtx?.state === "running" && playClickTone(activeCtx)));
-    };
-
-    if (ctx && ctx.state === "suspended") {
-      void resumeAudioContextSafe(ctx).then((running) => {
-        if (audioCtxRef.current === ctx) {
-          setAudioFallback(!running);
-        }
-      });
-    }
-
-    triggerBeat();
-    const interval = setInterval(triggerBeat, BEAT_INTERVAL_MS);
-
-    return () => {
-      clearInterval(interval);
-      if (pulseTimeoutRef.current !== null) {
-        clearTimeout(pulseTimeoutRef.current);
-        pulseTimeoutRef.current = null;
-      }
-      const existing = audioCtxRef.current;
-      audioCtxRef.current = null;
-      if (existing && typeof existing.close === "function") {
-        try {
-          void Promise.resolve(existing.close()).catch(() => {});
-        } catch {
-          // Ignore close errors in suspended CEF contexts
-        }
-      }
-    };
-  }, [isOpen]);
-
-  const unlockClickAudio = useCallback(() => {
-    let ctx = audioCtxRef.current;
-    if (!ctx || ctx.state === "closed") {
-      ctx = createAudioContextSafe();
-      audioCtxRef.current = ctx;
-    }
-    if (!ctx) {
-      setAudioFallback(true);
-      return;
-    }
-    void resumeAudioContextSafe(ctx).then((running) => {
-      if (audioCtxRef.current === ctx) {
-        setAudioFallback(!running);
-        if (running) playClickTone(ctx);
-      }
-    });
-  }, []);
-
-  const handleTap = useCallback(() => {
-    unlockClickAudio();
-    const now = nowMs();
-    const prevBeat = lastBeatRef.current;
-    const nextBeat = prevBeat + BEAT_INTERVAL_MS;
-    const nearestBeat = Math.abs(now - prevBeat) <= Math.abs(nextBeat - now) ? prevBeat : nextBeat;
-    const delta = computeTapDeltaMs(now, nearestBeat);
-    setSamples((prev) => {
-      const next = [...prev, delta].slice(-MAX_TAP_SAMPLES);
-      setOffsetMs(computeAverageOffsetMs(next));
-      return next;
-    });
-  }, [unlockClickAudio]);
-
-  const handleNudge = useCallback((delta: number) => {
-    setOffsetMs((prev) => clampLatencyOffsetMs(prev + delta));
-  }, []);
-
-  const handleReset = useCallback(() => {
-    setSamples([]);
-    setOffsetMs(0);
-  }, []);
-
+  const { offsetMs, setOffsetMs, samples, setSamples, pulseActive, audioFallback, handleTap } =
+    useLatencyCalibrationEngine(isOpen, initialOffsetMs, sinkKey);
+  const handleNudge = useCallback((delta: number) => setOffsetMs((prev) => clampLatencyOffsetMs(prev + delta)), [setOffsetMs]);
+  const handleReset = useCallback(() => { setSamples([]); setOffsetMs(0); }, [setOffsetMs, setSamples]);
   const handleSave = useCallback(async () => {
     setSaving(true);
-    try {
-      await onSave(clampLatencyOffsetMs(offsetMs));
-      onClose();
-    } finally {
-      setSaving(false);
-    }
+    try { await onSave(clampLatencyOffsetMs(offsetMs)); onClose(); }
+    finally { setSaving(false); }
   }, [offsetMs, onClose, onSave]);
 
   if (!isOpen) return null;
-
   const resolvedSinkLabel = sinkKey ?? t("latencyCalibration.globalFallback");
-  const resolvedTitle = targetLabel
-    ? t("latencyCalibration.titleWithTarget", { target: targetLabel })
-    : t("latencyCalibration.title");
+  const resolvedTitle = targetLabel ? t("latencyCalibration.titleWithTarget", { target: targetLabel }) : t("latencyCalibration.title");
 
   return (
     <ModalRootCompat onCancel={onClose} closeModal={onClose}>
-      <div
-        data-testid="latency-calibration-modal"
-        style={{
-          padding: 16,
-          minWidth: 360,
-          maxWidth: 460,
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
-      >
+      <div data-testid="latency-calibration-modal" style={{ padding: 16, minWidth: 360, maxWidth: 460, display: "flex", flexDirection: "column", gap: 14 }}>
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--deckify-text, #FFFFFF)" }}>
-            {resolvedTitle}
-          </div>
-          <div
-            data-testid="latency-target-sink"
-            style={{ fontSize: 12, color: "var(--deckify-text-muted, rgba(255,255,255,0.68))", marginTop: 2 }}
-          >
-            {t("latencyCalibration.target", { sink: resolvedSinkLabel })}
-          </div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--deckify-text, #FFFFFF)" }}>{resolvedTitle}</div>
+          <div data-testid="latency-target-sink" style={{ fontSize: 12, color: "var(--deckify-text-muted, rgba(255,255,255,0.68))", marginTop: 2 }}>{t("latencyCalibration.target", { sink: resolvedSinkLabel })}</div>
         </div>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-            padding: "12px 0",
-          }}
-        >
-          <div
-            data-testid="latency-pulse-ring"
-            data-active={pulseActive ? "true" : "false"}
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: "50%",
-              border: `3px solid ${pulseActive ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.28)"}`,
-              background: pulseActive
-                ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.28)"
-                : "rgba(255,255,255,0.06)",
-              transform: pulseActive ? "scale(1.14)" : "scale(1.0)",
-              transition: "transform 110ms ease-out, background 110ms ease-out, border-color 110ms ease-out",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontWeight: 700,
-              fontSize: 14,
-              color: "var(--deckify-text, #FFFFFF)",
-            }}
-          >
-            {offsetMs > 0 ? `+${offsetMs}` : `${offsetMs}`}ms
-          </div>
-
-          {audioFallback ? (
-            <div
-              data-testid="latency-visual-fallback-note"
-              style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))", textAlign: "center" }}
-            >
-              {t("latencyCalibration.visualFallbackNote")}
-            </div>
-          ) : null}
-
-          <DeckifyPillButton
-            data-testid="latency-tap-btn"
-            onClick={handleTap}
-            style={{ minWidth: 180, fontWeight: 700 }}
-          >
-            {t("latencyCalibration.tapOnBeat")}
-          </DeckifyPillButton>
-          <div
-            data-testid="latency-sample-count"
-            style={{ fontSize: 11, color: "var(--deckify-text-muted, rgba(255,255,255,0.65))" }}
-          >
-            {samples.length > 0
-              ? t("latencyCalibration.sampleCount", {
-                  count: samples.length,
-                  max: MAX_TAP_SAMPLES,
-                  avg: computeAverageOffsetMs(samples),
-                })
-              : t("latencyCalibration.tapHint")}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-            <span>{t("latencyCalibration.fineOffset")}</span>
-            <span data-testid="latency-offset-value" style={{ fontWeight: 700 }}>
-              {offsetMs > 0 ? `+${offsetMs} ms` : `${offsetMs} ms`}
-            </span>
-          </div>
-          <Focusable
-            flow-children="horizontal"
-            style={{ display: "flex", alignItems: "center", gap: 8 }}
-          >
-            <DeckifyPillButton
-              data-testid="latency-nudge-minus"
-              onClick={() => handleNudge(-10)}
-              style={{ minWidth: 54, padding: "4px 8px" }}
-            >
-              -10
-            </DeckifyPillButton>
-            <input
-              data-testid="latency-offset-slider"
-              type="range"
-              min={MIN_LATENCY_OFFSET_MS}
-              max={MAX_LATENCY_OFFSET_MS}
-              step={10}
-              value={offsetMs}
-              onChange={(e) => setOffsetMs(clampLatencyOffsetMs(Number(e.target.value)))}
-              style={{ flex: 1 }}
-            />
-            <DeckifyPillButton
-              data-testid="latency-nudge-plus"
-              onClick={() => handleNudge(10)}
-              style={{ minWidth: 54, padding: "4px 8px" }}
-            >
-              +10
-            </DeckifyPillButton>
-          </Focusable>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, opacity: 0.65 }}>
-            <span>{t("latencyCalibration.minOffsetLabel")}</span>
-            <span>{t("latencyCalibration.zeroOffsetLabel")}</span>
-            <span>{t("latencyCalibration.maxOffsetLabel")}</span>
-          </div>
-        </div>
-
-        <Focusable
-          flow-children="horizontal"
-          style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}
-        >
-          <DeckifyPillButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>
-            {t("latencyCalibration.reset")}
-          </DeckifyPillButton>
-          <DeckifyPillButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>
-            {t("latencyCalibration.cancel")}
-          </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="latency-save-btn"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            style={{ minWidth: 88, fontWeight: 700 }}
-          >
+        {renderLatencyPulseSection({ pulseActive, offsetMs, audioFallback, samples, handleTap, t })}
+        {renderLatencyOffsetControls({ offsetMs, setOffsetMs, handleNudge, t })}
+        <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+          <DeckifyPillButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>{t("latencyCalibration.reset")}</DeckifyPillButton>
+          <DeckifyPillButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>{t("latencyCalibration.cancel")}</DeckifyPillButton>
+          <DeckifyPillButton data-testid="latency-save-btn" disabled={saving} onClick={() => void handleSave()} style={{ minWidth: 88, fontWeight: 700 }}>
             {saving ? t("latencyCalibration.saving") : t("latencyCalibration.save")}
           </DeckifyPillButton>
         </Focusable>

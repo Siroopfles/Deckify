@@ -35,6 +35,58 @@ export interface AppearanceHudCategoryProps {
   onPhase21: (key: string, val: unknown) => void;
 }
 
+function buildAppearanceHudExtraEntries({
+  status,
+  c,
+  onPhase21,
+}: Pick<AppearanceHudCategoryProps, "status" | "c" | "onPhase21">): SettingsEntry[] {
+  const rs = status?.settings as SettingsMap | undefined;
+  const ls = c.localSettings;
+  return [
+    {
+      id: "appearance-tv-mini-hud",
+      categoryId: "appearance_hud",
+      title: "TV Corner Mini-HUD",
+      keywords: "tv mini hud corner 10-foot always visible docked auto",
+      node: (
+        <TvMiniHudCard
+          mode={readStrSetting(ls, rs, "tv_mini_hud_mode", "auto") as "auto" | "on" | "off"}
+          alwaysVisible={readBoolSetting(ls, rs, "tv_mini_hud_always_visible", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
+    {
+      id: "appearance-spotify-canvas",
+      categoryId: "appearance_hud",
+      title: "Spotify Canvas",
+      keywords: "canvas video looping artwork overlay eco fallback opt-in",
+      node: (
+        <SpotifyCanvasCard
+          canvasEnabled={readBoolSetting(ls, rs, "canvas_enabled", false)}
+          canvasOverlayEnabled={readBoolSetting(ls, rs, "canvas_overlay_enabled", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
+    {
+      id: "appearance-audio-features-lyrics",
+      categoryId: "appearance_hud",
+      title: "Audio Features & Lyrics",
+      keywords: "bpm energy key camelot reccobeats fallback privacy lyrics translation tlyric karaoke netease",
+      node: (
+        <AudioFeaturesLyricsCard
+          badgesEnabled={readBoolSetting(ls, rs, "audio_features_badges_enabled", true)}
+          keyFormat={readStrSetting(ls, rs, "audio_features_key_format", "standard") === "camelot" ? "camelot" : "standard"}
+          externalFallback={readBoolSetting(ls, rs, "audio_features_external_fallback", false)}
+          translationDefault={readBoolSetting(ls, rs, "lyrics_translation_enabled", false)}
+          onUpdateSetting={onPhase21}
+        />
+      ),
+    },
+  ];
+}
+
 export function buildAppearanceHudEntries({
   status,
   ecoStatus,
@@ -54,10 +106,7 @@ export function buildAppearanceHudEntries({
       categoryId: "appearance_hud",
       title: "Accent Theme",
       keywords: "theme accent color spotify green dynamic album glow steamos blue appearance",
-      node: renderAccentThemeCard(
-        readStrSetting(ls, rs, "accent_theme", "spotify_green") as AccentThemeMode,
-        onSelectAccentTheme,
-      ),
+      node: renderAccentThemeCard(readStrSetting(ls, rs, "accent_theme", "spotify_green") as AccentThemeMode, onSelectAccentTheme),
     },
   ];
 
@@ -102,61 +151,9 @@ export function buildAppearanceHudEntries({
       categoryId: "appearance_hud",
       title: "Overlay HUD",
       keywords: "overlay hud position opacity duration in-game toast corner lyrics",
-      node: renderOverlayHudSettingsCard({
-        status,
-        localSettings: ls,
-        updateSetting: c.updateSetting,
-        showToast,
-        refreshStatus,
-      }),
+      node: renderOverlayHudSettingsCard({ status, localSettings: ls, updateSetting: c.updateSetting, showToast, refreshStatus }),
     },
-    {
-      id: "appearance-tv-mini-hud",
-      categoryId: "appearance_hud",
-      title: "TV Corner Mini-HUD",
-      keywords: "tv mini hud corner 10-foot always visible docked auto",
-      node: (
-        <TvMiniHudCard
-          mode={
-            (readStrSetting(ls, rs, "tv_mini_hud_mode", "auto") as "auto" | "on" | "off")
-          }
-          alwaysVisible={readBoolSetting(ls, rs, "tv_mini_hud_always_visible", false)}
-          onUpdateSetting={onPhase21}
-        />
-      ),
-    },
-    {
-      id: "appearance-spotify-canvas",
-      categoryId: "appearance_hud",
-      title: "Spotify Canvas",
-      keywords: "canvas video looping artwork overlay eco fallback opt-in",
-      node: (
-        <SpotifyCanvasCard
-          canvasEnabled={readBoolSetting(ls, rs, "canvas_enabled", false)}
-          canvasOverlayEnabled={readBoolSetting(ls, rs, "canvas_overlay_enabled", false)}
-          onUpdateSetting={onPhase21}
-        />
-      ),
-    },
-    {
-      id: "appearance-audio-features-lyrics",
-      categoryId: "appearance_hud",
-      title: "Audio Features & Lyrics",
-      keywords: "bpm energy key camelot reccobeats fallback privacy lyrics translation tlyric karaoke netease",
-      node: (
-        <AudioFeaturesLyricsCard
-          badgesEnabled={readBoolSetting(ls, rs, "audio_features_badges_enabled", true)}
-          keyFormat={
-            readStrSetting(ls, rs, "audio_features_key_format", "standard") === "camelot"
-              ? "camelot"
-              : "standard"
-          }
-          externalFallback={readBoolSetting(ls, rs, "audio_features_external_fallback", false)}
-          translationDefault={readBoolSetting(ls, rs, "lyrics_translation_enabled", false)}
-          onUpdateSetting={onPhase21}
-        />
-      ),
-    },
+    ...buildAppearanceHudExtraEntries({ status, c, onPhase21 }),
   );
 
   return entries;

@@ -25,6 +25,45 @@ export interface GeneralCategoryProps {
   onLaunchOnboarding?: () => void;
 }
 
+function buildSetupWizardEntry(
+  t: ReturnType<typeof useTranslation>["t"],
+  onLaunchOnboarding: () => void,
+): SettingsEntry {
+  return {
+    id: "general-setup-wizard",
+    categoryId: "general",
+    title: t("settingsCategories.runSetupWizard"),
+    keywords: "onboarding setup wizard welcome first run guide tour",
+    node: (
+      <div
+        data-testid="run-setup-wizard-card"
+        style={{
+          marginBottom: 20,
+          padding: 14,
+          borderRadius: 10,
+          background: "var(--deckify-surface, rgba(255,255,255,0.04))",
+        }}
+      >
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>
+          {t("onboarding.title")}
+        </h3>
+        <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>
+          {t("onboarding.doneSummary")}
+        </p>
+        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+          <DeckifyPillButton
+            data-testid="run-setup-wizard-btn"
+            onClick={() => onLaunchOnboarding()}
+            style={COMPACT_BTN_STYLE}
+          >
+            {t("settingsCategories.runSetupWizard")}
+          </DeckifyPillButton>
+        </Focusable>
+      </div>
+    ),
+  };
+}
+
 export function buildGeneralEntries({
   status,
   c,
@@ -92,42 +131,7 @@ export function buildGeneralEntries({
     });
   }
 
-  if (onLaunchOnboarding) {
-    entries.push({
-      id: "general-setup-wizard",
-      categoryId: "general",
-      title: t("settingsCategories.runSetupWizard"),
-      keywords: "onboarding setup wizard welcome first run guide tour",
-      node: (
-        <div
-          data-testid="run-setup-wizard-card"
-          style={{
-            marginBottom: 20,
-            padding: 14,
-            borderRadius: 10,
-            background: "var(--deckify-surface, rgba(255,255,255,0.04))",
-          }}
-        >
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>
-            {t("onboarding.title")}
-          </h3>
-          <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>
-            {t("onboarding.doneSummary")}
-          </p>
-          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-            <DeckifyPillButton
-              data-testid="run-setup-wizard-btn"
-              onClick={() => onLaunchOnboarding()}
-              style={COMPACT_BTN_STYLE}
-            >
-              {t("settingsCategories.runSetupWizard")}
-            </DeckifyPillButton>
-          </Focusable>
-        </div>
-      ),
-    });
-  }
-
+  if (onLaunchOnboarding) entries.push(buildSetupWizardEntry(t, onLaunchOnboarding));
   return entries;
 }
 

@@ -440,12 +440,52 @@ export function useDeprecationWarnings(isDevMode: boolean) {
   return warnings;
 }
 
-export function useSettingsTabController(props: SettingsTabProps) {
-  const { status, ecoStatus, refreshStatus, showToast, featureStatuses, onFeatureToggled } = props;
-  const { featureStatuses: effectiveFeatureStatuses, setFeatureStatuses: setEffectiveFeatureStatuses } = useFeatureStatuses(featureStatuses);
+function useBtProfileHandlers(loadBtProfiles: () => Promise<void>, showToast: (msg: string) => void) {
+  const handleSaveCurrentBtProfile = useCallback(async (sinkName: string, displayName: string) => {
+    try {
+      const res = await rpcClient.saveCurrentBtDeviceProfile(sinkName, displayName);
+      if (res && res.ok !== false) { showToast(`Saved Bluetooth profile: ${displayName}`); await loadBtProfiles(); }
+      else showToast("Failed to save Bluetooth profile");
+    } catch { showToast("Failed to save Bluetooth profile"); }
+  }, [loadBtProfiles, showToast]);
+  const handleDeleteBtProfile = useCallback(async (prefix: string) => {
+    try {
+      const res = await rpcClient.deleteBtAudioProfile(prefix);
+      if (res && res.ok !== false) { showToast(`Deleted Bluetooth profile: ${prefix}`); await loadBtProfiles(); }
+      else showToast("Failed to delete Bluetooth profile");
+    } catch { showToast("Failed to delete Bluetooth profile"); }
+  }, [loadBtProfiles, showToast]);
+  return { handleSaveCurrentBtProfile, handleDeleteBtProfile };
+}
+
+function useSettingsRemoteLoaders() {
   const [audioSinks, setAudioSinks] = useState<AudioSinkInfo[]>([]);
   const [btProfiles, setBtProfiles] = useState<BluetoothAudioProfile[]>([]);
   const [officialClientStatus, setOfficialClientStatus] = useState<{ running: boolean; logged_in: boolean } | null>(null);
+
+  const loadAudioSinks = useCallback(async () => {
+    try { const res = await rpcClient.getAudioSinks(); if (res.ok && res.sinks) setAudioSinks(res.sinks); }
+    catch (err) { console.debug("[SettingsTab] Failed to load audio sinks:", err); }
+  }, []);
+  const loadBtProfiles = useCallback(async () => {
+    try {
+      const res = await rpcClient.getBtAudioProfiles();
+      if (res && res.ok !== false && Array.isArray(res.profiles)) setBtProfiles(res.profiles as BluetoothAudioProfile[]);
+    } catch (err) { console.debug("[SettingsTab] Failed to load BT audio profiles:", err); }
+  }, []);
+  const checkOfficialClient = useCallback(async () => {
+    try { const res = await rpcClient.getSpotifyClientAuthStatus(); if (res.ok) setOfficialClientStatus({ running: Boolean(res.running), logged_in: Boolean(res.logged_in) }); }
+    catch (err) { console.debug("[SettingsTab] Failed to check official client:", err); }
+  }, []);
+
+  useEffect(() => { void loadAudioSinks(); void loadBtProfiles(); void checkOfficialClient(); }, [loadAudioSinks, loadBtProfiles, checkOfficialClient]);
+  return { audioSinks, btProfiles, officialClientStatus, loadAudioSinks, loadBtProfiles, checkOfficialClient };
+}
+
+export function useSettingsTabController(props: SettingsTabProps) {
+  const { status, ecoStatus, refreshStatus, showToast, featureStatuses, onFeatureToggled } = props;
+  const { featureStatuses: effectiveFeatureStatuses, setFeatureStatuses: setEffectiveFeatureStatuses } = useFeatureStatuses(featureStatuses);
+  const { audioSinks, btProfiles, officialClientStatus, loadAudioSinks, loadBtProfiles, checkOfficialClient } = useSettingsRemoteLoaders();
   const [localSettings, setLocalSettings] = useState<SettingsMap>(() => (status?.settings as unknown as SettingsMap) || {});
   const [liveResilienceStatus, setLiveResilienceStatus] = useState<ResilienceStatusInfo | null>(() => status?.resilience_status ?? null);
   const [liveMprisStatus, setLiveMprisStatus] = useState<MprisStatusInfo | null>(() => status?.mpris_status ?? null);
@@ -457,27 +497,6 @@ export function useSettingsTabController(props: SettingsTabProps) {
     try { const saved = localStorage.getItem("DECKIFY_MENU_POSITION"); return saved ? parseInt(saved, 10) : 5; }
     catch { return 5; }
   });
-
-  const loadAudioSinks = useCallback(async () => {
-    try { const res = await rpcClient.getAudioSinks(); if (res.ok && res.sinks) setAudioSinks(res.sinks); }
-    catch (err) { console.debug("[SettingsTab] Failed to load audio sinks:", err); }
-  }, []);
-  const loadBtProfiles = useCallback(async () => {
-    try {
-      const res = await rpcClient.getBtAudioProfiles();
-      if (res && res.ok !== false && Array.isArray(res.profiles)) {
-        setBtProfiles(res.profiles as BluetoothAudioProfile[]);
-      }
-    } catch (err) {
-      console.debug("[SettingsTab] Failed to load BT audio profiles:", err);
-    }
-  }, []);
-  const checkOfficialClient = useCallback(async () => {
-    try { const res = await rpcClient.getSpotifyClientAuthStatus(); if (res.ok) setOfficialClientStatus({ running: Boolean(res.running), logged_in: Boolean(res.logged_in) }); }
-    catch (err) { console.debug("[SettingsTab] Failed to check official client:", err); }
-  }, []);
-
-  useEffect(() => { void loadAudioSinks(); void loadBtProfiles(); void checkOfficialClient(); }, [loadAudioSinks, loadBtProfiles, checkOfficialClient]);
   const eq = useSettingsEqState(status, showToast, refreshStatus);
   const { syncFromSettings } = eq;
   useEffect(() => {
@@ -513,46 +532,11 @@ export function useSettingsTabController(props: SettingsTabProps) {
     } catch { setLocalSettings((prev) => ({ ...prev, [key]: previous })); showToast("Failed to save setting — please try again."); }
   }, [localSettings, refreshStatus, showToast, status?.settings]);
 
-  const handlePhase21Setting = useCallback(async (key: string, value: unknown) => {
-    const previous = localSettings[key] ?? (status?.settings as SettingsMap | undefined)?.[key];
-    setLocalSettings((prev) => ({ ...prev, [key]: value }));
-    try {
-      const res = await rpcClient.setSetting(key, value);
-      if (res && res.ok === false) { setLocalSettings((prev) => ({ ...prev, [key]: previous })); showToast("Failed to save setting — please try again."); return; }
-      refreshStatus();
-    } catch { setLocalSettings((prev) => ({ ...prev, [key]: previous })); showToast("Failed to save setting — please try again."); }
-  }, [localSettings, refreshStatus, showToast, status?.settings]);
+  const handlePhase21Setting = updateSetting;
 
   const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
   const deprecationWarnings = useDeprecationWarnings(isDevMode);
-
-  const handleSaveCurrentBtProfile = useCallback(async (sinkName: string, displayName: string) => {
-    try {
-      const res = await rpcClient.saveCurrentBtDeviceProfile(sinkName, displayName);
-      if (res && res.ok !== false) {
-        showToast(`Saved Bluetooth profile: ${displayName}`);
-        await loadBtProfiles();
-      } else {
-        showToast("Failed to save Bluetooth profile");
-      }
-    } catch {
-      showToast("Failed to save Bluetooth profile");
-    }
-  }, [loadBtProfiles, showToast]);
-
-  const handleDeleteBtProfile = useCallback(async (prefix: string) => {
-    try {
-      const res = await rpcClient.deleteBtAudioProfile(prefix);
-      if (res && res.ok !== false) {
-        showToast(`Deleted Bluetooth profile: ${prefix}`);
-        await loadBtProfiles();
-      } else {
-        showToast("Failed to delete Bluetooth profile");
-      }
-    } catch {
-      showToast("Failed to delete Bluetooth profile");
-    }
-  }, [loadBtProfiles, showToast]);
+  const { handleSaveCurrentBtProfile, handleDeleteBtProfile } = useBtProfileHandlers(loadBtProfiles, showToast);
 
   return {
     effectiveFeatureStatuses, audioSinks, btProfiles, loadBtProfiles, handleSaveCurrentBtProfile, handleDeleteBtProfile,

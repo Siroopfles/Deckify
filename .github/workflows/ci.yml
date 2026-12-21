@@ -30,7 +30,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec eslint src/ --max-warnings=70
+      - run: pnpm exec eslint src/ --max-warnings=45
 
   typecheck:
     name: TypeScript

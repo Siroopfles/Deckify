@@ -112,14 +112,162 @@ export const StorageClearConfirmModal: FC<{
   );
 };
 
+function formatStorageRow(input: {
+  id: StorageRow["id"];
+  label: string;
+  bucket?: { bytes?: number; files?: number; count?: number };
+  color: string;
+  t: ReturnType<typeof useTranslation>["t"];
+}): StorageRow {
+  const count = input.bucket?.files ?? input.bucket?.count ?? 0;
+  return {
+    id: input.id,
+    label: input.label,
+    bytes: input.bucket?.bytes ?? 0,
+    detail: input.t("storageDashboard.filesCount", { count }),
+    color: input.color,
+  };
+}
+
+function buildStorageRows(usage: StorageUsage | null, t: ReturnType<typeof useTranslation>["t"]): StorageRow[] {
+  return [
+    formatStorageRow({ id: "image", label: t("storageDashboard.imageCache"), bucket: usage?.image_cache, color: "var(--deckify-accent, #1DB954)", t }),
+    formatStorageRow({ id: "lyrics", label: t("storageDashboard.lyricsCache"), bucket: usage?.lyrics_cache, color: "#1A9FFF", t }),
+    formatStorageRow({ id: "spotify", label: t("storageDashboard.spotifyCache"), bucket: usage?.spotify_cache, color: "#F5A623", t }),
+    formatStorageRow({ id: "offline", label: t("storageDashboard.offlineSummary"), bucket: usage?.offline_summary, color: "#B07CFF", t }),
+    formatStorageRow({ id: "voice_models", label: t("voiceSearch.storageLabel"), bucket: usage?.voice_models, color: "#2DD4BF", t }),
+  ];
+}
+
+function getVoiceModelId(model: { id?: string; model_id?: string; name?: string }): string {
+  return normalizeVoiceModelId(model.id || model.model_id || model.name || "") || "";
+}
+
+async function deleteAllVoiceModels(usage: StorageUsage | null) {
+  let freed = 0;
+  let ok = true;
+  const models = usage?.voice_models?.models ?? [];
+  for (const model of models) {
+    const normalized = getVoiceModelId(model);
+    if (!normalized) continue;
+    const res = await rpcClient.deleteVoiceModel(normalized);
+    if (res?.ok === false) ok = false;
+    else if (typeof res?.freed_bytes === "number") freed += res.freed_bytes;
+  }
+  return { ok, freed_bytes: freed || usage?.voice_models?.bytes || 0 };
+}
+
+function renderStorageRowAction({
+  rowId,
+  isBusy,
+  voiceModelsCount,
+  runClear,
+  setConfirmTarget,
+  t,
+}: {
+  rowId: StorageRow["id"];
+  isBusy: boolean;
+  voiceModelsCount: number;
+  runClear: (action: () => Promise<{ ok?: boolean; freed_bytes?: number }>) => Promise<void>;
+  setConfirmTarget: (target: ConfirmTarget) => void;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  if (rowId === "image") {
+    return (
+      <DeckifyPillButton data-testid="storage-clear-image-btn" disabled={isBusy} onClick={() => void runClear(() => rpcClient.clearImageCache())} style={COMPACT_BTN_STYLE}>
+        {t("storageDashboard.clear")}
+      </DeckifyPillButton>
+    );
+  }
+  if (rowId === "lyrics") {
+    return (
+      <DeckifyPillButton data-testid="storage-clear-lyrics-btn" disabled={isBusy} onClick={() => void runClear(() => rpcClient.clearLyricsCache() as Promise<{ ok?: boolean; freed_bytes?: number }>)} style={COMPACT_BTN_STYLE}>
+        {t("storageDashboard.clear")}
+      </DeckifyPillButton>
+    );
+  }
+  if (rowId === "spotify") {
+    return (
+      <DeckifyPillButton data-testid="storage-clear-spotify-btn" disabled={isBusy} onClick={() => setConfirmTarget("spotify")} style={COMPACT_BTN_STYLE}>
+        {t("storageDashboard.clear")}
+      </DeckifyPillButton>
+    );
+  }
+  if (rowId === "voice_models") {
+    return (
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
+        <DeckifyPillButton data-testid="storage-clear-voice-models-btn" disabled={isBusy || voiceModelsCount === 0} onClick={() => setConfirmTarget("voice_models")} style={COMPACT_BTN_STYLE}>
+          {t("voiceSearch.modelDelete")}
+        </DeckifyPillButton>
+      </Focusable>
+    );
+  }
+  return null;
+}
+
+function renderProfileBreakdown(
+  breakdown: NonNullable<StorageUsage["profiles_breakdown"]>,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  return (
+    <div data-testid="storage-profile-breakdown" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 4 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--deckify-text-muted, #B8BCBF)" }}>{t("storageDashboard.byAccountTitle")}</span>
+      {breakdown.map((entry, idx) => (
+        <div key={entry.profile_id || `${entry.label}-${idx}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12 }}>
+          <span style={{ color: "var(--deckify-text, #FFFFFF)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.label}</span>
+          <span style={{ color: "var(--deckify-text-muted, #B8BCBF)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>{formatStorageBytes(entry.bytes)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function getConfirmModalCopy(
+  target: Exclude<ConfirmTarget, null>,
+  usage: StorageUsage | null,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (target === "all") {
+    return { title: t("storageDashboard.confirmClearAllTitle"), body: t("storageDashboard.confirmClearAllBody"), confirmLabel: t("storageDashboard.clearAll") };
+  }
+  if (target === "voice_models") {
+    return { title: t("voiceSearch.modelDelete"), body: `${t("voiceSearch.storageLabel")}: ${formatStorageBytes(usage?.voice_models?.bytes)}`, confirmLabel: t("voiceSearch.modelDelete") };
+  }
+  return { title: t("storageDashboard.confirmClearSpotifyTitle"), body: t("storageDashboard.confirmClearSpotifyBody"), confirmLabel: t("storageDashboard.clear") };
+}
+
+function useStorageClearRunner(
+  showToast: (msg: string) => void,
+  t: ReturnType<typeof useTranslation>["t"],
+  loadUsage: () => Promise<void>,
+  setConfirmTarget: (target: ConfirmTarget) => void,
+) {
+  const [isBusy, setIsBusy] = useState(false);
+  const runClear = useCallback(
+    async (action: () => Promise<{ ok?: boolean; freed_bytes?: number }>) => {
+      setIsBusy(true);
+      try {
+        const res = await action();
+        showToast(res && res.ok === false ? t("storageDashboard.clearFailedToast") : t("storageDashboard.clearedToast", { size: formatStorageBytes(res?.freed_bytes) }));
+      } catch {
+        showToast(t("storageDashboard.clearFailedToast"));
+      } finally {
+        setIsBusy(false);
+        setConfirmTarget(null);
+        void loadUsage();
+      }
+    },
+    [loadUsage, setConfirmTarget, showToast, t],
+  );
+  return { isBusy, runClear };
+}
+
 export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({ showToast }) => {
   const { t } = useTranslation();
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
-  const [isBusy, setIsBusy] = useState(false);
 
-  // D-11: loaded lazily when the System & Storage category mounts, never at app startup.
   const loadUsage = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -136,290 +284,54 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
     void loadUsage();
   }, [loadUsage]);
 
-  const runClear = useCallback(
-    async (action: () => Promise<{ ok?: boolean; freed_bytes?: number }>) => {
-      setIsBusy(true);
-      try {
-        const res = await action();
-        if (res && res.ok === false) {
-          showToast(t("storageDashboard.clearFailedToast"));
-        } else {
-          showToast(t("storageDashboard.clearedToast", { size: formatStorageBytes(res?.freed_bytes) }));
-        }
-      } catch {
-        showToast(t("storageDashboard.clearFailedToast"));
-      } finally {
-        setIsBusy(false);
-        setConfirmTarget(null);
-        void loadUsage();
-      }
-    },
-    [loadUsage, showToast, t],
-  );
+  const { isBusy, runClear } = useStorageClearRunner(showToast, t, loadUsage, setConfirmTarget);
 
   const handleConfirm = useCallback(() => {
-    if (confirmTarget === "all") {
-      void runClear(() => rpcClient.clearAllCache());
-    } else if (confirmTarget === "spotify") {
-      void runClear(() => rpcClient.clearSpotifyCache());
-    } else if (confirmTarget === "voice_models") {
-      void runClear(async () => {
-        const models = usage?.voice_models?.models ?? [];
-        let freed = 0;
-        let ok = true;
-        for (const model of models) {
-          const rawId = model.id || model.model_id || model.name || "";
-          const normalized = normalizeVoiceModelId(rawId);
-          if (!normalized) continue;
-          const res = await rpcClient.deleteVoiceModel(normalized);
-          if (res && res.ok === false) ok = false;
-          else if (typeof res?.freed_bytes === "number") freed += res.freed_bytes;
-        }
-        return { ok, freed_bytes: freed || (usage?.voice_models?.bytes ?? 0) };
-      });
-    }
+    if (confirmTarget === "all") void runClear(() => rpcClient.clearAllCache());
+    else if (confirmTarget === "spotify") void runClear(() => rpcClient.clearSpotifyCache());
+    else if (confirmTarget === "voice_models") void runClear(() => deleteAllVoiceModels(usage));
   }, [confirmTarget, runClear, usage]);
 
-  const rows: StorageRow[] = [
-    {
-      id: "image",
-      label: t("storageDashboard.imageCache"),
-      bytes: usage?.image_cache?.bytes ?? 0,
-      detail: t("storageDashboard.filesCount", { count: usage?.image_cache?.files ?? 0 }),
-      color: "var(--deckify-accent, #1DB954)",
-    },
-    {
-      id: "lyrics",
-      label: t("storageDashboard.lyricsCache"),
-      bytes: usage?.lyrics_cache?.bytes ?? 0,
-      detail: t("storageDashboard.filesCount", { count: usage?.lyrics_cache?.files ?? 0 }),
-      color: "#1A9FFF",
-    },
-    {
-      id: "spotify",
-      label: t("storageDashboard.spotifyCache"),
-      bytes: usage?.spotify_cache?.bytes ?? 0,
-      detail: t("storageDashboard.filesCount", { count: usage?.spotify_cache?.files ?? 0 }),
-      color: "#F5A623",
-    },
-    {
-      id: "offline",
-      label: t("storageDashboard.offlineSummary"),
-      bytes: usage?.offline_summary?.bytes ?? 0,
-      detail: t("storageDashboard.filesCount", { count: usage?.offline_summary?.count ?? 0 }),
-      color: "#B07CFF",
-    },
-    {
-      id: "voice_models",
-      label: t("voiceSearch.storageLabel"),
-      bytes: usage?.voice_models?.bytes ?? 0,
-      detail: t("storageDashboard.filesCount", { count: usage?.voice_models?.files ?? 0 }),
-      color: "#2DD4BF",
-    },
-  ];
-
+  const rows = buildStorageRows(usage, t);
   const usedBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
   const totalBytes = usage?.disk?.total_bytes ?? 0;
   const barDenominator = totalBytes > 0 ? totalBytes : Math.max(usedBytes, 1);
+  const modalCopy = confirmTarget ? getConfirmModalCopy(confirmTarget, usage, t) : null;
 
   return (
     <div data-testid="storage-dashboard-card" style={CARD_STYLE}>
-      <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>
-        {t("storageDashboard.title")}
-      </h3>
-      {isLoading && !usage ? (
-        <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>
-          {t("storageDashboard.loading")}
-        </p>
-      ) : null}
-      <div
-        data-testid="storage-usage-bar"
-        style={{
-          display: "flex", height: 10, borderRadius: 5, overflow: "hidden", marginBottom: 8,
-          background: "rgba(255,255,255,0.08)",
-        }}
-      >
-        {rows.map((row) => (
-          <div
-            key={row.id}
-            data-testid={`storage-bar-segment-${row.id}`}
-            style={{ width: `${Math.min(100, (row.bytes / barDenominator) * 100)}%`, background: row.color }}
-          />
-        ))}
+      <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>{t("storageDashboard.title")}</h3>
+      {isLoading && !usage ? <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>{t("storageDashboard.loading")}</p> : null}
+      <div data-testid="storage-usage-bar" style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", marginBottom: 8, background: "rgba(255,255,255,0.08)" }}>
+        {rows.map((row) => <div key={row.id} data-testid={`storage-bar-segment-${row.id}`} style={{ width: `${Math.min(100, (row.bytes / barDenominator) * 100)}%`, background: row.color }} />)}
       </div>
       <p style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 10 }}>
-        {totalBytes > 0
-          ? t("storageDashboard.usedOfTotal", { size: formatStorageBytes(usedBytes), total: formatStorageBytes(totalBytes) })
-          : formatStorageBytes(usedBytes)}
-        {usage?.disk
-          ? ` · ${t("storageDashboard.freeDisk", { size: formatStorageBytes(usage.disk.free_bytes) })}`
-          : ""}
+        {totalBytes > 0 ? t("storageDashboard.usedOfTotal", { size: formatStorageBytes(usedBytes), total: formatStorageBytes(totalBytes) }) : formatStorageBytes(usedBytes)}
+        {usage?.disk ? ` · ${t("storageDashboard.freeDisk", { size: formatStorageBytes(usage.disk.free_bytes) })}` : ""}
       </p>
       {rows.map((row) => (
-        <div
-          key={row.id}
-          data-testid={`storage-row-${row.id}`}
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 0" }}
-        >
+        <div key={row.id} data-testid={`storage-row-${row.id}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 0" }}>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>
-              <span
-                style={{
-                  display: "inline-block", width: 8, height: 8, borderRadius: 4, marginRight: 8, background: row.color,
-                }}
-              />
+              <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, marginRight: 8, background: row.color }} />
               {row.label}
             </span>
-            <span style={{ fontSize: 11, color: "var(--deckify-text-muted, #B8BCBF)" }}>
-              {`${formatStorageBytes(row.bytes)} · ${row.detail}`}
-            </span>
-            {row.id === "offline" ? (
-              <span style={{ fontSize: 11, color: "var(--deckify-text-muted, #B8BCBF)" }}>
-                {t("storageDashboard.offlineManageHint")}
-              </span>
-            ) : null}
+            <span style={{ fontSize: 11, color: "var(--deckify-text-muted, #B8BCBF)" }}>{`${formatStorageBytes(row.bytes)} · ${row.detail}`}</span>
+            {row.id === "offline" ? <span style={{ fontSize: 11, color: "var(--deckify-text-muted, #B8BCBF)" }}>{t("storageDashboard.offlineManageHint")}</span> : null}
           </div>
-          {row.id === "image" ? (
-            <DeckifyPillButton
-              data-testid="storage-clear-image-btn"
-              disabled={isBusy}
-              onClick={() => void runClear(() => rpcClient.clearImageCache())}
-              style={COMPACT_BTN_STYLE}
-            >
-              {t("storageDashboard.clear")}
-            </DeckifyPillButton>
-          ) : null}
-          {row.id === "lyrics" ? (
-            <DeckifyPillButton
-              data-testid="storage-clear-lyrics-btn"
-              disabled={isBusy}
-              onClick={() => void runClear(() => rpcClient.clearLyricsCache() as Promise<{ ok?: boolean; freed_bytes?: number }>)}
-              style={COMPACT_BTN_STYLE}
-            >
-              {t("storageDashboard.clear")}
-            </DeckifyPillButton>
-          ) : null}
-          {row.id === "spotify" ? (
-            <DeckifyPillButton
-              data-testid="storage-clear-spotify-btn"
-              disabled={isBusy}
-              onClick={() => setConfirmTarget("spotify")}
-              style={COMPACT_BTN_STYLE}
-            >
-              {t("storageDashboard.clear")}
-            </DeckifyPillButton>
-          ) : null}
-          {row.id === "voice_models" ? (
-            <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
-              <DeckifyPillButton
-                data-testid="storage-clear-voice-models-btn"
-                disabled={isBusy || (usage?.voice_models?.files ?? 0) === 0}
-                onClick={() => setConfirmTarget("voice_models")}
-                style={COMPACT_BTN_STYLE}
-              >
-                {t("voiceSearch.modelDelete")}
-              </DeckifyPillButton>
-            </Focusable>
-          ) : null}
+          {renderStorageRowAction({ rowId: row.id, isBusy, voiceModelsCount: usage?.voice_models?.files ?? 0, runClear, setConfirmTarget, t })}
         </div>
       ))}
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <DeckifyPillButton
-          data-testid="storage-refresh-btn"
-          disabled={isLoading}
-          onClick={() => void loadUsage()}
-          style={COMPACT_BTN_STYLE}
-        >
-          {t("storageDashboard.refresh")}
-        </DeckifyPillButton>
-        <DeckifyPillButton
-          data-testid="storage-clear-all-btn"
-          disabled={isBusy}
-          onClick={() => setConfirmTarget("all")}
-          style={DANGER_BTN_STYLE}
-        >
-          {t("storageDashboard.clearAll")}
-        </DeckifyPillButton>
+        <DeckifyPillButton data-testid="storage-refresh-btn" disabled={isLoading} onClick={() => void loadUsage()} style={COMPACT_BTN_STYLE}>{t("storageDashboard.refresh")}</DeckifyPillButton>
+        <DeckifyPillButton data-testid="storage-clear-all-btn" disabled={isBusy} onClick={() => setConfirmTarget("all")} style={DANGER_BTN_STYLE}>{t("storageDashboard.clearAll")}</DeckifyPillButton>
       </Focusable>
-      {usage?.profiles_breakdown && usage.profiles_breakdown.length >= 2 ? (
-        <div
-          data-testid="storage-profile-breakdown"
-          style={{
-            marginTop: 12,
-            paddingTop: 10,
-            borderTop: "1px solid rgba(255,255,255,0.08)",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-          }}
-        >
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: "var(--deckify-text-muted, #B8BCBF)",
-            }}
-          >
-            {t("storageDashboard.byAccountTitle")}
-          </span>
-          {usage.profiles_breakdown.map((entry, idx) => (
-            <div
-              key={entry.profile_id || `${entry.label}-${idx}`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                fontSize: 12,
-              }}
-            >
-              <span
-                style={{
-                  color: "var(--deckify-text, #FFFFFF)",
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {entry.label}
-              </span>
-              <span
-                style={{
-                  color: "var(--deckify-text-muted, #B8BCBF)",
-                  fontVariantNumeric: "tabular-nums",
-                  flexShrink: 0,
-                }}
-              >
-                {formatStorageBytes(entry.bytes)}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {confirmTarget ? (
+      {usage?.profiles_breakdown && usage.profiles_breakdown.length >= 2 ? renderProfileBreakdown(usage.profiles_breakdown, t) : null}
+      {modalCopy ? (
         <StorageClearConfirmModal
-          title={
-            confirmTarget === "all"
-              ? t("storageDashboard.confirmClearAllTitle")
-              : confirmTarget === "voice_models"
-                ? t("voiceSearch.modelDelete")
-                : t("storageDashboard.confirmClearSpotifyTitle")
-          }
-          body={
-            confirmTarget === "all"
-              ? t("storageDashboard.confirmClearAllBody")
-              : confirmTarget === "voice_models"
-                ? `${t("voiceSearch.storageLabel")}: ${formatStorageBytes(usage?.voice_models?.bytes)}`
-                : t("storageDashboard.confirmClearSpotifyBody")
-          }
-          confirmLabel={
-            confirmTarget === "all"
-              ? t("storageDashboard.clearAll")
-              : confirmTarget === "voice_models"
-                ? t("voiceSearch.modelDelete")
-                : t("storageDashboard.clear")
-          }
+          title={modalCopy.title}
+          body={modalCopy.body}
+          confirmLabel={modalCopy.confirmLabel}
           cancelLabel={t("common.cancel")}
           isBusy={isBusy}
           onCancel={() => setConfirmTarget(null)}

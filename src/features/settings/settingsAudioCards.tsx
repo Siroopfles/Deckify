@@ -13,6 +13,50 @@ import { EQ_PRESET_ROWS, getSettingMeta } from "./settingsCardHelpers";
 import { CrossfadeSettingRow, renderMetaSlider } from "./settingsPlaybackCards";
 import { SettingsMap, readBoolSetting, readNumSetting, readStrSetting, renderToggleRowBadge } from "./settingsSystemCards";
 
+function applyEqSync({
+  settings,
+  eqDirtyUntilRef,
+  lastSyncedEqRef,
+  localBandsRef,
+  preampModeRef,
+  preampDbRef,
+  setLocalEqPreset,
+  setLocalCustomBands,
+  setPreampMode,
+  setPreampDb,
+  setLocalBands,
+}: {
+  settings: SettingsMap;
+  eqDirtyUntilRef: React.MutableRefObject<number>;
+  lastSyncedEqRef: React.MutableRefObject<string>;
+  localBandsRef: React.MutableRefObject<number[]>;
+  preampModeRef: React.MutableRefObject<"auto" | "manual">;
+  preampDbRef: React.MutableRefObject<number>;
+  setLocalEqPreset: (p: EqualizerPreset) => void;
+  setLocalCustomBands: (b: number[]) => void;
+  setPreampMode: (m: "auto" | "manual") => void;
+  setPreampDb: (d: number) => void;
+  setLocalBands: (b: number[]) => void;
+}) {
+  const nextPreset = (settings.eq_preset as EqualizerPreset) || "flat";
+  const nextCustom = normalizeEqBands(settings.eq_custom_bands);
+  const nextMode: "auto" | "manual" = settings.eq_preamp_mode === "manual" ? "manual" : "auto";
+  const rawDb = Number(settings.eq_preamp_db ?? 0);
+  const nextDb = Number.isFinite(rawDb) ? Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2)) : 0;
+  const sig = `${nextPreset}:${nextCustom.join(",")}:${nextMode}:${nextDb}`;
+  if (nowMs() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
+  lastSyncedEqRef.current = sig;
+  setLocalEqPreset(nextPreset);
+  setLocalCustomBands(nextCustom);
+  setPreampMode(nextMode);
+  setPreampDb(nextDb);
+  preampModeRef.current = nextMode;
+  preampDbRef.current = nextDb;
+  const resolved = nextPreset === "custom" ? nextCustom : [...(EQ_PRESET_CURVES[nextPreset] || EQ_PRESET_CURVES.flat)];
+  localBandsRef.current = resolved;
+  setLocalBands(resolved);
+}
+
 export function useSettingsEqState(status: StatusResponse | null, showToast: (msg: string) => void, refreshStatus: () => void) {
   const [localEqPreset, setLocalEqPreset] = useState<EqualizerPreset>(
     () => (status?.settings?.eq_preset as EqualizerPreset) || "flat",
@@ -43,23 +87,10 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
   preampDbRef.current = preampDb;
 
   const syncFromSettings = useCallback((settings: SettingsMap) => {
-    const nextPreset = (settings.eq_preset as EqualizerPreset) || "flat";
-    const nextCustom = normalizeEqBands(settings.eq_custom_bands);
-    const nextMode: "auto" | "manual" = settings.eq_preamp_mode === "manual" ? "manual" : "auto";
-    const rawDb = Number(settings.eq_preamp_db ?? 0);
-    const nextDb = Number.isFinite(rawDb) ? Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2)) : 0;
-    const sig = `${nextPreset}:${nextCustom.join(",")}:${nextMode}:${nextDb}`;
-    if (nowMs() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
-    lastSyncedEqRef.current = sig;
-    setLocalEqPreset(nextPreset);
-    setLocalCustomBands(nextCustom);
-    setPreampMode(nextMode);
-    setPreampDb(nextDb);
-    preampModeRef.current = nextMode;
-    preampDbRef.current = nextDb;
-    const resolved = nextPreset === "custom" ? nextCustom : [...(EQ_PRESET_CURVES[nextPreset] || EQ_PRESET_CURVES.flat)];
-    localBandsRef.current = resolved;
-    setLocalBands(resolved);
+    applyEqSync({
+      settings, eqDirtyUntilRef, lastSyncedEqRef, localBandsRef, preampModeRef, preampDbRef,
+      setLocalEqPreset, setLocalCustomBands, setPreampMode, setPreampDb, setLocalBands,
+    });
   }, []);
 
   const handleBandChange = useCallback(async (idx: number, rawVal: number) => {
@@ -87,26 +118,15 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     else { showToast(`Audio preset: ${eq.label}`); refreshStatus(); }
   }, [localCustomBands, refreshStatus, showToast]);
 
-  const handlePreampModeChange = useCallback(async (mode: "auto" | "manual") => {
-    eqDirtyUntilRef.current = nowMs() + 2500;
-    preampModeRef.current = mode;
-    setPreampMode(mode);
-    const res = await rpcClient.setEqPreamp(mode, preampDbRef.current);
-    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
-    else refreshStatus();
-  }, [refreshStatus, showToast]);
-
-  const handlePreampDbChange = useCallback(async (rawDb: number) => {
-    const clamped = Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2));
-    eqDirtyUntilRef.current = nowMs() + 2500;
-    preampModeRef.current = "manual";
-    preampDbRef.current = clamped;
-    setPreampMode("manual");
-    setPreampDb(clamped);
-    const res = await rpcClient.setEqPreamp("manual", clamped);
-    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
-    else refreshStatus();
-  }, [refreshStatus, showToast]);
+  const { handlePreampModeChange, handlePreampDbChange } = useEqPreampHandlers({
+    eqDirtyUntilRef,
+    preampModeRef,
+    preampDbRef,
+    setPreampMode,
+    setPreampDb,
+    refreshStatus,
+    showToast,
+  });
 
   return {
     localEqPreset,
@@ -119,6 +139,47 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     handlePreampModeChange,
     handlePreampDbChange,
   };
+}
+
+function useEqPreampHandlers({
+  eqDirtyUntilRef,
+  preampModeRef,
+  preampDbRef,
+  setPreampMode,
+  setPreampDb,
+  refreshStatus,
+  showToast,
+}: {
+  eqDirtyUntilRef: React.MutableRefObject<number>;
+  preampModeRef: React.MutableRefObject<"auto" | "manual">;
+  preampDbRef: React.MutableRefObject<number>;
+  setPreampMode: (m: "auto" | "manual") => void;
+  setPreampDb: (db: number) => void;
+  refreshStatus: () => void;
+  showToast: (msg: string) => void;
+}) {
+  const handlePreampModeChange = useCallback(async (mode: "auto" | "manual") => {
+    eqDirtyUntilRef.current = nowMs() + 2500;
+    preampModeRef.current = mode;
+    setPreampMode(mode);
+    const res = await rpcClient.setEqPreamp(mode, preampDbRef.current);
+    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
+    else refreshStatus();
+  }, [eqDirtyUntilRef, preampDbRef, preampModeRef, refreshStatus, setPreampMode, showToast]);
+
+  const handlePreampDbChange = useCallback(async (rawDb: number) => {
+    const clamped = Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2));
+    eqDirtyUntilRef.current = nowMs() + 2500;
+    preampModeRef.current = "manual";
+    preampDbRef.current = clamped;
+    setPreampMode("manual");
+    setPreampDb(clamped);
+    const res = await rpcClient.setEqPreamp("manual", clamped);
+    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
+    else refreshStatus();
+  }, [eqDirtyUntilRef, preampDbRef, preampModeRef, refreshStatus, setPreampDb, setPreampMode, showToast]);
+
+  return { handlePreampModeChange, handlePreampDbChange };
 }
 
 export function renderNormalisationDetails({ t, preGain, localSettings, remoteSettings, updateSetting, showToast, refreshStatus }: {
@@ -220,6 +281,82 @@ export function renderEqualizerOverrideBanner({ liveGameOverride }: { liveGameOv
 );
 }
 
+function renderEqPreampSection({
+  preampMode,
+  effectivePreampDb,
+  peakHeadroomDb,
+  hasClipRisk,
+  onPreampModeChange,
+  onPreampDbChange,
+  tr,
+}: {
+  preampMode: "auto" | "manual";
+  effectivePreampDb: number;
+  peakHeadroomDb: number;
+  hasClipRisk: boolean;
+  onPreampModeChange?: (mode: "auto" | "manual") => void;
+  onPreampDbChange?: (db: number) => void;
+  tr: (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string, params?: Record<string, string | number>) => string;
+}) {
+  return (
+    <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
+          {tr("audioDsp.preampModeLabel", "Preamp Mode")}
+        </span>
+        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
+          {(["auto", "manual"] as const).map((mode) => (
+            <InteractiveRow
+              key={mode}
+              data-testid={`eq-preamp-mode-${mode}`}
+              active={preampMode === mode}
+              onClick={() => onPreampModeChange?.(mode)}
+              style={{ minHeight: 32, padding: "4px 12px", fontSize: 12, fontWeight: 700, justifyContent: "center" }}
+            >
+              {mode === "auto" ? tr("audioDsp.preampAuto", "Auto") : tr("audioDsp.preampManual", "Manual")}
+            </InteractiveRow>
+          ))}
+        </Focusable>
+      </div>
+      <SliderField
+        label={tr("audioDsp.preampDbLabel", `Preamp Gain (${effectivePreampDb.toFixed(1)} dB)`, { db: effectivePreampDb.toFixed(1) })}
+        min={-12}
+        max={6}
+        step={0.5}
+        showValue
+        value={effectivePreampDb}
+        onChange={(val: number) => {
+          const snapped = Math.min(6, Math.max(-12, Math.round(val * 2) / 2));
+          onPreampDbChange?.(snapped);
+        }}
+      />
+      {hasClipRisk && (
+        <div
+          data-testid="eq-clip-warning"
+          role="status"
+          style={{
+            marginTop: 8,
+            padding: "6px 10px",
+            borderRadius: 6,
+            background: "rgba(255, 167, 38, 0.16)",
+            border: "1px solid rgba(255, 167, 38, 0.4)",
+            color: "#FFB74D",
+            fontSize: 12,
+            fontWeight: 700,
+            lineHeight: 1.3,
+          }}
+        >
+          {tr(
+            "audioDsp.preampClipWarning",
+            `Clipping risk: peak +${peakHeadroomDb.toFixed(1)} dB exceeds 0.0 dB headroom`,
+            { db: peakHeadroomDb.toFixed(1) },
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function renderEqualizerSettingsCard({
   localEqPreset,
   localBands,
@@ -284,61 +421,15 @@ export function renderEqualizerSettingsCard({
           ))}
         </Focusable>
       ))}
-      <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
-            {tr("audioDsp.preampModeLabel", "Preamp Mode")}
-          </span>
-          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
-            {(["auto", "manual"] as const).map((mode) => (
-              <InteractiveRow
-                key={mode}
-                data-testid={`eq-preamp-mode-${mode}`}
-                active={preampMode === mode}
-                onClick={() => onPreampModeChange?.(mode)}
-                style={{ minHeight: 32, padding: "4px 12px", fontSize: 12, fontWeight: 700, justifyContent: "center" }}
-              >
-                {mode === "auto" ? tr("audioDsp.preampAuto", "Auto") : tr("audioDsp.preampManual", "Manual")}
-              </InteractiveRow>
-            ))}
-          </Focusable>
-        </div>
-        <SliderField
-          label={tr("audioDsp.preampDbLabel", `Preamp Gain (${effectivePreampDb.toFixed(1)} dB)`, { db: effectivePreampDb.toFixed(1) })}
-          min={-12}
-          max={6}
-          step={0.5}
-          showValue
-          value={effectivePreampDb}
-          onChange={(val: number) => {
-            const snapped = Math.min(6, Math.max(-12, Math.round(val * 2) / 2));
-            onPreampDbChange?.(snapped);
-          }}
-        />
-        {hasClipRisk && (
-          <div
-            data-testid="eq-clip-warning"
-            role="status"
-            style={{
-              marginTop: 8,
-              padding: "6px 10px",
-              borderRadius: 6,
-              background: "rgba(255, 167, 38, 0.16)",
-              border: "1px solid rgba(255, 167, 38, 0.4)",
-              color: "#FFB74D",
-              fontSize: 12,
-              fontWeight: 700,
-              lineHeight: 1.3,
-            }}
-          >
-            {tr(
-              "audioDsp.preampClipWarning",
-              `Clipping risk: peak +${peakHeadroomDb.toFixed(1)} dB exceeds 0.0 dB headroom`,
-              { db: peakHeadroomDb.toFixed(1) },
-            )}
-          </div>
-        )}
-      </div>
+      {renderEqPreampSection({
+        preampMode,
+        effectivePreampDb,
+        peakHeadroomDb,
+        hasClipRisk,
+        onPreampModeChange,
+        onPreampDbChange,
+        tr,
+      })}
       {renderEqBandFaders({ bands: localBands, onBandChange })}
     </div>
   );
@@ -379,6 +470,74 @@ export function renderAudioSinksCard({ audioSinks, loadAudioSinks, refreshStatus
     </Focusable>
   </div>
 );
+}
+
+function renderBluetoothProfileRow({
+  profile,
+  onCalibrateProfile,
+  onDelete,
+  tr,
+}: {
+  profile: BluetoothAudioProfile;
+  onCalibrateProfile: (profile: BluetoothAudioProfile) => void;
+  onDelete: (prefix: string) => Promise<void> | void;
+  tr: (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string, params?: Record<string, string | number>) => string;
+}) {
+  const label = profile.display_name || profile.prefix;
+  return (
+    <div
+      key={profile.prefix}
+      data-testid={`bt-profile-row-${profile.prefix}`}
+      style={{
+        padding: "10px 12px",
+        borderRadius: 8,
+        background: "rgba(255,255,255,0.03)",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 8,
+        flexWrap: "wrap",
+      }}
+    >
+      <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+        <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {label}
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.65, display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+          <span>{profile.prefix}</span>
+          {profile.target_volume != null && (
+            <span>
+              {tr("audioDsp.btProfilesTargetVolume", `Volume ${profile.target_volume}%`, { vol: profile.target_volume })}
+            </span>
+          )}
+          {profile.eq_preamp_db != null && (
+            <span>
+              {tr("audioDsp.btProfilesPreampOverride", `Preamp ${profile.eq_preamp_db.toFixed(1)} dB`, { db: profile.eq_preamp_db.toFixed(1) })}
+            </span>
+          )}
+          {profile.latency_offset_ms != null && (
+            <span>{`${profile.latency_offset_ms >= 0 ? "+" : ""}${profile.latency_offset_ms} ms`}</span>
+          )}
+        </div>
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+        <DeckifyPillButton
+          data-testid={`bt-profile-calibrate-${profile.prefix}`}
+          onClick={() => onCalibrateProfile(profile)}
+          style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
+        >
+          {tr("audioDsp.btProfilesCalibrateLatency", "Calibrate Latency")}
+        </DeckifyPillButton>
+        <DeckifyPillButton
+          data-testid={`bt-profile-delete-${profile.prefix}`}
+          onClick={() => void onDelete(profile.prefix)}
+          style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
+        >
+          {tr("audioDsp.btProfilesDelete", "Delete")}
+        </DeckifyPillButton>
+      </Focusable>
+    </div>
+  );
 }
 
 export function renderBluetoothProfilesCard({
@@ -434,65 +593,121 @@ export function renderBluetoothProfilesCard({
         </div>
       ) : (
         <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {profiles.map((profile) => {
-            const label = profile.display_name || profile.prefix;
-            return (
-              <div
-                key={profile.prefix}
-                data-testid={`bt-profile-row-${profile.prefix}`}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: 8,
-                  background: "rgba(255,255,255,0.03)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 8,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ minWidth: 0, flex: "1 1 180px" }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {label}
-                  </div>
-                  <div style={{ fontSize: 11, opacity: 0.65, display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
-                    <span>{profile.prefix}</span>
-                    {profile.target_volume != null && (
-                      <span>
-                        {tr("audioDsp.btProfilesTargetVolume", `Volume ${profile.target_volume}%`, { vol: profile.target_volume })}
-                      </span>
-                    )}
-                    {profile.eq_preamp_db != null && (
-                      <span>
-                        {tr("audioDsp.btProfilesPreampOverride", `Preamp ${profile.eq_preamp_db.toFixed(1)} dB`, { db: profile.eq_preamp_db.toFixed(1) })}
-                      </span>
-                    )}
-                    {profile.latency_offset_ms != null && (
-                      <span>{`${profile.latency_offset_ms >= 0 ? "+" : ""}${profile.latency_offset_ms} ms`}</span>
-                    )}
-                  </div>
-                </div>
-                <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  <DeckifyPillButton
-                    data-testid={`bt-profile-calibrate-${profile.prefix}`}
-                    onClick={() => onCalibrateProfile(profile)}
-                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
-                  >
-                    {tr("audioDsp.btProfilesCalibrateLatency", "Calibrate Latency")}
-                  </DeckifyPillButton>
-                  <DeckifyPillButton
-                    data-testid={`bt-profile-delete-${profile.prefix}`}
-                    onClick={() => void onDelete(profile.prefix)}
-                    style={{ width: "auto", minWidth: "auto", minHeight: 34, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}
-                  >
-                    {tr("audioDsp.btProfilesDelete", "Delete")}
-                  </DeckifyPillButton>
-                </Focusable>
-              </div>
-            );
-          })}
+          {profiles.map((profile) =>
+            renderBluetoothProfileRow({ profile, onCalibrateProfile, onDelete, tr }),
+          )}
         </Focusable>
       )}
+    </div>
+  );
+}
+
+function renderCutsceneControls({
+  cutsceneAction,
+  cutsceneThresholdDb,
+  cutsceneHoldMs,
+  cutsceneResumeMs,
+  cutsceneDuckPct,
+  updateSetting,
+  tr,
+}: {
+  cutsceneAction: string;
+  cutsceneThresholdDb: number;
+  cutsceneHoldMs: number;
+  cutsceneResumeMs: number;
+  cutsceneDuckPct: number;
+  updateSetting: (key: string, value: unknown) => Promise<void>;
+  tr: (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string) => string;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div>
+        <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
+          {tr("audioDsp.cutsceneActionLabel", "Cutscene Action")}
+        </div>
+        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+          {[
+            { id: "pause", label: tr("audioDsp.cutsceneActionPause", "Pause") },
+            { id: "duck", label: tr("audioDsp.cutsceneActionDuck", "Strong Duck") },
+          ].map((opt) => (
+            <InteractiveRow
+              key={opt.id}
+              active={cutsceneAction === opt.id}
+              onClick={() => void updateSetting("cutscene_action", opt.id)}
+              style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+            >
+              {opt.label}
+            </InteractiveRow>
+          ))}
+        </Focusable>
+      </div>
+      <SliderField
+        label={tr("audioDsp.cutsceneThresholdLabel", "Dialogue Threshold (dB)")}
+        min={-48}
+        max={-6}
+        step={1}
+        showValue
+        value={cutsceneThresholdDb}
+        onChange={(val: number) => void updateSetting("cutscene_threshold_db", Math.min(-6, Math.max(-48, Math.round(val))))}
+      />
+      <SliderField
+        label={tr("audioDsp.cutsceneHoldMsLabel", "Hold Duration (ms)")}
+        min={500}
+        max={5000}
+        step={100}
+        showValue
+        value={cutsceneHoldMs}
+        onChange={(val: number) => void updateSetting("cutscene_hold_ms", Math.min(5000, Math.max(500, Math.round(val))))}
+      />
+      <SliderField
+        label={tr("audioDsp.cutsceneResumeMsLabel", "Auto-Resume Quiet Window (ms)")}
+        min={1000}
+        max={10000}
+        step={250}
+        showValue
+        value={cutsceneResumeMs}
+        onChange={(val: number) => void updateSetting("cutscene_resume_ms", Math.min(10000, Math.max(1000, Math.round(val))))}
+      />
+      {cutsceneAction === "duck" && (
+        <SliderField
+          label={tr("audioDsp.cutsceneDuckPctLabel", "Duck Attenuation (%)")}
+          min={50}
+          max={95}
+          step={5}
+          showValue
+          value={cutsceneDuckPct}
+          onChange={(val: number) => void updateSetting("cutscene_duck_pct", Math.min(95, Math.max(50, Math.round(val))))}
+        />
+      )}
+    </div>
+  );
+}
+
+function renderOverlayAutoMuteOptions(
+  autoMuteAction: string,
+  updateSetting: (key: string, value: unknown) => Promise<void>,
+  tr: (key: Parameters<ReturnType<typeof useTranslation>["t"]>[0], fallback: string) => string,
+) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
+        {tr("audioDsp.overlayAutoMuteActionLabel", "Overlay Action")}
+      </div>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
+        {[
+          { id: "fade_mute", label: tr("audioDsp.overlayAutoMuteFade", "Fade to Mute") },
+          { id: "pause", label: tr("audioDsp.overlayAutoMutePause", "Pause / Resume") },
+        ].map((opt) => (
+          <InteractiveRow
+            key={opt.id}
+            active={autoMuteAction === opt.id}
+            onClick={() => void updateSetting("auto_mute_action", opt.id)}
+            style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
+          >
+            {opt.label}
+          </InteractiveRow>
+        ))}
+      </Focusable>
     </div>
   );
 }
@@ -538,28 +753,7 @@ export function renderSmartDuckingCard({
           },
         })}
       </div>
-      {autoMuteOverlay && (
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
-            {tr("audioDsp.overlayAutoMuteActionLabel", "Overlay Action")}
-          </div>
-          <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-            {[
-              { id: "fade_mute", label: tr("audioDsp.overlayAutoMuteFade", "Fade to Mute") },
-              { id: "pause", label: tr("audioDsp.overlayAutoMutePause", "Pause / Resume") },
-            ].map((opt) => (
-              <InteractiveRow
-                key={opt.id}
-                active={autoMuteAction === opt.id}
-                onClick={() => void updateSetting("auto_mute_action", opt.id)}
-                style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
-              >
-                {opt.label}
-              </InteractiveRow>
-            ))}
-          </Focusable>
-        </div>
-      )}
+      {autoMuteOverlay && renderOverlayAutoMuteOptions(autoMuteAction, updateSetting, tr)}
 
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         {tr("audioDsp.cutsceneTitle", "Cutscene Auto-Pause")}
@@ -575,68 +769,15 @@ export function renderSmartDuckingCard({
           },
         })}
       </div>
-      {cutsceneEnabled && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 6 }}>
-              {tr("audioDsp.cutsceneActionLabel", "Cutscene Action")}
-            </div>
-            <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8 }}>
-              {[
-                { id: "pause", label: tr("audioDsp.cutsceneActionPause", "Pause") },
-                { id: "duck", label: tr("audioDsp.cutsceneActionDuck", "Strong Duck") },
-              ].map((opt) => (
-                <InteractiveRow
-                  key={opt.id}
-                  active={cutsceneAction === opt.id}
-                  onClick={() => void updateSetting("cutscene_action", opt.id)}
-                  style={{ flex: 1, justifyContent: "center", fontSize: 12, fontWeight: 700 }}
-                >
-                  {opt.label}
-                </InteractiveRow>
-              ))}
-            </Focusable>
-          </div>
-          <SliderField
-            label={tr("audioDsp.cutsceneThresholdLabel", "Dialogue Threshold (dB)")}
-            min={-48}
-            max={-6}
-            step={1}
-            showValue
-            value={cutsceneThresholdDb}
-            onChange={(val: number) => void updateSetting("cutscene_threshold_db", Math.min(-6, Math.max(-48, Math.round(val))))}
-          />
-          <SliderField
-            label={tr("audioDsp.cutsceneHoldMsLabel", "Hold Duration (ms)")}
-            min={500}
-            max={5000}
-            step={100}
-            showValue
-            value={cutsceneHoldMs}
-            onChange={(val: number) => void updateSetting("cutscene_hold_ms", Math.min(5000, Math.max(500, Math.round(val))))}
-          />
-          <SliderField
-            label={tr("audioDsp.cutsceneResumeMsLabel", "Auto-Resume Quiet Window (ms)")}
-            min={1000}
-            max={10000}
-            step={250}
-            showValue
-            value={cutsceneResumeMs}
-            onChange={(val: number) => void updateSetting("cutscene_resume_ms", Math.min(10000, Math.max(1000, Math.round(val))))}
-          />
-          {cutsceneAction === "duck" && (
-            <SliderField
-              label={tr("audioDsp.cutsceneDuckPctLabel", "Duck Attenuation (%)")}
-              min={50}
-              max={95}
-              step={5}
-              showValue
-              value={cutsceneDuckPct}
-              onChange={(val: number) => void updateSetting("cutscene_duck_pct", Math.min(95, Math.max(50, Math.round(val))))}
-            />
-          )}
-        </div>
-      )}
+      {cutsceneEnabled && renderCutsceneControls({
+        cutsceneAction,
+        cutsceneThresholdDb,
+        cutsceneHoldMs,
+        cutsceneResumeMs,
+        cutsceneDuckPct,
+        updateSetting,
+        tr,
+      })}
     </div>
   );
 }

@@ -123,6 +123,39 @@ python3 -m pytest tests/unit tests/contract tests/integration tests/e2e \
 
 ---
 
+## 3c. Plan 50-11 — `src/features/settings/` Per-File Coverage Meting
+
+**Datum:** 2026-12-21 (na RTL-migratie + sectie-split `general/audio/playback/controls/system` + ESLint cap 70 → 45)  
+**Resultaat:** 8/8 testbestanden, 57/57 tests groen.  
+**Status 100%-ratchet (D-02):** 21/22 bestanden in `src/features/settings/` meten nog onder 100% per-file coverage; `vitest.config.ts` globale vloeren blijven daarom ongewijzigd (70% lines/functions/statements, 55% branches) zonder valse `v8 ignore`-comments of stille threshold-verlaging.
+
+| Bestand | Lines % | Branches % | Functions % | Statements % |
+|---------|---------|------------|-------------|--------------|
+| `src/features/settings/PrivacyDiagnosticsCard.tsx` | 19.31% | 18.33% | 17.39% | 18.68% |
+| `src/features/settings/settingsRegistry.ts` | 35.71% | 12.50% | 40.00% | 35.00% |
+| `src/features/settings/SafeModeRecoveryCard.tsx` | 39.13% | 32.23% | 46.15% | 39.45% |
+| `src/features/settings/StorageDashboardCard.tsx` | 48.05% | 57.00% | 35.71% | 47.19% |
+| `src/features/settings/settingsIntegrationCards.tsx` | 49.67% | 37.17% | 38.96% | 40.20% |
+| `src/features/settings/AudioDspCategory.tsx` | 50.00% | 28.57% | 35.71% | 50.00% |
+| `src/features/settings/AccountsCard.tsx` | 52.14% | 48.97% | 43.24% | 51.80% |
+| `src/features/settings/BackupManagerCard.tsx` | 53.84% | 45.67% | 45.16% | 51.69% |
+| `src/features/settings/ControlsChordsCategory.tsx` | 54.83% | 52.00% | 44.44% | 55.55% |
+| `src/features/settings/PlaybackEngineCategory.tsx` | 56.89% | 38.02% | 41.17% | 55.00% |
+| `src/features/settings/settingsPlaybackCards.tsx` | 59.11% | 46.74% | 45.58% | 50.95% |
+| `src/features/settings/settingsSystemCards.tsx` | 59.22% | 32.17% | 61.29% | 54.57% |
+| `src/features/settings/SettingsTab.tsx` | 59.67% | 46.34% | 42.10% | 60.00% |
+| `src/features/settings/settingsCardHelpers.ts` | 61.53% | 41.66% | 66.66% | 61.53% |
+| `src/features/settings/SystemStorageCategory.tsx` | 62.91% | 33.33% | 52.50% | 61.14% |
+| `src/features/settings/settingsAudioCards.tsx` | 72.00% | 64.44% | 62.12% | 69.23% |
+| `src/features/settings/LatencyCalibrationModal.tsx` | 76.15% | 60.43% | 81.48% | 71.72% |
+| `src/features/settings/AppearanceHudCategory.tsx` | 76.47% | 81.81% | 50.00% | 76.47% |
+| `src/features/settings/DeckyHealthRow.tsx` | 89.47% | 58.33% | 80.00% | 77.27% |
+| `src/features/settings/ChordBindingsCard.tsx` | 92.18% | 83.19% | 72.13% | 89.60% |
+| `src/features/settings/GeneralCategory.tsx` | 100.00% | 50.00% | 100.00% | 100.00% |
+| `src/features/settings/settingsCards.tsx` | 100.00% | 100.00% | 100.00% | 100.00% |
+
+---
+
 ## 4. Omgevingsafwijking (Termux)
 
 - `hypothesis==6.173.3` faalt bij het bouwen op `aarch64-unknown-linux-android` omdat de build-dependency `maturin` geen ondersteunde `rustup` target triple vindt.

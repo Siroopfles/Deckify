@@ -197,6 +197,21 @@ function formatRestoreDiffSummary(diff: NonNullable<ProfileBackupPreviewResult["
   return `+${diff.added_profiles ?? 0} new / ${diff.updated_profiles ?? 0} updated profiles · +${diff.added_pinned ?? 0} pinned · +${diff.added_offsets ?? 0} / ${diff.updated_offsets ?? 0} offsets`;
 }
 
+function renderBackupCancelButton(
+  cancelBtnRef: RefObject<HTMLSpanElement | null>,
+  isBusy: boolean,
+  label: string,
+  onCancel: () => void,
+) {
+  return (
+    <span ref={cancelBtnRef} style={{ display: "inline-flex" }}>
+      <DeckifyPillButton data-testid="cancel-restore-backup-btn" disabled={isBusy} style={{ minHeight: 44 }} onClick={() => onCancel()}>
+        {label}
+      </DeckifyPillButton>
+    </span>
+  );
+}
+
 function renderRestoreActionButtons(props: {
   cancelBtnRef: RefObject<HTMLSpanElement | null>;
   isBusy: boolean;
@@ -209,75 +224,30 @@ function renderRestoreActionButtons(props: {
   onUnlockOverride: () => void;
   onConfirm: (mode: "merge" | "replace", allowUnverified: boolean) => void;
 }) {
-  const {
-    cancelBtnRef,
-    isBusy,
-    previewLoading,
-    isLayoutScope,
-    hasIntegrityWarning,
-    overrideUnlocked,
-    t,
-    onCancel,
-    onUnlockOverride,
-    onConfirm,
-  } = props;
+  const { cancelBtnRef, isBusy, previewLoading, isLayoutScope, hasIntegrityWarning, overrideUnlocked, t, onCancel, onUnlockOverride, onConfirm } = props;
   const actionDisabled = isBusy || previewLoading;
   return (
-    <Focusable
-      flow-children="horizontal"
-      style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}
-    >
-      <span ref={cancelBtnRef} style={{ display: "inline-flex" }}>
-        <DeckifyPillButton
-          data-testid="cancel-restore-backup-btn"
-          disabled={isBusy}
-          style={{ minHeight: 44 }}
-          onClick={() => onCancel()}
-        >
-          {t("common.cancel")}
-        </DeckifyPillButton>
-      </span>
+    <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+      {renderBackupCancelButton(cancelBtnRef, isBusy, t("common.cancel"), onCancel)}
       {hasIntegrityWarning && !overrideUnlocked ? (
         <DeckifyPillButton
           data-testid="import-anyway-backup-btn"
           disabled={actionDisabled}
-          style={{
-            minHeight: 44,
-            background: "rgba(229, 72, 77, 0.2)",
-            color: "#FF8A8A",
-            border: "1px solid rgba(229, 72, 77, 0.5)",
-          }}
+          style={{ minHeight: 44, background: "rgba(229, 72, 77, 0.2)", color: "#FF8A8A", border: "1px solid rgba(229, 72, 77, 0.5)" }}
           onClick={onUnlockOverride}
         >
           {t("settings.backupImportAnyway")}
         </DeckifyPillButton>
       ) : isLayoutScope ? (
-        <DeckifyPillButton
-          data-testid="confirm-apply-layout-btn"
-          active
-          disabled={actionDisabled}
-          style={{ minHeight: 44 }}
-          onClick={() => onConfirm("merge", hasIntegrityWarning)}
-        >
+        <DeckifyPillButton data-testid="confirm-apply-layout-btn" active disabled={actionDisabled} style={{ minHeight: 44 }} onClick={() => onConfirm("merge", hasIntegrityWarning)}>
           {isBusy ? "Applying..." : t("layoutProfile.confirmApply")}
         </DeckifyPillButton>
       ) : (
         <>
-          <DeckifyPillButton
-            data-testid="merge-restore-backup-btn"
-            disabled={actionDisabled}
-            style={{ minHeight: 44 }}
-            onClick={() => onConfirm("merge", hasIntegrityWarning)}
-          >
+          <DeckifyPillButton data-testid="merge-restore-backup-btn" disabled={actionDisabled} style={{ minHeight: 44 }} onClick={() => onConfirm("merge", hasIntegrityWarning)}>
             {isBusy ? "Restoring..." : t("settings.backupMerge")}
           </DeckifyPillButton>
-          <DeckifyPillButton
-            data-testid="replace-restore-backup-btn"
-            active
-            disabled={actionDisabled}
-            style={{ minHeight: 44 }}
-            onClick={() => onConfirm("replace", hasIntegrityWarning)}
-          >
+          <DeckifyPillButton data-testid="replace-restore-backup-btn" active disabled={actionDisabled} style={{ minHeight: 44 }} onClick={() => onConfirm("replace", hasIntegrityWarning)}>
             {isBusy ? "Restoring..." : t("settings.backupOverwrite")}
           </DeckifyPillButton>
         </>
@@ -386,6 +356,21 @@ function renderLayoutPreviewDetails(
   );
 }
 
+function renderRestorePreviewBody(input: {
+  previewLoading: boolean;
+  isLayoutScope: boolean;
+  preview: ProfileBackupPreviewResult | null;
+  previewSummaryText: string;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { previewLoading, isLayoutScope, preview, previewSummaryText, t } = input;
+  if (previewLoading) {
+    return <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.75 }}>{t("common.loading")}</p>;
+  }
+  if (isLayoutScope && preview?.ok) return renderLayoutPreviewDetails(preview, t);
+  return <p data-testid="backup-preview-summary" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>{previewSummaryText}</p>;
+}
+
 export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
   backup,
   preview = null,
@@ -423,15 +408,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#FFFFFF" }}>
           {isLayoutScope ? t("layoutProfile.previewTitle") : "Restore Profile Backup?"}
         </h3>
-        {previewLoading ? (
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.75 }}>{t("common.loading")}</p>
-        ) : isLayoutScope && preview?.ok ? (
-          renderLayoutPreviewDetails(preview, t)
-        ) : (
-          <p data-testid="backup-preview-summary" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.9 }}>
-            {previewSummaryText}
-          </p>
-        )}
+        {renderRestorePreviewBody({ previewLoading, isLayoutScope, preview, previewSummaryText, t })}
         {!isLayoutScope && preview?.ok && preview.diff && (
           <div style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.4 }}>{formatRestoreDiffSummary(preview.diff)}</div>
         )}
@@ -705,72 +682,35 @@ function useBackupManagerState(
     setErrorText(resolved);
     showToast(resolved);
   };
-
-  const loadBackups = useCallback(
-    () => fetchBackupsList(source, setLoading, setBackups, setErrorText),
-    [source],
-  );
-
+  const loadBackups = useCallback(() => fetchBackupsList(source, setLoading, setBackups, setErrorText), [source]);
   useEffect(() => { void loadBackups(); }, [loadBackups]);
 
   const handleOpenRestorePreview = async (entry: ProfileBackupEntry) => {
     setPendingRestore(entry);
     setRestorePreview(null);
     setPreviewLoading(true);
-    try {
-      setRestorePreview((await rpcClient.previewProfileBackup(entry.filename, source)) ?? null);
-    } catch {
-      setRestorePreview(null);
-    } finally {
-      setPreviewLoading(false);
-    }
+    try { setRestorePreview((await rpcClient.previewProfileBackup(entry.filename, source)) ?? null); }
+    catch { setRestorePreview(null); }
+    finally { setPreviewLoading(false); }
   };
-
   const handleCreateBackup = () => {
     if (creating || busyAction !== null) return;
-    return executeCreateBackup({
-      source,
-      mode: backupMode,
-      setCreating,
-      setErrorText,
-      showToast,
-      exportedToast: t("layoutProfile.exportedToast"),
-      reportError,
-      loadBackups,
-    });
+    return executeCreateBackup({ source, mode: backupMode, setCreating, setErrorText, showToast, exportedToast: t("layoutProfile.exportedToast"), reportError, loadBackups });
   };
-
   const handleConfirmRestore = (mode: "merge" | "replace", allowUnverified = false) => {
     if (!pendingRestore || busyAction !== null) return;
     return executeRestoreBackup({
-      filename: pendingRestore.filename,
-      mode,
-      source,
-      allowUnverified,
-      isLayoutScope: restorePreview?.scope === "layout",
-      appliedToast: t("layoutProfile.appliedToast"),
-      setBusyAction,
-      setErrorText,
-      setPendingRestore,
-      setRestorePreview,
-      setWarningBanner,
-      refreshStatus,
-      showToast,
-      reportError,
+      filename: pendingRestore.filename, mode, source, allowUnverified, isLayoutScope: restorePreview?.scope === "layout",
+      appliedToast: t("layoutProfile.appliedToast"), setBusyAction, setErrorText, setPendingRestore, setRestorePreview, setWarningBanner, refreshStatus, showToast, reportError,
     });
   };
-
   const handleConfirmDelete = () => {
     if (!pendingDelete || busyAction !== null) return;
-    return executeDeleteBackup({
-      filename: pendingDelete.filename, source,
-      setBusyAction, setErrorText, setPendingDelete, showToast, reportError, loadBackups,
-    });
+    return executeDeleteBackup({ filename: pendingDelete.filename, source, setBusyAction, setErrorText, setPendingDelete, showToast, reportError, loadBackups });
   };
 
   return {
-    backupMode, setBackupMode,
-    source, setSource, backups, loading, creating, busyAction,
+    backupMode, setBackupMode, source, setSource, backups, loading, creating, busyAction,
     pendingRestore, setPendingRestore, restorePreview, setRestorePreview, previewLoading,
     pendingDelete, setPendingDelete, warningBanner, errorText,
     handleOpenRestorePreview, handleCreateBackup, handleConfirmRestore, handleConfirmDelete,
@@ -900,17 +840,7 @@ function renderBackupCardHeader(props: {
   onCreate: () => void;
   onSelectSource: (source: BackupSource) => void;
 }) {
-  const {
-    backupMode,
-    creating,
-    disabled,
-    source,
-    sourceDisabled,
-    t,
-    onSelectMode,
-    onCreate,
-    onSelectSource,
-  } = props;
+  const { backupMode, creating, disabled, source, sourceDisabled, t, onSelectMode, onCreate, onSelectSource } = props;
   const isLayoutMode = backupMode === "layout";
   return (
     <>
@@ -918,40 +848,15 @@ function renderBackupCardHeader(props: {
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", display: "flex", alignItems: "center", gap: 8 }}>
           <FaHdd /> {isLayoutMode ? t("layoutProfile.exportTitle") : "Profile Backup & Restore"}
         </h3>
-        <DeckifyPillButton
-          data-testid="create-backup-btn"
-          disabled={disabled}
-          onClick={onCreate}
-          style={{ ...COMPACT_BTN_STYLE, border: "1px solid var(--deckify-accent, #1DB954)", padding: "8px 16px" }}
-        >
-          {creating
-            ? "Creating..."
-            : isLayoutMode
-              ? t("layoutProfile.exportButton")
-              : "Create Backup"}
+        <DeckifyPillButton data-testid="create-backup-btn" disabled={disabled} onClick={onCreate} style={{ ...COMPACT_BTN_STYLE, border: "1px solid var(--deckify-accent, #1DB954)", padding: "8px 16px" }}>
+          {creating ? "Creating..." : isLayoutMode ? t("layoutProfile.exportButton") : "Create Backup"}
         </DeckifyPillButton>
       </div>
-      <Focusable
-        data-testid="backup-mode-toggle"
-        flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}
-      >
-        <DeckifyPillButton
-          data-testid="backup-mode-full-btn"
-          active={backupMode === "full"}
-          disabled={sourceDisabled}
-          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
-          onClick={() => onSelectMode("full")}
-        >
+      <Focusable data-testid="backup-mode-toggle" flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <DeckifyPillButton data-testid="backup-mode-full-btn" active={backupMode === "full"} disabled={sourceDisabled} style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }} onClick={() => onSelectMode("full")}>
           {t("layoutProfile.modeFull")}
         </DeckifyPillButton>
-        <DeckifyPillButton
-          data-testid="backup-mode-layout-btn"
-          active={backupMode === "layout"}
-          disabled={sourceDisabled}
-          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
-          onClick={() => onSelectMode("layout")}
-        >
+        <DeckifyPillButton data-testid="backup-mode-layout-btn" active={backupMode === "layout"} disabled={sourceDisabled} style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }} onClick={() => onSelectMode("layout")}>
           {t("layoutProfile.modeLayout")}
         </DeckifyPillButton>
       </Focusable>
@@ -962,22 +867,10 @@ function renderBackupCardHeader(props: {
       </p>
       <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <span style={{ fontSize: 12, opacity: 0.75 }}>{t("settings.backupSourceLabel")}:</span>
-        <DeckifyPillButton
-          data-testid="backup-source-backups-btn"
-          active={source === "backups"}
-          disabled={sourceDisabled}
-          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
-          onClick={() => onSelectSource("backups")}
-        >
+        <DeckifyPillButton data-testid="backup-source-backups-btn" active={source === "backups"} disabled={sourceDisabled} style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }} onClick={() => onSelectSource("backups")}>
           {t("settings.backupSourceBackups")}
         </DeckifyPillButton>
-        <DeckifyPillButton
-          data-testid="backup-source-downloads-btn"
-          active={source === "downloads"}
-          disabled={sourceDisabled}
-          style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }}
-          onClick={() => onSelectSource("downloads")}
-        >
+        <DeckifyPillButton data-testid="backup-source-downloads-btn" active={source === "downloads"} disabled={sourceDisabled} style={{ minHeight: 36, padding: "6px 12px", fontSize: 12 }} onClick={() => onSelectSource("downloads")}>
           {t("settings.backupSourceDownloads")}
         </DeckifyPillButton>
       </Focusable>

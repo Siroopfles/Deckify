@@ -31,23 +31,16 @@ export interface AudioDspCategoryProps {
   onOpenCalibration?: (target: CalibrationTarget) => void;
 }
 
-export function buildAudioDspEntries({
+function buildCoreAudioEntries({
   status,
   c,
   t,
   showToast,
   refreshStatus,
+  effectiveOffsetMs,
   onOpenCalibration,
-}: AudioDspCategoryProps): SettingsEntry[] {
-  const ls = c.localSettings;
+}: AudioDspCategoryProps & { effectiveOffsetMs: number }): SettingsEntry[] {
   const entries: SettingsEntry[] = [];
-  const effectiveOffsetMs = Number(
-    status?.effective_latency_offset_ms ??
-      ls.audio_latency_offset_ms ??
-      status?.settings?.audio_latency_offset_ms ??
-      0,
-  );
-
   if (isFeatureActive(c.effectiveFeatureStatuses, "equalizer")) {
     entries.push({
       id: "audio-equalizer",
@@ -69,7 +62,6 @@ export function buildAudioDspEntries({
       }),
     });
   }
-
   entries.push({
     id: "audio-bt-profiles",
     categoryId: "audio_dsp",
@@ -90,21 +82,28 @@ export function buildAudioDspEntries({
       t,
     }),
   });
-
   if (c.audioSinks.length > 0) {
     entries.push({
       id: "audio-sinks",
       categoryId: "audio_dsp",
       title: "Audio Output Sinks",
       keywords: "audio output sink pipewire pulseaudio headphones speaker bluetooth device",
-      node: renderAudioSinksCard({
-        audioSinks: c.audioSinks,
-        loadAudioSinks: c.loadAudioSinks,
-        refreshStatus,
-        showToast,
-      }),
+      node: renderAudioSinksCard({ audioSinks: c.audioSinks, loadAudioSinks: c.loadAudioSinks, refreshStatus, showToast }),
     });
   }
+  return entries;
+}
+
+export function buildAudioDspEntries(props: AudioDspCategoryProps): SettingsEntry[] {
+  const { status, c, t, showToast, refreshStatus, onOpenCalibration } = props;
+  const ls = c.localSettings;
+  const effectiveOffsetMs = Number(
+    status?.effective_latency_offset_ms ??
+      ls.audio_latency_offset_ms ??
+      status?.settings?.audio_latency_offset_ms ??
+      0,
+  );
+  const entries = buildCoreAudioEntries({ ...props, effectiveOffsetMs });
 
   if (isFeatureActive(c.effectiveFeatureStatuses, "dock")) {
     entries.push({
@@ -128,13 +127,7 @@ export function buildAudioDspEntries({
     categoryId: "audio_dsp",
     title: "Audio Ducking",
     keywords: "ducking auto duck volume lower game voice chat microphone",
-    node: renderAudioDuckingSettingsCard({
-      status,
-      localSettings: ls,
-      updateSetting: c.updateSetting,
-      showToast,
-      refreshStatus,
-    }),
+    node: renderAudioDuckingSettingsCard({ status, localSettings: ls, updateSetting: c.updateSetting, showToast, refreshStatus }),
   });
 
   entries.push({
@@ -142,13 +135,7 @@ export function buildAudioDspEntries({
     categoryId: "audio_dsp",
     title: `${t("audioDsp.overlayAutoMuteTitle")} & ${t("audioDsp.cutsceneTitle")}`,
     keywords: "overlay auto mute cutscene pause duck dialogue threshold hold resume",
-    node: renderSmartDuckingCard({
-      status,
-      localSettings: ls,
-      updateSetting: c.updateSetting,
-      showToast,
-      t,
-    }),
+    node: renderSmartDuckingCard({ status, localSettings: ls, updateSetting: c.updateSetting, showToast, t }),
   });
 
   entries.push({
