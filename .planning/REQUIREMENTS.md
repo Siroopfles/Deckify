@@ -278,13 +278,13 @@
 
 - [ ] **TEST-04** `CRITICAL` (Map 5) — 0 echte E2E-tests: 36 statische file-greps, 36 pure tautologieën (0 regels productiecode geraakt), 80 gemockte Python-unittests
 - [ ] **TEST-05** `CRITICAL` (Map 5) — VCR-tests testen kale `urllib.request.urlopen` i.p.v. Deckify's eigen HTTP-clients en skippen stil zonder `vcrpy`
-- [ ] **TEST-06** `CRITICAL` (Map 5) — Kill-switch test checkt altijd `GeneralCategory` (`0` matches); `invokeValidated` fuzz-test negeert `untrusted` (test 100× `null`); `SettingsTab` listener-cleanup test gooit cleanup weg en assert niets
+- [x] **TEST-06** `CRITICAL` (Map 5) — Kill-switch test checkt altijd `GeneralCategory` (`0` matches); `invokeValidated` fuzz-test negeert `untrusted` (test 100× `null`); `SettingsTab` listener-cleanup test gooit cleanup weg en assert niets
 - [ ] **TEST-07** `HIGH` (Map 5) — 876 patches op interne `._private`-attributen + `test_century_coverage.py` (692r) pure coverage-padding met assertion-loze branch-hits
 - [ ] **TEST-08** `HIGH` (Map 5) — Python CI-coverage sluit `features`, `integrations`, `rpc` & `main.py` uit (19 modules met 0 tests); Vitest sluit 4 van 6 `src/`-lagen uit (62/117 bestanden zonder unit-test, 74/172 `rpcClient`-methodes ongetest)
 - [ ] **TEST-09** `HIGH` (Map 5) — Negeert `flags: ["_root"]` en `subprocess`/security; geen file-size budgets (god-files tot 3471r); geen import-layering; ESLint-regels op `"warn"` zonder `--max-warnings=0`
-- [ ] **TEST-10** `HIGH` (Map 5) — 52 echte `time.sleep`/`asyncio.sleep` calls in Python zonder fake clock; 47 FE-tests mocken `react` handmatig (index-gebaseerde state-hacks, geen DOM/RTL)
-- [ ] **TEST-11** `HIGH` (Map 5) — `.tsx`-test in Python-map valt buiten `tsc` en `eslint`
-- [ ] **TEST-12** `MEDIUM` (Map 5) — 21 cross-test `from test_token_refresh import main` imports; `sys.modules`/`sys.path` mutaties; 7 no-assert tests + 2 stale `skipTest`s + 1 unawaited `AsyncMock`; dubbele/verweesde FE-tests (`src/chords.test.ts`, `ste...
+- [x] **TEST-10** `HIGH` (Map 5) — 52 echte `time.sleep`/`asyncio.sleep` calls in Python zonder fake clock; 47 FE-tests mocken `react` handmatig (index-gebaseerde state-hacks, geen DOM/RTL)
+- [x] **TEST-11** `HIGH` (Map 5) — `.tsx`-test in Python-map valt buiten `tsc` en `eslint`
+- [x] **TEST-12** `MEDIUM` (Map 5) — 21 cross-test `from test_token_refresh import main` imports; `sys.modules`/`sys.path` mutaties; 7 no-assert tests + 2 stale `skipTest`s + 1 unawaited `AsyncMock`; dubbele/verweesde FE-tests (`src/chords.test.ts`, `ste...
 - [ ] **TEST-13** `LOW` (Map 5) — Verouderde testnaam; hardcoded manifest-mock; 3188-regelige `SettingsTab.test.tsx`; top-level `console.log` in `fuzz.test.ts`
 - [ ] **OPS-09** `HIGH` (Map 5) — Verkeerde verplichte CI-checknaam (`Python Unit Tests` -> `Python Verification Pyramid`); `SECURITY.md` vermeldt `v0.2-beta` & misleidende `_root`-claim; verouderde interne AI/GSD-bestanden in publieke repo-root
 - [ ] **OPS-10** `MEDIUM` (Map 5) — Top-level `security-events: write`; ongepinde pip/cargo CI-tools; non-blocking Codacy (`2147483647`); beperkte Bandit/Semgrep & geen ShellCheck; `--max-warnings=122`; `.coveragerc` schakelt `fail_under=95` uit; volled...
