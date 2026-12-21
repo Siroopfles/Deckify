@@ -482,12 +482,12 @@ def test_security_transcribe_wav_timeout_terminates_then_kills() -> None:
         nonlocal wait_calls
         wait_calls += 1
         if wait_calls == 1:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()
         proc.returncode = -9
         return -9
 
     async def fake_communicate() -> tuple[bytes, bytes]:
-        await asyncio.sleep(5)
+        await asyncio.Event().wait()
         return b"", b""
 
     proc.wait = fake_wait

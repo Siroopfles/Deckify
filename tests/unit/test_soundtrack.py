@@ -67,7 +67,12 @@ class SoundtrackBase(unittest.IsolatedAsyncioTestCase):
         self.mgr = SoundtrackManager(self.plugin)
 
     async def settle(self):
-        await asyncio.sleep(0.2)
+        from conftest import FakeClock
+
+        with FakeClock():
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
 
 
 class TestProfiles(SoundtrackBase):
@@ -502,7 +507,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
             {
                 "uri": "spotify:playlist:new123",
                 "name": "Boss Music",
-                "image": "",
+                "image": "https://i.scdn.co/image/boss",
             },
         )
         self.assertEqual(res["profile"]["mode"], "rotation")
@@ -568,7 +573,7 @@ class TestPluginRpc(unittest.IsolatedAsyncioTestCase):
 
     async def test_trigger_ducking_exit_skips_when_exit_debounce_pending(self):
         mgr = self.plugin._get_soundtrack_manager()
-        mgr._exit_task = asyncio.create_task(asyncio.sleep(1.0))
+        mgr._exit_task = asyncio.create_task(asyncio.Event().wait())
         try:
             self.plugin._volume_fader._duck_reasons.add("game")
             self.plugin._volume_fader._game_override = {"volume_override": 60, "ducking_level_override": None}

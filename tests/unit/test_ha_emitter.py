@@ -252,12 +252,20 @@ def test_volume_change_debounce_coalesces_rapid_events(tmp_path):
         return {"ok": True}
 
     async def scenario():
-        with patch.object(emitter, "_dispatch_payload", side_effect=fake_dispatch):
+        from conftest import FakeClock
+
+        with (
+            patch.object(emitter, "_dispatch_payload", side_effect=fake_dispatch),
+            FakeClock(auto_advance=False) as clock,
+        ):
             cfg = {"ha_enabled": True, "ha_webhook_url": "http://192.168.1.10:8123/api/webhook/x"}
             await emitter.emit_event("volume_change", {"volume": 10}, cfg)
             await emitter.emit_event("volume_change", {"volume": 25}, cfg)
             await emitter.emit_event("volume_change", {"volume": 40}, cfg)
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.2)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
 
     asyncio.run(scenario())
     assert len(sent_payloads) == 1

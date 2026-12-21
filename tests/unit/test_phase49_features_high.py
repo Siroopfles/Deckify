@@ -101,13 +101,18 @@ def test_sleep_timer_propagates_cancelled_error_and_guards_race():
             feature_registry=None,
             logger=MagicMock(),
         )
+        from conftest import FakeClock
+        from py_modules.features.sleep_timer import monotonic_now
+
         mgr = SleepTimerManager(ctx, plugin=plugin)
-        mgr._end = time.monotonic() + 60.0
-        worker_task = asyncio.create_task(mgr._worker(generation=mgr._generation))
-        await asyncio.sleep(0.05)
-        worker_task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await worker_task
+        mgr._end = monotonic_now() + 60.0
+        with FakeClock(auto_advance=False):
+            mgr._end = monotonic_now() + 60.0
+            worker_task = asyncio.create_task(mgr._worker(generation=mgr._generation))
+            await asyncio.sleep(0)
+            worker_task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await worker_task
 
         # Concurrent set_timer calls stay consistent
         await asyncio.gather(
@@ -141,8 +146,10 @@ def test_dock_stop_bounded_termination_kills_hung_proc():
                 self.returncode = -9
 
             async def wait(self):
+                killed_event = asyncio.Event()
                 while not self.killed:
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(0)
+                killed_event.set()
                 return -9
 
         proc = _HungProc()

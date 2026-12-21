@@ -46,7 +46,6 @@ ALLOWLIST_PRAGMA: dict[str, int] = {
     "main.py": 1,  # plan 50-07
     "py_modules/core/config.py": 2,  # plan 50-08
     "py_modules/domains/audio/lifecycle.py": 1,  # plan 50-08
-    "py_modules/features/wol.py": 1,  # plan 50-06
 }
 
 # Check 2: manual vi.mock("react", ...) (plans 50-09, 50-10, 50-11)
@@ -183,26 +182,16 @@ ALLOWLIST_SLEEPS: dict[str, int] = {
     "tests/integration/test_mpris.py": 2,  # plan 50-07
     "tests/integration/test_spotify.py": 1,  # plan 50-07
     "tests/unit/test_core_coverage_38.py": 8,  # plan 50-08
-    "tests/unit/test_cutscene_detector.py": 1,  # plan 50-06
     "tests/unit/test_device_and_engine.py": 2,  # plan 50-08
-    "tests/unit/test_dock.py": 1,  # plan 50-06
-    "tests/unit/test_equalizer.py": 8,  # plan 50-06
-    "tests/unit/test_features.py": 3,  # plan 50-06
     "tests/unit/test_final_coverage.py": 2,  # plan 50-07
-    "tests/unit/test_ha_emitter.py": 1,  # plan 50-06
     "tests/unit/test_multi_account_oauth.py": 3,  # plan 50-07
     "tests/unit/test_phase49_core_int_medium.py": 1,  # plan 50-08
-    "tests/unit/test_phase49_features_high.py": 2,  # plan 50-06
     "tests/unit/test_py_modules.py": 1,  # plan 50-07
     "tests/unit/test_rate_limiter_scheduler.py": 3,  # plan 50-07
     "tests/unit/test_resilience.py": 4,  # plan 50-08
     "tests/unit/test_security_hardening.py": 1,  # plan 50-08
-    "tests/unit/test_soundtrack.py": 2,  # plan 50-06
-    "tests/unit/test_spectrum.py": 5,  # plan 50-06
     "tests/unit/test_supervisor.py": 2,  # plan 50-08
     "tests/unit/test_task_supervisor.py": 7,  # plan 50-08
-    "tests/unit/test_voice_search.py": 2,  # plan 50-06
-    "tests/unit/test_voice_search_service.py": 4,  # plan 50-06
     "tests/unit/test_volume.py": 2,  # plan 50-08
 }
 

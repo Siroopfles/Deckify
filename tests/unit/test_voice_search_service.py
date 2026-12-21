@@ -47,7 +47,7 @@ class _FakeStdout:
 
     async def read(self, n: int) -> bytes:
         if self._delay_sec > 0:
-            await asyncio.sleep(self._delay_sec)
+            await asyncio.sleep(0)
         if not self._chunks:
             return b""
         return self._chunks.pop(0)
@@ -55,7 +55,7 @@ class _FakeStdout:
 
 class _HangingStdout:
     async def read(self, n: int) -> bytes:
-        await asyncio.sleep(10.0)
+        await asyncio.Event().wait()
         return b""
 
 
@@ -379,7 +379,8 @@ def test_recorder_manual_stop() -> None:
 
     async def _run() -> dict[str, Any]:
         task = asyncio.create_task(rec.record(max_sec=5.0))
-        await asyncio.sleep(0.03)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
         rec.request_stop()
         return await task
 
@@ -498,7 +499,8 @@ def test_service_tap_to_toggle_and_chord_source(tmp_path: Any) -> None:
 
     async def _run() -> tuple[dict[str, Any], dict[str, Any]]:
         t1 = asyncio.create_task(svc.start(source="chord"))
-        await asyncio.sleep(0.03)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
         toggle_res = await svc.start(source="chord")
         first_res = await t1
         return toggle_res, first_res

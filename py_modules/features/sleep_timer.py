@@ -134,6 +134,9 @@ class SleepTimerManager:
             self._fading = False
 
             if is_cancel:
+                fader = getattr(self._plugin, "_volume_fader", None) if self._plugin is not None else None
+                if fader is not None and getattr(fader, "_sleep_locked", False):
+                    await fader.release_sleep_lock(0.5, wait=False)
                 self._sync_plugin_attrs()
                 return {"ok": True, "sleep_timer": self.get_status()}
 

@@ -497,7 +497,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
         async def hang_fade(_duration):
             self.plugin._volume_fader._sleep_locked = True
             fade_started.set()
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
         self.plugin._volume_fader.start_sleep_fade = AsyncMock(side_effect=hang_fade)
         self.plugin._volume_fader.release_sleep_lock = AsyncMock()
@@ -526,7 +526,7 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
 
         # Active & fading -> fading: True
         async def _wait_forever():
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
 
         from py_modules.features.sleep_timer import monotonic_now
 
@@ -645,10 +645,13 @@ class DeckifyFeatureTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(mod.monotonic_now, monotonic_now)
 
         # An epoch timestamp would clamp elapsed to 0.0 against the monotonic clock; monotonic advances.
-        updated_at = monotonic_now()
-        await asyncio.sleep(0.02)
-        self.assertGreater(monotonic_now() - updated_at, 0.0)
-        self.assertEqual(max(0.0, monotonic_now() - time.time()), 0.0)
+        from conftest import FakeClock
+
+        with FakeClock(auto_advance=False) as clock:
+            updated_at = monotonic_now()
+            clock.advance(0.02)
+            self.assertGreater(monotonic_now() - updated_at, 0.0)
+            self.assertEqual(max(0.0, monotonic_now() - time.time()), 0.0)
 
     async def test_auto_transfer_and_play_play_false_returns_device_id(self):
         from py_modules.domains import playback as rpc_playback

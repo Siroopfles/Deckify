@@ -119,12 +119,16 @@ class TestSpectrumAnalyzerLifecycle(unittest.IsolatedAsyncioTestCase):
         plugin = _make_plugin(play_state="playing")
         analyzer = spectrum.SpectrumAnalyzer(plugin)
 
+        from conftest import FakeClock
+
         with (
             patch.object(spectrum.decky, "emit", side_effect=lambda e, p: emitted.append((e, p))),
             patch.object(spectrum.shutil, "which", return_value=None),
+            FakeClock(),
         ):
             await analyzer.set_tv_open(True)
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             await analyzer.stop(reason="closed")
 
         reasons = [p["reason"] for _, p in emitted]
@@ -142,13 +146,17 @@ Sink Input #12
         application.process.binary = "steamwebhelper"
         application.process.id = "1234"
 """
+        from conftest import FakeClock
+
         with (
             patch.object(spectrum.decky, "emit", side_effect=lambda e, p: emitted.append((e, p))),
             patch.object(spectrum.shutil, "which", return_value="/usr/bin/parec"),
             patch.object(spectrum, "_get_pactl_sink_inputs_stdout", AsyncMock(return_value=pactl_steam_only)),
+            FakeClock(),
         ):
             await analyzer.set_tv_open(True)
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             await analyzer.stop(reason="closed")
 
         reasons = [p["reason"] for _, p in emitted]
@@ -186,15 +194,19 @@ Sink Input #77
         application.process.id = "4242"
 """
         emitted: list[tuple[str, dict]] = []
+        from conftest import FakeClock
+
         with (
             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/tmp/decky-libs"}, clear=False),
             patch.object(spectrum.decky, "emit", side_effect=lambda e, p: emitted.append((e, p))),
             patch.object(spectrum.shutil, "which", return_value="/usr/bin/parec"),
             patch.object(spectrum, "_get_pactl_sink_inputs_stdout", AsyncMock(return_value=pactl_mixed)),
             patch.object(spectrum.asyncio, "create_subprocess_exec", side_effect=_fake_exec),
+            FakeClock(),
         ):
             await analyzer.set_tv_open(True)
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             await analyzer.stop(reason="closed")
 
         self.assertGreaterEqual(len(spawn_calls), 1)
@@ -210,15 +222,19 @@ Sink Input #77
         analyzer = spectrum.SpectrumAnalyzer(plugin)
         exec_mock = AsyncMock()
 
+        from conftest import FakeClock
+
         with (
             patch.object(spectrum.decky, "emit", MagicMock()),
             patch.object(spectrum.shutil, "which", return_value="/usr/bin/parec"),
             patch.object(spectrum, "_get_pactl_sink_inputs_stdout", AsyncMock(return_value="")),
             patch.object(spectrum, "resolve_spotify_sink_input_ids", return_value=["77;rm -rf /"]),
             patch.object(spectrum.asyncio, "create_subprocess_exec", exec_mock),
+            FakeClock(),
         ):
             await analyzer.set_tv_open(True)
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             await analyzer.stop(reason="closed")
 
         exec_mock.assert_not_called()
@@ -231,7 +247,7 @@ Sink Input #77
 
         async def _hanging_wait():
             if not killed:
-                await asyncio.sleep(1.0)
+                await asyncio.Event().wait()
             return -9
 
         fake_proc = MagicMock()

@@ -269,9 +269,12 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         self.mgr._process = fake_proc
         self.mgr._node_id = 333
 
+        from conftest import FakeClock
+
         with (
             patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run,
             patch.object(equalizer, "_save_settings") as mock_save,
+            FakeClock(auto_advance=False) as clock,
         ):
             for val in (1.0, 2.0, 3.0, 4.5):
                 res = await self.mgr.set_bands([val] + [0.0] * 9)
@@ -280,15 +283,20 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.mock_plugin._settings["eq_preset"], "custom")
             self.assertEqual(self.mock_plugin._settings["eq_custom_bands"][0], 4.5)
 
-            # Wait ~120ms: pw-cli should have fired once with final value, save should not yet
-            await asyncio.sleep(0.12)
+            # Advance ~120ms: pw-cli should have fired once with final value, save should not yet
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             pw_cli_calls = [c[0][0] for c in mock_run.call_args_list if "pw-cli" in " ".join(c[0][0])]
             self.assertEqual(len(pw_cli_calls), 1)
             self.assertIn('"eq_band_0:Gain" 4.5', " ".join(pw_cli_calls[0]))
             self.assertEqual(mock_save.call_count, 0)
 
-            # Wait another ~450ms: debounced _save_settings should have fired once
-            await asyncio.sleep(0.45)
+            # Advance another ~450ms: debounced _save_settings should have fired once
+            clock.advance(0.45)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             self.assertEqual(mock_save.call_count, 1)
 
     async def test_crash_fallback_routes_librespot_to_hardware_sink(self):
@@ -371,13 +379,19 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             mock_vol_save.assert_called_once()
             mock_apply.assert_not_awaited()
 
-            res_bands = await self.mgr.set_bands([3.0] * 10)
-            self.assertTrue(res_bands["ok"])
-            self.assertTrue(res_bands.get("deferred_by_game_override"))
-            self.assertEqual(self.mock_plugin._settings["eq_preset"], "custom")
-            self.assertEqual(self.mock_plugin._settings["eq_custom_bands"], [3.0] * 10)
-            mock_apply.assert_not_awaited()
-            await asyncio.sleep(0.55)
+            from conftest import FakeClock
+
+            with FakeClock(auto_advance=False) as clock:
+                res_bands = await self.mgr.set_bands([3.0] * 10)
+                self.assertTrue(res_bands["ok"])
+                self.assertTrue(res_bands.get("deferred_by_game_override"))
+                self.assertEqual(self.mock_plugin._settings["eq_preset"], "custom")
+                self.assertEqual(self.mock_plugin._settings["eq_custom_bands"], [3.0] * 10)
+                mock_apply.assert_not_awaited()
+                await asyncio.sleep(0)
+                clock.advance(0.55)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
             self.assertEqual(mock_eq_save.call_count, 1)
 
             # Once game exits, clear_ephemeral_override restores the updated global "custom" preset
@@ -392,10 +406,13 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
         self.mock_plugin._settings["eq_preset"] = "flat"
         self.mock_plugin._settings["eq_custom_bands"] = [0.0] * 10
 
+        from conftest import FakeClock
+
         with (
             patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as mock_run,
             patch.object(equalizer, "_save_settings") as mock_save,
             patch.object(self.mgr, "apply_preset", new_callable=AsyncMock, return_value={"ok": True}) as mock_apply,
+            FakeClock(auto_advance=False) as clock,
         ):
             res = await self.mgr.preview_bands([6.0, -3.0] + [0.0] * 8)
             self.assertTrue(res["ok"])
@@ -403,7 +420,10 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             # Global settings untouched
             self.assertEqual(self.mock_plugin._settings["eq_preset"], "flat")
             self.assertEqual(self.mock_plugin._settings["eq_custom_bands"], [0.0] * 10)
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
             mock_save.assert_not_called()
             pw_cli_calls = [c[0][0] for c in mock_run.call_args_list if "pw-cli" in " ".join(c[0][0])]
             self.assertEqual(len(pw_cli_calls), 1)
@@ -582,11 +602,14 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             applied_bands.append(list(bands))
             return True
 
+        from conftest import FakeClock
+
         with (
             patch.object(self.mgr, "_start_process", side_effect=slow_start),
             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
             patch.object(self.mgr, "_route_eq_output_to_sink", new_callable=AsyncMock, return_value=True),
             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
+            FakeClock(auto_advance=False) as clock,
         ):
             preview_task = asyncio.create_task(self.mgr.preview_bands([8.0] + [0.0] * 9))
             await start_entered.wait()
@@ -594,7 +617,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
             release_start.set()
             preview_res, clear_res = await asyncio.gather(preview_task, clear_task)
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
 
         self.assertEqual(preview_res, {"ok": True, "preview": False, "cancelled": True})
         self.assertTrue(clear_res["ok"])
@@ -619,10 +644,13 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             applied_bands.append(list(bands))
             return True
 
+        from conftest import FakeClock
+
         with (
             patch.object(self.mgr, "_start_process", side_effect=slow_start),
             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
+            FakeClock(auto_advance=False) as clock,
         ):
             preview_task = asyncio.create_task(self.mgr.preview_bands([9.0] + [0.0] * 9))
             await start_entered.wait()
@@ -630,7 +658,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
             release_start.set()
             preview_res, ephem_res = await asyncio.gather(preview_task, ephem_task)
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
 
         self.assertEqual(preview_res, {"ok": True, "preview": False, "cancelled": True})
         self.assertTrue(ephem_res["ok"])
@@ -648,6 +678,7 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             patch.object(self.mgr, "_route_librespot_to_sink", new_callable=AsyncMock, return_value=True),
             patch.object(self.mgr, "_apply_pw_cli_params", side_effect=rec_pw_cli),
             patch.object(equalizer, "_save_settings"),
+            FakeClock(auto_advance=False) as clock,
         ):
             set_task = asyncio.create_task(self.mgr.set_bands([7.0] + [0.0] * 9))
             await start_entered.wait()
@@ -655,7 +686,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
             release_start.set()
             set_res, _ = await asyncio.gather(set_task, ephem_task2)
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
             self.assertTrue(set_res.get("deferred_by_game_override"))
             self.assertEqual(applied_bands, [equalizer.EQ_PRESETS["vocal"]])
 
@@ -664,7 +697,9 @@ class TestEqualizerManager(unittest.IsolatedAsyncioTestCase):
             applied_bands.clear()
             await self.mgr.preview_bands([10.0] + [0.0] * 9)
             await self.mgr.apply_preset("bass")
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
             self.assertEqual(applied_bands, [equalizer.EQ_PRESETS["bass"]])
             if self.mgr._save_task and not self.mgr._save_task.done():
                 self.mgr._save_task.cancel()

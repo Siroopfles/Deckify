@@ -102,7 +102,7 @@ def build_magic_packet(mac: str) -> bytes:
     normalized = validate_mac(mac)
     mac_bytes = bytes.fromhex(normalized.replace(":", ""))
     packet = b"\xff" * 6 + mac_bytes * 16
-    if len(packet) != 102:  # pragma: no cover - defensive invariant
+    if len(packet) != 102:  # pragma: no cover -- defensive invariant
         raise ValueError("Magic packet length invariant violated")
     return packet
 

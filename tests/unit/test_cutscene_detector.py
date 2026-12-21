@@ -324,7 +324,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
         fake_proc = MagicMock()
         fake_proc.poll.return_value = None
         detector._process = fake_proc
-        detector._task = asyncio.create_task(asyncio.sleep(10.0))
+        detector._task = asyncio.create_task(asyncio.Event().wait())
 
         await detector.stop()
 

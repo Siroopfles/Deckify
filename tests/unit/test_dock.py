@@ -472,11 +472,16 @@ class TestDockSwitcherBehavior(unittest.IsolatedAsyncioTestCase):
         switcher = dock.DockAudioSwitcher(plugin)
         switcher.evaluate_now = AsyncMock()
 
-        with patch.object(dock, "DOCK_HOTPLUG_DEBOUNCE_S", 0.05):
+        from conftest import FakeClock
+
+        with patch.object(dock, "DOCK_HOTPLUG_DEBOUNCE_S", 0.05), FakeClock(auto_advance=False) as clock:
             switcher._schedule_debounced_evaluate()
             switcher._schedule_debounced_evaluate()
             switcher._schedule_debounced_evaluate()
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0)
+            clock.advance(0.12)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
 
         switcher.evaluate_now.assert_awaited_once()
         await switcher.stop()
