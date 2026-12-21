@@ -5,7 +5,7 @@
 #   install.sh --ref <release-tag> [--sha256 <expected-sha256>]
 # A --ref without published release assets (e.g. a bare commit) fails closed:
 # there is no verified Deckify.tar.gz/SHA256SUMS.txt to install from it.
-set -e
+set -eu
 
 REF=""
 EXPECTED_SHA256=""
@@ -44,9 +44,12 @@ if [ -n "$EXPECTED_SHA256" ] && [ "${#EXPECTED_SHA256}" -ne 64 ]; then
   echo "Error: --sha256 must be 64 lowercase hex characters" >&2; exit 1
 fi
 
+case "${HOME:-}" in
+  /*) [ "$HOME" != / ] || { echo "Error: HOME must be a user home directory" >&2; exit 1; } ;;
+  *) echo "Error: HOME must be an absolute user home directory" >&2; exit 1 ;;
+esac
+
 REPO="Siroopfles/Deckify"
-CURRENT_USER="${USER:-$(id -u -n 2>/dev/null || whoami)}"
-CURRENT_GROUP="$(id -g -n 2>/dev/null || echo "$CURRENT_USER")"
 PLUGIN_DIR="$HOME/homebrew/plugins"
 INSTALL_DIR="$PLUGIN_DIR/Deckify"
 
@@ -88,11 +91,13 @@ TMPDIR=$(mktemp -d)
 STAGE_DIR=""
 PLUGIN_LOADER_STOPPED=0
 cleanup() {
-  rm -rf "$TMPDIR"
-  if [ -n "$STAGE_DIR" ]; then
+  if [ -n "${TMPDIR:-}" ]; then
+    rm -rf "$TMPDIR"
+  fi
+  if [ -n "${STAGE_DIR:-}" ]; then
     sudo rm -rf "$STAGE_DIR" 2>/dev/null || rm -rf "$STAGE_DIR" 2>/dev/null || true
   fi
-  if [ "$PLUGIN_LOADER_STOPPED" -eq 1 ]; then
+  if [ "${PLUGIN_LOADER_STOPPED:-0}" -eq 1 ]; then
     echo "Ensuring plugin_loader is running..."
     sudo systemctl restart plugin_loader 2>/dev/null || sudo systemctl start plugin_loader 2>/dev/null || true
   fi
@@ -126,18 +131,33 @@ if ! (cd "$TMPDIR" && printf '%s  %s\n' "$CHECKSUM" "Deckify.tar.gz" | sha256sum
   echo "Error: SHA-256 checksum verification failed — aborting before modifying installation"
   exit 1
 fi
-# Reject absolute or parent-traversing archive entries before extraction.
-if tar -tzf "$TMPDIR/Deckify.tar.gz" | grep -Eq '^/|(^|/)\.\.(/|$)'; then
-  echo "Error: archive contains unsafe paths — aborting"
+# Reject absolute, parent-traversing, symlink, hardlink, and special archive entries before extraction.
+TAR_LIST=$(tar -tzf "$TMPDIR/Deckify.tar.gz")
+if printf '%s\n' "$TAR_LIST" | grep -Eq '^/|(^|/)\.\.(/|$)'; then
+  echo "Error: archive contains unsafe paths — aborting" >&2
+  exit 1
+fi
+TAR_VERBOSE=$(tar -tvzf "$TMPDIR/Deckify.tar.gz")
+if printf '%s\n' "$TAR_VERBOSE" | grep -Eq '^[lhbcps]'; then
+  echo "Error: archive contains unsafe link or special entries — aborting" >&2
   exit 1
 fi
 
-# Stage extraction into a temporary sibling directory and validate payload before replacing $INSTALL_DIR
+# Stage extraction into a temporary sibling directory and re-check payload (mitigates TOCTOU
+# between listing check and extraction) before replacing $INSTALL_DIR.
 STAGE_DIR=$(mktemp -d "$PLUGIN_DIR/.Deckify-stage.XXXXXX")
 echo "Staging archive extraction..."
 sudo tar -xzf "$TMPDIR/Deckify.tar.gz" -C "$STAGE_DIR"
-if [ ! -d "$STAGE_DIR/Deckify" ] || [ ! -f "$STAGE_DIR/Deckify/plugin.json" ]; then
-  echo "Error: staged archive does not contain expected Deckify payload — aborting before modifying installation"
+if [ -L "$STAGE_DIR/Deckify" ] || [ ! -d "$STAGE_DIR/Deckify" ] || [ -L "$STAGE_DIR/Deckify/plugin.json" ] || [ ! -f "$STAGE_DIR/Deckify/plugin.json" ]; then
+  echo "Error: staged archive does not contain expected Deckify payload — aborting before modifying installation" >&2
+  exit 1
+fi
+if [ -n "$(sudo find "$STAGE_DIR" \( -type l -o -type b -o -type c -o -type p \) 2>/dev/null | head -n 1)" ]; then
+  echo "Error: staged archive contains unsafe link or special file — aborting before modifying installation" >&2
+  exit 1
+fi
+if [ -n "$(sudo find "$STAGE_DIR" -type f -links +1 2>/dev/null | head -n 1)" ]; then
+  echo "Error: staged archive contains hardlink — aborting before modifying installation" >&2
   exit 1
 fi
 sudo chown -R root:root "$STAGE_DIR/Deckify"
