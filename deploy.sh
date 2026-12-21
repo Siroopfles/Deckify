@@ -3,8 +3,8 @@
 # Syncs plugin files to Steam Deck via scp and restarts plugin_loader.
 #
 # Usage:
-#   ./deploy.sh                    # uses defaults from .vscode/settings.json
-#   ./deploy.sh deck@192.168.1.50  # override user@host
+#   ./deploy.sh                    # uses defaults from .vscode/settings.json (or steamdeck.local)
+#   ./deploy.sh user@steamdeck.local  # override user@host
 #   ./deploy.sh --build            # build frontend before deploying
 #
 # Prerequisites:
@@ -17,18 +17,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ── Parse .vscode/settings.json for defaults ──────────────────
 SETTINGS_FILE="${SCRIPT_DIR}/.vscode/settings.json"
 if [[ -f "$SETTINGS_FILE" ]]; then
-    DECK_IP=$(grep -o '"deckip"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckip"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/')
-    DECK_PORT=$(grep -o '"deckport"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckport"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/')
-    DECK_USER=$(grep -o '"deckuser"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckuser"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/')
-    DECK_DIR=$(grep -o '"deckdir"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckdir"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/')
-    PLUGIN_NAME=$(grep -o '"pluginname"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"pluginname"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/')
+    DECK_IP=$(grep -o '"deckip"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckip"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/' || true)
+    DECK_PORT=$(grep -o '"deckport"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckport"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/' || true)
+    DECK_USER=$(grep -o '"deckuser"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckuser"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/' || true)
+    DECK_DIR=$(grep -o '"deckdir"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"deckdir"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/' || true)
+    PLUGIN_NAME=$(grep -o '"pluginname"[[:space:]]*:[[:space:]]*"[^"]*"' "$SETTINGS_FILE" | head -1 | sed 's/.*"pluginname"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/' || true)
 fi
 
-# Defaults
+# Defaults (parametrized via environment or .vscode/settings.json)
 DECK_IP="${DECK_IP:-steamdeck.local}"
 DECK_PORT="${DECK_PORT:-22}"
 DECK_USER="${DECK_USER:-deck}"
-DECK_DIR="${DECK_DIR:-/home/deck}"
+DECK_DIR="${DECK_DIR:-/home/${DECK_USER}}"
 PLUGIN_NAME="${PLUGIN_NAME:-Deckify}"
 DO_BUILD=false
 
@@ -80,6 +80,7 @@ fi
 REMOTE="${DECK_USER}@${DECK_IP}"
 REMOTE_PLUGIN_DIR="${DECK_DIR}/homebrew/plugins/${PLUGIN_NAME}"
 # %q-quoted forms for interpolation into remote shell commands.
+Q_DECK_USER=$(printf '%q' "$DECK_USER")
 Q_PLUGIN_DIR=$(printf '%q' "$REMOTE_PLUGIN_DIR")
 Q_PLUGIN_DIST=$(printf '%q' "${REMOTE_PLUGIN_DIR}/dist")
 Q_PLUGIN_PY=$(printf '%q' "${REMOTE_PLUGIN_DIR}/py_modules")
@@ -127,7 +128,7 @@ run_scp() {
 echo ""
 echo "--- Checking remote directory ---"
 if ! run_ssh "test -w ${Q_PLUGIN_DIST} && test -w ${Q_PLUGIN_PY}" 2>/dev/null; then
-    run_ssh "sudo mkdir -p ${Q_PLUGIN_BIN} ${Q_PLUGIN_DIST} ${Q_PLUGIN_PY} && sudo chown -R deck:deck ${Q_PLUGIN_DIR}"
+    run_ssh "sudo mkdir -p ${Q_PLUGIN_BIN} ${Q_PLUGIN_DIST} ${Q_PLUGIN_PY} && sudo chown -R ${Q_DECK_USER}:${Q_DECK_USER} ${Q_PLUGIN_DIR}"
 else
     echo "  Remote plugin directories already writable."
 fi
@@ -145,7 +146,7 @@ run_scp -r "${SCRIPT_DIR}/py_modules" "${REMOTE}:${REMOTE_PLUGIN_DIR}/"
 
 # plugin.json may be owned by root after plugin_loader restart; ignore errors
 run_scp "${SCRIPT_DIR}/plugin.json" "${REMOTE}:${REMOTE_PLUGIN_DIR}/" 2>/dev/null || \
-    echo "  WARN: plugin.json skipped (root-owned). Run 'sudo chown deck:deck ${REMOTE_PLUGIN_DIR}/plugin.json' on Deck if it needs updating."
+    echo "  WARN: plugin.json skipped (root-owned). Run 'sudo chown ${Q_DECK_USER}:${Q_DECK_USER} ${Q_PLUGIN_DIR}/plugin.json' on Deck if it needs updating."
 
 # Frontend bundle
 run_scp "${SCRIPT_DIR}/dist/index.js" "${REMOTE}:${REMOTE_PLUGIN_DIR}/dist/"
