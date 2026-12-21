@@ -63,16 +63,21 @@ def snap(playing=True, ctx="spotify:playlist:pre", track="spotify:track:pre", po
 
 class SoundtrackBase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        from conftest import FakeClock
+
+        self._clock = FakeClock()
+        self._clock.__enter__()
+        self.addCleanup(self._clock.__exit__, None, None, None)
         self.plugin = make_plugin()
         self.mgr = SoundtrackManager(self.plugin)
 
     async def settle(self):
-        from conftest import FakeClock
-
-        with FakeClock():
+        for _ in range(10):
             await asyncio.sleep(0)
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
+        for task in (self.mgr._launch_task, self.mgr._exit_task):
+            if task is not None and not task.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
 
 class TestProfiles(SoundtrackBase):

@@ -47,12 +47,8 @@ class TestPrivatePatchSeamRatchet(unittest.TestCase):
         self.assertEqual(
             set(self.gate.ALLOWLIST_SYS_MODULES.keys()),
             {
-                "tests/e2e/test_e2e_requirements.py",
-                "tests/integration/test_spotify.py",
                 "tests/unit/test_discovery.py",
-                "tests/unit/test_domain_playback_audio_coverage_38.py",
                 "tests/unit/test_soundtrack.py",
-                "tests/unit/test_volume.py",
             },
         )
 

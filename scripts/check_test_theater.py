@@ -97,7 +97,6 @@ ALLOWLIST_CONSOLE_LOG: dict[str, int] = {
 ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/contract/test_chord_settings.py": 4,  # plan 50-08
     "tests/contract/test_plugin_api.py": 14,  # plan 50-08
-    "tests/e2e/test_e2e_requirements.py": 34,  # plan 50-04
     "tests/integration/test_cdp_bridge.py": 4,  # plan 50-07
     "tests/integration/test_input_watch.py": 10,  # plan 50-07
     "tests/integration/test_mpris.py": 3,  # plan 50-07
@@ -113,7 +112,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/unit/test_device_and_engine.py": 8,  # plan 50-08
     "tests/unit/test_device_name.py": 3,  # plan 50-08
     "tests/unit/test_discovery.py": 45,  # plan 50-08
-    "tests/unit/test_dock.py": 30,  # plan 50-06
+    "tests/unit/test_dock.py": 29,  # plan 50-06
     "tests/unit/test_domain_library_coverage_38.py": 163,  # plan 50-05 / 50-08
     "tests/unit/test_domain_playback_audio_coverage_38.py": 153,  # plan 50-05 / 50-08
     "tests/unit/test_eco.py": 4,  # plan 50-06
@@ -131,7 +130,7 @@ ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
     "tests/unit/test_phase25_radio_search.py": 17,  # plan 50-08
     "tests/unit/test_phase49_backend_high.py": 7,  # plan 50-08
     "tests/unit/test_phase49_core_int_medium.py": 3,  # plan 50-08
-    "tests/unit/test_phase49_critical_backend.py": 3,  # plan 50-08
+    "tests/unit/test_phase49_critical_backend.py": 2,  # plan 50-08
     "tests/unit/test_phase49_dom_feat_medium.py": 7,  # plan 50-08
     "tests/unit/test_pinned_playlists.py": 2,  # plan 50-08
     "tests/unit/test_playback_fsm.py": 1,  # plan 50-08
