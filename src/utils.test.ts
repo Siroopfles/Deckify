@@ -1,44 +1,13 @@
 import { describe, it, expect } from "vitest";
-
-function formatMs(ms: number): string {
-  if (!ms || ms <= 0) return "0:00";
-  const sec = Math.floor(ms / 1000);
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${s < 10 ? "0" : ""}${s}`;
-}
-
-interface SyncedLine {
-  timeMs: number;
-  text: string;
-}
-
-function parseLrc(lrcText: string): SyncedLine[] {
-  const lines = lrcText.split("\n");
-  const result: SyncedLine[] = [];
-  const regex = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/;
-  for (const line of lines) {
-    const match = regex.exec(line.trim());
-    if (match) {
-      const min = parseInt(match[1], 10);
-      const sec = parseInt(match[2], 10);
-      const ms = parseInt(match[3].padEnd(3, "0").substring(0, 3), 10);
-      const timeMs = min * 60000 + sec * 1000 + ms;
-      const text = match[4].trim();
-      if (text) result.push({ timeMs, text });
-    }
-  }
-  return result.sort((a, b) => a.timeMs - b.timeMs);
-}
+import { formatMs, parseLrc } from "./utils";
 
 describe("Frontend Utilities", () => {
   describe("formatMs", () => {
-    it("formats 0 as 0:00", () => {
+    it("formats 0, negative, and non-finite numbers as 0:00", () => {
       expect(formatMs(0)).toBe("0:00");
-    });
-
-    it("formats negative numbers as 0:00", () => {
       expect(formatMs(-500)).toBe("0:00");
+      expect(formatMs(Number.NaN)).toBe("0:00");
+      expect(formatMs(Number.POSITIVE_INFINITY)).toBe("0:00");
     });
 
     it("formats seconds with leading zeros", () => {
@@ -48,21 +17,28 @@ describe("Frontend Utilities", () => {
     it("formats minutes and seconds properly", () => {
       expect(formatMs(185000)).toBe("3:05");
       expect(formatMs(240000)).toBe("4:00");
+      expect(formatMs(75000)).toBe("1:15");
     });
   });
 
   describe("parseLrc", () => {
-    it("parses synchronized LRC lines correctly", () => {
+    it("returns empty array for empty input", () => {
+      expect(parseLrc("")).toEqual([]);
+    });
+
+    it("parses synchronized LRC lines including optional fractional seconds", () => {
       const lrc = `
 [00:12.50]First line of lyrics
 [00:15.80]Second line of lyrics
 [01:05.120]Chorus starts here
+[01:10]Line without ms
 `;
       const parsed = parseLrc(lrc);
-      expect(parsed).toHaveLength(3);
-      expect(parsed[0]).toEqual({ timeMs: 12500, text: "First line of lyrics" });
-      expect(parsed[1]).toEqual({ timeMs: 15800, text: "Second line of lyrics" });
-      expect(parsed[2]).toEqual({ timeMs: 65120, text: "Chorus starts here" });
+      expect(parsed).toHaveLength(4);
+      expect(parsed[0]).toEqual({ time_ms: 12500, text: "First line of lyrics" });
+      expect(parsed[1]).toEqual({ time_ms: 15800, text: "Second line of lyrics" });
+      expect(parsed[2]).toEqual({ time_ms: 65120, text: "Chorus starts here" });
+      expect(parsed[3]).toEqual({ time_ms: 70000, text: "Line without ms" });
     });
 
     it("sorts unsorted LRC entries in chronological order", () => {
@@ -76,16 +52,18 @@ describe("Frontend Utilities", () => {
       expect(parsed[1].text).toBe("Line 2");
     });
 
-    it("ignores empty or non-matching lines", () => {
+    it("ignores empty, whitespace, metadata, and blank-lyric lines", () => {
       const lrc = `
 [ar:Artist Name]
 [ti:Track Title]
 Just some plain text
+   
+[00:04.00]   
 [00:05.00]Valid line
 `;
       const parsed = parseLrc(lrc);
       expect(parsed).toHaveLength(1);
-      expect(parsed[0]).toEqual({ timeMs: 5000, text: "Valid line" });
+      expect(parsed[0]).toEqual({ time_ms: 5000, text: "Valid line" });
     });
   });
 });
