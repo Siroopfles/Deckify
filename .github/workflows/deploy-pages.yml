@@ -42,6 +42,8 @@ jobs:
           mkdir -p _site
           cp install.sh uninstall.sh _site/
           cp site/index.html _site/
+          cp site/app.js _site/app.js
+          cp site/styles.css _site/styles.css
           cp site/dashboard-data.json _site/dashboard-data.json
           cp -r assets _site/assets
 
