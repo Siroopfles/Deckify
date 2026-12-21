@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 49
-current_phase_name: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits
+current_phase: 50
+current_phase_name: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
 status: executing
-stopped_at: Phase 50 context gathered
-last_updated: "2026-12-20T19:05:32.922Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 49 execution started
-state_head: 4860b6f370eb955f687d1183ee0938361eece1fe
+stopped_at: Completed 50-02-PLAN.md
+last_updated: "2026-12-21T06:27:16.974Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 50 execution started
+state_head: 5470cefa44a0e68d28baf6cd76900e62ee02f9a3
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 17
-  percent: 20
+  completed_plans: 30
+  percent: 17
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 49 — Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits
+**Current focus:** Phase 50 — Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
 
 ## Current Position
 
-Phase: 49 (Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits) — EXECUTING
-Plan: 1 of 12
-Status: Executing Phase 49
-Last activity: 2026-12-20 — Phase 49 execution started
+Phase: 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — EXECUTING
+Plan: 1 of 19
+Status: Executing Phase 50
+Last activity: 2026-12-21 — Phase 50 execution started
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
 
@@ -126,6 +126,7 @@ Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 pl
 | Phase 45.1 P07 | 12min | 3 tasks | 6 files |
 | Phase 45.1 P07 | 12min | 3 tasks | 6 files |
 | Phase 45.1 P08 | 6m | 2 tasks | 10 files |
+| Phase 50 P02 | 7m | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -243,9 +244,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T14:13:50.742Z
-Stopped at: Phase 50 context gathered
-Resume file: .planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/50-CONTEXT.md
+Last session: 2026-12-21T06:27:15.349Z
+Stopped at: Completed 50-02-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

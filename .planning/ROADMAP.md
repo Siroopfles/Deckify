@@ -174,7 +174,26 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 **Goal:** Remove test theater (1-op-1 rewrite to real integration/unit tests), reach 100% coverage across all Python and Vitest layers, make all CI gates blocking (ShellCheck, Codacy, file-size budgets, import layering, compliance), phase the ESLint warning cap down to 0, harden install/uninstall/deploy scripts, build the static site Web Dashboard with strict CSP, sync docs, and close Phase 46 live validation/security (`P46-FU-03`) with two-layer CDP verification.
 **Requirements:** `TEST-04`, `TEST-05`, `TEST-06`, `TEST-07`, `TEST-08`, `TEST-09`, `TEST-10`, `TEST-11`, `TEST-12`, `TEST-13`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-12`, `OPS-13`, `OPS-14`, `P46-FU-03`
 **Depends on:** Phase 49
-**Plans:** 19 plans (9 waves)
+**Plans:** 1/19 plans executed (9 waves)
+- [ ] 50-01-PLAN.md
+- [x] 50-02-PLAN.md
+- [ ] 50-03-PLAN.md
+- [ ] 50-04-PLAN.md
+- [ ] 50-05-PLAN.md
+- [ ] 50-06-PLAN.md
+- [ ] 50-07-PLAN.md
+- [ ] 50-08-PLAN.md
+- [ ] 50-09-PLAN.md
+- [ ] 50-10-PLAN.md
+- [ ] 50-11-PLAN.md
+- [ ] 50-12-PLAN.md
+- [ ] 50-13-PLAN.md
+- [ ] 50-14-PLAN.md
+- [ ] 50-15-PLAN.md
+- [ ] 50-16-PLAN.md
+- [ ] 50-17-PLAN.md
+- [ ] 50-18-PLAN.md
+- [ ] 50-19-PLAN.md
 
 - [ ] `50-01-PLAN.md` (Wave 1) — Tracer-plan (Wave 1): bewijs de hele Phase 50-keten op één dunne laag — baseline-meting per laag, één coverage
 - [ ] `50-02-PLAN.md` (Wave 1) — Leg de 1-op-1 theater-mapping vast (D-01), fix check_test_parity.py vóór de herschrijvingen en bouw de grep-ga
