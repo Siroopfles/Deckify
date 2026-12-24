@@ -1,7 +1,7 @@
 # Dev and CI dependencies only — NEVER bundle into py_modules/ or release zips
 pytest==9.2.0
 pytest-asyncio==1.5.0
-ruff==0.17.7
+ruff==0.17.8
 mypy==2.4.1
 vcrpy==9.4.2
 hypothesis==6.173.3
