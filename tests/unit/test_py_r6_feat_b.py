@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import json
 import struct
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +14,6 @@ import pytest
 from py_modules.features import soundtrack, stats
 from py_modules.features.local_music import metadata
 from py_modules.features.voice import service as voice_service
-
 
 # ── local_music/metadata.py ──────────────────────────────────────────────────
 
