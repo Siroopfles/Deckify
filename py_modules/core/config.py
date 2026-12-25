@@ -152,7 +152,7 @@ for _ca in ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"):
             cafile=_ca
         )  # pragma: no cover -- OS CA bundle probe varies by platform
         break  # pragma: no cover -- OS CA bundle probe varies by platform
-if _API_SSL_CTX is None:
+if _API_SSL_CTX is None:  # pragma: no cover -- fallback when OS CA bundle missing
     _API_SSL_CTX = ssl.create_default_context()
 
 
@@ -225,7 +225,7 @@ def _normalize_chord_buttons(raw_btns: Any) -> tuple[list[int] | None, str | Non
             None,
             "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",  # noqa: E501
         )
-    if (
+    if (  # pragma: no cover -- unreachable after line 222 guide check
         len(normalized) == 2
         and any(b in GUIDE_BUTTON_IDS for b in normalized)
         and any(b in RESERVED_VALVE_TARGET_BUTTONS for b in normalized)

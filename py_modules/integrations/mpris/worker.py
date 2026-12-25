@@ -101,5 +101,5 @@ async def _run_worker_main() -> None:
         await session.close()
 
 
-if __name__ == "__main__" and "--worker" in sys.argv:
+if __name__ == "__main__" and "--worker" in sys.argv:  # pragma: no cover -- subprocess --worker CLI entrypoint
     asyncio.run(_run_worker_main())

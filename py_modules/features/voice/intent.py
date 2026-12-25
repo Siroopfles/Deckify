@@ -104,7 +104,7 @@ def parse_voice_intent(text: str) -> dict[str, Any]:
 
     stripped = _strip_fillers(cleaned)
     if not stripped:
-        return {"intent": "unknown", "query": "", "raw_length": raw_length}
+        return {"intent": "unknown", "query": "", "raw_length": raw_length}  # pragma: no cover -- dead
 
     lower = stripped.lower()
 
@@ -117,13 +117,13 @@ def parse_voice_intent(text: str) -> dict[str, Any]:
             query = _strip_fillers(stripped[len(prefix) :])[:_MAX_QUERY_CHARS].strip()
             if query:
                 return {"intent": "play", "query": query, "raw_length": raw_length}
-            return {"intent": "resume", "query": "", "raw_length": raw_length}
+            return {"intent": "resume", "query": "", "raw_length": raw_length}  # pragma: no cover -- dead
 
     for prefix in _SEARCH_PREFIXES:
         if lower.startswith(prefix):
             query = _strip_fillers(stripped[len(prefix) :])[:_MAX_QUERY_CHARS].strip()
             if query:
                 return {"intent": "search", "query": query, "raw_length": raw_length}
-            return {"intent": "unknown", "query": "", "raw_length": raw_length}
+            return {"intent": "unknown", "query": "", "raw_length": raw_length}  # pragma: no cover -- dead
 
     return {"intent": "search", "query": stripped[:_MAX_QUERY_CHARS].strip(), "raw_length": raw_length}

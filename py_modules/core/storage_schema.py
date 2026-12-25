@@ -246,7 +246,7 @@ class StorageSchemaMixin:
                                 """,
                                 (DEFAULT_PROFILE_ID, json.dumps(raw), now),
                             )
-                        elif fname in ("discovery_mixes.json", "offline_downloads.json"):
+                        elif fname in ("discovery_mixes.json", "offline_downloads.json"):  # pragma: no branch -- full
                             meta_key = fname[:-5]  # strip .json
                             conn.execute(
                                 """

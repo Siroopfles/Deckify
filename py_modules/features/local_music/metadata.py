@@ -543,7 +543,7 @@ def _parse_flac_vorbis_comment(data: bytes) -> dict[str, str]:
         pos += field_len
         try:
             text = raw.decode("utf-8", errors="replace")
-        except UnicodeDecodeError:
+        except UnicodeDecodeError:  # pragma: no cover -- utf-8 errors='replace' never raises
             continue
         if "=" not in text:
             continue

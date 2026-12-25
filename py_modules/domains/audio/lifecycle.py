@@ -76,7 +76,7 @@ def _prepare_private_deck_dir(path: str) -> str:
     if os.path.islink(path) or not os.path.isdir(path):
         raise RuntimeError(f"Private directory is not a real directory: {path}")
     os.chmod(path, 0o700)
-    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):  # pragma: no cover -- root
         os.chown(path, DECK_UID, DECK_UID)
     return path
 
@@ -93,7 +93,7 @@ def _prepare_onevent_socket_dir(sock_file: str | None = None) -> str:
         # write access to connect, so hand the socket file to deck.
         with contextlib.suppress(OSError):
             os.chmod(sock, 0o600)
-            if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+            if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):  # pragma: no cover -- root
                 os.chown(sock, DECK_UID, DECK_UID)
     return parent
 
@@ -107,7 +107,7 @@ def _prepare_librespot_cache_dir(cache_dir: str | None = None) -> str:
     """
     cache = cache_dir or _m("CACHE_DIR", CACHE_DIR)
     _prepare_private_deck_dir(cache)
-    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):  # pragma: no cover -- root
         for dirpath, dirnames, filenames in os.walk(cache):
             dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
             for name in dirnames + filenames:
@@ -159,7 +159,7 @@ def _write_spotify_client_prefs(self) -> None:
             )
             wfd = os.open(pfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o600)
             try:
-                if is_root and hasattr(os, "chown"):
+                if is_root and hasattr(os, "chown"):  # pragma: no cover -- root-only chown on SteamOS
                     with contextlib.suppress(Exception):
                         os.chown(wfd, DECK_UID, DECK_UID)
                 with os.fdopen(wfd, "w", encoding="utf-8") as f:
@@ -338,7 +338,7 @@ async def start_spotify_client(self) -> dict:
                 if re.fullmatch(r":[0-9]+", candidate):
                     disp = candidate
                 break
-        if not re.fullmatch(r":[0-9]+", disp):
+        if not re.fullmatch(r":[0-9]+", disp):  # pragma: no cover -- disp initialized to :2 and regex-guarded
             disp = ":2"
         self._virtual_display = disp
 

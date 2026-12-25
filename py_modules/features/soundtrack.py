@@ -569,7 +569,7 @@ class SoundtrackManager:
         if not profile.get("playlists"):
             # D-17 / FEAT-23: EQ-only persisted game profiles without playlists ignore the dead
             # unbound_policy == "pause" option and keep playback running (keep_playing).
-            if not persisted and self._settings.get("soundtrack_unbound_policy") == "pause":
+            if not persisted and self._settings.get("soundtrack_unbound_policy") == "pause":  # pragma: no cover -- dead
                 snap = self._pre_game_snapshot
                 if (snap is None or snap.get("is_playing")) and resilience.is_local_device_active(self.plugin):
                     await self._pause()

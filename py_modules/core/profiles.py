@@ -555,7 +555,7 @@ class ProfileManager:
             return {"ok": False, "error": "not_found"}
 
         pdir = self._profile_dir(pid)
-        if pdir.is_symlink():
+        if pdir.is_symlink():  # pragma: no cover -- TOCTOU symlink guard after resolve()
             with contextlib.suppress(OSError):
                 pdir.unlink()
         elif pdir.is_dir():

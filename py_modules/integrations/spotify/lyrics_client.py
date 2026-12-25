@@ -396,7 +396,7 @@ def _rank_candidate(item: dict, clean_title: str, artist: str, target_duration: 
         score += 1000
     elif plain:
         score += 500
-    elif inst:
+    elif inst:  # pragma: no branch -- inst guaranteed truthy after line 392
         score += 200
 
     c_title = (item.get("trackName") or item.get("name") or "").lower().strip()
@@ -562,7 +562,7 @@ def _impl__fetch_musixmatch_lyrics(clean_title: str, artist: str) -> dict | None
                 s = int(t % 60)
                 ms = int((t - int(t)) * 100)
                 lines.append(f"[{m:02d}:{s:02d}.{ms:02d}]{item.get('text', '')}")
-            if lines:
+            if lines:  # pragma: no branch -- lines non-empty when data non-empty
                 return {"syncedLyrics": "\n".join(lines), "plainLyrics": None}
     except Exception as _exc:
         decky.logger.debug(f"[client:874] suppressed error: {_exc}")

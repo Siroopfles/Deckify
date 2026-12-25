@@ -530,7 +530,7 @@ class ProfileBackupManager:
                 continue
             rel = os.path.relpath(normalized, root)
             parts = [] if rel == "." else [p for p in rel.split(os.sep) if p and p != "."]
-            if any(p == ".." for p in parts):
+            if any(p == ".." for p in parts):  # pragma: no cover -- relpath guarded by startswith(root)
                 continue
             cur: str | None = root
             try:

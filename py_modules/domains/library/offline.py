@@ -183,7 +183,7 @@ async def get_offline_status(plugin_or_ctx, uris: list[str] | None = None) -> di
                     await _exec(cdp_offline.cdp_set_offline_download, dl_uri, False)
                     if item_key in items and isinstance(items[item_key], dict):
                         items[item_key]["offline_state"] = "paused_low_space"
-                    elif dl_uri in items and isinstance(items[dl_uri], dict):
+                    elif dl_uri in items and isinstance(items[dl_uri], dict):  # pragma: no cover -- item_key already ma
                         items[dl_uri]["offline_state"] = "paused_low_space"
                 except Exception as pause_exc:
                     decky.logger.warning(

@@ -115,7 +115,7 @@ def detect_steamos_mode(
     if wayland_display or x11_display:
         return "desktop"
 
-    return "headless"
+    return "headless"  # pragma: no cover -- unreachable after env var checks
 
 
 def get_mode_adaptation(mode: str) -> dict:

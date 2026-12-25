@@ -360,7 +360,7 @@ def _spotify_api_request(
                             _GET_CACHE.move_to_end(cache_key)
                             while len(_GET_CACHE) > _GET_CACHE_MAX_SIZE:
                                 _GET_CACHE.popitem(last=False)
-                if is_leader and inflight_entry is not None:
+                if is_leader and inflight_entry is not None:  # pragma: no branch -- followers return early
                     inflight_entry["result"] = copy.deepcopy(result)
             return result
     except urllib.error.HTTPError as e:

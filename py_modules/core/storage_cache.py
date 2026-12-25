@@ -273,7 +273,7 @@ class StorageCacheMixin:
             for root in self._allowed_cache_roots():
                 if resolved != root and resolved.is_relative_to(root):
                     rel = resolved.relative_to(root)
-                    if rel.parts:
+                    if rel.parts:  # pragma: no branch -- unreachable after resolved!=root check
                         return resolved
         except (OSError, ValueError):
             return None

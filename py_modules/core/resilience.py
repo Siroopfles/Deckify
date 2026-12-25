@@ -103,7 +103,7 @@ def write_onevent_emitter(script_path: str | None = None) -> str:
     with open(target_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(_EMITTER_SCRIPT_CONTENT)
     os.chmod(target_path, 0o700)
-    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and hasattr(os, "chown"):  # pragma: no cover -- root
         with contextlib.suppress(OSError):
             os.chown(target_path, decky_shim.DECK_UID, decky_shim.DECK_UID)
     return target_path
@@ -165,7 +165,7 @@ def parse_onevent_payload(raw_data: bytes | str) -> dict[str, Any] | None:
         try:
             first_line = text.splitlines()[0].strip()
             parsed = json.loads(first_line if first_line.endswith("}") else text)
-            if not isinstance(parsed, dict):
+            if not isinstance(parsed, dict):  # pragma: no cover -- unreachable after startswith('{')
                 return None
             for k, v in parsed.items():
                 fields[str(k).strip().upper()] = v

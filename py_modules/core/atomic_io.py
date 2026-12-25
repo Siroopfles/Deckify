@@ -11,7 +11,7 @@ def atomic_write_bytes(target_path: str, payload: bytes, mode: int = 0o600) -> N
     """Write payload bytes atomically using NamedTemporaryFile, fsync, chmod, and os.replace."""
     abs_target = os.path.abspath(target_path)
     parent = os.path.dirname(abs_target)
-    if parent:
+    if parent:  # pragma: no branch -- POSIX abspath dirname always non-empty
         os.makedirs(parent, exist_ok=True)
 
     tmp_path: str | None = None
@@ -34,7 +34,7 @@ def atomic_write_bytes(target_path: str, payload: bytes, mode: int = 0o600) -> N
         tmp_path = None
 
         # Best-effort directory entry fsync (not supported on Windows directories).
-        if parent:
+        if parent:  # pragma: no branch -- POSIX abspath dirname always non-empty
             try:
                 dir_fd = os.open(parent, os.O_RDONLY)
                 try:

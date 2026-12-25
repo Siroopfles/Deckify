@@ -220,7 +220,7 @@ def _split_types(sig: str, _depth: int = 0) -> list[str]:
             else:
                 # Could be nested 'aa...' or single basic type
                 sub_rest = _split_types(sig[i + 1 :], _depth + 1)
-                if not sub_rest:
+                if not sub_rest:  # pragma: no cover -- _split_types never returns empty list
                     raise DbusProtocolError(f"Incomplete array signature: {sig}")
                 types.append("a" + sub_rest[0])
                 i += 1 + len(sub_rest[0])

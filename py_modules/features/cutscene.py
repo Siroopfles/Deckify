@@ -89,7 +89,7 @@ def resolve_game_sink_input_ids(
         raw_id = match.group(1)
         try:
             sink_input_id = int(raw_id)
-        except ValueError:
+        except ValueError:  # pragma: no cover -- regex \d+ always parses as int
             continue
         if sink_input_id <= 0:
             continue
@@ -102,7 +102,7 @@ def resolve_game_sink_input_ids(
         if pid_match:
             try:
                 pid = int(pid_match.group(1))
-            except ValueError:
+            except ValueError:  # pragma: no cover -- regex \d+ always parses as int
                 pid = None
             if pid is not None and pid in blocked_pids:
                 continue

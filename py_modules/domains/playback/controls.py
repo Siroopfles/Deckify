@@ -725,7 +725,9 @@ async def play_tracks(
                     _invalidate_optimistic_queue(plugin)
                     return {"ok": True}
                 except urllib.error.HTTPError as retry_err:
-                    if retry_err.code in (403, 404) and body.get("context_uri") and not tried_cached_mix:
+                    if (  # pragma: no cover -- tried_cached_mix already set in outer 404
+                        retry_err.code in (403, 404) and body.get("context_uri") and not tried_cached_mix
+                    ):
                         tried_cached_mix = True
                         cached_uris = await _resolve_fallback_uris(context_uri or body["context_uri"])
                         if cached_uris:
