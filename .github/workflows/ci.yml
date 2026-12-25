@@ -104,7 +104,7 @@ jobs:
       - name: Check generated contracts & i18n locales
         run: pnpm run codegen:check
       - name: Run pytest pyramid with unified coverage config
-        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov
+        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov --cov-report=term-missing:skip-covered
       - name: Coverage ratchet contracts
         run: python3 scripts/check_coverage_ratchet.py --layer contracts
       - name: Coverage ratchet core
