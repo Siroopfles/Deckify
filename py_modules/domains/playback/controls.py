@@ -734,12 +734,7 @@ async def play_tracks(
                             body = _build_uris_body(cached_uris, offset_uri, position, position_ms)
                             try:
                                 await _exec(
-                                    _spotify_api_request,
-                                    "me/player/play",
-                                    token,
-                                    "PUT",
-                                    retry_params,
-                                    body,
+                                    _spotify_api_request, "me/player/play", token, "PUT", retry_params, body
                                 )
                                 _invalidate_optimistic_queue(plugin)
                                 return {"ok": True}
