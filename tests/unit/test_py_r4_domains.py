@@ -207,7 +207,7 @@ async def test_volume_fader_seq_changed_during_cancel(monkeypatch):
     async def _slow():
         started.set()
         try:
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
             fader._fade_seq += 1
             raise
