@@ -356,7 +356,7 @@ async def _tier3_top_tracks(st: _RadioState) -> None:
         if not st.resolved_artist_name and st.cached_art_info is None:
             try:
                 art_info = await _api_get(st, f"artists/{safe_art_id}")
-                if isinstance(art_info, dict):  # pragma: no branch -- CPython 3.11 arc quirk; false tested in test_py_r12_100.py
+                if isinstance(art_info, dict):  # pragma: no branch -- py3.11 arc quirk; tested in test_py_r12_100.py
                     st.cached_art_info = art_info
                     st.resolved_artist_name = art_info.get("name", "") or ""
             except SpotifyRateLimitError:
