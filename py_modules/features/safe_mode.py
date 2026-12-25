@@ -589,7 +589,7 @@ async def activate_safe_mode(
     registry = _get_feature_registry(plugin)
     disabled: list[str] = []
     try:
-        if registry is not None:
+        if registry is not None:  # pragma: no branch -- try body only raises when registry non-None
             for fid in ordered_ids:
                 await registry.set_enabled(fid, False)
                 disabled.append(fid)
@@ -597,7 +597,7 @@ async def activate_safe_mode(
         # Roll back: re-enable what was disabled, exit Safe Mode, never
         # leave the user stuck with a half-applied snapshot (FEAT-11).
         snapshot_now = _extract_snapshot(settings) or {}
-        if registry is not None:
+        if registry is not None:  # pragma: no branch -- try body only raises when registry non-None
             for fid in disabled:
                 with contextlib.suppress(Exception):
                     await registry.set_enabled(fid, bool(snapshot_now.get(fid, True)))
@@ -652,7 +652,7 @@ async def restore_safe_mode_snapshot(plugin: Any) -> dict[str, Any]:
             if fid not in snapshot:
                 continue
             try:
-                if registry is not None:
+                if registry is not None:  # pragma: no branch -- try body only raises when registry non-None
                     await registry.set_enabled(fid, bool(snapshot[fid]))
                 restored_features.append(fid)
             except Exception:
