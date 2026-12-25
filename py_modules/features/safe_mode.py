@@ -589,7 +589,7 @@ async def activate_safe_mode(
     registry = _get_feature_registry(plugin)
     disabled: list[str] = []
     try:
-        if registry is not None:  # pragma: no branch -- try body only raises when registry non-None
+        if registry is not None:
             for fid in ordered_ids:
                 await registry.set_enabled(fid, False)
                 disabled.append(fid)
@@ -652,7 +652,7 @@ async def restore_safe_mode_snapshot(plugin: Any) -> dict[str, Any]:
             if fid not in snapshot:
                 continue
             try:
-                if registry is not None:  # pragma: no branch -- try body only raises when registry non-None
+                if registry is not None:
                     await registry.set_enabled(fid, bool(snapshot[fid]))
                 restored_features.append(fid)
             except Exception:
