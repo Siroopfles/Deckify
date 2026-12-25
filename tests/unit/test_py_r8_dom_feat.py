@@ -186,13 +186,15 @@ async def test_discovery_mixes_branches():
     with (
         patch.object(discovery_mixes, "is_spotify_client_running", return_value=True),
         patch.object(discovery_mixes, "_exec", side_effect=_exec_cdp_then_rl),  # -- seam
-        patch.object(discovery_mixes, "_load_profile_discovery_mixes_cache", new=AsyncMock(return_value=cached)),  # -- seam
+        patch.object(
+            discovery_mixes, "_load_profile_discovery_mixes_cache", new=AsyncMock(return_value=cached)  # -- seam
+        ),
         patch.object(discovery_mixes, "_search_missing_core_mixes", new=AsyncMock(return_value=[])),  # -- seam
         patch.object(discovery_mixes, "_classify_discovery_kind", return_value="other"),  # -- seam
         patch.object(discovery_mixes, "_partition_discovery_mixes", return_value=(cdp_mix, [], None)),  # -- seam
+        pytest.raises(discovery_mixes.SpotifyRateLimitError),
     ):
-        with pytest.raises(discovery_mixes.SpotifyRateLimitError):
-            await discovery_mixes._fetch_made_for_you_section("tok", p)
+        await discovery_mixes._fetch_made_for_you_section("tok", p)
 
     for breaker, recent_album in ((True, {"id": "a1", "uri": "spotify:album:a1"}), (False, {})):
         recent = {
@@ -206,7 +208,9 @@ async def test_discovery_mixes_branches():
         side = [{"items": [], "total": 0}, recent] if breaker else [{"items": [], "total": 0}, recent, {}]
         with (
             patch.object(discovery_mixes, "is_spotify_client_running", return_value=False),
-            patch.object(discovery_mixes, "_load_profile_discovery_mixes_cache", new=AsyncMock(return_value={})),  # -- seam
+            patch.object(
+                discovery_mixes, "_load_profile_discovery_mixes_cache", new=AsyncMock(return_value={})  # -- seam
+            ),
             patch.object(discovery_mixes, "_search_missing_core_mixes", new=AsyncMock(return_value=[])),  # -- seam
             patch.object(discovery_mixes, "is_rate_limit_breaker_open", return_value=breaker),
             patch.object(discovery_mixes, "_exec", new=AsyncMock(side_effect=side)),  # -- seam
@@ -384,7 +388,11 @@ async def test_lifecycle_branches(tmp_path: Path):
     )
     with (
         patch.object(audio_lifecycle, "LIBRESPOT_BIN", str(fake_bin)),
-        patch.object(audio_lifecycle, "_m", side_effect=lambda name, default: str(fake_bin) if name == "LIBRESPOT_BIN" else default),  # -- seam
+        patch.object(
+            audio_lifecycle,
+            "_m",  # -- seam
+            side_effect=lambda name, default: str(fake_bin) if name == "LIBRESPOT_BIN" else default,
+        ),
         patch.object(audio_lifecycle, "_prepare_librespot_cache_dir"),  # -- seam
         patch.object(audio_lifecycle, "_prepare_onevent_socket_dir"),  # -- seam
         patch.object(audio_lifecycle.resilience, "write_onevent_emitter", return_value=str(tmp_path / "e.sh")),
@@ -524,7 +532,10 @@ def test_romanize_branches():
 
 @pytest.mark.asyncio
 async def test_soundtrack_branches():
-    p = _make_plugin(play_tracks=AsyncMock(return_value={"ok": True}), control_playback=AsyncMock(return_value={"ok": True}))
+    p = _make_plugin(
+        play_tracks=AsyncMock(return_value={"ok": True}),
+        control_playback=AsyncMock(return_value={"ok": True}),
+    )
     mgr = soundtrack.SoundtrackManager(p)
     with patch.object(mgr, "resolve_playlist", return_value=""), patch.object(mgr, "_persist"):  # -- seam
         await mgr._run_launch(1)
@@ -599,7 +610,9 @@ def test_backup_branches(tmp_path: Path):
 
     layout_path = tmp_path / "layout.json"
     layout_path.write_text(
-        json.dumps({"scope": "layout", "schema_version": backup_mod.BACKUP_SCHEMA_VERSION, "settings": {"theme": "dark"}}),
+        json.dumps(
+            {"scope": "layout", "schema_version": backup_mod.BACKUP_SCHEMA_VERSION, "settings": {"theme": "dark"}}
+        ),
         encoding="utf-8",
     )
     with (
