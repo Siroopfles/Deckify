@@ -80,7 +80,8 @@ class TestDockGaps:
         assert dock_mod.classify_sink("alsa_output.pci-0000_04_00.1.hdmi-stereo") == "hdmi"
         assert dock_mod.parse_pactl_sinks_detailed("") == []
         assert dock_mod.select_dock_target([], "auto") is None
-        assert dock_mod.select_dock_target([{"name": "deckify_eq_sink", "kind": "eq_virtual"}], "deckify_eq_sink") is None
+        eq_sinks = [{"name": "deckify_eq_sink", "kind": "eq_virtual"}]
+        assert dock_mod.select_dock_target(eq_sinks, "deckify_eq_sink") is None
 
     def test_switcher_terminate_tv_mode_and_settings_edges(self, monkeypatch):
         plugin = SimpleNamespace(_settings={"dock_auto_switch_enabled": False}, control_playback=AsyncMock())
@@ -194,10 +195,10 @@ class TestSpectrumGaps:
 
             t_cancel = asyncio.create_task(asyncio.sleep(0))
             t_cancel.cancel()
-            try:
+            import contextlib
+
+            with contextlib.suppress(asyncio.CancelledError):
                 await t_cancel
-            except asyncio.CancelledError:
-                pass
             sa._on_emit_done(t_cancel)
 
             # _terminate_proc timeout -> kill

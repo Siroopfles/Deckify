@@ -14,13 +14,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from py_modules.core import (
-    app_context,
     atomic_io,
     circuit_breaker,
-    db,
     decky_shim,
-    deprecation,
-    feature_registry,
     lifecycle_orchestrator,
     paths,
     process,
@@ -512,7 +508,8 @@ def test_supervisor_and_process_termination_branches(monkeypatch: pytest.MonkeyP
             )
             is sup
         )
-        assert supervisor._resolve_supervisor(SimpleNamespace(_plugin=SimpleNamespace(_supervisor=None, _ctx=None))) is None
+        no_sup = SimpleNamespace(_plugin=SimpleNamespace(_supervisor=None, _ctx=None))
+        assert supervisor._resolve_supervisor(no_sup) is None
         spawn_supervised(SimpleNamespace(), "standalone", lambda: asyncio.sleep(0))
         await asyncio.sleep(0)
         await sup.shutdown(timeout=1.0)

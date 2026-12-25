@@ -11,7 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import pytest
 
 from py_modules.features import equalizer as eq_mod
 from py_modules.features.equalizer import EqualizerManager, parse_eq_node_id
@@ -269,7 +268,13 @@ def _make_eq_manager(tmp_path: Path, settings: dict | None = None) -> tuple[Equa
 
 
 def test_parse_eq_node_id_skips_non_dict_entries():
-    payload = json.dumps(["junk", 42, {"type": "PipeWire:Interface:Node", "id": 77, "info": {"props": {"node.name": eq_mod.EQ_SINK_NAME}}}])
+    payload = json.dumps(
+        [
+            "junk",
+            42,
+            {"type": "PipeWire:Interface:Node", "id": 77, "info": {"props": {"node.name": eq_mod.EQ_SINK_NAME}}},
+        ]
+    )
     assert parse_eq_node_id(payload) == 77
     assert parse_eq_node_id("not-json") is None
     assert parse_eq_node_id("{}") is None

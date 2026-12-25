@@ -13,7 +13,6 @@ import pytest
 
 from py_modules.integrations.spotify import client, lyrics_client, oauth_server
 
-
 # ---------------------------------------------------------------------------
 # spotify/client.py
 # ---------------------------------------------------------------------------
@@ -68,7 +67,7 @@ def test_parse_rootlist_folders_nested_and_empty_end():
         "spotify:playlist:0123456789abcdefghij12\n"
         "spotify:end-group:1\n"
         "spotify:end-group:99\n"
-    ).encode("utf-8")
+    ).encode()
     folders = client._parse_spotify_rootlist_folders(raw)
     assert len(folders) == 1
     assert folders[0]["playlist_ids"] == ["0123456789abcdefghij12"]

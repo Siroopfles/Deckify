@@ -120,7 +120,9 @@ class TestSoundtrackGaps:
         assert sanitized["last_context_uri"] is None
         assert sanitized["last_position_ms"] is None
 
-        s2 = mgr._sanitize_profile(123, {"eq_preset": "global", "volume_override": True, "ducking_level_override": True})
+        s2 = mgr._sanitize_profile(
+            123, {"eq_preset": "global", "volume_override": True, "ducking_level_override": True}
+        )
         assert s2["eq_preset"] is None
         assert s2["volume_override"] is None
         assert s2["ducking_level_override"] is None
@@ -320,7 +322,9 @@ class TestSoundtrackGaps:
         assert asyncio.run(mgr.bind_current_music_to_game(0))["ok"] is False
 
         # RPCs
-        plugin._equalizer_manager = SimpleNamespace(_preview_active=True, clear_preview=AsyncMock(side_effect=RuntimeError("x")))
+        plugin._equalizer_manager = SimpleNamespace(
+            _preview_active=True, clear_preview=AsyncMock(side_effect=RuntimeError("x"))
+        )
         asyncio.run(st_mod.clear_active_eq_preview_rpc(plugin))
         assert asyncio.run(st_mod.save_game_soundtrack_profile_rpc(plugin, 0, {}))["ok"] is False
         assert asyncio.run(st_mod.delete_game_soundtrack_profile_rpc(plugin, 0))["ok"] is False
@@ -508,7 +512,12 @@ class TestStatsGaps:
                 "games": {
                     "": {"app_id": 1},
                     "0": {"app_id": 99, "name": "Ignored", "total_ms": 5, "tracks": {}},
-                    "42": {"app_id": 42, "name": "", "total_ms": 10, "tracks": {"t1": {"name": "T", "is_spoken": True}}},
+                    "42": {
+                        "app_id": 42,
+                        "name": "",
+                        "total_ms": 10,
+                        "tracks": {"t1": {"name": "T", "is_spoken": True}},
+                    },
                 }
             }
         )

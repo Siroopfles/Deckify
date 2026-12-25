@@ -234,9 +234,11 @@ describe("PlaylistDetailView gap coverage", () => {
     const inputs = screen.getAllByRole("textbox");
     fireEvent.change(inputs[0], { target: { value: "My Mix" } });
     fireEvent.change(inputs[1], { target: { value: "Desc" } });
+    await new Promise((r) => setTimeout(r, 100));
     fireEvent.click(screen.getByText("Create"));
     expect(await screen.findByText("Save failed")).toBeTruthy();
 
+    await new Promise((r) => setTimeout(r, 100));
     fireEvent.click(screen.getByText("Create"));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith("My Mix", "Desc"));
     fireEvent.click(screen.getByText("Cancel"));

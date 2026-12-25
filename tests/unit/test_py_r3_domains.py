@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
-import os
-import subprocess
 import tempfile
-import time
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
@@ -218,7 +215,12 @@ async def test_fetch_made_for_you_fallback_album_and_breaker(monkeypatch: pytest
                     {
                         "context": None,
                         "track": {
-                            "album": {"uri": "spotify:album:a2", "name": "Alb2", "artists": [{"name": "B"}], "images": []}
+                            "album": {
+                                "uri": "spotify:album:a2",
+                                "name": "Alb2",
+                                "artists": [{"name": "B"}],
+                                "images": [],
+                            }
                         },
                     },
                 ]
@@ -376,7 +378,14 @@ async def test_discovery_releases_breaker_and_malformed_cached_entries(
         lambda: SimpleNamespace(
             get_active_profile_id=lambda: "default",
             load_artist_releases=lambda: {
-                "a2": {"releases": ["not-a-dict", {"id": ""}, {"id": "dup", "release_date": "2026-12-20"}, {"id": "dup"}]}
+                "a2": {
+                    "releases": [
+                        "not-a-dict",
+                        {"id": ""},
+                        {"id": "dup", "release_date": "2026-12-20"},
+                        {"id": "dup"},
+                    ]
+                }
             },
         ),
     )

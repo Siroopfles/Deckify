@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import io
-import os
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 
 from py_modules.features import cutscene as cutscene_mod
 from py_modules.features import dock as dock_mod
@@ -242,7 +240,9 @@ def test_cutscene_detector_is_playing_and_query_errors(monkeypatch):
     det = CutsceneDetector(SimpleNamespace(_is_playing=True))
     assert det._is_playing() is True
 
-    monkeypatch.setattr(cutscene_mod, "_build_deck_command", lambda _args: (_ for _ in ()).throw(RuntimeError("no drop")))
+    monkeypatch.setattr(
+        cutscene_mod, "_build_deck_command", lambda _args: (_ for _ in ()).throw(RuntimeError("no drop"))
+    )
     assert asyncio.run(det._query_game_sink_input_ids()) == []
 
     monkeypatch.setattr(cutscene_mod, "_build_deck_command", lambda args: (args, {}))

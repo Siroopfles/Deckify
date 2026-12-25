@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -95,7 +95,9 @@ def test_bookmark_snapshot_throttled_skips_write(tmp_path: Path, monkeypatch: py
     bm_file = tmp_path / "bm.json"
     mgr = SessionBookmarkManager(plugin=SimpleNamespace(), bookmark_file=str(bm_file), snapshot_throttle_s=60.0)
     monkeypatch.setattr(time, "monotonic", lambda: 100.0)
-    first = mgr.snapshot_from_state(track_uri="spotify:track:4uLU6hMCjMI75M1A2tKUQC", position_ms=1000, was_playing=True)
+    first = mgr.snapshot_from_state(
+        track_uri="spotify:track:4uLU6hMCjMI75M1A2tKUQC", position_ms=1000, was_playing=True
+    )
     assert first is not None
     assert bm_file.exists()
     mtime_before = bm_file.stat().st_mtime_ns

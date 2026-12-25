@@ -10,7 +10,6 @@ import pytest
 
 from py_modules.integrations.mpris import dbus_wire, service, worker_manager
 
-
 # ---------------------------------------------------------------------------
 # mpris/dbus_wire.py
 # ---------------------------------------------------------------------------

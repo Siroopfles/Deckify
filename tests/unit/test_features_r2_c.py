@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import pytest
 
 from py_modules.features import flatpak_installer as fp_mod
 from py_modules.features import safe_mode as sm_mod

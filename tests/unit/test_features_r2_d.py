@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import os
 import socket
 import urllib.error
 import urllib.request
@@ -14,10 +12,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from py_modules.features import backup as backup_mod
 from py_modules.features import ha_emitter as ha_mod
 from py_modules.features import spectrum as spec_mod
-from py_modules.features import stats as stats_mod
 from py_modules.features.backup import ProfileBackupManager as BackupManager
 from py_modules.features.ha_emitter import HomeAssistantEmitter
 from py_modules.features.spectrum import SpectrumAnalyzer
@@ -101,7 +97,11 @@ def test_spectrum_capture_loop_recheck_and_timeout_decay(monkeypatch):
 
     monkeypatch.setattr(spec_mod.shutil, "which", lambda _n: "/usr/bin/parec")
     monkeypatch.setattr(spec_mod, "_build_deck_command", lambda args: (args, {}))
-    monkeypatch.setattr(analyzer, "_emit", lambda bands, active, reason: emitted.append({"bands": bands, "active": active, "reason": reason}))
+    monkeypatch.setattr(
+        analyzer,
+        "_emit",
+        lambda bands, active, reason: emitted.append({"bands": bands, "active": active, "reason": reason}),
+    )
 
     stdout_calls = {"n": 0}
 
@@ -132,7 +132,11 @@ def test_spectrum_capture_loop_recheck_and_timeout_decay(monkeypatch):
 
     monkeypatch.setattr(spec_mod, "_get_pactl_sink_inputs_stdout", fake_pactl)
     monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=fake_proc))
-    monkeypatch.setattr(spec_mod, "resolve_spotify_sink_input_ids", lambda _out, pids=None, include_eq_output=False: ["9"] if include_eq_output else [])
+    monkeypatch.setattr(
+        spec_mod,
+        "resolve_spotify_sink_input_ids",
+        lambda _out, pids=None, include_eq_output=False: ["9"] if include_eq_output else [],
+    )
 
     async def fast_sleep(_s):
         analyzer._active = False
@@ -152,11 +156,19 @@ def test_ha_emitter_host_scope_and_secrets_errors(tmp_path: Path, monkeypatch):
         ha_mod._validate_host_scope("8.8.8.8", allow_non_local=False)
 
     # _check_resolved_host with blocked IP and non-local IP
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80))])
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80))],
+    )
     with pytest.raises(ValueError, match="blocked"):
         ha_mod._check_resolved_host("example.local", 80, allow_non_local=False)
 
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))])
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))],
+    )
     with pytest.raises(ValueError, match="RFC1918"):
         ha_mod._check_resolved_host("example.local", 80, allow_non_local=False)
 
@@ -254,7 +266,9 @@ def test_voice_service_status_and_search_edge_cases():
     svc = VoiceSearchService(
         plugin=SimpleNamespace(
             _settings={"voice_search_enabled": True},
-            search_tracks=AsyncMock(return_value={"ok": True, "tracks": {"items": [{"name": "A", "uri": "spotify:track:1"}]}}),
+            search_tracks=AsyncMock(
+                return_value={"ok": True, "tracks": {"items": [{"name": "A", "uri": "spotify:track:1"}]}}
+            ),
             play_uri=AsyncMock(return_value={"ok": True}),
             play_local_track=AsyncMock(return_value={"ok": True}),
         ),

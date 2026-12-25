@@ -14,7 +14,6 @@ import pytest
 from py_modules.features import backup, eco, local_music, pocket_mode, sleep_timer, wol
 from py_modules.features.local_music import scanner
 
-
 # ---------------------------------------------------------------------------
 # eco.py
 # ---------------------------------------------------------------------------

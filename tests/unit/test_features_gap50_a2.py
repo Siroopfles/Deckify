@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import os
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -266,7 +264,9 @@ class TestEqualizerGaps:
     def test_on_sink_changed_restart_failure_and_stop_fallback(self, monkeypatch, tmp_path):
         plugin = SimpleNamespace(_settings={"eq_preset": "rock"})
         mgr = eq_mod.EqualizerManager(plugin, conf_path=str(tmp_path / "eq.conf"), pid_path=str(tmp_path / "eq.pid"))
-        mgr._process = SimpleNamespace(poll=lambda: None, pid=1, terminate=lambda: None, kill=lambda: None, wait=lambda: 0)
+        mgr._process = SimpleNamespace(
+            poll=lambda: None, pid=1, terminate=lambda: None, kill=lambda: None, wait=lambda: 0
+        )
         mgr._config_target_sink = "old_sink"
         mgr._active_bands = [0.0] * 10
         mgr._route_librespot_to_sink = AsyncMock(return_value=True)
@@ -281,7 +281,9 @@ class TestEqualizerGaps:
         assert asyncio.run(mgr.on_sink_changed("bad sink; rm -rf"))["ok"] is False
 
         # Real stop with pid=1 uses terminate/wait path
-        real_mgr = eq_mod.EqualizerManager(plugin, conf_path=str(tmp_path / "eq2.conf"), pid_path=str(tmp_path / "eq2.pid"))
+        real_mgr = eq_mod.EqualizerManager(
+            plugin, conf_path=str(tmp_path / "eq2.conf"), pid_path=str(tmp_path / "eq2.pid")
+        )
         terminated = []
         killed = []
 
@@ -323,7 +325,8 @@ class TestSafeModeGaps:
         assert saved == [True]
 
         assert sm_mod._read_enabled_map(None) == {}
-        assert sm_mod._read_enabled_map(SimpleNamespace(get_statuses=lambda: (_ for _ in ()).throw(RuntimeError("x")))) == {}
+        bad_reg = SimpleNamespace(get_statuses=lambda: (_ for _ in ()).throw(RuntimeError("x")))
+        assert sm_mod._read_enabled_map(bad_reg) == {}
         assert sm_mod._read_enabled_map(SimpleNamespace(get_statuses=lambda: "not-list")) == {}
         assert sm_mod._read_enabled_map(SimpleNamespace(get_statuses=lambda: ["skip", {"feature_id": "unknown"}])) == {}
 
@@ -345,7 +348,9 @@ class TestSafeModeGaps:
         assert chk["ok"] is False and failing == []
 
         # cdp probe exception
-        chk_cdp, aff = sm_mod._check_cdp(9229, {"cdp_bridge": True}, lambda p: (_ for _ in ()).throw(RuntimeError("cdp")))
+        chk_cdp, aff = sm_mod._check_cdp(
+            9229, {"cdp_bridge": True}, lambda p: (_ for _ in ()).throw(RuntimeError("cdp"))
+        )
         assert chk_cdp["ok"] is False and aff == ["cdp_bridge"]
 
         # pipewire collector exception
@@ -371,7 +376,9 @@ class TestSafeModeGaps:
         assert chk_link["ok"] is False
 
         # sqlite None conn
-        chk_none = sm_mod._check_storage_integrity(SimpleNamespace(_storage=SimpleNamespace(_conn=None)), str(tmp_path / "none.json"))
+        chk_none = sm_mod._check_storage_integrity(
+            SimpleNamespace(_storage=SimpleNamespace(_conn=None)), str(tmp_path / "none.json")
+        )
         assert chk_none["ok"] is False
 
     def test_get_status_and_restore_error_branch(self):

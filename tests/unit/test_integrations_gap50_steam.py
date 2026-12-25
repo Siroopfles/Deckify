@@ -12,7 +12,6 @@ import pytest
 
 from py_modules.integrations.steam import input_watch, mode, system, vdf_parser
 
-
 # ---------------------------------------------------------------------------
 # steam/input_watch.py
 # ---------------------------------------------------------------------------
