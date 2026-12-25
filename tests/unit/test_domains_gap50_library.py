@@ -7,7 +7,6 @@ import urllib.error
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-
 from py_modules.domains.library import (
     audio_features,
     catalog,

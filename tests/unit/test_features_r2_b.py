@@ -8,7 +8,6 @@ import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-
 from py_modules.features import cutscene as cutscene_mod
 from py_modules.features import dock as dock_mod
 from py_modules.features import romanize as rom_mod

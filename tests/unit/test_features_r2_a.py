@@ -11,7 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-
 from py_modules.features import equalizer as eq_mod
 from py_modules.features.equalizer import EqualizerManager, parse_eq_node_id
 from py_modules.features.local_music import metadata as md

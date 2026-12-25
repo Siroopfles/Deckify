@@ -140,6 +140,13 @@ async def test_local_player_play_queue_branches_and_pause_other_decoder(
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _reset_discovery_cache():
+    dmix._clear_discovery_cache()
+    yield
+    dmix._clear_discovery_cache()
+
+
 @pytest.mark.asyncio
 async def test_fetch_made_for_you_cdp_merge_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin = SimpleNamespace(_settings={})

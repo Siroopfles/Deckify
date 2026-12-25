@@ -62,12 +62,12 @@ def test_api_request_rate_limit_timeout_and_inflight(monkeypatch):
 
 def test_parse_rootlist_folders_nested_and_empty_end():
     raw = (
-        "spotify:start-group:1:My+Folder\n"
-        "spotify:playlist:0123456789abcdefghij12\n"
-        "spotify:playlist:0123456789abcdefghij12\n"
-        "spotify:end-group:1\n"
-        "spotify:end-group:99\n"
-    ).encode()
+        b"spotify:start-group:1:My+Folder\n"
+        b"spotify:playlist:0123456789abcdefghij12\n"
+        b"spotify:playlist:0123456789abcdefghij12\n"
+        b"spotify:end-group:1\n"
+        b"spotify:end-group:99\n"
+    )
     folders = client._parse_spotify_rootlist_folders(raw)
     assert len(folders) == 1
     assert folders[0]["playlist_ids"] == ["0123456789abcdefghij12"]

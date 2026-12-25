@@ -7,15 +7,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from py_modules.integrations.cdp import (
-    cache as cdp_cache,
-    canvas as cdp_canvas,
-    client as cdp_client,
-    discovery as cdp_discovery,
-    library as cdp_library,
-    offline as cdp_offline,
-    player as cdp_player,
-)
+from py_modules.integrations.cdp import cache as cdp_cache
+from py_modules.integrations.cdp import canvas as cdp_canvas
+from py_modules.integrations.cdp import client as cdp_client
+from py_modules.integrations.cdp import discovery as cdp_discovery
+from py_modules.integrations.cdp import library as cdp_library
+from py_modules.integrations.cdp import offline as cdp_offline
+from py_modules.integrations.cdp import player as cdp_player
 
 # ---------------------------------------------------------------------------
 # cdp/cache.py

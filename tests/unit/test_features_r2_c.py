@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-
 from py_modules.features import flatpak_installer as fp_mod
 from py_modules.features import safe_mode as sm_mod
 from py_modules.features import soundtrack as st_mod
