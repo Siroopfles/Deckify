@@ -19,23 +19,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from py_modules.core.circuit_breaker import get_breaker
-from py_modules.integrations.cdp import (
-    cache as cdp_cache,
-)
-from py_modules.integrations.cdp import (
-    client as cdp_client,
-)
-from py_modules.integrations.cdp import (
-    discovery as cdp_discovery,
-)
-from py_modules.integrations.cdp import (
-    player as cdp_player,
-)
 from py_modules.integrations.images import proxy as image_proxy
 from py_modules.integrations.mpris import dbus_wire
-from py_modules.integrations.mpris import (
-    service as mpris_service,
-)
 from py_modules.integrations.mpris import (
     worker as mpris_worker,
 )
@@ -85,7 +70,7 @@ def test_mpris_worker_inserts_plugin_root_when_missing() -> None:
         sys.path[:] = [p for p in sys.path if p != plugin_root]
         reloaded = importlib.reload(mpris_worker)
         assert plugin_root in sys.path
-        assert reloaded._PLUGIN_ROOT == str(plugin_root)
+        assert str(plugin_root) == reloaded._PLUGIN_ROOT
     finally:
         sys.path[:] = original_path
 
@@ -275,13 +260,15 @@ def test_spotify_api_request_non_get_error_and_rate_limit_paths() -> None:
             spotify_client._spotify_api_request("me/player/play", "tok", method="PUT")
 
     with patch.object(spotify_client, "_pace_outgoing_request", return_value=True):  # -- mock internal seam
-        with patch.object(
-            spotify_client,
-            "_urlopen_no_redirect",
-            side_effect=_http_error(429, headers={"Retry-After": "1"}),
+        with (
+            patch.object(
+                spotify_client,
+                "_urlopen_no_redirect",
+                side_effect=_http_error(429, headers={"Retry-After": "1"}),
+            ),
+            pytest.raises(spotify_client.SpotifyRateLimitError),
         ):
-            with pytest.raises(spotify_client.SpotifyRateLimitError):
-                spotify_client._spotify_api_request("me/player/play", "tok", method="PUT")
+            spotify_client._spotify_api_request("me/player/play", "tok", method="PUT")
 
         breaker.reset()
         # -- mock internal seam

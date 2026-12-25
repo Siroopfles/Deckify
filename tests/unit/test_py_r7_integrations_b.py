@@ -34,12 +34,6 @@ from py_modules.integrations.mpris import (
 from py_modules.integrations.mpris import (
     service as mpris_service,
 )
-from py_modules.integrations.mpris import (
-    worker as mpris_worker,
-)
-from py_modules.integrations.spotify import (
-    client as spotify_client,
-)
 from py_modules.integrations.spotify import oauth_server
 from py_modules.integrations.steam import input_watch, vdf_parser
 
