@@ -22,9 +22,9 @@ branch = true
 omit = ["tests/*", "*/node_modules/*"]
 
 [tool.coverage.report]
-# Ratchet start value matching 2026-12-21 combined (lines+branches) baseline (83.00%); raised toward 100 in plan 50-19.
-# Per-layer floors live in scripts/coverage_ratchet.json (core/contracts/domains locked >= 95.0).
-fail_under = 83
+# Hard 100% combined (lines+branches) coverage norm (Phase 50, TEST-08 / D-02).
+# Per-layer floors in scripts/coverage_ratchet.json are also locked at 100.0.
+fail_under = 100
 exclude_lines = [
   "pragma: no cover",
   "def __repr__",

@@ -15,28 +15,28 @@
       "baseline_lines_pct": 90.27,
       "baseline_branches_pct": 78.46,
       "baseline_combined_pct": 87.15,
-      "floor": 95.0
+      "floor": 100.0
     },
     "domains": {
       "source": "py_modules/domains",
       "baseline_lines_pct": 89.65,
       "baseline_branches_pct": 80.71,
       "baseline_combined_pct": 87.13,
-      "floor": 95.0
+      "floor": 100.0
     },
     "features": {
       "source": "py_modules/features",
       "baseline_lines_pct": 83.3,
       "baseline_branches_pct": 70.47,
       "baseline_combined_pct": 79.75,
-      "floor": 79.0
+      "floor": 100.0
     },
     "integrations": {
       "source": "py_modules/integrations",
       "baseline_lines_pct": 82.47,
       "baseline_branches_pct": 69.67,
       "baseline_combined_pct": 78.94,
-      "floor": 81.0
+      "floor": 100.0
     },
     "rpc": {
       "source": "py_modules/rpc",
