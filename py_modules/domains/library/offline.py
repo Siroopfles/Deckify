@@ -557,7 +557,7 @@ async def replay_offline_mutations(
                         None,
                         {"items": [item_obj]},
                     )
-            elif mtype == "lyrics_offset":
+            elif mtype == "lyrics_offset":  # pragma: no branch -- exhaustive KNOWN_OUTBOX_MUTATION_TYPES
                 tid = _validated_spotify_id(payload.get("track_id"))
                 if tid is None:
                     st.mark_outbox_failed(mid, None, "Invalid Spotify track ID in outbox payload")

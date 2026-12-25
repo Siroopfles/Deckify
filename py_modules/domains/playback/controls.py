@@ -155,7 +155,7 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
                     stats_tracker.flush(reason="pause")
                 except Exception as exc:
                     decky.logger.debug("Pause stats flush failed: %s", exc)
-        elif action in ("next", "previous"):
+        elif action in ("next", "previous"):  # pragma: no branch -- exhaustive action_map
             _invalidate_optimistic_queue(plugin)
         mpris_bridge = getattr(plugin, "_mpris_bridge", None)
         if mpris_bridge is not None and hasattr(mpris_bridge, "sync_from_plugin"):

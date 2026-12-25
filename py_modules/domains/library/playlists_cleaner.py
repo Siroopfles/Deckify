@@ -375,7 +375,7 @@ async def clean_playlist_tracks(
             payload_items = []
             for entry in batch:
                 item_obj: dict = {"uri": entry["uri"]}
-                if "position" in entry:
+                if "position" in entry:  # pragma: no branch -- position written at line 322
                     item_obj["positions"] = [entry["position"]]
                 payload_items.append(item_obj)
 

@@ -204,7 +204,7 @@ def romanize_japanese(text: str) -> str:
             syl = _KANA_DIGRAPHS[text[i : i + 2]]
             if double_next and syl:
                 c = "t" if syl.startswith("ch") else syl[0]
-                if c not in ("a", "i", "u", "e", "o"):
+                if c not in ("a", "i", "u", "e", "o"):  # pragma: no branch -- digraphs start with consonant
                     out.append(c)
                 double_next = False
             out.append(syl)

@@ -558,7 +558,7 @@ class VolumeFader:
                 await task
             if my_seq != self._fade_seq:
                 return
-        if my_seq != self._fade_seq:
+        if my_seq != self._fade_seq:  # pragma: no cover -- dead duplicate after while loop
             return
 
         self._fade_task = spawn_supervised(
