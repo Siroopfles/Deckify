@@ -188,7 +188,7 @@ def test_flatpak_installer_spawn_and_terminate_paths(monkeypatch):
 
     inst._subprocess_exec = AsyncMock(return_value=_FakeProc())
     progress_lines = []
-    monkeypatch.setattr(inst, "_handle_progress_line", AsyncMock(side_effect=lambda l: progress_lines.append(l)))
+    monkeypatch.setattr(inst, "_handle_progress_line", AsyncMock(side_effect=lambda line: progress_lines.append(line)))
     rc, last_line = asyncio.run(inst._spawn_and_drain(["echo"], {}, parse_progress=True))
     assert rc == 0
     assert last_line == "trailing line"
@@ -486,10 +486,10 @@ def test_spectrum_edge_cases(monkeypatch):
 
     async def _run_done_cb():
         t = asyncio.create_task(_raise_task())
-        try:
+        import contextlib
+
+        with contextlib.suppress(RuntimeError):
             await t
-        except RuntimeError:
-            pass
         an._on_emit_done(t)
 
     asyncio.run(_run_done_cb())
