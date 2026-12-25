@@ -144,23 +144,23 @@ class TestOfflineDownloads(unittest.TestCase):
 
             def worker(idx):
                 try:
-                    with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
-                        cdp_bridge.cdp_set_offline_download(
-                            f"spotify:album:{idx}",
-                            download=True,
-                            item_meta={"name": f"Album {idx}", "type": "album"},
-                            eval_fn=lambda expr, **kw: {"ok": True, "offline_state": "downloaded", "progress": 100},
-                            cache_file=cache_file,
-                            storage_path=tmpdir,
-                        )
+                    cdp_bridge.cdp_set_offline_download(
+                        f"spotify:album:{idx}",
+                        download=True,
+                        item_meta={"name": f"Album {idx}", "type": "album"},
+                        eval_fn=lambda expr, **kw: {"ok": True, "offline_state": "downloaded", "progress": 100},
+                        cache_file=cache_file,
+                        storage_path=tmpdir,
+                    )
                 except Exception as exc:
                     errors.append(exc)
 
-            threads = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
+            with patch("py_modules.core.config.get_disk_free_bytes", return_value=ok_bytes):
+                threads = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join()
 
             self.assertEqual(errors, [])
             with open(cache_file, encoding="utf-8") as f:
