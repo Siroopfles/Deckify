@@ -98,7 +98,10 @@ def test_mpris_on_settings_changed_unknown_key():
 
 def test_catalog_branches():
     pages = [
-        {"items": [{"track": {"id": f"t{i}", "name": "n", "artists": [{"name": "A"}]}} for i in range(50)], "total": 51},
+        {
+            "items": [{"track": {"id": f"t{i}", "name": "n", "artists": [{"name": "A"}]}} for i in range(50)],
+            "total": 51,
+        },
         {"items": [{"track": {"id": "t50", "name": "n", "artists": [{"name": "A"}]}}], "total": 51},
     ]
     with patch.object(catalog, "_exec", AsyncMock(side_effect=pages)):  # -- seam
