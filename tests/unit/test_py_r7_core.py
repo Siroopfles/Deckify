@@ -23,7 +23,6 @@ from py_modules.core import (
     deprecation,
     feature_registry,
     lifecycle_orchestrator,
-    logging as core_logging,
     privacy,
     profiles,
     resilience,
@@ -31,6 +30,9 @@ from py_modules.core import (
     storage,
     subsystems,
     supervisor,
+)
+from py_modules.core import (
+    logging as core_logging,
 )
 from py_modules.core.migrations import v3 as migrations_v3
 
@@ -353,7 +355,10 @@ def test_watchdog_tick_skips_restart_when_dock_task_still_running() -> None:
 def test_handle_deck_sleep_without_bookmark_manager() -> None:
     plugin = SimpleNamespace(_bookmark_manager=None)
     decky_mod = SimpleNamespace(logger=MagicMock())
-    with patch.object(lifecycle_orchestrator, "_flush_persistent_state", new_callable=AsyncMock) as flush_mock:  # -- mock internal seam
+    # -- mock internal seam
+    with patch.object(
+        lifecycle_orchestrator, "_flush_persistent_state", new_callable=AsyncMock  # -- seam
+    ) as flush_mock:
         asyncio.run(lifecycle_orchestrator.handle_deck_sleep(plugin, decky_mod=decky_mod))
     flush_mock.assert_awaited_once_with(plugin, decky_mod, "sleep", "Sleep")
 
@@ -389,8 +394,10 @@ def test_sqlite_db_connect_and_verify_relative_filename(tmp_path: Path, monkeypa
 
 def test_sqlite_db_require_conn_raises_when_initialize_leaves_conn_none(tmp_path: Path) -> None:
     database = db.SqliteDatabase(str(tmp_path / "never_init.db"))
-    with patch.object(database, "initialize", return_value=None):
-        with pytest.raises(RuntimeError, match="failed to initialize"):
+    with (
+        patch.object(database, "initialize", return_value=None),
+        pytest.raises(RuntimeError, match="failed to initialize"),
+    ):
             database.require_conn()
 
 
