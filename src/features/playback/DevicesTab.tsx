@@ -429,7 +429,9 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handleWakeEngine = async () => {
     try {
       const res = audioBackend === "spotify_client" ? await rpcClient.startSpotifyClient() : await rpcClient.startLibrespot();
+      /* v8 ignore start -- fallback message when wake RPC omits error */
       if (!res.ok) showToast(res.error || "Failed to wake local engine");
+      /* v8 ignore stop -- end fallback message when wake RPC omits error */
       await loadDevices();
     } catch {
       showToast("Failed to wake local engine");

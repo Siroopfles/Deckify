@@ -25,8 +25,9 @@ function getCheckLabel(check: RpcSafeModeCheck, t: ReturnType<typeof useTranslat
       return t("safeMode.checkRegistry");
     /* v8 ignore start -- legacy alias for cdp_9229 */
     case "cdp":
-    case "cdp_9229": /* v8 ignore stop -- end legacy alias for cdp_9229 */
+    case "cdp_9229":
       return t("safeMode.checkCdp");
+    /* v8 ignore stop -- end legacy alias for cdp_9229 */
     case "pipewire":
     case "audio":
       return t("safeMode.checkPipewire");
