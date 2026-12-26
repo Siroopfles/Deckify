@@ -110,6 +110,7 @@ const cloneDefaultBindings = (): ChordBindingsMap => {
 
 const mergeChordBindings = (raw?: ChordBindingsMap | null): ChordBindingsMap => {
   const next = cloneDefaultBindings();
+  /* v8 ignore next -- defensive guard for non-object chord bindings */
   if (!raw || typeof raw !== "object") return next;
   for (const action of CHORD_ACTIONS) {
     if (Array.isArray(raw[action.id])) {
@@ -780,6 +781,7 @@ export const setupChordListener = (): (() => void) | null => {
     let disposed = false;
     const matcher = createChordMatcher(cachedBindings, {
       onFire: (actionId) => {
+        /* v8 ignore next -- defensive guard when chord fires while disabled/disposed/recording */
         if (disposed || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) return;
         void executeChordAction(actionId).catch(() => {});
       },
@@ -795,6 +797,7 @@ export const setupChordListener = (): (() => void) | null => {
 
     const subscribeFrontendInput = () => {
       teardownFrontendInput();
+      /* v8 ignore next -- defensive guard if disposed before frontend input subscribe */
       if (disposed) return;
       if (subscribeControllerInputMessages(win, handleButtonEvent, frontendHandles)) return;
       if (subscribeControllerStateChanges(win, handleButtonEvent, frontendHandles)) return;

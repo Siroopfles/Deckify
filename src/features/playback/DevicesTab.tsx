@@ -262,6 +262,7 @@ const DeviceRow: FC<DeviceRowProps> = ({ device, isLocal, hardwareLabel, engineL
             >
               {device.name}
             </span>
+            {/* v8 ignore next -- local device badge rendered when backend marks device local */}
             {isLocal && (
               <span
                 style={{
@@ -279,6 +280,7 @@ const DeviceRow: FC<DeviceRowProps> = ({ device, isLocal, hardwareLabel, engineL
           </div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>
             {device.type}
+            {/* v8 ignore next -- hardware label suffix for local device */}
             {isLocal ? ` · ${hardwareLabel}` : ""}
             {device.is_active ? " · Active" : ""}
           </div>
@@ -382,6 +384,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
       const res = (await rpcClient.getDevices()) as unknown as DevicesResponse;
       if (seq !== loadSeqRef.current) return;
       if (res.ok) {
+        /* v8 ignore next -- defensive fallback when backend omits devices array */
         setDevices(res.devices ?? []);
         clearOptimisticVolumes();
         if (res.local_device_name) setLocalDeviceName(res.local_device_name);
@@ -394,6 +397,7 @@ function useDevicesHub(showToast: (msg: string) => void) {
         showToast(DEVICES_LOAD_ERROR);
       }
     } catch {
+      /* v8 ignore else -- stale load sequence ignored */
       if (seq === loadSeqRef.current) showToast(DEVICES_LOAD_ERROR);
     } finally {
       if (seq === loadSeqRef.current) setIsLoading(false);

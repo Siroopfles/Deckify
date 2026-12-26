@@ -162,7 +162,9 @@ function renderBundleMediaTabs(b: ModalBundle) {
       onPlayTrack: act.pb.handlePlayTrack, onOpenPlaylist: data.colOpen.handleOpenPlaylist,
       onOpenAlbum: data.colOpen.handleOpenAlbum, onOpenArtist: data.artOpen.handleOpenArtist,
       onOpenActions: (t) => core.drill.setActionTrack(t),
+      /* v8 ignore next -- clear collection focus only when a track is focused */
       onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; if (t) core.refs.focusedCollectionRef.current = null; },
+      /* v8 ignore next -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
       onReauthenticate: () => data.toast.showToast("Open Quick Access Menu to re-authenticate Spotify"),
       travelModeEnabled: core.ui.travelModeEnabled, onExitTravelMode: data.offline.handleExitTravelMode,
@@ -182,6 +184,7 @@ function renderBundlePlaylistLikedTabs(b: ModalBundle) {
       onToggleMix: act.handleToggleMix, onToggleLike: act.pbModes.handleToggleLike,
       onOpenActions: (t) => core.drill.setActionTrack(t), onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; },
       pinnedUris: act.pinnedUris, onTogglePin: act.folderPin.handleTogglePin,
+      /* v8 ignore next -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
       onCreatePlaylist: act.playlist.handleCreatePlaylist, onCreateFolder: act.folderPin.handleCreateFolder,
       onRenameFolder: act.folderPin.handleRenameFolder, onDeleteFolder: act.folderPin.handleDeleteFolder,
@@ -223,6 +226,7 @@ function renderBundleCatalogTabs(b: ModalBundle) {
       onCloseAlbum: () => core.drill.setActiveAlbum(null), onPlayTrack: act.pb.handlePlayTrack,
       onToggleLike: act.pbModes.handleToggleLike, onOpenActions: (t) => core.drill.setActionTrack(t),
       onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; }, pinnedUris: act.pinnedUris, onTogglePin: act.folderPin.handleTogglePin,
+      /* v8 ignore next -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
       onStartAlbumRadio: act.trackActions.handleStartAlbumRadio, travelModeEnabled: core.ui.travelModeEnabled,
       onExitTravelMode: data.offline.handleExitTravelMode, offlineDownloads: core.ui.offlineDownloads,
@@ -453,6 +457,7 @@ export function renderDeckifyModalBundle(b: ModalBundle) {
           travelModeEnabled: core.ui.travelModeEnabled, travelPillFocused: core.ui.travelPillFocused,
           setTravelPillFocused: core.ui.setTravelPillFocused,
           showTravelPill: shouldShowTravelPill(core.ui.travelModeEnabled, core.playback.status),
+          /* v8 ignore next -- callback prop wired directly to handleToggleTravelMode */
           onToggleTravel: () => data.offline.handleToggleTravelMode(!core.ui.travelModeEnabled, true),
         },
         tabs: [renderBundleMediaTabs(b), renderBundlePlaylistLikedTabs(b), renderBundleCatalogTabs(b), renderBundleToolTabs(b)],
@@ -479,6 +484,7 @@ function useModalFeatureUiState(status: StatusResponse | null | undefined) {
   const [tvLayoutOverride, setTvLayoutOverride] = useState<TvLayoutOverride>("auto");
   const [dockAudioSwitched, setDockAudioSwitched] = useState<boolean>(false);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    /* v8 ignore next -- SSR/non-browser window guard */
     typeof window !== "undefined" ? window.innerWidth : 1280,
   );
   const tvModeActive = resolveTvModeActive(

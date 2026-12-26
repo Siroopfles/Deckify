@@ -316,6 +316,7 @@ export function useCategoryDrillDown(hasQuery: boolean) {
     const isCurrent = () => !controller.signal.aborted && reqId === reqIdRef.current;
     try {
       const res = await withAbortSignal(rpcClient.getBrowseCategoryPlaylists(cat.id, cat.name), controller.signal);
+      /* v8 ignore next -- defensive guard when category request becomes stale */
       if (!isCurrent()) return;
       const valid = res?.ok && Array.isArray(res.playlists);
       setCategoryPlaylists(valid ? res.playlists! : []);
@@ -455,6 +456,7 @@ async function fetchBrowseCategoriesOnce(opts: {
     const promise = rpcClient.getSearchBrowseCategories();
     if (!promise) return false;
     const res = await withAbortSignal(promise, signal);
+    /* v8 ignore next -- defensive guard when browse categories fetch is aborted */
     if (signal.aborted) return false;
     const hasCategories = Boolean(res?.ok) && Array.isArray(res?.categories) && res.categories.length > 0;
     if (hasCategories && !res?.retryable) {

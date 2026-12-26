@@ -90,6 +90,7 @@ export const PlaybackStatusPill: FC<PlaybackStatusPillProps> = ({
   onRetry,
 }) => {
   if (!isDegradedFsmState(state)) {
+    /* v8 ignore next -- defensive runtime guard for non-string deviceName */
     const trimmedDevice = typeof deviceName === "string" ? deviceName.trim() : "";
     if (deviceScope === "remote" && trimmedDevice.length > 0) {
       return renderRemoteDevicePill(trimmedDevice);

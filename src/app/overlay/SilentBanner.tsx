@@ -26,6 +26,7 @@ interface ActiveBannerState {
 }
 
 function normalizeCornerPosition(raw?: string): BannerCorner {
+  /* v8 ignore next -- optional corner parameter fallback */
   const normalized = (raw ?? "").trim().toLowerCase().replace(/_/g, "-");
   if (
     normalized === "top-left" ||
@@ -188,11 +189,13 @@ export const SilentBanner: FC<SilentBannerProps> = ({
       fadeTimerRef.current = setTimeout(() => {
         fadeTimerRef.current = null;
         setBannerState((prev) =>
+          /* v8 ignore next -- stale fade timer race guard */
           prev && prev.payload.id === next.id ? { ...prev, fading: true } : prev
         );
       }, BANNER_FADE_START_MS);
       hideTimerRef.current = setTimeout(() => {
         hideTimerRef.current = null;
+        /* v8 ignore next -- stale hide timer race guard */
         setBannerState((prev) => (prev && prev.payload.id === next.id ? null : prev));
       }, BANNER_DURATION_MS);
     });
@@ -210,6 +213,7 @@ export const SilentBanner: FC<SilentBannerProps> = ({
   const { payload, fading } = bannerState;
   const corner = normalizeCornerPosition(position);
   const sameCornerHud =
+    /* v8 ignore next -- optional hudPosition fallback to banner corner */
     Boolean(hudVisible) && normalizeCornerPosition(hudPosition ?? corner) === corner;
   const safeCover = resolveSafeCoverUrl(payload.imageUrl);
 

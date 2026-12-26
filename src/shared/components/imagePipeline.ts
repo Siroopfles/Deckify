@@ -154,6 +154,7 @@ export class ImageLruCache {
       this.map.delete(key);
     } else if (this.map.size >= this.capacity) {
       const oldestKey = this.map.keys().next().value;
+      /* v8 ignore else -- capacity >= 1 guarantees an oldest key exists when full */
       if (oldestKey !== undefined) {
         this.map.delete(oldestKey);
       }
@@ -200,8 +201,10 @@ export class ImageRequestQueue {
       }
       let started = false;
       const onAbort = () => {
+        /* v8 ignore next -- defensive race guard if abort fires after task started */
         if (started) return;
         const idx = this.queue.indexOf(run);
+        /* v8 ignore else -- queued task is always present until started */
         if (idx >= 0) {
           this.queue.splice(idx, 1);
           reject(makeAbortError());
@@ -238,6 +241,7 @@ export class ImageRequestQueue {
   private next(): void {
     while (this.queue.length > 0 && this.activeCount < this.maxConcurrent) {
       const nextTask = this.queue.shift();
+      /* v8 ignore else -- loop guard guarantees queue is non-empty */
       if (nextTask) nextTask();
     }
   }
@@ -298,6 +302,7 @@ export function fetchWithQueueAndCache(
         imgPending.delete(src);
       });
     imgPending.set(src, promise);
+  /* v8 ignore else -- shared in-flight request without caller AbortSignal */
   } else if (signal) {
     // Shared in-flight request: aborting this caller resolves null for it
     // without cancelling the fetch other consumers still wait on.

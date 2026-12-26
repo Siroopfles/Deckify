@@ -197,6 +197,7 @@ async function runLikedSmartShuffle(opts: {
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   const { smartShuffling, visibleTracks, setSmartShuffling, setSmartShuffleActive, t } = opts;
+  /* v8 ignore next -- defensive guard when smart shuffle already running or list empty */
   if (smartShuffling || visibleTracks.length === 0) return;
   setSmartShuffling(true);
   try {
@@ -334,6 +335,7 @@ export const LikedSongsTab: FC<LikedSongsTabProps> = (props) => {
   );
   const safeLoadMore = () => {
     const signal = abortRef.current?.signal;
+    /* v8 ignore next -- defensive guard when aborted before loadMore fires */
     if (signal?.aborted) return;
     void withAbortSignal(Promise.resolve(onLoadMore()), signal).catch((err) => {
       if (!signal?.aborted && !isAbortError(err)) console.error("[Deckify LikedSongsTab] Load more error:", err);

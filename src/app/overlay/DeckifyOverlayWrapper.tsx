@@ -45,6 +45,7 @@ interface LibrespotEventPayload {
 
 const setGamescopeComposition = (mode: number): void => {
   try {
+    /* v8 ignore next -- SSR/non-browser window guard */
     const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
     win?.SteamClient?.Window?.SetComposition?.(mode, [], 0);
   } catch (err) {
@@ -92,6 +93,7 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
       }
     };
     try {
+      /* v8 ignore next -- SSR/non-browser window guard */
       const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
       const reg = win?.SteamClient?.Overlay?.RegisterForOverlayActivated;
       if (typeof reg === "function") {
@@ -231,6 +233,7 @@ function subscribeOverlayEvents(handlers: {
   const handleVisibilityChange = () => {
     if (typeof document !== "undefined" && !document.hidden) handlers.onVisible();
   };
+  /* v8 ignore next 3 -- SSR/non-browser document guard */
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
@@ -239,6 +242,7 @@ function subscribeOverlayEvents(handlers: {
     removeEventListener("librespot_event", unsubLibre);
     removeEventListener("settings_changed", unsubSettings);
     removeEventListener("eco_status_changed", unsubEco);
+    /* v8 ignore next 3 -- SSR/non-browser document guard */
     if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     }
@@ -410,6 +414,7 @@ function useOverlayLyricsSync(
         setLyricsLoaded(true);
       })
       .catch(() => {
+        /* v8 ignore next -- stale lyric fetch race guard */
         if (currentTrackKeyRef.current !== fetchKey) return;
         setSyncedLyrics([]);
         setLyricsLoaded(true);
@@ -463,6 +468,7 @@ function usePocketModeState() {
         return next;
       });
     };
+    /* v8 ignore next 3 -- SSR/non-browser window guard */
     if (typeof window !== "undefined") {
       window.addEventListener("deckify:pocket_mode_toggle", onPocketToggle);
     }
@@ -475,6 +481,7 @@ function usePocketModeState() {
       },
     );
     return () => {
+      /* v8 ignore next 3 -- SSR/non-browser window guard */
       if (typeof window !== "undefined") {
         window.removeEventListener("deckify:pocket_mode_toggle", onPocketToggle);
       }

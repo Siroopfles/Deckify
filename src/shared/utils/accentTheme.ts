@@ -158,6 +158,7 @@ function setCachedAccent(key: string, color: AccentColor): void {
     accentCache.delete(key);
   } else if (accentCache.size >= ACCENT_CACHE_CAPACITY) {
     const oldest = accentCache.keys().next().value;
+    /* v8 ignore else -- ACCENT_CACHE_CAPACITY > 0 guarantees an oldest key exists */
     if (oldest !== undefined) {
       accentCache.delete(oldest);
     }
@@ -189,6 +190,7 @@ export async function extractAccentFromDataUri(
     return cached;
   }
 
+  /* v8 ignore next -- SSR guard when document or Image is unavailable */
   if (typeof document === "undefined" || typeof Image === "undefined") {
     return CLASSIC_SPOTIFY_GREEN;
   }

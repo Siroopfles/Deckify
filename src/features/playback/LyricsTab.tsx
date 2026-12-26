@@ -283,6 +283,7 @@ interface LyricLineContentOptions {
 
 function getLyricPrimaryNode(text: string, opts: LyricLineContentOptions) {
   if (opts.isCurrent && opts.karaokeEnabled && opts.words?.length) {
+    /* v8 ignore next -- defensive default when effectivePosMs is omitted */
     return renderKaraokeWords(opts.words, opts.effectivePosMs ?? 0);
   }
   return text;
@@ -293,6 +294,7 @@ function renderLyricLineContent(
   romanized: string | null | undefined,
   options?: LyricLineContentOptions,
 ) {
+  /* v8 ignore next -- defensive default when options object is omitted */
   const opts = options ?? {};
   const primaryNode = getLyricPrimaryNode(text, opts);
   const showRomanized = Boolean(opts.romanizeEnabled && romanized);

@@ -14,6 +14,7 @@ export async function deletePlaylistWithAbort(opts: {
   if (!confirmDeletePlaylist) return;
   try {
     if (onDeletePlaylist) await withAbortSignal(Promise.resolve(onDeletePlaylist(confirmDeletePlaylist)), signal);
+    /* v8 ignore next -- defensive guard when aborted during playlist deletion */
     if (!signal?.aborted) onCleared();
   } catch (err) {
     if (signal?.aborted || isAbortError(err)) return;

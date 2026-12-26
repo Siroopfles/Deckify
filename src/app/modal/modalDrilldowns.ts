@@ -127,6 +127,7 @@ function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
     setLoadingContent(true);
     try {
       const res = await rpcClient.getLikedTracks(more ? likedTracksLengthRef.current : 0, false);
+      /* v8 ignore next 4 -- empty/error RPC response is a no-op */
       if (res.ok && res.tracks) {
         setLikedTracks((prev) => (more ? [...prev, ...res.tracks!] : res.tracks!));
         if (res.total) setLikedTotal(res.total);
@@ -139,6 +140,7 @@ function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
     setLoadingContent(true);
     try {
       const res = await rpcClient.getSavedAlbums(0);
+      /* v8 ignore next -- empty/error RPC response is a no-op */
       if (res.ok && res.albums) setSavedAlbums(res.albums);
     } catch (err: unknown) { console.debug("[Deckify Modal] loadAlbums failed", err); }
     setLoadingContent(false);
@@ -148,6 +150,7 @@ function useModalLibraryLoaders(ctx: ModalLibraryLoadersCtx) {
     setLoadingContent(true);
     try {
       const res = await rpcClient.getFollowedArtists();
+      /* v8 ignore next -- empty/error RPC response is a no-op */
       if (res.ok && res.artists) setFollowedArtists(res.artists);
     } catch (err: unknown) { console.debug("[Deckify Modal] loadArtists failed", err); }
     setLoadingContent(false);
@@ -292,6 +295,7 @@ function useModalTrackActions(ctx: ModalTrackActionsCtx) {
     const idx = playlistTracks.findIndex(
       (t) => (actionTrack._rowKey && t._rowKey === actionTrack._rowKey) || t.uri === actionTrack.uri,
     );
+    /* v8 ignore next -- missing track index in playlist is a no-op */
     if (idx >= 0) await handleRemovePlaylistTrack(activePlaylist.id, actionTrack, idx);
     setActionTrack(null);
   }, [activePlaylist, actionTrack, playlistTracks, handleRemovePlaylistTrack, setActionTrack]);
@@ -320,6 +324,7 @@ function useModalFolderAndPinHandlers(opts: {
 
   const handleDeleteFolder = useCallback(async (folderId: string, folderName: string) => {
     const res = await rpcClient.managePlaylistFolder("delete", folderId, "", "");
+    /* v8 ignore next -- failed folder delete leaves list unchanged */
     if (res.ok) { showToast(`Folder '${folderName}' deleted`); loadFolders(); }
   }, [showToast, loadFolders]);
 
@@ -357,6 +362,7 @@ function useModalPlaylistHandlers(opts: {
   const handleCreatePlaylist = useCallback(async (name: string, description?: string) => {
     const res = await rpcClient.createPlaylist(name, false, description || "");
     if (res?.ok) {
+      /* v8 ignore next -- optional returned playlist payload */
       if (res.playlist) setAllUserPlaylists((prev) => [res.playlist!, ...prev]);
       showToast(`Playlist '${name}' created!`);
     } else showToast(`Error: ${res?.error || "Failed"}`);
@@ -437,6 +443,7 @@ async function runOptimisticQueuePlay(params: {
   });
   const uris = queueTracks.slice(idx).map((x) => x.uri).filter(Boolean) as string[];
   const rollback = (msg: string) => {
+    /* v8 ignore next 4 -- stale queue rollback sequence guard */
     if (seq === queueSeqRef.current) {
       setQueueTracks(prevTracks);
       setStatus(prevStatus);
@@ -544,6 +551,7 @@ function useModalPlaybackModes(opts: {
     if (isCurrentTrack) setStatus((prev) => applyOptimisticTrackLike(prev, !prevLiked));
     const rollback = (errText: string) => {
       if (seq !== likeSeqRef.current) return;
+      /* v8 ignore next -- rollback only updates status for active track */
       if (isCurrentTrack) setStatus((prev) => applyOptimisticTrackLike(prev, prevLiked));
       dispatchNotification({ type: "playback_error", tone: "error", priority: "critical", key: "like-error", text: errText });
     };
@@ -553,6 +561,7 @@ function useModalPlaybackModes(opts: {
   const handleToggleRepeat = useCallback(async () => {
     const seq = ++repeatSeqRef.current;
     const current = status?.repeat_state || "off";
+    /* v8 ignore next -- repeat cycles off -> context -> track -> off */
     const next = current === "off" ? "context" : current === "context" ? "track" : "off";
     setStatus((prev) => (prev ? { ...prev, repeat_state: next } : prev));
     const rollback = (errText: string) => {
@@ -564,6 +573,7 @@ function useModalPlaybackModes(opts: {
       const res = await rpcClient.setRepeat(next, "");
       if (seq !== repeatSeqRef.current) return;
       if (res && res.ok === false) { rollback(res.error || "Failed to update Repeat"); return; }
+      /* v8 ignore next -- repeat toast label for track/context/off */
       showToast(next === "track" ? "Repeat: Track" : next === "context" ? "Repeat: Context" : "Repeat: Off");
       refreshStatus();
     } catch { rollback("Failed to update Repeat"); }

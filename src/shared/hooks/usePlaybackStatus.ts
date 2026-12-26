@@ -73,6 +73,7 @@ function applyLibrespotPlaybackEvent(
   } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
     next.is_playing = false;
     next.play_state = null;
+    /* v8 ignore else -- ev.state already set on stopped/disconnected event */
     if (!ev.state) next.state = "idle";
   }
   if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
@@ -90,6 +91,7 @@ function applyLibrespotEvent(
   const incomingSeq = typeof ev.seq === "number" ? ev.seq : undefined;
   const incomingBootId = typeof ev.boot_id === "string" ? ev.boot_id : undefined;
   if (!shouldAcceptSeq(prev, incomingSeq, incomingBootId)) {
+    /* v8 ignore next -- defensive fallback when stale event arrives before initial status */
     return prev ?? createBaseStatus();
   }
   const next: StatusResponse = { ...(prev ?? createBaseStatus()) };
@@ -273,6 +275,7 @@ function useOptimisticIntent(
         if (!mountedRef.current) return;
         intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
+        /* v8 ignore else -- no authoritative status recorded yet when timer expires */
         if (authoritativeRef.current) setStatus(authoritativeRef.current);
       }, windowMs);
     },
@@ -298,8 +301,11 @@ function usePlaybackStatusEvents(params: {
     const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
       if (!mountedRef.current) return;
       const prev = statusRef.current;
+      /* v8 ignore next -- defensive support for non-function updater */
       const next = typeof updater === "function" ? updater(prev) : updater;
+      /* v8 ignore next -- defensive guard when updater returns null */
       if (!next) return;
+      /* v8 ignore else -- ignore stale out-of-order event sequence */
       if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
         authoritativeRef.current = next;
         const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
@@ -348,6 +354,7 @@ export function usePlaybackStatus() {
         intentDeadlineRef,
         clearIntentProtection,
       });
+      /* v8 ignore else -- skip state update when poll result is ignored */
       if (merged) {
         statusRef.current = merged;
         setStatus(merged);

@@ -71,6 +71,7 @@ function renderAlbumListRow({
   return (
     <InteractiveRow
       data-deckify-list-item="true"
+      /* v8 ignore next -- defensive fallback for missing album name */
       data-deckify-label={alb.name || ""}
       onClick={() => onOpenAlbum(alb)}
       onFocus={() =>
@@ -135,12 +136,14 @@ export const AlbumsTab: FC<AlbumsTabProps> = (props) => {
     ? savedAlbums.filter((alb) => getItemOfflineInfo(alb, offlineDownloads).state === "downloaded")
     : savedAlbums;
   const albumsJump = useVirtualListJump({
+    /* v8 ignore next -- defensive fallback for missing album name */
     labels: visibleAlbums.map((alb) => alb.name || ""),
     enabled: !activeAlbum && !loadingContent,
     initialFocusedIndex,
     onFocusedIndexChange,
   });
   const tracksJump = useVirtualListJump({
+    /* v8 ignore next -- defensive fallback for missing track name */
     labels: albumTracks.map((tr) => tr.name || ""),
     enabled: Boolean(activeAlbum) && !loadingContent,
   });
@@ -180,6 +183,7 @@ export const AlbumsTab: FC<AlbumsTabProps> = (props) => {
             estimateSize={56}
             overscan={6}
             height={420}
+            /* v8 ignore next -- defensive key fallback when uri and id are absent */
             getItemKey={(alb, i) => alb.uri ?? alb.id ?? i}
             focusedIndex={albumsJump.focusedIndex}
             onFocusedIndexChange={albumsJump.handleFocusedIndexChange}

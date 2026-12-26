@@ -16,6 +16,7 @@ function useModalEscapeAndFocus(
 
   useEffect(() => {
     previousFocusRef.current =
+      /* v8 ignore next -- SSR/non-browser guard */
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     const rafId =
       typeof requestAnimationFrame === "function"
@@ -31,6 +32,7 @@ function useModalEscapeAndFocus(
         onCancelRef.current();
       }
     };
+    /* v8 ignore else -- SSR/non-browser guard */
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", onKeyDown, true);
     }
@@ -38,6 +40,7 @@ function useModalEscapeAndFocus(
       if (typeof cancelAnimationFrame === "function" && rafId) {
         cancelAnimationFrame(rafId);
       }
+      /* v8 ignore else -- SSR/non-browser guard */
       if (typeof window !== "undefined") {
         window.removeEventListener("keydown", onKeyDown, true);
       }

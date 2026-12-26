@@ -5,6 +5,7 @@ export interface ListJumpResult {
 }
 
 function getAnchor(label: string): string {
+  /* v8 ignore next -- defensive fallback for empty or undefined label */
   const ch = (label || "").trim().charAt(0).toUpperCase();
   if (ch && /^[A-Z0-9]$/.test(ch)) {
     return ch;

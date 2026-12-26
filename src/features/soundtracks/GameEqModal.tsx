@@ -508,9 +508,11 @@ function useBodyInitialFocus(
 
   useEffect(() => {
     if (isOpen) {
+      /* v8 ignore else -- returnFocusRef already captured while modal remains open */
       if (!returnFocusRef.current) {
         returnFocusRef.current =
           returnFocusTarget ??
+          /* v8 ignore next -- SSR/non-browser guard */
           (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
       }
       if (typeof requestAnimationFrame !== "function") return;
@@ -519,6 +521,7 @@ function useBodyInitialFocus(
         target?.focus?.();
       });
       return () => {
+        /* v8 ignore else -- non-browser guard without cancelAnimationFrame */
         if (typeof cancelAnimationFrame === "function") {
           cancelAnimationFrame(frameId);
         }

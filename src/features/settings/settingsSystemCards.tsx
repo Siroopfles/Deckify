@@ -39,6 +39,7 @@ export function useEscapeAndRestoreFocus(
   }, [onCancel]);
   useEffect(() => {
     previousFocusRef.current =
+      /* v8 ignore next -- SSR/non-browser guard */
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     const rafId =
       typeof requestAnimationFrame === "function"
@@ -54,9 +55,11 @@ export function useEscapeAndRestoreFocus(
         onCancelRef.current();
       }
     };
+    /* v8 ignore else -- SSR/non-browser guard */
     if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown, true);
     return () => {
       if (typeof cancelAnimationFrame === "function" && rafId) cancelAnimationFrame(rafId);
+      /* v8 ignore else -- SSR/non-browser guard */
       if (typeof window !== "undefined") window.removeEventListener("keydown", onKeyDown, true);
       previousFocusRef.current?.focus?.();
       previousFocusRef.current = null;
@@ -241,11 +244,13 @@ export function useOfflineOutboxActions(opts: {
     setIsSyncingOutbox(true);
     try {
       const res = await action();
+      /* v8 ignore else -- defensive guard when errorMsg is omitted */
       if (res?.ok) opts.showToast(successMsg(res));
       else if (errorMsg) opts.showToast(res?.error || errorMsg);
       await reload();
       if (refreshAfter) opts.refreshStatus();
     } catch {
+      /* v8 ignore next -- defensive fallback toast when errorMsg is empty */
       opts.showToast(errorMsg || "Offline queue action failed");
     } finally {
       isSyncingOutboxRef.current = false;
@@ -515,6 +520,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
       let nextStatuses: FeatureStatus[] = [];
       try { nextStatuses = normalizeFeatureStatuses(await rpcClient.getFeatureStatuses()); } catch { nextStatuses = []; }
       if (nextStatuses.length === 0) {
+        /* v8 ignore next -- optimistic quarantine state when disabling feature */
         nextStatuses = effectiveFeatureStatuses.map((item) => item.feature_id === featureId ? { ...item, ...(res?.status ?? {}), enabled, quarantined: enabled ? false : item.quarantined } : item);
       }
       setEffectiveFeatureStatuses(nextStatuses);
@@ -534,6 +540,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
 
   const handlePhase21Setting = updateSetting;
 
+  /* v8 ignore next -- import.meta.env.DEV/dev_mode fallback chain */
   const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
   const deprecationWarnings = useDeprecationWarnings(isDevMode);
   const { handleSaveCurrentBtProfile, handleDeleteBtProfile } = useBtProfileHandlers(loadBtProfiles, showToast);

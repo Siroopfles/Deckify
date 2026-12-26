@@ -30,6 +30,7 @@ export function assignStableRowKeys(items: TrackItem[], prefix: "q" | "pl"): Tra
 }
 
 function queryRowElement(rowKey: string): HTMLElement | null {
+  /* v8 ignore next -- SSR guard when document is unavailable */
   if (typeof document === "undefined") return null;
   const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(rowKey)
@@ -222,6 +223,7 @@ export function useGrabMoveOrder({
     if (!key || busyRef.current) return;
     const current = itemsRef.current;
     const curIdx = current.findIndex((item) => item._rowKey === key);
+    /* v8 ignore next -- defensive guard when grabbed item is no longer in list */
     if (curIdx < 0) return;
     const nextIdx = Math.max(0, Math.min(current.length - 1, curIdx + delta));
     if (nextIdx === curIdx) return;

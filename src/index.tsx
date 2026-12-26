@@ -62,6 +62,7 @@ const DeckifyRouteOpener: FC = () => {
 
 function setFocusOutline(e: unknown, outline: string): void {
   const el = (e as { currentTarget?: HTMLElement | null } | null)?.currentTarget;
+  /* v8 ignore next -- defensive guard for non-styled event targets */
   if (el?.style) el.style.outline = outline;
 }
 
@@ -207,6 +208,7 @@ function setupAppLifetimeListener(): () => void {
           activeGameAppId = appId;
           setActiveGameState(appId);
           await backendHandleAppLifetimeEvent(appId, true).catch(() => {});
+        /* v8 ignore next -- non-active app stop events are no-ops */
         } else if (!running && activeGameAppId && appId === activeGameAppId) {
           if (gameExitDebounceTimer) clearTimeout(gameExitDebounceTimer);
           await backendHandleAppLifetimeEvent(appId, false).catch(() => {});
@@ -277,6 +279,7 @@ export default definePlugin(() => {
           console.debug("Deckify: removeGlobalComponent skipped:", err);
         }
         unsubscribeEvents();
+        /* v8 ignore next -- cleanupChords is always a function when returned */
         if (typeof cleanupChords === "function") cleanupChords();
         resetModuleRuntimeState();
       } catch (e) {

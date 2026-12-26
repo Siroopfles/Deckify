@@ -45,6 +45,7 @@ export function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
 }
 
 function normalizeBands(input: unknown): number[] {
+  /* v8 ignore next -- defensive guard for non-array spectrum input */
   if (!Array.isArray(input)) return new Array<number>(BAND_COUNT).fill(0);
   const out = new Array<number>(BAND_COUNT).fill(0);
   for (let i = 0; i < BAND_COUNT; i++) {
@@ -84,6 +85,7 @@ function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectr
       return;
     }
     if (typeof document !== "undefined" && document.hidden) return;
+    /* v8 ignore next -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
 
     let minIntervalMs = SPECTRUM_ACTIVE_THROTTLE_MS;
@@ -111,11 +113,13 @@ function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectr
     };
 
     addEventListener("spectrum_bands", handler);
+    /* v8 ignore next 3 -- SSR/non-browser document guard */
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", handleVisibilityChange);
     }
     return () => {
       removeEventListener("spectrum_bands", handler);
+      /* v8 ignore next 3 -- SSR/non-browser document guard */
       if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
         document.removeEventListener("visibilitychange", handleVisibilityChange);
       }

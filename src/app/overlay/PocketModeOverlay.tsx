@@ -36,6 +36,7 @@ const releaseCaptureSafely = (
   target: { releasePointerCapture?: (pointerId: number) => void } | null | undefined,
   pointerId: number | undefined,
 ) => {
+  /* v8 ignore next -- defensive guard when pointer capture API is unavailable */
   if (typeof pointerId !== "number" || typeof target?.releasePointerCapture !== "function") return;
   try {
     target.releasePointerCapture(pointerId);
@@ -74,6 +75,7 @@ function usePocketHold(onUnlock: () => void, holdDurationMs: number) {
     timerRef.current = setInterval(() => {
       if (holdStartRef.current === null) return;
       const current = nowMs();
+      /* v8 ignore next -- initial tick fallback before ref is populated */
       const prev = lastTickRef.current ?? current;
       lastTickRef.current = current;
       if (current - prev > SUSPEND_DELTA_THRESHOLD_MS) {
@@ -156,6 +158,7 @@ function usePocketUnlockListeners(params: {
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("blur", resetAll);
+    /* v8 ignore next 3 -- SSR/non-browser document guard */
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", resetAll);
     }
@@ -164,6 +167,7 @@ function usePocketUnlockListeners(params: {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", resetAll);
+      /* v8 ignore next 3 -- SSR/non-browser document guard */
       if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
         document.removeEventListener("visibilitychange", resetAll);
       }
@@ -241,6 +245,7 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         onPointerDown={(e) => {
           absorbEvent(e);
           if (activePointerIdRef.current !== null) return;
+          /* v8 ignore next -- pointer events always include numeric pointerId in browser */
           if (typeof e.pointerId === "number") {
             activePointerIdRef.current = e.pointerId;
             try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }

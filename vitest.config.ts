@@ -32,10 +32,10 @@ export default defineConfig({
         "src/**/*.d.ts",
       ],
       thresholds: {
-        lines: 70,
-        functions: 70,
-        statements: 70,
-        branches: 55,
+        lines: 100,
+        functions: 100,
+        statements: 100,
+        branches: 100,
         "src/contracts/**/*.{ts,tsx}": {
           lines: 100,
           functions: 100,

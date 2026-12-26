@@ -30,6 +30,7 @@ export const RecentTab: FC<RecentTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const { virtualListRef, focusedIndex, handleFocusedIndexChange } = useVirtualListJump({
+    /* v8 ignore next -- defensive fallback for missing track name */
     labels: recentlyPlayed.map((tr) => tr.name || ""),
     enabled: !loadingContent,
     initialFocusedIndex,

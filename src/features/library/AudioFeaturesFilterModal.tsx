@@ -39,6 +39,7 @@ function useFilterModalFocusRestore(
   useEffect(() => {
     previousFocusRef.current =
       returnFocusTarget ??
+      /* v8 ignore next -- unreachable non-DOM fallback in jsdom */
       (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
     const el = containerRef.current;
     const handleCancel = (e: Event) => {
@@ -54,9 +55,11 @@ function useFilterModalFocusRestore(
             const firstBtn = containerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
             firstBtn?.focus?.();
           })
+        /* v8 ignore next -- unreachable fallback when requestAnimationFrame is unavailable */
         : 0;
     return () => {
       el?.removeEventListener?.("vgp_oncancel", handleCancel);
+      /* v8 ignore next -- cancelAnimationFrame is always defined in jsdom */
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }

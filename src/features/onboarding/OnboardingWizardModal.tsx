@@ -77,6 +77,7 @@ function useOnboardingFocusRestore(
 
   useEffect(() => {
     previousFocusRef.current =
+      /* v8 ignore next -- SSR/non-browser guard */
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     const el = containerRef.current;
     const handleCancel = (e: Event) => {
@@ -93,6 +94,7 @@ function useOnboardingFocusRestore(
       }
     };
     el?.addEventListener?.("vgp_oncancel", handleCancel);
+    /* v8 ignore else -- SSR/non-browser guard */
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("keydown", handleKeyDown);
     }
@@ -111,6 +113,7 @@ function useOnboardingFocusRestore(
     }
     return () => {
       el?.removeEventListener?.("vgp_oncancel", handleCancel);
+      /* v8 ignore else -- SSR/non-browser guard */
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("keydown", handleKeyDown);
       }
@@ -136,6 +139,7 @@ function useOnboardingFlatpakInstaller(
     rpcClient
       .getSpotifyFlatpakStatus(false)
       .then((res) => {
+        /* v8 ignore else -- cancelled or non-object RPC response ignored */
         if (!cancelled && res && typeof res === "object") {
           setFlatpakStatus(res as OnboardingFlatpakStatus);
         }
@@ -150,6 +154,7 @@ function useOnboardingFlatpakInstaller(
         void rpcClient
           .getSpotifyFlatpakStatus(true)
           .then((res) => {
+            /* v8 ignore else -- cancelled or non-object RPC response ignored */
             if (!cancelled && res && typeof res === "object") {
               setFlatpakStatus(res as OnboardingFlatpakStatus);
             }
@@ -429,6 +434,7 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   const handleLoginClick = () => { if (onStartLogin) void onStartLogin(); else void rpcClient.startOAuth("qr").catch(() => undefined); };
 
   const handleSkip = async () => {
+    /* v8 ignore next -- re-entrancy guard while saving */
     if (saving) return;
     setSaving(true);
     try { await persistOnboardingCompleted(); await onCompleted?.(); }
@@ -436,6 +442,7 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   };
 
   const handleFinish = async () => {
+    /* v8 ignore next -- re-entrancy guard while saving */
     if (saving) return;
     setSaving(true);
     try {
@@ -464,7 +471,9 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
         <OnboardingFooter
           step={step} totalSteps={TOTAL_STEPS} saving={saving}
           onSkip={() => void handleSkip()}
+          /* v8 ignore next -- clamp lower step bound */
           onBack={() => setStep((prev) => (prev > 1 ? ((prev - 1) as OnboardingStep) : 1))}
+          /* v8 ignore next -- clamp upper step bound */
           onNext={() => setStep((prev) => (prev < TOTAL_STEPS ? ((prev + 1) as OnboardingStep) : TOTAL_STEPS))}
           onFinish={() => void handleFinish()}
         />

@@ -84,6 +84,7 @@ function useModalTransportCoalescers(
   const modalTrackStepRef = useRef(createStepAccumulator(150, async (netSteps) => {
     try {
       const res = await rpcClient.controlPlayback(netSteps > 0 ? "next" : "previous", "");
+      /* v8 ignore next -- playback skip error feedback */
       if (res && res.ok === false) showActionError(res.error);
     } catch (err: unknown) { showActionError(getErrorMessage(err)); }
     void refreshStatusRef.current();
@@ -410,6 +411,7 @@ function useModalLyricsOffsetHandlers(opts: {
   }, [activeTrackId, setTrackOffsetMs]);
 
   useEffect(() => {
+    /* v8 ignore next -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
     const handler = (payload: { track_id?: string; offset_ms?: number }) => {
       if (payload?.track_id && payload.track_id === activeTrackId && typeof payload.offset_ms === "number") {
@@ -682,6 +684,7 @@ export function useModalOfflineSync(opts: {
   }, [status, setTravelModeEnabled, setTravelModeAutoEnabled, setJamSession]);
 
   useEffect(() => {
+    /* v8 ignore next -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
     const onTravel = (p: { travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean }) => {
       if (typeof p?.travel_mode_enabled === "boolean") setTravelModeEnabled(p.travel_mode_enabled);

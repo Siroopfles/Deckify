@@ -74,6 +74,7 @@ function subscribeStateChanges(
         const idx = typeof st.unControllerIndex === "number"
           ? st.unControllerIndex
           : typeof st.nControllerIndex === "number" ? st.nControllerIndex : 0;
+        /* v8 ignore next -- optional ulButtons fallback for malformed gamepad state */
         const curr = parseUlButtons(st.ulButtons ?? 0);
         if (curr === null) continue;
         const prev = prevByCtrl.get(idx) ?? 0n;

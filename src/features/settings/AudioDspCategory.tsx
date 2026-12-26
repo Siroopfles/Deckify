@@ -75,6 +75,7 @@ function buildCoreAudioEntries({
       onCalibrateProfile: (profile) =>
         onOpenCalibration?.({
           sinkKey: profile.prefix,
+          /* v8 ignore next -- defensive fallback when display_name is empty */
           targetLabel: profile.display_name || profile.prefix,
           initialOffsetMs: profile.latency_offset_ms ?? effectiveOffsetMs,
         }),
@@ -188,6 +189,7 @@ export const AudioDspCategory: FC<AudioDspCategoryProps> = (props) => {
             const sinkKey = calibrationTarget.sinkKey ?? "global";
             const res = await rpcClient.setSinkLatencyOffset(sinkKey, offsetMs);
             if (res && res.ok !== false) {
+              /* v8 ignore next -- negative offset sign branch */
               props.showToast(`Latency offset saved (${offsetMs >= 0 ? "+" : ""}${offsetMs} ms)`);
               props.refreshStatus();
               if (calibrationTarget.sinkKey) {

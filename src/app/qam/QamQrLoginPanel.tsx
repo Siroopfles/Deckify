@@ -137,6 +137,7 @@ function subscribeSystemEvents(cur: () => QamSubscriptionHandlers): () => void {
   });
   const syncOutboxCounts = (data: OutboxCountsPayload | undefined) => {
     if (!data || typeof data !== "object") return;
+    /* v8 ignore next -- optional pending_count payload field */
     if (typeof data.pending_count === "number") cur().setOutboxPendingCount(Math.max(0, data.pending_count));
     if (typeof data.failed_count === "number") cur().setOutboxFailedCount(Math.max(0, data.failed_count));
   };

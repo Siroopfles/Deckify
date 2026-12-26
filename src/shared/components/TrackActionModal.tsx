@@ -133,6 +133,7 @@ function useTrackModalFocus(params: {
       if (!previousFocusRef.current) {
         previousFocusRef.current =
           returnFocusTarget ??
+          /* v8 ignore next -- SSR guard when document is unavailable */
           (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
       }
       const rafId =
@@ -300,6 +301,7 @@ function renderTrackNavigationRows({
         <InteractiveRow
           onClick={() => {
             onClose();
+            /* v8 ignore next -- defensive fallback guarded by artist_id/artist check above */
             onOpenArtist({ id: actionTrack.artist_id || "", name: actionTrack.artist || "" });
           }}
           style={{ gap: 10 }}
@@ -313,6 +315,7 @@ function renderTrackNavigationRows({
           onClick={() => {
             onClose();
             onOpenAlbum({
+              /* v8 ignore next -- defensive fallback guarded by album_id check above */
               id: actionTrack.album_id || "",
               name: actionTrack.album || "",
               artist: actionTrack.artist || "",

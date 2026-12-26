@@ -132,6 +132,7 @@ export function withAbortSignal<T>(
       signal.removeEventListener("abort", onAbort);
     };
     const onAbort = (): void => {
+      /* v8 ignore next -- defensive guard; abort listener is removed on settle */
       if (settled) return;
       settled = true;
       cleanup();

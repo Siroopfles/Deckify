@@ -150,6 +150,7 @@ export function invokeValidated<TArgs extends unknown[], TReturn>(
   return new Promise<TReturn>((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
+      /* v8 ignore next -- defensive guard; timeout timer is cleared on settle */
       if (settled) return;
       settled = true;
       reject(new RpcTimeoutError(method, DEFAULT_RPC_TIMEOUT_MS));

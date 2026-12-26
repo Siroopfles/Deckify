@@ -86,6 +86,7 @@ function useModalFocusRestore(
   useEffect(() => {
     previousFocusRef.current =
       returnFocusTarget ??
+      /* v8 ignore next -- SSR guard when document is unavailable */
       (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
     const rafId =
       typeof requestAnimationFrame === "function"
@@ -93,8 +94,10 @@ function useModalFocusRestore(
             const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
             target?.focus?.();
           })
+        /* v8 ignore next -- fallback when requestAnimationFrame is unavailable */
         : 0;
     return () => {
+      /* v8 ignore else -- skip cancelAnimationFrame when rAF was unavailable */
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }

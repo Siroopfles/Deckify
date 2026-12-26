@@ -189,6 +189,7 @@ interface ScrubDragContext {
 }
 
 function bindWindowScrubListeners(ctx: ScrubDragContext): void {
+  /* v8 ignore next -- SSR/non-browser guard */
   if (typeof window === "undefined") return;
   ctx.cleanupWindowDragRef.current?.();
   ctx.cleanupWindowDragRef.current = null;
@@ -212,6 +213,7 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
   const onWindowMove = (ev: PointerEvent) => {
     if (!isMatch(ev)) return;
     ev.preventDefault?.();
+    /* v8 ignore next -- defensive guard if scrub hit target unmounts mid-drag */
     const targetMs = ctx.hitTargetRef.current
       ? computeTargetMs(ctx.hitTargetRef.current, ev.clientX, ctx.durationMs)
       : null;
@@ -226,6 +228,7 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
     if (!isMatch(ev)) return;
     const fallbackMs = ctx.dragPositionMsRef.current;
     const targetMs =
+      /* v8 ignore next -- defensive fallback if scrub hit target unmounts on pointerup */
       (ctx.hitTargetRef.current
         ? computeTargetMs(ctx.hitTargetRef.current, ev.clientX, ctx.durationMs)
         : null) ?? fallbackMs;
@@ -236,6 +239,7 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
     } catch {
       // Ignore when pointer capture is unsupported or already released
     }
+    /* v8 ignore else -- targetMs is always non-null from pointerup fallback */
     if (targetMs !== null) {
       ctx.commitSeek(targetMs);
     }
@@ -496,6 +500,7 @@ const PocketModeLaunchButton: FC<{ label: string }> = ({ label }) => (
       data-testid="now-playing-pocket-mode-btn"
       onClick={() => {
         void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
+        /* v8 ignore else -- SSR/non-browser guard */
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
         }

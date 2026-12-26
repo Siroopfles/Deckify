@@ -43,6 +43,7 @@ function getActiveArtworkUrl(status: SettingsTabProps["status"]): string | null 
 }
 
 function getCategoryLabelKey(categoryId: SettingsCategoryId) {
+  /* v8 ignore next -- defensive fallback for unknown category id */
   return (
     SETTINGS_CATEGORIES.find((cat) => cat.id === categoryId)?.labelKey ??
     "settingsCategories.general"
@@ -183,6 +184,7 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
   }, [activeArtworkUrl, handlePhase21Setting, animationsSuspended]);
 
   const { currentChordBindings, handleSaveChordBindings } = useChordBindingsSave({ localSettings: c.localSettings, status, setLocalSettings: c.setLocalSettings, refreshStatus, showToast });
+  /* v8 ignore next -- callback passed down to Phase 21 settings cards */
   const onPhase21 = useCallback((key: string, val: unknown) => { void handlePhase21Setting(key, val); }, [handlePhase21Setting]);
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;

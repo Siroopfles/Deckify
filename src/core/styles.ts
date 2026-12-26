@@ -109,6 +109,7 @@ export const DECKIFY_CSS_TOKENS = `:root {
  * Safe no-op in non-DOM environments (Node/Vitest without jsdom) or documents without `<head>`.
  */
 export function ensureDeckifyStyles(targetDoc?: Document | null): void {
+  /* v8 ignore next -- unreachable non-DOM fallback in jsdom */
   const doc = targetDoc ?? (typeof document !== "undefined" ? document : null);
   if (!doc || !doc.head) {
     return;

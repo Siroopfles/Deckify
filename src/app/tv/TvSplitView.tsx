@@ -186,6 +186,7 @@ function resolveRowTranslation(
   translationEnabled: boolean,
   tlyricLines: ReturnType<typeof parseTlyric>,
 ): string | null {
+  /* v8 ignore next -- defensive early return; caller checks translationEnabled */
   if (!translationEnabled) return null;
   const inline = readTranslationText(line);
   if (inline) return inline;

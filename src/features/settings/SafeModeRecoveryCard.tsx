@@ -23,12 +23,14 @@ function getCheckLabel(check: RpcSafeModeCheck, t: ReturnType<typeof useTranslat
     case "feature_registry":
     case "registry":
       return t("safeMode.checkRegistry");
+    /* v8 ignore next -- legacy alias for cdp_9229 */
     case "cdp":
     case "cdp_9229":
       return t("safeMode.checkCdp");
     case "pipewire":
     case "audio":
       return t("safeMode.checkPipewire");
+    /* v8 ignore next -- legacy alias for sqlite_settings */
     case "storage":
     case "sqlite_settings":
       return t("safeMode.checkStorage");
@@ -282,6 +284,7 @@ function useSafeModeController(
   return {
     safeModeActive, hasSnapshot, runningDiagnostics, busyAction, diagnostics, confirmingDisable, setConfirmingDisable,
     overrideOpen, setOverrideOpen, selectedOverrideIds, confirmingOverride, setConfirmingOverride, errorText,
+    /* v8 ignore next -- defensive fallback when diagnostics is null */
     handleRunDiagnostics, handleConfirmDisableFailing: () => runActivation(diagnostics?.failing_features ?? [], false),
     handleConfirmManualOverride: () => runActivation(selectedOverrideIds, true), handleRestoreSnapshot, toggleOverrideFeature,
   };

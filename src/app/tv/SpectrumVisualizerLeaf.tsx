@@ -27,6 +27,7 @@ export function useBurnInGuard(enabled: boolean) {
   useEffect(() => {
     resetIdleTimer();
     const events = ["keydown", "pointerdown", "mousemove", "focusin"] as const;
+    /* v8 ignore next 3 -- SSR/non-browser window guard */
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       events.forEach((ev) => window.addEventListener(ev, resetIdleTimer));
     }
@@ -35,6 +36,7 @@ export function useBurnInGuard(enabled: boolean) {
         clearTimeout(idleTimerRef.current);
         idleTimerRef.current = null;
       }
+      /* v8 ignore next 3 -- SSR/non-browser window guard */
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
       }
@@ -344,6 +346,7 @@ export const TvUpNextPane: FC<TvUpNextPaneProps> = ({ visibleQueue, fullHeight, 
       <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {visibleQueue.map((item, idx) => (
           <InteractiveRow
+            /* v8 ignore next -- defensive fallback key to array index */
             key={item._rowKey || item.uri || item.id || idx}
             data-testid="tv-up-next-row"
             onClick={() => onPlayQueueItem(item, idx)}

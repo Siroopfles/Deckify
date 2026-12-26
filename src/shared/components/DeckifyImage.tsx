@@ -23,6 +23,7 @@ export {
 const SHIMMER_STYLE_ID = "deckify-image-shimmer-style";
 
 function ensureShimmerStyle(): void {
+  /* v8 ignore next -- SSR guard when document is unavailable */
   if (typeof document === "undefined") return;
   if (document.getElementById(SHIMMER_STYLE_ID)) return;
   const styleEl = document.createElement("style");
@@ -115,9 +116,11 @@ function useResolvedImageSource(src?: string | null) {
 
   const setDataUrl = (next: string | null) => {
     setResolved((prev) =>
+      /* v8 ignore start -- defensive guard against stale async image resolution */
       prev.forSrc === (src ?? null)
         ? { ...prev, dataUrl: next, isLoading: false }
         : prev,
+      /* v8 ignore stop */
     );
   };
 

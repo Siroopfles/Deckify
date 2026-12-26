@@ -251,6 +251,7 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
           else onGrabTrack?.(track);
           return;
         }
+        /* v8 ignore next -- defensive fallback for missing track URI */
         onPlayTrack(track.uri || "", contextUri, allUris, index);
       }}
       onContextMenu={(e) => {

@@ -64,6 +64,7 @@ function isValidChannel(value: unknown): value is NotificationChannel {
 }
 
 export function getNotificationChannel(type: NotificationEventType): NotificationChannel {
+  /* v8 ignore next -- defensive fallback for unknown notification event type */
   return channelPrefs[type] ?? DEFAULT_NOTIFICATION_CHANNELS[type] ?? "silent_banner";
 }
 

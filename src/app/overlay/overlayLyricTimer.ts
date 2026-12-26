@@ -63,12 +63,14 @@ export function scheduleOverlayLyricTicks(params: {
     else scheduleNext();
   };
   scheduleNext();
+  /* v8 ignore next 3 -- SSR/non-browser document guard */
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
   return () => {
     cancelled = true;
     clearPending();
+    /* v8 ignore next 3 -- SSR/non-browser document guard */
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     }

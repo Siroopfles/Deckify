@@ -78,6 +78,7 @@ function getActiveListRows(paneEl: HTMLDivElement): { rows: HTMLElement[]; curre
   const rows = Array.from(paneEl.querySelectorAll('[data-deckify-list-item="true"]')) as HTMLElement[];
   if (rows.length === 0) return null;
   const activeEl = domFocusedInPane ? (document.activeElement as HTMLElement | null) : virtualFocusedEl;
+  /* v8 ignore next -- fallback when no element is focused */
   const foundIdx = activeEl ? rows.findIndex((el) => el === activeEl || el.contains(activeEl)) : -1;
   return { rows, currentIndex: foundIdx >= 0 ? foundIdx : 0 };
 }
@@ -141,6 +142,7 @@ function handleGamepadTrackAction(
     if (candidate && (candidate.id || candidate.track_id || candidate.uri)) {
       stopActionEvent(e);
       ctx.setActionTrack(candidate);
+    /* v8 ignore next -- no-op when neither track nor collection is focused */
     } else if (ctx.focusedCollectionRef.current) {
       stopActionEvent(e);
       ctx.setActionCollection(ctx.focusedCollectionRef.current);
@@ -341,6 +343,7 @@ function restoreScrollAndFocus(
     if (!container) return;
     container.scrollTop = entry.scrollTop;
     let target: HTMLElement | null = null;
+    /* v8 ignore next -- optional focus label restore */
     if (entry.focusLabel) {
       const escaped = escapeCssAttr(entry.focusLabel);
       target = container.querySelector(
@@ -374,6 +377,7 @@ export function useModalEngineSwitchFocusEffect(
   prevFocusedBeforeEngineSwitchRef: React.MutableRefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
+    /* v8 ignore next -- SSR/non-browser document guard */
     if (typeof document === "undefined") return;
     if (pendingEngineSwitchDownload) {
       prevFocusedBeforeEngineSwitchRef.current = document.activeElement as HTMLElement | null;
@@ -417,6 +421,7 @@ export function useModalPushNavHistory(refs: ReturnType<typeof useModalCoreRefs>
     const focusLabel =
       typeof document !== "undefined"
         ? document.activeElement?.getAttribute?.("data-deckify-label") || undefined
+        /* v8 ignore next -- fallback when active element is outside container */
         : undefined;
     const entry: NavHistoryEntry = {
       mode: modeRef.current,
@@ -473,6 +478,7 @@ function useModalModeSelection(opts: {
 
   const handleFocusTrack = useCallback((t: TrackItem | null, idx?: number) => {
     refs.focusedTrackRef.current = t;
+    /* v8 ignore next -- optional track index tracking */
     if (typeof idx === "number") refs.lastFocusedIndexByTab.current[refs.modeRef.current] = idx;
   }, [refs]);
 

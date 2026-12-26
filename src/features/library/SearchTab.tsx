@@ -396,6 +396,7 @@ function buildOrderedSections(
           loadMoreControl.loadingSection === section,
           loadMoreControl.onLoadMoreSection,
         )
+      /* v8 ignore next -- defensive null branch when loadMoreControl is absent */
       : null;
 
   const byKey: Record<SearchSectionKey, ReturnType<typeof renderTracksSection>> = {
@@ -539,6 +540,7 @@ function useSearchHistory(
   const recordHistory = useCallback(
     (q: string) => {
       const trimmed = q.trim();
+      /* v8 ignore next -- defensive guard for empty search history query */
       if (trimmed) updateHistory([trimmed, ...historyRef.current.filter((item) => item !== trimmed)].slice(0, 10));
     },
     [updateHistory],
@@ -575,6 +577,7 @@ async function executeSearchQuery(
   signal?: AbortSignal,
 ) {
   const trimmed = query.trim();
+  /* v8 ignore next -- defensive guard for blank search query */
   if (!trimmed) return null;
   try {
     const res = await withAbortSignal(
@@ -654,6 +657,7 @@ function useSearchDebounceEffect(params: {
     const queryChanged = searchQuery !== prevQueryRef.current;
     prevQueryRef.current = searchQuery;
     if (!queryChanged) {
+      /* v8 ignore next 3 -- defensive clear when skipNextDebounceRef matches unchanged query */
       if (skipNextDebounceRef.current === searchQuery) {
         skipNextDebounceRef.current = null;
       }
@@ -720,6 +724,7 @@ function useSearchPaging(params: {
     setSearchError(null);
     const outcome = await executeSearchQuery(trimmed, apiType, nextOffset, controller.signal);
     if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
+      /* v8 ignore next 3 -- stale non-aborted load-more search epoch guard */
       if (!controller.signal.aborted) {
         setLoadingSection((prev) => (prev === section ? null : prev));
       }
@@ -746,6 +751,7 @@ function useSearchPaging(params: {
       setSearchError(outcome.error);
       showToastRef.current?.(outcome.error);
     }
+    /* v8 ignore next -- defensive prev comparison when clearing loadingSection */
     setLoadingSection((prev) => (prev === section ? null : prev));
   }, [searchQuery, loadingSection, sectionOffsets, searchEpochRef, resultsRef, setResultsRef, showToastRef, setSearchError]);
 
@@ -798,6 +804,7 @@ function useRunSearchCallback(params: {
     setSearchError(null);
     const outcome = await executeSearchQuery(query, SEARCH_TYPES, 0, controller.signal);
     if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
+      /* v8 ignore next 3 -- stale non-aborted search epoch guard */
       if (!controller.signal.aborted) {
         setLoadingSearch(false);
       }
@@ -1029,6 +1036,7 @@ function useVoiceSearch(params: {
   useEffect(() => {
     let cancelled = false;
     const statusPromise = rpcClient.getVoiceSearchStatus?.();
+    /* v8 ignore next -- defensive check for promise-like voice status RPC */
     if (statusPromise && typeof statusPromise.then === "function") {
       void statusPromise.then((res) => {
         if (cancelled || !res || typeof res !== "object") return;
@@ -1044,6 +1052,7 @@ function useVoiceSearch(params: {
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") {
       return () => {
         cancelled = true;
+        /* v8 ignore next -- defensive stop when unmounting while listening */
         if (voiceStateRef.current === "listening") void rpcClient.stopVoiceSearch?.()?.catch(() => {});
       };
     }

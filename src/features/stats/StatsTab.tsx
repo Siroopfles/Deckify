@@ -85,6 +85,7 @@ function useResetModalFocus(onCancel: () => void) {
 
   useEffect(() => {
     previousFocusRef.current =
+      /* v8 ignore next -- SSR/non-browser guard */
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     const rafId =
       typeof requestAnimationFrame === "function"
@@ -100,6 +101,7 @@ function useResetModalFocus(onCancel: () => void) {
         onCancelRef.current();
       }
     };
+    /* v8 ignore else -- SSR/non-browser guard */
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", onKeyDown, true);
     }
@@ -107,6 +109,7 @@ function useResetModalFocus(onCancel: () => void) {
       if (typeof cancelAnimationFrame === "function" && rafId) {
         cancelAnimationFrame(rafId);
       }
+      /* v8 ignore else -- SSR/non-browser guard */
       if (typeof window !== "undefined") {
         window.removeEventListener("keydown", onKeyDown, true);
       }
@@ -679,6 +682,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
       if (requestId !== requestIdRef.current) return;
       setError("Failed to load listening stats.");
     }
+    /* v8 ignore else -- stale request ID ignored */
     if (requestId === requestIdRef.current) {
       setLoading(false);
     }
@@ -692,6 +696,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
 }
 
 function hasStatsData(stats: ListeningStatsResponse | null): boolean {
+  /* v8 ignore next -- defensive guard when stats is null */
   if (!stats) return false;
   if ((stats.total_ms ?? 0) > 0) return true;
   const lists = [

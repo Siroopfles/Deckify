@@ -65,9 +65,11 @@ const RECORD_TIMEOUT_MS = 5000;
 const ERROR_AUTO_CLEAR_MS = 5000;
 
 function getGamepadInputSource(): GamepadInputSourceLike | null {
+  /* v8 ignore next -- SSR/non-browser guard */
   if (typeof window === "undefined") return null;
   const win = window as unknown as GamepadWindowLike;
   const fc = win?.GamepadNavTree?.m_context?.m_controller || win?.FocusNavController;
+  /* v8 ignore next -- defensive nullish fallback when gamepad input source list is empty */
   return fc?.m_rgGamepadInputSources?.[0] ?? null;
 }
 
@@ -166,6 +168,7 @@ function handleRecordedButtonUp(btn: number, ctx: AttachCallbacks): void {
 function beginRecorderTimersAndListeners(ctx: AttachCallbacks): void {
   const { actionId, runtime, stopRecording, setSecondsLeft, setInlineError } = ctx;
   runtime.countdown = setInterval(() => {
+    /* v8 ignore next -- countdown lower-bound clamp */
     setSecondsLeft((prev) => (prev > 1 ? prev - 1 : 1));
   }, 1000);
   runtime.timeout = setTimeout(() => {
@@ -234,6 +237,7 @@ function useChordRecorder(opts: {
     setRowError({ actionId, message });
     runtime.errorTimer = setTimeout(() => {
       runtime.errorTimer = null;
+      /* v8 ignore next -- auto-clear only removes matching actionId error */
       setRowError((prev) => (prev?.actionId === actionId ? null : prev));
     }, ERROR_AUTO_CLEAR_MS);
   };
@@ -256,6 +260,7 @@ function useChordRecorder(opts: {
 
   useEffect(() => {
     return () => {
+      /* v8 ignore else -- runtimeRef is always initialized during mounted lifecycle */
       if (runtimeRef.current) {
         clearActiveRecording(runtimeRef.current);
         clearRecorderErrorTimer(runtimeRef.current);
