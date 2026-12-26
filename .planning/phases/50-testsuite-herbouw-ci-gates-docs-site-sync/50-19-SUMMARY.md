@@ -64,6 +64,7 @@ completed: "2026-12-26"
 
 ### Task 1: Harde 100% Coverage (Python & Vitest, D-02)
 - **Python (`100.00%`):**
+  - Earlier R1–R11 suites & stabilization (`604becc`, `84faa46`, `7e72a52`, `6367a47`, `2918e06`, `688873c`, `dee838a`, `6faaec6`, `531f2db`, `ad53319`, `ed0d356`, `755bdb9`, `a7a2cc4`), plus `TYPE_CHECKING` exclusion and verified unreachable Python annotations (`830665b`, `795bca4`, `6e3de6a`).
   - `f23aaa9` + `0423853`: `tests/unit/test_py_r12_100.py` + `pyproject.toml` `fail_under = 100` + alle 7 floors in `scripts/coverage_ratchet.json` op `100.0`.
   - `fe690d5` / `480da76`: `# pragma: no branch -- py3.11 arc quirk; tested in test_py_r12_100.py` op `py_modules/domains/playback/radio.py:359` (117 chars).
   - Verified CI: `TOTAL 27046 stmts, 0 miss, 9592 br, 0 brpart — 100.00%`.
@@ -77,7 +78,14 @@ completed: "2026-12-26"
   - Final CI (`51957917236`): **`Test Files 196 passed (196) | Tests 1667 passed (1667) | All files | 100 | 100 | 100 | 100`**.
 
 ### Task 2: ESLint-cap 122 → 0 (TEST-09, D-06)
-- Afgerond in `3ab0aa06`: laatste 19 warnings weggewerkt naar **0**, `--max-warnings=0` in `.github/workflows/ci.yml`, `warn`-regels gepromoveerd naar `error`.
+- Cap-route: **122** (pre-Phase 50) → **20** (`50-12`) → **0** (`3ab0aa0`, `50-19`).
+- Afgerond in `3ab0aa0`: laatste 19 warnings weggewerkt naar **0**, `--max-warnings=0` in `.github/workflows/ci.yml`, `warn`-regels gepromoveerd naar `error`.
+
+### Overige fixes & stabilisatie tussen `50-18` (`bfb2157`) en `50-19` (R1–R11)
+- **Lint & types:** 433 ruff lint-fixes, `cutscene` `contextlib`-import en Windows test-skips (`b35c7ee`); `mypy`-fixes in `StorageSchemaMixin` (`b7c9b23`); ruff-fixes in R3–R9 tests (`ee42a73`, `bbbe6b9`, `caff3ff`, `1e030f4`, `9a87896`, `654106b`, `122693e`).
+- **Contract- & expectation-uitlijning:** 18 verouderde Phase 48/49 test-expectations gelijkgetrokken met de huidige contracts (`ec3ec13`).
+- **Flakes, races & budgets:** `FakeClock` settle race fix + strakkere theater-allowlists (`1cd93b8`), 3 testbestanden terug onder file-size allowlist ceilings (`c7e9ab1`), `test_offline_downloads` concurrent patch leak fix (`7efcefb`), `asyncio.sleep(10)` → `Event().wait()` in `test_py_r4_domains` (`934d849`).
+- **Vitest vroege rondes (R1–R8):** van baseline `75.65%` stmts / `65.00%` branches / `71.18%` funcs / `79.55%` lines naar `95.11%` / `86.11%` / `93.44%` / `96.89%` vóór R12 (`604becc`, `7e72a52`, `6367a47`, `2918e06`, `688873c`, `dee838a`, `531f2db`, `ad53319`).
 
 ### Task 3: Parity-baseline & `bench_suite.py` echte meting (OPS-12, D-07)
 - Afgerond in `32e37266`: `scripts/bench_suite.py` echte Deckify-meting + `.planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/50-PARITY-BASELINE.json` vastgelegd.
