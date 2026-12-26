@@ -190,6 +190,17 @@ describe("modalChordHandlers", () => {
     });
     expect(setActionCollection).toHaveBeenCalledWith(col);
 
+    // No-op on Y when neither track nor collection is focused
+    setActionTrack.mockClear();
+    setActionCollection.mockClear();
+    handleGamepadAction("Y", e, {
+      ...baseCtx,
+      focusedTrackRef: { current: null },
+      focusedCollectionRef: { current: null },
+    });
+    expect(setActionTrack).not.toHaveBeenCalled();
+    expect(setActionCollection).not.toHaveBeenCalled();
+
     // Lyrics nudge
     handleGamepadAction("X", e, { ...baseCtx, modeRef: { current: "lyrics" } });
     handleGamepadAction("Y", e, { ...baseCtx, modeRef: { current: "lyrics" } });
@@ -274,8 +285,25 @@ describe("modalChordHandlers", () => {
     expect(c7.setTvLayoutOverride).toHaveBeenCalledWith("handheld");
     expect(c7.setMode).toHaveBeenCalledWith("now_playing");
 
-    // Pop nav history
+    // Pop nav history with and without focusLabel, restoring scrollTop and focus
+    const pane = document.createElement("div");
+    const item0 = document.createElement("div");
+    item0.setAttribute("data-deckify-list-item", "true");
+    item0.setAttribute("data-deckify-label", "Item 0");
+    item0.focus = vi.fn();
+    const item1 = document.createElement("div");
+    item1.setAttribute("data-deckify-list-item", "true");
+    item1.setAttribute("data-deckify-label", "Item 1");
+    item1.focus = vi.fn();
+    pane.appendChild(item0);
+    pane.appendChild(item1);
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+
     const c8 = mkCtx({
+      contentPaneRef: { current: pane },
       navigationHistoryRef: {
         current: [
           {
@@ -292,6 +320,28 @@ describe("modalChordHandlers", () => {
     });
     handleModalCancelEvent(mkEvent(), c8);
     expect(c8.setMode).toHaveBeenCalledWith("albums");
+    expect(pane.scrollTop).toBe(42);
+    expect(item1.focus).toHaveBeenCalledTimes(1);
+
+    const c8Fallback = mkCtx({
+      contentPaneRef: { current: pane },
+      navigationHistoryRef: {
+        current: [
+          {
+            mode: "liked",
+            activeAlbum: null,
+            activeArtist: null,
+            activePlaylist: null,
+            activeShow: null,
+            scrollTop: 12,
+          },
+        ],
+      },
+    });
+    handleModalCancelEvent(mkEvent(), c8Fallback);
+    expect(pane.scrollTop).toBe(12);
+    expect(item0.focus).toHaveBeenCalledTimes(1);
+    rafSpy.mockRestore();
 
     // Clear active album / search query
     const c9 = mkCtx({ activeAlbumRef: { current: { id: "a1" } as any } });

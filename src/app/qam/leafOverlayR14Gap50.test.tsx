@@ -306,6 +306,65 @@ describe("leafOverlayR14Gap50 — QamControlsLeaf", () => {
       emitApiEvent("voice_search_state", { state: "listening" });
     });
 
+    // Non-promise return and malformed/post-unmount voice search status responses
+    mockRpc.getVoiceSearchStatus.mockReturnValueOnce(undefined);
+    const nonPromise = render(
+      <QamMiniPlayer
+        trackMeta={baseTrack}
+        isPlaying={false}
+        serverPositionMs={0}
+        durationMs={180000}
+        isPodcast={false}
+        playbackSpeed={1.0}
+        shuffleState={false}
+        repeatState="off"
+        isLiked={false}
+        {...callbacks}
+      />,
+    );
+    await act(async () => { await flush(); });
+    nonPromise.unmount();
+
+    mockRpc.getVoiceSearchStatus.mockResolvedValueOnce(null);
+    const malformed = render(
+      <QamMiniPlayer
+        trackMeta={baseTrack}
+        isPlaying={false}
+        serverPositionMs={0}
+        durationMs={180000}
+        isPodcast={false}
+        playbackSpeed={1.0}
+        shuffleState={false}
+        repeatState="off"
+        isLiked={false}
+        {...callbacks}
+      />,
+    );
+    await act(async () => { await flush(); });
+    malformed.unmount();
+
+    let resolveLate!: (v: unknown) => void;
+    mockRpc.getVoiceSearchStatus.mockReturnValueOnce(new Promise((r) => { resolveLate = r; }));
+    const lateUnmount = render(
+      <QamMiniPlayer
+        trackMeta={baseTrack}
+        isPlaying={false}
+        serverPositionMs={0}
+        durationMs={180000}
+        isPodcast={false}
+        playbackSpeed={1.0}
+        shuffleState={false}
+        repeatState="off"
+        isLiked={false}
+        {...callbacks}
+      />,
+    );
+    lateUnmount.unmount();
+    await act(async () => {
+      resolveLate({ available: true, enabled: true, state: "listening" });
+      await flush();
+    });
+
     // Also cover QamPodcastControls default 1.0x style and focus/blur
     const { container } = render(
       <QamPodcastControls playbackSpeed={1.0} onSeekDelta={vi.fn()} onCycleSpeed={vi.fn()} />,

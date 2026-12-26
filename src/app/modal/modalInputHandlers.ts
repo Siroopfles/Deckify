@@ -18,9 +18,7 @@ function restoreScrollAndFocus(
     if (!container) return;
     container.scrollTop = entry.scrollTop;
     let target: HTMLElement | null = null;
-    /* v8 ignore start -- optional focus label restore */
     if (entry.focusLabel) {
-    /* v8 ignore stop -- end optional focus label restore */
       const escaped = escapeCssAttr(entry.focusLabel);
       target = container.querySelector(
         `[data-deckify-list-item="true"][data-deckify-label="${escaped}"]`,
@@ -99,9 +97,7 @@ function getActiveListRows(paneEl: HTMLDivElement): { rows: HTMLElement[]; curre
   const rows = Array.from(paneEl.querySelectorAll('[data-deckify-list-item="true"]')) as HTMLElement[];
   if (rows.length === 0) return null;
   const activeEl = domFocusedInPane ? (document.activeElement as HTMLElement | null) : virtualFocusedEl;
-  /* v8 ignore start -- fallback when no element is focused */
   const foundIdx = activeEl ? rows.findIndex((el) => el === activeEl || el.contains(activeEl)) : -1;
-  /* v8 ignore stop -- end fallback when no element is focused */
   return { rows, currentIndex: foundIdx >= 0 ? foundIdx : 0 };
 }
 
@@ -164,9 +160,7 @@ function handleGamepadTrackAction(
     if (candidate && (candidate.id || candidate.track_id || candidate.uri)) {
       stopActionEvent(e);
       ctx.setActionTrack(candidate);
-    /* v8 ignore start -- no-op when neither track nor collection is focused */
     } else if (ctx.focusedCollectionRef.current) {
-    /* v8 ignore stop -- end no-op when neither track nor collection is focused */
       stopActionEvent(e);
       ctx.setActionCollection(ctx.focusedCollectionRef.current);
     }

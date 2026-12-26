@@ -404,4 +404,47 @@ describe("sharedR13Gap50A: useTriggerNavigation", () => {
     );
     unmount();
   });
+
+  it("handles FocusNav source without RegisterForGamepadButtonDown and processes R2/unrelated button-up", () => {
+    let downCb: ((btn: number) => void) | undefined;
+    let upCb: ((btn: number) => void) | undefined;
+    let upOnlyCb: ((btn: number) => void) | undefined;
+    win.FocusNavController = {
+      m_rgGamepadInputSources: [
+        {
+          RegisterForGamepadButtonDown: (cb: (btn: number) => void) => {
+            downCb = cb;
+            return () => undefined;
+          },
+          RegisterForGamepadButtonUp: (cb: (btn: number) => void) => {
+            upCb = cb;
+            return () => undefined;
+          },
+        },
+        {
+          RegisterForGamepadButtonUp: (cb: (btn: number) => void) => {
+            upOnlyCb = cb;
+            return () => undefined;
+          },
+        },
+      ],
+    };
+
+    const onTrigger = vi.fn();
+    const { unmount } = renderHook(() =>
+      useTriggerNavigation({ enabled: true, suppressed: false, onTrigger, onAction: vi.fn() }),
+    );
+
+    downCb?.(8);
+    expect(onTrigger).toHaveBeenCalledTimes(1);
+    expect(onTrigger).toHaveBeenCalledWith("R2");
+
+    upCb?.(99);
+    upCb?.(8);
+    upOnlyCb?.(7);
+    vi.advanceTimersByTime(500);
+    downCb?.(8);
+    expect(onTrigger).toHaveBeenCalledTimes(2);
+    unmount();
+  });
 });

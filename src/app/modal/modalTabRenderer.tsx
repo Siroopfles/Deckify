@@ -164,12 +164,8 @@ function renderBundleMediaTabs(b: ModalBundle) {
       onPlayTrack: act.pb.handlePlayTrack, onOpenPlaylist: data.colOpen.handleOpenPlaylist,
       onOpenAlbum: data.colOpen.handleOpenAlbum, onOpenArtist: data.artOpen.handleOpenArtist,
       onOpenActions: (t) => core.drill.setActionTrack(t),
-      /* v8 ignore start -- clear collection focus only when a track is focused */
       onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; if (t) core.refs.focusedCollectionRef.current = null; },
-      /* v8 ignore stop -- end clear collection focus only when a track is focused */
-      /* v8 ignore start -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
-      /* v8 ignore stop -- end clear track focus only when a collection is focused */
       onReauthenticate: () => data.toast.showToast("Open Quick Access Menu to re-authenticate Spotify"),
       travelModeEnabled: core.ui.travelModeEnabled, onExitTravelMode: data.offline.handleExitTravelMode,
       audioBackend: data.audioBackend,
@@ -188,9 +184,7 @@ function renderBundlePlaylistLikedTabs(b: ModalBundle) {
       onToggleMix: act.handleToggleMix, onToggleLike: act.pbModes.handleToggleLike,
       onOpenActions: (t) => core.drill.setActionTrack(t), onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; },
       pinnedUris: act.pinnedUris, onTogglePin: act.folderPin.handleTogglePin,
-      /* v8 ignore start -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
-      /* v8 ignore stop -- end clear track focus only when a collection is focused */
       onCreatePlaylist: act.playlist.handleCreatePlaylist, onCreateFolder: act.folderPin.handleCreateFolder,
       onRenameFolder: act.folderPin.handleRenameFolder, onDeleteFolder: act.folderPin.handleDeleteFolder,
       onUpdatePlaylistDetails: act.playlist.handleUpdatePlaylistDetails, onDeletePlaylist: act.playlist.handleDeletePlaylist,
@@ -231,9 +225,7 @@ function renderBundleCatalogTabs(b: ModalBundle) {
       onCloseAlbum: () => core.drill.setActiveAlbum(null), onPlayTrack: act.pb.handlePlayTrack,
       onToggleLike: act.pbModes.handleToggleLike, onOpenActions: (t) => core.drill.setActionTrack(t),
       onFocusTrack: (t) => { core.refs.focusedTrackRef.current = t; }, pinnedUris: act.pinnedUris, onTogglePin: act.folderPin.handleTogglePin,
-      /* v8 ignore start -- clear track focus only when a collection is focused */
       onFocusCollection: (c) => { core.refs.focusedCollectionRef.current = c; if (c) core.refs.focusedTrackRef.current = null; },
-      /* v8 ignore stop -- end clear track focus only when a collection is focused */
       onStartAlbumRadio: act.trackActions.handleStartAlbumRadio, travelModeEnabled: core.ui.travelModeEnabled,
       onExitTravelMode: data.offline.handleExitTravelMode, offlineDownloads: core.ui.offlineDownloads,
       onToggleOfflineDownload: data.offline.handleToggleOfflineDownload,
@@ -463,9 +455,7 @@ export function renderDeckifyModalBundle(b: ModalBundle) {
           travelModeEnabled: core.ui.travelModeEnabled, travelPillFocused: core.ui.travelPillFocused,
           setTravelPillFocused: core.ui.setTravelPillFocused,
           showTravelPill: shouldShowTravelPill(core.ui.travelModeEnabled, core.playback.status),
-          /* v8 ignore start -- callback prop wired directly to handleToggleTravelMode */
           onToggleTravel: () => data.offline.handleToggleTravelMode(!core.ui.travelModeEnabled, true),
-          /* v8 ignore stop -- end callback prop wired directly to handleToggleTravelMode */
         },
         tabs: [renderBundleMediaTabs(b), renderBundlePlaylistLikedTabs(b), renderBundleCatalogTabs(b), renderBundleToolTabs(b)],
       }),

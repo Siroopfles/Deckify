@@ -125,7 +125,9 @@ vi.mock("../../features/library/DiscoveryTab", () => ({
     <div data-testid="tab-discovery">
       <button type="button" data-testid="disc-actions" onClick={() => props.onOpenActions({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
       <button type="button" data-testid="disc-focus-t" onClick={() => props.onFocusTrack({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
+      <button type="button" data-testid="disc-focus-t-null" onClick={() => props.onFocusTrack(null)} />
       <button type="button" data-testid="disc-focus-c" onClick={() => props.onFocusCollection({ type: "playlist", name: "P1", uri: "spotify:playlist:p1" })} />
+      <button type="button" data-testid="disc-focus-c-null" onClick={() => props.onFocusCollection(null)} />
       <button type="button" data-testid="disc-reauth" onClick={props.onReauthenticate} />
     </div>
   ),
@@ -143,6 +145,7 @@ vi.mock("../../features/library/PlaylistsTab", () => ({
       <button type="button" data-testid="pl-actions" onClick={() => props.onOpenActions({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
       <button type="button" data-testid="pl-focus-t" onClick={() => props.onFocusTrack({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
       <button type="button" data-testid="pl-focus-c" onClick={() => props.onFocusCollection({ type: "playlist", name: "P1", uri: "spotify:playlist:p1" })} />
+      <button type="button" data-testid="pl-focus-c-null" onClick={() => props.onFocusCollection(null)} />
       <button type="button" data-testid="pl-clear-pending" onClick={props.onClearPendingPlaylistAction} />
     </div>
   ),
@@ -168,6 +171,7 @@ vi.mock("../../features/library/AlbumsTab", () => ({
       <button type="button" data-testid="alb-actions" onClick={() => props.onOpenActions({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
       <button type="button" data-testid="alb-focus-t" onClick={() => props.onFocusTrack({ id: "t1", uri: "spotify:track:t1", name: "T1" })} />
       <button type="button" data-testid="alb-focus-c" onClick={() => props.onFocusCollection({ type: "album", name: "A1", uri: "spotify:album:a1" })} />
+      <button type="button" data-testid="alb-focus-c-null" onClick={() => props.onFocusCollection(null)} />
     </div>
   ),
 }));
@@ -464,6 +468,58 @@ describe("modalTabRenderer (R13C)", () => {
     rerender({ mode: "soundtracks" });
   });
 
+  const exerciseTabCallbacks = (mode: ViewMode, b: ReturnType<typeof makeBundle>) => {
+    const simpleClicks: Partial<Record<ViewMode, string[]>> = {
+      liked: ["liked-more", "liked-actions", "liked-focus-t"],
+      artists: ["art-close", "art-actions", "art-focus-t"],
+      recent: ["rec-actions", "rec-focus-t"],
+      episodes: ["ep-close"],
+      local: ["local-folders"],
+      stats: ["stats-actions", "stats-focus-t"],
+      search: ["search-actions"],
+      queue: ["queue-actions", "queue-focus-t"],
+      engine: ["eng-onboarding"],
+    };
+    const list = simpleClicks[mode];
+    if (list) {
+      for (const id of list) fireEvent.click(screen.getByTestId(id));
+      return;
+    }
+    if (mode === "discovery") {
+      fireEvent.click(screen.getByTestId("disc-actions"));
+      fireEvent.click(screen.getByTestId("disc-focus-c"));
+      expect(b.core.refs.focusedCollectionRef.current?.uri).toBe("spotify:playlist:p1");
+      fireEvent.click(screen.getByTestId("disc-focus-t"));
+      expect(b.core.refs.focusedTrackRef.current?.id).toBe("t1");
+      expect(b.core.refs.focusedCollectionRef.current).toBeNull();
+      fireEvent.click(screen.getByTestId("disc-focus-t-null"));
+      expect(b.core.refs.focusedTrackRef.current).toBeNull();
+      fireEvent.click(screen.getByTestId("disc-focus-c"));
+      fireEvent.click(screen.getByTestId("disc-focus-c-null"));
+      expect(b.core.refs.focusedCollectionRef.current).toBeNull();
+      fireEvent.click(screen.getByTestId("disc-reauth"));
+    } else if (mode === "playlists") {
+      fireEvent.click(screen.getByTestId("pl-close"));
+      fireEvent.click(screen.getByTestId("pl-actions"));
+      fireEvent.click(screen.getByTestId("pl-focus-t"));
+      fireEvent.click(screen.getByTestId("pl-focus-c"));
+      expect(b.core.refs.focusedTrackRef.current).toBeNull();
+      expect(b.core.refs.focusedCollectionRef.current?.uri).toBe("spotify:playlist:p1");
+      fireEvent.click(screen.getByTestId("pl-focus-c-null"));
+      expect(b.core.refs.focusedCollectionRef.current).toBeNull();
+      fireEvent.click(screen.getByTestId("pl-clear-pending"));
+    } else if (mode === "albums") {
+      fireEvent.click(screen.getByTestId("alb-close"));
+      fireEvent.click(screen.getByTestId("alb-actions"));
+      fireEvent.click(screen.getByTestId("alb-focus-t"));
+      fireEvent.click(screen.getByTestId("alb-focus-c"));
+      expect(b.core.refs.focusedTrackRef.current).toBeNull();
+      expect(b.core.refs.focusedCollectionRef.current?.uri).toBe("spotify:album:a1");
+      fireEvent.click(screen.getByTestId("alb-focus-c-null"));
+      expect(b.core.refs.focusedCollectionRef.current).toBeNull();
+    }
+  };
+
   it("renderDeckifyModalBundle renders TV split view and all tabs + overlays with callbacks", async () => {
     const tvBundle = makeBundle({ mode: "now_playing", tvModeActive: true, jamModalOpen: true });
     const { unmount: unmountTv } = render(<>{renderDeckifyModalBundle(tvBundle)}</>);
@@ -481,48 +537,7 @@ describe("modalTabRenderer (R13C)", () => {
       const b = makeBundle({ mode });
       const { unmount } = render(<>{renderDeckifyModalBundle(b)}</>);
       expect(screen.getByTestId(`tab-${mode.replace("_", "-")}`)).toBeTruthy();
-      if (mode === "discovery") {
-        fireEvent.click(screen.getByTestId("disc-actions"));
-        fireEvent.click(screen.getByTestId("disc-focus-t"));
-        fireEvent.click(screen.getByTestId("disc-focus-c"));
-        fireEvent.click(screen.getByTestId("disc-reauth"));
-      } else if (mode === "playlists") {
-        fireEvent.click(screen.getByTestId("pl-close"));
-        fireEvent.click(screen.getByTestId("pl-actions"));
-        fireEvent.click(screen.getByTestId("pl-focus-t"));
-        fireEvent.click(screen.getByTestId("pl-focus-c"));
-        fireEvent.click(screen.getByTestId("pl-clear-pending"));
-      } else if (mode === "liked") {
-        fireEvent.click(screen.getByTestId("liked-more"));
-        fireEvent.click(screen.getByTestId("liked-actions"));
-        fireEvent.click(screen.getByTestId("liked-focus-t"));
-      } else if (mode === "albums") {
-        fireEvent.click(screen.getByTestId("alb-close"));
-        fireEvent.click(screen.getByTestId("alb-actions"));
-        fireEvent.click(screen.getByTestId("alb-focus-t"));
-        fireEvent.click(screen.getByTestId("alb-focus-c"));
-      } else if (mode === "artists") {
-        fireEvent.click(screen.getByTestId("art-close"));
-        fireEvent.click(screen.getByTestId("art-actions"));
-        fireEvent.click(screen.getByTestId("art-focus-t"));
-      } else if (mode === "recent") {
-        fireEvent.click(screen.getByTestId("rec-actions"));
-        fireEvent.click(screen.getByTestId("rec-focus-t"));
-      } else if (mode === "episodes") {
-        fireEvent.click(screen.getByTestId("ep-close"));
-      } else if (mode === "local") {
-        fireEvent.click(screen.getByTestId("local-folders"));
-      } else if (mode === "stats") {
-        fireEvent.click(screen.getByTestId("stats-actions"));
-        fireEvent.click(screen.getByTestId("stats-focus-t"));
-      } else if (mode === "search") {
-        fireEvent.click(screen.getByTestId("search-actions"));
-      } else if (mode === "queue") {
-        fireEvent.click(screen.getByTestId("queue-actions"));
-        fireEvent.click(screen.getByTestId("queue-focus-t"));
-      } else if (mode === "engine") {
-        fireEvent.click(screen.getByTestId("eng-onboarding"));
-      }
+      exerciseTabCallbacks(mode, b);
       unmount();
     }
 
@@ -558,5 +573,13 @@ describe("modalTabRenderer (R13C)", () => {
     expect(ob.data.offline.handleConfirmEngineSwitchDownload).toHaveBeenCalled();
     expect(ob.core.ui.setShowOnboarding).toHaveBeenCalledWith(false);
     expect(ob.core.playback.refreshStatus).toHaveBeenCalled();
+  });
+
+  it("wires travel mode header pill onToggleTravel to handleToggleTravelMode", () => {
+    const b = makeBundle({ mode: "now_playing" });
+    b.core.ui.travelModeEnabled = true;
+    render(<>{renderDeckifyModalBundle(b)}</>);
+    fireEvent.click(screen.getByTestId("travel-mode-header-pill"));
+    expect(b.data.offline.handleToggleTravelMode).toHaveBeenCalledWith(false, true);
   });
 });

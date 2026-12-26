@@ -574,4 +574,21 @@ describe("ChordBindingsCard Clear/Reset, disabled state, and Reset All", () => {
       previous: [],
     });
   });
+
+  it("handles empty gamepad input source list gracefully and auto-cancels recording", () => {
+    (window as unknown as { FocusNavController: { m_rgGamepadInputSources: unknown[] } }).FocusNavController = {
+      m_rgGamepadInputSources: [],
+    };
+    const onSaveBindings = vi.fn();
+    const { getTree } = renderCard({ onSaveBindings });
+
+    clickButton(findButton(getTree(), "Record Chord", 0));
+    expect(isChordRecordingActive()).toBe(true);
+    vi.advanceTimersByTime(5000);
+    expect(isChordRecordingActive()).toBe(false);
+    expect(onSaveBindings).not.toHaveBeenCalled();
+    expect(findText(findNodes(getTree(), (n) => n.props.role === "alert")[0])).toBe(
+      "No buttons detected — recording cancelled.",
+    );
+  });
 });

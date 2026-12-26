@@ -37,14 +37,10 @@ function useQamVoiceSearch() {
   useEffect(() => {
     let cancelled = false;
     const statusPromise = rpcClient.getVoiceSearchStatus?.();
-    /* v8 ignore start -- defensive guard for non-promise mock return */
     if (statusPromise && typeof statusPromise.then === "function") {
-    /* v8 ignore stop -- end defensive guard for non-promise mock return */
       void statusPromise
         .then((res) => {
-          /* v8 ignore start -- unmount or malformed RPC response guard */
           if (cancelled || !res || typeof res !== "object") return;
-          /* v8 ignore stop -- end unmount or malformed RPC response guard */
           setVoiceAvailable(Boolean(res.available));
           setVoiceEnabled(Boolean(res.enabled));
           setVoiceListening(res.state === "listening");
@@ -585,12 +581,10 @@ async function runOptimisticToggle<T>(params: {
   setVal(next);
   try {
     const res = await rpc();
-    /* v8 ignore start -- rollback on failed toggle RPC */
     if (res && res.ok === false) {
       setVal(prev);
       showActionError(res.error);
     }
-    /* v8 ignore stop -- end rollback on failed toggle RPC */
   } catch (err: unknown) {
     setVal(prev);
     showActionError(getErrorMessage(err));
@@ -609,9 +603,7 @@ export function useQamTransportActions(
   const handlePlayPause = async () => {
     try {
       const res = await backendControlPlayback(s.isPlaying ? "pause" : "play", "");
-      /* v8 ignore start -- playback toggle error feedback */
       if (res && res.ok === false) showActionError(res.error);
-      /* v8 ignore stop -- end playback toggle error feedback */
     } catch (err: unknown) {
       showActionError(getErrorMessage(err));
     }

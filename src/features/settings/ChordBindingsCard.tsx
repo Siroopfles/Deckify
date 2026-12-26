@@ -70,9 +70,7 @@ function getGamepadInputSource(): GamepadInputSourceLike | null {
   /* v8 ignore stop -- end SSR/non-browser guard */
   const win = window as unknown as GamepadWindowLike;
   const fc = win?.GamepadNavTree?.m_context?.m_controller || win?.FocusNavController;
-  /* v8 ignore start -- defensive nullish fallback when gamepad input source list is empty */
   return fc?.m_rgGamepadInputSources?.[0] ?? null;
-  /* v8 ignore stop -- end defensive nullish fallback when gamepad input source list is empty */
 }
 
 function unregisterGamepadHandle(handle: UnregisterHandle): void {
@@ -240,9 +238,7 @@ function useChordRecorder(opts: {
     setRowError({ actionId, message });
     runtime.errorTimer = setTimeout(() => {
       runtime.errorTimer = null;
-      /* v8 ignore start -- auto-clear only removes matching actionId error */
       setRowError((prev) => (prev?.actionId === actionId ? null : prev));
-      /* v8 ignore stop -- end auto-clear only removes matching actionId error */
     }, ERROR_AUTO_CLEAR_MS);
   };
 

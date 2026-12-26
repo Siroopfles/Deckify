@@ -139,9 +139,7 @@ function subscribeFocusNavInput(
     const src = sources[i];
     if (!src) continue;
     const controllerId = `focus:${i}`;
-    /* v8 ignore start -- input source may omit RegisterForGamepadButtonDown */
     if (src.RegisterForGamepadButtonDown) {
-    /* v8 ignore stop -- end input source may omit RegisterForGamepadButtonDown */
       unregisters.push(src.RegisterForGamepadButtonDown((btn: number) => {
         if (btn === 3) dispatchAction("X");
         else if (btn === 4) dispatchAction("Y");
@@ -154,9 +152,7 @@ function subscribeFocusNavInput(
     if (src.RegisterForGamepadButtonUp) {
       unregisters.push(src.RegisterForGamepadButtonUp((btn: number) => {
         if (btn === 7) getController(controllers, controllerId).processTrigger("L2", 0.0, Date.now());
-        /* v8 ignore start -- ignore unrelated gamepad button-up events */
         else if (btn === 8) getController(controllers, controllerId).processTrigger("R2", 0.0, Date.now());
-        /* v8 ignore stop -- end ignore unrelated gamepad button-up events */
       }));
     }
   }
@@ -296,9 +292,7 @@ export function useTriggerNavigation({
     const pollGamepads = () => {
       if (!active) return;
       if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controllers, (s) => onTriggerRef.current(s));
-      /* v8 ignore start -- no-op when active without Gamepad API */
       else if (!isTriggerActive()) resetAllControllers(controllers);
-      /* v8 ignore stop -- end no-op when active without Gamepad API */
       /* v8 ignore start -- stop scheduling after unmount or without rAF */
       if (active && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
       /* v8 ignore stop -- end stop scheduling after unmount or without rAF */

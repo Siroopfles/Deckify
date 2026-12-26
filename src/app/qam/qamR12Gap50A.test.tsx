@@ -499,6 +499,28 @@ describe("qamR12Gap50A", () => {
       expect(mockBackend.getDevices).toHaveBeenCalledTimes(1);
       expect(mockBackend.getOfflineOutboxState).toHaveBeenCalledTimes(1);
     });
+
+    it("covers non-ok getDevices response and status banner refresh callback", async () => {
+      mockBackend.getStatus.mockResolvedValue(
+        makeBaseStatus({ seq: 3, fsm_state: "offline", fsm_reason: "network" } as unknown as Partial<StatusResponse>),
+      );
+      mockBackend.getDevices.mockResolvedValueOnce({ ok: false, devices: [] });
+
+      render(<QuickAccessMenu />);
+      await act(async () => {
+        await flush(10);
+      });
+      const beforeCalls = mockBackend.getStatus.mock.calls.length;
+      const retryBtn = screen.queryByRole("button", { name: /retry|refresh/i });
+      if (retryBtn) {
+        await act(async () => {
+          fireEvent.click(retryBtn);
+          await flush(8);
+        });
+        expect(mockBackend.getStatus.mock.calls.length).toBeGreaterThan(beforeCalls);
+      }
+      expect(mockBackend.getDevices).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("QamQrLoginPanel", () => {
