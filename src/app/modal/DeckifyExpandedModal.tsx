@@ -84,8 +84,9 @@ function useModalTransportCoalescers(
   const modalTrackStepRef = useRef(createStepAccumulator(150, async (netSteps) => {
     try {
       const res = await rpcClient.controlPlayback(netSteps > 0 ? "next" : "previous", "");
-      /* v8 ignore next -- playback skip error feedback */
+      /* v8 ignore start -- playback skip error feedback */
       if (res && res.ok === false) showActionError(res.error);
+      /* v8 ignore stop -- end playback skip error feedback */
     } catch (err: unknown) { showActionError(getErrorMessage(err)); }
     void refreshStatusRef.current();
   }));
@@ -411,8 +412,9 @@ function useModalLyricsOffsetHandlers(opts: {
   }, [activeTrackId, setTrackOffsetMs]);
 
   useEffect(() => {
-    /* v8 ignore next -- non-browser event API guard */
+    /* v8 ignore start -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
+    /* v8 ignore stop -- end non-browser event API guard */
     const handler = (payload: { track_id?: string; offset_ms?: number }) => {
       if (payload?.track_id && payload.track_id === activeTrackId && typeof payload.offset_ms === "number") {
         setTrackOffsetMs(Math.max(-10000, Math.min(10000, payload.offset_ms)));
@@ -684,8 +686,9 @@ export function useModalOfflineSync(opts: {
   }, [status, setTravelModeEnabled, setTravelModeAutoEnabled, setJamSession]);
 
   useEffect(() => {
-    /* v8 ignore next -- non-browser event API guard */
+    /* v8 ignore start -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
+    /* v8 ignore stop -- end non-browser event API guard */
     const onTravel = (p: { travel_mode_enabled?: boolean; travel_mode_auto_enabled?: boolean }) => {
       if (typeof p?.travel_mode_enabled === "boolean") setTravelModeEnabled(p.travel_mode_enabled);
       if (typeof p?.travel_mode_auto_enabled === "boolean") setTravelModeAutoEnabled(p.travel_mode_auto_enabled);

@@ -230,8 +230,9 @@ function renderArtistTopTracksSection(props: {
           estimateSize={56}
           overscan={6}
           height={Math.min(280, Math.max(120, artistTopTracks.length * 56))}
-          /* v8 ignore next -- defensive key fallback when rowKey/uri/id are absent */
+          /* v8 ignore start -- defensive key fallback when rowKey/uri/id are absent */
           getItemKey={(tr, i) => tr._rowKey ?? tr.uri ?? tr.id ?? i}
+          /* v8 ignore stop -- end defensive key fallback when rowKey/uri/id are absent */
           renderItem={(tr, idx) => (
             <TrackRowItem
               track={tr}

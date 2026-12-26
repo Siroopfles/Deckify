@@ -133,8 +133,9 @@ function useTrackModalFocus(params: {
       if (!previousFocusRef.current) {
         previousFocusRef.current =
           returnFocusTarget ??
-          /* v8 ignore next -- SSR guard when document is unavailable */
+          /* v8 ignore start -- SSR guard when document is unavailable */
           (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+          /* v8 ignore stop -- end SSR guard when document is unavailable */
       }
       const rafId =
         typeof requestAnimationFrame === "function"
@@ -301,8 +302,9 @@ function renderTrackNavigationRows({
         <InteractiveRow
           onClick={() => {
             onClose();
-            /* v8 ignore next -- defensive fallback guarded by artist_id/artist check above */
+            /* v8 ignore start -- defensive fallback guarded by artist_id/artist check above */
             onOpenArtist({ id: actionTrack.artist_id || "", name: actionTrack.artist || "" });
+            /* v8 ignore stop -- end defensive fallback guarded by artist_id/artist check above */
           }}
           style={{ gap: 10 }}
         >
@@ -315,8 +317,9 @@ function renderTrackNavigationRows({
           onClick={() => {
             onClose();
             onOpenAlbum({
-              /* v8 ignore next -- defensive fallback guarded by album_id check above */
+              /* v8 ignore start -- defensive fallback guarded by album_id check above */
               id: actionTrack.album_id || "",
+              /* v8 ignore stop -- end defensive fallback guarded by album_id check above */
               name: actionTrack.album || "",
               artist: actionTrack.artist || "",
               uri: `spotify:album:${actionTrack.album_id}`,

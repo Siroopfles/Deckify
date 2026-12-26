@@ -47,8 +47,9 @@ function validateMoveRequest(params: MovePlaylistToFolderParams):
   | { ok: true; cleanPlaylistId: string; wantsNewFolder: boolean; cleanNewName: string | null }
   | { ok: false; error: string } {
   const { playlistId, targetFolderId, newFolderName, folders = [] } = params;
-  /* v8 ignore next -- defensive fallback for missing playlistId */
+  /* v8 ignore start -- defensive fallback for missing playlistId */
   const cleanPlaylistId = (playlistId ?? "").trim();
+  /* v8 ignore stop -- end defensive fallback for missing playlistId */
   if (!cleanPlaylistId) return { ok: false, error: "Missing playlistId" };
 
   const wantsNewFolder = newFolderName !== undefined && newFolderName !== null;
@@ -160,8 +161,9 @@ const FolderPickerCreateSection: FC<{
       <TextField
         value={newFolderName}
         onChange={(e: { target?: { value?: string } }) =>
-          /* v8 ignore next -- defensive fallback for synthetic event without value */
+          /* v8 ignore start -- defensive fallback for synthetic event without value */
           onNameChange((e?.target?.value ?? "").slice(0, MAX_FOLDER_NAME_LENGTH))
+          /* v8 ignore stop -- end defensive fallback for synthetic event without value */
         }
         bShowClearAction
         spellCheck={false}
@@ -207,8 +209,9 @@ export const FolderPickerModal: FC<FolderPickerModalProps> = ({
   const [nameError, setNameError] = useState<string | null>(null);
 
   const handleSelectFolder = (folder: PlaylistFolderItem) => {
-    /* v8 ignore else -- read-only native folders are non-selectable */
+    /* v8 ignore start -- read-only native folders are non-selectable */
     if (!isReadOnlyNativeFolder(folder)) void onSelectMove(folder.id);
+    /* v8 ignore stop -- end read-only native folders are non-selectable */
   };
 
   const handleCreateSubmit = () => {

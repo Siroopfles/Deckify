@@ -39,8 +39,9 @@ interface RenderVirtualEntry {
 }
 
 function focusElementAtIndex(container: HTMLDivElement | null, index: number): void {
-  /* v8 ignore next -- defensive guard for unmounted container ref */
+  /* v8 ignore start -- defensive guard for unmounted container ref */
   if (!container) return;
+  /* v8 ignore stop -- end defensive guard for unmounted container ref */
   const wrapper = container.querySelector(
     `[data-virtual-index="${index}"]`,
   ) as HTMLElement | null;

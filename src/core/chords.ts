@@ -404,8 +404,9 @@ function forceExpireMatcherGuide(state: MatcherState): void {
   state.guideSince = null;
   for (const g of GUIDE_BUTTON_IDS) state.held.delete(g);
   for (const actionId of Array.from(state.disarmed)) {
-    /* v8 ignore next -- defensive fallback; disarmed actions are registered in byAction */
+    /* v8 ignore start -- defensive fallback; disarmed actions are registered in byAction */
     const btns = state.byAction.get(actionId) ?? [];
+    /* v8 ignore stop -- end defensive fallback; disarmed actions are registered in byAction */
     if (btns.some((b) => isGuideButton(b))) {
       state.disarmed.delete(actionId);
     }
@@ -458,8 +459,9 @@ function handleMatcherButtonDown(
   const winner = candidates.find((c) => !state.disarmed.has(c.actionId));
   if (!winner) return null;
   for (const c of candidates) {
-    /* v8 ignore next -- defensive subset check; candidates only include satisfied bindings */
+    /* v8 ignore start -- defensive subset check; candidates only include satisfied bindings */
     if (c.buttons.every((b) => bindingContainsButton(winner.buttons, b))) {
+    /* v8 ignore stop -- end defensive subset check; candidates only include satisfied bindings */
       state.disarmed.add(c.actionId);
     }
   }
@@ -481,8 +483,9 @@ function handleMatcherButtonUp(
     state.guideSince = null;
   }
   for (const actionId of Array.from(state.disarmed)) {
-    /* v8 ignore next -- defensive fallback; disarmed actions are registered in byAction */
+    /* v8 ignore start -- defensive fallback; disarmed actions are registered in byAction */
     const btns = state.byAction.get(actionId) ?? [];
+    /* v8 ignore stop -- end defensive fallback; disarmed actions are registered in byAction */
     if (
       btns.includes(btn) ||
       (isGuideButton(btn) && !state.guideHeld && btns.includes(CANONICAL_GUIDE_ID))

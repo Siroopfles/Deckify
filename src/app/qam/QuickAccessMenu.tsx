@@ -202,10 +202,11 @@ async function syncQamPendingClientId(st: QamState, mountedRef: { current: boole
     });
     return;
   }
-  /* v8 ignore next 3 -- keep existing QR URL until pending client id confirmed */
+  /* v8 ignore start -- keep existing QR URL until pending client id confirmed */
   if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
     st.setQrUrl(null);
   }
+  /* v8 ignore stop -- end keep existing QR URL until pending client id confirmed */
   st.setPendingClientId(null);
 }
 
@@ -259,8 +260,9 @@ function useQamRefreshers(s: QamState) {
     const st = sRef.current;
     try {
       const res = await backendGetDevices();
-      /* v8 ignore next -- empty/error getDevices response is a no-op */
+      /* v8 ignore start -- empty/error getDevices response is a no-op */
       if (res.ok && res.devices) {
+      /* v8 ignore stop -- end empty/error getDevices response is a no-op */
         st.setDevices(res.devices);
         const resLocalName = (res as { local_device_name?: string }).local_device_name;
         if (typeof resLocalName === "string" && resLocalName.trim()) st.setLocalDeviceName(resLocalName.trim());
@@ -542,8 +544,9 @@ function renderQamSections({
         fsmState={s.fsmState} fsmReason={s.fsmReason} deviceScope={s.deviceScope}
         remoteDeviceName={s.remoteDeviceName} activeBackend={s.settings.audio_backend || "librespot"}
         switchingToDeck={s.switchingToDeck} error={s.error}
-        /* v8 ignore next -- callback prop wired directly to refreshStatus */
+        /* v8 ignore start -- callback prop wired directly to refreshStatus */
         onRefreshStatus={() => void refreshStatus()}
+        /* v8 ignore stop -- end callback prop wired directly to refreshStatus */
         onStartEngine={() => void engine.handleToggleEngine(true)}
         onSwitchToDeck={() => void engine.handleSwitchToDeck()}
       />

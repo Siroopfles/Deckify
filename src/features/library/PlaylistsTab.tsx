@@ -149,8 +149,9 @@ export function renderMetaFilterBar<T extends string>({
 }
 
 function matchesQuery(text: string | undefined, query: string): boolean {
-  /* v8 ignore next -- defensive guard for empty filter query */
+  /* v8 ignore start -- defensive guard for empty filter query */
   if (!query) return true;
+  /* v8 ignore stop -- end defensive guard for empty filter query */
   return (text || "").toLowerCase().includes(query);
 }
 
@@ -631,8 +632,9 @@ const OverviewLists: FC<{
   return (
     <VirtualList
       ref={overviewJump.virtualListRef} items={overviewEntries} estimateSize={56} overscan={6} height={400}
-      /* v8 ignore next -- defensive fallback when entry _rowKey is absent */
+      /* v8 ignore start -- defensive fallback when entry _rowKey is absent */
       getItemKey={(entry, i) => entry._rowKey ?? i}
+      /* v8 ignore stop -- end defensive fallback when entry _rowKey is absent */
       focusedIndex={overviewJump.focusedIndex} onFocusedIndexChange={overviewJump.handleFocusedIndexChange}
       emptyState={<EmptyStateBox heading={props.emptyHeading} body={props.emptyBody} />}
       renderItem={(entry) => {
@@ -753,7 +755,7 @@ function usePlaylistSortState() {
       return next;
     });
   };
-  /* v8 ignore stop */
+  /* v8 ignore stop -- end sort direction toggle helper */
   return { trackSortBy, trackSortDir, setTrackSortBy, toggleTrackSortDir };
 }
 
@@ -792,8 +794,9 @@ function usePlaylistsTabState(props: PlaylistsTabProps) {
   const grab = useGrabMoveOrder({
     items: stableTracks, setItems: props.setPlaylistTracks,
     onCommit: (fromIndex, toIndex, nextTracks, preGrabSnapshot) =>
-      /* v8 ignore next -- defensive guard when no active playlist or reorder handler */
+      /* v8 ignore start -- defensive guard when no active playlist or reorder handler */
       !activePlaylist || !props.onReorderPlaylistTrack ? true : props.onReorderPlaylistTrack(activePlaylist.id, fromIndex, toIndex, nextTracks, preGrabSnapshot),
+      /* v8 ignore stop -- end defensive guard when no active playlist or reorder handler */
   });
   useGrabWiring({
     activePlaylist, isTrackFilterActive: trackFilter.trim() !== "" || trackMetaFilter !== "all" || isAudioFilterActive(audioFilter),
@@ -906,8 +909,9 @@ export const PlaylistsTab: FC<PlaylistsTabProps> = (props) => {
           onCancelEdit: () => s.setEditingPlaylist(null), onUpdatePlaylistDetails: props.onUpdatePlaylistDetails,
           onRequestDelete: () => s.setConfirmDeletePlaylist(activePlaylist),
           onGamepadDirection: s.grab.handleGamepadDirection,
-          /* v8 ignore next -- defensive fallback when track _rowKey is absent */
+          /* v8 ignore start -- defensive fallback when track _rowKey is absent */
           onGrabTrack: (track) => (s.grab.grabbedKey === track._rowKey ? void s.grab.commitGrab() : s.grab.enterGrabMode(track._rowKey || "")),
+          /* v8 ignore stop -- end defensive fallback when track _rowKey is absent */
           onCommitGrab: () => { void s.grab.commitGrab(); },
           onRemovePlaylistTrack: props.onRemovePlaylistTrack, offlineDownloads: props.offlineDownloads,
           onToggleOfflineDownload: props.onToggleOfflineDownload, tracksListRef: s.tracksJump.virtualListRef,

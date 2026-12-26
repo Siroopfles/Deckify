@@ -46,8 +46,9 @@ export function computeAverageOffsetMs(samples: number[]): number {
 
 function createAudioContextSafe(): AudioContext | null {
   try {
-    /* v8 ignore next -- SSR/non-browser guard */
+    /* v8 ignore start -- SSR/non-browser guard */
     const win = typeof window !== "undefined" ? (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }) : null;
+    /* v8 ignore stop -- end SSR/non-browser guard */
     const Ctor = win?.AudioContext ?? win?.webkitAudioContext;
     if (typeof Ctor !== "function") return null;
     return new Ctor();
@@ -57,8 +58,9 @@ function createAudioContextSafe(): AudioContext | null {
 }
 
 function playClickTone(ctx: AudioContext | null): boolean {
-  /* v8 ignore next -- defensive guard when AudioContext is missing or not running */
+  /* v8 ignore start -- defensive guard when AudioContext is missing or not running */
   if (!ctx || ctx.state !== "running") return false;
+  /* v8 ignore stop -- end defensive guard when AudioContext is missing or not running */
   try {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -130,8 +132,9 @@ function useLatencyCalibrationEngine(isOpen: boolean, initialOffsetMs: number, s
     const interval = setInterval(triggerBeat, BEAT_INTERVAL_MS);
     return () => {
       clearInterval(interval);
-      /* v8 ignore else -- cleanup when no pulse timeout is active */
+      /* v8 ignore start -- cleanup when no pulse timeout is active */
       if (pulseTimeoutRef.current !== null) { clearTimeout(pulseTimeoutRef.current); pulseTimeoutRef.current = null; }
+      /* v8 ignore stop -- end cleanup when no pulse timeout is active */
       const existing = audioCtxRef.current;
       audioCtxRef.current = null;
       if (existing && typeof existing.close === "function") {

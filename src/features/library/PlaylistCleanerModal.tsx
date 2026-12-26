@@ -151,8 +151,9 @@ function useCleanerFocusRestore(
   useEffect(() => {
     previousFocusRef.current =
       returnFocusTarget ??
-      /* v8 ignore next -- unreachable non-DOM fallback in jsdom */
+      /* v8 ignore start -- unreachable non-DOM fallback in jsdom */
       (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+      /* v8 ignore stop -- end unreachable non-DOM fallback in jsdom */
     const el = containerRef.current;
     const handleCancel = (e: Event) => {
       e.preventDefault();
@@ -199,12 +200,14 @@ const CleanerTabs: FC<{
   });
   return (
     <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      {/* v8 ignore next -- defensive guard against tab click while mutating */}
+      {/* v8 ignore start -- defensive guard against tab click while mutating */}
       <InteractiveRow data-testid="cleaner-tab-duplicates" onClick={() => { if (!isMutating) onSelect("duplicates"); }} style={tabStyle(activeTab === "duplicates")}>
+      {/* v8 ignore stop -- end defensive guard against tab click while mutating */}
         {t("playlistCleaner.tabDuplicates", { count: dupCount })}
       </InteractiveRow>
-      {/* v8 ignore next -- defensive guard against tab click while mutating */}
+      {/* v8 ignore start -- defensive guard against tab click while mutating */}
       <InteractiveRow data-testid="cleaner-tab-dead" onClick={() => { if (!isMutating) onSelect("dead"); }} style={tabStyle(activeTab === "dead")}>
+      {/* v8 ignore stop -- end defensive guard against tab click while mutating */}
         {t("playlistCleaner.tabDead", { count: deadCount })}
       </InteractiveRow>
     </Focusable>
@@ -223,8 +226,9 @@ const CleanerDuplicateControls: FC<{
     <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       <InteractiveRow
         data-testid="cleaner-fuzzy-toggle"
-        /* v8 ignore next -- defensive guard against fuzzy toggle while disabled */
+        /* v8 ignore start -- defensive guard against fuzzy toggle while disabled */
         onClick={() => { if (!disabled) onToggleFuzzy(); }}
+        /* v8 ignore stop -- end defensive guard against fuzzy toggle while disabled */
         style={{
           width: "auto", minWidth: "auto", minHeight: 36, padding: "8px 12px", borderRadius: 8,
           gap: 6, fontSize: 12, fontWeight: 600, opacity: disabled ? 0.6 : 1,
@@ -261,8 +265,9 @@ const CleanerItemRow: FC<{
   onToggle: () => void;
 }> = ({ name, artist, checked, disabled, danger, badgeLabel, onToggle }) => (
   <InteractiveRow
-    /* v8 ignore next -- defensive guard against row toggle while disabled */
+    /* v8 ignore start -- defensive guard against row toggle while disabled */
     onClick={() => { if (!disabled) onToggle(); }}
+    /* v8 ignore stop -- end defensive guard against row toggle while disabled */
     style={{ minHeight: 44, padding: "8px 12px", borderRadius: 8, gap: 10, justifyContent: "space-between", opacity: disabled ? 0.6 : 1 }}
   >
     <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
@@ -365,11 +370,12 @@ async function triggerCleanerUndo({
   onCleaned,
   t,
 }: TriggerCleanerUndoParams): Promise<void> {
-  /* v8 ignore next 4 -- defensive guard when undoId is missing */
+  /* v8 ignore start -- defensive guard when undoId is missing */
   if (!undoId) {
     toaster.toast({ title: "Deckify", body: t("playlistCleaner.undoFailedToast"), duration: 4000 });
     return;
   }
+  /* v8 ignore stop -- end defensive guard when undoId is missing */
   try {
     const undoRes = await rpcClient.undoPlaylistClean(undoId);
     if (undoRes?.ok) {
@@ -456,8 +462,9 @@ function usePlaylistCleanerState(playlistId: string, t: ReturnType<typeof useTra
       // D-03: Dead tracks always start unchecked by default.
       setSelectedDeadKeys(new Set());
     } catch {
-      /* v8 ignore next -- defensive guard for stale scan sequence */
+      /* v8 ignore start -- defensive guard for stale scan sequence */
       if (seq === scanSeqRef.current) setErrorMsg(t("playlistCleaner.errorFailed"));
+      /* v8 ignore stop -- end defensive guard for stale scan sequence */
     } finally {
       if (seq === scanSeqRef.current) setIsScanning(false);
     }

@@ -26,8 +26,9 @@ interface ActiveBannerState {
 }
 
 function normalizeCornerPosition(raw?: string): BannerCorner {
-  /* v8 ignore next -- optional corner parameter fallback */
+  /* v8 ignore start -- optional corner parameter fallback */
   const normalized = (raw ?? "").trim().toLowerCase().replace(/_/g, "-");
+  /* v8 ignore stop -- end optional corner parameter fallback */
   if (
     normalized === "top-left" ||
     normalized === "top-right" ||
@@ -189,14 +190,16 @@ export const SilentBanner: FC<SilentBannerProps> = ({
       fadeTimerRef.current = setTimeout(() => {
         fadeTimerRef.current = null;
         setBannerState((prev) =>
-          /* v8 ignore next -- stale fade timer race guard */
+          /* v8 ignore start -- stale fade timer race guard */
           prev && prev.payload.id === next.id ? { ...prev, fading: true } : prev
+          /* v8 ignore stop -- end stale fade timer race guard */
         );
       }, BANNER_FADE_START_MS);
       hideTimerRef.current = setTimeout(() => {
         hideTimerRef.current = null;
-        /* v8 ignore next -- stale hide timer race guard */
+        /* v8 ignore start -- stale hide timer race guard */
         setBannerState((prev) => (prev && prev.payload.id === next.id ? null : prev));
+        /* v8 ignore stop -- end stale hide timer race guard */
       }, BANNER_DURATION_MS);
     });
 
@@ -213,8 +216,9 @@ export const SilentBanner: FC<SilentBannerProps> = ({
   const { payload, fading } = bannerState;
   const corner = normalizeCornerPosition(position);
   const sameCornerHud =
-    /* v8 ignore next -- optional hudPosition fallback to banner corner */
+    /* v8 ignore start -- optional hudPosition fallback to banner corner */
     Boolean(hudVisible) && normalizeCornerPosition(hudPosition ?? corner) === corner;
+    /* v8 ignore stop -- end optional hudPosition fallback to banner corner */
   const safeCover = resolveSafeCoverUrl(payload.imageUrl);
 
   return (

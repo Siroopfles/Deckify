@@ -508,12 +508,14 @@ function useBodyInitialFocus(
 
   useEffect(() => {
     if (isOpen) {
-      /* v8 ignore else -- returnFocusRef already captured while modal remains open */
+      /* v8 ignore start -- returnFocusRef already captured while modal remains open */
       if (!returnFocusRef.current) {
+      /* v8 ignore stop -- end returnFocusRef already captured while modal remains open */
         returnFocusRef.current =
           returnFocusTarget ??
-          /* v8 ignore next -- SSR/non-browser guard */
+          /* v8 ignore start -- SSR/non-browser guard */
           (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+          /* v8 ignore stop -- end SSR/non-browser guard */
       }
       if (typeof requestAnimationFrame !== "function") return;
       const frameId = requestAnimationFrame(() => {
@@ -521,8 +523,9 @@ function useBodyInitialFocus(
         target?.focus?.();
       });
       return () => {
-        /* v8 ignore else -- non-browser guard without cancelAnimationFrame */
+        /* v8 ignore start -- non-browser guard without cancelAnimationFrame */
         if (typeof cancelAnimationFrame === "function") {
+        /* v8 ignore stop -- end non-browser guard without cancelAnimationFrame */
           cancelAnimationFrame(frameId);
         }
       };

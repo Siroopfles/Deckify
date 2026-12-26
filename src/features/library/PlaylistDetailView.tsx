@@ -507,8 +507,9 @@ function computeIndexedTracks(props: PlaylistDetailViewProps, trackQuery: string
     metaFilter: props.trackMetaFilter,
     audioFilter: props.audioFilter,
     featuresById: props.featuresById,
-  /* v8 ignore next -- defensive fallback; filtered items always exist in originalIndexMap */
+  /* v8 ignore start -- defensive fallback; filtered items always exist in originalIndexMap */
   }).map((t) => ({ t, originalIndex: originalIndexMap.get(t) ?? 0 }));
+  /* v8 ignore stop -- end defensive fallback; filtered items always exist in originalIndexMap */
 }
 
 export function renderPlaylistDetailView(props: PlaylistDetailViewProps) {

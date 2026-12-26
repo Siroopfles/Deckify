@@ -251,8 +251,9 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
           else onGrabTrack?.(track);
           return;
         }
-        /* v8 ignore next -- defensive fallback for missing track URI */
+        /* v8 ignore start -- defensive fallback for missing track URI */
         onPlayTrack(track.uri || "", contextUri, allUris, index);
+        /* v8 ignore stop -- end defensive fallback for missing track URI */
       }}
       onContextMenu={(e) => {
         e?.preventDefault?.();

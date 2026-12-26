@@ -34,10 +34,12 @@ function parseLrcTimestampLine(line: string): { timeMs: number; text: string } |
       : fracRaw.length === 2
         ? Number(fracRaw) * 10
         : Number(fracRaw) * 100;
-  /* v8 ignore next -- defensive guard for non-finite regex-parsed timestamp digits */
+  /* v8 ignore start -- defensive guard for non-finite regex-parsed timestamp digits */
   if (!Number.isFinite(min) || !Number.isFinite(sec) || !Number.isFinite(fracMs)) return null;
-  /* v8 ignore next -- defensive nullish fallback on optional lyric text group */
+  /* v8 ignore stop -- end defensive guard for non-finite regex-parsed timestamp digits */
+  /* v8 ignore start -- defensive nullish fallback on optional lyric text group */
   return { timeMs: (min * 60 + sec) * 1000 + fracMs, text: (m[4] ?? "").trim() };
+  /* v8 ignore stop -- end defensive nullish fallback on optional lyric text group */
 }
 
 export function parseKlyric(raw: string): KlyricLine[] {
@@ -50,8 +52,9 @@ export function parseKlyric(raw: string): KlyricLine[] {
     if (km) {
       const startMs = Number(km[1]);
       const durMs = Number(km[2]);
-      /* v8 ignore next -- defensive nullish fallback on klyric body capture group */
+      /* v8 ignore start -- defensive nullish fallback on klyric body capture group */
       const body = km[3] ?? "";
+      /* v8 ignore stop -- end defensive nullish fallback on klyric body capture group */
       const rawWords: Array<{ rawStart: number; duration_ms: number; text: string; hasThirdField: boolean }> = [];
       KLYRIC_WORD_RE.lastIndex = 0;
       let wm: RegExpExecArray | null;
@@ -59,8 +62,9 @@ export function parseKlyric(raw: string): KlyricLine[] {
         rawWords.push({
           rawStart: Number(wm[1]),
           duration_ms: Number(wm[2]),
-          /* v8 ignore next -- defensive nullish fallback on klyric word capture group */
+          /* v8 ignore start -- defensive nullish fallback on klyric word capture group */
           text: wm[4] ?? "",
+          /* v8 ignore stop -- end defensive nullish fallback on klyric word capture group */
           hasThirdField: Boolean(wm[3]),
         });
       }

@@ -45,8 +45,9 @@ export function getVisualizerStyleLabel(style: TvVisualizerStyle): string {
 }
 
 function normalizeBands(input: unknown): number[] {
-  /* v8 ignore next -- defensive guard for non-array spectrum input */
+  /* v8 ignore start -- defensive guard for non-array spectrum input */
   if (!Array.isArray(input)) return new Array<number>(BAND_COUNT).fill(0);
+  /* v8 ignore stop -- end defensive guard for non-array spectrum input */
   const out = new Array<number>(BAND_COUNT).fill(0);
   for (let i = 0; i < BAND_COUNT; i++) {
     const val = Number(input[i]);
@@ -85,8 +86,9 @@ function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectr
       return;
     }
     if (typeof document !== "undefined" && document.hidden) return;
-    /* v8 ignore next -- non-browser event API guard */
+    /* v8 ignore start -- non-browser event API guard */
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") return;
+    /* v8 ignore stop -- end non-browser event API guard */
 
     let minIntervalMs = SPECTRUM_ACTIVE_THROTTLE_MS;
     const handler = (payload: SpectrumBandsEvent) => {
@@ -113,16 +115,18 @@ function useSpectrumBands({ enabled, isPlaying, animationsSuspended }: UseSpectr
     };
 
     addEventListener("spectrum_bands", handler);
-    /* v8 ignore next 3 -- SSR/non-browser document guard */
+    /* v8 ignore start -- SSR/non-browser document guard */
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", handleVisibilityChange);
     }
+    /* v8 ignore stop -- end SSR/non-browser document guard */
     return () => {
       removeEventListener("spectrum_bands", handler);
-      /* v8 ignore next 3 -- SSR/non-browser document guard */
+      /* v8 ignore start -- SSR/non-browser document guard */
       if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
         document.removeEventListener("visibilitychange", handleVisibilityChange);
       }
+      /* v8 ignore stop -- end SSR/non-browser document guard */
     };
   }, [enabled, isPlaying, animationsSuspended]);
 

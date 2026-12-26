@@ -203,8 +203,9 @@ export function renderResilienceSettingsCard({ t, status, localSettings, resilie
         </span>
       </div>
       <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {/* v8 ignore next -- auto-resume enable toast branch */}
+        {/* v8 ignore start -- auto-resume enable toast branch */}
         <ToggleField label={t("settings.autoResumeWake")} description="Automatically restore active playback after Steam Deck sleep or Wi-Fi recovery." checked={readBoolSetting(localSettings, rs, "resilience_auto_resume", true)} onChange={(v: boolean) => { void updateSetting("resilience_auto_resume", v); showToast(v ? "Auto-resume enabled" : "Auto-resume disabled"); }} />
+        {/* v8 ignore stop -- end auto-resume enable toast branch */}
         <ToggleField label="Never Expire Bookmark" description="Keep saved session bookmarks indefinitely regardless of how long the Deck slept." checked={neverExpires} onChange={(v: boolean) => void updateSetting("resilience_bookmark_never_expires", v)} />
         {!neverExpires && renderMetaSlider({ label: "Bookmark Expiry (Hours)", metaKey: "playback.resilience_bookmark_expiry_hours", fallback: [1, 24, 1, 12], localSettings: localSettings, remoteSettings: rs, settingKey: "resilience_bookmark_expiry_hours", updateSetting: updateSetting })}
         <ToggleField label="Restore Toast Notifications" description="Show a brief notification when Deckify automatically resumes a saved session." checked={readBoolSetting(localSettings, rs, "resilience_toast_enabled", true)} onChange={(v: boolean) => void updateSetting("resilience_toast_enabled", v)} />

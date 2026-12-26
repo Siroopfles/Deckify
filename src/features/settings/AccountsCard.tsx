@@ -432,8 +432,9 @@ function useAccountsData(showToast: (msg: string) => void) {
       const res = await rpcClient.linkProfileToSteamUser(profile.profile_id, cleanId);
       if (res?.ok === false) { showToast(String(res.error || t("accounts.switchFailedToast"))); return; }
       if (prevOwner || res?.unlinked_profile_id) {
-        /* v8 ignore next -- defensive fallback when unlinked_profile_id is falsy */
+        /* v8 ignore start -- defensive fallback when unlinked_profile_id is falsy */
         const prevLabel = prevOwner ? getProfileLabel(prevOwner) : String(res?.unlinked_profile_id || "");
+        /* v8 ignore stop -- end defensive fallback when unlinked_profile_id is falsy */
         showToast(t("accounts.steamLinkMovedToast", { name: getProfileLabel(profile), previous: prevLabel }));
       }
       await loadData();
@@ -472,8 +473,9 @@ export const AccountsCard: FC<AccountsCardProps> = ({
   }, [data, nicknameDraft]);
 
   const handleConfirmRemove = useCallback(async () => {
-    /* v8 ignore next -- defensive guard when confirmation modal lacks target */
+    /* v8 ignore start -- defensive guard when confirmation modal lacks target */
     if (!removeTarget) return;
+    /* v8 ignore stop -- end defensive guard when confirmation modal lacks target */
     data.setIsBusy(true);
     try {
       const res = await rpcClient.removeProfile(removeTarget.profile_id);

@@ -363,8 +363,9 @@ export function usePlaybackClockController(
   }
 
   useEffect(() => {
-    /* v8 ignore if -- controllerRef is already initialized synchronously above */
+    /* v8 ignore start -- controllerRef is already initialized synchronously above */
     if (!controllerRef.current) {
+    /* v8 ignore stop -- end controllerRef is already initialized synchronously above */
       controllerRef.current = new PlaybackClockController({
         serverPositionMs,
         isPlaying,
@@ -505,8 +506,9 @@ function useClockScrubActions(params: ClockScrubParams) {
       lastSeekTimeRef.current = now;
       setDisplayPositionMs(clamped);
 
-      /* v8 ignore else -- no-op when onSeekCommit callback is not provided */
+      /* v8 ignore start -- no-op when onSeekCommit callback is not provided */
       if (onSeekCommitRef.current) {
+      /* v8 ignore stop -- end no-op when onSeekCommit callback is not provided */
         try {
           const result = onSeekCommitRef.current(clamped);
           if (result && typeof (result as Promise<void>).then === "function") {

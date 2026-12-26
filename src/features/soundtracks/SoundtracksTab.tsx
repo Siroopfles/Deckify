@@ -42,8 +42,9 @@ function extractTextFieldValue(event: unknown): string {
   if (typeof event === "string") return event;
   if (event && typeof event === "object" && "target" in event) {
     const target = (event as { target?: { value?: unknown } }).target;
-    /* v8 ignore else -- falls through to empty string when target.value is not a string */
+    /* v8 ignore start -- falls through to empty string when target.value is not a string */
     if (typeof target?.value === "string") return target.value;
+    /* v8 ignore stop -- end falls through to empty string when target.value is not a string */
   }
   return "";
 }
@@ -72,8 +73,9 @@ function backfillProfileAppNames(
   const namesById = new Map<string, string>();
   for (const game of games) {
     const cleanName = game.name?.trim();
-    /* v8 ignore else -- games without trimmed name are skipped from lookup map */
+    /* v8 ignore start -- games without trimmed name are skipped from lookup map */
     if (cleanName) namesById.set(String(game.app_id), cleanName);
+    /* v8 ignore stop -- end games without trimmed name are skipped from lookup map */
   }
   const next: Record<string, SoundtrackProfile> = {};
   for (const [key, prof] of Object.entries(profiles)) {
@@ -470,12 +472,14 @@ function useGameModalActions(opts: {
           showToast={showToast}
           onClose={() => onPickerOpenChangeRef.current?.(false)}
           onSave={(bands: number[]) => {
-            /* v8 ignore next -- defensive fallback to prop profile when ref lacks key */
+            /* v8 ignore start -- defensive fallback to prop profile when ref lacks key */
             const next = applyGameEqBands(profilesRef.current[key] || profile, game.name, bands);
+            /* v8 ignore stop -- end defensive fallback to prop profile when ref lacks key */
             setProfiles((prev) => ({
               ...prev,
-              /* v8 ignore next -- defensive fallback to prop profile when prev state lacks key */
+              /* v8 ignore start -- defensive fallback to prop profile when prev state lacks key */
               [key]: applyGameEqBands(prev[key] || profile, game.name, bands),
+              /* v8 ignore stop -- end defensive fallback to prop profile when prev state lacks key */
             }));
             return saveImmediate(game.app_id, next);
           }}

@@ -91,8 +91,9 @@ function normalizeEnergyPct(rawEnergy: number | null | undefined): number | null
 }
 
 function matchesTextQuery(text: string | undefined, query: string): boolean {
-  /* v8 ignore next -- defensive guard when called with empty query */
+  /* v8 ignore start -- defensive guard when called with empty query */
   if (!query) return true;
+  /* v8 ignore stop -- end defensive guard when called with empty query */
   return (text || "").toLowerCase().includes(query);
 }
 
@@ -137,8 +138,9 @@ function matchesAudioFilter(
 }
 
 const SORT_COMPARATORS: Record<Exclude<TrackSortField, "custom">, (a: TrackItem, b: TrackItem) => number> = {
-  /* v8 ignore next -- defensive fallback for untitled tracks */
+  /* v8 ignore start -- defensive fallback for untitled tracks */
   title: (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }),
+  /* v8 ignore stop -- end defensive fallback for untitled tracks */
   artist: (a, b) => (a.artist || "").localeCompare(b.artist || "", undefined, { sensitivity: "base" }),
   duration: (a, b) => (a.duration_ms || 0) - (b.duration_ms || 0),
   added_at: (a, b) => (a.added_at ? Date.parse(a.added_at) || 0 : 0) - (b.added_at ? Date.parse(b.added_at) || 0 : 0),

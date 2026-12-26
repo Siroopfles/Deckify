@@ -129,8 +129,9 @@ function subscribeFocusNavInput(
   handleTriggerValue: (controllerId: string, side: TriggerSide, value: number) => void,
   unregisters: Array<(() => void) | { Unregister?: () => void } | undefined>,
 ): void {
-  /* v8 ignore next -- SSR guard when window is unavailable */
+  /* v8 ignore start -- SSR guard when window is unavailable */
   const win = typeof window !== "undefined" ? (window as unknown as GamepadWindowLike) : undefined;
+  /* v8 ignore stop -- end SSR guard when window is unavailable */
   const sources = win?.FocusNavController?.m_rgGamepadInputSources;
   if (!Array.isArray(sources) || sources.length === 0) return;
 
@@ -138,8 +139,9 @@ function subscribeFocusNavInput(
     const src = sources[i];
     if (!src) continue;
     const controllerId = `focus:${i}`;
-    /* v8 ignore else -- input source may omit RegisterForGamepadButtonDown */
+    /* v8 ignore start -- input source may omit RegisterForGamepadButtonDown */
     if (src.RegisterForGamepadButtonDown) {
+    /* v8 ignore stop -- end input source may omit RegisterForGamepadButtonDown */
       unregisters.push(src.RegisterForGamepadButtonDown((btn: number) => {
         if (btn === 3) dispatchAction("X");
         else if (btn === 4) dispatchAction("Y");
@@ -152,8 +154,9 @@ function subscribeFocusNavInput(
     if (src.RegisterForGamepadButtonUp) {
       unregisters.push(src.RegisterForGamepadButtonUp((btn: number) => {
         if (btn === 7) getController(controllers, controllerId).processTrigger("L2", 0.0, Date.now());
-        /* v8 ignore else -- ignore unrelated gamepad button-up events */
+        /* v8 ignore start -- ignore unrelated gamepad button-up events */
         else if (btn === 8) getController(controllers, controllerId).processTrigger("R2", 0.0, Date.now());
+        /* v8 ignore stop -- end ignore unrelated gamepad button-up events */
       }));
     }
   }
@@ -186,8 +189,9 @@ function cleanupTriggerListeners(params: {
       // Ignore unregister errors from stale SteamOS input sources
     }
   }
-  /* v8 ignore else -- SSR guard when window is unavailable */
+  /* v8 ignore start -- SSR guard when window is unavailable */
   if (typeof window !== "undefined") {
+  /* v8 ignore stop -- end SSR guard when window is unavailable */
     window.removeEventListener("vgp_onbuttondown", handleVgpButtonDown);
     window.removeEventListener("vgp_onbuttonup", handleVgpButtonUp);
     window.removeEventListener("keydown", handleKeyDown);
@@ -226,8 +230,9 @@ function attachVgpAndKeyListeners(
     const action = mapKeyDownToAction(e);
     if (action) dispatchAction(action, e);
   };
-  /* v8 ignore else -- SSR guard when window is unavailable */
+  /* v8 ignore start -- SSR guard when window is unavailable */
   if (typeof window !== "undefined") {
+  /* v8 ignore stop -- end SSR guard when window is unavailable */
     window.addEventListener("vgp_onbuttondown", handleVgpButtonDown);
     window.addEventListener("vgp_onbuttonup", handleVgpButtonUp);
     window.addEventListener("keydown", handleKeyDown);
@@ -291,10 +296,12 @@ export function useTriggerNavigation({
     const pollGamepads = () => {
       if (!active) return;
       if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controllers, (s) => onTriggerRef.current(s));
-      /* v8 ignore else -- no-op when active without Gamepad API */
+      /* v8 ignore start -- no-op when active without Gamepad API */
       else if (!isTriggerActive()) resetAllControllers(controllers);
-      /* v8 ignore else -- stop scheduling after unmount or without rAF */
+      /* v8 ignore stop -- end no-op when active without Gamepad API */
+      /* v8 ignore start -- stop scheduling after unmount or without rAF */
       if (active && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
+      /* v8 ignore stop -- end stop scheduling after unmount or without rAF */
     };
     if (hasGamepadsApi && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
 

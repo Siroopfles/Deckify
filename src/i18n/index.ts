@@ -236,8 +236,9 @@ export function getResolvedLocale(): SupportedLocale {
   if (currentUiLanguage === "auto") {
     return detectSteamLocale();
   }
-  /* v8 ignore next -- defensive fallback; setUiLanguage validates supported locales */
+  /* v8 ignore start -- defensive fallback; setUiLanguage validates supported locales */
   return isSupportedLocale(currentUiLanguage) ? currentUiLanguage : "en";
+  /* v8 ignore stop -- end defensive fallback; setUiLanguage validates supported locales */
 }
 
 function lookupRaw(dict: TranslationDictionary, key: string): string | undefined {
@@ -393,9 +394,10 @@ export function useTranslation() {
     getLocaleSnapshot,
   );
   const [uiLanguageRaw, localeRaw] = snapshot.split(":");
-  /* v8 ignore next 2 -- defensive fallbacks; snapshot always encodes non-empty values */
+  /* v8 ignore start -- defensive fallbacks; snapshot always encodes non-empty values */
   const uiLanguage = (uiLanguageRaw as UiLanguageSetting) || currentUiLanguage;
   const locale = (localeRaw as SupportedLocale) || getResolvedLocale();
+  /* v8 ignore stop -- end defensive fallbacks; snapshot always encodes non-empty values */
 
   useEffect(() => {
     if (locale !== "en" && !LOCALE_DICTIONARIES[locale]) {

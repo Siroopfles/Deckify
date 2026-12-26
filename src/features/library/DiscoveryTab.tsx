@@ -49,8 +49,9 @@ export function stripHtmlTags(text: string): string {
     stripped = stripped.replace(/<[^>]*>/g, "");
   } while (stripped !== prev);
   return stripped
-    /* v8 ignore next -- defensive fallback for unmatched HTML entity */
+    /* v8 ignore start -- defensive fallback for unmatched HTML entity */
     .replace(/&(amp|#39|quot|lt|gt);/g, (entity) => HTML_ENTITY_MAP[entity] ?? entity)
+    /* v8 ignore stop -- end defensive fallback for unmatched HTML entity */
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -173,8 +174,9 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
     djAbortRef.current = controller;
     try {
       const res = await withAbortSignal(rpcClient.playAiDj(dj.uri), controller.signal);
-      /* v8 ignore next -- defensive guard when aborted after playAiDj resolves */
+      /* v8 ignore start -- defensive guard when aborted after playAiDj resolves */
       if (controller.signal.aborted) return;
+      /* v8 ignore stop -- end defensive guard when aborted after playAiDj resolves */
       setStatusMsg(!res?.ok ? res?.error || "Failed to start AI DJ" : "Playing AI DJ");
     } catch (e: unknown) {
       if (controller.signal.aborted || isAbortError(e)) return;
@@ -606,8 +608,9 @@ function renderDiscoveryHeaderBar({
           noFocusRing
           data-testid="discovery-refresh-btn"
           onClick={() => { if (!loading) onRefresh(); }}
-          /* v8 ignore next -- defensive guard against activate while loading */
+          /* v8 ignore start -- defensive guard against activate while loading */
           onActivate={() => { if (!loading) onRefresh(); }}
+          /* v8 ignore stop -- end defensive guard against activate while loading */
           onFocus={() => onSetRefreshFocused(true)}
           onBlur={() => onSetRefreshFocused(false)}
           onGamepadFocus={() => onSetRefreshFocused(true)}
@@ -655,14 +658,16 @@ function useDiscoveryFeed(opts: {
     setLoading(true);
     try {
       const res = await withAbortSignal(rpcClient.getDiscoveryFeed(range, forceRefresh), controller.signal);
-      /* v8 ignore next -- defensive guard when aborted after getDiscoveryFeed resolves */
+      /* v8 ignore start -- defensive guard when aborted after getDiscoveryFeed resolves */
       if (!controller.signal.aborted) setFeed(res);
+      /* v8 ignore stop -- end defensive guard when aborted after getDiscoveryFeed resolves */
     } catch (e: unknown) {
       if (controller.signal.aborted || isAbortError(e)) return;
       setFeed({ ok: false, error: getErrorMessage(e, "Failed to load Discovery feed") });
     } finally {
-      /* v8 ignore next -- defensive guard when aborted before finally runs */
+      /* v8 ignore start -- defensive guard when aborted before finally runs */
       if (!controller.signal.aborted) setLoading(false);
+      /* v8 ignore stop -- end defensive guard when aborted before finally runs */
     }
   }, []);
 
@@ -689,8 +694,9 @@ function useDiscoveryFeed(opts: {
 }
 
 function feedHasItems(feed: DiscoveryFeedResponse | null): boolean {
-  /* v8 ignore next -- defensive guard for null discovery feed */
+  /* v8 ignore start -- defensive guard for null discovery feed */
   if (!feed) return false;
+  /* v8 ignore stop -- end defensive guard for null discovery feed */
   if (feed.dj) return true;
   const lists = [feed.made_for_you, feed.blends, feed.top_tracks, feed.top_artists, feed.new_releases];
   return lists.some((list) => Array.isArray(list) && list.length > 0);
@@ -767,8 +773,9 @@ function useNewDrops() {
     setLoading(true);
     setErrorCached(false);
     try {
-      /* v8 ignore next -- defensive branch for forced vs cached new drops fetch */
+      /* v8 ignore start -- defensive branch for forced vs cached new drops fetch */
       const res = force ? await rpcClient.refreshNewDrops(30) : await rpcClient.getNewDrops(false, 21600, 30);
+      /* v8 ignore stop -- end defensive branch for forced vs cached new drops fetch */
       const list = Array.isArray(res?.releases) ? (res.releases as NewDropRelease[]) : [];
       const st = (res?.status && typeof res.status === "object" ? res.status : {}) as NewDropsScanStatus;
       setReleases(list);
@@ -800,8 +807,9 @@ function useNewDrops() {
         if (st.rate_limited || res?.ok === false) setErrorCached(true);
       })
       .catch(() => {
-        /* v8 ignore next -- defensive guard when unmounted before catch runs */
+        /* v8 ignore start -- defensive guard when unmounted before catch runs */
         if (!cancelled) setErrorCached(true);
+        /* v8 ignore stop -- end defensive guard when unmounted before catch runs */
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -288,8 +288,9 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
 
   const handleConfirm = useCallback(() => {
     if (confirmTarget === "all") void runClear(() => rpcClient.clearAllCache());
-    /* v8 ignore else -- confirmTarget is always one of all/spotify/voice_models when confirming */
+    /* v8 ignore start -- confirmTarget is always one of all/spotify/voice_models when confirming */
     else if (confirmTarget === "spotify") void runClear(() => rpcClient.clearSpotifyCache());
+    /* v8 ignore stop -- end confirmTarget is always one of all/spotify/voice_models when confirming */
     else if (confirmTarget === "voice_models") void runClear(() => deleteAllVoiceModels(usage));
   }, [confirmTarget, runClear, usage]);
 

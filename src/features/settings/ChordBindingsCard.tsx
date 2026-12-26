@@ -65,12 +65,14 @@ const RECORD_TIMEOUT_MS = 5000;
 const ERROR_AUTO_CLEAR_MS = 5000;
 
 function getGamepadInputSource(): GamepadInputSourceLike | null {
-  /* v8 ignore next -- SSR/non-browser guard */
+  /* v8 ignore start -- SSR/non-browser guard */
   if (typeof window === "undefined") return null;
+  /* v8 ignore stop -- end SSR/non-browser guard */
   const win = window as unknown as GamepadWindowLike;
   const fc = win?.GamepadNavTree?.m_context?.m_controller || win?.FocusNavController;
-  /* v8 ignore next -- defensive nullish fallback when gamepad input source list is empty */
+  /* v8 ignore start -- defensive nullish fallback when gamepad input source list is empty */
   return fc?.m_rgGamepadInputSources?.[0] ?? null;
+  /* v8 ignore stop -- end defensive nullish fallback when gamepad input source list is empty */
 }
 
 function unregisterGamepadHandle(handle: UnregisterHandle): void {
@@ -168,8 +170,9 @@ function handleRecordedButtonUp(btn: number, ctx: AttachCallbacks): void {
 function beginRecorderTimersAndListeners(ctx: AttachCallbacks): void {
   const { actionId, runtime, stopRecording, setSecondsLeft, setInlineError } = ctx;
   runtime.countdown = setInterval(() => {
-    /* v8 ignore next -- countdown lower-bound clamp */
+    /* v8 ignore start -- countdown lower-bound clamp */
     setSecondsLeft((prev) => (prev > 1 ? prev - 1 : 1));
+    /* v8 ignore stop -- end countdown lower-bound clamp */
   }, 1000);
   runtime.timeout = setTimeout(() => {
     const hadButtons = runtime.peakSet.size > 0;
@@ -237,8 +240,9 @@ function useChordRecorder(opts: {
     setRowError({ actionId, message });
     runtime.errorTimer = setTimeout(() => {
       runtime.errorTimer = null;
-      /* v8 ignore next -- auto-clear only removes matching actionId error */
+      /* v8 ignore start -- auto-clear only removes matching actionId error */
       setRowError((prev) => (prev?.actionId === actionId ? null : prev));
+      /* v8 ignore stop -- end auto-clear only removes matching actionId error */
     }, ERROR_AUTO_CLEAR_MS);
   };
 
@@ -260,8 +264,9 @@ function useChordRecorder(opts: {
 
   useEffect(() => {
     return () => {
-      /* v8 ignore else -- runtimeRef is always initialized during mounted lifecycle */
+      /* v8 ignore start -- runtimeRef is always initialized during mounted lifecycle */
       if (runtimeRef.current) {
+      /* v8 ignore stop -- end runtimeRef is always initialized during mounted lifecycle */
         clearActiveRecording(runtimeRef.current);
         clearRecorderErrorTimer(runtimeRef.current);
       }

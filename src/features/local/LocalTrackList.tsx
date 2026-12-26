@@ -340,14 +340,16 @@ function useLocalFoldersController(showToast: (msg: string) => void) {
   }, [folders, loadFolders, newPath]);
 
   const handleConfirmRemove = useCallback(async () => {
-    /* v8 ignore next -- defensive guard when confirmation modal lacks target */
+    /* v8 ignore start -- defensive guard when confirmation modal lacks target */
     if (!removeTarget) return;
+    /* v8 ignore stop -- end defensive guard when confirmation modal lacks target */
     setIsBusy(true);
     try {
       const res = await rpcClient.removeLocalMusicFolder(removeTarget);
       if (res?.ok === false) showToast(String(res.error || "Could not remove folder."));
-      /* v8 ignore next -- optional folders payload fast-path when returned by backend */
+      /* v8 ignore start -- optional folders payload fast-path when returned by backend */
       else if (res?.folders) setFolders(normalizeFolders(res.folders));
+      /* v8 ignore stop -- end optional folders payload fast-path when returned by backend */
       else await loadFolders();
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));

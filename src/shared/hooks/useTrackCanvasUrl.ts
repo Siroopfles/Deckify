@@ -20,13 +20,15 @@ export function useTrackCanvasUrl(enabled: boolean, trackUri: string): string | 
       .getTrackCanvas(targetUri)
       .then((res) => {
         if (cancelled || activeUriRef.current !== targetUri) return;
-        /* v8 ignore next -- defensive fallback when RPC returns non-string canvas_url */
+        /* v8 ignore start -- defensive fallback when RPC returns non-string canvas_url */
         const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
+        /* v8 ignore stop -- end defensive fallback when RPC returns non-string canvas_url */
         setCanvasUrl(url && isValidCanvasUrl(url) ? url : null);
       })
       .catch(() => {
-        /* v8 ignore else -- ignore rejection after unmount or track change */
+        /* v8 ignore start -- ignore rejection after unmount or track change */
         if (!cancelled && activeUriRef.current === targetUri) {
+        /* v8 ignore stop -- end ignore rejection after unmount or track change */
           setCanvasUrl(null);
         }
       });

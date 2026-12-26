@@ -45,8 +45,9 @@ interface LibrespotEventPayload {
 
 const setGamescopeComposition = (mode: number): void => {
   try {
-    /* v8 ignore next -- SSR/non-browser window guard */
+    /* v8 ignore start -- SSR/non-browser window guard */
     const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
+    /* v8 ignore stop -- end SSR/non-browser window guard */
     win?.SteamClient?.Window?.SetComposition?.(mode, [], 0);
   } catch (err) {
     console.debug("Deckify: SetComposition unavailable:", err);
@@ -93,8 +94,9 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
       }
     };
     try {
-      /* v8 ignore next -- SSR/non-browser window guard */
+      /* v8 ignore start -- SSR/non-browser window guard */
       const win = typeof window !== "undefined" ? (window as unknown as SteamOverlayWindow) : null;
+      /* v8 ignore stop -- end SSR/non-browser window guard */
       const reg = win?.SteamClient?.Overlay?.RegisterForOverlayActivated;
       if (typeof reg === "function") {
         handle = reg((_pid: number, _appId: number, active: boolean) => {
@@ -233,19 +235,21 @@ function subscribeOverlayEvents(handlers: {
   const handleVisibilityChange = () => {
     if (typeof document !== "undefined" && !document.hidden) handlers.onVisible();
   };
-  /* v8 ignore next 3 -- SSR/non-browser document guard */
+  /* v8 ignore start -- SSR/non-browser document guard */
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
+  /* v8 ignore stop -- end SSR/non-browser document guard */
   return () => {
     removeEventListener("track_metadata", unsubMeta);
     removeEventListener("librespot_event", unsubLibre);
     removeEventListener("settings_changed", unsubSettings);
     removeEventListener("eco_status_changed", unsubEco);
-    /* v8 ignore next 3 -- SSR/non-browser document guard */
+    /* v8 ignore start -- SSR/non-browser document guard */
     if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     }
+    /* v8 ignore stop -- end SSR/non-browser document guard */
   };
 }
 
@@ -414,8 +418,9 @@ function useOverlayLyricsSync(
         setLyricsLoaded(true);
       })
       .catch(() => {
-        /* v8 ignore next -- stale lyric fetch race guard */
+        /* v8 ignore start -- stale lyric fetch race guard */
         if (currentTrackKeyRef.current !== fetchKey) return;
+        /* v8 ignore stop -- end stale lyric fetch race guard */
         setSyncedLyrics([]);
         setLyricsLoaded(true);
       });
@@ -468,10 +473,11 @@ function usePocketModeState() {
         return next;
       });
     };
-    /* v8 ignore next 3 -- SSR/non-browser window guard */
+    /* v8 ignore start -- SSR/non-browser window guard */
     if (typeof window !== "undefined") {
       window.addEventListener("deckify:pocket_mode_toggle", onPocketToggle);
     }
+    /* v8 ignore stop -- end SSR/non-browser window guard */
     const unsubPocket = addEventListener<[{ active?: boolean } | null | undefined]>(
       "pocket_mode_changed",
       (ev) => {
@@ -481,10 +487,11 @@ function usePocketModeState() {
       },
     );
     return () => {
-      /* v8 ignore next 3 -- SSR/non-browser window guard */
+      /* v8 ignore start -- SSR/non-browser window guard */
       if (typeof window !== "undefined") {
         window.removeEventListener("deckify:pocket_mode_toggle", onPocketToggle);
       }
+      /* v8 ignore stop -- end SSR/non-browser window guard */
       removeEventListener("pocket_mode_changed", unsubPocket);
     };
   }, []);

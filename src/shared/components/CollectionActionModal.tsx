@@ -86,19 +86,22 @@ function useModalFocusRestore(
   useEffect(() => {
     previousFocusRef.current =
       returnFocusTarget ??
-      /* v8 ignore next -- SSR guard when document is unavailable */
+      /* v8 ignore start -- SSR guard when document is unavailable */
       (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+      /* v8 ignore stop -- end SSR guard when document is unavailable */
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
             const target = modalContainerRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null;
             target?.focus?.();
           })
-        /* v8 ignore next -- fallback when requestAnimationFrame is unavailable */
+        /* v8 ignore start -- fallback when requestAnimationFrame is unavailable */
         : 0;
+        /* v8 ignore stop -- end fallback when requestAnimationFrame is unavailable */
     return () => {
-      /* v8 ignore else -- skip cancelAnimationFrame when rAF was unavailable */
+      /* v8 ignore start -- skip cancelAnimationFrame when rAF was unavailable */
       if (rafId && typeof cancelAnimationFrame === "function") {
+      /* v8 ignore stop -- end skip cancelAnimationFrame when rAF was unavailable */
         cancelAnimationFrame(rafId);
       }
       const target = previousFocusRef.current;

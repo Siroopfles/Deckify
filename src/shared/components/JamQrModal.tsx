@@ -163,8 +163,9 @@ function renderQrBody(qrUrl: string, loading: boolean, compact: boolean, errorMs
     >
       {loading
         ? "Loading Spotify Jam QR..."
-        /* v8 ignore next -- defensive fallback when errorMsg is empty */
+        /* v8 ignore start -- defensive fallback when errorMsg is empty */
         : errorMsg || "No active Jam or playable track URI available to share."}
+      {/* v8 ignore stop -- end defensive fallback when errorMsg is empty */}
     </div>
   );
 }
@@ -343,8 +344,9 @@ function renderParticipantRow(guest: JamGuest, idx: number) {
 }
 
 function renderParticipantsSection(jamSession: JamSessionStatus | null) {
-  /* v8 ignore next -- caller guards active jamSession before rendering participants */
+  /* v8 ignore start -- caller guards active jamSession before rendering participants */
   if (!jamSession?.active) return null;
+  /* v8 ignore stop -- end caller guards active jamSession before rendering participants */
   const guests = Array.isArray(jamSession.guests) ? jamSession.guests : [];
   return (
     <div
@@ -431,8 +433,9 @@ function useJamModalFocusRestore(
   useEffect(() => {
     previousFocusRef.current =
       returnFocusTarget ??
-      /* v8 ignore next -- SSR guard when document is unavailable */
+      /* v8 ignore start -- SSR guard when document is unavailable */
       (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+      /* v8 ignore stop -- end SSR guard when document is unavailable */
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
@@ -465,7 +468,7 @@ function useJamModalEscapeKey(
       (typeof document !== "undefined" ? document : null);
     if (!doc) return;
     const win = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
-    /* v8 ignore stop */
+    /* v8 ignore stop -- end SSR/detached-document guard */
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.code === "Escape" || e.keyCode === 27) {
         e.preventDefault();

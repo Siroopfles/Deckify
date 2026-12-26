@@ -85,8 +85,7 @@ function useResetModalFocus(onCancel: () => void) {
 
   useEffect(() => {
     previousFocusRef.current =
-      /* v8 ignore next -- SSR/non-browser guard */
-      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+      /* v8 ignore start -- SSR/non-browser guard */ typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null; /* v8 ignore stop -- end SSR/non-browser guard */
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
@@ -101,16 +100,14 @@ function useResetModalFocus(onCancel: () => void) {
         onCancelRef.current();
       }
     };
-    /* v8 ignore else -- SSR/non-browser guard */
-    if (typeof window !== "undefined") {
+    /* v8 ignore start -- SSR/non-browser guard */ if (typeof window !== "undefined") { /* v8 ignore stop -- end SSR/non-browser guard */
       window.addEventListener("keydown", onKeyDown, true);
     }
     return () => {
       if (typeof cancelAnimationFrame === "function" && rafId) {
         cancelAnimationFrame(rafId);
       }
-      /* v8 ignore else -- SSR/non-browser guard */
-      if (typeof window !== "undefined") {
+      /* v8 ignore start -- SSR/non-browser guard */ if (typeof window !== "undefined") { /* v8 ignore stop -- end SSR/non-browser guard */
         window.removeEventListener("keydown", onKeyDown, true);
       }
       previousFocusRef.current?.focus?.();
@@ -682,8 +679,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
       if (requestId !== requestIdRef.current) return;
       setError("Failed to load listening stats.");
     }
-    /* v8 ignore else -- stale request ID ignored */
-    if (requestId === requestIdRef.current) {
+    /* v8 ignore start -- stale request ID ignored */ if (requestId === requestIdRef.current) { /* v8 ignore stop -- end stale request ID ignored */
       setLoading(false);
     }
   }, []);
@@ -696,8 +692,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
 }
 
 function hasStatsData(stats: ListeningStatsResponse | null): boolean {
-  /* v8 ignore next -- defensive guard when stats is null */
-  if (!stats) return false;
+  /* v8 ignore start -- defensive guard when stats is null */ if (!stats) return false; /* v8 ignore stop -- end defensive guard when stats is null */
   if ((stats.total_ms ?? 0) > 0) return true;
   const lists = [
     stats.top_tracks,

@@ -17,19 +17,22 @@ const CHAPTER_LINE_RE =
 
 function parseChapterTimestampMs(rawTs: string): number {
   const parts = rawTs.split(":").map((p) => Number(p));
-  /* v8 ignore next -- defensive guard for non-finite or negative regex-parsed parts */
+  /* v8 ignore start -- defensive guard for non-finite or negative regex-parsed parts */
   if (parts.some((n) => !Number.isFinite(n) || n < 0)) return -1;
+  /* v8 ignore stop -- end defensive guard for non-finite or negative regex-parsed parts */
   if (parts.length === 2) {
     const [min, sec] = parts;
     return sec < 60 ? (min * 60 + sec) * 1000 : -1;
   }
-  /* v8 ignore else -- CHAPTER_LINE_RE only matches mm:ss or hh:mm:ss */
+  /* v8 ignore start -- CHAPTER_LINE_RE only matches mm:ss or hh:mm:ss */
   if (parts.length === 3) {
+  /* v8 ignore stop -- end CHAPTER_LINE_RE only matches mm:ss or hh:mm:ss */
     const [hr, min, sec] = parts;
     return min < 60 && sec < 60 ? (hr * 3600 + min * 60 + sec) * 1000 : -1;
   }
-  /* v8 ignore next -- unreachable via CHAPTER_LINE_RE */
+  /* v8 ignore start -- unreachable via CHAPTER_LINE_RE */
   return -1;
+  /* v8 ignore stop -- end unreachable via CHAPTER_LINE_RE */
 }
 
 export function parsePodcastChapters(description: string, durationMs: number): PodcastChapter[] {
@@ -39,8 +42,9 @@ export function parsePodcastChapters(description: string, durationMs: number): P
   let match: RegExpExecArray | null;
   while ((match = CHAPTER_LINE_RE.exec(description)) !== null) {
     const rawTs = match[1];
-    /* v8 ignore next -- defensive nullish fallback on regex capture group */
+    /* v8 ignore start -- defensive nullish fallback on regex capture group */
     const rawLabel = (match[2] ?? "").trim();
+    /* v8 ignore stop -- end defensive nullish fallback on regex capture group */
     if (!rawLabel) continue;
     const startMs = parseChapterTimestampMs(rawTs);
     if (startMs < 0 || (durationMs > 0 && startMs >= durationMs)) continue;
@@ -53,8 +57,9 @@ export function parsePodcastChapters(description: string, durationMs: number): P
 }
 
 function getActiveChapter(chapters: PodcastChapter[], positionMs: number): PodcastChapter | null {
-  /* v8 ignore next -- defensive guard when no chapters are present */
+  /* v8 ignore start -- defensive guard when no chapters are present */
   if (chapters.length === 0) return null;
+  /* v8 ignore stop -- end defensive guard when no chapters are present */
   let active = chapters[0];
   for (let i = 1; i < chapters.length; i++) {
     if (positionMs >= chapters[i].startMs) active = chapters[i];
@@ -340,8 +345,9 @@ export function renderTransportRow({
           <span style={{ position: "absolute", fontSize: 8, top: 4, right: 4, fontWeight: 900 }}>1</span>
         )}
       </RoundBtn>
-      {/* v8 ignore next -- like toggle callback delegated to parent */}
+      {/* v8 ignore start -- like toggle callback delegated to parent */}
       <RoundBtn onClick={() => handleToggleLike()} active={isLiked} size={42} aria-label={isLiked ? "Unlike" : "Like"}>
+      {/* v8 ignore stop -- end like toggle callback delegated to parent */}
         {isLiked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
       </RoundBtn>
       <RoundBtn onClick={() => track && onOpenActions?.(track as TrackItem)} size={42} aria-label="Add to Playlist">

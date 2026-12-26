@@ -64,12 +64,14 @@ function usePickerModalFocus(
 
   useEffect(() => {
     if (isOpen) {
-      /* v8 ignore next -- defensive guard; preserve initial returnFocusRef on re-render */
+      /* v8 ignore start -- defensive guard; preserve initial returnFocusRef on re-render */
       if (!returnFocusRef.current) {
+      /* v8 ignore stop -- end defensive guard; preserve initial returnFocusRef on re-render */
         returnFocusRef.current =
           returnFocusTarget ??
-          /* v8 ignore next -- unreachable non-DOM fallback in jsdom */
+          /* v8 ignore start -- unreachable non-DOM fallback in jsdom */
           (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+          /* v8 ignore stop -- end unreachable non-DOM fallback in jsdom */
       }
       const rafId =
         typeof requestAnimationFrame === "function"
@@ -110,16 +112,18 @@ function usePickerData(opts: {
     if (activeTab === "playlists" && playlists.length === 0) {
       setLoading(true);
       rpcClient.getPlaylists(0)
-        /* v8 ignore next -- defensive guard for non-ok playlists response */
+        /* v8 ignore start -- defensive guard for non-ok playlists response */
         .then((res) => { if (res?.ok && Array.isArray(res.playlists)) setPlaylists(res.playlists); })
+        /* v8 ignore stop -- end defensive guard for non-ok playlists response */
         .catch(() => {})
         .finally(() => setLoading(false));
     } else if (activeTab === "albums" && albums.length === 0) {
       setLoading(true);
       rpcClient.getSavedAlbums(0)
         .then((res) => { if (res?.ok && Array.isArray(res.albums)) setAlbums(res.albums); })
-        /* v8 ignore next -- defensive swallow for rejected saved albums fetch */
+        /* v8 ignore start -- defensive swallow for rejected saved albums fetch */
         .catch(() => {})
+        /* v8 ignore stop -- end defensive swallow for rejected saved albums fetch */
         .finally(() => setLoading(false));
     }
   }, [isOpen, activeTab, playlists.length, albums.length]);
@@ -142,8 +146,9 @@ function usePickerData(opts: {
         .finally(() => setLoading(false));
     }, 300);
     return () => {
-      /* v8 ignore next -- defensive guard; timer is always set above */
+      /* v8 ignore start -- defensive guard; timer is always set above */
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      /* v8 ignore stop -- end defensive guard; timer is always set above */
     };
   }, [isOpen, activeTab, searchQuery]);
 

@@ -73,8 +73,9 @@ function applyLibrespotPlaybackEvent(
   } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
     next.is_playing = false;
     next.play_state = null;
-    /* v8 ignore else -- ev.state already set on stopped/disconnected event */
+    /* v8 ignore start -- ev.state already set on stopped/disconnected event */
     if (!ev.state) next.state = "idle";
+    /* v8 ignore stop -- end ev.state already set on stopped/disconnected event */
   }
   if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
   if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
@@ -91,8 +92,9 @@ function applyLibrespotEvent(
   const incomingSeq = typeof ev.seq === "number" ? ev.seq : undefined;
   const incomingBootId = typeof ev.boot_id === "string" ? ev.boot_id : undefined;
   if (!shouldAcceptSeq(prev, incomingSeq, incomingBootId)) {
-    /* v8 ignore next -- defensive fallback when stale event arrives before initial status */
+    /* v8 ignore start -- defensive fallback when stale event arrives before initial status */
     return prev ?? createBaseStatus();
+    /* v8 ignore stop -- end defensive fallback when stale event arrives before initial status */
   }
   const next: StatusResponse = { ...(prev ?? createBaseStatus()) };
   if (typeof incomingSeq === "number") next.seq = incomingSeq;
@@ -275,8 +277,9 @@ function useOptimisticIntent(
         if (!mountedRef.current) return;
         intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
-        /* v8 ignore else -- no authoritative status recorded yet when timer expires */
+        /* v8 ignore start -- no authoritative status recorded yet when timer expires */
         if (authoritativeRef.current) setStatus(authoritativeRef.current);
+        /* v8 ignore stop -- end no authoritative status recorded yet when timer expires */
       }, windowMs);
     },
     [clearIntentProtection, setStatus, authoritativeRef, mountedRef],
@@ -301,12 +304,15 @@ function usePlaybackStatusEvents(params: {
     const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
       if (!mountedRef.current) return;
       const prev = statusRef.current;
-      /* v8 ignore next -- defensive support for non-function updater */
+      /* v8 ignore start -- defensive support for non-function updater */
       const next = typeof updater === "function" ? updater(prev) : updater;
-      /* v8 ignore next -- defensive guard when updater returns null */
+      /* v8 ignore stop -- end defensive support for non-function updater */
+      /* v8 ignore start -- defensive guard when updater returns null */
       if (!next) return;
-      /* v8 ignore else -- ignore stale out-of-order event sequence */
+      /* v8 ignore stop -- end defensive guard when updater returns null */
+      /* v8 ignore start -- ignore stale out-of-order event sequence */
       if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
+      /* v8 ignore stop -- end ignore stale out-of-order event sequence */
         authoritativeRef.current = next;
         const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
         const seqAdvanced =
@@ -354,8 +360,9 @@ export function usePlaybackStatus() {
         intentDeadlineRef,
         clearIntentProtection,
       });
-      /* v8 ignore else -- skip state update when poll result is ignored */
+      /* v8 ignore start -- skip state update when poll result is ignored */
       if (merged) {
+      /* v8 ignore stop -- end skip state update when poll result is ignored */
         statusRef.current = merged;
         setStatus(merged);
       }

@@ -3,8 +3,9 @@ import type { CSSProperties, FC } from "react";
 const SKELETON_STYLE_ID = "deckify-skeleton-keyframes";
 
 function ensureSkeletonKeyframes(): void {
-  /* v8 ignore next -- SSR guard when document is unavailable */
+  /* v8 ignore start -- SSR guard when document is unavailable */
   if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+  /* v8 ignore stop -- end SSR guard when document is unavailable */
     return;
   }
   if (document.getElementById(SKELETON_STYLE_ID)) return;

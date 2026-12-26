@@ -108,8 +108,9 @@ function useBackupModalFocus(
 
   useEffect(() => {
     previousFocusRef.current =
-      /* v8 ignore next -- SSR/non-browser guard */
+      /* v8 ignore start -- SSR/non-browser guard */
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+      /* v8 ignore stop -- end SSR/non-browser guard */
     const rafId =
       typeof requestAnimationFrame === "function"
         ? requestAnimationFrame(() => {
@@ -122,23 +123,26 @@ function useBackupModalFocus(
           })
         : 0;
     const onKeyDown = (e: KeyboardEvent) => {
-      /* v8 ignore else -- non-Escape keydowns are ignored */
+      /* v8 ignore start -- non-Escape keydowns are ignored */
       if (e.key === "Escape") {
+      /* v8 ignore stop -- end non-Escape keydowns are ignored */
         e.preventDefault();
         e.stopPropagation();
         onCancelRef.current();
       }
     };
-    /* v8 ignore else -- SSR/non-browser guard */
+    /* v8 ignore start -- SSR/non-browser guard */
     if (typeof window !== "undefined") {
+    /* v8 ignore stop -- end SSR/non-browser guard */
       window.addEventListener("keydown", onKeyDown, true);
     }
     return () => {
       if (typeof cancelAnimationFrame === "function" && rafId) {
         cancelAnimationFrame(rafId);
       }
-      /* v8 ignore else -- SSR/non-browser guard */
+      /* v8 ignore start -- SSR/non-browser guard */
       if (typeof window !== "undefined") {
+      /* v8 ignore stop -- end SSR/non-browser guard */
         window.removeEventListener("keydown", onKeyDown, true);
       }
       previousFocusRef.current?.focus?.();

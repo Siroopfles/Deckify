@@ -110,8 +110,9 @@ const cloneDefaultBindings = (): ChordBindingsMap => {
 
 const mergeChordBindings = (raw?: ChordBindingsMap | null): ChordBindingsMap => {
   const next = cloneDefaultBindings();
-  /* v8 ignore next -- defensive guard for non-object chord bindings */
+  /* v8 ignore start -- defensive guard for non-object chord bindings */
   if (!raw || typeof raw !== "object") return next;
+  /* v8 ignore stop -- end defensive guard for non-object chord bindings */
   for (const action of CHORD_ACTIONS) {
     if (Array.isArray(raw[action.id])) {
       next[action.id] = [...raw[action.id]!];
@@ -781,8 +782,9 @@ export const setupChordListener = (): (() => void) | null => {
     let disposed = false;
     const matcher = createChordMatcher(cachedBindings, {
       onFire: (actionId) => {
-        /* v8 ignore next -- defensive guard when chord fires while disabled/disposed/recording */
+        /* v8 ignore start -- defensive guard when chord fires while disabled/disposed/recording */
         if (disposed || !cachedChordsEnabled || runtimeState.bigOpen || isChordRecordingActive()) return;
+        /* v8 ignore stop -- end defensive guard when chord fires while disabled/disposed/recording */
         void executeChordAction(actionId).catch(() => {});
       },
     });
@@ -797,8 +799,9 @@ export const setupChordListener = (): (() => void) | null => {
 
     const subscribeFrontendInput = () => {
       teardownFrontendInput();
-      /* v8 ignore next -- defensive guard if disposed before frontend input subscribe */
+      /* v8 ignore start -- defensive guard if disposed before frontend input subscribe */
       if (disposed) return;
+      /* v8 ignore stop -- end defensive guard if disposed before frontend input subscribe */
       if (subscribeControllerInputMessages(win, handleButtonEvent, frontendHandles)) return;
       if (subscribeControllerStateChanges(win, handleButtonEvent, frontendHandles)) return;
       subscribeInputSourceButtons(handleButtonEvent, frontendHandles);

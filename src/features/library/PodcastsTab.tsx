@@ -161,8 +161,9 @@ const ShowDetailHeader: FC<{
         <OfflineBadge state={showOffline.state} progress={showOffline.progress} />
       </div>
       <span style={{ fontSize: 12, opacity: 0.6, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {/* v8 ignore next -- defensive publisher separator fallback */}
+        {/* v8 ignore start -- defensive publisher separator fallback */}
         {activeShow.publisher || ""}{activeShow.total_episodes != null ? `${activeShow.publisher ? " · " : ""}${activeShow.total_episodes} episodes` : ""}
+        {/* v8 ignore stop -- end defensive publisher separator fallback */}
       </span>
     </div>
     {onToggleOfflineDownload && (

@@ -450,10 +450,11 @@ export function useQamOutboxAndSettingsActions(
     await backendSetSetting("tv_mini_hud_mode", next);
   };
   const handleEnterPocketMode = () => {
-    /* v8 ignore next 3 -- SSR/non-browser window guard */
+    /* v8 ignore start -- SSR/non-browser window guard */
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
     }
+    /* v8 ignore stop -- end SSR/non-browser window guard */
   };
   return {
     handleRestoreBookmark, handleQuickBind, handleQuickPlayPinned, handleCycleSpeed,

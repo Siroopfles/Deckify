@@ -262,8 +262,9 @@ const DeviceRow: FC<DeviceRowProps> = ({ device, isLocal, hardwareLabel, engineL
             >
               {device.name}
             </span>
-            {/* v8 ignore next -- local device badge rendered when backend marks device local */}
+            {/* v8 ignore start -- local device badge rendered when backend marks device local */}
             {isLocal && (
+              /* v8 ignore stop -- end local device badge rendered when backend marks device local */
               <span
                 style={{
                   fontSize: 11,
@@ -280,8 +281,9 @@ const DeviceRow: FC<DeviceRowProps> = ({ device, isLocal, hardwareLabel, engineL
           </div>
           <div style={{ fontSize: 12, opacity: 0.65 }}>
             {device.type}
-            {/* v8 ignore next -- hardware label suffix for local device */}
+            {/* v8 ignore start -- hardware label suffix for local device */}
             {isLocal ? ` · ${hardwareLabel}` : ""}
+            {/* v8 ignore stop -- end hardware label suffix for local device */}
             {device.is_active ? " · Active" : ""}
           </div>
         </div>
@@ -384,8 +386,9 @@ function useDevicesHub(showToast: (msg: string) => void) {
       const res = (await rpcClient.getDevices()) as unknown as DevicesResponse;
       if (seq !== loadSeqRef.current) return;
       if (res.ok) {
-        /* v8 ignore next -- defensive fallback when backend omits devices array */
+        /* v8 ignore start -- defensive fallback when backend omits devices array */
         setDevices(res.devices ?? []);
+        /* v8 ignore stop -- end defensive fallback when backend omits devices array */
         clearOptimisticVolumes();
         if (res.local_device_name) setLocalDeviceName(res.local_device_name);
         if (res.local_hostname !== undefined) setLocalHostname(res.local_hostname);
@@ -397,8 +400,9 @@ function useDevicesHub(showToast: (msg: string) => void) {
         showToast(DEVICES_LOAD_ERROR);
       }
     } catch {
-      /* v8 ignore else -- stale load sequence ignored */
+      /* v8 ignore start -- stale load sequence ignored */
       if (seq === loadSeqRef.current) showToast(DEVICES_LOAD_ERROR);
+      /* v8 ignore stop -- end stale load sequence ignored */
     } finally {
       if (seq === loadSeqRef.current) setIsLoading(false);
     }

@@ -28,8 +28,9 @@ function pruneAndSetRecent(
     }
     while (map.size >= MAX_RECENT_NOTIFICATION_KEYS) {
       const oldest = map.keys().next().value;
-      /* v8 ignore next -- defensive guard; map.size >= MAX ensures an oldest key exists */
+      /* v8 ignore start -- defensive guard; map.size >= MAX ensures an oldest key exists */
       if (oldest === undefined) break;
+      /* v8 ignore stop -- end oldest key guard */
       map.delete(oldest);
     }
   }

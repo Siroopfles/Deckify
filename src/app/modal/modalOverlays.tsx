@@ -586,8 +586,9 @@ export function useModalTvHandlers(opts: {
         const container = contentPaneRef.current;
         if (!container) return;
         const items = container.querySelectorAll('[data-deckify-list-item="true"], [tabindex="0"]');
-        /* v8 ignore next -- fallback to first focusable item if index out of bounds */
+        /* v8 ignore start -- fallback to first focusable item if index out of bounds */
         const target = (items[focusedIndexRef.current] ?? items[0]) as HTMLElement | undefined;
+        /* v8 ignore stop -- end fallback to first focusable item if index out of bounds */
         target?.focus?.();
       });
     }
@@ -649,8 +650,9 @@ export function useModalTvEnvironmentSync(opts: {
   }, [setTvLayoutOverride]);
 
   useEffect(() => {
-    /* v8 ignore next -- SSR/non-browser window guard */
+    /* v8 ignore start -- SSR/non-browser window guard */
     if (typeof window === "undefined") return;
+    /* v8 ignore stop -- end SSR/non-browser window guard */
     const updateWidth = () => setViewportWidth(window.innerWidth);
     updateWidth();
     window.addEventListener("resize", updateWidth);

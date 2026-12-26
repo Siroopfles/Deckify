@@ -283,8 +283,9 @@ interface LyricLineContentOptions {
 
 function getLyricPrimaryNode(text: string, opts: LyricLineContentOptions) {
   if (opts.isCurrent && opts.karaokeEnabled && opts.words?.length) {
-    /* v8 ignore next -- defensive default when effectivePosMs is omitted */
+    /* v8 ignore start -- defensive default when effectivePosMs is omitted */
     return renderKaraokeWords(opts.words, opts.effectivePosMs ?? 0);
+    /* v8 ignore stop -- end defensive default when effectivePosMs is omitted */
   }
   return text;
 }
@@ -294,8 +295,9 @@ function renderLyricLineContent(
   romanized: string | null | undefined,
   options?: LyricLineContentOptions,
 ) {
-  /* v8 ignore next -- defensive default when options object is omitted */
+  /* v8 ignore start -- defensive default when options object is omitted */
   const opts = options ?? {};
+  /* v8 ignore stop -- end defensive default when options object is omitted */
   const primaryNode = getLyricPrimaryNode(text, opts);
   const showRomanized = Boolean(opts.romanizeEnabled && romanized);
   const showTranslation = Boolean(opts.translationEnabled && opts.translation);

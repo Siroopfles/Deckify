@@ -172,10 +172,11 @@ export async function syncThemeFromState(input: ThemeSyncInput): Promise<void> {
     console.debug("Deckify: accent extraction failed:", err);
     extracted = CLASSIC_SPOTIFY_GREEN;
   }
-  /* v8 ignore next 3 -- stale async accent extraction request guard */
+  /* v8 ignore start -- stale async accent extraction request guard */
   if (requestId !== activeRequestId) {
     return;
   }
+  /* v8 ignore stop -- end stale async accent extraction request guard */
 
   commitThemeState(extracted, suspended);
 }

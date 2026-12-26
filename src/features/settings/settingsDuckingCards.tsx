@@ -54,8 +54,9 @@ export function renderAudioDuckingSettingsCard({ status, localSettings, updateSe
     <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 6 }}>Smooth Audio Ducking Engine</h3>
       <p style={{ fontSize: 12, opacity: 0.6, marginBottom: 12 }}>Fade music volume smoothly when games launch or during voice chat (Discord, Steam Voice).</p>
-      {/* v8 ignore next -- toggle enable toast branch */}
+      {/* v8 ignore start -- toggle enable toast branch */}
       {renderToggleRowBadge({ active: autoDucking, label: "Game Audio Ducking", marginBottom: autoDucking ? 14 : 0, onClick: async () => { await rpcClient.setSetting("auto_ducking", !autoDucking); showToast(!autoDucking ? "Audio Ducking enabled" : "Audio Ducking disabled"); refreshStatus(); } })}
+      {/* v8 ignore stop -- end toggle enable toast branch */}
       {autoDucking && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div>
@@ -75,8 +76,9 @@ export function renderAudioDuckingSettingsCard({ status, localSettings, updateSe
           </div>
           {renderMetaSlider({ label: "Fade Down Speed (s)", metaKey: "audio.duck_fade_down_duration", fallback: [0.5, 3.0, 0.1, 1.0], tenths: true, localSettings: localSettings, remoteSettings: rs, settingKey: "duck_fade_down_duration", updateSetting: updateSetting })}
           {renderMetaSlider({ label: "Fade Up Speed (s)", metaKey: "audio.duck_fade_up_duration", fallback: [0.5, 3.0, 0.1, 1.5], tenths: true, localSettings: localSettings, remoteSettings: rs, settingKey: "duck_fade_up_duration", updateSetting: updateSetting })}
-          {/* v8 ignore next -- toggle enable toast branch */}
+          {/* v8 ignore start -- toggle enable toast branch */}
           {renderToggleRowBadge({ active: voiceDucking, label: "Voice Chat Ducking (Discord / Steam Voice)", onClick: async () => { await rpcClient.setSetting("voice_ducking_enabled", !voiceDucking); showToast(!voiceDucking ? "Voice Chat Ducking enabled" : "Voice Chat Ducking disabled"); refreshStatus(); } })}
+          {/* v8 ignore stop -- end toggle enable toast branch */}
           {voiceDucking && renderMetaSlider({ label: "Silence Hold Delay (s)", metaKey: "audio.voice_ducking_hold_delay", fallback: [0.5, 3.0, 0.1, 1.2], tenths: true, localSettings: localSettings, remoteSettings: rs, settingKey: "voice_ducking_hold_delay", updateSetting: updateSetting })}
         </div>
       )}

@@ -30,8 +30,9 @@ export const RecentTab: FC<RecentTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const { virtualListRef, focusedIndex, handleFocusedIndexChange } = useVirtualListJump({
-    /* v8 ignore next -- defensive fallback for missing track name */
+    /* v8 ignore start -- defensive fallback for missing track name */
     labels: recentlyPlayed.map((tr) => tr.name || ""),
+    /* v8 ignore stop -- end defensive fallback for missing track name */
     enabled: !loadingContent,
     initialFocusedIndex,
     onFocusedIndexChange,

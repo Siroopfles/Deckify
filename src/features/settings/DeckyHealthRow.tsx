@@ -24,8 +24,9 @@ export const DeckyHealthRow: FC = () => {
       })
       .catch((err) => {
         console.debug("[DeckyHealthRow] Failed to load Decky health:", err);
-        /* v8 ignore else -- error after unmount ignored */
+        /* v8 ignore start -- error after unmount ignored */
         if (!cancelled) setFailed(true);
+        /* v8 ignore stop -- end error after unmount ignored */
       });
     return () => {
       cancelled = true;
