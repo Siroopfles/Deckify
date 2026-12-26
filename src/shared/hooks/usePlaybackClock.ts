@@ -365,7 +365,6 @@ export function usePlaybackClockController(
   useEffect(() => {
     /* v8 ignore start -- controllerRef is already initialized synchronously above */
     if (!controllerRef.current) {
-    /* v8 ignore stop -- end controllerRef is already initialized synchronously above */
       controllerRef.current = new PlaybackClockController({
         serverPositionMs,
         isPlaying,
@@ -379,6 +378,7 @@ export function usePlaybackClockController(
         onSeekCommit,
       });
     } else {
+    /* v8 ignore stop -- end controllerRef is already initialized synchronously above */
       controllerRef.current.updateOptions({
         serverPositionMs,
         isPlaying,

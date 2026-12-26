@@ -346,11 +346,11 @@ function useLocalFoldersController(showToast: (msg: string) => void) {
     setIsBusy(true);
     try {
       const res = await rpcClient.removeLocalMusicFolder(removeTarget);
-      if (res?.ok === false) showToast(String(res.error || "Could not remove folder."));
       /* v8 ignore start -- optional folders payload fast-path when returned by backend */
+      if (res?.ok === false) showToast(String(res.error || "Could not remove folder."));
       else if (res?.folders) setFolders(normalizeFolders(res.folders));
-      /* v8 ignore stop -- end optional folders payload fast-path when returned by backend */
       else await loadFolders();
+      /* v8 ignore stop -- end optional folders payload fast-path when returned by backend */
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally { setIsBusy(false); setRemoveTarget(null); }

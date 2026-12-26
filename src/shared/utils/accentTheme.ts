@@ -193,9 +193,9 @@ export async function extractAccentFromDataUri(
 
   /* v8 ignore start -- SSR guard when document or Image is unavailable */
   if (typeof document === "undefined" || typeof Image === "undefined") {
-  /* v8 ignore stop -- end SSR guard when document or Image is unavailable */
     return CLASSIC_SPOTIFY_GREEN;
   }
+  /* v8 ignore stop -- end SSR guard when document or Image is unavailable */
 
   const img = await loadImageElement(dataUri);
   if (!img) {

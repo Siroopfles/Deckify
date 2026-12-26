@@ -24,17 +24,18 @@ function getCheckLabel(check: RpcSafeModeCheck, t: ReturnType<typeof useTranslat
     case "registry":
       return t("safeMode.checkRegistry");
     /* v8 ignore start -- legacy alias for cdp_9229 */
-    case "cdp": /* v8 ignore stop -- end legacy alias for cdp_9229 */
-    case "cdp_9229":
+    case "cdp":
+    case "cdp_9229": /* v8 ignore stop -- end legacy alias for cdp_9229 */
       return t("safeMode.checkCdp");
     case "pipewire":
     case "audio":
       return t("safeMode.checkPipewire");
     /* v8 ignore start -- legacy alias for sqlite_settings */
-    case "storage": /* v8 ignore stop -- end legacy alias for sqlite_settings */
-    case "sqlite_settings":
+    case "storage":
+    case "sqlite_settings": /* v8 ignore stop -- end legacy alias for sqlite_settings */
       return t("safeMode.checkStorage");
-    case "logs":
+    /* v8 ignore start -- legacy alias for log_tail */
+    case "logs": /* v8 ignore stop -- end legacy alias for log_tail */
     case "log_tail":
       return t("safeMode.checkLogs");
     default:

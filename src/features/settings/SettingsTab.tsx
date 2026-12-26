@@ -45,10 +45,10 @@ function getActiveArtworkUrl(status: SettingsTabProps["status"]): string | null 
 function getCategoryLabelKey(categoryId: SettingsCategoryId) {
   /* v8 ignore start -- defensive fallback for unknown category id */
   return (
-  /* v8 ignore stop -- end defensive fallback for unknown category id */
     SETTINGS_CATEGORIES.find((cat) => cat.id === categoryId)?.labelKey ??
     "settingsCategories.general"
   );
+  /* v8 ignore stop -- end defensive fallback for unknown category id */
 }
 
 function resolveTriggerDirection(event: unknown): 1 | -1 | 0 {

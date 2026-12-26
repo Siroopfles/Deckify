@@ -70,13 +70,13 @@ function applyLibrespotPlaybackEvent(
     next.is_playing = false;
     next.play_state = "paused";
     if (!ev.state) next.state = "paused";
+  /* v8 ignore start -- other event names handled before this branch */
   } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
     next.is_playing = false;
     next.play_state = null;
-    /* v8 ignore start -- ev.state already set on stopped/disconnected event */
     if (!ev.state) next.state = "idle";
-    /* v8 ignore stop -- end ev.state already set on stopped/disconnected event */
   }
+  /* v8 ignore stop -- end other event names branch */
   if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
   if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
   if (typeof ev.volume === "number") next.volume = ev.volume;

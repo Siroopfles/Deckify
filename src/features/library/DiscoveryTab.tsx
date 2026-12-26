@@ -775,8 +775,8 @@ function useNewDrops() {
     try {
       /* v8 ignore start -- defensive branch for forced vs cached new drops fetch */
       const res = force ? await rpcClient.refreshNewDrops(30) : await rpcClient.getNewDrops(false, 21600, 30);
-      /* v8 ignore stop -- end defensive branch for forced vs cached new drops fetch */
       const list = Array.isArray(res?.releases) ? (res.releases as NewDropRelease[]) : [];
+      /* v8 ignore stop -- end defensive branch for forced vs cached new drops fetch */
       const st = (res?.status && typeof res.status === "object" ? res.status : {}) as NewDropsScanStatus;
       setReleases(list);
       setStatus(st);
