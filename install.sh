@@ -169,15 +169,16 @@ fi
 echo "Stopping plugin_loader and Deckify librespot..."
 PLUGIN_LOADER_STOPPED=1
 sudo systemctl stop plugin_loader 2>/dev/null || true
-if pgrep -f "$INSTALL_DIR/bin/librespot" >/dev/null 2>&1; then
-  sudo pkill -TERM -f "$INSTALL_DIR/bin/librespot" 2>/dev/null || true
+LIBRESPOT_RE="^$(printf '%s' "$INSTALL_DIR/bin/librespot" | sed 's/[][\\.^$*+?(){}|]/\\&/g')( |$)"
+if pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; then
+  sudo pkill -TERM -f "$LIBRESPOT_RE" 2>/dev/null || true
   i=0
-  while [ "$i" -lt 10 ] && pgrep -f "$INSTALL_DIR/bin/librespot" >/dev/null 2>&1; do
+  while [ "$i" -lt 10 ] && pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; do
     sleep 0.2
     i=$((i + 1))
   done
-  if pgrep -f "$INSTALL_DIR/bin/librespot" >/dev/null 2>&1; then
-    sudo pkill -KILL -f "$INSTALL_DIR/bin/librespot" 2>/dev/null || true
+  if pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; then
+    sudo pkill -KILL -f "$LIBRESPOT_RE" 2>/dev/null || true
   fi
 fi
 

@@ -40,18 +40,23 @@ export const parseUlButtons = (raw: unknown): bigint | null => {
 };
 
 function subscribeInputMessages(
-  reg: ((cb: (messages: unknown) => void) => unknown) | undefined,
+  reg: ((cb: (messages: unknown, button?: unknown, pressed?: unknown) => void) => unknown) | undefined,
   onButton: (btn: number, pressed: boolean) => void,
 ): unknown | null {
   if (typeof reg !== "function") return null;
   try {
-    return reg((messages: unknown) => {
+    return reg((messages: unknown, button?: unknown, pressed?: unknown) => {
+      if (typeof button === "number" && typeof pressed === "boolean") {
+        const mapped = mapControllerInputButton(button);
+        if (mapped !== null) onButton(mapped, pressed);
+        return;
+      }
       const list = Array.isArray(messages) ? messages : messages ? [messages] : [];
       for (const raw of list) {
         if (!raw || typeof raw !== "object") continue;
-        const msg = raw as { nA?: unknown; bA?: unknown };
+        const msg = raw as { nA?: unknown; bS?: unknown };
         const mapped = typeof msg.nA === "number" ? mapControllerInputButton(msg.nA) : null;
-        if (mapped !== null && typeof msg.bA === "boolean") onButton(mapped, msg.bA);
+        if (mapped !== null && typeof msg.bS === "boolean") onButton(mapped, msg.bS);
       }
     });
   } catch {

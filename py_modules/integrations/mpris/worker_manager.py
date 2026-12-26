@@ -181,10 +181,10 @@ class MprisBridge:
             proc.terminate()
         try:
             await asyncio.wait_for(proc.wait(), timeout=timeout)
-        except (TimeoutError, Exception):
+        except Exception:
             with contextlib.suppress(ProcessLookupError, Exception):
                 proc.kill()
-            with contextlib.suppress(asyncio.TimeoutError, Exception):
+            with contextlib.suppress(TimeoutError, Exception):
                 await asyncio.wait_for(proc.wait(), timeout=timeout)
 
     async def _terminate_popen_async(self, proc: subprocess.Popen, timeout: float = 2.0) -> None:

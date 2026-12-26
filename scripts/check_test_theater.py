@@ -223,8 +223,8 @@ def check_pragmas(root: Path, allowlist: dict[str, int]) -> list[str]:
             counts[_rel(p, root)] = cnt
 
     if (root / "src").is_dir():
-        for p in sorted((root / "src").rglob("*.ts*")):
-            if not p.is_file():
+        for p in sorted((root / "src").rglob("*")):
+            if not p.is_file() or p.suffix not in {".ts", ".tsx", ".js", ".jsx"}:
                 continue
             cnt = sum(
                 1
@@ -327,7 +327,7 @@ def check_private_patches(root: Path, allowlist: dict[str, int]) -> list[str]:
         cnt = sum(
             1
             for line in p.read_text(encoding="utf-8", errors="replace").splitlines()
-            if PRIVATE_PATCH_RE.search(line) and "--" not in line
+            if PRIVATE_PATCH_RE.search(line) and not re.search(r"#.*--\s*\S+", line)
         )
         allowed = allowlist.get(rel, 0)
         if cnt > allowed:

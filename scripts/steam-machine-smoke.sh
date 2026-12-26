@@ -40,7 +40,7 @@ fi
 DECK_IP="${DECK_IP:-steamdeck.local}"
 DECK_PORT="${DECK_PORT:-22}"
 DECK_USER="${DECK_USER:-deck}"
-DECK_DIR="${DECK_DIR:-/home/deck}"
+DECK_DIR="${DECK_DIR:-/home/${DECK_USER}}"
 PLUGIN_NAME="${PLUGIN_NAME:-Deckify}"
 
 DO_BUILD=false
@@ -90,12 +90,15 @@ REMOTE="${DECK_USER}@${DECK_IP}"
 REMOTE_PLUGIN_DIR="${DECK_DIR}/homebrew/plugins/${PLUGIN_NAME}"
 REMOTE_SETTINGS_PATH="${DECK_DIR}/homebrew/settings/${PLUGIN_NAME}/settings.json"
 REMOTE_LOGS_DIR="${DECK_DIR}/homebrew/logs/${PLUGIN_NAME}"
+REMOTE_PLUGIN_DIR_Q=$(printf '%q' "${REMOTE_PLUGIN_DIR}")
+REMOTE_LOGS_DIR_Q=$(printf '%q' "${REMOTE_LOGS_DIR}")
 SSH_OPTS=(-n -p "${DECK_PORT}" -o BatchMode=yes -o ConnectTimeout=5)
 SCP_OPTS=(-P "${DECK_PORT}" -o BatchMode=yes -o ConnectTimeout=5)
 
 mkdir -p "${OUT_DIR}/screenshots" "${OUT_DIR}/logs"
 
 TUNNEL_PID=""
+RUNNER_DIR=""
 SNAPSHOT_TAKEN=false
 BACKUP_FILE="${OUT_DIR}/settings.backup.json"
 
@@ -103,6 +106,9 @@ cleanup() {
   local exit_code=$?
   echo ""
   echo "--- Smoke Cleanup ---"
+  if [[ -n "${RUNNER_DIR}" && -d "${RUNNER_DIR}" ]]; then
+    rm -rf "${RUNNER_DIR}"
+  fi
   if [[ -n "${TUNNEL_PID}" ]] && kill -0 "${TUNNEL_PID}" 2>/dev/null; then
     kill "${TUNNEL_PID}" 2>/dev/null || true
     wait "${TUNNEL_PID}" 2>/dev/null || true
@@ -145,7 +151,7 @@ if $DO_BUILD; then
 fi
 
 # 4. Assert no shadowing bin/py_modules exists on target
-if ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "test ! -d '${REMOTE_PLUGIN_DIR}/bin/py_modules'"; then
+if ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "test ! -d ${REMOTE_PLUGIN_DIR_Q}/bin/py_modules"; then
   echo "[PASS] No bin/py_modules shadow directory on target"
 else
   echo "[FAIL] Shadow directory ${REMOTE_PLUGIN_DIR}/bin/py_modules detected!" >&2
@@ -155,8 +161,8 @@ fi
 # 5. SHA-256 checksum comparison: dist/index.js and main.py local vs target
 LOCAL_DIST_SHA=$(sha256sum "${REPO_ROOT}/dist/index.js" | awk '{print $1}')
 LOCAL_MAIN_SHA=$(sha256sum "${REPO_ROOT}/main.py" | awk '{print $1}')
-REMOTE_DIST_SHA=$(ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "sha256sum '${REMOTE_PLUGIN_DIR}/dist/index.js'" | awk '{print $1}')
-REMOTE_MAIN_SHA=$(ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "sha256sum '${REMOTE_PLUGIN_DIR}/main.py'" | awk '{print $1}')
+REMOTE_DIST_SHA=$(ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "sha256sum ${REMOTE_PLUGIN_DIR_Q}/dist/index.js" | awk '{print $1}')
+REMOTE_MAIN_SHA=$(ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "sha256sum ${REMOTE_PLUGIN_DIR_Q}/main.py" | awk '{print $1}')
 
 if [[ "${LOCAL_DIST_SHA}" != "${REMOTE_DIST_SHA}" ]]; then
   echo "[FAIL] dist/index.js SHA-256 mismatch: local=${LOCAL_DIST_SHA} remote=${REMOTE_DIST_SHA}" >&2
@@ -185,7 +191,7 @@ fi
 echo "[PASS] plugin_loader is active"
 
 # 7. Read-only backend RPC/import smoke check on target
-ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "cd '${REMOTE_PLUGIN_DIR}' && python3 -c \"import sys; sys.path.insert(0, '.'); import py_modules; print('BACKEND_IMPORT_OK')\"" \
+ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "cd ${REMOTE_PLUGIN_DIR_Q} && python3 -c \"import sys; sys.path.insert(0, '.'); import py_modules; print('BACKEND_IMPORT_OK')\"" \
   > "${OUT_DIR}/logs/backend-rpc-smoke.log" 2>&1
 grep -q "BACKEND_IMPORT_OK" "${OUT_DIR}/logs/backend-rpc-smoke.log"
 echo "[PASS] Backend RPC/import smoke passed"
@@ -193,17 +199,19 @@ echo "[PASS] Backend RPC/import smoke passed"
 # 8. Capture journalctl + latest Decky log and check for Traceback/ERROR
 ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "journalctl -u plugin_loader -n 150 --no-pager" \
   > "${OUT_DIR}/logs/plugin_loader.journal.log" 2>&1 || true
-ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "ls -t '${REMOTE_LOGS_DIR}'/*.log 2>/dev/null | head -1 | xargs -r -d '\n' tail -n 200" \
+ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "ls -t ${REMOTE_LOGS_DIR_Q}/*.log 2>/dev/null | head -1 | xargs -r -d '\n' tail -n 200" \
   > "${OUT_DIR}/logs/deckify.latest.log" 2>&1 || true
 
-if grep -E "Traceback \(most recent call last\)" "${OUT_DIR}/logs/deckify.latest.log" >/dev/null 2>&1; then
-  echo "[FAIL] Traceback found in latest Deckify log" >&2
-  exit 1
-fi
-echo "[PASS] No Traceback in latest Deckify log"
+for LOG_FILE in "${OUT_DIR}/logs/deckify.latest.log" "${OUT_DIR}/logs/plugin_loader.journal.log"; do
+  if grep -E "Traceback \(most recent call last\)|\[ERROR\]|\bERROR\b" "${LOG_FILE}" >/dev/null 2>&1; then
+    echo "[FAIL] Traceback/ERROR found in ${LOG_FILE}" >&2
+    exit 1
+  fi
+done
+echo "[PASS] No Traceback/ERROR in Deckify or plugin_loader logs"
 
 # 9. PipeWire (ignoring steamwebhelper/Chromium) & librespot status
-ssh "${SSH_OPTS[@]}" -- "${REMOTE}" "XDG_RUNTIME_DIR=/run/user/1000 pactl info; echo '---SINK-INPUTS---'; XDG_RUNTIME_DIR=/run/user/1000 pactl list sink-inputs | grep -vE 'steamwebhelper|Chromium' || true; echo '---LIBRESPOT---'; pgrep -a librespot || echo 'librespot-idle'" \
+ssh "${SSH_OPTS[@]}" -- "${REMOTE}" 'XDG_RUNTIME_DIR="/run/user/$(id -u)" pactl info; echo "---SINK-INPUTS---"; XDG_RUNTIME_DIR="/run/user/$(id -u)" pactl list sink-inputs | grep -vE "steamwebhelper|Chromium" || true; echo "---LIBRESPOT---"; pgrep -a librespot || echo "librespot-idle"' \
   > "${OUT_DIR}/logs/audio-pipewire.log" 2>&1
 echo "[PASS] Captured PipeWire and librespot status"
 

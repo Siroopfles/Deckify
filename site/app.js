@@ -322,7 +322,7 @@
       setTimeout(function () {
         btn.textContent = dict.copy;
       }, 1500);
-    });
+    }).catch(function () {});
   }
 
   function renderDashboard(data) {

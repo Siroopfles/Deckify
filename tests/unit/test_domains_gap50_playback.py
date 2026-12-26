@@ -294,10 +294,9 @@ def test_prefetch_seen_and_breaker_open():
 
 
 def test_queue_null_plugin_guards():
-    queue._invalidate_optimistic_queue(None)
-    queue._set_optimistic_queue_snapshot(None, [])
-    queue._schedule_deferred_queue_override(None, [])
-    assert True
+    assert queue._invalidate_optimistic_queue(None) is None
+    assert queue._set_optimistic_queue_snapshot(None, []) is None
+    assert queue._schedule_deferred_queue_override(None, []) is None
 
 
 def test_queue_rate_limited_and_unauthenticated(monkeypatch):

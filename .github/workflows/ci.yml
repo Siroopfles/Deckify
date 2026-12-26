@@ -165,6 +165,7 @@ jobs:
             uninstall.sh \
             deploy.sh \
             scripts/steam-machine-test.sh \
+            scripts/steam-machine-smoke.sh \
             scripts/steam-soak-test.sh \
             .husky/pre-commit
 

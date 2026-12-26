@@ -267,6 +267,13 @@ def check_import_layering(
                 tgt = _layer_of_import(node.module or "", rel, node.level)
                 if tgt:
                     import_targets.append((tgt, node.lineno, node.module or "."))
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    sub_mod = f"{node.module}.{alias.name}" if node.module else alias.name
+                    sub_tgt = _layer_of_import(sub_mod, rel, node.level)
+                    if sub_tgt and (sub_tgt != tgt):
+                        import_targets.append((sub_tgt, node.lineno, sub_mod))
 
             for cand in file_candidates:
                 target_file = mod_to_file.get(cand)

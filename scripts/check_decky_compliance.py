@@ -214,17 +214,36 @@ def check_python_subprocess_and_safety(
             continue
 
         saw_subprocess = False
-        has_uid_drop = bool(UID_DROP_RE.search(src)) or rel in uid_allow
-        has_ld_strip = bool(LD_STRIP_RE.search(src))
+        code_lines = [ln for ln in src.splitlines() if not ln.lstrip().startswith("#")]
+        code_src = "\n".join(code_lines)
+        has_uid_drop = bool(UID_DROP_RE.search(code_src)) or rel in uid_allow
+        has_ld_strip = bool(LD_STRIP_RE.search(code_src))
+
+        # Track direct from-imports from subprocess / os so bare calls cannot bypass checks
+        from_subprocess: set[str] = set()
+        from_os_system: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                if node.module == "subprocess":
+                    for alias in node.names:
+                        if alias.name in SUBPROCESS_FUNCS:
+                            from_subprocess.add(alias.asname or alias.name)
+                elif node.module == "os":
+                    for alias in node.names:
+                        if alias.name == "system":
+                            from_os_system.add(alias.asname or alias.name)
 
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             name = _call_name(node)
-            if name in ("os.system", "eval", "exec"):
+            if name in ("os.system", "eval", "exec") or name in from_os_system:
                 errors.append(f"Forbidden call '{name}' in {rel}:{node.lineno}")
                 continue
-            if name.startswith("subprocess.") and name.split(".", 1)[1] in SUBPROCESS_FUNCS:
+            is_subproc = (
+                name.startswith("subprocess.") and name.split(".", 1)[1] in SUBPROCESS_FUNCS
+            ) or name in from_subprocess
+            if is_subproc:
                 saw_subprocess = True
                 kw = {k.arg: k.value for k in node.keywords if k.arg}
 
@@ -288,7 +307,7 @@ def check_src_invariants(repo: Path) -> list[str]:
     overlay_path = src_dir / "app" / "overlay" / "DeckifyOverlay.tsx"
     if overlay_path.is_file():
         overlay_text = overlay_path.read_text(encoding="utf-8")
-        if "pointerEvents" not in overlay_text or '"none"' not in overlay_text and "'none'" not in overlay_text:
+        if not re.search(r"""pointerEvents\s*[:=]\s*\{?\s*["']none["']""", overlay_text):
             errors.append('HUD overlay src/app/overlay/DeckifyOverlay.tsx must preserve pointerEvents: "none"')
 
     return errors

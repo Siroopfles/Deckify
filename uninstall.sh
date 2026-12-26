@@ -65,16 +65,17 @@ trap 'sudo systemctl start plugin_loader' 0
 trap 'exit 1' HUP INT TERM
 
 # Stop any orphaned Deckify librespot process before removing files.
-if pgrep -f "$LIBRESPOT_BIN" >/dev/null 2>&1; then
+LIBRESPOT_RE="^$(printf '%s' "$LIBRESPOT_BIN" | sed 's/[][\\.^$*+?(){}|]/\\&/g')( |$)"
+if pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; then
   echo "Stopping orphaned Deckify librespot process..."
-  sudo pkill -TERM -f "$LIBRESPOT_BIN" 2>/dev/null || true
+  sudo pkill -TERM -f "$LIBRESPOT_RE" 2>/dev/null || true
   i=0
-  while [ "$i" -lt 10 ] && pgrep -f "$LIBRESPOT_BIN" >/dev/null 2>&1; do
+  while [ "$i" -lt 10 ] && pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; do
     sleep 0.2
     i=$((i + 1))
   done
-  if pgrep -f "$LIBRESPOT_BIN" >/dev/null 2>&1; then
-    sudo pkill -KILL -f "$LIBRESPOT_BIN" 2>/dev/null || true
+  if pgrep -f "$LIBRESPOT_RE" >/dev/null 2>&1; then
+    sudo pkill -KILL -f "$LIBRESPOT_RE" 2>/dev/null || true
   fi
 fi
 

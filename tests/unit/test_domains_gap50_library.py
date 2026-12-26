@@ -59,7 +59,9 @@ def _plugin(**overrides) -> SimpleNamespace:
 def test_audio_features_store_without_cache_method(monkeypatch):
     monkeypatch.setattr(audio_features, "_fetch_reccobeats_chunk", lambda *a, **kw: {})
     res = audio_features.get_audio_features(["3n3Ppam7vgaVa1iaRUc9Lp"], storage=SimpleNamespace())
-    assert isinstance(res, dict)
+    assert res["ok"] is True
+    assert res["features"] == {}
+    assert res["total_count"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -269,8 +271,7 @@ def test_discovery_releases_new_drops_breaker_and_429(monkeypatch):
 
     monkeypatch.setattr(discovery, "_spotify_api_request", fake_api)
     res = asyncio.run(discovery_releases.get_new_drops(plugin, force_refresh=True))
-    assert isinstance(res, dict)
-    assert res.get("status", {}).get("rate_limited") is True or res.get("rate_limited") is True
+    assert res["status"]["rate_limited"] is True
 
 
 def test_discovery_releases_new_drops_dedup_and_429_albums(monkeypatch):
@@ -301,8 +302,7 @@ def test_discovery_releases_new_drops_dedup_and_429_albums(monkeypatch):
 
     monkeypatch.setattr(discovery, "_spotify_api_request", fake_api)
     res = asyncio.run(discovery_releases.get_new_drops(plugin, force_refresh=True))
-    assert isinstance(res, dict)
-    assert res.get("status", {}).get("rate_limited") is True or res.get("rate_limited") is True
+    assert res["status"]["rate_limited"] is True
 
 
 # ---------------------------------------------------------------------------

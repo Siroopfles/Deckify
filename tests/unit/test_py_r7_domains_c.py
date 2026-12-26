@@ -222,7 +222,7 @@ async def test_playlists_cleaner_branches():
     store = SimpleNamespace(
         get_cleaner_snapshot=MagicMock(
             return_value={
-                "id": "00000000-0000-0000-0000-000000000001",
+                "id": "00000000000000000000000000000001",
                 "playlist_id": "pl1",
                 "restored": False,
                 "items": [{"uri": "spotify:track:1"}],
@@ -232,11 +232,10 @@ async def test_playlists_cleaner_branches():
     )
     with (
         patch.object(playlists_cleaner, "_resolve_storage", return_value=store),  # -- mock internal seam
-        patch.object(playlists_cleaner, "_UNDO_ID_RE", MagicMock(match=lambda s: True)),  # -- mock internal seam
         patch.object(playlists_cleaner, "_exec", new=AsyncMock(return_value={"snapshot_id": "s2"})),  # -- seam
     ):
-        res_undo = await playlists_cleaner.undo_playlist_clean(plugin, "00000000-0000-0000-0000-000000000001")
-    assert res_undo["ok"] is True or res_undo == {"ok": False, "error": "Undo snapshot already restored"}
+        res_undo = await playlists_cleaner.undo_playlist_clean(plugin, "00000000000000000000000000000001")
+    assert res_undo == {"ok": True, "playlist_id": "pl1", "restored_count": 0, "snapshot_id": ""}
 
     # smart_shuffle_playlist with missing playlist_id and track_uris=None
     res_shuf = await playlists_cleaner.smart_shuffle_playlist(plugin, "", track_uris=None)

@@ -63,7 +63,7 @@ describe("pocketModeInput", () => {
 
   describe("subscribePocketGamepadInputs", () => {
     it("subscribes to RegisterForControllerInputMessages and maps valid messages", () => {
-      let cb: ((msgs: unknown) => void) | undefined;
+      let cb: ((msgs: unknown, btn?: unknown, pressed?: unknown) => void) | undefined;
       const handle = { unregister: vi.fn() };
       const win: PocketGamepadWindow = {
         SteamClient: {
@@ -79,16 +79,16 @@ describe("pocketModeInput", () => {
       const handles = subscribePocketGamepadInputs(win, onButton);
       expect(handles).toEqual([handle]);
 
-      // Array, single object, and invalid entries
-      cb?.([null, "bad", { nA: "nope", bA: true }, { nA: 9999, bA: true }, { nA: 9, bA: true }]);
-      cb?.({ nA: 10, bA: false });
+      // Array, single object, 3-arg form, and invalid entries (bS matches SteamClient contract)
+      cb?.([null, "bad", { nA: "nope", bS: true }, { nA: 9999, bS: true }, { nA: 9, bS: true }]);
+      cb?.({ nA: 10, bS: false });
+      cb?.(0, 9, true);
       cb?.(null);
 
-      // mapControllerInputButton may map 9/10 depending on enum; verify only valid boolean mapped events fire
-      for (const call of onButton.mock.calls) {
-        expect(typeof call[0]).toBe("number");
-        expect(typeof call[1]).toBe("boolean");
-      }
+      // mapControllerInputButton(9) maps to 13; verify bS-shaped array and 3-arg events both fire
+      expect(onButton).toHaveBeenCalledTimes(2);
+      expect(onButton).toHaveBeenNthCalledWith(1, 13, true);
+      expect(onButton).toHaveBeenNthCalledWith(2, 13, true);
     });
 
     it("falls back to RegisterForControllerStateChanges when input messages unavailable", () => {

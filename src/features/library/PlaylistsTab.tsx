@@ -761,13 +761,15 @@ function usePlaylistSortState() {
 
 function useTabAbortController(activePlaylistId?: string, onReset?: () => void) {
   const tabAbortRef = useRef<AbortController | null>(null);
+  const onResetRef = useRef(onReset);
+  onResetRef.current = onReset;
   useEffect(() => {
     tabAbortRef.current?.abort();
     const controller = new AbortController();
     tabAbortRef.current = controller;
-    onReset?.();
+    onResetRef.current?.();
     return () => controller.abort();
-  }, [activePlaylistId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activePlaylistId]);
   return tabAbortRef;
 }
 
