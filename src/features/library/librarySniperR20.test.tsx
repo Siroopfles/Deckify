@@ -306,6 +306,13 @@ describe("librarySniperR20 - SearchTab", () => {
 
     await waitFor(() => expect(mockRpc.getVoiceSearchStatus).toHaveBeenCalled());
     const micBtn = screen.getByTestId("voice-search-mic-btn");
+    await waitFor(() => {
+      expect(micBtn.hasAttribute("disabled")).toBe(false);
+    });
+    // Flush status promise state update before clicking so startVoiceSearch is enabled deterministically.
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     // Double click while startVoiceSearch is in flight hits inFlightRef guard
     bumpNow();
