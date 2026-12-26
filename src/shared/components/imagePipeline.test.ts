@@ -192,4 +192,28 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
     releases.forEach((release) => release());
     await Promise.all(hanging);
   });
+
+  it("handles shared in-flight requests with and without AbortSignal", async () => {
+    const dataUrl = "data:image/jpeg;base64,U0hBUkVE";
+    let resolveReq: (val: { ok: boolean; data_url: string }) => void = () => {};
+    mockGetImage.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveReq = resolve; }),
+    );
+    const src = "https://i.scdn.co/image/shared-inflight";
+    const first = fetchWithQueueAndCache(src);
+    const secondNoSignal = fetchWithQueueAndCache(src);
+    const keepController = new AbortController();
+    const thirdWithSignal = fetchWithQueueAndCache(src, { signal: keepController.signal });
+    const abortController = new AbortController();
+    const fourthAborted = fetchWithQueueAndCache(src, { signal: abortController.signal });
+
+    abortController.abort();
+    await expect(fourthAborted).resolves.toBeNull();
+
+    resolveReq({ ok: true, data_url: dataUrl });
+    await expect(first).resolves.toBe(dataUrl);
+    await expect(secondNoSignal).resolves.toBe(dataUrl);
+    await expect(thirdWithSignal).resolves.toBe(dataUrl);
+    expect(mockGetImage).toHaveBeenCalledTimes(1);
+  });
 });

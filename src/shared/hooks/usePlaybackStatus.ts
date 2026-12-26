@@ -70,13 +70,11 @@ function applyLibrespotPlaybackEvent(
     next.is_playing = false;
     next.play_state = "paused";
     if (!ev.state) next.state = "paused";
-  /* v8 ignore start -- other event names handled before this branch */
   } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
     next.is_playing = false;
     next.play_state = null;
     if (!ev.state) next.state = "idle";
   }
-  /* v8 ignore stop -- end other event names branch */
   if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
   if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
   if (typeof ev.volume === "number") next.volume = ev.volume;
@@ -277,9 +275,7 @@ function useOptimisticIntent(
         if (!mountedRef.current) return;
         intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
-        /* v8 ignore start -- no authoritative status recorded yet when timer expires */
         if (authoritativeRef.current) setStatus(authoritativeRef.current);
-        /* v8 ignore stop -- end no authoritative status recorded yet when timer expires */
       }, windowMs);
     },
     [clearIntentProtection, setStatus, authoritativeRef, mountedRef],
@@ -310,9 +306,7 @@ function usePlaybackStatusEvents(params: {
       /* v8 ignore start -- defensive guard when updater returns null */
       if (!next) return;
       /* v8 ignore stop -- end defensive guard when updater returns null */
-      /* v8 ignore start -- ignore stale out-of-order event sequence */
       if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
-      /* v8 ignore stop -- end ignore stale out-of-order event sequence */
         authoritativeRef.current = next;
         const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
         const seqAdvanced =

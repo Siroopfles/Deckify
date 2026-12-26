@@ -337,4 +337,46 @@ describe("DevicesTab (Spotify Connect Hub 2.0)", () => {
       expect(mockCheckWolHostStatus).toHaveBeenCalledWith("192.168.1.42", 22);
     });
   });
+
+  it("handles omitted devices array, stale load rejection, and wake RPC failure fallback", async () => {
+    const showToast = vi.fn();
+    mockGetDevices.mockResolvedValueOnce({ ok: true });
+    mockStartLibrespot.mockResolvedValueOnce({ ok: false });
+
+    render(<DevicesTab showToast={showToast} />);
+    await waitFor(() => {
+      expect(screen.getByText(/No Spotify Connect Devices Found/i)).not.toBeNull();
+    });
+
+    // Wake RPC omits error message -> fallback toast
+    mockGetDevices.mockResolvedValueOnce({ ok: true, devices: [] });
+    fireEvent.click(screen.getByRole("button", { name: /Wake Local Engine/i }));
+    await waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith("Failed to wake local engine");
+    });
+
+    // Stale load rejection is ignored, while active load rejection shows error toast
+    showToast.mockClear();
+    let rejectStale!: (err: unknown) => void;
+    mockGetDevices.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectStale = reject; }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /Refresh/i })[0]);
+
+    mockPullPlaybackToDeck.mockResolvedValueOnce({ ok: true });
+    mockGetDevices.mockRejectedValueOnce(new Error("network down"));
+    fireEvent.click(screen.getByRole("button", { name: /Pull Playback to Local Device/i }));
+    await waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith(
+        "Could not load Spotify Connect devices — check your network and press Refresh.",
+      );
+    });
+
+    showToast.mockClear();
+    await act(async () => {
+      rejectStale(new Error("stale failure"));
+      await Promise.resolve();
+    });
+    expect(showToast).not.toHaveBeenCalled();
+  });
 });

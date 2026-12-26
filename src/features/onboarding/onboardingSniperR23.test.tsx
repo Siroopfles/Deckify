@@ -136,4 +136,122 @@ describe("OnboardingWizardModal sniper R23", () => {
 
     expect(mockSetSetting).toHaveBeenCalledWith("audio_backend", "spotify_client");
   });
+
+  it("ignores initial and completed flatpak status responses when cancelled or non-object", async () => {
+    let resolveInitial!: (val: unknown) => void;
+    let resolveCompleted!: (val: unknown) => void;
+    mockGetSpotifyFlatpakStatus
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveInitial = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveCompleted = resolve; }));
+
+    const { unmount } = render(<OnboardingWizardModal {...makeProps()} />);
+
+    act(() => {
+      capturedEventHandlers["flatpak_install_progress"]?.({
+        installed: false,
+        flatpak_available: true,
+        state: "completed",
+        percent: 100,
+      });
+    });
+
+    unmount();
+
+    await act(async () => {
+      resolveInitial({ installed: false, flatpak_available: true });
+      resolveCompleted({ installed: true, flatpak_available: true });
+    });
+
+    // Non-object responses while mounted are also ignored
+    mockGetSpotifyFlatpakStatus
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("invalid");
+
+    render(<OnboardingWizardModal {...makeProps()} />);
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+
+    await act(async () => {
+      capturedEventHandlers["flatpak_install_progress"]?.({
+        installed: false,
+        flatpak_available: true,
+        state: "completed",
+        percent: 100,
+      });
+    });
+
+    expect(screen.getByTestId("onboarding-flatpak-installer")).toBeTruthy();
+  });
+
+  it("navigates forward and back across steps cleanly", () => {
+    render(<OnboardingWizardModal {...makeProps()} />);
+    expect(screen.getByTestId("onboarding-step-label").textContent).toContain("1");
+
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    expect(screen.getByTestId("onboarding-step-label").textContent).toContain("4");
+    expect(screen.queryByTestId("onboarding-next-btn")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("onboarding-back-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-back-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-back-btn"));
+    expect(screen.getByTestId("onboarding-step-label").textContent).toContain("1");
+    expect(screen.queryByTestId("onboarding-back-btn")).toBeNull();
+  });
+
+  it("ignores repeated skip and finish clicks while saving is in progress", async () => {
+    let resolveSkip!: (val: unknown) => void;
+    mockSetSetting.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSkip = resolve; }),
+    );
+    const onCloseSkip = vi.fn();
+    const { unmount } = render(<OnboardingWizardModal {...makeProps({ onClose: onCloseSkip })} />);
+
+    const skipBtn = screen.getByTestId("onboarding-skip-btn");
+    fireEvent.click(skipBtn);
+    fireEvent.click(skipBtn);
+
+    await act(async () => {
+      resolveSkip({ ok: true });
+    });
+
+    expect(mockSetSetting).toHaveBeenCalledTimes(1);
+    expect(onCloseSkip).toHaveBeenCalledTimes(1);
+    unmount();
+
+    mockSetSetting.mockReset();
+    const finishResolvers: Array<(val: unknown) => void> = [];
+    mockSetSetting.mockImplementation(
+      () => new Promise((resolve) => { finishResolvers.push(resolve); }),
+    );
+    const onCloseFinish = vi.fn();
+    render(<OnboardingWizardModal {...makeProps({ onClose: onCloseFinish })} />);
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+
+    const finishBtn = screen.getByTestId("onboarding-finish-btn");
+    fireEvent.click(finishBtn);
+    const callsAfterFirst = mockSetSetting.mock.calls.length;
+    fireEvent.click(finishBtn);
+    expect(mockSetSetting.mock.calls.length).toBe(callsAfterFirst);
+
+    await act(async () => {
+      while (finishResolvers.length > 0) {
+        finishResolvers.shift()?.({ ok: true });
+        await Promise.resolve();
+      }
+    });
+    await act(async () => {
+      while (finishResolvers.length > 0) {
+        finishResolvers.shift()?.({ ok: true });
+        await Promise.resolve();
+      }
+    });
+
+    await waitFor(() => {
+      expect(onCloseFinish).toHaveBeenCalledTimes(1);
+    });
+  });
 });

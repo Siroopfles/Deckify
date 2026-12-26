@@ -202,4 +202,28 @@ describe("OfflineStatusUI (CDP-01 / CDP-02)", () => {
     expect(textOf(defaultBanner)).toContain("Offline Travel Mode");
     expect(findNodes(defaultBanner, (n) => n.type === "DialogButton")).toHaveLength(0);
   });
+
+  it("applies and clears focus ring on gamepad focus/blur and tolerates missing currentTarget", () => {
+    const style = { outline: "" };
+    const focusEvent = { currentTarget: { style } };
+
+    const btn = expandTree(
+      OfflineDownloadButton({ state: "not_downloaded", progress: 0, onClick: vi.fn() })
+    ) as VNode;
+    (btn.props?.onGamepadFocus as (e: unknown) => void)(focusEvent);
+    expect(style.outline).toBe("var(--deckify-focus-ring, 2px solid #1DB954)");
+    (btn.props?.onGamepadBlur as (e: unknown) => void)(focusEvent);
+    expect(style.outline).toBe("");
+    (btn.props?.onGamepadFocus as (e: unknown) => void)({});
+    (btn.props?.onGamepadBlur as (e: unknown) => void)({});
+
+    const banner = expandTree(TravelModeBanner({ onExitTravelMode: vi.fn() }));
+    const exitBtn = findNodes(banner, (n) => n.type === "DialogButton")[0];
+    (exitBtn.props?.onGamepadFocus as (e: unknown) => void)(focusEvent);
+    expect(style.outline).toBe("var(--deckify-focus-ring, 2px solid #1DB954)");
+    (exitBtn.props?.onGamepadBlur as (e: unknown) => void)(focusEvent);
+    expect(style.outline).toBe("");
+    (exitBtn.props?.onGamepadFocus as (e: unknown) => void)({});
+    (exitBtn.props?.onGamepadBlur as (e: unknown) => void)({});
+  });
 });

@@ -288,6 +288,54 @@ describe("usePlaybackStatus", () => {
 
     unmount();
   });
+
+  it("handles session_disconnected events and optimistic timer expiry before initial status", async () => {
+    let resolveStatus: (s: StatusResponse) => void = () => {};
+    mockGetStatus.mockImplementationOnce(
+      () => new Promise<StatusResponse>((resolve) => { resolveStatus = resolve; }),
+    );
+    const { result, unmount } = renderHook(() => usePlaybackStatus());
+
+    act(() => {
+      result.current.beginOptimisticIntent({ is_playing: true, state: "playing" }, 100);
+      vi.advanceTimersByTime(150);
+    });
+    expect(result.current.status?.is_playing).toBe(true);
+
+    await act(async () => {
+      resolveStatus(makeStatus({ seq: 1, boot_id: "b1", is_playing: true, state: "playing" }));
+      await Promise.resolve();
+    });
+
+    act(() => {
+      emitDeckyEvent("librespot_event", {
+        event: "session_disconnected",
+        seq: 2,
+        boot_id: "b1",
+      });
+    });
+    expect(result.current.status?.is_playing).toBe(false);
+    expect(result.current.status?.play_state).toBeNull();
+    expect(result.current.status?.state).toBe("idle");
+
+    act(() => {
+      emitDeckyEvent("librespot_event", {
+        event: "session_disconnected",
+        seq: 3,
+        boot_id: "b1",
+        state: "offline",
+      });
+      emitDeckyEvent("librespot_event", {
+        event: "unhandled_event",
+        seq: 4,
+        boot_id: "b1",
+      });
+    });
+    expect(result.current.status?.state).toBe("offline");
+    expect(result.current.status?.seq).toBe(4);
+
+    unmount();
+  });
 });
 
 describe("useTriggerNavigation", () => {

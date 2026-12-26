@@ -306,9 +306,7 @@ export function fetchWithQueueAndCache(
         imgPending.delete(src);
       });
     imgPending.set(src, promise);
-  /* v8 ignore start -- shared in-flight request without caller AbortSignal */
   } else if (signal) {
-  /* v8 ignore stop -- end shared in-flight request without caller AbortSignal */
     // Shared in-flight request: aborting this caller resolves null for it
     // without cancelling the fetch other consumers still wait on.
     const shared = promise;
