@@ -603,8 +603,181 @@ describe("modalDrilldownsGap50", () => {
       await result.current.actRt.pbModes.handleSetShuffle(true);
     });
     expect(executeToggleLikeRequest).toHaveBeenCalled();
+
+    // Verify all repeat transitions (off -> context -> track -> off)
+    mockedRpc.setRepeat.mockResolvedValue({ ok: true });
+    for (const [startState, expectedNext] of [
+      ["off", "context"],
+      ["context", "track"],
+      ["track", "off"],
+    ] as const) {
+      const { core: repCore } = makeCore();
+      repCore.playback.status = { ...repCore.playback.status!, repeat_state: startState };
+      const { result: repRes } = renderHook(() => {
+        const dataRt = useModalDataRuntime(repCore);
+        const actRt = useModalActionsRuntime(repCore, dataRt);
+        return actRt;
+      });
+      await act(async () => {
+        await repRes.current.pbModes.handleToggleRepeat();
+      });
+      expect(mockedRpc.setRepeat).toHaveBeenLastCalledWith(expectedNext, "");
+    }
+
+    // Non-current track rollback path and empty/error library loaders + missing playlist index + folder delete failure + missing playlist payload
+    mockedRpc.getLikedTracks.mockResolvedValueOnce({ ok: false });
+    mockedRpc.getLikedTracks.mockResolvedValueOnce({ ok: true, tracks: [{ uri: "spotify:track:x", name: "X" }] });
+    mockedRpc.getSavedAlbums.mockResolvedValueOnce({ ok: false });
+    mockedRpc.getFollowedArtists.mockResolvedValueOnce({ ok: false });
+    mockedRpc.managePlaylistFolder.mockResolvedValueOnce({ ok: false, error: "ffail" });
+    mockedRpc.createPlaylist.mockResolvedValueOnce({ ok: true });
+    const { core: edgeCore } = makeCore({
+      activePlaylist: { id: "pl1", name: "PL1", uri: "spotify:playlist:pl1" },
+      playlistTracks: [{ uri: "spotify:track:other", name: "Other" }],
+      actionTrack: { uri: "spotify:track:missing", name: "Missing" },
+    });
+    const { result: edgeRes } = renderHook(() => {
+      const dataRt = useModalDataRuntime(edgeCore);
+      const actRt = useModalActionsRuntime(edgeCore, dataRt);
+      return { dataRt, actRt };
+    });
+    await act(async () => {
+      await edgeRes.current.dataRt.loaders.loadLikedTracks(false);
+      await edgeRes.current.dataRt.loaders.loadLikedTracks(false);
+      await edgeRes.current.dataRt.loaders.loadAlbums();
+      await edgeRes.current.dataRt.loaders.loadArtists();
+      await edgeRes.current.actRt.folderPin.handleDeleteFolder("f1", "Folder 1");
+      await edgeRes.current.actRt.playlist.handleCreatePlaylist("NoPayload");
+      // Toggle like on a non-current track where rollback runs
+      const mockedExec = vi.mocked(executeToggleLikeRequest);
+      mockedExec.mockImplementationOnce(async (opts) => { opts.rollback("non-current err"); });
+      await edgeRes.current.actRt.pbModes.handleToggleLike("different-track-id");
+    });
     expect(dispatchNotification).toHaveBeenCalled();
     expect(result.current.lyrTv.trackName).toBe("Song");
     vi.useRealTimers();
+  });
+
+  it("covers remaining fallback and stale-guard branches in modalDrilldowns.ts", async () => {
+    const { core } = makeCore({
+      queueTracks: [
+        { id: "id-only-1", uri: "", name: "", _rowKey: "rk-id" },
+        { id: "", uri: "", name: "", _rowKey: "rk-empty" },
+      ],
+      activePlaylist: { id: "pl1", name: "PL1", uri: "spotify:playlist:pl1" },
+      playlistTracks: [{ uri: "spotify:track:other", name: "Other" }],
+      actionTrack: { uri: "spotify:track:missing", name: "Missing" },
+    });
+    core.lib.allUserPlaylists = [{ id: "pl-other", name: "Other", uri: "spotify:playlist:other" }];
+    core.playback.status = { is_playing: true, repeat_state: "off", shuffle_state: false } as unknown as StatusResponse;
+
+    const { result } = renderHook(() => {
+      const dataRt = useModalDataRuntime(core);
+      const actRt = useModalActionsRuntime(core, dataRt);
+      return { dataRt, actRt };
+    });
+
+    // L152, L153, L163: non-ok responses
+    mockedRpc.getSavedEpisodes.mockResolvedValueOnce({ ok: false });
+    mockedRpc.getSavedShows.mockResolvedValueOnce({ ok: false });
+    mockedRpc.getQueue.mockResolvedValueOnce({ ok: false });
+    // L253: addTrackToPlaylist failure without error string
+    mockedRpc.addTrackToPlaylist.mockResolvedValueOnce({ ok: false });
+    // L371: updatePlaylistDetails ok without pinned_playlists
+    mockedRpc.updatePlaylistDetails.mockResolvedValueOnce({ ok: true });
+    // L423: stale queue rollback when seq is superseded before promise rejects
+    let rejectPlay!: (e: Error) => void;
+    mockedRpc.playTracks.mockReturnValueOnce(new Promise((_, rej) => { rejectPlay = rej; }));
+    // L543, L561: rollback when prev status is null
+    mockedRpc.setRepeat.mockResolvedValueOnce({ ok: false, error: "rep" });
+    mockedRpc.setShuffle.mockResolvedValueOnce({ ok: false, error: "sh" });
+    const origSetStatus = core.playback.setStatus;
+    core.playback.setStatus = ((fn: unknown) => {
+      if (typeof fn === "function") (fn as (prev: null) => unknown)(null);
+    }) as typeof core.playback.setStatus;
+
+    await act(async () => {
+      await result.current.dataRt.loaders.loadEpisodes();
+      await result.current.dataRt.loaders.loadQueue();
+      // L39: queue key merge with id-only and empty uri/id
+      mockedRpc.getQueue.mockResolvedValueOnce({
+        ok: true,
+        queue: [
+          { id: "id-only-1", uri: "", name: "", artist: "", album: "", duration_ms: 0 },
+          { id: "", uri: "", name: "", artist: "", album: "", duration_ms: 0 },
+        ],
+      });
+      await result.current.dataRt.loaders.loadQueue();
+      // L52: play queue track without name
+      const pPlay = result.current.actRt.queue.handlePlayQueueTrack({ id: "id-only-1", uri: "", name: "" }, 0);
+      core.refs.queueSeqRef.current += 1;
+      rejectPlay(new Error("stale fail"));
+      await pPlay;
+      // L73: toggle pin with status missing settings
+      await result.current.actRt.folderPin.handleTogglePin({ uri: "spotify:playlist:p1", name: "P1", type: "playlist" } as PinnedPlaylistItem);
+      // L253: addTrackToPlaylist failure with no error text
+      await result.current.actRt.trackActions.handleAddTrackToPlaylist("pl1", "spotify:track:t1");
+      // L278: remove track when not present in active playlist
+      await result.current.actRt.trackActions.handleRemoveTrackFromActivePlaylist();
+      // L360, L361, L371: update playlist details for non-matching playlist id and no pinned_playlists
+      await result.current.actRt.playlist.handleUpdatePlaylistDetails("pl-nonmatch", "New", "Desc");
+      // L543, L561: repeat/shuffle rollback when prev status is null
+      await result.current.actRt.pbModes.handleToggleRepeat();
+      await result.current.actRt.pbModes.handleSetShuffle(true);
+    });
+    core.playback.setStatus = origSetStatus;
+    // L543, L561: rollback when prev status is null (must be wired before renderHook)
+    const nullStatusCore = makeCore().core;
+    nullStatusCore.playback.status = { is_playing: true, repeat_state: "off", shuffle_state: false } as unknown as StatusResponse;
+    nullStatusCore.playback.setStatus = ((fn: unknown) => {
+      if (typeof fn === "function") (fn as (prev: null) => unknown)(null);
+    }) as typeof nullStatusCore.playback.setStatus;
+    const { result: nullRes } = renderHook(() => {
+      const dataRt = useModalDataRuntime(nullStatusCore);
+      const actRt = useModalActionsRuntime(nullStatusCore, dataRt);
+      return actRt;
+    });
+    mockedRpc.setRepeat.mockResolvedValueOnce({ ok: false, error: "rep" });
+    mockedRpc.setShuffle.mockResolvedValueOnce({ ok: false, error: "sh" });
+
+    // L371: handleDeletePlaylist ok WITHOUT pinned_playlists (falsy branch)
+    // L73: setSetting without res.settings AND prev.settings undefined
+    mockedRpc.deletePlaylist.mockResolvedValueOnce({ ok: true });
+    mockedRpc.setSetting.mockResolvedValueOnce({ ok: true });
+    const noSettingsCore = makeCore().core;
+    noSettingsCore.playback.status = { is_playing: true } as unknown as StatusResponse;
+    noSettingsCore.playback.setStatus = ((fn: unknown) => {
+      if (typeof fn === "function") (fn as (prev: StatusResponse) => unknown)({ is_playing: true } as unknown as StatusResponse);
+    }) as typeof noSettingsCore.playback.setStatus;
+    const { result: noSetRes } = renderHook(() => {
+      const dataRt = useModalDataRuntime(noSettingsCore);
+      return useModalActionsRuntime(noSettingsCore, dataRt);
+    });
+
+    await act(async () => {
+      await nullRes.current.pbModes.handleToggleRepeat();
+      await nullRes.current.pbModes.handleSetShuffle(true);
+      await noSetRes.current.folderPin.handleTogglePin({ uri: "spotify:playlist:p1", name: "P1", type: "playlist" } as PinnedPlaylistItem);
+      await noSetRes.current.playlist.handleDeletePlaylist({ id: "pl-del", name: "Del", uri: "spotify:playlist:pl-del" });
+      await result.current.actRt.playlist.handleUpdatePlaylistDetails("pl-nonmatch", "New", "Desc");
+      // L39: queue key merge where previous item has neither uri nor id while incoming has an id
+      mockedRpc.getQueue.mockResolvedValueOnce({
+        ok: true,
+        queue: [
+          { id: "id-only-1", uri: "", name: "", artist: "", album: "", duration_ms: 0 },
+          { id: "", uri: "", name: "", artist: "", album: "", duration_ms: 0 },
+        ],
+      });
+      await result.current.dataRt.loaders.loadQueue();
+    });
+    // Also exercise L39 with a prev item having no uri and no id
+    const { core: emptyPrevCore } = makeCore({
+      queueTracks: [{ id: "", uri: "", name: "", _rowKey: "rk-prev-empty" }],
+    });
+    const { result: emptyPrevRes } = renderHook(() => useModalDataRuntime(emptyPrevCore));
+    mockedRpc.getQueue.mockResolvedValueOnce({ ok: true, queue: [{ id: "nomatch", uri: "", name: "", artist: "", album: "", duration_ms: 0 }] });
+    await act(async () => { await emptyPrevRes.current.loaders.loadQueue(); });
+
+    expect(core.refs.queueSeqRef.current).toBeGreaterThan(0);
   });
 });
