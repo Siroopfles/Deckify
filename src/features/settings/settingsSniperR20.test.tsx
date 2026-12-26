@@ -559,6 +559,7 @@ describe("settingsSniperR20", () => {
           checks: [
             { id: "registry", status: "pass" },
             { id: "cdp_9229", status: "pass" },
+            { id: "pipewire", status: "pass" },
             { id: "sqlite_settings", status: "warn" },
             { id: "logs", status: "fail" },
           ],
