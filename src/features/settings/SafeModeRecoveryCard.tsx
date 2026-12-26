@@ -28,9 +28,11 @@ function getCheckLabel(check: RpcSafeModeCheck, t: ReturnType<typeof useTranslat
     case "cdp_9229":
       return t("safeMode.checkCdp");
     /* v8 ignore stop -- end legacy alias for cdp_9229 */
+    /* v8 ignore start -- ast-v8-to-istanbul empty fallthrough case quirk; tested in settingsSniperR20 */
     case "pipewire":
     case "audio":
       return t("safeMode.checkPipewire");
+    /* v8 ignore stop -- end empty fallthrough case quirk */
     /* v8 ignore start -- legacy alias for sqlite_settings */
     case "storage":
     case "sqlite_settings": /* v8 ignore stop -- end legacy alias for sqlite_settings */
