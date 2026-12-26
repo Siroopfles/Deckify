@@ -100,16 +100,23 @@ const mockHandleTriggerListJump = vi.hoisted(() => vi.fn());
 const mockHandleGamepadAction = vi.hoisted(() => vi.fn());
 const mockHaltCancelEvent = vi.hoisted(() => vi.fn());
 
-vi.mock("./modalChordHandlers", async () => {
-  const actual = await vi.importActual<typeof import("./modalChordHandlers")>("./modalChordHandlers");
+vi.mock("./modalDataHelpers", async () => {
+  const actual = await vi.importActual<typeof import("./modalDataHelpers")>("./modalDataHelpers");
   return {
     ...actual,
     focusAfterTravelExit: mockFocusAfterTravelExit,
+    haltCancelEvent: mockHaltCancelEvent,
+  };
+});
+
+vi.mock("./modalInputHandlers", async () => {
+  const actual = await vi.importActual<typeof import("./modalInputHandlers")>("./modalInputHandlers");
+  return {
+    ...actual,
     handleModalCancelEvent: mockHandleModalCancelEvent,
     handleTriggerSeek: mockHandleTriggerSeek,
     handleTriggerListJump: mockHandleTriggerListJump,
     handleGamepadAction: mockHandleGamepadAction,
-    haltCancelEvent: mockHaltCancelEvent,
   };
 });
 

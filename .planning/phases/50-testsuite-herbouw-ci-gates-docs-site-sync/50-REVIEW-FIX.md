@@ -4,8 +4,8 @@ phase_name: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
 status: partial
 fix_scope: all
 findings_in_scope: 22
-fixed: 19
-skipped: 3
+fixed: 21
+skipped: 1
 iteration: 1
 ---
 
@@ -15,8 +15,8 @@ iteration: 1
 
 - **Scope:** `all` (`Warning` + `Info`)
 - **Totaal in scope:** 22 bevindingen
-- **Opgelost:** 19 bevindingen (alle directe bugs, gate-bypasses, shell-fixes, testtheater-fixes en Info-cleanups)
-- **Overgeslagen:** 3 bevindingen (grotere architectuur-/dekking-refactors of verificatie-only opmerkingen; veilig buiten deze automatische fix-pass gehouden)
+- **Opgelost / geverifieerd:** 21 bevindingen (alle directe bugs, gate-bypasses, shell-fixes, testtheater-fixes, Info-cleanups, contract-sync verificatie en de `DeckifyExpandedModal` → `modalCoreHooks` + `modalDataHelpers` opsplitsing)
+- **Overgeslagen:** 1 bevinding (`WR-09`: 277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`)
 
 ## Opgelost (19)
 
@@ -27,6 +27,7 @@ iteration: 1
 - **WR-05** (`scripts/check_import_layering.py`): Controleert nu ook geïmporteerde submodules/aliases bij `from ... import ...`.
 - **WR-06** (`scripts/check_decky_compliance.py`): Trackt `from subprocess import ...` / `from os import system` aliases en negeert comment-regels bij `UID_DROP_RE` / `LD_STRIP_RE`.
 - **WR-07** (`scripts/check_test_theater.py`): `[private-patch]` vereist nu een echte reden-comment (`#.*--\s*\S+`) i.p.v. elke `"--"`-substring.
+- **WR-08** (`src/app/modal/*`): Alle 10 gedeelde leaf-helpers verplaatst naar `src/app/modal/modalDataHelpers.ts` (234 regels), de 8 leaf-hooks uit `DeckifyExpandedModal.tsx` geëxtraheerd naar `src/app/modal/modalCoreHooks.ts` (712 regels; `DeckifyExpandedModal.tsx` is nu een 52-regelige orchestrator zonder enige inkomende import vanuit andere modal-modules), en type-only imports omgezet naar `import type`. Alle 4 modal-testmocks (`modalDrilldowns.test.ts`, `modalDrilldownsGap50.test.ts`, `modalHelpersR5Gap50.test.tsx`, `modalExpandedR12Gap50B.test.tsx`) geüpdatet. `tsc --noEmit`: 0 errors, `check_file_size.py`: PASSED, 16/16 modal-testbestanden groen (100/100 tests).
 - **WR-10** (`tests/unit/test_domains_gap50_playback.py`): Verving `assert True` door expliciete `is None`-asserties.
 - **WR-11** (`tests/unit/test_py_r7_domains_c.py`): Verwijderde de interne `_UNDO_ID_RE`-mock (met geldige 32-char hex undo-ID) en verving de `or`-assertie door de exacte return-dict.
 - **WR-12** (`tests/unit/test_domains_gap50_library.py`): Verving `assert isinstance(res, dict)` door exacte checks op `ok`, `features` en `total_count`.
@@ -36,15 +37,14 @@ iteration: 1
 - **IN-04** (`scripts/steam-machine-smoke.sh`): Gebruikt `/home/${DECK_USER}` en `$(id -u)` i.p.v. hardgecodeerde `/home/deck` en `/run/user/1000`.
 - **IN-05** (`scripts/check_decky_compliance.py`): Strakke regex voor `pointerEvents: "none"` in `DeckifyOverlay.tsx`.
 - **IN-06** (`py_modules/integrations/mpris/worker_manager.py`): Verwijderde redundante `TimeoutError` uit `except (TimeoutError, Exception)` en gebruikte consistent `TimeoutError`.
+- **IN-07** (`py_modules/contracts/rpc.py`): Geverifieerd met `python3 scripts/codegen.py --check` — `Contract check passed (0 drifted files).`
 - **IN-08** (`tests/unit/test_domains_gap50_library.py`): Verving brede `or`-asserties door `assert res["status"]["rate_limited"] is True`.
 - **IN-09** (`site/app.js`): Voegde `.catch(function () {})` toe aan `navigator.clipboard.writeText(...)`.
 - **IN-10** (`src/features/library/PlaylistsTab.tsx`): Verplaatste `onReset` naar een `useRef` en verwijderde de `eslint-disable`-onderdrukking.
 
-## Overgeslagen (3)
+## Overgeslagen (1)
 
-- **WR-08** (`src/app/modal/*` 4-weg circulaire import): Vereist het aanmaken van een nieuwe leaf-module (`modalCore.ts`) en refactoren van alle vier bestanden + tests; bewust als losse follow-up gelaten om het risico in deze fix-pass te beperken.
-- **WR-09** (277 `/* v8 ignore start */`-blokken in `src/`): Vereist een grootschalige test-uitbreiding over tientallen componenten om de 100%-coverage gate te behouden.
-- **IN-07** (`py_modules/contracts/rpc.py`): Informatieve verificatie-opmerking (geen codewijziging nodig tenzij schema/TS-codegen achterloopt).
+- **WR-09** (277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`): `vitest.config.ts` handhaaft 100% per-file coverage; blind verwijderen breekt de pre-commit hook en CI. Dit vereist gerichte unit tests per bestand/branch om de blokken veilig te vervangen.
 
 ## Verificatie
 

@@ -166,7 +166,7 @@ describe("Phase 49-05: QAM & Modal hardening (D-06, APP-11..19)", () => {
   });
 
   it("cleans up vgp_onok/vgp_oncancel listeners and guards drilldowns/lyrics in Modal", () => {
-    const src = readSource("src/app/modal/DeckifyExpandedModal.tsx");
+    const src = readSource("src/app/modal/modalCoreHooks.ts");
     expect(src).toContain('el.removeEventListener("vgp_onok", onOk, true)');
     expect(src).toContain('el.removeEventListener("vgp_oncancel", onCancel, false)');
     expect(src).toContain("playlistOpenSeqRef");

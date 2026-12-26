@@ -1,8 +1,13 @@
+import type React from "react";
+import { rpcClient } from "../../core/rpcClient";
 import type {
   JamSessionStatus,
+  PlaylistItem,
   StatusResponse,
   SyncedLine,
+  TvLayoutOverride,
 } from "../../contracts/types";
+import type { CollectionActionItem } from "../../shared/components/CollectionActionModal";
 import { parseLrc } from "../../utils";
 
 export function getErrorMessage(err: unknown): string {
@@ -117,4 +122,114 @@ export function applyLyricsResponse(
     s.setPlainLyrics(null);
     s.setPlainRomanizedLines(null);
   }
+}
+
+export const SEEK_ACCUMULATION_WINDOW_MS = 600;
+
+export function resolveTvModeActive(
+  tvOverride?: TvLayoutOverride | string | null,
+  isTvConnected?: boolean,
+  dockAudioSwitched?: boolean,
+  viewportWidth?: number,
+): boolean {
+  if (tvOverride === "tv") return true;
+  if (tvOverride === "handheld") return false;
+  const width =
+    typeof viewportWidth === "number" && Number.isFinite(viewportWidth) ? viewportWidth : 0;
+  return Boolean(isTvConnected || dockAudioSwitched || width >= 1920);
+}
+
+export async function executeToggleLikeRequest(opts: {
+  tid: string;
+  seq: number;
+  likeSeqRef: React.MutableRefObject<number>;
+  showToast: (msg: string) => void;
+  refreshStatus: () => void;
+  rollback: (errText: string) => void;
+}): Promise<void> {
+  try {
+    const res = await rpcClient.toggleLike(opts.tid, null);
+    if (opts.seq !== opts.likeSeqRef.current) return;
+    if (res?.ok) {
+      opts.showToast(res.is_liked ? "Added to Liked Songs" : "Removed from Liked Songs");
+      opts.refreshStatus();
+    } else {
+      opts.rollback(res?.error || "Failed to update Liked Songs");
+    }
+  } catch {
+    opts.rollback("Failed to update Liked Songs");
+  }
+}
+
+export function shouldAutoShowOnboarding(status: StatusResponse | null | undefined): boolean {
+  if (!status) return false;
+  const completed = Boolean(
+    (status.settings as Record<string, unknown> | undefined)?.onboarding_completed,
+  );
+  return !completed && !status.authenticated;
+}
+
+export function findCollectionPlaylistTarget(
+  allUserPlaylists: PlaylistItem[],
+  collection: CollectionActionItem,
+): PlaylistItem | null {
+  const matched = allUserPlaylists.find(
+    (p) => (collection.id && p.id === collection.id) || (collection.uri && p.uri === collection.uri),
+  );
+  if (matched) return matched;
+  if (collection.type !== "playlist") return null;
+  return {
+    id: collection.id || collection.uri.split(":").pop() || "",
+    name: collection.name,
+    uri: collection.uri,
+    description: collection.description,
+    is_editable: collection.is_editable,
+  };
+}
+
+export function formatLowDiskMsg(minFreeGb: unknown): string {
+  const minGb = typeof minFreeGb === "number" ? minFreeGb : 3.0;
+  return `Low disk space: Free up storage above the ${minGb} GB threshold or change your offline storage path in Settings to resume downloads.`;
+}
+
+export async function runPlayTrackRequest(
+  uri: string,
+  contextUri: string | undefined,
+  allUris: string[] | undefined,
+  startIdx: number | undefined,
+) {
+  if (contextUri) return rpcClient.playTracks(contextUri, uri || null, null, startIdx ?? 0);
+  if (allUris && allUris.length > 0) return rpcClient.playTracks(null, uri || null, allUris, startIdx ?? 0);
+  return rpcClient.playTracks(null, uri || null, null, 0);
+}
+
+export function focusAfterTravelExit(contentPaneRef: React.RefObject<HTMLDivElement | null>): void {
+  if (typeof document === "undefined" || typeof requestAnimationFrame === "undefined") return;
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const target =
+      (contentPaneRef.current?.querySelector('[data-deckify-list-item="true"]') as HTMLElement | null) ||
+      (document.querySelector('[data-testid="travel-mode-header-pill"]') as HTMLElement | null) ||
+      (document.querySelector('[data-testid="sidebar-nav"] button, [data-testid="sidebar-nav"] [tabindex]') as HTMLElement | null);
+    target?.focus?.();
+  });
+}
+
+export function haltCancelEvent(e: Event & { stopImmediatePropagation?: () => void }): void {
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation?.();
+}
+
+export function handleContentPaneFocusCapture(
+  e: React.FocusEvent<HTMLDivElement>,
+  contentPaneRef: React.RefObject<HTMLDivElement | null>,
+  focusedIndexRef: React.MutableRefObject<number>,
+): void {
+  const container = contentPaneRef.current;
+  if (!container) return;
+  const items = Array.from(container.querySelectorAll('[data-deckify-list-item="true"], [tabindex="0"]'));
+  const target = (e.target as HTMLElement | null)?.closest?.('[data-deckify-list-item="true"], [tabindex="0"]');
+  const idx = target ? items.indexOf(target) : -1;
+  if (idx >= 0) focusedIndexRef.current = idx;
 }

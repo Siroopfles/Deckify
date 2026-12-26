@@ -21,11 +21,15 @@ import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBounda
 import { ActionLegendBar } from "../../shared/components/ActionLegendBar";
 import { useTranslation } from "../../i18n";
 
-import { toJamSessionState } from "./modalDataHelpers";
-
-import { clearSteamDialogChrome, computeLegendItems, handleContentPaneFocusCapture } from "./modalChordHandlers";
-import { findCollectionPlaylistTarget } from "./modalDrilldowns";
-import { ModalRootAny } from "./DeckifyExpandedModal";
+import { type ComponentType } from "react";
+import { ModalRoot } from "@decky/ui";
+import {
+  findCollectionPlaylistTarget,
+  handleContentPaneFocusCapture,
+  toJamSessionState,
+} from "./modalDataHelpers";
+export const ModalRootAny = ModalRoot as ComponentType<Record<string, unknown>>;
+import { clearSteamDialogChrome, computeLegendItems } from "./modalChordHandlers";
 
 const FULL_BLEED = {
   width: "96vw",

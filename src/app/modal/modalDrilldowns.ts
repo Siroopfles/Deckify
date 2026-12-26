@@ -5,34 +5,22 @@ import { AlbumItem, ArtistItem, EpisodeItem, FolderItem, PinnedPlaylistItem, Pla
 import { isSpokenContent } from "../../shared/utils/playback";
 import { assignStableRowKeys } from "../../shared/hooks/useGrabMoveOrder";
 import { recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
-import { CollectionActionItem } from "../../shared/components/CollectionActionModal";
 
 import { dispatchNotification } from "../../core/notifications";
 
-import { applyOptimisticTrackLike } from "./modalDataHelpers";
+import {
+  applyOptimisticTrackLike,
+  executeToggleLikeRequest,
+  findCollectionPlaylistTarget,
+  formatLowDiskMsg,
+  runPlayTrackRequest,
+} from "./modalDataHelpers";
+export { findCollectionPlaylistTarget, formatLowDiskMsg, runPlayTrackRequest };
 
 import { useModalCleanupAndLineScroll, useModalPushNavHistory, useModalTabLoadEffects, useModalToastAndPill, useModalToggleMix } from "./modalChordHandlers";
 import { resolveLyricsAndTvMeta, resolveModalBackend, useModalJamHandlers, useModalSearchHistory, useModalTvEnvironmentSync, useModalTvHandlers } from "./modalOverlays";
-import { useModalCoreState } from "./modalTabRenderer";
-import { executeToggleLikeRequest, useModalLyricsHandlers, useModalOfflineAndTravelHandlers, useModalOfflineSync, useModalOpenArtistAndShowHandlers, useModalOpenCollectionHandlers, useModalPlaybackCore } from "./DeckifyExpandedModal";
-
-export function findCollectionPlaylistTarget(
-  allUserPlaylists: PlaylistItem[],
-  collection: CollectionActionItem,
-): PlaylistItem | null {
-  const matched = allUserPlaylists.find(
-    (p) => (collection.id && p.id === collection.id) || (collection.uri && p.uri === collection.uri),
-  );
-  if (matched) return matched;
-  if (collection.type !== "playlist") return null;
-  return {
-    id: collection.id || collection.uri.split(":").pop() || "",
-    name: collection.name,
-    uri: collection.uri,
-    description: collection.description,
-    is_editable: collection.is_editable,
-  };
-}
+import type { useModalCoreState } from "./modalTabRenderer";
+import { useModalLyricsHandlers, useModalOfflineAndTravelHandlers, useModalOfflineSync, useModalOpenArtistAndShowHandlers, useModalOpenCollectionHandlers, useModalPlaybackCore } from "./modalCoreHooks";
 
 function mergeQueueRowKeys(prev: TrackItem[], incoming: TrackItem[]): TrackItem[] {
   const used = new Set<number>();
@@ -57,11 +45,6 @@ function mergeQueueRowKeys(prev: TrackItem[], incoming: TrackItem[]): TrackItem[
     }
     return item;
   });
-}
-
-export function formatLowDiskMsg(minFreeGb: unknown): string {
-  const minGb = typeof minFreeGb === "number" ? minFreeGb : 3.0;
-  return `Low disk space: Free up storage above the ${minGb} GB threshold or change your offline storage path in Settings to resume downloads.`;
 }
 
 function buildPromotedTrackMeta(clickedTrack: TrackItem): TrackMeta {
@@ -608,17 +591,6 @@ function useModalPlaybackModes(opts: {
   }, [status, setStatus, showToast, refreshStatus, shuffleSeqRef]);
 
   return { handleToggleLike, handleToggleRepeat, handleSetShuffle };
-}
-
-export async function runPlayTrackRequest(
-  uri: string,
-  contextUri: string | undefined,
-  allUris: string[] | undefined,
-  startIdx: number | undefined,
-) {
-  if (contextUri) return rpcClient.playTracks(contextUri, uri || null, null, startIdx ?? 0);
-  if (allUris && allUris.length > 0) return rpcClient.playTracks(null, uri || null, allUris, startIdx ?? 0);
-  return rpcClient.playTracks(null, uri || null, null, 0);
 }
 
 export function useModalDataRuntime(core: ReturnType<typeof useModalCoreState>) {

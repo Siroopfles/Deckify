@@ -82,11 +82,18 @@ vi.mock("./modalOverlays", () => ({
   useModalTvHandlers: () => ({ handleToggleTvMode: vi.fn() }),
 }));
 
-vi.mock("./DeckifyExpandedModal", () => ({
-  SEEK_ACCUMULATION_WINDOW_MS: 600,
-  executeToggleLikeRequest: vi.fn().mockImplementation(async (opts: { rollback: (msg: string) => void; showToast: (m: string) => void }) => {
-    opts.showToast("Added to Liked Songs");
-  }),
+vi.mock("./modalDataHelpers", async () => {
+  const actual = await vi.importActual<typeof import("./modalDataHelpers")>("./modalDataHelpers");
+  return {
+    ...actual,
+    SEEK_ACCUMULATION_WINDOW_MS: 600,
+    executeToggleLikeRequest: vi.fn().mockImplementation(async (opts: { rollback: (msg: string) => void; showToast: (m: string) => void }) => {
+      opts.showToast("Added to Liked Songs");
+    }),
+  };
+});
+
+vi.mock("./modalCoreHooks", () => ({
   useModalAttachNav: () => vi.fn(),
   useModalCoreRefs: () => ({}),
   useModalLyricsHandlers: () => ({ handleNudgeOffset: vi.fn() }),
@@ -109,7 +116,7 @@ import { toaster } from "@decky/api";
 import { dispatchNotification } from "../../core/notifications";
 import { rpcClient } from "../../core/rpcClient";
 import { recordPlaylistAddCount } from "../../shared/components/TrackActionModal";
-import { executeToggleLikeRequest } from "./DeckifyExpandedModal";
+import { executeToggleLikeRequest } from "./modalDataHelpers";
 import {
   findCollectionPlaylistTarget,
   formatLowDiskMsg,

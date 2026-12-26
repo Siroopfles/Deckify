@@ -24,10 +24,12 @@ import { DevicesTab } from "../../features/playback/DevicesTab";
 import { SoundtracksTab } from "../../features/soundtracks/SoundtracksTab";
 import { SettingsTab } from "../../features/settings/SettingsTab";
 
-import { computeLegendItems, useModalEngineSwitchFocusEffect, useModalInitialModeEffect, useModalNavRuntime } from "./modalChordHandlers";
-import { useModalActionsRuntime, useModalDataRuntime, useModalLyricsTvRuntime } from "./modalDrilldowns";
+import { resolveTvModeActive, shouldAutoShowOnboarding } from "./modalDataHelpers";
+import { computeLegendItems, useModalEngineSwitchFocusEffect, useModalInitialModeEffect } from "./modalChordHandlers";
+import type { useModalNavRuntime } from "./modalChordHandlers";
+import type { useModalActionsRuntime, useModalDataRuntime, useModalLyricsTvRuntime } from "./modalDrilldowns";
 import { renderCollectionActionOverlay, renderJamQrOverlay, renderModalActionLegend, renderModalEngineSwitchDialog, renderModalMainLayout, renderModalPillsOverlay, renderModalShellRoot, renderTrackActionOverlay, renderTvSplitSection, shouldShowTravelPill } from "./modalOverlays";
-import { resolveTvModeActive, shouldAutoShowOnboarding, useModalCoreRefs } from "./DeckifyExpandedModal";
+import { useModalCoreRefs } from "./modalCoreHooks";
 
 function renderModalMediaTabs(
   mode: ViewMode,

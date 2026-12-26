@@ -156,13 +156,20 @@ vi.mock("../../features/onboarding/OnboardingWizardModal", () => ({
   OnboardingWizardModal: () => <div data-testid="mock-onboarding" />,
 }));
 
-vi.mock("./DeckifyExpandedModal", () => ({
-  ModalRootAny: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="mock-modal-root">{children}</div>
-  ),
-  resolveTvModeActive: (override: string) => override === "tv",
-  shouldAutoShowOnboarding: (st: StatusResponse | null | undefined) =>
-    st?.settings?.onboarding_completed === false,
+vi.mock("./modalDataHelpers", async () => {
+  const actual = await vi.importActual<typeof import("./modalDataHelpers")>("./modalDataHelpers");
+  return {
+    ...actual,
+    ModalRootAny: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="mock-modal-root">{children}</div>
+    ),
+    resolveTvModeActive: (override: string) => override === "tv",
+    shouldAutoShowOnboarding: (st: StatusResponse | null | undefined) =>
+      st?.settings?.onboarding_completed === false,
+  };
+});
+
+vi.mock("./modalCoreHooks", () => ({
   useModalCoreRefs: (init: Record<string, unknown>) => ({
     ...init,
     contentPaneRef: { current: null },

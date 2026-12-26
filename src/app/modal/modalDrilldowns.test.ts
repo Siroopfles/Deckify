@@ -71,9 +71,16 @@ vi.mock("./modalOverlays", () => ({
   useModalTvHandlers: () => ({}),
 }));
 
-vi.mock("./DeckifyExpandedModal", () => ({
-  SEEK_ACCUMULATION_WINDOW_MS: 450,
-  executeToggleLikeRequest: vi.fn().mockResolvedValue(undefined),
+vi.mock("./modalDataHelpers", async () => {
+  const actual = await vi.importActual<typeof import("./modalDataHelpers")>("./modalDataHelpers");
+  return {
+    ...actual,
+    SEEK_ACCUMULATION_WINDOW_MS: 450,
+    executeToggleLikeRequest: vi.fn().mockResolvedValue(undefined),
+  };
+});
+
+vi.mock("./modalCoreHooks", () => ({
   useModalAttachNav: () => vi.fn(),
   useModalCoreRefs: () => ({}),
   useModalLyricsHandlers: () => ({ handleNudgeOffset: vi.fn() }),
