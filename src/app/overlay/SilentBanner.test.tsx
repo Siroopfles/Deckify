@@ -17,6 +17,7 @@ import {
   BANNER_FADE_START_MS,
   HUD_CLEARANCE_OFFSET_PX,
   resolveSafeCoverUrl,
+  normalizeCornerPosition,
 } from "./SilentBanner";
 import { emitBanner, subscribeBanner, resetBannerBusForTests } from "../../core/bannerBus";
 import { syncThemeFromState, resetThemeBusForTest } from "../../core/themeBus";
@@ -372,5 +373,27 @@ describe("47-05 APP-25 SilentBanner cover validation", () => {
       "http://localhost:39281/art.jpg",
     );
     expect(resolveSafeCoverUrl(null)).toBeNull();
+    expect(normalizeCornerPosition(undefined)).toBe("top-right");
+  });
+
+  it("handles undefined corner/hudPosition fallbacks and rapid banner replacement timers", () => {
+    vi.useFakeTimers();
+    try {
+      render(<SilentBanner enabled={true} hudVisible={true} />);
+      act(() => {
+        emitBanner({ text: "First Banner" });
+      });
+      act(() => {
+        vi.advanceTimersByTime(200);
+        emitBanner({ text: "Second Banner" });
+      });
+      expect(screen.getByTestId("deckify-silent-banner").textContent).toBe("Second Banner");
+      act(() => {
+        vi.advanceTimersByTime(3500);
+      });
+      expect(screen.queryByTestId("deckify-silent-banner")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
