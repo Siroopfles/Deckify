@@ -18,32 +18,22 @@ export interface SafeModeRecoveryCardProps {
   showToast: (msg: string) => void;
 }
 
+const CHECK_LABEL_KEYS: Record<string, string> = {
+  feature_registry: "safeMode.checkRegistry",
+  registry: "safeMode.checkRegistry",
+  cdp: "safeMode.checkCdp",
+  cdp_9229: "safeMode.checkCdp",
+  pipewire: "safeMode.checkPipewire",
+  audio: "safeMode.checkPipewire",
+  storage: "safeMode.checkStorage",
+  sqlite_settings: "safeMode.checkStorage",
+  logs: "safeMode.checkLogs",
+  log_tail: "safeMode.checkLogs",
+};
+
 function getCheckLabel(check: RpcSafeModeCheck, t: ReturnType<typeof useTranslation>["t"]): string {
-  switch (check.id) {
-    case "feature_registry":
-    case "registry":
-      return t("safeMode.checkRegistry");
-    /* v8 ignore start -- legacy alias for cdp_9229 */
-    case "cdp":
-    case "cdp_9229":
-      return t("safeMode.checkCdp");
-    /* v8 ignore stop -- end legacy alias for cdp_9229 */
-    /* v8 ignore start -- ast-v8-to-istanbul empty fallthrough case quirk; tested in settingsSniperR20 */
-    case "pipewire":
-    case "audio":
-      return t("safeMode.checkPipewire");
-    /* v8 ignore stop -- end empty fallthrough case quirk */
-    /* v8 ignore start -- legacy alias for sqlite_settings */
-    case "storage":
-    case "sqlite_settings": /* v8 ignore stop -- end legacy alias for sqlite_settings */
-      return t("safeMode.checkStorage");
-    /* v8 ignore start -- legacy alias for log_tail */
-    case "logs": /* v8 ignore stop -- end legacy alias for log_tail */
-    case "log_tail":
-      return t("safeMode.checkLogs");
-    default:
-      return check.name || check.id;
-  }
+  const key = CHECK_LABEL_KEYS[check.id];
+  return key ? t(key as Parameters<typeof t>[0]) : check.name || check.id;
 }
 
 function getStatusBadge(
