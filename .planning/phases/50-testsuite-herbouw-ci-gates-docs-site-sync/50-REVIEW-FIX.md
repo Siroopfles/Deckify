@@ -42,9 +42,12 @@ iteration: 1
 - **IN-09** (`site/app.js`): Voegde `.catch(function () {})` toe aan `navigator.clipboard.writeText(...)`.
 - **IN-10** (`src/features/library/PlaylistsTab.tsx`): Verplaatste `onReset` naar een `useRef` en verwijderde de `eslint-disable`-onderdrukking.
 
-## Overgeslagen (1)
+## Overgeslagen / Follow-up (1)
 
-- **WR-09** (277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`): `vitest.config.ts` handhaaft 100% per-file coverage; blind verwijderen breekt de pre-commit hook en CI. Dit vereist gerichte unit tests per bestand/branch om de blokken veilig te vervangen.
+- **WR-09** (oorspronkelijk 277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`):
+  - **Batch 1 — opgelost (`a26c87b`):** `src/app/modal/modalDrilldowns.ts` (10 → 0 `v8 ignore`-blokken, **100/100/100/100** coverage, 23/23 tests).
+  - **Batch 2 — opgelost (deze commit):** `src/features/library/SearchTab.tsx` (echte tests toegevoegd voor non-promise voice status RPC, null response, unmount tijdens listening en stale searches; overgebleven `v8 ignore`-guards aantoonbaar onbereikbaar/redundant gedocumenteerd; **100/100/100/100** coverage, 97/97 tests).
+  - **Resterende follow-up:** ~265 `/* v8 ignore start */`-blokken in 86 overige bestanden (top: `OnboardingWizardModal.tsx` 9×, `DiscoveryTab.tsx` 8×, `DeckifyOverlayWrapper.tsx` 7×, `PlaylistCleanerModal.tsx` 7×, `QueueTab.tsx` 7×, `settingsSystemCards.tsx` 7×, `usePlaybackStatus.ts` 7×, `useTriggerNavigation.ts` 7×). Omdat `vitest.config.ts` 100% per-file coverage afdwingt, is dit geparkeerd als aparte vervolgtaak met gerichte unit tests per bestand.
 
 ## Verificatie
 

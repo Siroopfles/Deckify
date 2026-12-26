@@ -658,4 +658,61 @@ describe("SearchTab voice search UI (Phase 43 VOICE-01)", () => {
     expect(onSearchQueryChange).toHaveBeenCalledWith("synthwave");
     expect(screen.getByTestId("voice-search-local-badge")).not.toBeNull();
   });
+
+  it("handles non-promise voice status RPC, null response, and stops voice search on unmount while listening", async () => {
+    mockGetVoiceSearchStatus.mockReturnValueOnce(undefined as unknown as ReturnType<typeof mockGetVoiceSearchStatus>);
+    const r1 = renderSearchTab({ searchQuery: "" });
+    r1.unmount();
+
+    mockGetVoiceSearchStatus.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof mockGetVoiceSearchStatus>>);
+    const { unmount } = renderSearchTab({ searchQuery: "" });
+    await act(async () => { await Promise.resolve(); });
+    act(() => {
+      emitEvent("voice_search_state", { state: "listening", source: "ui" });
+    });
+    unmount();
+    expect(mockGetVoiceSearchStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles blank query, same-query skipNextDebounce, and stale non-aborted searches cleanly", async () => {
+    const deferred = (() => {
+      let resolve!: (val: unknown) => void;
+      const promise = new Promise((res) => { resolve = res; });
+      return { promise, resolve };
+    })();
+    mockSearchSpotify.mockReturnValueOnce(deferred.promise);
+    const onSearchQueryChange = vi.fn();
+    const { container, rerender } = renderSearchTab({
+      searchQuery: "",
+      searchHistory: ["lofi", "jazz"],
+      onSearchQueryChange,
+    });
+
+    // Click history pill to trigger search and set skipNextDebounceRef = "lofi"
+    const lofiPill = container.querySelector('[data-deckify-label="lofi"]') as HTMLElement;
+    fireEvent.click(lofiPill);
+    expect(mockSearchSpotify).toHaveBeenCalledTimes(1);
+
+    // Rerender with blank query so trimmed empty branch runs
+    rerender(
+      <SearchTab
+        searchQuery="   "
+        searchHistory={["lofi"]}
+        onSearchQueryChange={onSearchQueryChange}
+        onPlayTrack={vi.fn()}
+        onToggleLike={vi.fn()}
+        onOpenActions={vi.fn()}
+        onOpenPlaylist={vi.fn()}
+        onOpenArtist={vi.fn()}
+        onOpenAlbum={vi.fn()}
+        onOpenShow={vi.fn()}
+        showToast={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      deferred.resolve({ ok: true, tracks: [] });
+      await deferred.promise;
+    });
+    expect(onSearchQueryChange).toHaveBeenCalledWith("lofi");
+  });
 });

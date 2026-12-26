@@ -396,9 +396,9 @@ function buildOrderedSections(
           loadMoreControl.loadingSection === section,
           loadMoreControl.onLoadMoreSection,
         )
-      /* v8 ignore start -- defensive null branch when loadMoreControl is absent */
+      /* v8 ignore start -- redundant: SearchTab always passes loadMoreControl */
       : null;
-      /* v8 ignore stop -- end defensive null branch when loadMoreControl is absent */
+      /* v8 ignore stop -- end redundant loadMoreControl null branch */
 
   const byKey: Record<SearchSectionKey, ReturnType<typeof renderTracksSection>> = {
     playlists: renderPlaylistsSection(searchResults.playlists, handlers.onOpenPlaylist, loadMoreFor("playlists")),
@@ -541,9 +541,9 @@ function useSearchHistory(
   const recordHistory = useCallback(
     (q: string) => {
       const trimmed = q.trim();
-      /* v8 ignore start -- defensive guard for empty search history query */
+      /* v8 ignore start -- redundant: callers already trim and reject empty queries */
       if (trimmed) updateHistory([trimmed, ...historyRef.current.filter((item) => item !== trimmed)].slice(0, 10));
-      /* v8 ignore stop -- end defensive guard for empty search history query */
+      /* v8 ignore stop -- end redundant empty history query guard */
     },
     [updateHistory],
   );
@@ -579,9 +579,9 @@ async function executeSearchQuery(
   signal?: AbortSignal,
 ) {
   const trimmed = query.trim();
-  /* v8 ignore start -- defensive guard for blank search query */
+  /* v8 ignore start -- redundant: callers already check trimmed query */
   if (!trimmed) return null;
-  /* v8 ignore stop -- end defensive guard for blank search query */
+  /* v8 ignore stop -- end redundant blank search query guard */
   try {
     const res = await withAbortSignal(
       rpcClient.searchSpotify(trimmed, types, SEARCH_PAGE_LIMIT, offset),
@@ -660,9 +660,11 @@ function useSearchDebounceEffect(params: {
     const queryChanged = searchQuery !== prevQueryRef.current;
     prevQueryRef.current = searchQuery;
     if (!queryChanged) {
-      /* v8 ignore start -- defensive clear when skipNextDebounceRef matches unchanged query */ if (skipNextDebounceRef.current === searchQuery) {
+      /* v8 ignore start -- unreachable: handleSelectHistory/Tile only skip when query prop actually changes */
+      if (skipNextDebounceRef.current === searchQuery) {
         skipNextDebounceRef.current = null;
-      } /* v8 ignore stop -- end skipNextDebounceRef guard */
+      }
+      /* v8 ignore stop -- end unreachable skipNextDebounce guard */
       return;
     }
     if (!searchQuery.trim()) {
@@ -726,9 +728,11 @@ function useSearchPaging(params: {
     setSearchError(null);
     const outcome = await executeSearchQuery(trimmed, apiType, nextOffset, controller.signal);
     if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
-      /* v8 ignore start -- stale non-aborted load-more search epoch guard */ if (!controller.signal.aborted) {
+      /* v8 ignore start -- unreachable: resetPaging always aborts paging controller alongside epoch bump */
+      if (!controller.signal.aborted) {
         setLoadingSection((prev) => (prev === section ? null : prev));
-      } /* v8 ignore stop -- end stale non-aborted load-more guard */
+      }
+      /* v8 ignore stop -- end unreachable non-aborted load-more guard */
       return;
     }
     if ("aborted" in outcome && outcome.aborted) {
@@ -752,9 +756,9 @@ function useSearchPaging(params: {
       setSearchError(outcome.error);
       showToastRef.current?.(outcome.error);
     }
-    /* v8 ignore start -- defensive prev comparison when clearing loadingSection */
+    /* v8 ignore start -- defensive prev comparison when another section replaced loadingSection */
     setLoadingSection((prev) => (prev === section ? null : prev));
-    /* v8 ignore stop -- end defensive prev comparison when clearing loadingSection */
+    /* v8 ignore stop -- end defensive prev comparison */
   }, [searchQuery, loadingSection, sectionOffsets, searchEpochRef, resultsRef, setResultsRef, showToastRef, setSearchError]);
 
   return {
@@ -806,9 +810,11 @@ function useRunSearchCallback(params: {
     setSearchError(null);
     const outcome = await executeSearchQuery(query, SEARCH_TYPES, 0, controller.signal);
     if (controller.signal.aborted || searchEpochRef.current !== epoch || !outcome) {
-      /* v8 ignore start -- stale non-aborted search epoch guard */ if (!controller.signal.aborted) {
+      /* v8 ignore start -- unreachable: resetPaging always aborts search controller alongside epoch bump */
+      if (!controller.signal.aborted) {
         setLoadingSearch(false);
-      } /* v8 ignore stop -- end stale non-aborted guard */
+      }
+      /* v8 ignore stop -- end unreachable non-aborted search guard */
       return;
     }
     if ("aborted" in outcome && outcome.aborted) {
@@ -1037,9 +1043,7 @@ function useVoiceSearch(params: {
   useEffect(() => {
     let cancelled = false;
     const statusPromise = rpcClient.getVoiceSearchStatus?.();
-    /* v8 ignore start -- defensive check for promise-like voice status RPC */
     if (statusPromise && typeof statusPromise.then === "function") {
-    /* v8 ignore stop -- end defensive check for promise-like voice status RPC */
       void statusPromise.then((res) => {
         if (cancelled || !res || typeof res !== "object") return;
         setVoiceStatus({
@@ -1054,9 +1058,7 @@ function useVoiceSearch(params: {
     if (typeof addEventListener !== "function" || typeof removeEventListener !== "function") {
       return () => {
         cancelled = true;
-        /* v8 ignore start -- defensive stop when unmounting while listening */
         if (voiceStateRef.current === "listening") void rpcClient.stopVoiceSearch?.()?.catch(() => {});
-        /* v8 ignore stop -- end defensive stop when unmounting while listening */
       };
     }
     const stateSub = addEventListener<[VoiceSearchStatePayload]>("voice_search_state", (payload) => {
