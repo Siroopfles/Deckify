@@ -133,7 +133,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] **Phase 47.5: Decky Loader 4 / @decky/ui 5-compatibiliteit** (INSERTED) — @decky/ui ^5.0.4 + @decky/api ^1.2.0 bump, export/props-verificatie en entry/tabs-patching-check uitgevoerd op code-niveau (2026-12-17, muse/phase-47-verify-47-01, zie phases/47.5-decky-ui-5/47.5-01-SUMMARY.md); hardware-UAT op Decky 4.0.0 + SteamOS 3.9.8 en Decky 3.3.1-bevestiging nog pending.
 - [ ] **Phase 48: Contract-, Codegen- & i18n-Unificatie** (30 items) — Single Source of Truth codegen (`DEFAULT_SETTINGS` with all 23 missing `SettingsV2` keys, `default_factory()` in `settingsMeta.ts`, transitive `$ref`s in `rpc.schema.json`, `FieldMeta`/`int`/`finite` Valibot constraints, 6 `v.strictObject` responses, `RPC_SPECS` arities, TS types), `schemas.test.ts`, `useSyncExternalStore` i18n, and ESLint AST fixes.
 - [ ] **Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits** (142 items) — Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races & edge cases (`INT`, `DOM`, `FEAT`, `CORE`, `RPC`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components.
-- [ ] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`.
+- [x] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`. (completed 2026-12-27)
 - [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
 
 ### Phase 48: Contract-, Codegen- & i18n-Unificatie
@@ -174,7 +174,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 **Goal:** Remove test theater (1-op-1 rewrite to real integration/unit tests), reach 100% coverage across all Python and Vitest layers, make all CI gates blocking (ShellCheck, Codacy, file-size budgets, import layering, compliance), phase the ESLint warning cap down to 0, harden install/uninstall/deploy scripts, build the static site Web Dashboard with strict CSP, sync docs, and close Phase 46 live validation/security (`P46-FU-03`) with two-layer CDP verification.
 **Requirements:** `TEST-04`, `TEST-05`, `TEST-06`, `TEST-07`, `TEST-08`, `TEST-09`, `TEST-10`, `TEST-11`, `TEST-12`, `TEST-13`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-12`, `OPS-13`, `OPS-14`, `P46-FU-03`
 **Depends on:** Phase 49
-**Plans:** 17/19 plans executed (9 waves)
+**Plans:** 19/19 plans complete (9 waves)
 - [x] 50-01-PLAN.md
 - [x] 50-02-PLAN.md
 - [x] 50-03-PLAN.md
@@ -192,8 +192,8 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [x] 50-15-PLAN.md
 - [x] 50-16-PLAN.md
 - [x] 50-17-PLAN.md
-- [ ] 50-18-PLAN.md
-- [ ] 50-19-PLAN.md
+- [x] 50-18-PLAN.md
+- [x] 50-19-PLAN.md
 
 - [ ] `50-01-PLAN.md` (Wave 1) — Tracer-plan (Wave 1): bewijs de hele Phase 50-keten op één dunne laag — baseline-meting per laag, één coverage
 - [ ] `50-02-PLAN.md` (Wave 1) — Leg de 1-op-1 theater-mapping vast (D-01), fix check_test_parity.py vóór de herschrijvingen en bouw de grep-ga

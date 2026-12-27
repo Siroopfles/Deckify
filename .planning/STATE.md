@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 50
-current_phase_name: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
+current_phase: 47
+current_phase_name: security & `_root` hardening
 status: executing
-stopped_at: Completed 50-18-PLAN.md
-last_updated: "2026-12-21T17:18:30.000Z"
-last_activity: 2026-12-21
-last_activity_desc: Phase 50 execution started
-state_head: da615e71eaf583bb78e6ac4bc6d9c5307b0e1cee
+stopped_at: Phase 50 complete, ready to execute Phase 47
+last_updated: "2026-12-27T16:34:17.828Z"
+last_activity: 2026-12-27
+last_activity_desc: Phase 50 complete, transitioned to Phase 47
+state_head: 709b88c6abe4869b1b5c392c4492d69ceaacee38
 progress:
   total_phases: 6
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 49
-  completed_plans: 46
-  percent: 17
+  completed_plans: 48
+  percent: 33
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — EXECUTING
-Plan: 1 of 19
-Status: Executing Phase 50
-Last activity: 2026-12-21 — Phase 50 execution started
+Phase: 47 — security & `_root` hardening
+Plan: 7
+Status: Ready to execute
+Last activity: 2026-12-27 — Phase 50 complete, transitioned to Phase 47
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
 
@@ -62,6 +62,7 @@ Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 pl
 | 43 | 5 | - | - |
 | 45.1 | 8 | - | - |
 | 46 | 5 | - | - |
+| 50 | 19 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -257,7 +258,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-21T16:49:30.170Z
-Stopped at: Completed 50-12-PLAN.md
+Stopped at: Phase 50 complete, ready to execute Phase 47
 Resume file: None
 
 ## Operator Next Steps
