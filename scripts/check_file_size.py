@@ -34,7 +34,7 @@ LAYER_BUDGETS: dict[str, int] = {
     "ts:test": 800,
 }
 
-# Measured baseline allowlist (2026-12-21, after 50-01/50-02/50-09).
+# Measured baseline allowlist (updated 2026-12-27 in 50.1-01: 41 -> 33 entries).
 # Every entry maps repo-relative POSIX path -> (ceiling_lines, motivation).
 # Ratchet rule: ceilings may ONLY decrease; remove entries once <= layer budget.
 ALLOWLIST: dict[str, tuple[int, str]] = {
@@ -72,7 +72,6 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
         2024,
         "Legacy py:test file above 800-line budget; shrink when touched.",
     ),
-    "tests/e2e/test_e2e_requirements.py": (1939, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_discovery.py": (1600, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_domain_library_coverage_38.py": (
         1546,
@@ -85,17 +84,18 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
     "tests/unit/test_dock.py": (918, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/integration/test_cdp_bridge.py": (844, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_phase25_radio_search.py": (818, "Legacy py:test file above 800-line budget; shrink when touched."),
-    "src/app/overlay/DeckifyOverlay.tsx": (831, "Legacy ts:app file above 800-line budget; shrink when touched."),
-    "src/contracts/settingsMeta.ts": (979, "Legacy ts:contracts file above 800-line budget; shrink when touched."),
-    "src/contracts/types.ts": (829, "Legacy ts:contracts file above 800-line budget; shrink when touched."),
+    "src/contracts/settingsMeta.ts": (
+        979,
+        "Auto-generated codegen output from scripts/codegen.py; do not split manually.",
+    ),
+    "src/contracts/types.ts": (
+        829,
+        "Auto-generated codegen output from scripts/codegen.py; do not split manually.",
+    ),
     "src/core/pluginRuntime.tsx": (945, "Legacy ts:core file above 800-line budget; shrink when touched."),
     "src/features/library/SearchTab.tsx": (1236, "Legacy ts:features file above 800-line budget; shrink when touched."),
     "src/features/settings/BackupManagerCard.tsx": (
         1063,
-        "Legacy ts:features file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/local/LocalMusicTab.tsx": (
-        1005,
         "Legacy ts:features file above 800-line budget; shrink when touched.",
     ),
     "src/features/library/DiscoveryTab.tsx": (
@@ -111,27 +111,7 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
         "Legacy ts:features file above 800-line budget; shrink when touched.",
     ),
     "src/features/stats/StatsTab.tsx": (815, "Legacy ts:features file above 800-line budget; shrink when touched."),
-    "src/features/library/PlaylistCleanerModal.tsx": (
-        802,
-        "Legacy ts:features file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/settings/SettingsTab.test.tsx": (
-        3246,
-        "Legacy ts:test file above 800-line budget; shrink when touched.",
-    ),
     "src/core/pluginRuntime.test.tsx": (1884, "Legacy ts:test file above 800-line budget; shrink when touched."),
-    "src/features/library/SearchTab.test.tsx": (
-        1457,
-        "Legacy ts:test file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/soundtracks/SoundtracksTab.test.tsx": (
-        1448,
-        "Legacy ts:test file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/library/PlaylistsTab.test.tsx": (
-        828,
-        "Legacy ts:test file above 800-line budget; shrink when touched.",
-    ),
     "src/app/overlay/DeckifyOverlay.test.tsx": (812, "Legacy ts:test file above 800-line budget; shrink when touched."),
 }
 
