@@ -141,9 +141,9 @@ export function useModalPushNavHistory(refs: ReturnType<typeof useModalCoreRefs>
     const focusLabel =
       typeof document !== "undefined"
         ? document.activeElement?.getAttribute?.("data-deckify-label") || undefined
-        /* v8 ignore start -- fallback when active element is outside container */
+        /* v8 ignore start -- SSR/non-browser document guard */
         : undefined;
-        /* v8 ignore stop -- end fallback when active element is outside container */
+        /* v8 ignore stop -- end SSR/non-browser document guard */
     const entry: NavHistoryEntry = {
       mode: modeRef.current,
       activeAlbum: activeAlbumRef.current,
@@ -199,9 +199,7 @@ function useModalModeSelection(opts: {
 
   const handleFocusTrack = useCallback((t: TrackItem | null, idx?: number) => {
     refs.focusedTrackRef.current = t;
-    /* v8 ignore start -- optional track index tracking */
     if (typeof idx === "number") refs.lastFocusedIndexByTab.current[refs.modeRef.current] = idx;
-    /* v8 ignore stop -- end optional track index tracking */
   }, [refs]);
 
   const cycleMode = useCallback((direction: 1 | -1) => {

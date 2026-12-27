@@ -730,6 +730,12 @@ describe("modalChordHandlers (R13A)", () => {
     expect(core.setMode).toHaveBeenCalledWith("playlists");
     expect(core.refs.lastFocusedIndexByTab.current.now_playing).toBe(3);
 
+    act(() => {
+      result.current.nav.handleFocusTrack(null);
+    });
+    expect(core.refs.focusedTrackRef.current).toBeNull();
+    expect(core.refs.lastFocusedIndexByTab.current.now_playing).toBe(3);
+
     await act(async () => {
       vi.advanceTimersByTime(4000);
       await Promise.resolve();

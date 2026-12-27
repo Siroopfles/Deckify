@@ -238,6 +238,8 @@ describe("SoundtracksTab Component", () => {
         resume_mode: "remember_position",
         always_auto_start: false,
         exit_policy: "restore_snapshot",
+        volume_override: null,
+        ducking_override: null,
       },
     });
     expect(normalized["42"]).toEqual(
@@ -379,5 +381,69 @@ describe("SoundtracksTab Component", () => {
   it("renders empty state when no games match", () => {
     const { container } = render(<SoundtracksTab initialGames={[]} initialProfiles={{}} />);
     expect(container.textContent).toContain("No Game Profiles Configured");
+  });
+
+  it("skips games with blank names during profile app_name backfill", () => {
+    const gamesWithBlankName: InstalledGame[] = [
+      { app_id: 999, name: "   ", is_steam: true, is_non_steam: false },
+      ...sampleGames,
+    ];
+    const profilesMissingName: Record<string, SoundtrackProfile> = {
+      "999": {
+        app_id: 999,
+        app_name: "",
+        playlists: [],
+        mode: "shuffle",
+        rotation_index: 0,
+        resume_mode: "remember_position",
+        always_auto_start: false,
+        exit_policy: "restore_snapshot",
+        volume_override: null,
+        ducking_override: null,
+      },
+      "1091500": {
+        ...sampleProfiles["1091500"],
+        app_name: "",
+      },
+    };
+    render(
+      <SoundtracksTab initialGames={gamesWithBlankName} initialProfiles={profilesMissingName} />,
+    );
+    expect(screen.getByText("Cyberpunk 2077")).not.toBeNull();
+  });
+
+  it("falls back to prop profile when saving Game EQ for a game without an existing profile", async () => {
+    mockGetInstalledGames.mockResolvedValueOnce([sampleGames[1]]);
+    mockGetProfiles.mockResolvedValueOnce({});
+    render(
+      <SoundtracksTab
+        runningAppId={2147483649}
+        initialGames={[sampleGames[1]]}
+        initialProfiles={{}}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("EQ Preset Override"), { target: { value: "custom" } });
+    fireEvent.click(screen.getByRole("button", { name: /Edit Game EQ/i }));
+    const modalEl = mockShowModal.mock.calls[0][0];
+
+    // Delete the profile entry before invoking onSave so profilesRef.current[key] and prev[key] are undefined
+    fireEvent.click(screen.getByRole("button", { name: /Delete Game Profile/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Confirm Delete/i }));
+    });
+
+    const newBands = [2, 1, 0, 0, 0, 0, 0, 0, 1, 2];
+    await act(async () => {
+      await modalEl.props.onSave(newBands);
+    });
+    expect(mockSaveProfile).toHaveBeenCalledWith(
+      2147483649,
+      expect.objectContaining({
+        app_name: "RetroArch",
+        eq_preset: "custom",
+        eq_custom_bands: newBands,
+      }),
+    );
   });
 });

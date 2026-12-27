@@ -36,9 +36,7 @@ const releaseCaptureSafely = (
   target: { releasePointerCapture?: (pointerId: number) => void } | null | undefined,
   pointerId: number | undefined,
 ) => {
-  /* v8 ignore start -- defensive guard when pointer capture API is unavailable */
   if (typeof pointerId !== "number" || typeof target?.releasePointerCapture !== "function") return;
-  /* v8 ignore stop -- end defensive guard when pointer capture API is unavailable */
   try {
     target.releasePointerCapture(pointerId);
   } catch {
@@ -76,9 +74,9 @@ function usePocketHold(onUnlock: () => void, holdDurationMs: number) {
     timerRef.current = setInterval(() => {
       if (holdStartRef.current === null) return;
       const current = nowMs();
-      /* v8 ignore start -- initial tick fallback before ref is populated */
+      /* v8 ignore start -- unreachable unless interval tick fires after stopHold cleared lastTickRef */
       const prev = lastTickRef.current ?? current;
-      /* v8 ignore stop -- end initial tick fallback before ref is populated */
+      /* v8 ignore stop -- end unreachable guard */
       lastTickRef.current = current;
       if (current - prev > SUSPEND_DELTA_THRESHOLD_MS) {
         holdStartRef.current = current;
@@ -249,9 +247,7 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         onPointerDown={(e) => {
           absorbEvent(e);
           if (activePointerIdRef.current !== null) return;
-          /* v8 ignore start -- pointer events always include numeric pointerId in browser */
           if (typeof e.pointerId === "number") {
-          /* v8 ignore stop -- end pointer events always include numeric pointerId in browser */
             activePointerIdRef.current = e.pointerId;
             try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
           }

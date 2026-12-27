@@ -155,4 +155,67 @@ describe("LocalMusicTab", () => {
     const input = screen.getByTestId("local-folder-input").querySelector("input");
     expect(document.activeElement).not.toBe(input);
   });
+
+  it("renders virtualized list with empty-path fallback key and handles library load failure", async () => {
+    const tracks = Array.from({ length: 42 }, (_, idx) => ({
+      path: idx === 0 ? "" : `/home/deck/Music/track-${idx}.mp3`,
+      title: `Track ${idx}`,
+      artist: "Artist",
+      album: "Album",
+      format: "mp3",
+      duration_ms: 120000,
+    }));
+    mockRpc.getLocalLibrary.mockResolvedValueOnce({
+      ok: true,
+      tracks,
+      artists: [],
+      albums: [],
+      folders: [{ path: "/home/deck/Music", is_default: true, exists: true }],
+    });
+
+    render(<LocalMusicTab />);
+    await waitFor(() => {
+      expect(screen.getByTestId("local-tracks-virtual-list")).not.toBeNull();
+    });
+
+    mockRpc.getLocalLibrary.mockRejectedValueOnce(new Error("boom"));
+    const searchInput = screen.getByTestId("local-search-input");
+    fireEvent.change(searchInput, { target: { value: "fail" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("local-scan-error")).not.toBeNull();
+    });
+  });
+
+  it("ignores stale rejected getLocalLibrary responses", async () => {
+    let rejectFirst!: (err: Error) => void;
+    mockRpc.getLocalLibrary
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        tracks: [],
+        artists: [],
+        albums: [],
+        folders: [],
+      });
+
+    render(<LocalMusicTab />);
+    await waitFor(() => {
+      expect(mockRpc.getLocalLibrary).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.change(screen.getByTestId("local-search-input"), { target: { value: "newer" } });
+    await waitFor(() => {
+      expect(mockRpc.getLocalLibrary).toHaveBeenCalledTimes(2);
+    });
+
+    rejectFirst(new Error("stale failure"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("local-scan-error")).toBeNull();
+    });
+  });
 });

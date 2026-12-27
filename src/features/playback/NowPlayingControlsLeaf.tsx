@@ -24,9 +24,7 @@ function parseChapterTimestampMs(rawTs: string): number {
     const [min, sec] = parts;
     return sec < 60 ? (min * 60 + sec) * 1000 : -1;
   }
-  /* v8 ignore start -- CHAPTER_LINE_RE only matches mm:ss or hh:mm:ss */
   if (parts.length === 3) {
-  /* v8 ignore stop -- end CHAPTER_LINE_RE only matches mm:ss or hh:mm:ss */
     const [hr, min, sec] = parts;
     return min < 60 && sec < 60 ? (hr * 3600 + min * 60 + sec) * 1000 : -1;
   }
@@ -345,9 +343,7 @@ export function renderTransportRow({
           <span style={{ position: "absolute", fontSize: 8, top: 4, right: 4, fontWeight: 900 }}>1</span>
         )}
       </RoundBtn>
-      {/* v8 ignore start -- like toggle callback delegated to parent */}
       <RoundBtn onClick={() => handleToggleLike()} active={isLiked} size={42} aria-label={isLiked ? "Unlike" : "Like"}>
-      {/* v8 ignore stop -- end like toggle callback delegated to parent */}
         {isLiked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
       </RoundBtn>
       <RoundBtn onClick={() => track && onOpenActions?.(track as TrackItem)} size={42} aria-label="Add to Playlist">

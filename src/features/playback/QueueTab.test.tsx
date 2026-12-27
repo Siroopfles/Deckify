@@ -27,11 +27,13 @@ vi.mock("../../shared/components/VirtualList", () => ({
   VirtualList: ({
     items,
     renderItem,
+    getItemKey,
     emptyState,
     onGamepadDirection,
   }: {
     items: unknown[];
     renderItem: (item: unknown, idx: number, focused: boolean) => React.ReactNode;
+    getItemKey?: (item: unknown, idx: number) => React.Key;
     emptyState?: React.ReactNode;
     onGamepadDirection?: React.DOMAttributes<HTMLDivElement>["onKeyDown"];
   }) => {
@@ -43,7 +45,7 @@ vi.mock("../../shared/components/VirtualList", () => ({
         onKeyDown={onGamepadDirection}
       >
         {items.map((item, idx) => (
-          <div key={idx}>{renderItem(item, idx, false)}</div>
+          <div key={getItemKey ? getItemKey(item, idx) : idx}>{renderItem(item, idx, false)}</div>
         ))}
       </div>
     );
@@ -294,6 +296,31 @@ describe("QueueTab Component", () => {
     const rowBtn = rows[1].querySelector('span[aria-label="Track Options"]') as HTMLElement;
     fireEvent.click(rowBtn);
     expect(onOpenActions).toHaveBeenCalledWith(mockQueue[1]);
+  });
+
+  it("enters grab mode when Reorder track is clicked and commits on row click", async () => {
+    const onGrabStateChange = vi.fn();
+    const onReorderQueueTrack = vi.fn().mockResolvedValue(true);
+    const { container } = render(
+      <QueueTab
+        queueTracks={mockQueue}
+        handleToggleLike={vi.fn()}
+        onReorderQueueTrack={onReorderQueueTrack}
+        onGrabStateChange={onGrabStateChange}
+      />,
+    );
+
+    const reorderBtns = container.querySelectorAll('[aria-label="Reorder track"]');
+    expect(reorderBtns).toHaveLength(3);
+    fireEvent.click(reorderBtns[0]);
+    expect(onGrabStateChange).toHaveBeenLastCalledWith(true);
+    expect(container.querySelectorAll('[aria-label="Reorder track"]')).toHaveLength(0);
+
+    const rows = container.querySelectorAll('[data-deckify-list-item="true"]');
+    await act(async () => {
+      fireEvent.click(rows[0]);
+    });
+    expect(onGrabStateChange).toHaveBeenLastCalledWith(false);
   });
 });
 

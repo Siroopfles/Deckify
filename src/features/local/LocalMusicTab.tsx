@@ -155,9 +155,7 @@ const VirtualizedLocalTrackList: FC<{
           if (!track) return null;
           return (
             <div
-              /* v8 ignore start -- defensive key fallback when track path is empty */
               key={track.path || item.key}
-              /* v8 ignore stop -- end defensive key fallback when track path is empty */
               style={{
                 position: "absolute",
                 top: 0,
@@ -326,9 +324,9 @@ const LocalEmptyState: FC<{
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, marginTop: 4 }}>
         <DeckifyPillButton data-testid="local-empty-scan-btn" disabled={isScanning} onClick={onScan} style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "0 16px", gap: 6, border: "1px solid var(--deckify-accent, #1DB954)", color: "var(--deckify-accent, #1DB954)" }}>
           <FaSync size={12} />
-          {/* v8 ignore start -- scanning label state */}
+          {/* v8 ignore start -- LocalEmptyState is only rendered when !lib.isScanning, so isScanning is always false here */}
           <span>{isScanning ? t("localMusic.scanning") : t("localMusic.scanRefresh")}</span>
-          {/* v8 ignore stop -- end scanning label state */}
+          {/* v8 ignore stop */}
         </DeckifyPillButton>
         <DeckifyPillButton data-testid="local-empty-settings-btn" onClick={() => onOpenSettingsFolders?.()} style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "0 16px", gap: 6 }}>
           <FaCog size={12} />
@@ -487,9 +485,7 @@ function useLocalLibraryLoader(showToast?: (msg: string) => void) {
       setAlbums(Array.isArray(res?.albums) ? (res.albums as LocalAlbumGroup[]) : []);
       setFolders(normalizeFolders(res?.folders));
     } catch {
-      /* v8 ignore start -- stale scan sequence ignored */
       if (seq === loadSeqRef.current) setScanError(t("localMusic.scanFailedError"));
-      /* v8 ignore stop -- end stale scan sequence ignored */
     }
   }, [t]);
 

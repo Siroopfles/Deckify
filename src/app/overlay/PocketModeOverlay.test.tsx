@@ -267,4 +267,34 @@ describe("PocketModeOverlay (RTL, ECO-03)", () => {
       perfSpy.mockRestore();
     }
   });
+
+  it("uses pointer capture when available and handles missing pointerId or releasePointerCapture safely", () => {
+    const onUnlock = vi.fn();
+    render(<PocketModeOverlay active={true} onUnlock={onUnlock} holdDurationMs={2000} />);
+    const overlay = screen.getByTestId("pocket-mode-overlay");
+
+    // 1. With setPointerCapture / releasePointerCapture present and numeric pointerId
+    const setCap = vi.fn();
+    const relCap = vi.fn();
+    (overlay as any).setPointerCapture = setCap;
+    (overlay as any).releasePointerCapture = relCap;
+
+    fireEvent.pointerDown(overlay, { pointerId: 7 });
+    expect(setCap).toHaveBeenCalledWith(7);
+    fireEvent.pointerUp(overlay, { pointerId: 7 });
+    expect(relCap).toHaveBeenCalledWith(7);
+
+    // 2. Without releasePointerCapture and without numeric pointerId
+    delete (overlay as any).releasePointerCapture;
+    fireEvent.pointerDown(overlay);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId("pocket-mode-hint").textContent).toBe("Unlocking... 25%");
+    fireEvent.pointerUp(overlay);
+    expect(screen.getByTestId("pocket-mode-hint").textContent).toBe(
+      "Hold Y or B+A for 2s to unlock",
+    );
+    expect(onUnlock).not.toHaveBeenCalled();
+  });
 });

@@ -28,7 +28,7 @@ vi.mock("@decky/api", () => ({
   callable: () => async () => ({}),
 }));
 
-import { NowPlayingTab, NowPlayingTabProps, ProgressScrubBar } from "./NowPlayingTab";
+import { NowPlayingTab, NowPlayingTabProps, ProgressScrubBar, parsePodcastChapters } from "./NowPlayingTab";
 import { StatusResponse } from "../../contracts/types";
 import { setUiLanguage } from "../../i18n";
 
@@ -311,5 +311,28 @@ describe("NowPlayingTab AI DJ, Jam, DJ interlude, TV Mode, actions & idle state"
     expect(container.querySelector("p")?.textContent).toBe(
       "Start playing on Spotify or pick a pinned playlist below to begin.",
     );
+  });
+
+  it("invokes handleToggleLike when Like or Unlike button is clicked", () => {
+    const handleToggleLike = vi.fn();
+    const { container, rerender } = render(
+      <NowPlayingTab {...makeProps({ handleToggleLike, status: makeStatus({ is_liked: false }) })} />,
+    );
+    fireEvent.click(container.querySelector('[aria-label="Like"]') as HTMLElement);
+    expect(handleToggleLike).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <NowPlayingTab {...makeProps({ handleToggleLike, status: makeStatus({ is_liked: true }) })} />,
+    );
+    fireEvent.click(container.querySelector('[aria-label="Unlike"]') as HTMLElement);
+    expect(handleToggleLike).toHaveBeenCalledTimes(2);
+  });
+
+  it("parses hh:mm:ss podcast chapter timestamps in parsePodcastChapters", () => {
+    const chapters = parsePodcastChapters("0:00 Intro\n1:02:03 Deep Dive\n1:65:00 Invalid", 7200000);
+    expect(chapters).toEqual([
+      { startMs: 0, label: "Intro", timestampLabel: "0:00" },
+      { startMs: 3723000, label: "Deep Dive", timestampLabel: "1:02:03" },
+    ]);
   });
 });
