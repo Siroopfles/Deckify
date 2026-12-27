@@ -7,7 +7,6 @@ import contextlib
 import json
 import os
 import random
-import re
 import signal
 import socket
 import subprocess
@@ -19,102 +18,53 @@ from pathlib import Path
 from typing import Any
 
 from py_modules.core.config import _build_deck_command
-from py_modules.core.decky_shim import DECK_HOME, decky
+from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.storage import get_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
-from py_modules.features.sleep_timer import monotonic_now
-
-DECODER_PRIORITY: tuple[str, ...] = ("mpv", "ffplay", "gst-launch-1.0", "pw-play", "paplay")
-# Absolute decoder paths only (D-02/D-03): never resolved through PATH.
-_DECODER_BIN_DIRS: tuple[str, ...] = ("/usr/bin", "/usr/local/bin")
-AUDIO_EXTENSIONS: frozenset[str] = frozenset(
-    {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aiff", ".aif"}
+from py_modules.domains.playback.local_player_paths import (
+    _DECODER_BIN_DIRS as _DECODER_BIN_DIRS,
 )
-_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-_DECK_UID = 1000
-LOCAL_APP_NAME = "deckify_local_player"
-LOCAL_PULSE_PROP = f"media.role=music application.name={LOCAL_APP_NAME}"
-_IPC_READ_LIMIT = 65536
-
-
-def _decoder_binary(decoder: str, which_fn: Callable[[str], str | None] | None = None) -> str | None:
-    """Return the absolute binary path for ``decoder`` or None (no PATH lookup)."""
-    if decoder not in DECODER_PRIORITY:
-        return None
-    if which_fn is not None:
-        resolved = which_fn(decoder)
-        if resolved in tuple(os.path.join(d, decoder) for d in _DECODER_BIN_DIRS):
-            return resolved
-        return None
-    for bin_dir in _DECODER_BIN_DIRS:
-        candidate = os.path.join(bin_dir, decoder)
-        if os.path.isfile(candidate) and not os.path.islink(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    return None
-
-
-def detect_decoder(which_fn: Callable[[str], str | None] | None = None) -> str | None:
-    """Detect the first available local audio decoder in priority order."""
-    for candidate in DECODER_PRIORITY:
-        if _decoder_binary(candidate, which_fn):
-            return candidate
-    return None
-
-
-def default_music_roots() -> list[str]:
-    """Default allowed music folders under the deck home (never /root)."""
-    return [
-        os.path.join(DECK_HOME, "Music"),
-        os.path.join(DECK_HOME, ".local", "share", "Steam", "steamapps", "music"),
-    ]
-
-
-def validate_local_audio_path(file_path: object, allowed_roots: list[str]) -> str | None:
-    """Return the canonical path iff it is a real audio file in an allowed folder.
-
-    Rejects any URI scheme (``ytdl://``, ``https://``, ``file://``, ...),
-    non-audio extensions, missing/non-regular files, and symlink escapes
-    outside ``allowed_roots`` (D-02).
-    """
-    if not isinstance(file_path, str) or not file_path.strip():
-        return None
-    cleaned = file_path.strip()
-    if "\x00" in cleaned or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
-        return None
-    if _SCHEME_RE.match(cleaned):
-        return None
-    if not os.path.isabs(cleaned):
-        return None
-    if Path(cleaned).suffix.lower() not in AUDIO_EXTENSIONS:
-        return None
-    canonical = os.path.realpath(cleaned)
-    if Path(canonical).suffix.lower() not in AUDIO_EXTENSIONS:
-        return None
-    roots = [os.path.realpath(r) for r in allowed_roots if isinstance(r, str) and r]
-    if not any(
-        canonical == root or canonical.startswith(root.rstrip(os.sep) + os.sep) for root in roots
-    ):
-        return None
-    try:
-        st = os.stat(canonical)
-    except OSError:
-        return None
-    import stat as _stat
-
-    if not _stat.S_ISREG(st.st_mode):
-        return None
-    return canonical
-
-
-def _file_format_label(file_path: str) -> str:
-    suffix = Path(file_path).suffix.lstrip(".").upper()
-    return suffix or "audio"
-
-
-def _missing_decoder_error(file_path: str) -> str:
-    fmt = _file_format_label(file_path)
-    return f"No audio decoder available for {fmt} files. Install mpv, ffplay, or gstreamer."
+from py_modules.domains.playback.local_player_paths import (
+    _DECK_UID as _DECK_UID,
+)
+from py_modules.domains.playback.local_player_paths import (
+    _IPC_READ_LIMIT as _IPC_READ_LIMIT,
+)
+from py_modules.domains.playback.local_player_paths import (
+    _SCHEME_RE as _SCHEME_RE,
+)
+from py_modules.domains.playback.local_player_paths import (
+    AUDIO_EXTENSIONS as AUDIO_EXTENSIONS,
+)
+from py_modules.domains.playback.local_player_paths import (
+    DECODER_PRIORITY as DECODER_PRIORITY,
+)
+from py_modules.domains.playback.local_player_paths import (
+    LOCAL_APP_NAME as LOCAL_APP_NAME,
+)
+from py_modules.domains.playback.local_player_paths import (
+    LOCAL_PULSE_PROP as LOCAL_PULSE_PROP,
+)
+from py_modules.domains.playback.local_player_paths import (
+    _decoder_binary as _decoder_binary,
+)
+from py_modules.domains.playback.local_player_paths import (
+    _file_format_label as _file_format_label,
+)
+from py_modules.domains.playback.local_player_paths import (
+    _missing_decoder_error as _missing_decoder_error,
+)
+from py_modules.domains.playback.local_player_paths import (
+    default_music_roots as default_music_roots,
+)
+from py_modules.domains.playback.local_player_paths import (
+    detect_decoder as detect_decoder,
+)
+from py_modules.domains.playback.local_player_paths import (
+    validate_local_audio_path as validate_local_audio_path,
+)
+from py_modules.features.sleep_timer import monotonic_now
 
 
 def get_local_player(plugin: Any) -> LocalPlayerManager | None:
