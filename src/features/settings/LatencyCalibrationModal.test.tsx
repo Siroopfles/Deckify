@@ -289,6 +289,7 @@ describe("LatencyCalibrationModal component", () => {
     };
 
     renderModal(props);
+    vi.advanceTimersByTime(500);
     expect(() => cleanupEffects()).not.toThrow();
   });
 });

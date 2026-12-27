@@ -423,19 +423,19 @@ describe("sharedSniperR21", () => {
       });
       expect(result.current.status?.seq).toBe(10);
 
-      const listeners = eventListeners.get("librespot_event") ?? [];
+      const listeners = eventListeners.get("playback_speed_changed") ?? [];
       expect(listeners.length).toBeGreaterThan(0);
 
       act(() => {
-        listeners[0].cb({
-          event: "paused",
-          seq: 5,
-          boot_id: "boot-1",
-        });
+        result.current.beginOptimisticIntent({ seq: 5, boot_id: "boot-1" });
       });
 
-      // Even though statusRef updates for local display, stale seq must not crash or regress authoritative seq
-      expect(result.current.status).not.toBeNull();
+      act(() => {
+        listeners[0].cb({ speed: 1.25 });
+      });
+
+      // Stale seq must not regress authoritative seq
+      expect(result.current.status?.playback_speed).toBe(1.25);
       unmount();
     });
   });

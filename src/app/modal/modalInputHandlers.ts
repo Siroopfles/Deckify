@@ -97,7 +97,7 @@ function getActiveListRows(paneEl: HTMLDivElement): { rows: HTMLElement[]; curre
   const rows = Array.from(paneEl.querySelectorAll('[data-deckify-list-item="true"]')) as HTMLElement[];
   if (rows.length === 0) return null;
   const activeEl = domFocusedInPane ? (document.activeElement as HTMLElement | null) : virtualFocusedEl;
-  const foundIdx = activeEl ? rows.findIndex((el) => el === activeEl || el.contains(activeEl)) : -1;
+  const foundIdx = activeEl ? rows.findIndex((el) => el === activeEl || el.contains(activeEl)) : /* v8 ignore start -- unreachable: line 96 guarantees activeEl is non-null */ -1 /* v8 ignore stop -- end unreachable: line 96 guarantees activeEl is non-null */;
   return { rows, currentIndex: foundIdx >= 0 ? foundIdx : 0 };
 }
 

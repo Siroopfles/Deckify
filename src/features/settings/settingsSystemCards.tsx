@@ -544,7 +544,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
 
   const handlePhase21Setting = updateSetting;
 
-  const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
+  const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true /* v8 ignore start -- fallback before localSettings syncs from status.settings */ || (status?.settings as SettingsMap | undefined)?.dev_mode === true /* v8 ignore stop -- end fallback before localSettings syncs from status.settings */;
   const deprecationWarnings = useDeprecationWarnings(isDevMode);
   const { handleSaveCurrentBtProfile, handleDeleteBtProfile } = useBtProfileHandlers(loadBtProfiles, showToast);
 

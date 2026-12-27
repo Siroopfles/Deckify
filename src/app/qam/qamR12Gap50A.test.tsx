@@ -487,13 +487,14 @@ describe("qamR12Gap50A", () => {
       expect(screen.queryByTestId("mock-qr")).toBeNull();
 
       // Re-open QR while pending: false and pendingClientId is null (covers false branch of line 205)
-      mockBackend.getAuthStatus.mockResolvedValueOnce({ authenticated: false, needs_reauth: false });
-      mockBackend.getAuthStatus.mockResolvedValueOnce({ authenticated: false, needs_reauth: false });
-      mockBackend.getPendingClientId.mockResolvedValueOnce({ pending: false });
+      mockBackend.getAuthStatus.mockResolvedValue({ authenticated: false, needs_reauth: false });
+      mockBackend.getPendingClientId.mockResolvedValue({ pending: false });
       const qrBtn2 = screen.getByRole("button", { name: "Show Login QR Code" });
       await act(async () => {
         fireEvent.click(qrBtn2);
-        await flush(8);
+        await flush(10);
+        vi.advanceTimersByTime(3100);
+        await flush(10);
         vi.advanceTimersByTime(3100);
         await flush(10);
       });
