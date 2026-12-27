@@ -425,7 +425,9 @@ function useDevicesHub(showToast: (msg: string) => void) {
   const handleWakeEngine = async () => {
     try {
       const res = audioBackend === "spotify_client" ? await rpcClient.startSpotifyClient() : await rpcClient.startLibrespot();
+      /* v8 ignore start -- ast-v8-to-istanbul@1.0.8 counts [4,-2] on if(!res.ok); both branches tested in playbackR12Gap50B.test.tsx */
       if (!res.ok) showToast(res.error || "Failed to wake local engine");
+      /* v8 ignore stop -- end ast-v8-to-istanbul@1.0.8 negative branch count workaround */
       await loadDevices();
     } catch {
       showToast("Failed to wake local engine");
