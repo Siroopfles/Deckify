@@ -17,6 +17,36 @@ from py_modules.contracts.settings import (
     SettingsV2,
 )
 from py_modules.core.atomic_io import atomic_write_json, quarantine_corrupt_file
+from py_modules.core.config_chords import (
+    CHORD_ACTION_IDS as CHORD_ACTION_IDS,
+)
+from py_modules.core.config_chords import (
+    DEFAULT_CHORD_BINDINGS as DEFAULT_CHORD_BINDINGS,
+)
+from py_modules.core.config_chords import (
+    GUIDE_BUTTON_IDS as GUIDE_BUTTON_IDS,
+)
+from py_modules.core.config_chords import (
+    MAX_BUTTON_ID as MAX_BUTTON_ID,
+)
+from py_modules.core.config_chords import (
+    MAX_CHORD_BUTTONS as MAX_CHORD_BUTTONS,
+)
+from py_modules.core.config_chords import (
+    MIN_BUTTON_ID as MIN_BUTTON_ID,
+)
+from py_modules.core.config_chords import (
+    RESERVED_VALVE_TARGET_BUTTONS as RESERVED_VALVE_TARGET_BUTTONS,
+)
+from py_modules.core.config_chords import (
+    _normalize_chord_buttons as _normalize_chord_buttons,
+)
+from py_modules.core.config_chords import (
+    _sanitize_chord_bindings as _sanitize_chord_bindings,
+)
+from py_modules.core.config_chords import (
+    _validate_chord_bindings as _validate_chord_bindings,
+)
 from py_modules.core.decky_shim import (
     _VALID_USERNAME_RE as _VALID_USERNAME_RE,
 )
@@ -89,35 +119,6 @@ SPOTIFY_CDP_PORT = 9229
 
 SPOTIFY_CLIENT_CONFIG_DIR = os.path.join(DECK_HOME, ".var", "app", SPOTIFY_FLATPAK_ID, "config", "spotify")
 SPOTIFY_CLIENT_CACHE_DIR = os.path.join(DECK_HOME, ".var", "app", SPOTIFY_FLATPAK_ID, "cache", "spotify")
-
-CHORD_ACTION_IDS = (
-    "previous",
-    "next",
-    "play_pause",
-    "volume_up",
-    "volume_down",
-    "toggle_like",
-    "cycle_pinned",
-    "toggle_lyrics",
-    "pocket_mode",
-)
-GUIDE_BUTTON_IDS = frozenset({13, 14, 27, 28})
-RESERVED_VALVE_TARGET_BUTTONS = frozenset({3, 5, 6})
-MAX_CHORD_BUTTONS = 4
-MIN_BUTTON_ID = 0
-MAX_BUTTON_ID = 28
-
-DEFAULT_CHORD_BINDINGS: dict[str, list[int]] = {
-    "previous": [],
-    "next": [],
-    "play_pause": [],
-    "volume_up": [],
-    "volume_down": [],
-    "toggle_like": [],
-    "cycle_pinned": [],
-    "toggle_lyrics": [],
-    "pocket_mode": [],
-}
 
 from py_modules.core.default_settings_gen import DEFAULT_SETTINGS as _GENERATED_DEFAULT_SETTINGS  # noqa: E402
 
@@ -202,90 +203,6 @@ def _sanitize_pinned_playlists(raw: Any) -> list[dict[str, Any]]:
         if len(result) >= MAX_PINNED_PLAYLISTS:
             break
     return result
-
-
-def _normalize_chord_buttons(raw_btns: Any) -> tuple[list[int] | None, str | None]:
-    """Validate, normalize (28 -> 27), deduplicate, and sort a chord button list."""
-    if not isinstance(raw_btns, list):
-        return None, "Chord binding must be a list of button IDs"
-    seen: set[int] = set()
-    normalized: list[int] = []
-    for btn in raw_btns:
-        if isinstance(btn, bool) or not isinstance(btn, int) or not (MIN_BUTTON_ID <= btn <= MAX_BUTTON_ID):
-            return None, "Invalid button ID in chord binding"
-        canon = 27 if btn == 28 else btn
-        if canon not in seen:
-            seen.add(canon)
-            normalized.append(canon)
-    normalized.sort()
-    if len(normalized) > MAX_CHORD_BUTTONS:
-        return None, "Chords support up to 4 buttons."
-    if any(b in GUIDE_BUTTON_IDS for b in normalized):
-        return (
-            None,
-            "STEAM / QAM button combos are intercepted by SteamOS and don't work in-game. Use other buttons like L4, R4, L5, or R5.",  # noqa: E501
-        )
-    if (  # pragma: no cover -- unreachable after line 222 guide check
-        len(normalized) == 2
-        and any(b in GUIDE_BUTTON_IDS for b in normalized)
-        and any(b in RESERVED_VALVE_TARGET_BUTTONS for b in normalized)
-    ):
-        return None, "That combination is reserved by Steam. Choose a different one."
-    return normalized, None
-
-
-def _sanitize_chord_bindings(raw: Any) -> dict[str, list[int]]:
-    """Recover valid chord bindings from persisted disk JSON without shared references."""
-    if not isinstance(raw, dict):
-        return {k: list(v) for k, v in DEFAULT_CHORD_BINDINGS.items()}
-    used_chords: set[tuple[int, ...]] = set()
-    result: dict[str, list[int]] = {}
-    for action in CHORD_ACTION_IDS:
-        if action not in raw:
-            candidate = list(DEFAULT_CHORD_BINDINGS[action])
-        else:
-            norm, err = _normalize_chord_buttons(raw[action])
-            candidate = list(DEFAULT_CHORD_BINDINGS[action]) if err is not None or norm is None else norm
-        chord_key = tuple(candidate)
-        if chord_key:
-            if chord_key in used_chords:
-                candidate = []
-            else:
-                used_chords.add(chord_key)
-        result[action] = list(candidate)
-    return result
-
-
-def _validate_chord_bindings(
-    raw: Any,
-    base_bindings: dict[str, Any] | None = None,
-) -> tuple[dict[str, list[int]] | None, str | None]:
-    """Strictly validate a gamepad_chord_bindings payload for set_setting."""
-    if not isinstance(raw, dict):
-        return None, "gamepad_chord_bindings must be a dict"
-    for action_key in raw:
-        if action_key not in CHORD_ACTION_IDS:
-            return None, f"Unknown chord action: {action_key}"
-    if base_bindings is not None:
-        merged = _sanitize_chord_bindings(base_bindings)
-    else:
-        merged = {k: list(v) for k, v in DEFAULT_CHORD_BINDINGS.items()}
-    for action_key, raw_btns in raw.items():
-        norm, err = _normalize_chord_buttons(raw_btns)
-        if err is not None or norm is None:
-            return None, err
-        merged[action_key] = norm
-    seen_chords: set[tuple[int, ...]] = set()
-    result: dict[str, list[int]] = {}
-    for action in CHORD_ACTION_IDS:
-        btns = list(merged.get(action, []))
-        chord_key = tuple(btns)
-        if chord_key:
-            if chord_key in seen_chords:
-                return None, "Duplicate chord binding across actions"
-            seen_chords.add(chord_key)
-        result[action] = btns
-    return result, None
 
 
 def _default_tokens_path(settings_file: str | None = None) -> str:

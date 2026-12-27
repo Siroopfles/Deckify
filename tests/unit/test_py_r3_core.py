@@ -74,6 +74,7 @@ def test_probe_network_sync_decky_module_path(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(socket, "create_connection", lambda *_a, **_kw: _FakeConn())
     fake_decky = SimpleNamespace(__name__="decky", emit=lambda *_a, **_kw: None)
     monkeypatch.setattr(resilience, "decky", fake_decky)
+    monkeypatch.setattr("py_modules.core.resilience_events.decky", fake_decky)
 
     assert _probe_network_sync() is True
     assert closed["called"] is True

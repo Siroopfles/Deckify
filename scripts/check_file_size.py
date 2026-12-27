@@ -34,13 +34,10 @@ LAYER_BUDGETS: dict[str, int] = {
     "ts:test": 800,
 }
 
-# Measured baseline allowlist (updated 2026-12-27 in 50.1-01: 41 -> 33 entries).
+# Measured baseline allowlist (updated 2026-12-27 in 50.1-02: 33 -> 30 entries).
 # Every entry maps repo-relative POSIX path -> (ceiling_lines, motivation).
 # Ratchet rule: ceilings may ONLY decrease; remove entries once <= layer budget.
 ALLOWLIST: dict[str, tuple[int, str]] = {
-    "py_modules/core/resilience.py": (1279, "Legacy py:core file above 800-line budget; shrink when touched."),
-    "py_modules/core/config.py": (818, "Legacy py:core file above 800-line budget; shrink when touched."),
-    "py_modules/core/settings_rpc.py": (803, "Legacy py:core file above 800-line budget; shrink when touched."),
     "py_modules/domains/playback/controls.py": (
         1031,
         "Legacy py:domains file above 800-line budget; shrink when touched.",

@@ -51,6 +51,12 @@ from py_modules.core.settings_rpc_groups import (
     restore_safe_mode_snapshot,
     run_safe_mode_diagnostics,
 )
+from py_modules.core.settings_rpc_storage import (
+    _clear_dir_safely as _clear_dir_safely,
+)
+from py_modules.core.settings_rpc_storage import (
+    _scan_cache_dir as _scan_cache_dir,
+)
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback import lyrics_offsets
@@ -369,31 +375,6 @@ async def get_deprecation_warnings(self: Any) -> dict[str, Any]:
     }
 
 
-def _scan_cache_dir(path: str) -> dict[str, int]:
-    """Sum regular-file sizes/counts under ``path`` without following symlinks (read-only)."""
-    total = 0
-    count = 0
-    stack = [path]
-    while stack:
-        current = stack.pop()
-        try:
-            with os.scandir(current) as it:
-                for entry in it:
-                    try:
-                        if entry.is_symlink():
-                            continue
-                        if entry.is_dir(follow_symlinks=False):
-                            stack.append(entry.path)
-                        elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
-                            count += 1
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return {"bytes": total, "files": count}
-
-
 def _image_cache_dir() -> str:
     from py_modules.integrations.images import proxy
 
@@ -480,32 +461,6 @@ async def get_storage_usage(self: Any) -> dict[str, Any]:
     except Exception as e:
         decky.logger.error("get_storage_usage failed: %s", e)
         return {"ok": False, "error": "Failed to read storage usage"}
-
-
-def _clear_dir_safely(cache_dir: str) -> tuple[int, int, list[str]]:
-    """Delete top-level regular files in ``cache_dir`` validated via resolve_safe_cache_path."""
-    from py_modules.core.paths import resolve_safe_cache_path
-
-    deleted = 0
-    freed = 0
-    removed: list[str] = []
-    try:
-        names = os.listdir(cache_dir)
-    except OSError:
-        return 0, 0, removed
-    for name in names:
-        try:
-            safe = resolve_safe_cache_path(cache_dir, name)
-            if not safe.is_file():
-                continue
-            size = safe.stat().st_size
-            safe.unlink()
-            deleted += 1
-            freed += size
-            removed.append(str(safe))
-        except (OSError, ValueError):
-            continue
-    return deleted, freed, removed
 
 
 async def clear_image_cache(self: Any) -> dict[str, Any]:
