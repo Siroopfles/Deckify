@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 47
-current_phase_name: security & `_root` hardening
-status: planning
+current_phase: "50.1"
+current_phase_name: Monolith Decomposition & Dead-Code Cleanup
+status: executing
 stopped_at: Phase 50.1 context gathered
-last_updated: "2026-12-27T20:54:48.897Z"
+last_updated: "2026-12-27T21:02:58.610Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 50 complete, transitioned to Phase 47
-state_head: 6aa9c8f70fdf3d134af5086e3fef43772489b8af
+state_head: 3866874a3728c1c7c0984ca6378d68b3c1a8ee68
 progress:
   total_phases: 7
   completed_phases: 2
-  total_plans: 49
+  total_plans: 56
   completed_plans: 48
   percent: 29
 ---
@@ -29,9 +29,9 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 47 — security & `_root` hardening
+Phase: 50.1 (Monolith Decomposition & Dead-Code Cleanup) — READY TO EXECUTE
 Plan: 7
-Status: planning
+Status: Ready to execute
 Last activity: 2026-12-27 — Phase 50 complete, transitioned to Phase 47
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
