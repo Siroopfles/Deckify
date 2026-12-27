@@ -53,28 +53,9 @@ ALLOWLIST_REACT_MOCK: dict[str, int] = {
     "src/core/stores/storeFactory.test.ts": 1,  # plan 50-09
     "src/core/stores/stores.test.ts": 1,  # plan 50-09
     "src/core/themeBus.test.ts": 1,  # plan 50-09
-    "src/features/library/AlbumsTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/ArtistsTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/DiscoveryTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/PlaylistCleanerModal.test.tsx": 1,  # plan 50-10
-    "src/features/library/PlaylistPickerModal.test.tsx": 1,  # plan 50-10
-    "src/features/library/PlaylistsTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/PodcastsTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/SearchTab.test.tsx": 1,  # plan 50-10
-    "src/features/library/TrackFilterSortBar.test.ts": 1,  # plan 50-10
-    "src/features/local/LocalMusicTab.test.tsx": 1,  # plan 50-10
-    "src/features/onboarding/OnboardingWizardModal.test.tsx": 1,  # plan 50-10
-    "src/features/playback/DevicesTab.test.tsx": 1,  # plan 50-10
-    "src/features/playback/LyricsTab.test.tsx": 1,  # plan 50-10
-    "src/features/playback/NowPlayingTab.test.tsx": 1,  # plan 50-10
-    "src/features/playback/QueueTab.test.tsx": 1,  # plan 50-10
     "src/features/settings/AccountsCard.test.tsx": 1,  # plan 50-11
     "src/features/settings/ChordBindingsCard.test.tsx": 1,  # plan 50-11
     "src/features/settings/LatencyCalibrationModal.test.tsx": 1,  # plan 50-11
-    "src/features/settings/SettingsTab.test.tsx": 1,  # plan 50-11
-    "src/features/soundtracks/GameEqModal.test.tsx": 1,  # plan 50-10
-    "src/features/soundtracks/SoundtracksTab.test.tsx": 1,  # plan 50-10
-    "src/features/stats/StatsTab.test.tsx": 1,  # plan 50-10
     "src/phase49AppFeaturesHigh.test.ts": 1,  # plan 50-09
     "src/phase49CoreSharedHigh.test.ts": 1,  # plan 50-09
     "src/phase49Critical.test.ts": 1,  # plan 50-09

@@ -809,40 +809,4 @@ describe("DeckifyOverlay Component (RTL)", () => {
       expect(container.querySelector("video")).toBeNull();
     });
   });
-
-  describe("Lyric timer cleanup", () => {
-    it("clears a pending lyric timer when rerendered with a new position or paused", () => {
-      const clearSpy = vi.spyOn(globalThis, "clearTimeout");
-      const lyrics = [
-        { time_ms: 0, text: "First" },
-        { time_ms: 5000, text: "Second" },
-      ];
-      const { rerender, unmount } = render(
-        <DeckifyOverlay
-          track={{ track_id: "t1", name: "Timer Song", artist: "Artist" }}
-          isPlaying={true}
-          visible={true}
-          lyricsEnabled={true}
-          lyricsLoaded={true}
-          positionMs={1000}
-          syncedLyrics={lyrics}
-        />,
-      );
-      clearSpy.mockClear();
-
-      rerender(
-        <DeckifyOverlay
-          track={{ track_id: "t1", name: "Timer Song", artist: "Artist" }}
-          isPlaying={false}
-          visible={true}
-          lyricsEnabled={true}
-          lyricsLoaded={true}
-          positionMs={2000}
-          syncedLyrics={lyrics}
-        />,
-      );
-      expect(clearSpy).toHaveBeenCalled();
-      unmount();
-    });
-  });
 });

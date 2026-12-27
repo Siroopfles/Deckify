@@ -326,7 +326,7 @@ const LocalEmptyState: FC<{
           <FaSync size={12} />
           {/* v8 ignore start -- LocalEmptyState is only rendered when !lib.isScanning, so isScanning is always false here */}
           <span>{isScanning ? t("localMusic.scanning") : t("localMusic.scanRefresh")}</span>
-          {/* v8 ignore stop */}
+          {/* v8 ignore stop -- end LocalEmptyState isScanning guard */}
         </DeckifyPillButton>
         <DeckifyPillButton data-testid="local-empty-settings-btn" onClick={() => onOpenSettingsFolders?.()} style={{ ...COMPACT_BTN_STYLE, minHeight: 44, padding: "0 16px", gap: 6 }}>
           <FaCog size={12} />
