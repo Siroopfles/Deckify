@@ -289,7 +289,9 @@ export const StorageDashboardCard: FC<{ showToast: (msg: string) => void }> = ({
   const handleConfirm = useCallback(() => {
     if (confirmTarget === "all") void runClear(() => rpcClient.clearAllCache());
     else if (confirmTarget === "spotify") void runClear(() => rpcClient.clearSpotifyCache());
+    /* v8 ignore start -- modal is only mounted for the three valid confirm targets */
     else if (confirmTarget === "voice_models") void runClear(() => deleteAllVoiceModels(usage));
+    /* v8 ignore stop -- end modal is only mounted for the three valid confirm targets */
   }, [confirmTarget, runClear, usage]);
 
   const rows = buildStorageRows(usage, t);

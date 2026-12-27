@@ -189,6 +189,7 @@ describe("QamQrLoginPanel sniper (R23)", () => {
       emit("session_restored", { track_name: "Only Title" });
       emit("offline_outbox_ready", null);
       emit("offline_outbox_updated", { pending_count: 1 });
+      emit("offline_outbox_updated", { failed_count: 2 });
     });
 
     expect(handlers.setIsDucked).toHaveBeenCalledWith(true);
@@ -197,7 +198,7 @@ describe("QamQrLoginPanel sniper (R23)", () => {
     expect(handlers.setDurationMs).not.toHaveBeenCalled();
     expect(handlers.setIsLiked).not.toHaveBeenCalled();
     expect(handlers.setOutboxPendingCount).toHaveBeenCalledWith(1);
-    expect(handlers.setOutboxFailedCount).not.toHaveBeenCalled();
+    expect(handlers.setOutboxFailedCount).toHaveBeenCalledWith(2);
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ body: "Resumed Only Title" }),
     );

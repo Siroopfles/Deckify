@@ -238,7 +238,7 @@ function useChordRecorder(opts: {
     setRowError({ actionId, message });
     runtime.errorTimer = setTimeout(() => {
       runtime.errorTimer = null;
-      setRowError((prev) => (prev?.actionId === actionId ? null : prev));
+      setRowError((prev) => (prev?.actionId === actionId ? null : /* v8 ignore start -- error timer is always cleared before actionId changes */ prev /* v8 ignore stop -- end error timer is always cleared before actionId changes */));
     }, ERROR_AUTO_CLEAR_MS);
   };
 

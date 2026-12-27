@@ -42,7 +42,9 @@ function extractTextFieldValue(event: unknown): string {
   if (typeof event === "string") return event;
   if (event && typeof event === "object" && "target" in event) {
     const target = (event as { target?: { value?: unknown } }).target;
+    /* v8 ignore start -- defensive guard for non-string target.value from Decky TextField */
     if (typeof target?.value === "string") return target.value;
+    /* v8 ignore stop -- end defensive guard for non-string target.value from Decky TextField */
   }
   return "";
 }

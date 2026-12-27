@@ -135,6 +135,12 @@ describe("modalChordHandlers", () => {
       showPill,
     };
 
+    // Ensure DOM focus is outside pane so virtualFocusedEl fallback branch is exercised
+    const outsideBtn = document.createElement("button");
+    document.body.appendChild(outsideBtn);
+    outsideBtn.focus();
+    expect(pane.contains(document.activeElement)).toBe(false);
+
     handleTriggerListJump("R2", ctx);
     expect(showPill).toHaveBeenCalled();
 
@@ -144,6 +150,7 @@ describe("modalChordHandlers", () => {
     handleTriggerListJump("R2", { ...ctx, contentPaneRef: { current: null } });
 
     // Cleanup
+    document.body.removeChild(outsideBtn);
     document.body.removeChild(pane);
     expect(rows.length).toBe(4);
   });

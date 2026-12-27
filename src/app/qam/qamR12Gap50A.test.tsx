@@ -485,6 +485,18 @@ describe("qamR12Gap50A", () => {
         await flush(10);
       });
       expect(screen.queryByTestId("mock-qr")).toBeNull();
+
+      // Re-open QR while pending: false and pendingClientId is null (covers false branch of line 205)
+      mockBackend.getAuthStatus.mockResolvedValueOnce({ authenticated: false, needs_reauth: false });
+      mockBackend.getAuthStatus.mockResolvedValueOnce({ authenticated: false, needs_reauth: false });
+      mockBackend.getPendingClientId.mockResolvedValueOnce({ pending: false });
+      const qrBtn2 = screen.getByRole("button", { name: "Show Login QR Code" });
+      await act(async () => {
+        fireEvent.click(qrBtn2);
+        await flush(8);
+        vi.advanceTimersByTime(3100);
+        await flush(10);
+      });
     });
 
     it("covers refreshDevices and refreshOutboxState catch blocks", async () => {
@@ -502,7 +514,7 @@ describe("qamR12Gap50A", () => {
 
     it("covers non-ok getDevices response and status banner refresh callback", async () => {
       mockBackend.getStatus.mockResolvedValue(
-        makeBaseStatus({ seq: 3, fsm_state: "offline", fsm_reason: "network" } as unknown as Partial<StatusResponse>),
+        makeBaseStatus({ seq: 3, state: "offline", fsm_reason: "network" } as unknown as Partial<StatusResponse>),
       );
       mockBackend.getDevices.mockResolvedValueOnce({ ok: false, devices: [] });
 
@@ -511,14 +523,12 @@ describe("qamR12Gap50A", () => {
         await flush(10);
       });
       const beforeCalls = mockBackend.getStatus.mock.calls.length;
-      const retryBtn = screen.queryByRole("button", { name: /retry|refresh/i });
-      if (retryBtn) {
-        await act(async () => {
-          fireEvent.click(retryBtn);
-          await flush(8);
-        });
-        expect(mockBackend.getStatus.mock.calls.length).toBeGreaterThan(beforeCalls);
-      }
+      const retryBtn = screen.getByRole("button", { name: /retry|refresh/i });
+      await act(async () => {
+        fireEvent.click(retryBtn);
+        await flush(8);
+      });
+      expect(mockBackend.getStatus.mock.calls.length).toBeGreaterThan(beforeCalls);
       expect(mockBackend.getDevices).toHaveBeenCalledTimes(1);
     });
   });

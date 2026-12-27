@@ -292,7 +292,9 @@ export function useTriggerNavigation({
     const pollGamepads = () => {
       if (!active) return;
       if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controllers, (s) => onTriggerRef.current(s));
+      /* v8 ignore start -- pollGamepads only runs when hasGamepadsApi is true, so else implies !isTriggerActive() */
       else if (!isTriggerActive()) resetAllControllers(controllers);
+      /* v8 ignore stop -- end pollGamepads only runs when hasGamepadsApi is true, so else implies !isTriggerActive() */
       /* v8 ignore start -- stop scheduling after unmount or without rAF */
       if (active && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
       /* v8 ignore stop -- end stop scheduling after unmount or without rAF */

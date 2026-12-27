@@ -212,6 +212,7 @@ describe("themeBus", () => {
       accentTheme: "dynamic_album",
       artworkUrl: "data:image/png;base64,slow-extract",
     });
+    await Promise.resolve();
     await syncThemeFromState({ accentTheme: "spotify_green" });
     deferredExtract.resolve({ hex: "#DEAD00", rgb: "222, 173, 0" });
     await req2;

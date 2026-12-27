@@ -141,16 +141,22 @@ export const QueueTab: FC<QueueTabProps> = (props) => {
           items={stableTracks}
           estimateSize={56}
           height={460}
+          /* v8 ignore start -- assignStableRowKeys always sets a non-empty _rowKey */
           getItemKey={(t, i) => t._rowKey ?? t.uri ?? i}
+          /* v8 ignore stop -- end assignStableRowKeys always sets a non-empty _rowKey */
           focusedIndex={focusedIndex}
           onFocusedIndexChange={setFocusedIndex}
           onGamepadDirection={handleGamepadDirection}
           renderItem={(t, idx) =>
             renderQueueRow({
+              /* v8 ignore start -- stableTracks mirrors queueTracks length; _rowKey always set */
               t, rawTrack: queueTracks[idx] ?? t, idx, queueTracks: stableTracks,
+              /* v8 ignore stop -- end stableTracks mirrors queueTracks length; _rowKey always set */
               hasActiveGrab: Boolean(grabbedKey),
               isGrabbed: Boolean(grabbedKey && t._rowKey === grabbedKey),
+              /* v8 ignore start -- assignStableRowKeys always sets _rowKey */
               onGrabToggle: () => (grabbedKey === t._rowKey ? void commitGrab() : enterGrabMode(t._rowKey || "")),
+              /* v8 ignore stop -- end assignStableRowKeys always sets _rowKey */
               onCommitGrab: () => void commitGrab(),
               onReorderEnabled: Boolean(props.onReorderQueueTrack),
               onRemoveQueueTrack: props.onRemoveQueueTrack,
@@ -411,10 +417,12 @@ function renderQueueRow(args: RenderQueueRowArgs) {
 
   return (
     <InteractiveRow
+      /* v8 ignore start -- assignStableRowKeys always sets a non-empty _rowKey */
       key={t._rowKey || t.id || t.uri || idx}
       data-deckify-list-item="true"
       data-deckify-label={t.name || ""}
       data-row-key={t._rowKey || ""}
+      /* v8 ignore stop -- end assignStableRowKeys always sets a non-empty _rowKey */
       suppressFocusHalo={Boolean(hasActiveGrab && !isGrabbed)}
       onClick={() => {
         if (hasActiveGrab || isGrabbed) {

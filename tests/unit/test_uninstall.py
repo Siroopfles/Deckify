@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -171,11 +172,12 @@ class UninstallTests(unittest.TestCase):
     def test_orphaned_librespot_process_is_stopped_before_removal(self):
         result, commands = self.run_script(LIBRESPOT_RUNNING="1")
         self.assertEqual(result.returncode, 0, result.stderr)
+        escaped = re.sub(r"([][\\.^$*+?(){}|])", r"\\\1", shell_path(self.plugin / "bin/librespot"))
         self.assertEqual(
             commands,
             [
                 ["systemctl", "stop", "plugin_loader"],
-                ["pkill", "-TERM", "-f", shell_path(self.plugin / "bin/librespot")],
+                ["pkill", "-TERM", "-f", f"^{escaped}( |$)"],
                 ["rm", "-rf", "--", shell_path(self.plugin), shell_path(self.home / ".cache/deckify")],
                 ["systemctl", "start", "plugin_loader"],
             ],

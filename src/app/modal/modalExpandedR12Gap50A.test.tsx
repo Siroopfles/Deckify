@@ -216,6 +216,14 @@ describe("DeckifyExpandedModal helpers and hooks (R12 A)", () => {
     });
     expect(mockRpc.controlPlayback).toHaveBeenCalledWith("previous", "");
 
+    mockRpc.controlPlayback.mockResolvedValueOnce({ ok: true });
+    await act(async () => {
+      result.current.handleTvControl("next");
+      vi.advanceTimersByTime(160);
+      await Promise.resolve();
+    });
+    expect(mockRpc.controlPlayback).toHaveBeenCalledWith("next", "");
+
     await act(async () => {
       result.current.handleTvControl("play_pause");
     });

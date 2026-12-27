@@ -619,4 +619,29 @@ describe("librarySniperR20 - SearchTab without @decky/api event listeners", () =
     unmount();
     await waitFor(() => expect(stopSpy).toHaveBeenCalled());
   });
+
+  it("handles non-thenable getVoiceSearchStatus and idle unmount without event listeners", async () => {
+    vi.resetModules();
+    const stopSpy = vi.fn().mockResolvedValue({ ok: true });
+    vi.doMock("@decky/api", () => ({
+      toaster: { toast: vi.fn() },
+      callable: () => vi.fn().mockResolvedValue({ ok: true }),
+      addEventListener: undefined,
+      removeEventListener: undefined,
+    }));
+    vi.doMock("../../core/rpcClient", () => ({
+      rpcClient: {
+        searchSpotify: vi.fn().mockResolvedValue({ ok: true, tracks: [] }),
+        getVoiceSearchStatus: vi.fn().mockReturnValue(undefined),
+        stopVoiceSearch: stopSpy,
+        getSearchBrowseCategories: vi.fn().mockResolvedValue({ ok: true, categories: [] }),
+        getBrowseCategoryPlaylists: vi.fn().mockResolvedValue({ ok: true, playlists: [] }),
+      },
+    }));
+
+    const { SearchTab: IsolatedSearchTab } = await import("./SearchTab");
+    const { unmount } = render(<IsolatedSearchTab {...baseSearchHandlers()} />);
+    unmount();
+    expect(stopSpy).not.toHaveBeenCalled();
+  });
 });

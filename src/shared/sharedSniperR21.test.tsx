@@ -409,5 +409,34 @@ describe("sharedSniperR21", () => {
       // Firing the leaked timer after unmount must be a safe no-op.
       expect(() => pendingTimers[0]()).not.toThrow();
     });
+
+    it("ignores stale seq in librespot_event playback updates without clearing intent protection", async () => {
+      mockGetStatus.mockResolvedValue({
+        is_playing: true,
+        state: "playing",
+        seq: 10,
+        boot_id: "boot-1",
+      });
+      const { result, unmount } = renderHook(() => usePlaybackStatus());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.status?.seq).toBe(10);
+
+      const listeners = eventListeners.get("librespot_event") ?? [];
+      expect(listeners.length).toBeGreaterThan(0);
+
+      act(() => {
+        listeners[0].cb({
+          event: "paused",
+          seq: 5,
+          boot_id: "boot-1",
+        });
+      });
+
+      // Even though statusRef updates for local display, stale seq must not crash or regress authoritative seq
+      expect(result.current.status).not.toBeNull();
+      unmount();
+    });
   });
 });

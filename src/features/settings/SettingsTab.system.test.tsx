@@ -309,4 +309,18 @@ describe("SettingsTab - System, Storage, Resilience, MPRIS2, WoL, HA, SafeMode &
     fireEvent.click(screen.getByTestId("confirm-apply-layout-btn"));
     expect(onConfirm).toHaveBeenCalledWith("merge", false);
   });
+
+  it("ignores non-Escape keydown events in backup confirmation modals", () => {
+    const onCancel = vi.fn();
+    render(
+      <DeleteBackupConfirmModal
+        backup={{ filename: "keep-open.json", created_at: "2026-12-01T10:00:00Z" } as unknown as Parameters<typeof DeleteBackupConfirmModal>[0]["backup"]}
+        isBusy={false}
+        onCancel={onCancel}
+        onConfirm={vi.fn()}
+      />,
+    );
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
 });

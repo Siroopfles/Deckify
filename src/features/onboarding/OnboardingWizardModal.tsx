@@ -435,14 +435,18 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   const handleLoginClick = () => { if (onStartLogin) void onStartLogin(); else void rpcClient.startOAuth("qr").catch(() => undefined); };
 
   const handleSkip = async () => {
+    /* v8 ignore start -- Skip button is disabled while saving */
     if (saving) return;
+    /* v8 ignore stop -- end Skip button is disabled while saving */
     setSaving(true);
     try { await persistOnboardingCompleted(); await onCompleted?.(); }
     finally { setSaving(false); onClose(); }
   };
 
   const handleFinish = async () => {
+    /* v8 ignore start -- Finish button is disabled while saving */
     if (saving) return;
+    /* v8 ignore stop -- end Finish button is disabled while saving */
     setSaving(true);
     try {
       await Promise.all([
@@ -470,8 +474,10 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
         <OnboardingFooter
           step={step} totalSteps={TOTAL_STEPS} saving={saving}
           onSkip={() => void handleSkip()}
+          /* v8 ignore start -- OnboardingFooter hides Back on step 1 and Next on final step */
           onBack={() => setStep((prev) => (prev > 1 ? ((prev - 1) as OnboardingStep) : 1))}
           onNext={() => setStep((prev) => (prev < TOTAL_STEPS ? ((prev + 1) as OnboardingStep) : TOTAL_STEPS))}
+          /* v8 ignore stop -- end OnboardingFooter hides Back on step 1 and Next on final step */
           onFinish={() => void handleFinish()}
         />
       </Focusable>

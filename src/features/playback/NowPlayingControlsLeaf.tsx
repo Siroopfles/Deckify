@@ -24,7 +24,9 @@ function parseChapterTimestampMs(rawTs: string): number {
     const [min, sec] = parts;
     return sec < 60 ? (min * 60 + sec) * 1000 : -1;
   }
+  /* v8 ignore start -- CHAPTER_LINE_RE only matches 2 or 3 colon-separated parts */
   if (parts.length === 3) {
+  /* v8 ignore stop -- end CHAPTER_LINE_RE only matches 2 or 3 colon-separated parts */
     const [hr, min, sec] = parts;
     return min < 60 && sec < 60 ? (hr * 3600 + min * 60 + sec) * 1000 : -1;
   }

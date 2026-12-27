@@ -183,10 +183,12 @@ function useOverlayActiveLyric(params: {
 
   useEffect(() => {
     const currentTrackId = track?.track_id || track?.id || track?.name;
+    /* v8 ignore start -- defensive guard: effect cleanup clears lyricTimerRef before re-run */
     if (lyricTimerRef.current) {
       clearTimeout(lyricTimerRef.current);
       lyricTimerRef.current = null;
     }
+    /* v8 ignore stop -- end defensive guard: effect cleanup clears lyricTimerRef before re-run */
     if (!lyricsEnabled || prevLyricTrackRef.current !== currentTrackId) {
       prevLyricTrackRef.current = currentTrackId;
       setActiveLineIndex(-1);

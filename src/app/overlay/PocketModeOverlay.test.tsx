@@ -286,12 +286,18 @@ describe("PocketModeOverlay (RTL, ECO-03)", () => {
 
     // 2. Without releasePointerCapture and without numeric pointerId
     delete (overlay as any).releasePointerCapture;
-    fireEvent.pointerDown(overlay);
+    const noIdDown = new Event("pointerdown", { bubbles: true, cancelable: true });
+    const noIdUp = new Event("pointerup", { bubbles: true, cancelable: true });
+    act(() => {
+      overlay.dispatchEvent(noIdDown);
+    });
     act(() => {
       vi.advanceTimersByTime(500);
     });
     expect(screen.getByTestId("pocket-mode-hint").textContent).toBe("Unlocking... 25%");
-    fireEvent.pointerUp(overlay);
+    act(() => {
+      overlay.dispatchEvent(noIdUp);
+    });
     expect(screen.getByTestId("pocket-mode-hint").textContent).toBe(
       "Hold Y or B+A for 2s to unlock",
     );

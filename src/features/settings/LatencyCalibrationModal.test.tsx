@@ -270,4 +270,25 @@ describe("LatencyCalibrationModal component", () => {
     tree = rerenderModal(props);
     expect(collectText(findByTestId(tree, "latency-offset-value"))).toBe("0 ms");
   });
+
+  it("cleans up cleanly on close when AudioContext has no close method", () => {
+    class MockAudioContextWithoutClose {
+      state = "suspended";
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn().mockResolvedValue(undefined);
+    }
+    (globalThis as unknown as { window?: unknown }).window = {
+      AudioContext: MockAudioContextWithoutClose,
+    };
+    const props: LatencyCalibrationModalProps = {
+      isOpen: true,
+      initialOffsetMs: 0,
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    };
+
+    renderModal(props);
+    expect(() => cleanupEffects()).not.toThrow();
+  });
 });

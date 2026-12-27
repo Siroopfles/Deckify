@@ -342,12 +342,22 @@ describe("qamGap50", () => {
     });
     expect(showActionError).toHaveBeenCalledWith("fail");
 
+    vi.mocked(backendControlPlayback).mockResolvedValueOnce({ ok: true } as never);
+    await act(async () => {
+      await result.current.handlePlayPause();
+    });
+
     vi.mocked(backendSetShuffle).mockResolvedValueOnce({ ok: false, error: "sh" } as never);
     await act(async () => {
       await result.current.handleToggleShuffle();
     });
     expect(s.setShuffleState).toHaveBeenCalledWith(true);
     expect(s.setShuffleState).toHaveBeenCalledWith(false);
+
+    vi.mocked(backendSetShuffle).mockResolvedValueOnce({ ok: true } as never);
+    await act(async () => {
+      await result.current.handleToggleShuffle();
+    });
 
     vi.mocked(backendSetRepeat).mockRejectedValueOnce(new Error("net"));
     await act(async () => {

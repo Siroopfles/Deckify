@@ -181,6 +181,17 @@ describe("src/index.tsx gap coverage", () => {
     fireEvent.blur(btn5);
     expect(btn5.style.outline).toBe("");
 
+    // Missing style object is handled safely by setFocusOutline
+    const origStyleDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "style");
+    Object.defineProperty(btn5, "style", { value: undefined, configurable: true });
+    try {
+      fireEvent.focus(btn5);
+    } finally {
+      if (origStyleDesc) {
+        delete (btn5 as unknown as Record<string, unknown>).style;
+      }
+    }
+
     // CloseSideMenus throwing inside handleSelect is caught
     closeSideMenusMock.mockImplementationOnce(() => {
       throw new Error("close fail");
@@ -227,5 +238,10 @@ describe("src/index.tsx gap coverage", () => {
     });
     plugin.onDismount();
     expect(unregLifetime).toHaveBeenCalled();
+
+    // Non-function cleanupChords return is skipped safely on dismount
+    setupChordListenerMock.mockReturnValueOnce(undefined as unknown as typeof cleanupChordsMock);
+    const plugin2 = (pluginFactory as unknown as () => { onDismount: () => void })();
+    plugin2.onDismount();
   });
 });

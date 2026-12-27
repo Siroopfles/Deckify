@@ -83,6 +83,7 @@ describe("pocketModeInput", () => {
       cb?.([null, "bad", { nA: "nope", bS: true }, { nA: 9999, bS: true }, { nA: 9, bS: true }]);
       cb?.({ nA: 10, bS: false });
       cb?.(0, 9, true);
+      cb?.(0, 9999, true);
       cb?.(null);
 
       // mapControllerInputButton(9) maps to 13; verify bS-shaped array and 3-arg events both fire

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
+  setSetting: vi.fn().mockResolvedValue({ ok: true }),
   getStorageUsage: vi.fn().mockResolvedValue({ ok: true, image_cache: { bytes: 0, files: 0, path: "" }, lyrics_cache: { bytes: 0, files: 0, path: "" }, spotify_cache: { bytes: 0, files: 0, path: "" }, offline_summary: { bytes: 0, count: 0 }, disk: { free_bytes: 1, total_bytes: 1, path: "" } }),
   getDeckyHealth: vi.fn().mockResolvedValue({ ok: true, decky_version: "3.1.0", plugin_runtime_ok: true, cef_cdp_reachable: true, cef_port: 9229 }),
   getDeprecationWarnings: vi.fn().mockResolvedValue({ ok: true, warnings: [] }),
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../core/rpcClient", () => ({
   rpcClient: {
-    setSetting: vi.fn().mockResolvedValue({ ok: true }),
+    setSetting: mocks.setSetting,
     getStorageUsage: mocks.getStorageUsage,
     getDeckyHealth: mocks.getDeckyHealth,
     getDeprecationWarnings: mocks.getDeprecationWarnings,
@@ -136,5 +137,32 @@ describe("SettingsTab - General, Categorized UI, Search & i18n", () => {
     expect(screen.queryByTestId("decky-health-row")).toBeNull();
     expect(mocks.getStorageUsage).not.toHaveBeenCalled();
     expect(mocks.getDeckyHealth).not.toHaveBeenCalled();
+  });
+
+  it("forwards Phase21 setting updates through SettingsTab onPhase21 callback", async () => {
+    renderSettingsCategory({ category: "appearance_hud" });
+    fireEvent.click(screen.getByTestId("settings-tv-mini-hud-mode-on"));
+    await waitFor(() => {
+      expect(mocks.setSetting).toHaveBeenCalledWith("tv_mini_hud_mode", "on");
+    });
+  });
+
+  it("evaluates persisted dev_mode setting fallback when import.meta.env.DEV is falsy", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      mocks.getDeprecationWarnings.mockResolvedValueOnce({
+        ok: true,
+        warnings: [{ key: "old_key", replacement: "new_key", since: "v0.8" }],
+      });
+      const status = createSettingsStatus({
+        settings: { dev_mode: true } as unknown as NonNullable<import("../../contracts/types").StatusResponse["settings"]>,
+      });
+      renderSettingsCategory({ category: "system_storage", status });
+      await waitFor(() => {
+        expect(mocks.getDeprecationWarnings).toHaveBeenCalled();
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
