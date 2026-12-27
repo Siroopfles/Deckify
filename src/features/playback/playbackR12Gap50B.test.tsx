@@ -357,6 +357,11 @@ describe("DevicesTab R12 gap coverage", () => {
     mockRpc.startSpotifyClient.mockRejectedValueOnce(new Error("boom"));
     fireEvent.click(screen.getByRole("button", { name: "Wake Local Engine" }));
     await waitFor(() => expect(mockRpc.startSpotifyClient).toHaveBeenCalledTimes(2));
+
+    fakeNow += 200;
+    mockRpc.startSpotifyClient.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByRole("button", { name: "Wake Local Engine" }));
+    await waitFor(() => expect(mockRpc.startSpotifyClient).toHaveBeenCalledTimes(3));
     nowSpy.mockRestore();
 
     // getDevices returning ok:false and rejecting
