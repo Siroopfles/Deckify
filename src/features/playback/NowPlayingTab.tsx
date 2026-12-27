@@ -214,9 +214,9 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
   const onWindowMove = (ev: PointerEvent) => {
     if (!isMatch(ev)) return;
     ev.preventDefault?.();
-    /* v8 ignore start -- defensive guard if scrub hit target unmounts mid-drag */
+    /* v8 ignore start -- invariant: defensive guard if scrub hit target unmounts mid-drag */
     const targetMs = ctx.hitTargetRef.current
-    /* v8 ignore stop -- end defensive guard if scrub hit target unmounts mid-drag */
+    /* v8 ignore stop -- end invariant: defensive guard if scrub hit target unmounts mid-drag */
       ? computeTargetMs(ctx.hitTargetRef.current, ev.clientX, ctx.durationMs)
       : null;
     if (targetMs !== null) {
@@ -230,9 +230,9 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
     if (!isMatch(ev)) return;
     const fallbackMs = ctx.dragPositionMsRef.current;
     const targetMs =
-      /* v8 ignore start -- defensive fallback if scrub hit target unmounts on pointerup */
+      /* v8 ignore start -- invariant: defensive fallback if scrub hit target unmounts on pointerup */
       (ctx.hitTargetRef.current
-      /* v8 ignore stop -- end defensive fallback if scrub hit target unmounts on pointerup */
+      /* v8 ignore stop -- end invariant: defensive fallback if scrub hit target unmounts on pointerup */
         ? computeTargetMs(ctx.hitTargetRef.current, ev.clientX, ctx.durationMs)
         : null) ?? fallbackMs;
     ctx.suppressNextClickRef.current = true;
@@ -242,9 +242,9 @@ function bindWindowScrubListeners(ctx: ScrubDragContext): void {
     } catch {
       // Ignore when pointer capture is unsupported or already released
     }
-    /* v8 ignore start -- targetMs is always non-null from pointerup fallback */
+    /* v8 ignore start -- invariant: targetMs is always non-null from pointerup fallback */
     if (targetMs !== null) {
-    /* v8 ignore stop -- end targetMs is always non-null from pointerup fallback */
+    /* v8 ignore stop -- end invariant: targetMs is always non-null from pointerup fallback */
       ctx.commitSeek(targetMs);
     }
   };

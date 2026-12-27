@@ -183,12 +183,10 @@ function useOverlayActiveLyric(params: {
 
   useEffect(() => {
     const currentTrackId = track?.track_id || track?.id || track?.name;
-    /* v8 ignore start -- defensive timer cleanup before scheduling next lyric tick */
     if (lyricTimerRef.current) {
       clearTimeout(lyricTimerRef.current);
       lyricTimerRef.current = null;
     }
-    /* v8 ignore stop -- end defensive timer cleanup before scheduling next lyric tick */
     if (!lyricsEnabled || prevLyricTrackRef.current !== currentTrackId) {
       prevLyricTrackRef.current = currentTrackId;
       setActiveLineIndex(-1);
@@ -282,9 +280,9 @@ const OverlayCanvasVideo: FC<{
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const el = videoRef.current;
-    /* v8 ignore start -- mounted video element ref guard */
+    /* v8 ignore start -- invariant: videoRef is always attached to the unconditionally rendered <video> element in useEffect */
     if (!el) return;
-    /* v8 ignore stop -- end mounted video element ref guard */
+    /* v8 ignore stop -- end invariant: videoRef guard */
     if (shouldPlay) {
       void el.play?.()?.catch?.(() => {});
     } else {
@@ -649,9 +647,9 @@ function renderOverlayCardBody(params: {
     canvasUrl,
     onCanvasError,
   } = params;
-  /* v8 ignore start -- defensive fallback when track name is empty */
+  /* v8 ignore start -- unreachable: DeckifyOverlay returns null when !track?.name before rendering card body */
   const rawTitle = track.name || "";
-  /* v8 ignore stop -- end defensive fallback when track name is empty */
+  /* v8 ignore stop -- end unreachable: empty track name fallback */
   const displayTitle = rawTitle.length > 45 ? `${rawTitle.slice(0, 45)}...` : rawTitle;
   const shouldShowProgress = showProgress && (durationMs > 0 || track.media_type === "dj_interlude");
   return (

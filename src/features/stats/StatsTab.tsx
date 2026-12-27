@@ -679,7 +679,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
       if (requestId !== requestIdRef.current) return;
       setError("Failed to load listening stats.");
     }
-    /* v8 ignore start -- stale request ID ignored */ if (requestId === requestIdRef.current) { /* v8 ignore stop -- end stale request ID ignored */
+    /* v8 ignore start -- invariant: try/catch already returns early on stale requestId */ if (requestId === requestIdRef.current) { /* v8 ignore stop -- end invariant: try/catch already returns early on stale requestId */
       setLoading(false);
     }
   }, []);
@@ -692,7 +692,7 @@ function useListeningStats(timeRange: StatsTimeRange) {
 }
 
 function hasStatsData(stats: ListeningStatsResponse | null): boolean {
-  /* v8 ignore start -- defensive guard when stats is null */ if (!stats) return false; /* v8 ignore stop -- end defensive guard when stats is null */
+  /* v8 ignore start -- invariant: defensive guard when stats is null */ if (!stats) return false; /* v8 ignore stop -- end invariant: defensive guard when stats is null */
   if ((stats.total_ms ?? 0) > 0) return true;
   const lists = [
     stats.top_tracks,

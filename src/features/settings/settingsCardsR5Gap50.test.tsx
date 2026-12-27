@@ -186,10 +186,12 @@ describe("settingsCardsR5Gap50", () => {
       });
       expect(showToast).toHaveBeenCalledWith("Audio Ducking disabled");
 
-      // Re-render disabled
-      rerender(
+      // Re-render disabled and toggle back on (fresh mount avoids InteractiveRow click cooldown)
+      const { unmount } = { unmount: () => rerender(<div />) };
+      unmount();
+      render(
         renderAudioDuckingSettingsCard({
-          status: { settings: { auto_ducking: false } } as unknown as StatusResponse,
+          status: { settings: { auto_ducking: false, voice_ducking_enabled: false } } as unknown as StatusResponse,
           localSettings: {},
           updateSetting,
           showToast,
@@ -197,6 +199,27 @@ describe("settingsCardsR5Gap50", () => {
         }),
       );
       expect(screen.queryByText("Attenuation Mode")).toBeNull();
+      fireEvent.click(screen.getAllByText("Game Audio Ducking")[0]);
+      await waitFor(() => {
+        expect(mockRpc.setSetting).toHaveBeenCalledWith("auto_ducking", true);
+      });
+      expect(showToast).toHaveBeenCalledWith("Audio Ducking enabled");
+
+      // Fresh mount with auto_ducking on and voice_ducking_enabled off to toggle voice ducking on
+      render(
+        renderAudioDuckingSettingsCard({
+          status: { settings: { auto_ducking: true, voice_ducking_enabled: false } } as unknown as StatusResponse,
+          localSettings: {},
+          updateSetting,
+          showToast,
+          refreshStatus,
+        }),
+      );
+      fireEvent.click(screen.getByText("Voice Chat Ducking (Discord / Steam Voice)"));
+      await waitFor(() => {
+        expect(mockRpc.setSetting).toHaveBeenCalledWith("voice_ducking_enabled", true);
+      });
+      expect(showToast).toHaveBeenCalledWith("Voice Chat Ducking enabled");
     });
   });
 
@@ -446,6 +469,19 @@ describe("settingsCardsR5Gap50", () => {
       render(<DeckyHealthRow />);
       await waitFor(() => {
         expect(screen.getByTestId("decky-health-unavailable")).toBeTruthy();
+      });
+    });
+
+    it("ignores rejection after unmount", async () => {
+      let rejectHealth!: (err: Error) => void;
+      mockRpc.getDeckyHealth.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => { rejectHealth = reject; }),
+      );
+      const { unmount } = render(<DeckyHealthRow />);
+      unmount();
+      await act(async () => {
+        rejectHealth(new Error("late"));
+        await Promise.resolve();
       });
     });
   });

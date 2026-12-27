@@ -571,4 +571,54 @@ describe("DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression (RTL)", () =
     unmount();
     plugin.onDismount?.();
   });
+
+  it("ignores stale get_lyrics rejection after switching to a newer track", async () => {
+    let rejectFirst!: (err: Error) => void;
+    const firstLyrics = new Promise((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    mockGetLyrics
+      .mockReturnValueOnce(firstLyrics)
+      .mockResolvedValueOnce({ ok: true, synced_lyrics: "[00:01.00]Second song line" });
+
+    await import("../../index");
+    const { routerHook } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
+
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "old-trk", name: "Old Song", artist: "Artist A", duration_ms: 180000 },
+        is_playing: true,
+        settings: { overlay_enabled: true, overlay_lyrics_enabled: true },
+      }),
+    );
+
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "new-trk", name: "New Song", artist: "Artist B", duration_ms: 180000 },
+        is_playing: true,
+        settings: { overlay_enabled: true, overlay_lyrics_enabled: true },
+      }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+      await flushMicrotasks();
+    });
+    expect(lastOverlayProps?.syncedLyrics).toEqual([{ time_ms: 1000, text: "Second song line" }]);
+
+    await act(async () => {
+      rejectFirst(new Error("stale failure"));
+      await flushMicrotasks();
+    });
+    expect(lastOverlayProps?.syncedLyrics).toEqual([{ time_ms: 1000, text: "Second song line" }]);
+
+    unmount();
+    plugin.onDismount?.();
+  });
 });

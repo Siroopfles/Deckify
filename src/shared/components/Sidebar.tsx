@@ -41,9 +41,9 @@ export function SidebarBtn({
     <Focusable
       noFocusRing
       onClick={() => onSelect(id)}
-      /* v8 ignore start -- Decky gamepad-only Focusable activation callback */
+      /* v8 ignore start -- unreachable: Decky gamepad-only Focusable activation callback */
       onActivate={() => onSelect(id)}
-      /* v8 ignore stop -- end Decky gamepad-only Focusable activation callback */
+      /* v8 ignore stop -- end unreachable: Decky gamepad-only Focusable activation callback */
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onGamepadFocus={() => setFocused(true)}

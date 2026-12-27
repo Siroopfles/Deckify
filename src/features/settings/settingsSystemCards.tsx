@@ -247,16 +247,12 @@ export function useOfflineOutboxActions(opts: {
     setIsSyncingOutbox(true);
     try {
       const res = await action();
-      /* v8 ignore start -- defensive guard when errorMsg is omitted */
       if (res?.ok) opts.showToast(successMsg(res));
-      /* v8 ignore stop -- end defensive guard when errorMsg is omitted */
       else if (errorMsg) opts.showToast(res?.error || errorMsg);
       await reload();
       if (refreshAfter) opts.refreshStatus();
     } catch {
-      /* v8 ignore start -- defensive fallback toast when errorMsg is empty */
       opts.showToast(errorMsg || "Offline queue action failed");
-      /* v8 ignore stop -- end defensive fallback toast when errorMsg is empty */
     } finally {
       isSyncingOutboxRef.current = false;
       setIsSyncingOutbox(false);
@@ -525,9 +521,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
       let nextStatuses: FeatureStatus[] = [];
       try { nextStatuses = normalizeFeatureStatuses(await rpcClient.getFeatureStatuses()); } catch { nextStatuses = []; }
       if (nextStatuses.length === 0) {
-        /* v8 ignore start -- optimistic quarantine state when disabling feature */
         nextStatuses = effectiveFeatureStatuses.map((item) => item.feature_id === featureId ? { ...item, ...(res?.status ?? {}), enabled, quarantined: enabled ? false : item.quarantined } : item);
-        /* v8 ignore stop -- end optimistic quarantine state when disabling feature */
       }
       setEffectiveFeatureStatuses(nextStatuses);
       onFeatureToggled?.(nextStatuses);
@@ -546,9 +540,7 @@ export function useSettingsTabController(props: SettingsTabProps) {
 
   const handlePhase21Setting = updateSetting;
 
-  /* v8 ignore start -- import.meta.env.DEV/dev_mode fallback chain */
   const isDevMode = Boolean((import.meta as unknown as { env?: Record<string, unknown> })?.env?.DEV) || localSettings.dev_mode === true || (status?.settings as SettingsMap | undefined)?.dev_mode === true;
-  /* v8 ignore stop -- end import.meta.env.DEV/dev_mode fallback chain */
   const deprecationWarnings = useDeprecationWarnings(isDevMode);
   const { handleSaveCurrentBtProfile, handleDeleteBtProfile } = useBtProfileHandlers(loadBtProfiles, showToast);
 

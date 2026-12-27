@@ -206,6 +206,7 @@ describe("DeckifyExpandedModal helpers and hooks (R12 A)", () => {
       await Promise.resolve();
     });
     expect(mockRpc.controlPlayback).toHaveBeenCalledWith("next", "");
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("skip fail") }));
 
     mockRpc.controlPlayback.mockRejectedValueOnce(new Error("prev err"));
     await act(async () => {

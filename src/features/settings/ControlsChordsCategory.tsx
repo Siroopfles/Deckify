@@ -79,9 +79,7 @@ function useVoiceSearchCardState(
         ? await rpcClient.downloadVoiceModel?.(selectedModel)
         : await rpcClient.deleteVoiceModel?.(selectedModel);
       if (res && res.ok === false) {
-        /* v8 ignore start -- fallback toast when backend error is non-string */
         showToast(typeof res.error === "string" ? res.error : t("voiceSearch.unavailableHint"));
-        /* v8 ignore stop -- end fallback toast when backend error is non-string */
       } else {
         setModelInstalled(action === "download");
         void loadVoiceStatus();

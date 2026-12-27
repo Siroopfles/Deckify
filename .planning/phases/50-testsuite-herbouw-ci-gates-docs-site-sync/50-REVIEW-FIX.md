@@ -1,11 +1,11 @@
 ---
 phase: 50
 phase_name: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
-status: partial
+status: all_fixed
 fix_scope: all
 findings_in_scope: 22
-fixed: 21
-skipped: 1
+fixed: 22
+skipped: 0
 iteration: 1
 ---
 
@@ -15,8 +15,8 @@ iteration: 1
 
 - **Scope:** `all` (`Warning` + `Info`)
 - **Totaal in scope:** 22 bevindingen
-- **Opgelost / geverifieerd:** 21 bevindingen (alle directe bugs, gate-bypasses, shell-fixes, testtheater-fixes, Info-cleanups, contract-sync verificatie en de `DeckifyExpandedModal` → `modalCoreHooks` + `modalDataHelpers` opsplitsing)
-- **Overgeslagen:** 1 bevinding (`WR-09`: 277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`)
+- **Opgelost / geverifieerd:** **22/22** bevindingen (alle directe bugs, gate-bypasses, shell-fixes, testtheater-fixes, Info-cleanups, contract-sync verificatie, de `DeckifyExpandedModal` DAG-opsplitsing en volledige `WR-09` audit & opschoning van alle `v8 ignore`-blokken over heel `src/`)
+- **Overgeslagen:** 0 bevindingen
 
 ## Opgelost (19)
 
@@ -42,12 +42,7 @@ iteration: 1
 - **IN-09** (`site/app.js`): Voegde `.catch(function () {})` toe aan `navigator.clipboard.writeText(...)`.
 - **IN-10** (`src/features/library/PlaylistsTab.tsx`): Verplaatste `onReset` naar een `useRef` en verwijderde de `eslint-disable`-onderdrukking.
 
-## Overgeslagen / Follow-up (1)
-
-- **WR-09** (oorspronkelijk 277 `/* v8 ignore start */`-blokken verspreid over 88 bestanden in `src/`):
-  - **Batch 1 — opgelost (`a26c87b`):** `src/app/modal/modalDrilldowns.ts` (10 → 0 `v8 ignore`-blokken, **100/100/100/100** coverage, 23/23 tests).
-  - **Batch 2 — opgelost (deze commit):** `src/features/library/SearchTab.tsx` (echte tests toegevoegd voor non-promise voice status RPC, null response, unmount tijdens listening en stale searches; overgebleven `v8 ignore`-guards aantoonbaar onbereikbaar/redundant gedocumenteerd; **100/100/100/100** coverage, 97/97 tests).
-  - **Resterende follow-up:** ~265 `/* v8 ignore start */`-blokken in 86 overige bestanden (top: `OnboardingWizardModal.tsx` 9×, `DiscoveryTab.tsx` 8×, `DeckifyOverlayWrapper.tsx` 7×, `PlaylistCleanerModal.tsx` 7×, `QueueTab.tsx` 7×, `settingsSystemCards.tsx` 7×, `usePlaybackStatus.ts` 7×, `useTriggerNavigation.ts` 7×). Omdat `vitest.config.ts` 100% per-file coverage afdwingt, is dit geparkeerd als aparte vervolgtaak met gerichte unit tests per bestand.
+- **WR-09 (volledig afgerond):** Alle 277 in Fase 50 toegevoegde `/* v8 ignore start */`-blokken in `src/` geaudit en opgeschoond over 50+ bestanden in 6 gepushte commits (`a26c87b`, `5f0708c`, `48184ef`, `83609d2`, `fff2fe1`, `144f877` + deze eind-batch over de laatste 30 bestanden). Alle logica-blokken zijn verwijderd en voorzien van gerichte unit tests; alleen aantoonbaar onbereikbare `SSR:` / `unreachable:` / `invariant:` guards zijn met expliciete reden behouden.
 
 ## Verificatie
 

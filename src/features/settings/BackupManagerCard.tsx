@@ -123,9 +123,7 @@ function useBackupModalFocus(
           })
         : 0;
     const onKeyDown = (e: KeyboardEvent) => {
-      /* v8 ignore start -- non-Escape keydowns are ignored */
       if (e.key === "Escape") {
-      /* v8 ignore stop -- end non-Escape keydowns are ignored */
         e.preventDefault();
         e.stopPropagation();
         onCancelRef.current();

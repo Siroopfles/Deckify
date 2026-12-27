@@ -62,9 +62,7 @@ const DeckifyRouteOpener: FC = () => {
 
 function setFocusOutline(e: unknown, outline: string): void {
   const el = (e as { currentTarget?: HTMLElement | null } | null)?.currentTarget;
-  /* v8 ignore start -- defensive guard for non-styled event targets */
   if (el?.style) el.style.outline = outline;
-  /* v8 ignore stop -- end defensive guard for non-styled event targets */
 }
 
 const MENU_POSITIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -209,9 +207,7 @@ function setupAppLifetimeListener(): () => void {
           activeGameAppId = appId;
           setActiveGameState(appId);
           await backendHandleAppLifetimeEvent(appId, true).catch(() => {});
-        /* v8 ignore start -- non-active app stop events are no-ops */
         } else if (!running && activeGameAppId && appId === activeGameAppId) {
-        /* v8 ignore stop -- end non-active app stop events are no-ops */
           if (gameExitDebounceTimer) clearTimeout(gameExitDebounceTimer);
           await backendHandleAppLifetimeEvent(appId, false).catch(() => {});
           gameExitDebounceTimer = setTimeout(async () => {
@@ -281,9 +277,7 @@ export default definePlugin(() => {
           console.debug("Deckify: removeGlobalComponent skipped:", err);
         }
         unsubscribeEvents();
-        /* v8 ignore start -- cleanupChords is always a function when returned */
         if (typeof cleanupChords === "function") cleanupChords();
-        /* v8 ignore stop -- end cleanupChords is always a function when returned */
         resetModuleRuntimeState();
       } catch (e) {
         console.warn("Deckify dismount cleanup error:", e);

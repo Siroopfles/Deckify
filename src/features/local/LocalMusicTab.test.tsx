@@ -218,4 +218,49 @@ describe("LocalMusicTab", () => {
       expect(screen.queryByTestId("local-scan-error")).toBeNull();
     });
   });
+
+  it("handles removeLocalMusicFolder error, inline folders fast-path, and reload fallback", async () => {
+    const extraFolder = { path: "/run/media/sd/Music", is_default: false, exists: true };
+    mockRpc.getLocalLibrary.mockResolvedValue({
+      ok: true,
+      tracks: [],
+      artists: [],
+      albums: [],
+      folders: [{ path: "/home/deck/Music", is_default: true, exists: true }, extraFolder],
+    });
+
+    const showToast = vi.fn();
+    render(<LocalMusicFoldersCard showToast={showToast} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("local-folder-remove-btn")).not.toBeNull();
+    });
+
+    // Error response triggers toast
+    mockRpc.removeLocalMusicFolder.mockResolvedValueOnce({ ok: false, error: "Remove failed" });
+    fireEvent.click(screen.getByTestId("local-folder-remove-btn"));
+    fireEvent.click(screen.getByTestId("local-folder-remove-confirm-btn"));
+    await waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith("Remove failed");
+    });
+
+    // Reload fallback when folders payload is omitted
+    const callsBefore = mockRpc.getLocalLibrary.mock.calls.length;
+    mockRpc.removeLocalMusicFolder.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByTestId("local-folder-remove-btn"));
+    fireEvent.click(screen.getByTestId("local-folder-remove-confirm-btn"));
+    await waitFor(() => {
+      expect(mockRpc.getLocalLibrary.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+
+    // Inline folders payload updates list directly
+    mockRpc.removeLocalMusicFolder.mockResolvedValueOnce({
+      ok: true,
+      folders: [{ path: "/home/deck/Music", is_default: true, exists: true }],
+    });
+    fireEvent.click(screen.getByTestId("local-folder-remove-btn"));
+    fireEvent.click(screen.getByTestId("local-folder-remove-confirm-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("local-folder-extra-row")).toBeNull();
+    });
+  });
 });

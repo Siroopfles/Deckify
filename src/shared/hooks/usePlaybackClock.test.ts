@@ -684,4 +684,21 @@ describe("usePlaybackClock hook", () => {
     unmount();
     debugSpy.mockRestore();
   });
+
+  it("updates local position cleanly when seekImmediate is called without onSeekCommit", () => {
+    const { result, unmount } = renderHook(() =>
+      usePlaybackClock({
+        serverPositionMs: 1000,
+        isPlaying: false,
+        durationMs: 60000,
+        trackId: "t-no-cb",
+      }),
+    );
+
+    act(() => {
+      result.current.seekImmediate(15000);
+    });
+    expect(result.current.positionMs).toBe(15000);
+    unmount();
+  });
 });

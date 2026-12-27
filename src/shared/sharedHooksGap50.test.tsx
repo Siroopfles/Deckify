@@ -675,6 +675,31 @@ describe("useFeatureStatuses, useTrackCanvasUrl, useVirtualListJump", () => {
       await Promise.resolve();
     });
     expect(result.current).toBeNull();
+
+    // Non-string canvas_url fallback returns null
+    mockGetTrackCanvas.mockResolvedValueOnce({ ok: true, canvas_url: 12345 as unknown as string });
+    rerender({ enabled: true, uri: "spotify:track:4" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current).toBeNull();
+
+    // Rejection after track change is ignored
+    let rejectStale!: (err: Error) => void;
+    mockGetTrackCanvas.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectStale = reject;
+        }),
+    );
+    mockGetTrackCanvas.mockResolvedValueOnce({ ok: true, canvas_url: "https://canvaz.scdn.co/upload/fresh.mp4" });
+    rerender({ enabled: true, uri: "spotify:track:5" });
+    rerender({ enabled: true, uri: "spotify:track:6" });
+    await act(async () => {
+      rejectStale(new Error("stale failure"));
+      await Promise.resolve();
+    });
+    expect(result.current).toBe("https://canvaz.scdn.co/upload/fresh.mp4");
   });
 
   it("computes trigger jumps and invokes scrollToIndex and onLoadMore in useVirtualListJump", () => {

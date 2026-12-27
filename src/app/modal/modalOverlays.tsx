@@ -590,9 +590,7 @@ export function useModalTvHandlers(opts: {
         const container = contentPaneRef.current;
         if (!container) return;
         const items = container.querySelectorAll('[data-deckify-list-item="true"], [tabindex="0"]');
-        /* v8 ignore start -- fallback to first focusable item if index out of bounds */
         const target = (items[focusedIndexRef.current] ?? items[0]) as HTMLElement | undefined;
-        /* v8 ignore stop -- end fallback to first focusable item if index out of bounds */
         target?.focus?.();
       });
     }

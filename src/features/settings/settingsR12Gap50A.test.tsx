@@ -276,6 +276,8 @@ describe("settingsSystemCards helpers and hooks", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledTimes(1);
 
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(2);
 
@@ -576,6 +578,15 @@ describe("settingsSystemCards helpers and hooks", () => {
     });
     expect(onFeatureToggled).toHaveBeenCalledWith([
       expect.objectContaining({ feature_id: "backup", enabled: true, quarantined: false }),
+    ]);
+
+    mockRpc.setFeatureEnabled.mockResolvedValueOnce({ ok: true });
+    mockRpc.getFeatureStatuses.mockResolvedValueOnce([]);
+    await act(async () => {
+      await result.current.handleToggleFeature("backup", false);
+    });
+    expect(onFeatureToggled).toHaveBeenLastCalledWith([
+      expect.objectContaining({ feature_id: "backup", enabled: false, quarantined: false }),
     ]);
 
     await act(async () => {

@@ -282,7 +282,7 @@ describe("settingsCategoriesR5Gap50", () => {
       const onOpenCalibration = vi.fn();
       const c = makeController({
         btProfiles: [
-          { prefix: "bt-1", display_name: "Buds", latency_offset_ms: 120 },
+          { prefix: "bt-1", display_name: "", latency_offset_ms: 120 },
         ] as unknown as Controller["btProfiles"],
       });
       render(
@@ -300,6 +300,12 @@ describe("settingsCategoriesR5Gap50", () => {
         sinkKey: null,
         targetLabel: "audioDsp.latencyGlobalFallback",
         initialOffsetMs: 30,
+      });
+      fireEvent.click(screen.getByTestId("bt-profile-calibrate-bt-1"));
+      expect(onOpenCalibration).toHaveBeenCalledWith({
+        sinkKey: "bt-1",
+        targetLabel: "bt-1",
+        initialOffsetMs: 120,
       });
     });
 
@@ -326,6 +332,16 @@ describe("settingsCategoriesR5Gap50", () => {
       });
       expect(showToast).toHaveBeenCalledWith("Latency offset saved (+20 ms)");
       expect(refreshStatus).toHaveBeenCalled();
+
+      // Test success path with negative offset (no leading '+')
+      mockRpc.setSinkLatencyOffset.mockResolvedValueOnce({ ok: true });
+      fireEvent.click(screen.getByTestId("latency-calibration-launch-btn"));
+      fireEvent.change(screen.getByTestId("latency-offset-slider"), { target: { value: "-25" } });
+      fireEvent.click(screen.getByTestId("latency-save-btn"));
+      await waitFor(() => {
+        expect(mockRpc.setSinkLatencyOffset).toHaveBeenCalledWith("global", -25);
+      });
+      expect(showToast).toHaveBeenCalledWith("Latency offset saved (-25 ms)");
 
       // Test failure path with negative offset
       mockRpc.setSinkLatencyOffset.mockResolvedValueOnce({ ok: false });
@@ -485,6 +501,13 @@ describe("settingsCategoriesR5Gap50", () => {
       await waitFor(() => {
         expect(showToast).toHaveBeenCalledWith("voiceSearch.unavailableHint");
       });
+
+      mockRpc.downloadVoiceModel.mockResolvedValueOnce({ ok: false, error: 123 });
+      fireEvent.click(screen.getByTestId("voice-model-download-btn"));
+      await waitFor(() => {
+        expect(showToast).toHaveBeenCalledTimes(3);
+      });
+      expect(showToast).toHaveBeenLastCalledWith("voiceSearch.unavailableHint");
     });
   });
 

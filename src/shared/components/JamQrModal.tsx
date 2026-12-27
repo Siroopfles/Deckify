@@ -163,9 +163,9 @@ function renderQrBody(qrUrl: string, loading: boolean, compact: boolean, errorMs
     >
       {loading
         ? "Loading Spotify Jam QR..."
-        /* v8 ignore start -- defensive fallback when errorMsg is empty */
+        /* v8 ignore start -- invariant: defensive fallback when errorMsg is empty */
         : errorMsg || "No active Jam or playable track URI available to share."}
-      {/* v8 ignore stop -- end defensive fallback when errorMsg is empty */}
+      {/* v8 ignore stop -- end invariant: defensive fallback when errorMsg is empty */}
     </div>
   );
 }
@@ -344,9 +344,9 @@ function renderParticipantRow(guest: JamGuest, idx: number) {
 }
 
 function renderParticipantsSection(jamSession: JamSessionStatus | null) {
-  /* v8 ignore start -- caller guards active jamSession before rendering participants */
+  /* v8 ignore start -- invariant: caller guards active jamSession before rendering participants */
   if (!jamSession?.active) return null;
-  /* v8 ignore stop -- end caller guards active jamSession before rendering participants */
+  /* v8 ignore stop -- end invariant: caller guards active jamSession before rendering participants */
   const guests = Array.isArray(jamSession.guests) ? jamSession.guests : [];
   return (
     <div

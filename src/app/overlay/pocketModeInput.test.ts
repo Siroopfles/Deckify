@@ -134,6 +134,11 @@ describe("pocketModeInput", () => {
       // Missing controller index defaults to 0 and empty payload ignored
       cb?.({ ulButtons: 0 });
       expect(onButton).toHaveBeenCalledWith(GAMEPAD_BUTTON.BUMPER_RIGHT, false);
+      cb?.({ unControllerIndex: 0, ulButtons: lbMask });
+      expect(onButton).toHaveBeenLastCalledWith(GAMEPAD_BUTTON.BUMPER_LEFT, true);
+      // Missing ulButtons defaults to 0 (releases held bumper)
+      cb?.({ unControllerIndex: 0 });
+      expect(onButton).toHaveBeenLastCalledWith(GAMEPAD_BUTTON.BUMPER_LEFT, false);
       cb?.(null);
     });
 

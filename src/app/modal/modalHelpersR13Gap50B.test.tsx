@@ -389,6 +389,27 @@ describe("modalOverlays (R13B)", () => {
     rerenderTv({ tvModeActive: false });
     expect(row.focus).toHaveBeenCalled();
 
+    // Out-of-bounds focusedIndexRef falls back to items[0]
+    (row.focus as ReturnType<typeof vi.fn>).mockClear();
+    const { rerender: rerenderFallback, unmount: unmountFallback } = renderHook(
+      ({ tvModeActive }: { tvModeActive: boolean }) =>
+        useModalTvHandlers({
+          tvModeActive,
+          tvModeActiveRef: { current: tvModeActive },
+          tvVisualizerEnabled: true,
+          tvVisualizerStyle: "left_bars",
+          contentPaneRef: { current: pane },
+          focusedIndexRef: { current: 99 },
+          setTvLayoutOverride,
+          refreshStatus,
+          showToast,
+        }),
+      { initialProps: { tvModeActive: true } },
+    );
+    rerenderFallback({ tvModeActive: false });
+    expect(row.focus).toHaveBeenCalledTimes(1);
+    unmountFallback();
+
     await act(async () => {
       tvRes.current.handleToggleTvMode();
       tvRef.current = false;

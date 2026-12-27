@@ -216,6 +216,13 @@ describe("src/index.tsx plugin entrypoint", () => {
     const fireLifetime = lifetimeCb as unknown as (ev: any) => Promise<void> | void;
     await fireLifetime(null);
     await fireLifetime({ nAppID: 99, bRunning: true });
+    // Non-active app stop event is ignored
+    await fireLifetime({ unAppID: 777, bRunning: false });
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      await Promise.resolve();
+    });
+    expect(backendTriggerDuckingMock).not.toHaveBeenCalled();
     await fireLifetime({ unAppID: 99, bRunning: false });
     await fireLifetime({ unAppID: 99, bRunning: false });
     await fireLifetime({ unAppID: 99, bRunning: true });

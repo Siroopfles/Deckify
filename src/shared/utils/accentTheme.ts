@@ -158,9 +158,9 @@ function setCachedAccent(key: string, color: AccentColor): void {
     accentCache.delete(key);
   } else if (accentCache.size >= ACCENT_CACHE_CAPACITY) {
     const oldest = accentCache.keys().next().value;
-    /* v8 ignore start -- ACCENT_CACHE_CAPACITY > 0 guarantees an oldest key exists */
+    /* v8 ignore start -- invariant: ACCENT_CACHE_CAPACITY > 0 guarantees an oldest key exists */
     if (oldest !== undefined) {
-    /* v8 ignore stop -- end ACCENT_CACHE_CAPACITY > 0 guarantees an oldest key exists */
+    /* v8 ignore stop -- end invariant: ACCENT_CACHE_CAPACITY > 0 guarantees an oldest key exists */
       accentCache.delete(oldest);
     }
   }

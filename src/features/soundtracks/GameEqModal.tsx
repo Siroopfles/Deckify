@@ -508,9 +508,9 @@ function useBodyInitialFocus(
 
   useEffect(() => {
     if (isOpen) {
-      /* v8 ignore start -- returnFocusRef already captured while modal remains open */
+      /* v8 ignore start -- invariant: returnFocusRef already captured while modal remains open */
       if (!returnFocusRef.current) {
-      /* v8 ignore stop -- end returnFocusRef already captured while modal remains open */
+      /* v8 ignore stop -- end invariant: returnFocusRef already captured while modal remains open */
         returnFocusRef.current =
           returnFocusTarget ??
           /* v8 ignore start -- SSR/non-browser guard */

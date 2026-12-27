@@ -258,6 +258,25 @@ describe("settingsSniperR20", () => {
       fireEvent.click(toggles[0]);
       expect(showToast).toHaveBeenCalledWith("Auto-resume disabled");
 
+      // Render with auto-resume off and toggle on -> "Auto-resume enabled"
+      const enableView = render(
+        <div>
+          {renderResilienceSettingsCard({
+            t: tStub,
+            status,
+            localSettings: { resilience_auto_resume: false },
+            resilienceStatus: null,
+            setLiveResilienceStatus: vi.fn(),
+            updateSetting,
+            showToast,
+            refreshStatus,
+          })}
+        </div>,
+      );
+      fireEvent.click(enableView.container.querySelector('[role="switch"]') as HTMLElement);
+      expect(showToast).toHaveBeenCalledWith("Auto-resume enabled");
+      enableView.unmount();
+
       // Toggle power off while activeTimer.remaining_seconds === 0 and eot === false
       fireEvent.click(screen.getByText("Power off Steam Deck when timer finishes"));
       await waitFor(() => {
@@ -672,6 +691,27 @@ describe("settingsSniperR20", () => {
       mockRpc.getStorageUsage.mockResolvedValueOnce(undefined);
       fireEvent.click(screen.getByTestId("storage-clear-confirm-btn"));
       await waitFor(() => expect(mockRpc.getStorageUsage).toHaveBeenCalledTimes(4));
+    });
+
+    it("confirms clearing spotify cache", async () => {
+      mockRpc.getStorageUsage.mockResolvedValueOnce({
+        ok: true,
+        disk: { total_bytes: 1000, free_bytes: 500 },
+        spotify_cache: { bytes: 200 },
+      });
+      mockRpc.clearSpotifyCache.mockResolvedValueOnce({ ok: true, freed_bytes: 200 });
+      mockRpc.getStorageUsage.mockResolvedValueOnce({
+        ok: true,
+        disk: { total_bytes: 1000, free_bytes: 700 },
+        spotify_cache: { bytes: 0 },
+      });
+
+      render(<StorageDashboardCard showToast={vi.fn()} />);
+      const spotifyBtn = await screen.findByTestId("storage-clear-spotify-btn");
+      fireEvent.click(spotifyBtn);
+      await screen.findByTestId("storage-clear-confirm-modal");
+      fireEvent.click(screen.getByTestId("storage-clear-confirm-btn"));
+      await waitFor(() => expect(mockRpc.clearSpotifyCache).toHaveBeenCalledTimes(1));
     });
   });
 });

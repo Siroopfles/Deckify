@@ -418,9 +418,7 @@ function useOverlayLyricsSync(
         setLyricsLoaded(true);
       })
       .catch(() => {
-        /* v8 ignore start -- stale lyric fetch race guard */
         if (currentTrackKeyRef.current !== fetchKey) return;
-        /* v8 ignore stop -- end stale lyric fetch race guard */
         setSyncedLyrics([]);
         setLyricsLoaded(true);
       });

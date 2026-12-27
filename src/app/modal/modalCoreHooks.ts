@@ -30,9 +30,7 @@ function useModalTransportCoalescers(
   const modalTrackStepRef = useRef(createStepAccumulator(150, async (netSteps) => {
     try {
       const res = await rpcClient.controlPlayback(netSteps > 0 ? "next" : "previous", "");
-      /* v8 ignore start -- playback skip error feedback */
       if (res && res.ok === false) showActionError(res.error);
-      /* v8 ignore stop -- end playback skip error feedback */
     } catch (err: unknown) { showActionError(getErrorMessage(err)); }
     void refreshStatusRef.current();
   }));

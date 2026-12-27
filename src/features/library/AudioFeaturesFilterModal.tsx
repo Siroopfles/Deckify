@@ -61,9 +61,9 @@ function useFilterModalFocusRestore(
         /* v8 ignore stop -- end unreachable fallback when requestAnimationFrame is unavailable */
     return () => {
       el?.removeEventListener?.("vgp_oncancel", handleCancel);
-      /* v8 ignore start -- cancelAnimationFrame is always defined in jsdom */
+      /* v8 ignore start -- SSR: cancelAnimationFrame is always defined in browser/jsdom */
       if (rafId && typeof cancelAnimationFrame === "function") {
-      /* v8 ignore stop -- end cancelAnimationFrame is always defined in jsdom */
+      /* v8 ignore stop -- end SSR: cancelAnimationFrame is always defined in browser/jsdom */
         cancelAnimationFrame(rafId);
       }
       const target = previousFocusRef.current;
