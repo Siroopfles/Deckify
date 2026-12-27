@@ -34,22 +34,10 @@ LAYER_BUDGETS: dict[str, int] = {
     "ts:test": 800,
 }
 
-# Measured baseline allowlist (updated 2026-12-27 in 50.1-04: 27 -> 24 entries).
+# Measured baseline allowlist (updated 2026-12-27 in 50.1-05: 24 -> 21 entries).
 # Every entry maps repo-relative POSIX path -> (ceiling_lines, motivation).
 # Ratchet rule: ceilings may ONLY decrease; remove entries once <= layer budget.
 ALLOWLIST: dict[str, tuple[int, str]] = {
-    "py_modules/integrations/cdp/discovery.py": (
-        1286,
-        "Legacy py:integrations file above 800-line budget; shrink when touched.",
-    ),
-    "py_modules/integrations/cdp/player.py": (
-        1035,
-        "Legacy py:integrations file above 800-line budget; shrink when touched.",
-    ),
-    "py_modules/integrations/spotify/oauth_server.py": (
-        979,
-        "Legacy py:integrations file above 800-line budget; shrink when touched.",
-    ),
     "tests/unit/test_domain_playback_audio_coverage_38.py": (
         2024,
         "Legacy py:test file above 800-line budget; shrink when touched.",

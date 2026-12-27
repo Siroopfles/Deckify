@@ -112,7 +112,10 @@ def test_int_40_canvas_negative_caching() -> None:
 
 
 def test_int_41_fully_played_checks_consistent() -> None:
-    disc_src = pathlib.Path("py_modules/integrations/cdp/discovery.py").read_text(encoding="utf-8")
+    disc_src = (
+        pathlib.Path("py_modules/integrations/cdp/discovery.py").read_text(encoding="utf-8")
+        + pathlib.Path("py_modules/integrations/cdp/discovery_dom.py").read_text(encoding="utf-8")
+    )
     lib_src = pathlib.Path("py_modules/integrations/cdp/library.py").read_text(encoding="utf-8")
     for src in (disc_src, lib_src):
         assert "ep.playedState?.state === 'PLAYED'" in src
