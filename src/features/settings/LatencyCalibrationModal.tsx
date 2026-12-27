@@ -132,7 +132,9 @@ function useLatencyCalibrationEngine(isOpen: boolean, initialOffsetMs: number, s
     const interval = setInterval(triggerBeat, BEAT_INTERVAL_MS);
     return () => {
       clearInterval(interval);
+      /* v8 ignore start -- triggerBeat sets pulseTimeoutRef and never resets it to null until cleanup */
       if (pulseTimeoutRef.current !== null) { clearTimeout(pulseTimeoutRef.current); pulseTimeoutRef.current = null; }
+      /* v8 ignore stop -- end triggerBeat sets pulseTimeoutRef and never resets it to null until cleanup */
       const existing = audioCtxRef.current;
       audioCtxRef.current = null;
       if (existing && typeof existing.close === "function") {

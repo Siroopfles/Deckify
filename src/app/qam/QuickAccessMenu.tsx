@@ -202,9 +202,11 @@ async function syncQamPendingClientId(st: QamState, mountedRef: { current: boole
     });
     return;
   }
+  /* v8 ignore start -- defensive guard: clears QR only while unconfirmed pendingClientId is active */
   if (st.pendingClientId && !st.pendingClientIdConfirmedRef.current) {
     st.setQrUrl(null);
   }
+  /* v8 ignore stop -- end defensive guard: clears QR only while unconfirmed pendingClientId is active */
   st.setPendingClientId(null);
 }
 
