@@ -4,18 +4,18 @@ milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
 current_phase: 47
 current_phase_name: security & `_root` hardening
-status: executing
-stopped_at: Phase 50 complete, ready to execute Phase 47
-last_updated: "2026-12-27T16:34:17.828Z"
+status: planning
+stopped_at: Phase 50.1 context gathered
+last_updated: "2026-12-27T20:54:48.897Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 50 complete, transitioned to Phase 47
-state_head: 709b88c6abe4869b1b5c392c4492d69ceaacee38
+state_head: 6aa9c8f70fdf3d134af5086e3fef43772489b8af
 progress:
-  total_phases: 6
+  total_phases: 7
   completed_phases: 2
   total_plans: 49
   completed_plans: 48
-  percent: 33
+  percent: 29
 ---
 
 # Project State
@@ -31,7 +31,7 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 Phase: 47 — security & `_root` hardening
 Plan: 7
-Status: Ready to execute
+Status: planning
 Last activity: 2026-12-27 — Phase 50 complete, transitioned to Phase 47
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
@@ -218,6 +218,7 @@ None yet.
 - Phase 37.4 inserted after Phase 37: Address tech debt: ESLint warnings & transitional shims (URGENT)
 - Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
 - Phase 45.1 inserted after Phase 45: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup (URGENT)
+- Phase 50.1 inserted after Phase 50: Monolith Decomposition & Dead-Code Cleanup (URGENT)
 
 ### Quick Tasks Completed
 
@@ -257,9 +258,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T16:49:30.170Z
-Stopped at: Phase 50 complete, ready to execute Phase 47
-Resume file: None
+Last session: 2026-12-27T20:54:43.958Z
+Stopped at: Phase 50.1 context gathered
+Resume file: .planning/phases/50.1-monolith-decomposition-dead-code-cleanup/50.1-CONTEXT.md
 
 ## Operator Next Steps
 
