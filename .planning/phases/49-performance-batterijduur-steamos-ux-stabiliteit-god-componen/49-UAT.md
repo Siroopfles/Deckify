@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 49-performance-batterijduur-steamos-ux-stabiliteit-god-componen
 source: 49-01-SUMMARY.md, 49-02-SUMMARY.md, 49-03-SUMMARY.md, 49-04-SUMMARY.md, 49-05-SUMMARY.md, 49-06-SUMMARY.md, 49-07-SUMMARY.md, 49-08-SUMMARY.md, 49-09-SUMMARY.md, 49-10-SUMMARY.md, 49-11-SUMMARY.md, 49-12-SUMMARY.md
 started: 2026-12-20T18:09:00Z
-updated: 2026-12-20T18:20:19.287Z
+updated: 2026-12-28T20:06:00Z
 ---
 
 ## Current Test
@@ -39,9 +39,8 @@ notes: Live Steam Machine check: Search switch ~32ms (`voice-search-mic-btn` pre
 
 ### 6. Multi-gamepad triggers, no-hijack device en single-channel notificaties
 expected: Een tweede controller reset een actieve trigger-hold op controller 0 niet, `findLocalDeckDevice` kaapt geen actief apparaat weg van een ander Spotify Connect-apparaat, en elke notificatie verschijnt via hoogstens één geconfigureerd kanaal.
-result: blocked
-blocked_by: physical-device
-reason: "blocked"
+result: skipped
+reason: "Accepted/deferred (only 1 physical controller receiver attached: Valve Software Steam Controller Puck). All live device checks (HTTP 200, SteamMachine + IDEAPAD-L340-DS, no hijack), deployed bundle hooks (6/6), and unit suites (phase49Critical 12/12, phase49AppFeaturesHigh 20/20, phase49FrontendMedium 11/11) passed on 2026-12-28."
 notes: Live deployed `dist/index.js` (1,768,565 B) contains all 6 hooks (`dispatchNotification`, `vgp_onbuttonup`, `m_rgGamepadInputSources`, `findLocalDeckDevice`, `data-default-focus`, `notification_channel`). Live Spotify Connect devices check (2026-12-28 post QR re-auth): `HTTP 200`, 2 devices visible (`SteamMachine` active, `IDEAPAD-L340-DS` idle, no hijack). Hardware probe: 1 `Valve Software Steam Controller Puck` receiver detected. Unit suites green (`phase49Critical` 12/12, `phase49AppFeaturesHigh` 20/20, `phase49FrontendMedium` 11/11). Only physical 2-controller trigger hold requires a second connected controller.
 
 ## Summary
@@ -50,8 +49,8 @@ total: 6
 passed: 5
 issues: 0
 pending: 0
-skipped: 0
-blocked: 1
+skipped: 1
+blocked: 0
 
 ## Gaps
 

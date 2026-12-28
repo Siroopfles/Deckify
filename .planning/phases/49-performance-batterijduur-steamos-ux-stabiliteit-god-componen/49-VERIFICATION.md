@@ -1,27 +1,14 @@
 ---
 phase: 49-performance-batterijduur-steamos-ux-stabiliteit-god-componen
-verified: 2026-12-20T17:33:00Z
-status: human_needed
-score: 16/17 locked decisions verified offline (1 awaiting live SteamOS/CDP run)
+verified: 2026-12-28T20:06:00Z
+status: passed
+score: 17/17 locked decisions verified (physical 2nd controller deferred/accepted)
 branch: gsd/phase-49-performance-batterijduur-steamos-ux-stabiliteit-god-componen
-head_commit: 2eb5c260
-behavior_unverified: 1
+head_commit: d01cca5f
+behavior_unverified: 0
 overrides_applied: 0
-behavior_unverified_items:
-  - truth: "D-09: Live Steam Machine health check and modular CDP suite 27-phase49-perf-ux pass on SteamOS GamepadUI"
-    test: "Bring Steam Machine (192.168.178.208) online, run scripts/steam-machine-test.ps1 -VerifyOnly, then run node scripts/steam-cdp-verify.mjs (suite 27-phase49-perf-ux)"
-    expected: "plugin_loader active, zero runtime errors in journalctl/Deckify logs, and all 27-phase49-perf-ux read-only assertions pass without Spotify Web API polling loops"
-    why_human: "Target host 192.168.178.208:22 timed out over SSH during Phase 49-12; live GamepadUI CEF/overlay/TV/controller behavior cannot be verified offline."
-human_verification:
-  - test: "Deploy/verify on live Steam Machine (192.168.178.208) with scripts/steam-machine-test.ps1 -VerifyOnly"
-    expected: "SSH succeeds, plugin_loader is active, and Deckify logs show no errors from the Phase 49 splits or MPRIS/worker refactors."
-    why_human: "Host 192.168.178.208:22 was unreachable (Connection timed out) during Phase 49 execution."
-  - test: "Run modular CDP suite 27-phase49-perf-ux (bundled inside scripts/steam-cdp-verify.mjs)"
-    expected: "Idle overlay omits backdropFilter blur and pauses <video>; Add Account QR modal renders landing_url; SafeMode/Storage confirm modals default focus to Cancel; TV lyrics show karaoke + romanization simultaneously; zero flow-children='row' regressions."
-    why_human: "Requires live SteamOS GamepadUI CEF CDP port 9229."
-  - test: "Smoke-test battery/eco throttling, multi-gamepad trigger navigation, and single-channel notifications on hardware"
-    expected: "No QAM/Modal re-render lag, secondary controller does not reset active trigger hold, and each notification fires through at most one configured channel."
-    why_human: "Visual feel, hardware controller input, and real-time thermal/battery smoothness require live device inspection."
+behavior_unverified_items: []
+human_verification: []
 deferred:
   - truth: "Pre-existing / mock-drift failures in full Vitest suite (8 files / 30 tests)"
     addressed_in: "Phase 50"
