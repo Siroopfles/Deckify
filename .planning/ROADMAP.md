@@ -135,6 +135,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] **Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits** (142 items) — Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races & edge cases (`INT`, `DOM`, `FEAT`, `CORE`, `RPC`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components.
 - [x] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`. (completed 2026-12-27)
 - [x] **Phase 50.1: Monolith Decomposition & Dead-Code Cleanup** (completed 2026-12-28)
+- [ ] **Phase 50.1.1: Address v0.9.0-beta.2 tech debt**
 - [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
 
 ### Phase 48: Contract-, Codegen- & i18n-Unificatie
@@ -234,6 +235,21 @@ Plans:
 - [x] 50.1-06-PLAN.md
 - [x] 50.1-07-PLAN.md
 - [ ] TBD (run /gsd-plan-phase 50.1 to break down)
+
+### Phase 50.1.1: Address v0.9.0-beta.2 tech debt (INSERTED)
+
+**Goal:** Resolve all 6 non-blocking v0.9.0-beta.2 milestone audit tech-debt items (`TD-01`..`TD-06`) across TS RPC/i18n timeout & cast hygiene, CDP watchdog tuning, Steam Machine boot-warning cleanup, and Nyquist `VALIDATION.md` promotion for Phases 48 & 49.
+**Requirements**: `TD-01`, `TD-02`, `TD-03`, `TD-04`, `TD-05`, `TD-06`
+**Depends on:** Phase 50.1
+**Plans:** 3 plans (2 waves)
+
+Plans:
+**Wave 1**
+- [ ] 50.1.1-01-PLAN.md (Wave 1) — TS RPC/i18n & boundary-cast hardening (`TD-01`, `TD-02`, `TD-03`)
+- [ ] 50.1.1-02-PLAN.md (Wave 1) — CDP watchdog/speed & boot-warning hygiene (`TD-04`, `TD-05`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 50.1.1-03-PLAN.md (Wave 2) — Full verification pyramid, Nyquist promotion of `48-VALIDATION.md` & `49-VALIDATION.md`, and audit debt summary (`TD-06`)
 
 ### Phase 999.1: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
 

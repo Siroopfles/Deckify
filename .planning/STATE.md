@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 47
-current_phase_name: security & `_root` hardening
-status: executing
+current_phase: 50.1.1
+current_phase_name: Address v0.9.0-beta.2 tech debt
+status: Not planned yet
 stopped_at: Phase 50.1 complete, ready to execute Phase 47
-last_updated: "2026-12-28T00:26:06.321Z"
+last_updated: "2026-12-28T20:21:35.595Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 50.1 complete, transitioned to Phase 47
-state_head: d9d1dcf05cd370d0eb55d012415b999d4f6aa02e
+state_head: da6c262ba50f2ba66b55dc0af99aab7caab2f24a
 progress:
-  total_phases: 7
-  completed_phases: 2
-  total_plans: 56
+  total_phases: 8
+  completed_phases: 5
+  total_plans: 59
   completed_plans: 55
-  percent: 29
+  percent: 63
 ---
 
 # Project State
@@ -29,9 +29,9 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 47 — security & `_root` hardening
+Phase: 50.1.1 (Address v0.9.0-beta.2 tech debt) — READY TO EXECUTE
 Plan: 7
-Status: Ready to execute
+Status: Not planned yet
 Last activity: 2026-12-28 — Phase 50.1 complete, transitioned to Phase 47
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
@@ -220,6 +220,7 @@ None yet.
 - Phase 37.4.1 inserted after Phase 37.4: Address tech debt: audit metadata & unused RPC methods (URGENT)
 - Phase 45.1 inserted after Phase 45: Address tech debt: v0.9.0-beta.1 TV lyrics, metadata & cleanup (URGENT)
 - Phase 50.1 inserted after Phase 50: Monolith Decomposition & Dead-Code Cleanup (URGENT)
+- Phase 50.1.1 inserted after Phase 50.1: Address v0.9.0-beta.2 tech debt (URGENT)
 
 ### Quick Tasks Completed
 
