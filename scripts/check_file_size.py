@@ -34,7 +34,7 @@ LAYER_BUDGETS: dict[str, int] = {
     "ts:test": 800,
 }
 
-# Measured baseline allowlist (updated 2026-12-27 in 50.1-06: 21 -> 18 entries).
+# Measured baseline allowlist (updated 2026-12-27 in 50.1-07: 18 -> 14 entries; 0 handwritten prod files).
 # Every entry maps repo-relative POSIX path -> (ceiling_lines, motivation).
 # Ratchet rule: ceilings may ONLY decrease; remove entries once <= layer budget.
 ALLOWLIST: dict[str, tuple[int, str]] = {
@@ -62,16 +62,6 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
         829,
         "Auto-generated codegen output from scripts/codegen.py; do not split manually.",
     ),
-    "src/core/pluginRuntime.tsx": (945, "Legacy ts:core file above 800-line budget; shrink when touched."),
-    "src/features/settings/BackupManagerCard.tsx": (
-        1063,
-        "Legacy ts:features file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/playback/DevicesTab.tsx": (
-        890,
-        "Legacy ts:features file above 800-line budget; shrink when touched.",
-    ),
-    "src/features/stats/StatsTab.tsx": (815, "Legacy ts:features file above 800-line budget; shrink when touched."),
     "src/core/pluginRuntime.test.tsx": (1884, "Legacy ts:test file above 800-line budget; shrink when touched."),
     "src/app/overlay/DeckifyOverlay.test.tsx": (812, "Legacy ts:test file above 800-line budget; shrink when touched."),
 }
