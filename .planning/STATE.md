@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: "50.1"
-current_phase_name: Monolith Decomposition & Dead-Code Cleanup
+current_phase: 47
+current_phase_name: security & `_root` hardening
 status: executing
-stopped_at: Phase 50.1 context gathered
-last_updated: "2026-12-27T21:02:58.610Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 50 complete, transitioned to Phase 47
-state_head: 3866874a3728c1c7c0984ca6378d68b3c1a8ee68
+stopped_at: Phase 50.1 complete, ready to execute Phase 47
+last_updated: "2026-12-28T00:26:06.321Z"
+last_activity: 2026-12-28
+last_activity_desc: Phase 50.1 complete, transitioned to Phase 47
+state_head: d9d1dcf05cd370d0eb55d012415b999d4f6aa02e
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 56
-  completed_plans: 48
+  completed_plans: 55
   percent: 29
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 50 — Testsuite-Herbouw, CI-Gates, Docs & Site-Sync
+**Current focus:** Phase 50.1 — Monolith Decomposition & Dead-Code Cleanup
 
 ## Current Position
 
-Phase: 50.1 (Monolith Decomposition & Dead-Code Cleanup) — READY TO EXECUTE
+Phase: 47 — security & `_root` hardening
 Plan: 7
 Status: Ready to execute
-Last activity: 2026-12-27 — Phase 50 complete, transitioned to Phase 47
+Last activity: 2026-12-28 — Phase 50.1 complete, transitioned to Phase 47
 Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
 Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
 
@@ -63,6 +63,7 @@ Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 pl
 | 45.1 | 8 | - | - |
 | 46 | 5 | - | - |
 | 50 | 19 | - | - |
+| 50.1 | 7 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -259,7 +260,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-27T20:54:43.958Z
-Stopped at: Phase 50.1 context gathered
+Stopped at: Phase 50.1 complete, ready to execute Phase 47
 Resume file: .planning/phases/50.1-monolith-decomposition-dead-code-cleanup/50.1-CONTEXT.md
 
 ## Operator Next Steps

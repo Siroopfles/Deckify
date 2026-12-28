@@ -134,7 +134,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 - [ ] **Phase 48: Contract-, Codegen- & i18n-Unificatie** (30 items) — Single Source of Truth codegen (`DEFAULT_SETTINGS` with all 23 missing `SettingsV2` keys, `default_factory()` in `settingsMeta.ts`, transitive `$ref`s in `rpc.schema.json`, `FieldMeta`/`int`/`finite` Valibot constraints, 6 `v.strictObject` responses, `RPC_SPECS` arities, TS types), `schemas.test.ts`, `useSyncExternalStore` i18n, and ESLint AST fixes.
 - [ ] **Phase 49: Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits** (142 items) — Eliminate 4–60 Hz re-render/IPC storms (`usePlaybackClock`, `useSpectrumBands`, `voiceLevel`, `SetComposition`, pollers, Canvas video), fix remaining backend/frontend races & edge cases (`INT`, `DOM`, `FEAT`, `CORE`, `RPC`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`), polish audio/lyrics/gamepad UX, and decompose god-components.
 - [x] **Phase 50: Testsuite-Herbouw, CI-Gates, Docs & Site-Sync** (16 items) — Remove test theater (`test_e2e_requirements.py`, VCR raw `urlopen`, tautological FE tests, 52 real sleeps), expand Python/Vitest coverage gates, tighten `check_decky_compliance.py` & `shellcheck`, and synchronize docs, `SECURITY.md`, `CHANGELOG.md`, ADRs, and `site/index.html`. (completed 2026-12-27)
-- [ ] **Phase 50.1: Monolith Decomposition & Dead-Code Cleanup**
+- [x] **Phase 50.1: Monolith Decomposition & Dead-Code Cleanup** (completed 2026-12-28)
 - [ ] **Phase 51: Deferred `v0.9.0-beta.1` UAT & Verification Closure** (8 items) — Execute and close `42-UAT.md`, `44-UAT.md`, `45-UAT.md`, and `39/41/42/44/45-VERIFICATION.md` (`DEF-01`..`DEF-08`) on the hardened codebase.
 
 ### Phase 48: Contract-, Codegen- & i18n-Unificatie
@@ -223,7 +223,7 @@ Full item-by-item tracking: [.planning/REQUIREMENTS.md](.planning/REQUIREMENTS.m
 **Goal:** [Urgent work - to be planned]
 **Requirements**: TBD
 **Depends on:** Phase 50
-**Plans:** 7/7 plans executed
+**Plans:** 7/7 plans complete
 
 Plans:
 - [x] 50.1-01-PLAN.md
