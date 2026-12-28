@@ -543,6 +543,46 @@ async def _wait_proc_nonblocking(proc, timeout: float) -> None:
     )
 
 
+def _kill_stale_kwin_spotify():
+    """Terminate orphaned virtual kwin_wayland instances for Deckify's wayland-spotify socket.
+
+    Strictly checks /proc/<pid>/cmdline for 'kwin_wayland', '--virtual', and
+    'wayland-spotify' tokens so a real Desktop Mode kwin_wayland or Steam
+    compositor is never signalled.
+    """
+    proc_root = "/proc"
+    if not _m("os", os).path.isdir(proc_root):
+        return 0
+    my_pid = _m("os", os).getpid()
+    killed = 0
+    for entry in _m("os", os).listdir(proc_root):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        if pid <= 1 or pid == my_pid:
+            continue
+        try:
+            with open(os.path.join(proc_root, entry, "cmdline"), "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        tokens = [t.decode("utf-8", errors="ignore") for t in raw.split(b"\x00") if t]
+        if (
+            any(os.path.basename(t) == "kwin_wayland" for t in tokens)
+            and "--virtual" in tokens
+            and "wayland-spotify" in tokens
+        ):
+            decky.logger.info("Stopping stale virtual kwin_wayland pid=%d (wayland-spotify)", pid)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                _m("os", os).kill(pid, 15)  # SIGTERM
+                killed += 1
+    if killed:
+        _m("time", time).sleep(0.5)
+    return killed
+
+
 async def _kill_spotify_client(self):
     """Cleanly terminate the Official Spotify Client Flatpak and its virtual KWin display."""
     sp_proc = self._spotify_client_process
@@ -571,6 +611,11 @@ async def _kill_spotify_client(self):
         except Exception:
             with contextlib.suppress(Exception):
                 kw_proc.kill()
+    # Also clean up orphaned virtual kwin_wayland processes from a prior plugin reload
+    try:
+        await _m("_exec", _exec)(_kill_stale_kwin_spotify, timeout=3)
+    except Exception as _exc:
+        decky.logger.debug(f"[lifecycle] stale kwin cleanup skipped: {_exc}")
 
 
 async def _kill_librespot(self):

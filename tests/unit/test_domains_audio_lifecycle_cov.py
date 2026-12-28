@@ -339,3 +339,37 @@ async def test_monitor_process_suppresses_false_exit_on_stop_or_backend_switch(m
     assert p_sc._stopping is False
     await lc.stop_librespot(p_sc)
     assert p_sc._stopping is False
+
+
+def test_kill_stale_kwin_spotify_only_targets_virtual_spotify_socket(monkeypatch, tmp_path) -> None:
+    import io
+
+    fake_cmdlines = {
+        "1": b"/sbin/init\x00",
+        "100": b"/usr/bin/kwin_wayland\x00--xwayland\x00",  # real desktop session
+        "200": b"/usr/bin/kwin_wayland\x00--virtual\x00--xwayland\x00--socket\x00wayland-spotify\x00",
+        "300": b"/usr/bin/python3\x00--virtual\x00wayland-spotify\x00",  # wrong binary
+    }
+    killed = []
+    monkeypatch.setattr(lc.os.path, "isdir", lambda p: p == "/proc")
+    monkeypatch.setattr(lc.os, "listdir", lambda p: list(fake_cmdlines.keys()))
+    monkeypatch.setattr(lc.os, "getpid", lambda: 999)
+    monkeypatch.setattr(lc.os, "kill", lambda pid, sig: killed.append((pid, sig)))
+    monkeypatch.setattr(lc.time, "sleep", lambda _s: None)
+
+    orig_open = open
+
+    def _fake_open(path, mode="r", *args, **kwargs):
+        s = str(path).replace("\\", "/")
+        if s.startswith("/proc/") and s.endswith("/cmdline"):
+            pid_str = s.split("/")[2]
+            if pid_str in fake_cmdlines:
+                return io.BytesIO(fake_cmdlines[pid_str])
+            raise FileNotFoundError(s)
+        return orig_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", _fake_open)
+
+    count = lc._kill_stale_kwin_spotify()
+    assert count == 1
+    assert killed == [(200, 15)]
