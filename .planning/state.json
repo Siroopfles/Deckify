@@ -275,9 +275,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-verify-work",
-    "label": "Re-verify work",
-    "reason": "Recent verification failed — re-verify or debug"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-28T21:43:04.377Z"
+  "updated_at": "2026-12-28T23:24:59.458Z"
 }
