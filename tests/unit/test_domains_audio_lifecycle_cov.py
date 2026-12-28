@@ -297,3 +297,45 @@ async def test_monitor_process_crash_max_and_restart_failure(monkeypatch) -> Non
     await lc._monitor_process(plugin3)
     plugin3._sync_native_spotify_folders.assert_awaited_once()
     plugin3._sync_spotify_client_quality_cdp.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_monitor_process_suppresses_false_exit_on_stop_or_backend_switch(monkeypatch) -> None:
+    emit = AsyncMock()
+    err_log = MagicMock()
+    monkeypatch.setattr(lc.decky, "emit", emit)
+    monkeypatch.setattr(lc.decky.logger, "error", err_log)
+    monkeypatch.setattr(lc.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError()))
+
+    # Intentional stop suppresses "exited unexpectedly"
+    p_stop = _FakePlugin({"audio_backend": "librespot"})
+    p_stop._stopping = True
+    p_stop._process = _FakeProc(pid=401, rc=1)
+    await lc._monitor_process(p_stop)
+    err_log.assert_not_called()
+    emit.assert_not_awaited()
+
+    # Backend switch mid-poll suppresses "exited unexpectedly"
+    class _SwitchingProc(_FakeProc):
+        def __init__(self, plugin: _FakePlugin, pid: int, rc: int) -> None:
+            super().__init__(pid=pid, rc=rc)
+            self._plugin = plugin
+
+        def poll(self) -> int | None:
+            self._plugin._settings["audio_backend"] = "spotify_client"
+            self._plugin._process = None
+            return self._rc
+
+    p_sw = _FakePlugin({"audio_backend": "librespot"})
+    p_sw._stopping = False
+    p_sw._process = _SwitchingProc(p_sw, pid=402, rc=1)
+    await lc._monitor_process(p_sw)
+    err_log.assert_not_called()
+    emit.assert_not_awaited()
+
+    # stop_spotify_client and stop_librespot reset _stopping in finally
+    p_sc = _FakePlugin({"audio_backend": "spotify_client"})
+    await lc.stop_spotify_client(p_sc)
+    assert p_sc._stopping is False
+    await lc.stop_librespot(p_sc)
+    assert p_sc._stopping is False

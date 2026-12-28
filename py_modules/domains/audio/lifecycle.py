@@ -371,6 +371,7 @@ async def start_spotify_client(self) -> dict:
 
     self._last_event = None
     self._pa_volume_boosted = False
+    self._stopping = False
     self._start_monitor()
     ready_res = await _m("_exec", _exec)(_cdp_client.wait_for_cdp_ready, timeout=12.0)
     if not isinstance(ready_res, dict) or not ready_res.get("ok"):
@@ -386,11 +387,15 @@ async def start_spotify_client(self) -> dict:
 
 
 async def stop_spotify_client(self) -> dict:
-    await self._stop_monitor()
-    await self._kill_spotify_client()
-    self._last_event = None
-    await decky.emit("librespot_status", {"running": False, "error": None, "audio_backend": "spotify_client"})
-    return {"ok": True}
+    self._stopping = True
+    try:
+        await self._stop_monitor()
+        await self._kill_spotify_client()
+        self._last_event = None
+        await decky.emit("librespot_status", {"running": False, "error": None, "audio_backend": "spotify_client"})
+        return {"ok": True}
+    finally:
+        self._stopping = False
 
 
 async def start_librespot(self) -> dict:
@@ -501,6 +506,7 @@ async def start_librespot(self) -> dict:
 
     self._last_event = None
     self._pa_volume_boosted = False
+    self._stopping = False
     self._write_pid(self._process.pid)
     self._start_monitor()
     eq_mgr = getattr(self, "_equalizer_manager", None)
@@ -514,14 +520,18 @@ async def start_librespot(self) -> dict:
 
 
 async def stop_librespot(self) -> dict:
-    if getattr(self, "_spectrum_analyzer", None):
-        await self._spectrum_analyzer.stop(reason="closed")
-    await self._stop_monitor()
-    await self._kill_librespot()
-    await self._kill_spotify_client()
-    self._last_event = None
-    await decky.emit("librespot_status", {"running": False, "error": None})
-    return {"ok": True}
+    self._stopping = True
+    try:
+        if getattr(self, "_spectrum_analyzer", None):
+            await self._spectrum_analyzer.stop(reason="closed")
+        await self._stop_monitor()
+        await self._kill_librespot()
+        await self._kill_spotify_client()
+        self._last_event = None
+        await decky.emit("librespot_status", {"running": False, "error": None})
+        return {"ok": True}
+    finally:
+        self._stopping = False
 
 
 async def _wait_proc_nonblocking(proc, timeout: float) -> None:
@@ -672,6 +682,12 @@ async def _monitor_process(self):
                 continue
 
             if active_proc and active_proc.poll() is not None:
+                if getattr(self, "_stopping", False):
+                    break
+                current_backend = self._settings.get("audio_backend", "librespot")
+                current_proc = self._spotify_client_process if current_backend == "spotify_client" else self._process
+                if current_backend != backend or current_proc is not active_proc:
+                    continue
                 rc = active_proc.returncode
                 if backend == "spotify_client":
                     self._spotify_client_process = None

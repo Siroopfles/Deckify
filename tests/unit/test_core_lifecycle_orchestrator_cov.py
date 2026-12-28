@@ -63,6 +63,7 @@ def _make_plugin(settings: dict | None = None) -> SimpleNamespace:
         _start_api_poll=MagicMock(),
         _sync_native_spotify_folders=AsyncMock(),
         start_librespot=AsyncMock(),
+        start_spotify_client=AsyncMock(),
         _stop_equalizer_subsystem=AsyncMock(),
         _stop_dock_subsystem=AsyncMock(),
         _stop_monitor=AsyncMock(),
@@ -277,3 +278,60 @@ async def test_teardown_sleep_resume_and_migration(tmp_path: Path, monkeypatch: 
     decky.migrate_logs.assert_called_once()
     decky.migrate_settings.assert_called_once()
     decky.migrate_runtime.assert_called_once()
+
+
+async def test_run_plugin_main_routes_boot_to_spotify_client_when_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    decky = _make_decky_stub(tmp_path)
+    plugin = _make_plugin({"audio_backend": "spotify_client"})
+
+    class FakeProfileMgr:
+        def __init__(self, _dir: str) -> None:
+            pass
+
+        def load_or_migrate(self, legacy_settings=None) -> None:
+            pass
+
+        def get_active_profile_id(self) -> str:
+            return ""
+
+    class FakeSuspend:
+        def __init__(self, on_sleep, on_resume) -> None:
+            self._running = True
+
+        def start(self) -> None:
+            pass
+
+    class FakeEventServer:
+        def __init__(self, _plugin) -> None:
+            self._server = None
+
+        async def start(self) -> bool:
+            return True
+
+    monkeypatch.setattr(lo, "setup_logging", MagicMock())
+    monkeypatch.setattr(lo.resilience, "cleanup_stale_runtime_files", MagicMock())
+    monkeypatch.setattr(lo, "StorageService", MagicMock())
+    monkeypatch.setattr(lo, "ProfileManager", FakeProfileMgr)
+    monkeypatch.setattr(lo.resilience, "LibrespotEventServer", FakeEventServer)
+    monkeypatch.setattr(lo.volume, "VolumeFader", MagicMock(return_value=plugin._volume_fader))
+    monkeypatch.setattr(lo.volume, "VoiceActivityDetector", MagicMock(return_value=SimpleNamespace(start=MagicMock())))
+
+    async def fake_exec(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    await lo.run_plugin_main(
+        plugin,
+        decky_mod=decky,
+        load_settings_fn=lambda: dict(plugin._settings),
+        save_settings_fn=MagicMock(),
+        exec_fn=fake_exec,
+        settings_file=str(tmp_path / "settings.json"),
+        pid_file=str(tmp_path / "librespot.pid"),
+        suspend_monitor_cls=FakeSuspend,
+    )
+    await plugin._supervisor.shutdown(timeout=1.0)
+
+    plugin.start_spotify_client.assert_awaited_once()
+    plugin.start_librespot.assert_not_awaited()

@@ -106,7 +106,10 @@ async def run_plugin_main(
     if plugin._access_token:
         plugin._start_api_poll()
     await plugin._sync_native_spotify_folders()
-    await plugin.start_librespot()
+    if plugin._settings.get("audio_backend") == "spotify_client":
+        await plugin.start_spotify_client()
+    else:
+        await plugin.start_librespot()
     await _restore_audio_state(plugin, decky_mod, save_settings_fn, stale_snapshot)
 
 
