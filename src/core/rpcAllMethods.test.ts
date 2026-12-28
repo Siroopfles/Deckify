@@ -18,11 +18,11 @@ import {
   DEFAULT_RPC_TIMEOUT_MS,
   RpcTimeoutError,
   RpcValidationError,
-  invokeOk,
   invokeValidated,
   isValidationFailureEnvelope,
   redactIssues,
 } from "./rpc/base";
+import { GenericOkResultSchema } from "../contracts/validators";
 import { audioRpc } from "./rpc/audio";
 import { ecosystemRpc } from "./rpc/ecosystem";
 import { libraryRpc } from "./rpc/library";
@@ -121,11 +121,11 @@ describe("core/rpc base & validators (100% branch coverage)", () => {
     await Promise.resolve();
   });
 
-  it("invokeValidated rejects transport error before timeout and invokeOk delegates", async () => {
+  it("invokeValidated rejects transport error before timeout and validates GenericOkResult", async () => {
     handlers.set("boom", async () => { throw new Error("transport fail"); });
     await expect(invokeValidated("boom", v.object({ ok: v.boolean() }))).rejects.toThrow("transport fail");
 
-    const okRes = await invokeOk("generic_ok", 1, "two");
+    const okRes = await invokeValidated("generic_ok", GenericOkResultSchema, 1, "two");
     expect(okRes.ok).toBe(true);
     expectLastCall("generic_ok", [1, "two"]);
   });

@@ -86,7 +86,6 @@ import {
 import {
   RpcTimeoutError,
   RpcValidationError,
-  invokeOk,
   invokeValidated,
   invokeValidatedWithSignal,
   isValidationFailureEnvelope,
@@ -509,7 +508,7 @@ describe("bannerBus, notifications, rpc/base, styles gap coverage", () => {
     expect(isValidationFailureEnvelope(failRes)).toBe(true);
 
     callableMock.mockRejectedValueOnce(new Error("transport"));
-    await expect(invokeOk("fail_m")).rejects.toThrow("transport");
+    await expect(invokeValidated("fail_m", schema)).rejects.toThrow("transport");
 
     callableMock.mockResolvedValueOnce({ ok: true });
     expect(await invokeValidatedWithSignal("ok_m", schema, undefined)).toEqual({ ok: true });

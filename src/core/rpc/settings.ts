@@ -137,9 +137,7 @@ export const settingsRpc = {
   getImage: (url: string): Promise<ImageResult | RpcValidationFailureEnvelope> => {
     const check = validateSafeUrl(url);
     if (!check.ok) {
-      return Promise.resolve(
-        createClientValidationError(check.error) as unknown as RpcValidationFailureEnvelope,
-      );
+      return Promise.resolve(createClientValidationError(check.error));
     }
     return invokeValidated<[string], ImageResult | RpcValidationFailureEnvelope>(
       "get_image",
@@ -214,6 +212,7 @@ export const settingsRpc = {
   ): Promise<RpcProfileBackupPreviewResult> => {
     const check = validateSafeFilename(filename);
     if (!check.ok) {
+      // Boundary cast: GenericOkResult vs RpcValidationFailureEnvelope error-shape mismatch; callers expect preview shape.
       return Promise.resolve(
         createClientValidationError(check.error) as unknown as RpcProfileBackupPreviewResult,
       );
@@ -232,6 +231,7 @@ export const settingsRpc = {
   ): Promise<ProfileBackupRestoreResult> => {
     const check = validateSafeFilename(filename);
     if (!check.ok) {
+      // Boundary cast: GenericOkResult vs RpcValidationFailureEnvelope error-shape mismatch; callers pass error to reportError(string).
       return Promise.resolve(
         createClientValidationError(check.error) as unknown as ProfileBackupRestoreResult,
       );
@@ -249,6 +249,7 @@ export const settingsRpc = {
   deleteProfileBackup: (filename: string, source?: RpcBackupSource): Promise<GenericOkResult> => {
     const check = validateSafeFilename(filename);
     if (!check.ok) {
+      // Boundary cast: GenericOkResult vs RpcValidationFailureEnvelope error-shape mismatch; callers pass error to reportError(string).
       return Promise.resolve(
         createClientValidationError(check.error) as unknown as GenericOkResult,
       );

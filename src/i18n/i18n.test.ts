@@ -66,6 +66,7 @@ describe("Deckify i18n engine (on-demand RPC loading)", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     setUiLanguage("auto");
     clearLoadedLocales();
     vi.unstubAllGlobals();
@@ -201,6 +202,26 @@ describe("Deckify i18n engine (on-demand RPC loading)", () => {
 
     setUiLanguage("invalid-locale" as unknown as "auto");
     expect(getUiLanguage()).toBe("auto");
+  });
+
+  it("falls back to English when get_locale hangs past DEFAULT_RPC_TIMEOUT_MS and allows retry", async () => {
+    vi.useFakeTimers();
+    getLocaleMock.mockImplementationOnce(() => new Promise(() => {}));
+
+    const pending = loadLocale("nl");
+    await vi.advanceTimersByTimeAsync(15000);
+    const fallbackDict = await pending;
+
+    expect(fallbackDict).toBe(en);
+    expect(isLocaleLoaded("nl")).toBe(false);
+
+    // inFlightLocales was cleared so a subsequent call retries and succeeds.
+    const nlDict = readLocaleJson("nl");
+    getLocaleMock.mockResolvedValueOnce({ ok: true, code: "nl", dictionary: nlDict });
+    const retried = await loadLocale("nl");
+    expect(retried).toEqual(nlDict);
+    expect(isLocaleLoaded("nl")).toBe(true);
+    expect(getLocaleMock).toHaveBeenCalledTimes(2);
   });
 
   it("syncNotificationSettings({ ui_language: 'nl' }) initializes i18n store to 'nl'", async () => {

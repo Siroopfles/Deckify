@@ -1,6 +1,5 @@
 export {
   RpcValidationError,
-  invokeOk,
   invokeValidated,
   invokeValidatedWithSignal,
   isValidationFailureEnvelope,

@@ -92,6 +92,7 @@ export class RpcValidationError extends Error {
   }
 }
 
+// Boundary cast: Valibot BaseSchema is invariant in its output generic; narrow widened schemas safely.
 export const asSchema = <T>(schema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>) =>
   schema as unknown as v.BaseSchema<unknown, T, v.BaseIssue<unknown>>;
 
@@ -181,6 +182,7 @@ export function invokeValidated<TArgs extends unknown[], TReturn>(
         };
         settled = true;
         clearTimeout(timer);
+        // Boundary cast: D-10 fail-closed envelope resolves RpcValidationFailureEnvelope regardless of TReturn.
         resolve(failure as unknown as TReturn);
       } catch (err) {
         if (settled) return;
@@ -199,16 +201,6 @@ export async function invokeValidatedWithSignal<TArgs extends unknown[], TReturn
 ): Promise<TReturn> {
   return withAbortSignal(invokeValidated(method, schema, ...args), signal);
 }
-
-export const invokeOk = <TArgs extends unknown[], TReturn = GenericOkResult>(
-  method: string,
-  ...args: TArgs
-): Promise<TReturn> =>
-  invokeValidated<TArgs, TReturn>(
-    method,
-    GenericOkResultSchema as unknown as v.BaseSchema<unknown, TReturn, v.BaseIssue<unknown>>,
-    ...args,
-  );
 
 export const FeatureStatusesUnionSchema = v.union([
   v.array(FeatureStatusSchema),

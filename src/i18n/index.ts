@@ -191,10 +191,22 @@ export async function loadLocale(locale: SupportedLocale): Promise<TranslationDi
   }
 
   const task = (async (): Promise<TranslationDictionary> => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { callable } = await import("@decky/api");
+      const [{ callable }, { DEFAULT_RPC_TIMEOUT_MS, RpcTimeoutError }] = await Promise.all([
+        import("@decky/api"),
+        import("../core/rpc/base"),
+      ]);
       const fetchLocale = callable<[string], unknown>("get_locale");
-      const raw = await fetchLocale(locale);
+      const raw = await Promise.race([
+        fetchLocale(locale),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new RpcTimeoutError("get_locale", DEFAULT_RPC_TIMEOUT_MS)),
+            DEFAULT_RPC_TIMEOUT_MS,
+          );
+        }),
+      ]);
       const parsed = v.safeParse(LocaleResultSchema, raw);
       if (parsed.success && parsed.output.ok && parsed.output.dictionary) {
         const dict = parsed.output.dictionary as unknown as TranslationDictionary;
@@ -203,8 +215,11 @@ export async function loadLocale(locale: SupportedLocale): Promise<TranslationDi
         return dict;
       }
     } catch {
-      // Fall back gracefully to English when backend RPC is unavailable.
+      // Fall back gracefully to English when backend RPC is unavailable or times out.
     } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
       inFlightLocales.delete(locale);
     }
     return en;

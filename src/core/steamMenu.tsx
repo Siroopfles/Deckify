@@ -35,7 +35,7 @@ interface MenuElement {
 
 interface RenderOutput {
   props?: {
-    children?: {
+    children?: MenuElement & {
       props?: {
         children?: MenuElement[];
       };
@@ -51,12 +51,15 @@ interface FiberNode {
   };
 }
 
+declare global {
+  interface Window {
+    __deckifySteamMenuV1?: State;
+  }
+}
+
 const REVISION = 1;
 const KEY = "__deckifySteamMenuV1";
-const state = (): State => {
-  const win = window as unknown as Record<string, State | undefined>;
-  return (win[KEY] ||= { entries: new Map() });
-};
+const state = (): State => (window[KEY] ||= { entries: new Map() });
 
 function ownedItem(item: unknown): boolean {
   const el = item as MenuElement | null | undefined;
@@ -201,6 +204,7 @@ function cloneWithInnerWrapper(params: {
   const { result, middle, childrenArr, element, innerWrapper } = params;
   const clonedElement = isValidElement(element)
     ? createElement(
+        // Boundary cast: Decky fiber component wrapper is typed as (...args: unknown[]) => unknown.
         innerWrapper as unknown as ComponentType<Record<string, unknown>>,
         {
           ...(element.props as Record<string, unknown>),
@@ -208,7 +212,9 @@ function cloneWithInnerWrapper(params: {
         },
       )
     : ({ ...element, type: innerWrapper } as MenuElement);
+  // Boundary cast: cloning Decky MenuElement array back into ReactNode[] tree slot.
   const nextChildren = [...childrenArr] as unknown as ReactNode[];
+  // Boundary cast: cloned ReactElement/MenuElement placed back into ReactNode children array.
   nextChildren[0] = clonedElement as unknown as ReactNode;
   const nextMiddle = isValidElement(middle)
     ? cloneElement(middle as ReactElement<Record<string, unknown>>, undefined, nextChildren)
@@ -217,6 +223,7 @@ function cloneWithInnerWrapper(params: {
     ? cloneElement(
         result as ReactElement<Record<string, unknown>>,
         undefined,
+        // Boundary cast: cloned middle MenuElement/ReactElement passed back as ReactNode child.
         nextMiddle as unknown as ReactNode,
       )
     : ({ ...result, props: { ...result.props, children: nextMiddle } } as RenderOutput);
@@ -256,7 +263,7 @@ function patchRenderResult(
     hooks.setInnerWrapper(innerWrapper);
   }
   return element.type === hooks.getInnerOriginal()
-    ? cloneWithInnerWrapper({ result, middle: middle as unknown as MenuElement, childrenArr, element, innerWrapper })
+    ? cloneWithInnerWrapper({ result, middle, childrenArr, element, innerWrapper })
     : result;
 }
 
@@ -264,7 +271,7 @@ function install(s: State): boolean {
   const root = document.getElementById("root");
   if (!root) return false;
   const node = findInReactTree(
-    getReactRoot(root as unknown as HTMLElement),
+    getReactRoot(root),
     (n: unknown) => (n as FiberNode | null)?.memoizedProps?.navID === "MainNavMenuContainer"
   ) as FiberNode | null;
   if (!node?.return?.type || typeof node.return.type !== "function") return false;
