@@ -10,21 +10,13 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 
 ## Current State
 
-- **Current Version:** v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features (shipped & archived 2026-12-15, tag `v0.9.0-beta.1`, Phases 39–45.1)
-- **Previous Baseline:** v0.8.0-beta.7 — CI Strict Quality Gates & PR #29 Closure (shipped 2026-12-13, PR #29 merged into `main`)
-- **Audit Baseline:** Principal-level code audit (`Deckify Complete Audit Report.md`) scored **4.9 / 10** overall across 12 maps (272 findings), establishing the remediation target for `v0.9.0-beta.2` before 1.0.
+- **Current Version:** v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening (shipped & archived 2026-12-29, tag `v0.9.0-beta.2`, Phases 46–50.1.1, `override_closeout`)
+- **Previous Baseline:** v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features (shipped & archived 2026-12-15, tag `v0.9.0-beta.1`, Phases 39–45.1)
+- **Audit Baseline:** Principal-level code audit (`Deckify Complete Audit Report.md`) scored **4.9 / 10** overall across 12 maps (272 findings), largely remediated in `v0.9.0-beta.2` with remaining gaps explicitly tracked in `MILESTONES.md`.
 
-## Current Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
+## Current Milestone: None (awaiting `/gsd-new-milestone`)
 
-**Goal:** Resolve all 272 findings across all 12 maps from `Deckify Complete Audit Report.md` with zero omissions, plus close the 8 deferred UAT/verification items from `v0.9.0-beta.1` (Phases 39, 41, 42, 44, 45).
-
-**Target features:**
-- **Phase 46 — Stop de Bloeding:** Critical data-loss, unintended shutdown, infinite loops, lockout traps, and release/CI integrity fixes (`FE-CORE-01..04,06,10`, `FE-FEAT-01,06..08`, `OPS-01..02,07`, `TEST-01`, `SH-02`, `APP-01..02,04,07..09`)
-- **Phase 47 — Security & `_root`-Hardening:** Backend, frontend, script, and supply-chain security hardening (SSRF, command/CSS/path injection, symlink protection, privilege separation, default-deny validation)
-- **Phase 48 — Contract-, Codegen- & i18n-Unificatie:** Single Source of Truth codegen (`DEFAULT_SETTINGS`, `RPC_SPECS`, JSON Schema `$ref`s, Valibot constraints, `settingsMeta.ts`, TS types) and i18n parity
-- **Phase 49 — Performance, Batterijduur, SteamOS UX & God-Component Splits:** Eliminate render/IPC storms, polish audio/lyrics/gamepad UX, and decompose god-components
-- **Phase 50 — Testsuite-Herbouw, CI-Gates, Docs & Site-Sync:** Replace test theater with real contract/VCR/RTL tests, tighten CI coverage/compliance gates, and sync docs/site/ADRs
-- **Phase 51 — Deferred `v0.9.0-beta.1` UAT & Verification Closure:** Close `42/44/45-UAT.md` and `39/41/42/44/45-VERIFICATION.md` on the hardened codebase
+Next recommended milestone: **v0.9.0-beta.3 / v1.0 RC** — close `v0.9.0-beta.2` known gaps (`lifecycle.py` 804L, `APP-05` QR flow, Phase `47`/`47.5` hardware UAT, Phase `48` re-verify, and `DEF-01`..`DEF-08`), bump `package.json` version, and complete final 1.0 readiness.
 
 ## Requirements
 
@@ -73,10 +65,17 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 - ✓ Frontend Engineering, Controller UX, Performance & i18n (`UI-01`–`UI-02`, `PERF-01`–`PERF-02`, `I18N-01`, `UX-01`–`UX-05`) — Focus-pinned `@tanstack/react-virtual` lists, `DeckifyErrorBoundary`, semantic CSS Loader tokens, `bannerBus` deduplication, 9-locale typed `useTranslation()`, docs-sync check, and `<= 1.50 MB` bundle budget — shipped in v0.8.0-beta.6 (Phases 35, 37.4)
 - ✓ Data Integrity, Offline Continuity & SteamOS Hardware Depth (`DATA-01`, `DATA-02`, `DATA-04`, `DATA-05`, `PLAT-01`–`PLAT-04`) — SQLite offline mutation outbox, battery-aware N+1 prefetch, SHA-256 Backup v2, SSD write coalescing/quotas, Game/Desktop/Headless mode detection, chord collision warnings, and `vdf_parser.py` hysteresis — shipped in v0.8.0-beta.6 (Phase 36)
 - ✓ Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary (`TEST-01`–`TEST-04`, `COMPAT-01`, `DX-01`, `ENG-01`, `ENG-02`, `ENG-05`) — Modular test pyramid, offline VCR/MSW cassettes, `hypothesis`/`fast-check` fuzzing, chaos & 24h soak harness, scoped mutation gates, `pyproject.toml`/ESLint AST guardrails, `docs/COMPATIBILITY.md`, and 11/11 live Steam Machine CDP canary — shipped in v0.8.0-beta.6 (Phase 37)
+- ✓ Audit Remediation & 1.0 Hardening (`v0.9.0-beta.2`, Phases 46–50.1.1, `override_closeout`) — Fixed critical data-loss/shutdown/loop bugs, hardened `_root`/OAuth/SSRF/injection paths, bumped `@decky/ui` 5 / `@decky/api` 1.2 (code level), unified SSOT codegen + `SettingsV2` + `useSyncExternalStore` i18n (`get_locale` 15s timeout), removed `invokeOk`, decomposed monoliths (backend & frontend), replaced test theater with real RTL/pytest/FakeClock/VCR suites, tightened CI gates & live 2-layer CDP verification — shipped in v0.9.0-beta.2 (2026-12-29)
 
 ### Active
 
-- `v0.9.0-beta.2`: Complete Principal-Level Audit Remediation — all 272 findings across 12 maps (`CORE`, `RPC`, `INT`, `DOM`, `FEAT`, `CONT`, `FE-CORE`, `APP`, `FE-FEAT`, `SH`, `TEST`, `OPS`) + 8 deferred `v0.9.0-beta.1` UAT/verification items (`DEF-01`..`DEF-08`). See `.planning/REQUIREMENTS.md` and `.planning/ROADMAP.md`.
+- Close known gaps carried forward from `v0.9.0-beta.2` (**priority #1: `APP-05` Auth / OAuth QR "Add Account" flow**):
+  - **`APP-05` (Priority):** Fix OAuth QR "Add Account" flow in `src/app/qam/QuickAccessMenu.tsx:358,424` (missing QR modal + missing `.catch()` on line 424) and `src/app/modal/modalTabRenderer.tsx:360-372` (pass `onStartLogin` to `<OnboardingWizardModal>`)
+  - `py_modules/domains/audio/lifecycle.py` 804L > 800 budget (`check_file_size.py`)
+  - Phase 47 (`47-VERIFICATION.md`, 31-item hardware UAT) & Phase 47.5 (`@decky/ui` 5 hardware UAT + `VERIFICATION.md`)
+  - Phase 48 stale verification fingerprint refresh after `50.1.1`
+  - Phase 51 (`DEF-01`..`DEF-08` deferred `v0.9.0-beta.1` UAT/verification closure)
+  - Version metadata bump (`package.json` `0.8.0-beta.6` → release target)
 
 ### Out of Scope
 
@@ -148,4 +147,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after starting v0.9.0-beta.2 milestone*
+*Last updated: 2026-12-29 after v0.9.0-beta.2 milestone*

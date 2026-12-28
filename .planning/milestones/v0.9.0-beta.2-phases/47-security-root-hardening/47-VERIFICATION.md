@@ -19,6 +19,10 @@ human_verification:
   - test: "Volledige hardware-UAT op Steam Deck / Steam Machine (zie sectie Human Verification Required: OAuth QR + client_id offer/confirm, librespot UID-1000 playback/onevent/sink, offline/SD, voice, local_player/mpv, backup restore, EQ, pocket mode, HA LAN, WoL, flatpak, soundtrack, cutscene, frontend GamepadUI/TV/Jam QR/QueueTab, install.sh, CDP harness, systemctl poweroff)"
     expected: "Alle genoemde flows werken op het apparaat; niets draait als root dat als deck (UID 1000) hoort te draaien"
     why_human: "Runuser/PipeWire/D-Bus/sysfs/CEF-gedrag is alleen op echte SteamOS-hardware observeerbaar"
+audit_acknowledged:
+  milestone: v0.9.0-beta.2
+  at: 2026-12-29
+  status: human_needed
 ---
 
 # Phase 47: Security & `_root`-Hardening Verificatierapport

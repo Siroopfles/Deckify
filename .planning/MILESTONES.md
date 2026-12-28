@@ -1,5 +1,41 @@
 # Milestones
 
+## v0.9.0-beta.2 Audit Remediation & 1.0 Hardening (Shipped: 2026-12-29)
+
+**Phases completed:** 8 phases, 59 plans, 37 tasks
+**Closeout type:** `override_closeout` — Known verification overrides: 1 newly acknowledged, 50 carried forward from a prior close (see STATE.md Deferred Items)
+
+### Known Gaps
+
+- **`check_file_size.py` regression (`OPS-10`):** `py_modules/domains/audio/lifecycle.py` is 804 lines (> 800 budget) after commit `86782f20`.
+- **`APP-05` OAuth QR "Add Account" flow:** `QuickAccessMenu.tsx:358,424` and `modalTabRenderer.tsx:360-372` discard `landing_url` without showing a QR modal.
+- **Phase 47 (`47-VERIFICATION.md`):** `human_needed` — 31-item hardware UAT open; `47-VALIDATION.md` still `draft`.
+- **Phase 47.5 (`@decky/ui` 5 / `@decky/api` 1.2):** code-complete, missing `VERIFICATION.md`/`VALIDATION.md` and Decky 4.0.0 / 3.3.1 hardware UAT.
+- **Phase 48 (`init.manager`):** `verification_status: stale` after `50.1.1` edits to `src/core/rpc/{base,index,settings}.ts` and `src/i18n/index.ts`.
+- **Phase 51 (`DEF-01`..`DEF-08`):** 8 deferred `v0.9.0-beta.1` UAT/verification items not yet started.
+- **Metadata hygiene:** `REQUIREMENTS.md` had 5/283 checkboxes checked; `package.json` version still `0.8.0-beta.6`.
+
+**Key accomplishments:**
+- Aligned all four destructive frontend-to-backend RPC wrappers 1:1 with Python mixins, redacted Valibot `.input` payload logging, added default RPC timeout and `withAbortSignal` settled guards, and fixed the Sleep Timer Power-Off toggle.
+- Stabilized store derived selectors, `useTranslation()` handles, modal unmount/pagination lifecycles, and QAM profile-switcher callbacks to stop infinite re-renders, double-close corruption, and clock-tick RPC churn.
+- Dual-unlock Pocket Mode (`L1+R1` + `pointerId` touch-hold + keyboard fallback) with suspend-jump resets, persistent Gamescope composition, strict PlaylistCleaner position validation/deduplication, and OnboardingWizardModal focus/Escape handling.
+- Unified Python contracts, `SettingsV2` v2-only persistence, pure-stdlib `scripts/codegen.py` SSOT generation (11 artifacts with LF endings), and atomic `SyncedLine.time_ms` rename.
+- Fixed `refresh_local_track_metadata`, `enter_pocket_mode`, and `get_track_canvas` backend RPC bugs, brought `RPC_SPECS` into 1:1 parity with all 178 `main.Plugin` public callables, aligned violated `v.strictObject` response contracts under D-13, and added `tests/contract/test_codegen_contracts.py`.
+- Geconsolideerde coverage-config (`pyproject.toml` met `branch = true`, `.coveragerc` verwijderd), per-laag Python-ratchet, `jsdom`/`@testing-library/react`-harness met echte React 18.3.1 `SilentBanner`-spike (13/13 groen) en ESLint-cap verlaagd naar 118 (0 errors, 118 warnings; 74/74 Vitest-bestanden, 844/844 tests groen).
+- FakeClock fixture ingevoerd en alle 29 non-zero sleeps in rpc/features-tests verwijderd (37.49s → 23.76s), `py_modules/rpc` op 100.00% lines + branches gebracht (ratchet floor → 100.0), en gerichte tests toegevoegd voor `py_modules/features` (78.61% → 79.27%).
+- `main.py` op 100,00% lines & branches (ratchet 100.0), alle 6 `50-07`-sleep-bestanden sleep-vrij met geschrompelde allowlists, en `py_modules/integrations` opgetrokken van 78,94% naar ~82,02% combined (ratchet 78.0 → 81.0).
+- `contracts` op 100.00% statements en branches (floor 100.0), nul echte sleeps en nul ongemotiveerde pragmas in de gehele Python-codebase (beide allowlists leeg).
+- Alle 18 niet-settings feature-testbestanden gemigreerd naar echte React + jsdom + RTL (met MSW in `DiscoveryTab.test.tsx`), echte click-propagatiebug in `QueueTab.tsx` gefixt, ESLint-cap verlaagd van 95 naar 70 (0 errors, 70 warnings) en per-file coverage-baseline voor alle 27 niet-settings `src/features/`-bestanden vastgelegd.
+- Hardened `install.sh`, `uninstall.sh`, and `deploy.sh` restgaps under `set -eu` / `set -euo pipefail`, tar link/special-entry rejection with staging re-check, Deckify marker validation with orphaned librespot cleanup, and parametrized `DECK_USER`/`DECK_DIR`, proven with fake-HOME and stubbed-SSH unit tests.
+- Alle nieuwe kwaliteits- en veiligheidsgates staan blokkerend in CI, permissions zijn per job gescoped, file-size overschrijdingen zijn gesplitst zonder allowlist te verruimen, en ruleset `28869787` (`main-protection`) op `Siroopfles/Deckify` vereist nu alle 12 checks.
+- Live two-layer CDP verification is now active on the Steam Machine (`deck@192.168.178.208:22`), with `playwright@1.66.1` exact-pinned, a blocking feature smoke passing 11/11 with 0 RPC warnings, and Phase 46 promoted out of draft.
+- Decomposed all 3 over-budget `py:core` monoliths (`config.py`, `settings_rpc.py`, `resilience.py`) into strictly typed, downward-only core siblings, shrinking `scripts/check_file_size.py` `ALLOWLIST` from 33 to 30 entries while holding 100.00% `core` branch coverage.
+- 15s timeout-wrapper op `get_locale`, dode `invokeOk`-export verwijderd met behoud van contract-regressiecheck, en overbodige `as unknown as` boundary-casts opgeschoond.
+- Tightened `21-phase41-studio.mjs` waits with a 180s CDP `runBudgetMs`, migrated `search_history` persistence to v2 `playback.search_history`, and made boot startup/process monitoring backend-aware with intentional-stop guards.
+- Voltooid (7/7 JS/TS/contract/build/bundle gates groen, gerichte Python-tests groen, `test_py_r7_domains_c.py` Windows `SIGCONT`-guard gefixt, en `48-VALIDATION.md` + `49-VALIDATION.md` gepromoveerd naar `validated` / `nyquist_compliant: true`).
+
+---
+
 ## v0.9.0-beta.1 UI/UX Revamp, Settings Overhaul & Next-Gen Features (Shipped: 2026-12-15)
 
 **Phases completed:** 8 phases, 47 plans, 44 tasks

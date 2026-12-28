@@ -157,6 +157,39 @@
 
 ---
 
+## Milestone: v0.9.0-beta.2 — Audit Remediation & 1.0 Hardening
+
+**Shipped:** 2026-12-29 (`override_closeout`)
+**Phases:** 8 (Phases 46–50.1.1) | **Plans:** 59 | **Tasks:** 37
+
+### What Was Built
+- **Stop de Bloeding (Phase 46):** Fixed destructive RPC contract swaps, data-loss bugs (`clean_playlist_tracks`/`undo_playlist_clean`), infinite render/RPC loops, sleep timer/Pocket Mode lockouts, and release/CI integrity issues.
+- **Security & `_root`-Hardening (Phase 47 & 47.5):** Hardened `_build_deck_command` UID 1000 execution, `resolve_allowed_user_dir`, OAuth CSRF/nonce + `pending_client_id` offer/confirm, 0-arg `install_voice_binary`, SSRF/injection guards, and bumped `@decky/ui ^5.0.4` + `@decky/api ^1.2.0` (code level).
+- **Contract, Codegen & i18n Unification (Phase 48):** Single Source of Truth codegen (`scripts/codegen.py`), `SettingsV2` v2-only persistence (131/131 keys), 1:1 `RPC_SPECS` parity across 178 `Plugin` callables, strict Valibot validators, and `useSyncExternalStore` i18n.
+- **Performance, UX & God-Component Splits (Phase 49 & 50.1):** Leaf isolation for clock/spectrum/voice storms, strict `findLocalDeckDevice`, dual karaoke+romanization, and decomposed backend/frontend monoliths.
+- **Testsuite Rebuild, CI Gates & Tech Debt (Phase 50 & 50.1.1):** Removed test theater, introduced `FakeClock`/RTL/VCR suites, made CI gates blocking (ruleset `28869787`), activated 2-layer live Steam Machine CDP verification, added 15s timeout to `get_locale`, removed `invokeOk`, and promoted `48`/`49` `VALIDATION.md`.
+
+### What Worked
+- **Blocking static gates:** `codegen.py --check`, `check_test_theater.py`, `check_import_layering.py`, `check_decky_compliance.py`, and `check_test_parity.py` kept regressions visible during large refactors.
+- **Two-layer live CDP verification:** Running modular CDP suites on the live Steam Machine caught real timing and UX bugs (`21-phase41-studio`, `QuickAccess_uid2` target wait).
+
+### What Was Inefficient
+- **Shared-file drift & metadata lag:** `50.1.1-02` pushed `py_modules/domains/audio/lifecycle.py` to 804 lines (> 800 budget) and left Phase 48's digest stale; `REQUIREMENTS.md` checkboxes and `SUMMARY.md` `requirements-completed` fell out of sync across 283 items.
+- **Unfinished hardware UAT & deferred items:** Phase 47 (31-item UAT), Phase 47.5 (`@decky/ui` 5 UAT), and Phase 51 (`DEF-01`..`DEF-08`) remained open at closeout (`override_closeout`).
+
+### Patterns Established
+- **Zero `invokeOk` production/test usage:** Every RPC goes through Valibot-validated `invokeValidated()` in `src/core/rpc/base.ts`.
+- **Dynamic timeout-guarded lazy imports:** Avoid circular imports while preserving `RpcTimeoutError` guarantees (`src/i18n/index.ts`).
+
+### Key Lessons
+1. Run `check_file_size.py` after every late fix commit, not only during decomposition phases.
+2. Audit cross-phase E2E flows (`APP-05` "Add Account" QR) whenever refactoring shared QAM/Onboarding components.
+
+### Cost Observations
+- Timeline: 14 days (2026-12-15 → 2026-12-29), 302 commits, 961 files changed (+203,649 / -66,828 lines)
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -168,6 +201,7 @@
 | v0.6 | 7 | 14 | Stream-isolated PipeWire DSP/docking, pure-Python D-Bus MPRIS2, `--onevent` push resilience, and 100% Nyquist compliance |
 | v0.7 | 13 | 98 | Unified CDP Platform Bridge, TV Split-View + `parec` visualizer, Offline Travel Mode, Queue/Playlist Studio, Stats & Backups |
 | v0.8.0-beta.6 | 12 | 66 | 51-pillar + Group J modernization: domain packages, codegen contracts, Playback FSM, SQLite WAL, resilience/PipeWire hardening, SAST/SLSA CI, i18n, test pyramid, shim removal & 11/11 live CDP canary |
+| v0.9.0-beta.2 | 8 | 59 | Audit remediation: `_root`/security hardening, `@decky/ui` 5 code compat, SSOT codegen, `invokeOk` removal, test theater rebuild, blocking CI gates & monolith splits (`override_closeout`) |
 
 ### Cumulative Quality
 
@@ -178,6 +212,7 @@
 | v0.6 | 175 (16 files) | 547 | 17,581 TS + 11,028 Python |
 | v0.7 | 475 (36 files) | 846 | 48,477 TS + 22,105 Python |
 | v0.8.0-beta.6 | 561+ (53 files) | 840+ | 60,896 TS + 30,725 Python |
+| v0.9.0-beta.2 | 1,654 cases (parity) | 2,564 cases (parity) | — |
 
 ### Top Lessons (Verified Across Milestones)
 

@@ -2,40 +2,37 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.2
 milestone_name: Audit Remediation & 1.0 Hardening
-current_phase: 47
-current_phase_name: security & `_root` hardening
-status: executing
+status: Awaiting next milestone
 stopped_at: Phase 50.1.1 complete, ready to execute Phase 47
-last_updated: "2026-12-28T21:43:04.265Z"
-last_activity: 2026-12-28
-last_activity_desc: Phase 50.1.1 complete, transitioned to Phase 47
-state_head: c8f532451958db6d5c11a7317de833f0452306d3
+last_updated: "2026-12-28T23:24:59.371Z"
+last_activity: 2026-12-29
+last_activity_desc: Milestone v0.9.0-beta.2 completed and archived
+state_head: 831aa3c2e7d1dfcb11873f8f21e62b33b5e047f9
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 59
   completed_plans: 58
   percent: 63
+current_phase: 47
+current_phase_name: security & `_root` hardening
 ---
 
 # Project State
 
 ## Project Reference
 
-See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-13)
+See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-29)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 50.1 — Monolith Decomposition & Dead-Code Cleanup
+**Current focus:** Awaiting next milestone (`/gsd-new-milestone`) — known gaps from `v0.9.0-beta.2` recorded below and in `MILESTONES.md`
 
 ## Current Position
 
-Phase: 47 — security & `_root` hardening
-Plan: 7
-Status: Ready to execute
-Last activity: 2026-12-28 — Phase 50.1.1 complete, transitioned to Phase 47
-Progress note: progress frontmatter counts executed plans (11/11 = phase 46 5/5 + phase 47 6/6, code/test level); completed_phases 1/2 because phase 47 is not shipped until hardware UAT passes and the operator merges. Phase 47.5 is code-complete on this branch and not counted in the 11 plans.
-Also planned: Phase 50 (Testsuite-Herbouw, CI-Gates, Docs & Site-Sync) — 19 plans
-
+Phase: Milestone v0.9.0-beta.2 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-29 — Milestone v0.9.0-beta.2 completed and archived
 
 ## Performance Metrics
 
@@ -244,6 +241,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| verification_gaps | Phase 47: `47-VERIFICATION.md` (31-item hardware UAT open) | human_needed | 2026-12-29 | v0.9.0-beta.2 |
 | uat_gaps | Phase 42: `42-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
 | uat_gaps | Phase 44: `44-UAT.md` (2 pending scenarios — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
 | uat_gaps | Phase 45: `45-UAT.md` (1 pending scenario — pickup in next milestone) | testing | 2026-12-15 | v0.9.0-beta.1 |
@@ -267,6 +265,4 @@ Resume file: .planning/phases/50.1-monolith-decomposition-dead-code-cleanup/50.1
 
 ## Operator Next Steps
 
-- Run 31-item hardware UAT in 47-VERIFICATION.md (plus 47.5 Decky Loader 4 checklist) on Steam Deck / Steam Machine
-- Confirm real CI workflow runs on this branch (ci/release/deploy-pages/codacy); coverage thresholds remain red by design (Python ~91.6%, Vitest ~92.6% vs 95%, phase 49/50) and were not lowered
-- Operator decides merge of muse/phase-47-verify-47-01 into gsd/phase-47-security-root-hardening (phase not shipped until UAT passed + merge); remove the temporary fine-grained PAT after merge
+- Start the next milestone with `/gsd-new-milestone` (**priority #1:** fix `APP-05` OAuth QR "Add Account" auth flow in `QuickAccessMenu.tsx` & `OnboardingWizardModal`, plus `lifecycle.py` 804L > 800 budget)
