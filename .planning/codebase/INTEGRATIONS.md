@@ -1,96 +1,168 @@
 ---
-last_mapped_commit: f8defec7206b337ccec032ac6a11b40649e888bd
-last_mapped_at: 2026-11-26
+last_mapped_commit: 76dfeadcd678503a8be4a399ce9875758687d9df
+last_mapped_at: 2026-12-29
 ---
-</Technology Stack>
-<External Integrations>
-**Analysis Date:** 2026-11-26
+# External Integrations
+
+**Analysis Date:** 2026-12-29
 
 ## APIs & External Services
 
-**Music & Playback:**
-- Spotify Web API (`https://api.spotify.com/v1`) - Playback state, queue, devices, playlists, albums, artists, saved tracks, podcasts/episodes, search, and radio (`py_modules/spotify.py`, `py_modules/common.py`)
-  - SDK/Client: Custom Python stdlib `urllib.request` HTTP client (`py_modules/spotify.py`)
-  - Auth: OAuth 2.0 PKCE user access token (`Authorization: Bearer <token>`)
-- Spotify Image CDN (`https://i.scdn.co/image/`, `https://mosaic.scdn.co/300/`) - Album, playlist, and podcast cover art (`py_modules/images.py`, `py_modules/cdp_bridge.py`)
-  - Proxied through `py_modules/images.py` into base64 Data URIs / local cache to comply with Steam CEF Content Security Policy (CSP)
-- Steam Store CDN (`https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/library_600x900.jpg`) - Game cover art for detected Steam library games in Soundtrack / Game EQ binding (`py_modules/vdf_parser.py`)
+**Music Streaming & Discovery:**
+- **Spotify Web API** - Playback control, player state polling, devices, library (playlists, albums, artists, liked songs, podcasts), queue, search, audio features
+  - Client: Pure-stdlib `urllib.request` with TLS context `_API_SSL_CTX` and redirect blocking (`py_modules/integrations/spotify/client.py`, `py_modules/core/config.py`)
+  - Base URL: `https://api.spotify.com/v1` (`SPOTIFY_API_BASE`)
+  - Auth: OAuth 2.0 PKCE Bearer token (`access_token` / `refresh_token` stored in `tokens.json`)
+- **Spotify Partner / Pathfinder GraphQL API (via CDP)** - Home/browse discovery shelves and rich metadata not exposed on public Web API
+  - Client: Evaluated inside Spotify Desktop Flatpak via Chrome DevTools Protocol (`py_modules/integrations/cdp/discovery.py`, `py_modules/integrations/cdp/discovery_dom.py`)
+  - Endpoint: `https://api-partner.spotify.com/pathfinder/v1/query`
+  - Auth: Active Spotify Desktop session token inside `com.spotify.Client`
+- **Spotify Connect Engine (`librespot`)** - Headless playback target receiving audio stream and emitting track/state events over local AF_UNIX socket (`--onevent`)
+  - Binary: `bin/librespot` (`v0.8.0`), managed by `py_modules/domains/audio/engine.py` and `py_modules/domains/audio/lifecycle.py`
+  - Event IPC: `py_modules/core/resilience.py` (`LibrespotEventServer`) + `py_modules/core/resilience_events.py` (`onevent/onevent.sock`, `librespot-event.sh`)
+- **ReccoBeats Audio Features API (optional fallback)** - BPM, energy, musical key/mode fallback when Spotify audio features are unavailable
+  - Client: `urllib.request` with no-redirect handler and `10s` monotonic waterfall deadline (`py_modules/domains/library/audio_features.py`)
+  - Endpoint: `https://api.reccobeats.com/v1/audio-features` (chunks of 40, cached in SQLite `audio_features_cache` with 24h negative TTL)
+  - Auth: None
 
-**Lyrics Providers (Fallback Chain in `py_modules/spotify.py`):**
-- LRCLIB (`https://lrclib.net`) - Primary synced/plain lyrics API (uses `User-Agent: Deckify/0.3.0 (https://github.com/Siroopfles/Deckify)`)
-- NetEase Cloud Music (`http://music.163.com/api/search/get/web`, `http://music.163.com/api/song/lyric`) - Secondary synced lyrics fallback
-- Textyl (`https://api.textyl.co/api/lyrics`) - Tertiary synced lyrics fallback
-- Lyrics.ovh (`https://api.lyrics.ovh/v1/`) - Plain lyrics fallback
+**Lyrics Providers (Waterfall, `py_modules/integrations/spotify/lyrics_client.py`):**
+- **LRCLIB** - Primary synced/plain lyrics source (`https://lrclib.net`, custom `User-Agent: Deckify/0.3.0 (https://github.com/Siroopfles/Deckify)`, circuit breaker protected)
+- **NetEase Cloud Music** - Fallback search & lyric endpoints (`https://music.163.com/api/search/get/web`, `https://music.163.com/api/song/lyric`, `3.5s` timeout)
+- **Textyl** - Fallback synced lyrics (`https://api.textyl.co/api/lyrics`, `3.5s` timeout)
+- **lyrics.ovh** - Fallback plain lyrics (`https://api.lyrics.ovh/v1/...`, `3.5s` timeout)
+- All requests use pure-stdlib `urllib.request` with `_API_SSL_CTX`, no-redirect enforcement, and bounded response reads (`MAX_LYRICS_BYTES = 2 MB`)
 
-**Local Process & IPC Bridges:**
-- `librespot` (`bin/librespot`, `v0.8.0`) - Headless Spotify Connect audio engine spawned by `main.py` (`py_modules/engine.py`), reporting track/playback events via `--onevent` shell script (`py_modules/resilience.py`) over Unix domain socket (`onevent.sock`)
-- Official Spotify Linux Client (`com.spotify.Client` Flatpak) - Optional audio backend controlled via Chrome DevTools Protocol (CDP) on `http://127.0.0.1:9229/json` and WebSocket (`py_modules/cdp_bridge.py`, `py_modules/engine.py`)
-- MPRIS2 D-Bus Service (`org.mpris.MediaPlayer2.deckify` on `DBUS_SESSION_BUS_ADDRESS`) - Pure-Python D-Bus wire-protocol server (`py_modules/mpris.py`) exposing media metadata and playback controls to SteamOS / Linux desktop
-- PipeWire / PulseAudio (`pactl`, `pw-cli`, `pipewire`) - Volume control, auto-ducking, dock audio sink switching (`py_modules/volume.py`, `py_modules/dock.py`, `py_modules/device.py`), and 10-band biquad filter-chain EQ (`py_modules/equalizer.py`)
-- Linux HID / Input Subsystem (`/dev/hidraw*`, `/dev/input/event*`) - Passive read-only (`O_RDONLY | O_NONBLOCK`) controller watcher for Steam Deck & Triton gamepad chords (`py_modules/input_watch.py`)
+**Media & CDN Proxy (Steam CEF CSP Bypass):**
+- **Spotify & Steam Image/Canvas CDNs** - Fetched server-side and returned as Base64 `data:image/*` URIs (or validated HTTPS URLs for Canvas videos) because Steam CEF blocks direct external image URLs
+  - Implementation: `py_modules/integrations/images/proxy.py`, `py_modules/integrations/cdp/canvas.py`
+  - Exact host allowlist (`ALLOWED_IMAGE_HOSTS`): `i.scdn.co`, `mosaic.scdn.co`, `image-cdn-ak.spotifycdn.com`, `image-cdn-fa.spotifycdn.com`, `image-cdn-ak.spotifycdn.net`, `image-cdn-fa.spotifycdn.net`, `wrapped-images.spotifycdn.com`, `seed-mix-image.spotifycdn.com`, `seeded-session-images.scdn.co`, `pickasso.spotifycdn.com`, `charts-images.scdn.co`, `lineup-images.scdn.co`, `newjams-images.scdn.co`, `thisis-images.spotifycdn.com`, `lexicon-assets.spotifycdn.com`, `daily-mix.scdn.co`, `t.scdn.co`, `canvaz.scdn.co`, `cdn.cloudflare.steamstatic.com`, `shared.fastly.steamstatic.com`, `shared.akamai.steamstatic.com`, `steamcdn-a.akamaihd.net`, `store.steampowered.com`, `cdn.steampowered.com`
+  - SSRF protection: DNS resolved once and verified globally routable (`ip.is_global`), rejecting loopback/private/link-local/multicast/zone-scoped IPs
+  - `local-cover://` scheme also supported for embedded local music artwork (`MAX_LOCAL_COVER_BYTES = 2 MB`)
+
+**Software & Model Distribution (User-Triggered Downloads):**
+- **Flathub** - Registers remote and installs optional Spotify Desktop Flatpak (`com.spotify.Client`) in UID 1000 user scope (`py_modules/features/flatpak_installer.py`)
+  - URL: `https://dl.flathub.org/repo/flathub.flatpakrepo` via `/usr/bin/flatpak`
+- **GitHub Releases (`ggml-org/whisper.cpp`)** - Optional offline STT binary (`whisper-bin-ubuntu-x64.tar.gz`, pinned tag `b5130`, mandatory SHA-256 verification before extraction, allowlisted tarball members) (`py_modules/features/voice/models.py`)
+- **HuggingFace (`ggerganov/whisper.cpp`)** - Optional GGML Whisper models (`tiny` 75 MB, `base` 142 MB, `small` 466 MB) pinned to immutable revision `5359861c739e955e79d9a303bcbc70fb988958b1` with mandatory SHA-256 verification (`py_modules/features/voice/models.py`)
+  - Download host allowlist: `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `huggingface.co`, `cdn-lfs.huggingface.co`, `cdn-lfs-us-1.huggingface.co`, `cas-bridge.xethub.hf.co`
+
+**Home Automation (Outgoing Events):**
+- **Home Assistant HTTP Webhook & MQTT 3.1.1 QoS 0** - Optional event emitter for `play`, `pause`, `stop`, `track_change`, `volume_change`, `game_start`, `game_stop`, `test` (`py_modules/features/ha_emitter.py`)
+  - Implementation: Pure-stdlib `urllib.request` (redirects disabled) and raw TCP/TLS MQTT 3.1.1 packet encoder (`DEFAULT_MQTT_PORT = 1883`, `DEFAULT_MQTT_TOPIC = "deckify/events"`)
+  - Security policy: Restricted to RFC1918 LAN IPs and `.local` mDNS names unless `allow_non_local` is enabled; loopback/link-local/cloud metadata (`169.254.169.254`) unconditionally blocked
+  - Auth/Secrets: Dedicated `ha_secrets.json` (excluded from backups by `py_modules/features/backup_sanitize.py`)
+
+**GitHub API (CI / Pages Build Only):**
+- **GitHub REST API** - Fetches recent releases and CI workflow run status during GitHub Pages build (`.github/workflows/deploy-pages.yml`)
+  - Auth: `${{ github.token }}`
+  - Endpoints: `https://api.github.com/repos/Siroopfles/Deckify/releases`, `https://api.github.com/repos/Siroopfles/Deckify/actions/workflows/ci.yml/runs`
+
+## Local OS & IPC Integrations
+
+**Audio & Media Daemons:**
+- **PipeWire / PulseAudio** - Sink discovery, default sink switching (docked USB-DAC/HDMI, Bluetooth profiles), stream routing, volume fading, EQ filter-chain (`deckify_eq_sink` in `eq-filter-chain.conf`), cutscene audio ducking, 16-band spectrum capture, microphone recording (`parec`)
+  - Binaries: `/usr/bin/pactl`, `/usr/bin/parec`, `/usr/bin/pipewire`, `/usr/bin/pw-cli`, `/usr/bin/pw-dump`
+  - Modules: `py_modules/domains/audio/engine.py`, `py_modules/domains/playback/volume.py`, `py_modules/features/equalizer.py`, `py_modules/features/equalizer_config.py`, `py_modules/features/dock.py`, `py_modules/features/bluetooth_profiles.py`, `py_modules/features/cutscene.py`, `py_modules/features/spectrum.py`, `py_modules/features/voice/recorder.py`
+- **D-Bus / MPRIS2** - Exposes `org.mpris.MediaPlayer2.deckify` on the user session bus via a pure-Python D-Bus binary wire protocol codec (`py_modules/integrations/mpris/dbus_wire.py`, `py_modules/integrations/mpris/worker.py`, `py_modules/integrations/mpris/worker_manager.py`, `py_modules/integrations/mpris/service.py`); also interacts with `/usr/bin/busctl` and `/usr/bin/mpris-proxy`
+
+**Spotify Desktop Flatpak (Optional Backend):**
+- **Chrome DevTools Protocol (CDP)** - Controls `com.spotify.Client` and inspects DOM/Cosmos/GraphQL state over local WebSocket/HTTP (`http://127.0.0.1:9229/json`, `SPOTIFY_CDP_PORT = 9229`)
+  - Modules: `py_modules/integrations/cdp/client.py`, `discovery.py`, `discovery_dom.py`, `player.py`, `library.py`, `jam.py`, `offline.py`, `canvas.py`, `cache.py`
+  - Config/cache paths: `~/.var/app/com.spotify.Client/config/spotify`, `~/.var/app/com.spotify.Client/cache/spotify`
+
+**SteamOS Hardware & Client:**
+- **Steam VDF / ACF Local Files** - Parses binary `shortcuts.vdf` and text `libraryfolders.vdf` / `appmanifest_*.acf` to discover installed Steam and Non-Steam games (`py_modules/integrations/steam/vdf_parser.py`)
+- **Controller Input (`hidraw` / `evdev`)** - Read-only passive watcher (`O_RDONLY | O_NONBLOCK`, never grabs device) for Steam Deck (`28de:1205`), Steam Controller 2026 / Triton (`28de:1302-1305`), and third-party gamepads (`py_modules/integrations/steam/input_watch.py`)
+- **Desktop/System Utilities** - `/usr/bin/systemctl` (poweroff for sleep timer), `/usr/bin/brightnessctl` (pocket mode), `/usr/bin/kwin_wayland` (Desktop mode Spotify client), `/usr/bin/openssl` (self-signed HTTPS cert for local OAuth callback server), `/usr/bin/ping` & raw UDP port 9 magic packets (Wake-on-LAN in `py_modules/features/wol.py`)
+
+**Network & Discovery:**
+- **mDNS / Zeroconf** - Used by `librespot` (`with-libmdns` feature) and local QR OAuth server hostname resolution (`_get_mdns_host()` in `py_modules/integrations/spotify/oauth_server.py`)
+- **Wake-on-LAN (LAN UDP)** - Sends magic packets to RFC1918 LAN targets (`py_modules/features/wol.py`, default port `9`, reachability check port `22`)
 
 ## Data Storage
 
 **Databases:**
-- None (no SQL/NoSQL database)
+- **SQLite 3 (WAL mode)** - Embedded local persistence via stdlib `sqlite3` (`py_modules/core/db.py`, `py_modules/core/storage_schema.py`, migrations `py_modules/core/migrations/v1.py`–`v4.py`, `SCHEMA_VERSION = 4`)
+  - Integrity: Header check + `PRAGMA quick_check` + automatic quarantine of corrupt `-wal`/`-shm`/DB files
+  - Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`
+  - Tables: `schema_migrations`, `listening_stats_daily`, `lyrics_offsets`, `queue_metadata`, `session_bookmarks`, `cache_index`, `offline_mutation_outbox`, `local_tracks`, `playlist_cleaner_snapshots`, `audio_features_cache`, `play_history`, `artist_releases_cache`
+  - Legacy migration: One-time import of `listening_stats.json`, `lyrics_offsets.json`, `session_bookmark.json`, `discovery_mixes.json`, `offline_downloads.json` (renamed to `*.migrated.bak`)
 
 **File Storage:**
-- Local filesystem JSON and binary cache:
-  - `DECKY_PLUGIN_SETTINGS_DIR/settings.json` - Atomic JSON persistence for user preferences, OAuth tokens, pinned playlists, game audio profiles, and chord bindings (`py_modules/common.py`)
-  - `DECKY_PLUGIN_RUNTIME_DIR/cache/` - Disk cache for proxied cover art (`py_modules/images.py`)
-  - `DECKY_PLUGIN_RUNTIME_DIR/session_bookmark.json` - Saved playback position/context for sleep-wake recovery and travel mode (`py_modules/resilience.py`)
-  - `DECKY_PLUGIN_SETTINGS_DIR/eq-filter-chain.conf` - Generated PipeWire filter-chain configuration (`py_modules/equalizer.py`)
-  - Steam VDF files (`libraryfolders.vdf`, `appmanifest_*.acf`, `shortcuts.vdf`) - Read-only parsing for installed Steam & non-Steam games (`py_modules/vdf_parser.py`)
+- Local filesystem only (no cloud storage)
+- Settings & secrets: `DECKY_PLUGIN_SETTINGS_DIR` (`settings.json`, `tokens.json`, `profiles.json`, `profiles/`, `ha_secrets.json`, `eq-filter-chain.conf`)
+- Runtime files: `DECKY_PLUGIN_RUNTIME_DIR` (`librespot.pid`, `spotify_client.pid`, `eq.pid`, `cert.pem`, `key.pem`, `session_bookmark.json`, `onevent/onevent.sock`, `onevent/librespot-event.sh`)
+- Caches:
+  - Images: `<CACHE_DIR>/images/` (`50 MB` default quota, `MAX_IMAGE_BYTES = 5 MB`, `30d` TTL)
+  - Lyrics: `~/.cache/deckify/lyrics/` (`py_modules/integrations/spotify/lyrics_client.py`)
+  - Whisper models: `<CACHE_DIR>/voice_models/` (`py_modules/features/voice/models.py`)
+  - Total cache quota: `500 MB` default (`250–1024 MB` configurable in `py_modules/core/storage_schema.py`)
+- Profile backups: JSON schema v2 (`MAX_BACKUP_BYTES = 10 MB`), sensitive keys stripped (`py_modules/features/backup_sanitize.py`)
 
 **Caching:**
-- In-memory TTL caches in Python backend (liked-track status, playback state) and in-memory `Map` image cache in frontend (`src/components/common/DeckifyImage.tsx`, `src/components/common/imagePipeline.ts`)
+- SQLite `cache_index`, `audio_features_cache`, `artist_releases_cache`
+- In-memory LRU/TTL `OrderedDict` caches (e.g., lyrics cache capped at 100 entries / 1h TTL in `py_modules/integrations/spotify/lyrics_client.py`, Steam VDF game discovery cache 30s TTL in `py_modules/integrations/steam/vdf_parser.py`)
+- Frontend request coalescing (`src/core/coalesce.ts`) and in-memory artwork cache (`src/shared/components/imagePipeline.ts`)
 
 ## Authentication & Identity
 
 **Auth Provider:**
-- Spotify OAuth 2.0 with PKCE (`https://accounts.spotify.com/authorize`, `https://accounts.spotify.com/api/token`)
-  - Implementation: `py_modules/auth.py` generates PKCE code verifier/challenge; `main.py` runs a temporary local HTTPS callback server on port `39281` (`OAUTH_SERVER_PORT`) with a self-signed TLS certificate (`cert.pem`/`key.pem` generated via `openssl`) and mDNS hostname redirect, or supports manual paste-back / QR code scan (`qrcode.react`)
-  - User supplies their own Spotify Developer `client_id` stored in `settings.json`
+- **Spotify OAuth 2.0 with PKCE** (no client secret required; user provides Spotify Developer Client ID)
+  - Authorize URL: `https://accounts.spotify.com/authorize`
+  - Token URL: `https://accounts.spotify.com/api/token`
+  - Scopes (`CURRENT_SCOPES_VERSION = 8`): `user-read-currently-playing`, `user-read-playback-state`, `user-modify-playback-state`, `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-public`, `playlist-modify-private`, `user-library-read`, `user-library-modify`, `user-follow-read`, `user-read-recently-played`, `user-top-read`, `user-read-playback-position`
+  - Implementation: Local HTTPS callback server on port `39281` (`OAUTH_SERVER_PORT`) with self-signed TLS cert (`cert.pem`/`key.pem`), supporting `local` (`127.0.0.1`) and time-bounded `qr` (`0.0.0.0` + mDNS + single-use session nonce + explicit Deck-side client ID confirmation) modes (`py_modules/integrations/spotify/oauth_server.py`, `py_modules/integrations/spotify/oauth_html.py`)
+  - Concurrency control: Reentrant async `TokenLifecycleLock` serializing refresh, profile switch, logout, and callback exchange (`py_modules/integrations/spotify/auth.py`)
+  - Multi-account support: Per-profile isolation (`profiles.json`, `profiles/`, `active_profile_id` in SQLite)
 
 ## Monitoring & Observability
 
 **Error Tracking:**
-- None (no external error tracking service)
+- None (no Sentry/Datadog/external telemetry); optional local privacy diagnostics bundle export (`py_modules/core/privacy.py`)
 
 **Logs:**
-- Backend logs via `decky.logger` (`info`, `warning`, `error`, `debug`) to Decky Loader journal/logs (`main.py`, `py_modules/*.py`)
-- Frontend logs via `console.log` / `console.error` and user-facing notifications via `@decky/ui` `toaster.toast` and `SilentBanner` (`src/components/SilentBanner.tsx`)
+- **Backend:** Python `RotatingFileHandler` with correlation IDs (`ContextVar`) and regex secret redaction for OAuth tokens, Bearer headers, `spotify_client_id`, `code_verifier`, and Home Assistant secrets (`py_modules/core/logging.py`), plus `decky.logger` (`plugin_loader` journal / Decky logs)
+- **Frontend:** `console.log` / `console.error` + Decky toaster notifications (`src/core/notifications.ts`)
+- **Live Debugging:** Steam Machine log watcher (`scripts/steam-log-watch.ps1`) and read-only health/CDP verification scripts (`scripts/steam-machine-test.ps1`, `scripts/steam-machine-test.sh`)
 
 ## CI/CD & Deployment
 
 **Hosting:**
-- GitHub Releases (`Siroopfles/Deckify`) distributes `Deckify.tar.gz` (bundled `dist/index.js`, `main.py`, `py_modules/`, `plugin.json`, `package.json`, and compiled `bin/librespot`) installed via `install.sh`
-- GitHub Pages (`deckify.advinn.co`) hosts static site (`site/index.html`), `assets/`, `install.sh`, and `uninstall.sh`
+- **GitHub Releases** - Distributes `Deckify.tar.gz`, `Deckify-<tag>.zip`, and `SHA256SUMS.txt` with SLSA build provenance (`actions/attest-build-provenance@v4.2.2`)
+- **GitHub Pages** - Hosts static landing page, install/uninstall scripts, and live dashboard (`site/` -> `_site/`, `.github/workflows/deploy-pages.yml`)
 
-**CI Pipeline:**
-- GitHub Actions:
-  - `.github/workflows/ci.yml` - Runs `eslint`, `tsc --noEmit`, `vitest run`, `python3 -m unittest`, and `rollup -c` on push/PR to `main`
-  - `.github/workflows/release.yml` - Compiles `librespot` (`v0.8.0`) in Rust, builds frontend, packages `Deckify.tar.gz`, and publishes GitHub Release on `v*` tags
-  - `.github/workflows/deploy-pages.yml` - Deploys static site and install scripts to GitHub Pages
+**CI Pipeline (GitHub Actions):**
+- `.github/workflows/ci.yml` - ESLint (`--max-warnings=0`), TypeScript `tsc`, Vitest + 100% coverage + `fast-check` fuzzing, Python Verification Pyramid (`ruff`, `mypy`, test parity, test theater check, `codegen:check`, `pytest` with 100% branch coverage + per-layer ratchets, Hypothesis fuzz/chaos), ShellCheck `v0.12.0`, Gitleaks secret scan, SAST (Bandit + Semgrep + SARIF upload), `pnpm audit` + `pip-audit`, Decky Store compliance/file-size/import-layering/docs-sync/license drift checks, micro-benchmarks, Rollup build + bundle budget check, plus nightly deep fuzz & mutation gates
+- `.github/workflows/codacy.yml` - Codacy Analysis CLI (`max-allowed-issues: 0`, SARIF upload)
+- `.github/workflows/release.yml` - Tag-triggered (`v*`) pre-release verification, pinned `librespot` Rust build + license export, frontend build, compliance check, `git-cliff` changelog, SLSA attestation, GitHub Release creation
+- `.github/workflows/canary.yml` - Non-blocking self-hosted `[self-hosted, steam-machine]` hardware canary running full CDP suite (gated behind `vars.CANARY_RUNNER_ENABLED == 'true'` or manual dispatch)
+- `.github/dependabot.yml` - Weekly updates for `npm`, `pip`, and `github-actions`
 
 ## Environment Configuration
 
-**Required env vars:**
-- None in `.env` files; runtime relies on Decky Loader injected `decky` paths (`DECKY_PLUGIN_SETTINGS_DIR`, `DECKY_PLUGIN_DIR`, `DECKY_PLUGIN_RUNTIME_DIR`) and Linux user session variables (`PULSE_SERVER`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` constructed in `py_modules/common.py`)
+**Required CI/CD Secrets (GitHub Actions):**
+- `GITHUB_TOKEN` - Gitleaks, GitHub Pages API queries, release publishing
+- `CODACY_PROJECT_TOKEN` - Codacy security scan (`.github/workflows/codacy.yml`)
 
-**Secrets location:**
-- Spotify OAuth `access_token`, `refresh_token`, and `spotify_client_id` are stored locally in `DECKY_PLUGIN_SETTINGS_DIR/settings.json`
-- Local OAuth TLS cert/key stored in `DECKY_PLUGIN_RUNTIME_DIR/cert.pem` and `key.pem`
+**Optional Repository Variables:**
+- `CANARY_RUNNER_ENABLED` - Enables scheduled self-hosted Steam Machine canary (`.github/workflows/canary.yml`)
+
+**Runtime Secrets Location (On Device, Never Committed):**
+- `tokens.json` (in `DECKY_PLUGIN_SETTINGS_DIR`) - Spotify OAuth access/refresh tokens and expiry
+- `ha_secrets.json` (in `DECKY_PLUGIN_SETTINGS_DIR`) - Home Assistant webhook URL/token and MQTT credentials
+- `key.pem` / `cert.pem` (in `DECKY_PLUGIN_RUNTIME_DIR`) - Self-signed TLS key/cert for local OAuth callback server
+- `settings.json` stores user-supplied `spotify_client_id` (excluded from backups and redacted from logs)
 
 ## Webhooks & Callbacks
 
 **Incoming:**
-- Local HTTPS OAuth callback endpoint on port `39281` (`OAUTH_SERVER_PORT` in `py_modules/common.py`, handled in `main.py`) receiving Spotify authorization `code` and `state`
-- Local Unix domain socket `DECKY_PLUGIN_RUNTIME_DIR/onevent.sock` receiving `librespot` lifecycle events (`started`, `changed`, `playing`, `paused`, `stopped`, etc.) via `curl --unix-socket` (`py_modules/resilience.py`)
+- **Spotify OAuth Redirect Callback** - `https://127.0.0.1:39281/callback` (`local` mode) or `https://<mdns-host>:39281/callback` (`qr` mode) handled by temporary `asyncio` HTTPS server (`py_modules/integrations/spotify/oauth_server.py`, idle timeout `300s`, CSRF `state` + single-use nonce)
+- **`librespot --onevent` Local Socket Callback** - AF_UNIX HTTP-style POST to `<DECKY_PLUGIN_RUNTIME_DIR>/onevent/onevent.sock` via `librespot-event.sh` (`py_modules/core/resilience.py`, `py_modules/core/resilience_events.py`)
 
 **Outgoing:**
-- None
+- **Home Assistant HTTP(S) Webhook** - User-configured LAN URL receiving JSON event payloads (`play`, `pause`, `stop`, `track_change`, `volume_change`, `game_start`, `game_stop`, `test`) with optional Bearer/header token (`py_modules/features/ha_emitter.py`)
+- **Home Assistant MQTT Publish** - Raw MQTT 3.1.1 QoS 0 publish to configurable broker and topic (`deckify/events` default) (`py_modules/features/ha_emitter.py`)
 
 ---
 
-*Integration audit: 2026-11-26*
+*Integration audit: 2026-12-29*
