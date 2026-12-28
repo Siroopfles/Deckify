@@ -117,7 +117,9 @@ ${suiteBlocks.join("\n\n")}
   const skippedSuites = suites.filter((s) => !activeSuites.includes(s)).map((s) => s.id);
 
   const suiteTimeoutMs = Number(runtimeFilter.suiteTimeoutMs) > 0 ? Number(runtimeFilter.suiteTimeoutMs) : 30000;
-  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 120000;
+  // 21-suite full runs can exhaust a 120s budget before suite 14 (21-phase41-studio);
+  // callers can also pass only/skip via globalThis.__DECKIFY_CDP_FILTER__ for batched runs.
+  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 180000;
   const ctx = await connectAndBootstrap(page);
   const runStartMs = Date.now();
   const results = [];

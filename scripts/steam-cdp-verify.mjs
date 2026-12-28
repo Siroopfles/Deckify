@@ -2336,7 +2336,7 @@ async (page) => {
       async function run(ctx) {
         const initialErrorCount = Array.isArray(ctx.pageErrors) ? ctx.pageErrors.length : 0;
       
-        const waitForSelectorInModal = async (selector, timeoutMs = 4000) => {
+        const waitForSelectorInModal = async (selector, timeoutMs = 2500) => {
           const deadline = Date.now() + timeoutMs;
           while (Date.now() < deadline) {
             const found = await ctx.bpm.evaluate((sel) => {
@@ -2363,7 +2363,7 @@ async (page) => {
       
         try {
           // 1. LikedSongsTab (LIB-02, LIB-03, LIB-04)
-          await ctx.openModalTab("Liked Songs", 900);
+          await ctx.openModalTab("Liked Songs", 350);
           likedSongsCheck = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2405,7 +2405,7 @@ async (page) => {
           });
       
           // 2. PlaylistsTab (LIB-01 read-only menu check, LIB-02, LIB-03, LIB-04)
-          await ctx.openModalTab("Playlists", 900);
+          await ctx.openModalTab("Playlists", 350);
           playlistsCheck = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2478,7 +2478,8 @@ async (page) => {
           }
       
           // 3. DiscoveryTab (LIB-04 New Drops)
-          await ctx.openModalTab("Discovery", 900);
+          await ctx.openModalTab("Discovery", 350);
+          await waitForSelectorInModal('[data-testid="discovery-new-drops-section"]', 2500);
           discoveryCheck = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2504,7 +2505,7 @@ async (page) => {
           });
       
           // 4. NowPlayingTab (LIB-03 Audio Badges & LIB-05 Chapters)
-          await ctx.openModalTab("Now Playing", 900);
+          await ctx.openModalTab("Now Playing", 350);
           nowPlayingCheck = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2532,7 +2533,7 @@ async (page) => {
           });
       
           // 5. LyricsTab (LIB-05 klyric/tlyric toggles)
-          await ctx.openModalTab("Lyrics", 900);
+          await ctx.openModalTab("Lyrics", 350);
           lyricsCheck = await ctx.bpm.evaluate(() => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2560,9 +2561,9 @@ async (page) => {
           });
       
           // 6. Settings > Appearance & HUD (Audio Features & Lyrics card)
-          await ctx.openModalTab("Settings", 900);
+          await ctx.openModalTab("Settings", 350);
           const pillSelector = '[data-testid="settings-category-pill-appearance_hud"]';
-          await waitForSelectorInModal(pillSelector, 4000);
+          await waitForSelectorInModal(pillSelector, 2500);
           await ctx.bpm.evaluate((sel) => {
             const scope =
               document.querySelector('[data-testid="deckify-modal-shell"]') ||
@@ -2572,7 +2573,7 @@ async (page) => {
             const pill = scope.querySelector(sel);
             if (pill) pill.click();
           }, pillSelector);
-          await waitForSelectorInModal('[data-testid="audio-features-lyrics-card"]', 4000);
+          await waitForSelectorInModal('[data-testid="audio-features-lyrics-card"]', 2500);
       
           settingsCheck = await ctx.bpm.evaluate(() => {
             const scope =
@@ -4050,7 +4051,9 @@ async (page) => {
   const skippedSuites = suites.filter((s) => !activeSuites.includes(s)).map((s) => s.id);
 
   const suiteTimeoutMs = Number(runtimeFilter.suiteTimeoutMs) > 0 ? Number(runtimeFilter.suiteTimeoutMs) : 30000;
-  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 120000;
+  // 21-suite full runs can exhaust a 120s budget before suite 14 (21-phase41-studio);
+  // callers can also pass only/skip via globalThis.__DECKIFY_CDP_FILTER__ for batched runs.
+  const runBudgetMs = Number(runtimeFilter.runBudgetMs) > 0 ? Number(runtimeFilter.runBudgetMs) : 180000;
   const ctx = await connectAndBootstrap(page);
   const runStartMs = Date.now();
   const results = [];
