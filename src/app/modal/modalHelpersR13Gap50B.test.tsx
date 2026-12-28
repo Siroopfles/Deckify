@@ -473,7 +473,7 @@ describe("modalOverlays (R13B)", () => {
       shRes.current.handleRemoveHistoryQuery("jazz");
     });
     expect(setSearchHistory).toHaveBeenCalledWith(["rock"]);
-    expect(mockRpc.setSetting).toHaveBeenCalledWith("search_history", ["rock"]);
+    expect(mockRpc.setSetting).toHaveBeenCalledWith("playback.search_history", ["rock"]);
 
     const setJamSession = vi.fn();
     const setJamModalOpen = vi.fn();

@@ -690,7 +690,7 @@ export function useModalSearchHistory(opts: {
 
   const handleUpdateSearchHistory = useCallback(async (next: string[]) => {
     setSearchHistory(next);
-    try { await rpcClient.setSetting("search_history", next); }
+    try { await rpcClient.setSetting("playback.search_history", next); }
     catch (err) { console.error("Failed to persist search_history:", err); }
   }, [setSearchHistory]);
 
