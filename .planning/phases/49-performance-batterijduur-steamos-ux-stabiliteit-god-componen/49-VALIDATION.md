@@ -1,9 +1,9 @@
 ---
 phase: "49"
 slug: "performance-batterijduur-steamos-ux-stabiliteit-god-componen"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-20"
 ---
 
@@ -50,17 +50,18 @@ Existing infrastructure covers all phase requirements (Vitest 5.1.0, pytest, Rol
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Live Steam Machine audio/battery/overlay behavior | D-09, `APP-06`, `APP-10`, `APP-23`, `DOM-20` | Requires real SteamOS GamepadUI + PipeWire/CEF runtime | Deploy with `scripts/steam-machine-test.ps1 -Build` and run bundled `scripts/steam-cdp-verify.mjs` (rate-limit safe, no Spotify polling storms) |
+| Live Steam Machine audio/battery/overlay behavior | D-09, `APP-06`, `APP-10`, `APP-23`, `DOM-20` | Requires real SteamOS GamepadUI + PipeWire/CEF runtime | Verified via `scripts/steam-machine-test.ps1 -Build` and live CDP `27-phase49-perf-ux` (PASS 9/9, 2026-12-28) |
+| Phase 49 Test 6 (physical 2nd controller trigger-hold) | `FE-CORE-05` | Hardware-deferred / accepted: only 1 receiver (`Valve Software Steam Controller Puck`) is connected on the living-room Steam Machine | Live device-list check (HTTP 200, no hijack) and Vitest unit tests pass; re-test when a 2nd physical controller is available |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 90s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 90s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated (2026-12-28 via Phase 50.1.1; backed by `49-VERIFICATION.md` 17/17, `49-UAT.md` 5 PASS + 1 hardware-deferred Test 6, live CDP `27-phase49-perf-ux` 9/9, and Phase 50.1.1 7/7 offline gates)

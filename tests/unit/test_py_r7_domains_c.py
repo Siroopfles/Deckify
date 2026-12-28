@@ -522,4 +522,4 @@ async def test_lyrics_set_track_lyrics_offset_online_mode():
 
 
 # Ensure module-level signal / os references remain used cleanly
-assert signal.SIGCONT is not None and os.sep in ("/", "\\")
+assert getattr(signal, "SIGCONT", signal.SIGTERM) is not None and os.sep in ("/", "\\")
