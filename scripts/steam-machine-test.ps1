@@ -276,18 +276,39 @@ try {
     }
     Write-Output "[PASS] SSH CDP tunnel active on 127.0.0.1:18080"
 
-    # 5. Run bundled CDP verifier (scripts/steam-cdp-verify.mjs)
-    Write-Output "--- Running scripts/steam-cdp-verify.mjs ---"
-    # OPS-06: load the bundle as a real ES module instead of evaluating its
-    # source on the host. Wrap the bare `async (page) => {...}` bundle as a
-    # default export in a temp module inside the repo root (keeps the
-    # `playwright` import resolvable from the repo's node_modules).
-    $RunnerDir = Join-Path $RepoRoot (".cdp-runner." + [System.IO.Path]::GetRandomFileName())
-    New-Item -ItemType Directory -Force -Path $RunnerDir | Out-Null
-    try {
-        $bundleSrc = Get-Content (Join-Path $RepoRoot "scripts\steam-cdp-verify.mjs") -Raw
-        Set-Content -Path (Join-Path $RunnerDir "verify-bundle.mjs") -Value ("export default (`n" + $bundleSrc + "`n);`n") -Encoding UTF8
-        $nodeScript = @'
+    # 4b. Verify required Steam GamepadUI CDP targets are mounted before launching Playwright
+    $TargetsReady = $false
+    $SeenTitles = @()
+    $TargetDeadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $TargetDeadline) {
+        try {
+            $jsonTargets = Invoke-RestMethod -Uri "http://127.0.0.1:18080/json/list" -TimeoutSec 3
+            $SeenTitles = @($jsonTargets | ForEach-Object { if ($_.title) { $_.title } elseif ($_.url) { $_.url } else { "(untitled)" } })
+            if (($SeenTitles -contains "QuickAccess_uid2") -and ($SeenTitles -contains "Steam Big Picture Mode")) {
+                $TargetsReady = $true
+                break
+            }
+        } catch {
+            # Transient CDP startup hiccup
+        }
+        Start-Sleep -Milliseconds 500
+    }
+
+    if (-not $TargetsReady) {
+        Write-Output ("[WARN] Skipping CDP verification: QuickAccess_uid2 or Steam Big Picture Mode not mounted (seen: {0}). Open Quick Access Menu or sign in to Steam GamepadUI, then re-run -VerifyOnly." -f ($SeenTitles -join ", "))
+    } else {
+        # 5. Run bundled CDP verifier (scripts/steam-cdp-verify.mjs)
+        Write-Output "--- Running scripts/steam-cdp-verify.mjs ---"
+        # OPS-06: load the bundle as a real ES module instead of evaluating its
+        # source on the host. Wrap the bare `async (page) => {...}` bundle as a
+        # default export in a temp module inside the repo root (keeps the
+        # `playwright` import resolvable from the repo's node_modules).
+        $RunnerDir = Join-Path $RepoRoot (".cdp-runner." + [System.IO.Path]::GetRandomFileName())
+        New-Item -ItemType Directory -Force -Path $RunnerDir | Out-Null
+        try {
+            $bundleSrc = Get-Content (Join-Path $RepoRoot "scripts\steam-cdp-verify.mjs") -Raw
+            Set-Content -Path (Join-Path $RunnerDir "verify-bundle.mjs") -Value ("export default (`n" + $bundleSrc + "`n);`n") -Encoding UTF8
+            $nodeScript = @'
 import fs from "node:fs";
 import path from "node:path";
 import verifyFn from "./verify-bundle.mjs";
@@ -317,22 +338,23 @@ try {
   await browser.close();
 }
 '@
-        $runnerPath = Join-Path $RunnerDir "run-cdp-verify.mjs"
-        Set-Content -Path $runnerPath -Value $nodeScript -Encoding UTF8
-        Push-Location $RepoRoot
-        try {
-            & node $runnerPath $CanaryDir
-            if ($LASTEXITCODE -ne 0) {
-                throw "CDP verification failed with exit code $LASTEXITCODE"
+            $runnerPath = Join-Path $RunnerDir "run-cdp-verify.mjs"
+            Set-Content -Path $runnerPath -Value $nodeScript -Encoding UTF8
+            Push-Location $RepoRoot
+            try {
+                & node $runnerPath $CanaryDir
+                if ($LASTEXITCODE -ne 0) {
+                    throw "CDP verification failed with exit code $LASTEXITCODE"
+                }
+            } finally {
+                Pop-Location
             }
         } finally {
-            Pop-Location
+            Remove-Item -Path $RunnerDir -Recurse -Force -ErrorAction SilentlyContinue
         }
-    } finally {
-        Remove-Item -Path $RunnerDir -Recurse -Force -ErrorAction SilentlyContinue
-    }
 
-    Write-Output "[PASS] Live Steam Machine canary passed with 0 errors"
+        Write-Output "[PASS] Live Steam Machine canary passed with 0 errors"
+    }
 } finally {
     Write-Output ""
     Write-Output "--- Canary Cleanup ---"

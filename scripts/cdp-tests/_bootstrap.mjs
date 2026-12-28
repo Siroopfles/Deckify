@@ -30,19 +30,33 @@ export async function connectAndBootstrap(page) {
   const pageSnapshots = [];
   let currentSuite = "bootstrap";
 
-  const pages = steam.contexts().flatMap((c) => c.pages());
   let qam = null;
   let bpm = null;
   let shared = null;
-  for (const p of pages) {
-    const t = await p.title().catch(() => "");
-    if (t === "QuickAccess_uid2") qam = p;
-    if (t === "Steam Big Picture Mode") bpm = p;
-    if (t === "SharedJSContext") shared = p;
+  let seenTargets = [];
+  const targetDeadline = Date.now() + 5000;
+  while (Date.now() < targetDeadline) {
+    const pages = steam.contexts().flatMap((c) => c.pages());
+    qam = null;
+    bpm = null;
+    shared = null;
+    seenTargets = [];
+    for (const p of pages) {
+      const t = await p.title().catch(() => "");
+      const u = typeof p.url === "function" ? p.url() : "";
+      seenTargets.push(t || u || "(untitled)");
+      if (t === "QuickAccess_uid2") qam = p;
+      if (t === "Steam Big Picture Mode") bpm = p;
+      if (t === "SharedJSContext") shared = p;
+    }
+    if (qam && bpm) break;
+    await sleep(500);
   }
   if (!qam || !bpm) {
     await steam.close();
-    throw new Error("Missing QuickAccess_uid2 or Steam Big Picture Mode CDP target");
+    throw new Error(
+      `Missing QuickAccess_uid2 or Steam Big Picture Mode CDP target (seen: ${seenTargets.join(", ") || "none"})`
+    );
   }
 
   const recordPageError = (target, err) => {
