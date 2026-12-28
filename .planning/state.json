@@ -275,9 +275,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 50.1.1)",
-    "reason": "Phase 8 of 9 — needs a plan"
+    "command": "/gsd-verify-work",
+    "label": "Re-verify work",
+    "reason": "Recent verification failed — re-verify or debug"
   },
-  "updated_at": "2026-12-28T20:21:35.703Z"
+  "updated_at": "2026-12-28T21:43:04.377Z"
 }
