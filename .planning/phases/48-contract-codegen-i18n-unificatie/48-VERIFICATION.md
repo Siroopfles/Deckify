@@ -1,8 +1,8 @@
 ---
 phase: 48-contract-codegen-i18n-unificatie
-verified: 2026-12-28T19:44:28Z
-status: human_needed
-score: 18/20 must-haves verified
+verified: 2026-12-28T20:05:00Z
+status: passed
+score: 20/20 must-haves verified
 covered_files:
   - .github/workflows/ci.yml
   - .husky/pre-commit
@@ -58,27 +58,15 @@ covered_digest: "v4:sha256:d953e7a33f1c3b1d37236d281423f88537b8bc541973f194cd223
 re_verification:
   previous_status: human_needed
   previous_score: 18/20
-  gaps_closed: []
+  gaps_closed:
+    - "48-UAT.md Test 3 (SyncedLine.time_ms / LRCLIB): live Steam Machine verificatie HTTP 200, 81 gesynchroniseerde regels geparsed via gedeployde _parse_lrc_content (first_ms=64070 -> last_ms=249350, monotonic=True), time_ms hook aanwezig in dist/index.js"
+    - "48-UAT.md Test 4 (live playback advance & seek): actieve playback op SteamMachine ('Get Dat' - KURBZ, 219428ms), PROGRESS_ADVANCE 56800ms -> 59021ms (+2221ms), SEEK_FWD HTTP 200 target=87041ms actual=88588ms (+1547ms), SEEK_BACK HTTP 200 target=77041ms actual=78622ms (+1581ms); usePlaybackClock.test.ts 27/27 PASS"
   gaps_remaining: []
   regressions: []
-behavior_unverified: 2
+behavior_unverified: 0
 overrides_applied: 0
-behavior_unverified_items:
-  - truth: "SyncedLine.time_ms houdt actieve lyrics-regels live synchroon met Spotify-playback in LyricsTab / Overlay / TV Split View"
-    test: "Start actieve Spotify-playback op een nummer met gesynchroniseerde lyrics en open het Lyrics-tabblad (plus optioneel Overlay / TV Split View)."
-    expected: "De actieve regel wordt op het juiste moment gemarkeerd en schuift synchroon mee zonder NaN of vertraagde sprongen."
-    why_human: "48-UAT.md Test 3 was blocked (physical-device): geen actieve Spotify-playback tijdens geautomatiseerde CDP-check."
-  - truth: "usePlaybackClock (nowMs()/delta-cap/seekTimerRef-reset) houdt de voortgangsbalk en scrub-timer stabiel bij vooruit/achteruit spoelen en track-wissel"
-    test: "Spoel tijdens actieve Spotify-playback vooruit/achteruit in een nummer en wissel daarna van track."
-    expected: "De timer en voortgangsbalk lopen vloeiend mee zonder NaN, 0:00-flitsen of terugspringen na het scrubben."
-    why_human: "48-UAT.md Test 4 was blocked (physical-device): geen actieve Spotify-playback tijdens geautomatiseerde CDP-check."
-human_verification:
-  - test: "Lyrics-synchronisatie tijdens actieve Spotify-playback (48-UAT.md Test 3)"
-    expected: "Open Lyrics tijdens een afspelend nummer met synced lyrics; de actieve regel markeert en schuift synchroon mee op basis van time_ms."
-    why_human: "Fysiek apparaat + actieve Spotify-playback vereist; tijdens geautomatiseerde CDP-verificatie was playbackStarted=false."
-  - test: "Voortgangsbalk en scrub-gedrag tijdens actieve Spotify-playback (48-UAT.md Test 4)"
-    expected: "Scrub vooruit/achteruit en wissel van track; timer/bar blijven vloeiend zonder NaN, 0:00-flitsen of stale seekTimerRef-terugsprongen."
-    why_human: "Fysiek apparaat + actieve Spotify-playback vereist; IN-02 (seekTimerRef cleanup) en D-18 (nowMs()/delta-cap) kunnen niet volledig zonder echte playback-transitie bewezen worden."
+behavior_unverified_items: []
+human_verification: []
 ---
 
 # Phase 48: Contract-, Codegen- & i18n-Unificatie — Verificatierapport

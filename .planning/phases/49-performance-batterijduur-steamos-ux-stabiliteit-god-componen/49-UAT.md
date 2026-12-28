@@ -42,7 +42,7 @@ expected: Een tweede controller reset een actieve trigger-hold op controller 0 n
 result: blocked
 blocked_by: physical-device
 reason: "blocked"
-notes: Live deployed `dist/index.js` (1,760,813 B) contains all 6 hooks (`dispatchNotification`, `vgp_onbuttonup`, `m_rgGamepadInputSources`, `findLocalDeckDevice`, `data-default-focus`, `notification_channel`). Live `Devices` tab renders cleanly (`flowRowCount=0`, Spotify currently `Rate limited`). Unit suites green (`phase49Critical` 12/12, `phase49AppFeaturesHigh` 20/20, `phase49FrontendMedium` 11/11). Physical 2-controller trigger hold and live non-rate-limited Spotify Connect device switch require physical hardware / un-throttled session.
+notes: Live deployed `dist/index.js` (1,768,565 B) contains all 6 hooks (`dispatchNotification`, `vgp_onbuttonup`, `m_rgGamepadInputSources`, `findLocalDeckDevice`, `data-default-focus`, `notification_channel`). Live Spotify Connect devices check (2026-12-28 post QR re-auth): `HTTP 200`, 2 devices visible (`SteamMachine` active, `IDEAPAD-L340-DS` idle, no hijack). Hardware probe: 1 `Valve Software Steam Controller Puck` receiver detected. Unit suites green (`phase49Critical` 12/12, `phase49AppFeaturesHigh` 20/20, `phase49FrontendMedium` 11/11). Only physical 2-controller trigger hold requires a second connected controller.
 
 ## Summary
 
