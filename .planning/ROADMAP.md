@@ -102,7 +102,15 @@
   2. `scripts/check_test_parity.py` passes against a durable baseline JSON outside `.planning/phases/`, and `ruff` reports 0 errors across the repo.
   3. `.github/workflows/ci.yml` executes the pytest coverage pyramid once (`--all --from-json`) instead of 8x, and `.github/workflows/release.yml` targets Node 22 with full verification gates and gated SSH canary handling.
   4. The 3 stale todos in `.planning/todos/pending/` are cleaned up and the stale `fuzz.test.ts` console-log allowlist entry is removed from `scripts/check_test_theater.py`.
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+**Wave 1**
+- [ ] 51-01-PLAN.md — Unidirectional backend splits & forwarding wrappers (`lifecycle.py`, `settings_rpc_groups.py`, `oauth_server.py`)
+- [ ] 51-02-PLAN.md — Test parity baseline relocation, `resilience_bookmarks.py` E501 fix, stale allowlist & todo archival
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 51-03-PLAN.md — Deduplicate `ci.yml` coverage ratchet (`--all --from-json`) & upgrade `release.yml` to Node 22 with blocking gates
 
 ### Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal
 **Goal**: Users remain reliably signed in across deploys, restarts, and profile switches through a single authoritative auth flow, shared OAuth QR login experience, and regenerated SSOT RPC contracts.
