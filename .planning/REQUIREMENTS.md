@@ -94,56 +94,54 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 
 ## Traceability
 
-Populated during roadmap creation (Phases 51+).
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| AUTH-01 | TBD | Pending |
-| AUTH-02 | TBD | Pending |
-| AUTH-03 | TBD | Pending |
-| AUTH-04 | TBD | Pending |
-| AUTH-05 | TBD | Pending |
-| AUTH-06 | TBD | Pending |
-| AUTH-07 | TBD | Pending |
-| AUTH-08 | TBD | Pending |
-| AUDIO-01 | TBD | Pending |
-| AUDIO-02 | TBD | Pending |
-| AUDIO-03 | TBD | Pending |
-| AUDIO-04 | TBD | Pending |
-| AUDIO-05 | TBD | Pending |
-| AUDIO-06 | TBD | Pending |
-| AUDIO-07 | TBD | Pending |
-| AUDIO-08 | TBD | Pending |
-| FEAT-01 | TBD | Pending |
-| FEAT-02 | TBD | Pending |
-| FEAT-03 | TBD | Pending |
-| FEAT-04 | TBD | Pending |
-| FEAT-05 | TBD | Pending |
-| FEAT-06 | TBD | Pending |
-| UX-01 | TBD | Pending |
-| UX-02 | TBD | Pending |
-| UX-03 | TBD | Pending |
-| UX-04 | TBD | Pending |
-| UX-05 | TBD | Pending |
-| UX-06 | TBD | Pending |
-| UI-01 | TBD | Pending |
-| UI-02 | TBD | Pending |
-| UI-03 | TBD | Pending |
-| UI-04 | TBD | Pending |
-| UI-05 | TBD | Pending |
-| UI-06 | TBD | Pending |
-| CI-01 | TBD | Pending |
-| CI-02 | TBD | Pending |
-| CI-03 | TBD | Pending |
-| CI-04 | TBD | Pending |
-| CI-05 | TBD | Pending |
-| CI-06 | TBD | Pending |
+| AUTH-01 | Phase 52 | Pending |
+| AUTH-02 | Phase 52 | Pending |
+| AUTH-03 | Phase 52 | Pending |
+| AUTH-04 | Phase 52 | Pending |
+| AUTH-05 | Phase 52 | Pending |
+| AUTH-06 | Phase 52 | Pending |
+| AUTH-07 | Phase 52 | Pending |
+| AUTH-08 | Phase 52 | Pending |
+| AUDIO-01 | Phase 53 | Pending |
+| AUDIO-02 | Phase 53 | Pending |
+| AUDIO-03 | Phase 53 | Pending |
+| AUDIO-04 | Phase 53 | Pending |
+| AUDIO-05 | Phase 53 | Pending |
+| AUDIO-06 | Phase 53 | Pending |
+| AUDIO-07 | Phase 52 | Pending |
+| AUDIO-08 | Phase 53 | Pending |
+| FEAT-01 | Phase 55 | Pending |
+| FEAT-02 | Phase 55 | Pending |
+| FEAT-03 | Phase 55 | Pending |
+| FEAT-04 | Phase 55 | Pending |
+| FEAT-05 | Phase 55 | Pending |
+| FEAT-06 | Phase 55 | Pending |
+| UX-01 | Phase 54 | Pending |
+| UX-02 | Phase 54 | Pending |
+| UX-03 | Phase 54 | Pending |
+| UX-04 | Phase 54 | Pending |
+| UX-05 | Phase 54 | Pending |
+| UX-06 | Phase 54 | Pending |
+| UI-01 | Phase 56 | Pending |
+| UI-02 | Phase 56 | Pending |
+| UI-03 | Phase 56 | Pending |
+| UI-04 | Phase 56 | Pending |
+| UI-05 | Phase 56 | Pending |
+| UI-06 | Phase 56 | Pending |
+| CI-01 | Phase 51 | Pending |
+| CI-02 | Phase 51 | Pending |
+| CI-03 | Phase 51 | Pending |
+| CI-04 | Phase 57 | Pending |
+| CI-05 | Phase 51 | Pending |
+| CI-06 | Phase 57 | Pending |
 
 **Coverage:**
 - v0.9.0-beta.3 requirements: 40 total (`AUTH` 8, `AUDIO` 8, `FEAT` 6, `UX` 6, `UI` 6, `CI` 6)
-- Mapped to phases: 0
-- Unmapped: 40 (to be mapped during roadmap creation)
+- Mapped to phases: 40
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-29*
-*Last updated: 2026-12-29 after initial definition*
+*Last updated: 2026-12-29 after roadmap creation (Phases 51–57)*

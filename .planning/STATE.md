@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v0.9.0-beta.3
 milestone_name: Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
 status: planning
-last_updated: "2026-12-29T00:29:01.341Z"
+last_updated: "2026-12-29T00:40:00.000Z"
 last_activity: 2026-12-29
 progress:
-  total_phases: 0
+  total_phases: 7
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-29)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Awaiting next milestone (`/gsd-new-milestone`) — known gaps from `v0.9.0-beta.2` recorded below and in `MILESTONES.md`
+**Current focus:** Milestone `v0.9.0-beta.3` roadmapped (Phases 51–57, 40/40 requirements mapped) — ready to plan **Phase 51: CI Gate Recovery & Preemptive Backend Splits**
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-29 — Milestone v0.9.0-beta.3 started
+Phase: 51 of 57 (CI Gate Recovery & Preemptive Backend Splits)
+Plan: Not started (0 plans created)
+Status: Ready to plan Phase 51
+Last activity: 2026-12-29 — Roadmap created for `v0.9.0-beta.3` (Phases 51–57, 40/40 requirements mapped)
 
 
 ## Performance Metrics
@@ -261,4 +261,6 @@ Resume file: .planning/phases/50.1-monolith-decomposition-dead-code-cleanup/50.1
 
 ## Operator Next Steps
 
-- Start the next milestone with `/gsd-new-milestone` (**priority #1:** fix `APP-05` OAuth QR "Add Account" auth flow in `QuickAccessMenu.tsx` & `OnboardingWizardModal`, plus `lifecycle.py` 804L > 800 budget)
+- Run `/gsd-plan-phase 51` to plan **Phase 51: CI Gate Recovery & Preemptive Backend Splits** (`CI-01`, `CI-02`, `CI-03`, `CI-05`)
+- Before implementing **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration**, run `/gsd-ui-phase 56` and/or `/gsd-sketch`
+- Note: `APP-05` OAuth QR "Add Account" (`Phase 52`) and `lifecycle.py` 804L split (`Phase 51`) are already scheduled in the active roadmap; unimpacted legacy hardware UAT items (`RC-01`..`RC-04`) stay carried forward to `v1.0 RC`
