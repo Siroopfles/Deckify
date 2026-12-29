@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.9.0-beta.2
-milestone_name: Audit Remediation & 1.0 Hardening
-status: Awaiting next milestone
-stopped_at: Phase 50.1.1 complete, ready to execute Phase 47
-last_updated: "2026-12-28T23:24:59.371Z"
+milestone: v0.9.0-beta.3
+milestone_name: Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
+status: planning
+last_updated: "2026-12-29T00:29:01.341Z"
 last_activity: 2026-12-29
-last_activity_desc: Milestone v0.9.0-beta.2 completed and archived
-state_head: 831aa3c2e7d1dfcb11873f8f21e62b33b5e047f9
 progress:
-  total_phases: 8
-  completed_phases: 5
-  total_plans: 59
-  completed_plans: 58
-  percent: 63
-current_phase: 47
-current_phase_name: security & `_root` hardening
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -29,10 +24,11 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: Milestone v0.9.0-beta.2 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-29 — Milestone v0.9.0-beta.2 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-29 — Milestone v0.9.0-beta.3 started
+
 
 ## Performance Metrics
 

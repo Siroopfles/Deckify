@@ -14,9 +14,17 @@ Rock-solid Spotify playback and responsive, reliable controller navigation on St
 - **Previous Baseline:** v0.9.0-beta.1 — UI/UX Revamp, Settings Overhaul & Next-Gen Features (shipped & archived 2026-12-15, tag `v0.9.0-beta.1`, Phases 39–45.1)
 - **Audit Baseline:** Principal-level code audit (`Deckify Complete Audit Report.md`) scored **4.9 / 10** overall across 12 maps (272 findings), largely remediated in `v0.9.0-beta.2` with remaining gaps explicitly tracked in `MILESTONES.md`.
 
-## Current Milestone: None (awaiting `/gsd-new-milestone`)
+## Current Milestone: v0.9.0-beta.3 Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
 
-Next recommended milestone: **v0.9.0-beta.3 / v1.0 RC** — close `v0.9.0-beta.2` known gaps (`lifecycle.py` 804L, `APP-05` QR flow, Phase `47`/`47.5` hardware UAT, Phase `48` re-verify, and `DEF-01`..`DEF-08`), bump `package.json` version, and complete final 1.0 readiness.
+**Goal:** Fix all critical auth/deploy-persistence, backend, audio, and contract regressions surfaced by the 2026-12-29 deep codebase audit, complete unfinished listening features, and deliver a cohesive, sleek full-app UI/UX visual overhaul across Steam Deck and Steam Machine.
+
+**Target features:**
+- **Auth, OAuth QR & Deploy Persistence (`APP-05` + reload fix):** Persist `scopes_version` in `SettingsV2`, sync `ProfileManager` on `purpose="login"`, persist/restore `spotify_client_id` per profile, clear `tokens.json` on logout/wipe, extract shared `OAuthQrModal` (with `isSafeQrLandingUrl` + `pending_client_id`) for QAM/Onboarding/AccountsCard, subscribe frontend to `oauth_complete`/`auth_expired`, fix Onboarding `accent_theme` enum values.
+- **Critical Silent Breakages & Audio/PipeWire Hardening:** Add all 22 missing `DEFAULT_SETTINGS` validators in `settings_rpc_groups.py`, fix `CutsceneDetector` (`control_playback`, manual-pause cancellation, live settings hook, `Corked: yes` multi-stream filtering), fix `TaskSupervisor` `.plugin` lookup & `register_process()`, fix `runuser` PID/killpg teardown & 100% `VolumeFader` baseline, fix `EqualizerManager` (`spotify_client` routing, `_lock`, BT restore) & `BluetoothProfileManager` RPCs, add `has_acp5x`/`effective_latency_offset_ms` to `StatusResponseSchema`, and eliminate sync SQLite event-loop blocking & Spotify/NetEase rate-limit gaps.
+- **Listening Features Completion & Upgrades:** Clickable Now Playing & Sidebar Context Jump (Artist / Album / Active Playlist or Show), NetEase `klyric` karaoke & `tlyric` translation end-to-end (Valibot schema, modal wiring, smooth active-line highlight, overlay translation, optional NetEase enrichment), and Podcast Chapters upgrade (`useClockPosition`, stricter timestamp parser, prev/next chapter skip, durations, `html_description` strip).
+- **Controller UX, Modals & Performance:** Systemic `vgp_oncancel` fixes (9 sub-modals + 4 top-level overlays + `inert={blocked}` + `SteamMenuPositionPickerModal` `<ModalRoot>`/`grid`), `imagePipeline.ts` shared-promise abort poisoning fix, consolidate 3 `get_status` poll loops onto shared store architecture (removing/activating dead `src/core/stores/`), optimize 60 FPS rAF gamepad polling, coalesce EQ slider RPCs, fix `LatencyCalibrationModal` controller focus/click, and finish QAM/modal i18n coverage.
+- **Full-App UI/UX Visual Revamp:** Unified, sleek visual design system across the entire app (QAM `999.1`, Sidebar, Now Playing, Library tabs, Lyrics, TV Split-View, Settings, Modals, and In-Game Overlay) preserving dynamic album-art accent theming, CSS Loader compatibility, and SteamOS GamepadUI focus ergonomics.
+- **CI Gates, File-Size & Release Hygiene:** Fix 3 live-broken CI gates (`check_test_parity.py` baseline path, split `lifecycle.py` < 800L, fix 9 `ruff` errors), deduplicate CI pytest 8x -> 1x (`--from-json`), align `release.yml` to Node 22 + full gates, bump versions to `0.9.0-beta.3`, clean up 3 stale pending todos, and run live Steam Machine CDP verification across all `beta.3` changes.
 
 ## Requirements
 
@@ -69,13 +77,13 @@ Next recommended milestone: **v0.9.0-beta.3 / v1.0 RC** — close `v0.9.0-beta.2
 
 ### Active
 
-- Close known gaps carried forward from `v0.9.0-beta.2` (**priority #1: `APP-05` Auth / OAuth QR "Add Account" flow**):
-  - **`APP-05` (Priority):** Fix OAuth QR "Add Account" flow in `src/app/qam/QuickAccessMenu.tsx:358,424` (missing QR modal + missing `.catch()` on line 424) and `src/app/modal/modalTabRenderer.tsx:360-372` (pass `onStartLogin` to `<OnboardingWizardModal>`)
-  - `py_modules/domains/audio/lifecycle.py` 804L > 800 budget (`check_file_size.py`)
-  - Phase 47 (`47-VERIFICATION.md`, 31-item hardware UAT) & Phase 47.5 (`@decky/ui` 5 hardware UAT + `VERIFICATION.md`)
-  - Phase 48 stale verification fingerprint refresh after `50.1.1`
-  - Phase 51 (`DEF-01`..`DEF-08` deferred `v0.9.0-beta.1` UAT/verification closure)
-  - Version metadata bump (`package.json` `0.8.0-beta.6` → release target)
+- **Auth, OAuth QR & Deploy Persistence (`APP-05` + reload fix):** `scopes_version` in `SettingsV2`, `ProfileManager` sync on `purpose="login"`, per-profile `spotify_client_id` persistence/restore, `clear_tokens()` on logout/wipe, `backfill_me_metadata` deduplication, shared `OAuthQrModal` (`isSafeQrLandingUrl` + `pending_client_id`) for QAM/Onboarding/AccountsCard, `oauth_complete`/`auth_expired` frontend listeners, and Onboarding `accent_theme` enum fix.
+- **Critical Silent Breakages & Audio/PipeWire Hardening:** 22 missing `DEFAULT_SETTINGS` validators in `settings_rpc_groups.py`, `CutsceneDetector` (`control_playback`, manual-pause cancellation, live settings hook, `Corked: yes` filter, `asyncio.create_subprocess_exec`), `TaskSupervisor` `.plugin` lookup & `register_process()`, `runuser` PID/killpg teardown & 100% `VolumeFader` baseline, `EqualizerManager` (`spotify_client` routing, `_lock`, BT restore), `BluetoothProfileManager` RPCs, `has_acp5x`/`effective_latency_offset_ms` in `StatusResponseSchema`, and async SQLite/rate-limit hygiene.
+- **Listening Features Completion & Upgrades:** Clickable Now Playing & Sidebar Context Jump, NetEase `klyric`/`tlyric` end-to-end (Valibot schema, modal wiring, smooth highlight, overlay translation, optional enrichment), Overlay `get_lyrics` seconds fix, and Podcast Chapters upgrade.
+- **Controller UX, Modals & Performance:** Systemic `vgp_oncancel` fixes (9 sub-modals + 4 top-level overlays + `inert={blocked}` + `SteamMenuPositionPickerModal` `<ModalRoot>`/`grid`), `imagePipeline.ts` abort isolation, shared status store consolidating 3 poll loops, rAF gamepad polling optimization, EQ slider coalescing, `LatencyCalibrationModal` controller focus/click fix, and QAM/modal i18n completion.
+- **Full-App UI/UX Visual Revamp:** Unified design tokens & sleek visual overhaul across QAM (`999.1`), Sidebar, Now Playing, Library tabs, Lyrics, TV Split-View, Settings, Modals, and In-Game Overlay (preserving CSS Loader compatibility, dynamic album-art accent, and SteamOS GamepadUI focus ergonomics).
+- **CI Gates, File-Size & Release Hygiene:** Fix `check_test_parity.py` baseline path, split `lifecycle.py` (<800L) & fix 9 `ruff` errors, CI pytest 8x -> 1x (`--from-json`), `release.yml` Node 22 + full gates, version sync to `0.9.0-beta.3`, clean up 3 stale pending todos, and live Steam Machine CDP verification of all `beta.3` changes.
+- **Carried forward to `v1.0 RC` (non-blocking for `beta.3`):** Remaining legacy `DEF-01`..`DEF-08` hardware UAT items, Phase 47 31-item hardware checklist, Phase 47.5 Decky 3.3.1 backward-compat check, and stale Phase 48 verification fingerprint (except items directly resolved in `beta.3` such as `LatencyCalibrationModal`, Cutscene, EQ `has_acp5x`, and Auth QR).
 
 ### Out of Scope
 
@@ -147,4 +155,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-29 after v0.9.0-beta.2 milestone*
+*Last updated: 2026-12-29 after starting v0.9.0-beta.3 milestone*
