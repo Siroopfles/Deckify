@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deckify Sketch 002 — QAM, In-Game Overlay &amp; OAuthQrModal</title>
+  <link id="theme-link" rel="stylesheet" href="../themes/default.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #05070a;
+      color: var(--color-text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; padding: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* ── Top Harness Bar ── */
+    #variant-nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      min-height: 48px;
+      z-index: 9998;
+      background: rgba(10, 13, 18, 0.96);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      font-size: 12px;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sketch-badge {
+      font-weight: 700; font-size: 11px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #9aa7b8;
+      padding-right: 10px; border-right: 1px solid rgba(255,255,255,0.12);
+    }
+    .variant-tab {
+      padding: 6px 11px; border-radius: 7px; font-weight: 600; font-size: 12px;
+      color: #b5c0ce; transition: background var(--motion-fast), color var(--motion-fast);
+    }
+    .variant-tab:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .variant-tab.active { background: var(--color-accent); color: var(--color-accent-ink); }
+    .ctrl-select {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #f4f7fb; border-radius: 7px;
+      padding: 5px 9px; font-size: 11.5px; outline: none;
+    }
+    .ctrl-select option { background: #131a22; color: #f4f7fb; }
+    .ctrl-toggle {
+      padding: 5px 9px; border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.15);
+      font-size: 11.5px; font-weight: 600; color: #d0d8e2;
+      transition: all var(--motion-fast);
+    }
+    .ctrl-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .ctrl-toggle.active {
+      border-color: var(--color-accent);
+      background: rgba(var(--accent-rgb), 0.16);
+      color: #fff;
+    }
+
+    /* ── Focus Halo ── */
+    .focusable {
+      outline: none;
+      transition: background var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+    .focusable:focus-visible, .focusable.sim-focused {
+      box-shadow: var(--focus-ring) !important;
+      z-index: 6;
+    }
+
+    /* ── Stage Layout (Game Screen 16:9 + True 300px QAM) ── */
+    #stage-wrap {
+      padding: 68px 18px 40px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .steam-frame {
+      width: 100%;
+      max-width: 1280px;
+      min-height: 760px;
+      border-radius: 18px;
+      border: 1px solid var(--color-border-strong);
+      overflow: hidden;
+      background: var(--color-bg);
+      box-shadow: 0 30px 90px rgba(0,0,0,0.72);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      position: relative;
+    }
+
+    /* ── Simulated In-Game Viewport ── */
+    .game-viewport {
+      position: relative;
+      background:
+        radial-gradient(60% 50% at 25% 22%, rgba(56, 84, 128, 0.34), transparent 70%),
+        radial-gradient(50% 48% at 78% 72%, rgba(120, 62, 48, 0.28), transparent 72%),
+        linear-gradient(155deg, #101724 0%, #0b1017 50%, #141923 100%);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+      min-height: 760px;
+    }
+    .game-grid-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .game-chrome {
+      position: relative; z-index: 1;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: rgba(255,255,255,0.52);
+    }
+    .game-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 99px;
+      padding: 4px 10px;
+      font-weight: 600;
+    }
+    .game-watermark {
+      position: relative; z-index: 1;
+      text-align: center;
+      color: rgba(255,255,255,0.22);
+      pointer-events: none;
+      user-select: none;
+      padding: 20px;
+    }
+    .game-watermark h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+    .game-watermark p { margin: 6px 0 0; font-size: 12px; }
+
+    /* ── Overlay HUD Positioning ── */
+    .hud-anchor {
+      position: absolute;
+      z-index: 10;
+      pointer-events: none; /* Matches Deckify Gamescope invariant */
+      transition: all 220ms ease;
+    }
+    .hud-anchor.pos-tr { top: 60px; right: 20px; }
+    .hud-anchor.pos-bl { bottom: 20px; left: 20px; }
+    .hud-anchor.pos-tv { bottom: 28px; right: 28px; }
+    .hud-anchor.pos-toast { top: 20px; left: 50%; transform: translateX(-50%); }
+
+    /* Opaque dark Cinema HUD — no redundant backdrop-filter blur */
+    .hud-card-a {
+      width: 300px;
+      background: #10161e;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.62);
+    }
+    .hud-card-a.tv { width: 390px; border-radius: 16px; }
+    .hud-main {
+      display: flex; align-items: center; gap: 11px;
+      padding: 10px 12px;
+      background: linear-gradient(125deg, rgba(var(--accent-rgb), 0.16), transparent 60%);
+    }
+    .hud-art { width: 44px; height: 44px; border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+    .hud-card-a.tv .hud-art { width: 58px; height: 58px; border-radius: 10px; }
+    .hud-meta { flex: 1; min-width: 0; }
+    .hud-kicker {
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--color-accent); display: flex; align-items: center; gap: 6px;
+    }
+    .hud-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .hud-card-a.tv .hud-title { font-size: 16px; }
+    .hud-artist { font-size: 11px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hud-lyrics {
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding: 7px 12px 8px;
+      background: rgba(0,0,0,0.22);
+    }
+    .hud-lyric-src { font-size: 11.5px; font-weight: 600; color: #f4f7fb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hud-lyric-tl { font-size: 10.5px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .hud-progress { height: 2px; background: rgba(255,255,255,0.12); width: 100%; }
+    .hud-progress-fill { height: 100%; background: var(--color-accent); }
+
+    /* Variant B: Slim floating pill HUD */
+    .hud-pill-b {
+      display: flex; flex-direction: column;
+      background: #111720;
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      border-radius: 99px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.58);
+      max-width: 340px;
+    }
+    .hud-pill-b.with-lyrics { border-radius: 18px; }
+    .hud-pill-inner {
+      display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px;
+    }
+    .hud-pill-b .hud-art { width: 34px; height: 34px; border-radius: 99px; }
+
+    /* Variant C: Bold OLED-ready console HUD */
+    .hud-card-c {
+      width: 310px;
+      background: #080b0f;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-left: 4px solid var(--color-accent);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.75);
+    }
+
+    /* ── Shared OAuthQrModal Preview Overlay ── */
+    .modal-backdrop {
+      position: absolute; inset: 0; z-index: 20;
+      background: rgba(5, 8, 12, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .qr-modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-strong);
+      border-radius: 20px;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.75);
+      overflow: hidden;
+      position: relative;
+    }
+    .qr-modal.side-by-side { max-width: 590px; }
+    .qr-modal-head {
+      padding: 18px 20px 12px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.14), transparent);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .qr-modal-title { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+    .qr-modal-sub { font-size: 12px; color: var(--color-text-muted); margin-top: 3px; }
+    .qr-modal-body { padding: 18px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .qr-modal.side-by-side .qr-modal-body { flex-direction: row; align-items: center; text-align: left; }
+    .qr-frame {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 14px;
+      width: 164px; height: 164px;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .qr-url-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--font-mono); font-size: 10.5px;
+      padding: 4px 10px; border-radius: 99px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+    .qr-steps { font-size: 12px; color: var(--color-text-muted); line-height: 1.5; margin: 0; padding-left: 18px; }
+    .qr-steps li { margin-bottom: 4px; }
+    .qr-confirm-box {
+      width: 100%;
+      background: rgba(245, 158, 11, 0.10);
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .qr-actions {
+      display: flex; gap: 8px; width: 100%; justify-content: flex-end;
+      padding: 12px 20px 16px;
+      border-top: 1px solid var(--color-border);
+      background: rgba(0,0,0,0.16);
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 8px 14px; border-radius: 9px;
+      font-size: 12px; font-weight: 700;
+      background: var(--color-surface-elevated);
+      border: 1px solid var(--color-border);
+      color: var(--color-text);
+    }
+    .btn:hover { background: var(--color-surface-active); }
+    .btn.primary { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn.danger { background: rgba(240, 82, 82, 0.16); color: #fca5a5; border-color: rgba(240, 82, 82, 0.4); }
+
+    /* ── TRUE 300px SteamOS QAM Sidebar ── */
+    .qam-pane {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--color-bg);
+      border-left: 1px solid var(--color-border-strong);
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+      position: relative;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.16) transparent;
+    }
+    .qam-ambient {
+      position: absolute; top: 0; left: 0; right: 0; height: 220px; pointer-events: none;
+      background: radial-gradient(120% 95% at 50% 0%, rgba(var(--accent-rgb), var(--ambient-opacity)) 0%, transparent 72%);
+      z-index: 0;
+    }
+    .qam-inner { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; }
+    .qam-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 2px 4px;
+    }
+    .qam-brand { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 14px; }
+    .brand-dot {
+      width: 20px; height: 20px; border-radius: 6px;
+      background: var(--color-accent); color: var(--color-accent-ink);
+      display: grid; place-items: center; font-weight: 900; font-size: 11px;
+    }
+    .engine-pill {
+      font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 3px 7px; border-radius: 99px;
+      background: rgba(var(--accent-rgb), 0.14);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      color: var(--color-accent);
+    }
+    .cta-full {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+      font-size: 12.5px;
+      font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.25);
+    }
+    .cta-full:hover { filter: brightness(1.07); }
+    .cta-full.subtle {
+      background: var(--color-surface-elevated);
+      color: var(--color-text);
+      border: 1px solid var(--color-border-strong);
+      box-shadow: none;
+    }
+    .qam-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 13px;
+      padding: 11px;
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .qam-card.hero-b {
+      background: linear-gradient(155deg, rgba(var(--accent-rgb), 0.26) 0%, var(--color-surface) 72%);
+      border-color: rgba(var(--accent-rgb), 0.32);
+    }
+    .qam-card.stack-c {
+      background: var(--color-surface-elevated);
+      border: 1px solid rgba(255,255,255,0.11);
+      border-radius: 11px;
+    }
+    .qam-track-row { display: flex; align-items: center; gap: 10px; }
+    .qam-art { width: 46px; height: 46px; border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+    .qam-meta { flex: 1; min-width: 0; }
+    .qam-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .qam-artist { font-size: 11px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .qam-badge-row { display: flex; gap: 5px; margin-top: 4px; }
+    .tiny-badge {
+      font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 2px 5px; border-radius: 4px;
+      background: rgba(255,255,255,0.08); color: var(--color-text-muted);
+    }
+    .tiny-badge.accent { background: rgba(var(--accent-rgb), 0.16); color: var(--color-accent); }
+
+    /* Clean 2-Row Transport (Fixes 999.1 crowding!) */
+    .t-row-primary {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr 1fr;
+      gap: 7px;
+      align-items: center;
+    }
+    .t-row-primary .t-btn {
+      height: 38px; border-radius: 10px;
+      background: var(--color-surface-elevated);
+      border: 1px solid var(--color-border);
+      display: grid; place-items: center; color: var(--color-text);
+    }
+    .t-row-primary .t-btn:hover { background: var(--color-surface-active); }
+    .t-row-primary .t-btn.play {
+      background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent;
+      height: 40px;
+    }
+    .t-row-secondary {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .t-row-secondary.pod { grid-template-columns: repeat(3, 1fr); }
+    .t-sec {
+      height: 30px; border-radius: 8px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--color-border);
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      font-size: 10.5px; font-weight: 700; color: var(--color-text-muted);
+    }
+    .t-sec:hover { background: var(--color-surface-hover); color: var(--color-text); }
+    .t-sec.active { color: var(--color-accent); border-color: rgba(var(--accent-rgb), 0.4); background: rgba(var(--accent-rgb), 0.12); }
+    .t-sec svg { width: 12px; height: 12px; }
+    .t-btn svg { width: 15px; height: 15px; }
+
+    /* Volume & Pinned */
+    .qam-vol { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--color-text-muted); }
+    .qam-vol input[type=range] { flex: 1; accent-color: var(--color-accent); cursor: pointer; }
+    .qam-section-lbl {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--color-text-subtle);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 2px 0;
+    }
+    .pin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .pin-stack { display: flex; flex-direction: column; gap: 5px; }
+    .pin-pill {
+      padding: 8px 9px; border-radius: 9px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--color-border);
+      text-align: left; font-size: 11.5px; font-weight: 600;
+      display: flex; align-items: center; gap: 7px;
+      min-width: 0;
+    }
+    .pin-pill:hover { background: var(--color-surface-hover); border-color: var(--color-border-strong); }
+    .pin-pill.active {
+      background: rgba(var(--accent-rgb), 0.16);
+      border-color: rgba(var(--accent-rgb), 0.42);
+      color: var(--color-text);
+    }
+    .pin-dot { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; }
+    .pin-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Profile Switcher */
+    .acct-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .acct-select {
+      flex: 1; min-width: 0;
+      background: var(--color-surface-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      padding: 6px 8px; font-size: 11.5px; font-weight: 600;
+    }
+    .acct-select option { background: #131a22; }
+    .add-acct-btn {
+      padding: 6px 9px; border-radius: 8px;
+      background: rgba(var(--accent-rgb), 0.15);
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      color: var(--color-accent);
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .add-acct-btn:hover { background: rgba(var(--accent-rgb), 0.25); }
+
+    /* Skeleton (Zero-Flash Loading State) */
+    .skel {
+      border-radius: 7px;
+      background: rgba(255,255,255,0.08);
+      animation: skel-pulse 1.3s ease-in-out infinite;
+    }
+    @keyframes skel-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11.5px; font-weight: 600; color: var(--color-text-muted);
+      padding: 4px 2px;
+    }
+    .switch {
+      width: 34px; height: 19px; border-radius: 99px;
+      background: rgba(255,255,255,0.16); position: relative; flex-shrink: 0;
+      transition: background var(--motion-fast);
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px;
+      width: 15px; height: 15px; border-radius: 50%; background: #fff;
+      transition: transform var(--motion-fast);
+    }
+    .switch.on { background: var(--color-accent); }
+    .switch.on::after { transform: translateX(15px); }
+
+    .mini-progress { height: 3px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .mini-progress-fill { height: 100%; background: var(--color-accent); }
+
+    /* ── Toast & Toolbar ── */
+    #toast {
+      position: fixed; top: 60px; left: 50%; transform: translate(-50%, -8px);
+      z-index: 10000;
+      background: #131a22; border: 1px solid rgba(var(--accent-rgb), 0.5);
+      color: #f4f7fb; padding: 8px 14px; border-radius: 10px;
+      font-size: 12px; font-weight: 600; box-shadow: var(--shadow-md);
+      opacity: 0; pointer-events: none; transition: all 180ms ease;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    #sketch-tools {
+      position: fixed; bottom: 14px; right: 14px; z-index: 9999;
+      font-size: 12px; background: rgba(8, 11, 16, 0.92); color: #f4f7fb;
+      border: 1px solid rgba(255,255,255,0.16); padding: 8px 12px; border-radius: 10px;
+      display: flex; align-items: center; gap: 8px; opacity: 0.6; transition: opacity 180ms ease;
+    }
+    #sketch-tools:hover, #sketch-tools.pinned { opacity: 1; }
+    #sketch-tools select, #sketch-tools button {
+      background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14);
+      color: #fff; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px;
+    }
+    #sketch-tools button.active { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; }
+    #anno-tip {
+      position: fixed; z-index: 10001; pointer-events: none;
+      background: rgba(0,0,0,0.92); border: 1px solid #f59e0b; color: #fef3c7;
+      font-family: var(--font-mono); font-size: 10.5px; padding: 5px 8px; border-radius: 6px;
+      display: none; white-space: pre;
+    }
+
+    @media (max-width: 900px) {
+      .steam-frame { grid-template-columns: 1fr; }
+      .game-viewport { min-height: 440px; }
+      .qam-pane { width: 100%; border-left: none; border-top: 1px solid var(--color-border-strong); }
+    }
+  </style>
+</head>
+<body>
+  <div id="variant-nav">
+    <div class="nav-group">
+      <span class="sketch-badge">Sketch 002</span>
+      <button class="variant-tab active" data-variant="synth" onclick="setVariant('synth')">Synthesis: B + A Pinned Grid ★ Selected</button>
+      <button class="variant-tab" data-variant="a" onclick="setVariant('a')">A: Layered Deck Cards</button>
+      <button class="variant-tab" data-variant="b" onclick="setVariant('b')">B: Album-Tint Mini-Hero</button>
+      <button class="variant-tab" data-variant="c" onclick="setVariant('c')">C: Ultra-Clean Console Stack</button>
+    </div>
+    <div class="nav-group">
+      <select id="qam-state" class="ctrl-select" aria-label="QAM State">
+        <option value="music">Playing Music</option>
+        <option value="podcast">Playing Podcast (1.25×)</option>
+        <option value="eco">Eco-Sleep / Idle</option>
+        <option value="loading">Loading (Zero Flash)</option>
+        <option value="qr_add">OAuth QR: Add Account</option>
+        <option value="qr_confirm">OAuth QR: Confirm Client ID</option>
+      </select>
+      <select id="hud-pos" class="ctrl-select" aria-label="Overlay Position">
+        <option value="tr">Top-Right HUD</option>
+        <option value="bl">Bottom-Left HUD</option>
+        <option value="tv">TV-Corner 10-ft</option>
+        <option value="toast">Silent Track Toast</option>
+      </select>
+      <button id="tl-btn" class="ctrl-toggle active" onclick="toggleTranslation()">Translation</button>
+      <button id="focus-btn" class="ctrl-toggle" onclick="toggleFocusSim()">Simulate Focus</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <div id="anno-tip"></div>
+
+  <div id="stage-wrap">
+    <div class="steam-frame">
+      <div class="game-viewport">
+        <div class="game-grid-bg"></div>
+        <div class="game-chrome">
+          <span class="game-pill">Gamescope · 1280×800 · 60 FPS</span>
+          <span class="game-pill" style="color:#86efac;">Overlay: pointer-events: none ✓</span>
+        </div>
+        <div class="game-watermark">
+          <h2>In-Game Viewport</h2>
+          <p>Simulated AAA game behind the Deckify overlay &amp; 300px Quick Access Menu</p>
+        </div>
+        <div class="game-chrome">
+          <span class="game-pill">PipeWire · steamwebhelper isolated</span>
+          <span class="game-pill tabular">Deckify QAM: 300px exact</span>
+        </div>
+
+        <div id="hud-anchor" class="hud-anchor pos-tr"></div>
+        <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true"></div>
+      </div>
+
+      <aside class="qam-pane">
+        <div class="qam-ambient"></div>
+        <div id="qam-inner" class="qam-inner"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="sketch-tools">
+    <select id="theme-switcher" aria-label="Theme Switcher">
+      <option value="default">Modern Cinema</option>
+      <option value="oled-cinema">OLED Pure Black</option>
+      <option value="steamos-slate">SteamOS Slate</option>
+    </select>
+    <button id="anno-btn" onclick="toggleAnnotations()">Inspect</button>
+  </div>
+
+  <script>
+    const ICONS = {
+      play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+      pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>',
+      prev: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M18.5 6v12L9 12z"/></svg>',
+      next: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5.5 6v12L15 12z"/></svg>',
+      shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+      repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+      heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.6l-1.4-1.3C5.4 14.6 2 11.5 2 7.7 2 4.8 4.3 2.5 7.2 2.5c1.7 0 3.3.8 4.8 2.1 1.5-1.3 3.1-2.1 4.8-2.1 2.9 0 5.2 2.3 5.2 5.2 0 3.8-3.4 6.9-8.6 11.6L12 20.6z"/></svg>',
+      mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+      expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+      vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+      shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.4 8.8-8 10-4.6-1.2-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>',
+    };
+
+    function makeArt(c1, c2, c3, label) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+        <defs><linearGradient id="g-${label}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c1}"/><stop offset="55%" stop-color="${c2}"/><stop offset="100%" stop-color="${c3}"/>
+        </linearGradient></defs>
+        <rect width="200" height="200" fill="url(#g-${label})"/>
+        <circle cx="145" cy="58" r="56" fill="rgba(255,255,255,0.12)"/>
+        <text x="18" y="172" fill="#fff" font-family="system-ui,sans-serif" font-weight="800" font-size="28">${label}</text>
+      </svg>`;
+      return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    }
+
+    function makeQrSvg() {
+      // Deterministic crisp offline QR-like SVG matrix
+      const size = 21, cell = 6;
+      let rects = "";
+      const finder = (ox, oy) => {
+        rects += `<rect x="${ox*cell}" y="${oy*cell}" width="${7*cell}" height="${7*cell}" fill="#0b0f14"/>`;
+        rects += `<rect x="${(ox+1)*cell}" y="${(oy+1)*cell}" width="${5*cell}" height="${5*cell}" fill="#fff"/>`;
+        rects += `<rect x="${(ox+2)*cell}" y="${(oy+2)*cell}" width="${3*cell}" height="${3*cell}" fill="#0b0f14"/>`;
+      };
+      finder(0,0); finder(14,0); finder(0,14);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const inF = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+          if (inF) continue;
+          if (((x * 7 + y * 13 + x * y) % 5) < 2) {
+            rects += `<rect x="${x*cell}" y="${y*cell}" width="${cell}" height="${cell}" fill="#0b0f14"/>`;
+          }
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size*cell} ${size*cell}" width="140" height="140" shape-rendering="crispEdges">${rects}</svg>`;
+    }
+
+    const PINNED = [
+      { id: "synth", label: "Late Night Synth", title: "Instant Crush", artist: "Daft Punk, Julian Casablancas", accent: "#f59e0b", rgb: "245, 158, 11", ink: "#160d00", art: makeArt("#1e1b4b", "#7c2d12", "#f59e0b", "RAM"), lyric: "I didn't want to be the one to forget", tl: "Ik wilde niet degene zijn die het vergat" },
+      { id: "focus", label: "Deep Focus", title: "Intro", artist: "The xx", accent: "#38bdf8", rgb: "56, 189, 248", ink: "#04131c", art: makeArt("#082f49", "#0c4a6e", "#38bdf8", "XX"), lyric: "Soft ambient synth pulse", tl: "Instrumental · 100 BPM" },
+      { id: "gym", label: "Gaming Boss", title: "Bury the Light", artist: "Casey Edwards", accent: "#fb7185", rgb: "251, 113, 133", ink: "#1f0509", art: makeArt("#4c0519", "#881337", "#fb7185", "DMC"), lyric: "I am the storm that is approaching", tl: "Ik ben de storm die nadert" },
+      { id: "chill", label: "Anime OST", title: "夜に駆ける", artist: "YOASOBI", accent: "#a78bfa", rgb: "167, 139, 250", ink: "#120a24", art: makeArt("#2e1065", "#5b21b6", "#a78bfa", "OST"), lyric: "沈むように溶けてゆくように", tl: "Alsof we langzaam wegzinken" },
+    ];
+
+    const PODCAST = {
+      title: "Ep. 152 — Ghost in the Arcade",
+      artist: "Darknet Diaries · Ch 2/4",
+      accent: "#a78bfa", rgb: "167, 139, 250", ink: "#120a24",
+      art: makeArt("#1e1033", "#4c1d95", "#a78bfa", "DD"),
+      lyric: "Inside the Bootleg ROM Chip",
+      tl: "36 min remaining · 1.25× speed"
+    };
+
+    const state = {
+      variant: "synth",
+      qamState: "music",
+      hudPos: "tr",
+      showTl: true,
+      focusSim: false,
+      playing: true,
+      shuffle: false,
+      repeat: true,
+      liked: true,
+      travelMode: false,
+      volume: 74,
+      speed: 1.25,
+      activePin: "synth",
+      profile: "main",
+      progress: 42,
+      countdown: 238,
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function currentTrack() {
+      if (state.qamState === "podcast") return PODCAST;
+      return PINNED.find(p => p.id === state.activePin) || PINNED[0];
+    }
+
+    function applyAccent() {
+      const t = currentTrack();
+      document.documentElement.style.setProperty("--color-accent", state.qamState === "eco" ? "#1db954" : t.accent);
+      document.documentElement.style.setProperty("--accent-rgb", state.qamState === "eco" ? "29, 185, 84" : t.rgb);
+      document.documentElement.style.setProperty("--color-accent-ink", state.qamState === "eco" ? "#07120a" : t.ink);
+    }
+
+    function renderHud() {
+      const anchor = document.getElementById("hud-anchor");
+      anchor.className = `hud-anchor pos-${state.hudPos}`;
+      const t = currentTrack();
+      if (state.qamState === "loading" || state.qamState === "eco") {
+        anchor.innerHTML = "";
+        return;
+      }
+      const isTv = state.hudPos === "tv";
+      const isToast = state.hudPos === "toast";
+      const kicker = isToast ? "NOW PLAYING · SILENT BANNER" : state.qamState === "podcast" ? "PODCAST · 1.25×" : "PLAYING · FLAC";
+
+      if (state.variant === "b" || state.variant === "synth") {
+        anchor.innerHTML = `
+          <div class="hud-pill-b ${state.showTl && !isToast ? "with-lyrics" : ""}">
+            <div class="hud-pill-inner">
+              <div class="hud-art"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+              <div class="hud-meta">
+                <div class="hud-title" style="font-size:${isTv ? "15px" : "12.5px"};">${t.title}</div>
+                <div class="hud-artist">${t.artist}</div>
+              </div>
+              <span class="tiny-badge accent">${state.playing ? "▶" : "❚❚"}</span>
+            </div>
+            ${state.showTl && !isToast ? `<div class="hud-lyrics"><div class="hud-lyric-src">${t.lyric}</div><div class="hud-lyric-tl">${t.tl}</div></div>` : ""}
+            <div class="hud-progress"><div class="hud-progress-fill" style="width:${state.progress}%"></div></div>
+          </div>`;
+        return;
+      }
+
+      const cls = state.variant === "c" ? "hud-card-c" : `hud-card-a ${isTv ? "tv" : ""}`;
+      anchor.innerHTML = `
+        <div class="${cls}">
+          <div class="hud-main">
+            <div class="hud-art"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+            <div class="hud-meta">
+              <div class="hud-kicker"><span>●</span>${kicker}</div>
+              <div class="hud-title">${t.title}</div>
+              <div class="hud-artist">${t.artist}</div>
+            </div>
+          </div>
+          ${state.showTl && !isToast ? `
+            <div class="hud-lyrics">
+              <div class="hud-lyric-src">${t.lyric}</div>
+              <div class="hud-lyric-tl">${t.tl}</div>
+            </div>` : ""}
+          <div class="hud-progress"><div class="hud-progress-fill" style="width:${state.progress}%"></div></div>
+        </div>`;
+    }
+
+    function renderQrModal() {
+      const bd = document.getElementById("modal-backdrop");
+      const open = state.qamState === "qr_add" || state.qamState === "qr_confirm";
+      bd.classList.toggle("open", open);
+      if (!open) { bd.innerHTML = ""; return; }
+      const isConfirm = state.qamState === "qr_confirm";
+      const side = (state.variant === "b" || state.variant === "synth") ? "side-by-side" : "";
+      const title = isConfirm ? "Confirm Spotify Client ID" : "Add Spotify Account";
+      const sub = isConfirm ? "Received from mobile login page — verify before saving" : "Scan with your phone on the same Wi-Fi network";
+      bd.innerHTML = `
+        <div class="qr-modal ${side}">
+          <div class="qr-modal-head">
+            <div>
+              <h3 class="qr-modal-title">${title}</h3>
+              <div class="qr-modal-sub">${sub}</div>
+            </div>
+            <span class="tiny-badge accent tabular">${state.countdown}s</span>
+          </div>
+          <div class="qr-modal-body">
+            <div class="qr-frame">${makeQrSvg()}</div>
+            <div style="display:flex;flex-direction:column;gap:9px;align-items:${side ? "flex-start" : "center"};width:100%;">
+              <span class="qr-url-chip">${ICONS.shield.replace('viewBox', 'width="12" height="12" viewBox')} https://192.168.178.208:39281/login</span>
+              ${state.variant === "c" ? `
+                <ol class="qr-steps">
+                  <li>Scan QR on your phone camera</li>
+                  <li>Approve Spotify OAuth permissions</li>
+                  <li>Account syncs automatically to <code>ProfileManager</code></li>
+                </ol>` : `<div style="font-size:11.5px;color:var(--color-text-muted);text-align:${side ? "left" : "center"};line-height:1.45;">Shared <strong>OAuthQrModal</strong> — reused across QAM, Onboarding &amp; AccountsCard with <code>isSafeQrLandingUrl</code> validation.</div>`}
+              ${isConfirm ? `
+                <div class="qr-confirm-box">
+                  <div style="font-size:11.5px;font-weight:700;color:#fcd34d;">Pending Client ID</div>
+                  <code style="font-size:11px;color:#fff;word-break:break-all;">8a4f2c9d1e074b83a511e6c2f90d4a1b</code>
+                  <div style="display:flex;gap:8px;">
+                    <button class="btn primary focusable" style="flex:1;" onclick="closeQr('Client ID confirmed &amp; saved')">Confirm</button>
+                    <button class="btn danger focusable" style="flex:1;" onclick="closeQr('Pending Client ID rejected')">Reject</button>
+                  </div>
+                </div>` : ""}
+            </div>
+          </div>
+          <div class="qr-actions">
+            <button class="btn focusable" onclick="closeQr('OAuth QR cancelled (B Back)')">Cancel (B)</button>
+            <button class="btn primary focusable" onclick="closeQr('Account connected &amp; profiles_changed emitted')">Simulate Success</button>
+          </div>
+        </div>`;
+    }
+
+    function renderQam() {
+      const t = currentTrack();
+      const wrap = document.getElementById("qam-inner");
+      const cardCls = (state.variant === "b" || state.variant === "synth") ? "qam-card hero-b" : state.variant === "c" ? "qam-card stack-c" : "qam-card";
+      const header = `
+        <div class="qam-topbar">
+          <div class="qam-brand"><span class="brand-dot">D</span>Deckify</div>
+          <span class="engine-pill">${state.qamState === "eco" ? "Eco Sleep" : state.qamState === "loading" ? "Syncing" : "librespot"}</span>
+        </div>`;
+
+      if (state.qamState === "loading") {
+        wrap.innerHTML = `${header}
+          <div class="${cardCls}">
+            <div class="skel" style="height:36px;width:100%;"></div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="skel" style="width:46px;height:46px;flex-shrink:0;"></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <div class="skel" style="height:13px;width:80%;"></div>
+                <div class="skel" style="height:10px;width:55%;"></div>
+              </div>
+            </div>
+            <div class="skel" style="height:38px;width:100%;"></div>
+          </div>
+          <div style="font-size:11px;color:var(--color-text-muted);text-align:center;padding:8px;">
+            <code>authenticated === null</code> — zero-flash mount (never shows login QR during startup)
+          </div>`;
+        return;
+      }
+
+      const topCta = (state.variant === "b" || state.variant === "synth") ? "" : `
+        <button class="cta-full focusable ${state.variant === "c" ? "subtle" : ""}" onclick="showToast('Opening Full-Screen Modal (Sketch 001A)')">
+          <span>Open Deckify</span>
+          ${ICONS.expand.replace('viewBox', 'width="14" height="14" viewBox')}
+        </button>`;
+
+      const transport = state.qamState === "eco" ? `
+        <button class="cta-full focusable" onclick="setQamState('music')">
+          <span>Wake &amp; Play</span>
+          ${ICONS.play.replace('viewBox', 'width="14" height="14" viewBox')}
+        </button>` : `
+        <div class="t-row-primary">
+          <button class="t-btn focusable" title="Previous" onclick="cyclePin(-1)">${ICONS.prev}</button>
+          <button class="t-btn play focusable" title="Play/Pause" onclick="togglePlay()">${state.playing ? ICONS.pause : ICONS.play}</button>
+          <button class="t-btn focusable" title="Next" onclick="cyclePin(1)">${ICONS.next}</button>
+        </div>
+        ${state.qamState === "podcast" ? `
+          <div class="t-row-secondary pod">
+            <button class="t-sec focusable" onclick="showToast('−15s')">−15s</button>
+            <button class="t-sec focusable active" onclick="cycleSpeed()">${state.speed}×</button>
+            <button class="t-sec focusable" onclick="showToast('+15s')">+15s</button>
+          </div>` : `
+          <div class="t-row-secondary">
+            <button class="t-sec focusable ${state.shuffle ? "active" : ""}" onclick="state.shuffle=!state.shuffle;renderAll();showToast('Shuffle '+(state.shuffle?'ON':'OFF'))">${ICONS.shuffle}</button>
+            <button class="t-sec focusable ${state.repeat ? "active" : ""}" onclick="state.repeat=!state.repeat;renderAll();showToast('Repeat '+(state.repeat?'ON':'OFF'))">${ICONS.repeat}</button>
+            <button class="t-sec focusable ${state.liked ? "active" : ""}" onclick="state.liked=!state.liked;renderAll();showToast(state.liked?'Liked':'Unliked')">${ICONS.heart}</button>
+            <button class="t-sec focusable" onclick="showToast('Voice Search')">${ICONS.mic}</button>
+          </div>`}`;
+
+      const pinnedHtml = state.variant === "b"
+        ? `<div class="pin-stack">${PINNED.map(p => `<button class="pin-pill focusable ${state.activePin === p.id && state.qamState !== "podcast" ? "active" : ""}" onclick="pickPin('${p.id}')"><span class="pin-dot" style="background:${p.accent}"></span><span class="pin-txt">${p.label}</span></button>`).join("")}</div>`
+        : `<div class="pin-grid">${PINNED.map(p => `<button class="pin-pill focusable ${state.activePin === p.id && state.qamState !== "podcast" ? "active" : ""}" onclick="pickPin('${p.id}')"><span class="pin-dot" style="background:${p.accent}"></span><span class="pin-txt">${p.label}</span></button>`).join("")}</div>`;
+
+      wrap.innerHTML = `
+        ${header}
+        ${topCta}
+        <div class="${cardCls}">
+          <div class="qam-track-row">
+            <div class="qam-art"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+            <div class="qam-meta">
+              <div class="qam-title">${state.qamState === "eco" ? "Engine Sleeping" : t.title}</div>
+              <div class="qam-artist">${state.qamState === "eco" ? "Battery Eco-Mode active" : t.artist}</div>
+              <div class="qam-badge-row">
+                <span class="tiny-badge accent">${state.qamState === "podcast" ? state.speed + "×" : "FLAC"}</span>
+                <span class="tiny-badge">EQ: Warm</span>
+              </div>
+            </div>
+            ${(state.variant === "b" || state.variant === "synth") ? `<button class="t-sec focusable" style="width:32px;height:32px;flex-shrink:0;" title="Open Full Screen" onclick="showToast('Opening Full-Screen Modal')">${ICONS.expand}</button>` : ""}
+          </div>
+          ${state.qamState !== "eco" ? `<div class="mini-progress"><div class="mini-progress-fill" style="width:${state.progress}%"></div></div>` : ""}
+          ${transport}
+          <div class="qam-vol">
+            <span style="width:15px;display:grid;place-items:center;">${ICONS.vol}</span>
+            <input class="focusable" type="range" min="0" max="100" value="${state.volume}" oninput="state.volume=Number(this.value);this.nextElementSibling.textContent=this.value+'%'" />
+            <span class="tabular" style="width:30px;text-align:right;font-weight:700;">${state.volume}%</span>
+          </div>
+        </div>
+
+        <div class="qam-section-lbl"><span>Pinned Playlists</span><span class="tabular">4/4</span></div>
+        ${pinnedHtml}
+
+        <div class="qam-section-lbl"><span>Account</span><span>Multi-profile</span></div>
+        <div class="acct-row">
+          <select id="acct-select" class="acct-select focusable" onchange="onAcctChange(this.value)">
+            <option value="main" ${state.profile === "main" ? "selected" : ""}>Main Account</option>
+            <option value="living" ${state.profile === "living" ? "selected" : ""}>Living Room</option>
+            <option value="__add__">+ Add Account…</option>
+          </select>
+          <button class="add-acct-btn focusable" onclick="setQamState('qr_add')">+ Add</button>
+        </div>
+
+        <div class="${cardCls}" style="padding:8px 10px;gap:4px;">
+          <button class="toggle-row focusable" style="width:100%;" onclick="state.travelMode=!state.travelMode;renderAll();showToast('Travel Mode '+(state.travelMode?'ON':'OFF'))">
+            <span>Offline / Travel Mode</span>
+            <span class="switch ${state.travelMode ? "on" : ""}"></span>
+          </button>
+          <div class="toggle-row" style="font-size:10.5px;opacity:0.8;">
+            <span>Output Sink</span>
+            <span style="color:var(--color-accent);font-weight:700;">HDMI Soundbar</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function applyFocusSim() {
+      document.querySelectorAll(".sim-focused").forEach(el => el.classList.remove("sim-focused"));
+      if (!state.focusSim) return;
+      const target = document.querySelector(".t-btn.play, .pin-pill.active, .btn.primary");
+      if (target) target.classList.add("sim-focused");
+    }
+
+    function renderAll() {
+      applyAccent();
+      renderQam();
+      renderHud();
+      renderQrModal();
+      applyFocusSim();
+    }
+
+    function setVariant(v) {
+      state.variant = v;
+      document.querySelectorAll(".variant-tab").forEach(t => t.classList.toggle("active", t.dataset.variant === v));
+      renderAll();
+    }
+    function setQamState(s) {
+      state.qamState = s;
+      document.getElementById("qam-state").value = s;
+      renderAll();
+    }
+    function pickPin(id) {
+      state.activePin = id;
+      state.qamState = "music";
+      document.getElementById("qam-state").value = "music";
+      state.playing = true;
+      const p = PINNED.find(x => x.id === id);
+      showToast(`Quick Play → ${p.label}`);
+      renderAll();
+    }
+    function cyclePin(dir) {
+      const idx = PINNED.findIndex(p => p.id === state.activePin);
+      const next = PINNED[(idx + dir + PINNED.length) % PINNED.length];
+      pickPin(next.id);
+    }
+    function togglePlay() {
+      state.playing = !state.playing;
+      showToast(state.playing ? "Playing" : "Paused");
+      renderAll();
+    }
+    function cycleSpeed() {
+      const sp = [1.0, 1.25, 1.5, 2.0];
+      state.speed = sp[(sp.indexOf(state.speed) + 1) % sp.length];
+      showToast(`Podcast Speed: ${state.speed}×`);
+      renderAll();
+    }
+    function onAcctChange(val) {
+      if (val === "__add__") { setQamState("qr_add"); return; }
+      state.profile = val;
+      showToast(`Switched profile → ${val === "main" ? "Main Account" : "Living Room"}`);
+    }
+    function closeQr(msg) {
+      showToast(msg);
+      setQamState("music");
+    }
+    function toggleTranslation() {
+      state.showTl = !state.showTl;
+      document.getElementById("tl-btn").classList.toggle("active", state.showTl);
+      renderHud();
+    }
+    function toggleFocusSim() {
+      state.focusSim = !state.focusSim;
+      document.getElementById("focus-btn").classList.toggle("active", state.focusSim);
+      applyFocusSim();
+    }
+
+    document.getElementById("qam-state").addEventListener("change", e => setQamState(e.target.value));
+    document.getElementById("hud-pos").addEventListener("change", e => { state.hudPos = e.target.value; renderHud(); });
+    document.getElementById("theme-switcher").addEventListener("change", e => {
+      document.getElementById("theme-link").href = `../themes/${e.target.value}.css`;
+      showToast(`Theme: ${e.target.options[e.target.selectedIndex].text}`);
+    });
+
+    let annoOn = false;
+    function toggleAnnotations() {
+      annoOn = !annoOn;
+      document.getElementById("anno-btn").classList.toggle("active", annoOn);
+      document.getElementById("sketch-tools").classList.toggle("pinned", annoOn);
+      if (!annoOn) document.getElementById("anno-tip").style.display = "none";
+    }
+    document.addEventListener("mousemove", e => {
+      const tip = document.getElementById("anno-tip");
+      if (!annoOn) return;
+      const el = e.target;
+      if (!el || el.closest("#sketch-tools") || el.closest("#variant-nav")) { tip.style.display = "none"; return; }
+      const cs = getComputedStyle(el);
+      tip.textContent = `${el.tagName.toLowerCase()} | ${cs.fontSize} · pad ${cs.padding}\nrad ${cs.borderRadius} · fg ${cs.color}\nbg ${cs.backgroundColor}`;
+      tip.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + "px";
+      tip.style.top = Math.min(window.innerHeight - 70, e.clientY + 14) + "px";
+      tip.style.display = "block";
+    });
+
+    setInterval(() => {
+      if (state.playing && state.qamState !== "eco" && state.qamState !== "loading") {
+        state.progress = (state.progress + 0.4) % 100;
+        document.querySelectorAll(".mini-progress-fill, .hud-progress-fill").forEach(el => {
+          el.style.width = state.progress + "%";
+        });
+      }
+      if ((state.qamState === "qr_add" || state.qamState === "qr_confirm") && state.countdown > 0) {
+        state.countdown--;
+        const badge = document.querySelector(".qr-modal-head .tiny-badge");
+        if (badge) badge.textContent = state.countdown + "s";
+      }
+    }, 1000);
+
+    renderAll();
+  </script>
+</body>
+</html>
