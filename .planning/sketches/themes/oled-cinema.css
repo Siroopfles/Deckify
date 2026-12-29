@@ -1,0 +1,67 @@
+:root {
+  /* Colors — OLED Pure Black */
+  --color-bg: #000000;
+  --color-surface: #0c0f14;
+  --color-surface-elevated: #151a22;
+  --color-surface-hover: rgba(255, 255, 255, 0.11);
+  --color-surface-active: rgba(255, 255, 255, 0.16);
+  --color-border: rgba(255, 255, 255, 0.11);
+  --color-border-strong: rgba(255, 255, 255, 0.20);
+  --color-text: #ffffff;
+  --color-text-muted: #a6b0bd;
+  --color-text-subtle: #707b8a;
+
+  /* Dynamic accent (overridden per track in JS) */
+  --color-accent: #1db954;
+  --accent-rgb: 29, 185, 84;
+  --color-accent-ink: #040805;
+  --color-danger: #ff5c5c;
+  --color-success: #2dd468;
+  --color-warning: #fbbf24;
+
+  /* Ambient album-art wash */
+  --ambient-opacity: 0.22;
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', monospace;
+  --text-xs: 0.6875rem;
+  --text-sm: 0.78125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.125rem;
+  --text-3xl: 2.625rem;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Elevation / Shadows */
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.72);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.88);
+
+  /* Focus ring */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: 0 0 0 var(--focus-ring-offset) var(--color-bg),
+                0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--color-accent);
+  --motion-fast: 150ms ease;
+  --motion-med: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
