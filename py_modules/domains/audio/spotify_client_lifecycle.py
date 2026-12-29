@@ -279,7 +279,7 @@ async def start_spotify_client(
         disp = ":2"
         for _ in range(15):
             await _m("asyncio", _asyncio).sleep(0.2)
-            after_x = set(_m("glob", _glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
+            after_x = set(_m("glob", _glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket dir
             new_x = sorted(after_x - before_x)
             if new_x:
                 candidate = ":" + new_x[0].split("X")[-1]
