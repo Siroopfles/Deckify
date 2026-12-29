@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deckify Sketch 003 — Library, Track Lists &amp; Settings / 10-Band EQ</title>
+  <link id="theme-link" rel="stylesheet" href="../themes/default.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #05070a;
+      color: var(--color-text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; padding: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* ── Top Harness Bar ── */
+    #variant-nav {
+      position: fixed; top: 0; left: 0; right: 0; min-height: 48px; z-index: 9998;
+      background: rgba(10, 13, 18, 0.96);
+      border-bottom: 1px solid rgba(255,255,255,0.10);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 6px 16px; font-size: 12px;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sketch-badge {
+      font-weight: 700; font-size: 11px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #9aa7b8;
+      padding-right: 10px; border-right: 1px solid rgba(255,255,255,0.12);
+    }
+    .variant-tab {
+      padding: 6px 11px; border-radius: 7px; font-weight: 600; font-size: 12px;
+      color: #b5c0ce; transition: background var(--motion-fast), color var(--motion-fast);
+    }
+    .variant-tab:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .variant-tab.active { background: var(--color-accent); color: var(--color-accent-ink); }
+    .ctrl-select {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+      color: #f4f7fb; border-radius: 7px; padding: 5px 9px; font-size: 11.5px; outline: none;
+    }
+    .ctrl-select option { background: #131a22; color: #f4f7fb; }
+    .ctrl-toggle {
+      padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.15);
+      font-size: 11.5px; font-weight: 600; color: #d0d8e2; transition: all var(--motion-fast);
+    }
+    .ctrl-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .ctrl-toggle.active { border-color: var(--color-accent); background: rgba(var(--accent-rgb), 0.16); color: #fff; }
+
+    /* ── Focus Halo ── */
+    .focusable {
+      outline: none;
+      transition: background var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+    .focusable:focus-visible, .focusable.sim-focused {
+      box-shadow: var(--focus-ring) !important;
+      z-index: 6;
+    }
+
+    /* ── Stage (Sketch 001A Shell) ── */
+    #stage-wrap { padding: 66px 16px 36px; display: flex; justify-content: center; }
+    #stage {
+      width: 100%; max-width: 1280px; height: 800px;
+      background: var(--color-bg);
+      border-radius: 18px; border: 1px solid var(--color-border-strong);
+      box-shadow: 0 32px 90px rgba(0,0,0,0.72);
+      overflow: hidden; position: relative; display: flex; flex-direction: column;
+      transition: max-width 220ms ease, height 220ms ease;
+    }
+    #stage.vp-tv { max-width: 1920px; height: 1080px; font-size: 110%; }
+    #stage.vp-full { max-width: 100%; height: calc(100vh - 92px); min-height: 680px; border-radius: 12px; }
+    .ambient-wash {
+      position: absolute; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(58% 60% at 78% 8%, rgba(var(--accent-rgb), calc(var(--ambient-opacity) * 0.85)) 0%, transparent 72%),
+        radial-gradient(40% 45% at 22% 0%, rgba(var(--accent-rgb), calc(var(--ambient-opacity) * 0.40)) 0%, transparent 72%);
+      transition: background 360ms ease;
+    }
+    .app-body { display: flex; flex: 1; min-height: 0; position: relative; z-index: 1; }
+
+    /* ── Sidebar (Sketch 001A) ── */
+    .sidebar {
+      width: 236px; flex-shrink: 0;
+      background: rgba(12, 16, 22, 0.78);
+      border-right: 1px solid var(--color-border);
+      display: flex; flex-direction: column; padding: 16px 12px 12px; min-height: 0;
+    }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 14px; }
+    .brand-mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+    .brand-dot {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: var(--color-accent); color: var(--color-accent-ink);
+      display: grid; place-items: center; font-weight: 900; font-size: 13px;
+    }
+    .device-chip {
+      font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--color-text-muted); background: rgba(255,255,255,0.06);
+      border: 1px solid var(--color-border); border-radius: 99px; padding: 3px 8px;
+    }
+    .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.16) transparent; }
+    .sidebar-section {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--color-text-subtle); padding: 12px 10px 5px;
+    }
+    .sidebar-section:first-child { padding-top: 2px; }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; gap: 11px;
+      padding: 8px 10px; border-radius: 9px; font-size: 13px; font-weight: 500;
+      color: var(--color-text-muted); margin-bottom: 2px; text-align: left; position: relative;
+    }
+    .nav-item:hover { background: var(--color-surface-hover); color: var(--color-text); }
+    .nav-item.active { background: rgba(var(--accent-rgb), 0.16); color: var(--color-text); font-weight: 700; }
+    .nav-item.active::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+      border-radius: 3px; background: var(--color-accent);
+    }
+    .nav-item svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .nav-item.active svg { color: var(--color-accent); }
+    .nav-count { margin-left: auto; font-size: 10px; color: var(--color-text-subtle); font-variant-numeric: tabular-nums; }
+    .sidebar-mini {
+      margin-top: 10px; flex-shrink: 0;
+      background: var(--color-surface-elevated); border: 1px solid var(--color-border);
+      border-radius: 12px; padding: 9px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    }
+    .mini-art { width: 38px; height: 38px; border-radius: 7px; overflow: hidden; flex-shrink: 0; }
+    .mini-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-sub { font-size: 10.5px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ── Main Pane ── */
+    .main-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+    .main-header {
+      padding: 16px 26px 10px; display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-shrink: 0;
+    }
+    .page-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .page-sub { font-size: 12px; color: var(--color-text-muted); margin-top: 2px; }
+    .main-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 4px 26px 20px;
+      scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.16) transparent;
+    }
+
+    /* ── Search & Chips ── */
+    .search-box {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--color-surface); border: 1px solid var(--color-border-strong);
+      border-radius: 10px; padding: 7px 12px; min-width: 220px;
+    }
+    .search-box input {
+      background: none; border: none; outline: none; flex: 1; font-size: 12.5px; color: var(--color-text);
+    }
+    .chips-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+    .chip {
+      padding: 6px 12px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--color-border); color: var(--color-text-muted);
+    }
+    .chip:hover { background: var(--color-surface-hover); color: var(--color-text); }
+    .chip.active {
+      background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.45); color: var(--color-text);
+    }
+    .chip.accent-solid { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; font-weight: 700; }
+
+    /* ── Discovery Cards ── */
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px;
+    }
+    .section-head h3 { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: -0.01em; }
+    .section-head span { font-size: 11px; color: var(--color-text-subtle); }
+
+    .rail-a { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .grid-b { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .grid-c { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
+
+    .cover-card {
+      background: var(--color-surface); border: 1px solid var(--color-border);
+      border-radius: 14px; padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 9px;
+      position: relative;
+    }
+    .cover-card:hover { background: var(--color-surface-elevated); border-color: var(--color-border-strong); transform: translateY(-1px); }
+    .v-b .cover-card { padding: 9px; border-radius: 10px; gap: 7px; }
+    .v-c .cover-card { padding: 15px; border-radius: 16px; gap: 11px; border-width: 1.5px; }
+    .v-c .cover-card:hover { border-color: var(--color-accent); }
+    .cover-img-wrap { width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; position: relative; }
+    .v-b .cover-img-wrap { border-radius: 7px; }
+    .cover-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .offline-badge {
+      position: absolute; bottom: 7px; right: 7px;
+      background: rgba(11, 15, 20, 0.88); border: 1px solid rgba(34, 197, 94, 0.5);
+      color: #86efac; font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px;
+    }
+    .card-title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .v-b .card-title { font-size: 12px; }
+    .v-c .card-title { font-size: 15.5px; }
+    .card-sub { font-size: 11.5px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -5px; }
+
+    /* ── Track List ── */
+    .list-banner {
+      border-radius: 16px; padding: 16px 20px; margin-bottom: 14px;
+      background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.24) 0%, var(--color-surface) 75%);
+      border: 1px solid rgba(var(--accent-rgb), 0.30);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .track-table-head {
+      display: grid; grid-template-columns: 36px minmax(0, 1.8fr) minmax(0, 1fr) 118px 56px 76px;
+      gap: 10px; padding: 6px 12px; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-subtle);
+      border-bottom: 1px solid var(--color-border); margin-bottom: 4px;
+    }
+    .track-row {
+      width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1.8fr) minmax(0, 1fr) 118px 56px 76px;
+      gap: 10px; align-items: center; padding: 0 12px; height: 56px;
+      border-radius: 10px; text-align: left; background: transparent; border: 1px solid transparent;
+    }
+    .v-b .track-row { height: 46px; border-radius: 7px; }
+    .v-c .track-row { height: 64px; border-radius: 13px; margin-bottom: 4px; background: rgba(255,255,255,0.025); border-color: var(--color-border); }
+    .track-row:hover { background: var(--color-surface-hover); }
+    .track-row.active { background: rgba(var(--accent-rgb), 0.14); border-color: rgba(var(--accent-rgb), 0.35); }
+    .track-main { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .track-thumb { width: 38px; height: 38px; border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+    .v-b .track-thumb { width: 32px; height: 32px; }
+    .v-c .track-thumb { width: 44px; height: 44px; border-radius: 8px; }
+    .track-title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .v-c .track-title { font-size: 15px; }
+    .track-artist { font-size: 11.5px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta-badge {
+      display: inline-flex; align-items: center; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.03em; padding: 3px 7px; border-radius: 6px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--color-border);
+      color: var(--color-text-muted); font-variant-numeric: tabular-nums;
+    }
+    .meta-badge.accent { color: var(--color-accent); background: rgba(var(--accent-rgb), 0.14); border-color: rgba(var(--accent-rgb), 0.35); }
+    .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+    .row-btn {
+      width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+      color: var(--color-text-muted); background: rgba(255,255,255,0.04);
+    }
+    .row-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+    .row-btn.liked { color: var(--color-accent); }
+
+    /* ── Settings & 10-Band EQ ── */
+    .settings-grid-a { display: flex; flex-direction: column; gap: 14px; }
+    .settings-grid-b { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 14px; align-items: start; }
+    .settings-grid-c { display: flex; flex-direction: column; gap: 16px; }
+    .set-card {
+      background: var(--color-surface); border: 1px solid var(--color-border);
+      border-radius: 15px; padding: 15px 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .v-c .set-card { padding: 18px 20px; border-radius: 17px; border-width: 1.5px; }
+    .set-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .set-card-title { font-size: 14px; font-weight: 800; }
+    .v-c .set-card-title { font-size: 16px; }
+    .set-card-desc { font-size: 11.5px; color: var(--color-text-muted); margin-top: 2px; }
+    .eq-bands {
+      display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px;
+      padding: 10px 6px 6px; background: rgba(0,0,0,0.22); border-radius: 12px; border: 1px solid var(--color-border);
+    }
+    .eq-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .eq-step {
+      width: 28px; height: 24px; border-radius: 6px;
+      background: rgba(255,255,255,0.08); border: 1px solid var(--color-border);
+      font-size: 13px; font-weight: 800; display: grid; place-items: center;
+    }
+    .v-c .eq-step { width: 40px; height: 34px; font-size: 16px; border-radius: 8px; }
+    .eq-step:hover { background: var(--color-surface-hover); border-color: var(--color-border-strong); }
+    .eq-bar-wrap {
+      width: 10px; height: 112px; border-radius: 99px; background: rgba(255,255,255,0.10);
+      position: relative; overflow: hidden;
+    }
+    .v-b .eq-bar-wrap { height: 136px; }
+    .eq-bar-fill {
+      position: absolute; left: 0; right: 0; background: var(--color-accent); border-radius: 99px;
+      transition: top 120ms ease, height 120ms ease;
+    }
+    .eq-bar-zero { position: absolute; left: -2px; right: -2px; top: 50%; height: 1px; background: rgba(255,255,255,0.28); }
+    .eq-val { font-size: 10px; font-weight: 700; color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    .eq-hz { font-size: 9.5px; color: var(--color-text-subtle); font-weight: 700; }
+    .eq-slider-h { width: 100%; accent-color: var(--color-accent); cursor: pointer; }
+    .clip-warn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 700;
+      background: rgba(240, 82, 82, 0.16); border: 1px solid rgba(240, 82, 82, 0.45); color: #fca5a5;
+    }
+    .switch {
+      width: 38px; height: 21px; border-radius: 99px; background: rgba(255,255,255,0.16);
+      position: relative; flex-shrink: 0; transition: background var(--motion-fast);
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px;
+      border-radius: 50%; background: #fff; transition: transform var(--motion-fast);
+    }
+    .switch.on { background: var(--color-accent); }
+    .switch.on::after { transform: translateX(17px); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 8px 14px; border-radius: 9px; font-size: 12px; font-weight: 700;
+      background: var(--color-surface-elevated); border: 1px solid var(--color-border-strong); color: var(--color-text);
+    }
+    .btn:hover { background: var(--color-surface-active); }
+    .btn.primary { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; }
+
+    /* ── LatencyCalibrationModal Preview ── */
+    .modal-backdrop {
+      position: absolute; inset: 0; z-index: 30;
+      background: rgba(5, 8, 12, 0.84); display: none;
+      align-items: center; justify-content: center; padding: 24px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .cal-modal {
+      width: 100%; max-width: 460px; background: var(--color-surface);
+      border: 1px solid var(--color-border-strong); border-radius: 20px;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.75); overflow: hidden;
+    }
+    .cal-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--color-border); background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.14), transparent); }
+    .cal-body { padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .cal-pulse {
+      width: 72px; height: 72px; border-radius: 50%;
+      border: 2px solid var(--color-accent); display: grid; place-items: center;
+      font-size: 18px; font-weight: 800; color: var(--color-accent);
+      background: rgba(var(--accent-rgb), 0.10); transition: transform 100ms ease, background 100ms ease;
+    }
+    .cal-pulse.flash { transform: scale(1.16); background: rgba(var(--accent-rgb), 0.42); color: #fff; }
+    .cal-offset { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .cal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--color-border); background: rgba(0,0,0,0.16); }
+
+    /* ── Hint Bar & Toolbar ── */
+    .hint-bar {
+      height: 36px; flex-shrink: 0; border-top: 1px solid var(--color-border);
+      background: rgba(8, 11, 16, 0.90); display: flex; align-items: center; justify-content: space-between;
+      padding: 0 22px; font-size: 11.5px; color: var(--color-text-muted); z-index: 3;
+    }
+    .hints { display: flex; align-items: center; gap: 15px; }
+    .hint { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-glyph {
+      display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
+      border-radius: 99px; font-size: 10px; font-weight: 800;
+      background: rgba(255,255,255,0.12); color: #fff;
+    }
+    .btn-glyph.a { background: #22c55e; color: #05120a; }
+    .btn-glyph.b { background: #ef4444; color: #fff; }
+    .btn-glyph.x { background: #3b82f6; color: #fff; }
+    .btn-glyph.y { background: #eab308; color: #161000; }
+
+    #toast {
+      position: fixed; top: 60px; right: 20px; z-index: 10000;
+      background: #131a22; border: 1px solid rgba(var(--accent-rgb), 0.5); color: #f4f7fb;
+      padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      box-shadow: var(--shadow-md); opacity: 0; transform: translateY(-6px);
+      pointer-events: none; transition: all 180ms ease;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    #sketch-tools {
+      position: fixed; bottom: 14px; right: 14px; z-index: 9999; font-size: 12px;
+      background: rgba(8, 11, 16, 0.92); color: #f4f7fb; border: 1px solid rgba(255,255,255,0.16);
+      padding: 8px 12px; border-radius: 10px; display: flex; align-items: center; gap: 8px; opacity: 0.6;
+      transition: opacity 180ms ease;
+    }
+    #sketch-tools:hover, #sketch-tools.pinned { opacity: 1; }
+    #sketch-tools select, #sketch-tools button {
+      background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14);
+      color: #fff; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px;
+    }
+    #sketch-tools button.active { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; }
+    #anno-tip {
+      position: fixed; z-index: 10001; pointer-events: none; background: rgba(0,0,0,0.92);
+      border: 1px solid #f59e0b; color: #fef3c7; font-family: var(--font-mono); font-size: 10.5px;
+      padding: 5px 8px; border-radius: 6px; display: none; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="variant-nav">
+    <div class="nav-group">
+      <span class="sketch-badge">Sketch 003</span>
+      <button class="variant-tab" data-variant="a" onclick="setVariant('a')">A: Editorial Rails + Crisp Rows</button>
+      <button class="variant-tab active" data-variant="b" onclick="setVariant('b')">B: Dense Studio Browser ★ Selected</button>
+      <button class="variant-tab" data-variant="c" onclick="setVariant('c')">C: Focus-First Console Cards</button>
+    </div>
+    <div class="nav-group">
+      <select id="screen-select" class="ctrl-select" aria-label="Screen">
+        <option value="discovery">Discovery &amp; Library</option>
+        <option value="liked">Track List (Liked Songs)</option>
+        <option value="settings">Settings &amp; 10-Band EQ</option>
+      </select>
+      <select id="hw-select" class="ctrl-select" aria-label="Hardware">
+        <option value="machine">Steam Machine (no acp5x)</option>
+        <option value="deck">Steam Deck (acp5x)</option>
+      </select>
+      <button id="focus-btn" class="ctrl-toggle" onclick="toggleFocusSim()">Simulate Focus</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <div id="anno-tip"></div>
+
+  <div id="stage-wrap">
+    <div id="stage" class="v-b">
+      <div class="ambient-wash"></div>
+      <div class="app-body">
+        <aside id="sidebar" class="sidebar"></aside>
+        <main class="main-pane">
+          <div id="main-header" class="main-header"></div>
+          <div id="main-scroll" class="main-scroll"></div>
+        </main>
+      </div>
+      <div class="hint-bar">
+        <div class="hints">
+          <span class="hint"><span class="btn-glyph">L1</span><span class="btn-glyph">R1</span>Tabs</span>
+          <span class="hint"><span class="btn-glyph">L2</span><span class="btn-glyph">R2</span>±15 Jump</span>
+          <span class="hint"><span class="btn-glyph a">A</span>Select</span>
+          <span class="hint"><span class="btn-glyph x">X</span>Like</span>
+          <span class="hint"><span class="btn-glyph y">Y</span>Options</span>
+          <span class="hint"><span class="btn-glyph b">B</span>Back</span>
+        </div>
+        <span id="hw-status-hint" class="tabular" style="font-size:11px;opacity:0.72;">has_acp5x: false · Deck Speakers hidden</span>
+      </div>
+      <div id="cal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true"></div>
+    </div>
+  </div>
+
+  <div id="sketch-tools">
+    <select id="theme-switcher" aria-label="Theme Switcher">
+      <option value="default">Modern Cinema</option>
+      <option value="oled-cinema">OLED Pure Black</option>
+      <option value="steamos-slate">SteamOS Slate</option>
+    </select>
+    <button class="vp-btn active" data-vp="deck" onclick="setViewport('deck')">Deck 1280×800</button>
+    <button class="vp-btn" data-vp="tv" onclick="setViewport('tv')">TV 1920×1080</button>
+    <button class="vp-btn" data-vp="full" onclick="setViewport('full')">Full</button>
+    <button id="anno-btn" onclick="toggleAnnotations()">Inspect</button>
+  </div>
+
+  <script>
+    const ICONS = {
+      play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+      mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+      compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13 13 8.5 15.5 11 11 15.5 8.5"/></svg>',
+      folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+      heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.6l-1.4-1.3C5.4 14.6 2 11.5 2 7.7 2 4.8 4.3 2.5 7.2 2.5c1.7 0 3.3.8 4.8 2.1 1.5-1.3 3.1-2.1 4.8-2.1 2.9 0 5.2 2.3 5.2 5.2 0 3.8-3.4 6.9-8.6 11.6L12 20.6z"/></svg>',
+      disc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>',
+      podcast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="2.5"/><path d="M7.5 14.5a6.5 6.5 0 1 1 9 0M12 13v8"/></svg>',
+      search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+      queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+      cog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3"/></svg>',
+    };
+
+    function makeArt(c1, c2, c3, label) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
+        <defs><linearGradient id="g-${label.replace(/\W/g,'')}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c1}"/><stop offset="55%" stop-color="${c2}"/><stop offset="100%" stop-color="${c3}"/>
+        </linearGradient></defs>
+        <rect width="220" height="220" fill="url(#g-${label.replace(/\W/g,'')})"/>
+        <circle cx="165" cy="60" r="64" fill="rgba(255,255,255,0.12)"/>
+        <text x="18" y="190" fill="rgba(255,255,255,0.92)" font-family="system-ui,sans-serif" font-weight="800" font-size="30">${label}</text>
+      </svg>`;
+      return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    }
+
+    const DISCOVERY_ITEMS = [
+      { title: "Discover Weekly", sub: "Updated Monday · 30 tracks", folder: "Focus", offline: true, accent: "#22d3ee", rgb: "34, 211, 238", ink: "#031518", art: makeArt("#082f49", "#0e7490", "#22d3ee", "DW") },
+      { title: "Release Radar", sub: "New drops from followed artists", folder: "All", offline: false, accent: "#f59e0b", rgb: "245, 158, 11", ink: "#160d00", art: makeArt("#451a03", "#9a3412", "#f59e0b", "RR") },
+      { title: "Daylist · Late Night", sub: "Synthwave & chilled electronic", folder: "Gaming OST", offline: true, accent: "#a78bfa", rgb: "167, 139, 250", ink: "#120a24", art: makeArt("#2e1065", "#5b21b6", "#a78bfa", "DAY") },
+      { title: "Daily Mix 1", sub: "Daft Punk, Justice, Kavinsky", folder: "Gym", offline: false, accent: "#fb7185", rgb: "251, 113, 133", ink: "#1f0509", art: makeArt("#4c0519", "#9f1239", "#fb7185", "DM1") },
+      { title: "Elden Ring OST", sub: "Soundtrack · Linked Game", folder: "Gaming OST", offline: true, accent: "#34d399", rgb: "52, 211, 153", ink: "#031a12", art: makeArt("#022c22", "#047857", "#34d399", "ER") },
+    ];
+
+    const TRACKS = [
+      { id: 1, title: "Instant Crush", artist: "Daft Punk, Julian Casablancas", album: "Random Access Memories", bpm: 110, key: "Bbm", dur: 337, offline: true, liked: true, art: makeArt("#1e1b4b", "#7c2d12", "#f59e0b", "RAM") },
+      { id: 2, title: "Nightcall", artist: "Kavinsky", album: "OutRun", bpm: 91, key: "Am", dur: 258, offline: true, liked: true, art: makeArt("#450a0a", "#991b1b", "#fb7185", "OR") },
+      { id: 3, title: "Delilah (pull me out of this)", artist: "Fred again..", album: "Actual Life 3", bpm: 134, key: "Fm", dur: 251, offline: false, liked: true, art: makeArt("#082f49", "#115e59", "#22d3ee", "AL3") },
+      { id: 4, title: "Resonance", artist: "HOME", album: "Odyssey", bpm: 100, key: "Gm", dur: 212, offline: true, liked: true, art: makeArt("#3b0764", "#6d28d9", "#c084fc", "OD") },
+      { id: 5, title: "Bury the Light", artist: "Casey Edwards", album: "DMC5 Special", bpm: 140, key: "Dm", dur: 583, offline: false, liked: false, art: makeArt("#111827", "#1f2937", "#38bdf8", "DMC") },
+      { id: 6, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming", bpm: 105, key: "F#m", dur: 243, offline: true, liked: true, art: makeArt("#172554", "#4338ca", "#818cf8", "M83") },
+      { id: 7, title: "Genesis", artist: "Justice", album: "Cross", bpm: 117, key: "Em", dur: 234, offline: false, liked: true, art: makeArt("#18181b", "#3f3f46", "#eab308", "✝") },
+      { id: 8, title: "Veridis Quo", artist: "Daft Punk", album: "Discovery", bpm: 118, key: "Dm", dur: 345, offline: true, liked: true, art: makeArt("#0c0a09", "#57534e", "#a8a29e", "DSC") },
+    ];
+
+    const EQ_HZ = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+    const EQ_PRESETS = {
+      flat: { label: "Flat", bands: [0,0,0,0,0,0,0,0,0,0] },
+      warm: { label: "Warm", bands: [2.5,2.0,1.5,0.5,0,-0.5,-0.5,0,0.5,1.0] },
+      bass: { label: "Bass Boost", bands: [5.5,5.0,3.5,1.5,0,0,0,0.5,1.0,1.0] },
+      vocal: { label: "Vocal", bands: [-1.5,-1.0,0,1.5,3.0,3.5,2.5,1.0,0,-1.0] },
+      gaming: { label: "Gaming", bands: [3.0,2.5,0.5,-1.0,-0.5,1.0,2.5,3.5,3.0,2.0] },
+      tv_soundbar: { label: "TV / Soundbar", bands: [2.5,3.0,2.0,0.5,0,1.5,2.5,2.0,1.0,0.5] },
+      deck_speakers: { label: "Deck Speakers", bands: [-2.0,-1.0,1.5,2.5,2.0,1.5,2.0,1.5,0.5,-0.5] },
+    };
+
+    const state = {
+      variant: "b",
+      screen: "discovery",
+      hasAcp5x: false,
+      focusSim: false,
+      folder: "All",
+      trackQuery: "",
+      trackSort: "recent",
+      activeTrackId: 1,
+      setQuery: "",
+      setCat: "Audio & DSP",
+      eqPreset: "tv_soundbar",
+      eqBands: [...EQ_PRESETS.tv_soundbar.bands],
+      preampMode: "auto",
+      preampDb: -3.0,
+      cutsceneOn: true,
+      cutsceneMode: "pause",
+      calOpen: false,
+      calOffset: 0,
+    };
+
+    let toastTimer = null, calTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+    function fmtDur(s) { return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }
+
+    function effectivePreamp() {
+      if (state.preampMode === "manual") return state.preampDb;
+      const peak = Math.max(0, ...state.eqBands);
+      return -Number(peak.toFixed(1));
+    }
+
+    function renderSidebar() {
+      const items = [
+        { id: "discovery", label: "Discovery", icon: "compass", sec: "Library" },
+        { id: "liked", label: "Liked Songs", icon: "heart", count: "618" },
+        { id: "settings", label: "Settings & EQ", icon: "cog", sec: "Control" },
+      ];
+      document.getElementById("sidebar").innerHTML = `
+        <div class="brand-row">
+          <div class="brand-mark"><span class="brand-dot">D</span>Deckify</div>
+          <span class="device-chip">${state.hasAcp5x ? "Deck" : "Machine"}</span>
+        </div>
+        <div class="sidebar-scroll">
+          <div class="sidebar-section">Playback</div>
+          <button class="nav-item focusable" onclick="showToast('Now Playing (Sketch 001A)')">${ICONS.play}<span>Now Playing</span></button>
+          <button class="nav-item focusable" onclick="showToast('Lyrics & Karaoke (Sketch 004)')">${ICONS.mic}<span>Lyrics</span></button>
+          <div class="sidebar-section">Library</div>
+          <button class="nav-item focusable ${state.screen === "discovery" ? "active" : ""}" onclick="setScreen('discovery')">${ICONS.compass}<span>Discovery</span></button>
+          <button class="nav-item focusable ${state.screen === "liked" ? "active" : ""}" onclick="setScreen('liked')">${ICONS.heart}<span>Liked Songs</span><span class="nav-count">618</span></button>
+          <button class="nav-item focusable" onclick="showToast('Playlists')">${ICONS.folder}<span>Playlists</span><span class="nav-count">24</span></button>
+          <button class="nav-item focusable" onclick="showToast('Podcasts')">${ICONS.podcast}<span>Podcasts</span></button>
+          <div class="sidebar-section">Control</div>
+          <button class="nav-item focusable" onclick="showToast('Search')">${ICONS.search}<span>Search</span></button>
+          <button class="nav-item focusable" onclick="showToast('Queue')">${ICONS.queue}<span>Queue</span></button>
+          <button class="nav-item focusable ${state.screen === "settings" ? "active" : ""}" onclick="setScreen('settings')">${ICONS.cog}<span>Settings &amp; EQ</span></button>
+        </div>
+        <button class="sidebar-mini focusable" onclick="showToast('Context Jump → Late Night Synth')">
+          <div class="mini-art"><img src="${TRACKS[0].art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+          <div style="min-width:0;flex:1;">
+            <div class="mini-title">${TRACKS[0].title}</div>
+            <div class="mini-sub">${TRACKS[0].artist}</div>
+          </div>
+        </button>`;
+    }
+
+    function renderDiscovery() {
+      const gridCls = state.variant === "b" ? "grid-b" : state.variant === "c" ? "grid-c" : "rail-a";
+      const folders = ["All", "Gaming OST", "Focus", "Gym"];
+      const filtered = state.folder === "All" ? DISCOVERY_ITEMS : DISCOVERY_ITEMS.filter(d => d.folder === state.folder);
+      document.getElementById("main-header").innerHTML = `
+        <div>
+          <h1 class="page-title">Discovery &amp; Library</h1>
+          <div class="page-sub">Made For You · New Drops · Playlist Folders</div>
+        </div>
+        <div class="chips-bar" style="margin:0;">
+          ${folders.map(f => `<button class="chip focusable ${state.folder === f ? "active" : ""}" onclick="state.folder='${f}';renderMain()">${f}</button>`).join("")}
+        </div>`;
+
+      document.getElementById("main-scroll").innerHTML = `
+        <div class="section-head"><h3>Made For You</h3><span>CDP + disk cache fallback</span></div>
+        <div class="${gridCls}">
+          ${filtered.map(d => `
+            <button class="cover-card focusable" onclick="pickDiscovery('${d.title}','${d.accent}','${d.rgb}','${d.ink}')">
+              <div class="cover-img-wrap">
+                <img src="${d.art}" alt="" />
+                ${d.offline ? `<span class="offline-badge">Offline ✓</span>` : ""}
+              </div>
+              <div class="card-title">${d.title}</div>
+              <div class="card-sub">${d.sub}</div>
+            </button>`).join("")}
+        </div>
+        <div class="section-head"><h3>Quick Access · Liked Songs Preview</h3><button class="chip focusable" onclick="setScreen('liked')">Open Full List →</button></div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          ${TRACKS.slice(0, 3).map((t, i) => `
+            <button class="track-row focusable ${state.activeTrackId === t.id ? "active" : ""}" onclick="state.activeTrackId=${t.id};showToast('Playing: ${t.title.replace(/'/g,"\\'")}');renderMain()">
+              <span class="tabular" style="color:var(--color-text-subtle);font-size:12px;">0${i+1}</span>
+              <div class="track-main">
+                <div class="track-thumb"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+                <div style="min-width:0;"><div class="track-title">${t.title}</div><div class="track-artist">${t.artist}</div></div>
+              </div>
+              <span style="font-size:12px;color:var(--color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.album}</span>
+              <span class="meta-badge">${t.bpm} BPM · ${t.key}</span>
+              <span class="tabular" style="font-size:12px;color:var(--color-text-muted);text-align:right;">${fmtDur(t.dur)}</span>
+              <span class="row-actions">${t.offline ? `<span class="meta-badge accent">OFF</span>` : ""}</span>
+            </button>`).join("")}
+        </div>`;
+    }
+
+    function renderLiked() {
+      let list = TRACKS.filter(t =>
+        (t.title + " " + t.artist + " " + t.album).toLowerCase().includes(state.trackQuery.toLowerCase())
+      );
+      if (state.trackSort === "artist") list.sort((a,b) => a.artist.localeCompare(b.artist));
+      if (state.trackSort === "bpm") list.sort((a,b) => b.bpm - a.bpm);
+      if (state.trackSort === "dur") list.sort((a,b) => a.dur - b.dur);
+
+      document.getElementById("main-header").innerHTML = `
+        <div>
+          <h1 class="page-title">Liked Songs</h1>
+          <div class="page-sub tabular">${list.length} shown of 618 tracks · Virtualized list</div>
+        </div>
+        <div class="search-box">
+          <span style="opacity:0.6;">${ICONS.search.replace('viewBox','width="14" height="14" viewBox')}</span>
+          <input id="track-search-in" type="text" placeholder="Filter tracks, artists…" value="${state.trackQuery}" oninput="state.trackQuery=this.value;renderLikedListOnly()" />
+        </div>`;
+
+      document.getElementById("main-scroll").innerHTML = `
+        <div class="list-banner">
+          <div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--color-accent);">Collection</div>
+            <div style="font-size:18px;font-weight:800;margin-top:2px;">Your Favorites · Shuffle Ready</div>
+          </div>
+          <div class="chips-bar" style="margin:0;">
+            ${["recent","artist","bpm","dur"].map(s => `<button class="chip focusable ${state.trackSort === s ? "active" : ""}" onclick="state.trackSort='${s}';renderLiked()">${s === "dur" ? "Duration" : s[0].toUpperCase()+s.slice(1)}</button>`).join("")}
+            <button class="chip accent-solid focusable" onclick="showToast('Shuffling Liked Songs')">▶ Play</button>
+          </div>
+        </div>
+        <div class="track-table-head"><span>#</span><span>Track</span><span>Album</span><span>Tempo · Key</span><span style="text-align:right;">Time</span><span style="text-align:right;">Actions</span></div>
+        <div id="track-rows-container"></div>`;
+      renderLikedListOnly();
+    }
+
+    function renderLikedListOnly() {
+      const box = document.getElementById("track-rows-container");
+      if (!box) return;
+      let list = TRACKS.filter(t =>
+        (t.title + " " + t.artist + " " + t.album).toLowerCase().includes(state.trackQuery.toLowerCase())
+      );
+      if (state.trackSort === "artist") list.sort((a,b) => a.artist.localeCompare(b.artist));
+      if (state.trackSort === "bpm") list.sort((a,b) => b.bpm - a.bpm);
+      if (state.trackSort === "dur") list.sort((a,b) => a.dur - b.dur);
+      box.innerHTML = list.map((t, i) => `
+        <div class="track-row focusable ${state.activeTrackId === t.id ? "active" : ""}" tabindex="0" onclick="state.activeTrackId=${t.id};showToast('Playing: ${t.title.replace(/'/g,"\\'")}');renderLikedListOnly()">
+          <span class="tabular" style="color:${state.activeTrackId===t.id ? "var(--color-accent)" : "var(--color-text-subtle)"};font-size:12px;">0${i+1}</span>
+          <div class="track-main">
+            <div class="track-thumb"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+            <div style="min-width:0;"><div class="track-title">${t.title}</div><div class="track-artist">${t.artist}</div></div>
+          </div>
+          <span style="font-size:12px;color:var(--color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.album}</span>
+          <span class="meta-badge">${t.bpm} BPM · ${t.key}</span>
+          <span class="tabular" style="font-size:12px;color:var(--color-text-muted);text-align:right;">${fmtDur(t.dur)}</span>
+          <span class="row-actions">
+            <button class="row-btn focusable ${t.liked ? "liked" : ""}" title="Like (X)" onclick="event.stopPropagation();toggleTrackLike(${t.id})">${ICONS.heart.replace('viewBox','width="13" height="13" viewBox')}</button>
+            <button class="row-btn focusable" title="Options (Y)" onclick="event.stopPropagation();showToast('TrackActionModal: ${t.title.replace(/'/g,"\\'")}')">•••</button>
+          </span>
+        </div>`).join("") || `<div style="padding:28px;text-align:center;color:var(--color-text-muted);">No matching tracks for "${state.trackQuery}".</div>`;
+    }
+
+    function renderSettings() {
+      const cats = ["Audio & DSP", "Playback", "Appearance", "System"];
+      const pre = effectivePreamp();
+      const maxBoost = Math.max(0, ...state.eqBands);
+      const clipping = state.preampMode === "manual" && (pre + maxBoost > 0.5);
+      const presetKeys = Object.keys(EQ_PRESETS).filter(k => state.hasAcp5x || k !== "deck_speakers");
+
+      document.getElementById("main-header").innerHTML = `
+        <div>
+          <h1 class="page-title">Settings &amp; PipeWire EQ</h1>
+          <div class="page-sub">Searchable registry · Hardware-aware presets · Trailing coalesced RPCs</div>
+        </div>
+        <div class="search-box">
+          <span style="opacity:0.6;">${ICONS.search.replace('viewBox','width="14" height="14" viewBox')}</span>
+          <input type="text" placeholder="Search settings…" value="${state.setQuery}" oninput="state.setQuery=this.value;renderSettings()" />
+        </div>`;
+
+      const eqCard = `
+        <div class="set-card">
+          <div class="set-card-head">
+            <div>
+              <div class="set-card-title">10-Band PipeWire Biquad Equalizer</div>
+              <div class="set-card-desc">Isolated filter-chain · <code>steamwebhelper</code> untouched · coalesced slider updates</div>
+            </div>
+            <span class="meta-badge accent">${state.eqPreset === "custom" ? "Custom" : (EQ_PRESETS[state.eqPreset]?.label || "Custom")}</span>
+          </div>
+          <div class="chips-bar" style="margin-bottom:0;">
+            ${presetKeys.map(k => `<button class="chip focusable ${state.eqPreset === k ? "accent-solid" : ""}" onclick="pickPreset('${k}')">${EQ_PRESETS[k].label}</button>`).join("")}
+            <span class="chip ${state.eqPreset === "custom" ? "accent-solid" : ""}" style="opacity:${state.eqPreset==="custom"?1:0.55};">Custom</span>
+          </div>
+          <div class="eq-bands">
+            ${EQ_HZ.map((hz, i) => {
+              const v = state.eqBands[i];
+              const pct = ((v + 12) / 24) * 100;
+              const top = v >= 0 ? (100 - pct) : 50;
+              const h = Math.abs(v / 12) * 50;
+              return `
+                <div class="eq-col">
+                  <span class="eq-val">${v > 0 ? "+" : ""}${v.toFixed(1)}</span>
+                  <button class="eq-step focusable" onclick="stepBand(${i}, 0.5)">+</button>
+                  <div class="eq-bar-wrap">
+                    <div class="eq-bar-zero"></div>
+                    <div class="eq-bar-fill" style="top:${top}%;height:${Math.max(2, h)}%;"></div>
+                  </div>
+                  <button class="eq-step focusable" onclick="stepBand(${i}, -0.5)">−</button>
+                  <span class="eq-hz">${hz}</span>
+                </div>`;
+            }).join("")}
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;font-weight:700;">Preamp Headroom</span>
+              <button class="chip focusable ${state.preampMode === "auto" ? "active" : ""}" onclick="state.preampMode='auto';renderSettings()">Auto (${effectivePreamp().toFixed(1)} dB)</button>
+              <button class="chip focusable ${state.preampMode === "manual" ? "active" : ""}" onclick="state.preampMode='manual';renderSettings()">Manual</button>
+            </div>
+            ${clipping ? `<span class="clip-warn">⚠ Soft-clip risk (+${(pre + maxBoost).toFixed(1)} dB)</span>` : `<span class="meta-badge">Headroom OK (${pre.toFixed(1)} dB)</span>`}
+          </div>
+          ${state.preampMode === "manual" ? `
+            <div style="display:flex;align-items:center;gap:10px;">
+              <input class="eq-slider-h focusable" type="range" min="-12" max="6" step="0.5" value="${state.preampDb}" oninput="state.preampDb=Number(this.value);renderSettings()" />
+              <span class="tabular" style="font-size:12px;font-weight:700;width:54px;text-align:right;">${state.preampDb > 0 ? "+" : ""}${state.preampDb.toFixed(1)} dB</span>
+            </div>` : ""}
+        </div>`;
+
+      const otherCards = `
+        <div class="set-card">
+          <div class="set-card-head">
+            <div>
+              <div class="set-card-title">Cutscene Auto-Pause &amp; Smart Ducking</div>
+              <div class="set-card-desc">Filters <code>Corked: yes</code> streams · respects manual pause · live toggle mid-game</div>
+            </div>
+            <button class="switch focusable ${state.cutsceneOn ? "on" : ""}" onclick="state.cutsceneOn=!state.cutsceneOn;renderSettings()"></button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="chip focusable ${state.cutsceneMode === "pause" ? "active" : ""}" onclick="state.cutsceneMode='pause';renderSettings()">Action: Pause</button>
+            <button class="chip focusable ${state.cutsceneMode === "duck" ? "active" : ""}" onclick="state.cutsceneMode='duck';renderSettings()">Action: Duck 25%</button>
+            <span class="meta-badge">Threshold −22 dBFS</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-card-head">
+            <div>
+              <div class="set-card-title">A/V &amp; Bluetooth Sync Latency</div>
+              <div class="set-card-desc">Active sink latency propagates live via <code>effective_latency_offset_ms</code></div>
+            </div>
+            <span class="meta-badge accent tabular">${state.calOffset > 0 ? "+" : ""}${state.calOffset} ms</span>
+          </div>
+          <div>
+            <button class="btn primary focusable" onclick="openCalModal()">Open A/V Latency Calibration</button>
+          </div>
+        </div>`;
+
+      const gridCls = state.variant === "b" ? "settings-grid-b" : state.variant === "c" ? "settings-grid-c" : "settings-grid-a";
+      document.getElementById("main-scroll").innerHTML = `
+        <div class="chips-bar">
+          ${cats.map(c => `<button class="chip focusable ${state.setCat === c ? "active" : ""}" onclick="state.setCat='${c}';renderSettings()">${c}</button>`).join("")}
+        </div>
+        <div class="${gridCls}">
+          ${state.variant === "b" ? `<div>${otherCards.replace('</div>\n        <div class="set-card">', '</div><div style="height:12px;"></div><div class="set-card">')}</div>${eqCard}` : `${eqCard}${otherCards}`}
+        </div>`;
+    }
+
+    function renderCalModal() {
+      const bd = document.getElementById("cal-backdrop");
+      bd.classList.toggle("open", state.calOpen);
+      if (!state.calOpen) { bd.innerHTML = ""; clearInterval(calTimer); return; }
+      bd.innerHTML = `
+        <div class="cal-modal">
+          <div class="cal-head">
+            <h3 style="margin:0;font-size:17px;font-weight:800;">A/V Latency Calibration</h3>
+            <div style="font-size:12px;color:var(--color-text-muted);margin-top:3px;">Fixes 42-UAT: auto-focus, controller navigation &amp; Web Audio click beep</div>
+          </div>
+          <div class="cal-body">
+            <div id="cal-pulse" class="cal-pulse">TICK</div>
+            <div class="cal-offset">${state.calOffset > 0 ? "+" : ""}${state.calOffset} ms</div>
+            <div style="display:flex;gap:10px;">
+              <button class="btn focusable" onclick="nudgeCal(-25)">−25 ms</button>
+              <button class="btn focusable" onclick="nudgeCal(-10)">−10 ms</button>
+              <button class="btn focusable" onclick="nudgeCal(10)">+10 ms</button>
+              <button class="btn focusable" onclick="nudgeCal(25)">+25 ms</button>
+            </div>
+            <button class="btn primary focusable" onclick="playBeep()">Play Audible Click Beep</button>
+          </div>
+          <div class="cal-foot">
+            <button class="btn focusable" onclick="state.calOpen=false;renderCalModal()">Cancel (B)</button>
+            <button class="btn primary focusable" onclick="state.calOpen=false;renderCalModal();renderSettings();showToast('Saved latency offset: '+state.calOffset+' ms')">Save Offset</button>
+          </div>
+        </div>`;
+    }
+
+    function playBeep() {
+      const p = document.getElementById("cal-pulse");
+      if (p) { p.classList.add("flash"); setTimeout(() => p.classList.remove("flash"), 110); }
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.09);
+      } catch {
+        showToast("Visual click tick");
+      }
+    }
+    function openCalModal() {
+      state.calOpen = true;
+      renderCalModal();
+      playBeep();
+    }
+    function nudgeCal(d) {
+      state.calOffset = Math.max(-500, Math.min(500, state.calOffset + d));
+      renderCalModal();
+      playBeep();
+    }
+
+    function pickDiscovery(title, accent, rgb, ink) {
+      document.documentElement.style.setProperty("--color-accent", accent);
+      document.documentElement.style.setProperty("--accent-rgb", rgb);
+      document.documentElement.style.setProperty("--color-accent-ink", ink);
+      showToast(`Opened: ${title}`);
+    }
+    function toggleTrackLike(id) {
+      const t = TRACKS.find(x => x.id === id);
+      if (t) { t.liked = !t.liked; showToast(t.liked ? `Liked: ${t.title}` : `Unliked: ${t.title}`); renderLikedListOnly(); }
+    }
+    function pickPreset(k) {
+      state.eqPreset = k;
+      state.eqBands = [...EQ_PRESETS[k].bands];
+      renderSettings();
+      showToast(`EQ Preset → ${EQ_PRESETS[k].label}`);
+    }
+    function stepBand(i, d) {
+      state.eqBands[i] = Math.max(-12, Math.min(12, state.eqBands[i] + d));
+      state.eqPreset = "custom";
+      renderSettings();
+    }
+
+    function applyFocusSim() {
+      document.querySelectorAll(".sim-focused").forEach(el => el.classList.remove("sim-focused"));
+      if (!state.focusSim) return;
+      const target = document.querySelector(".cover-card, .track-row.active, .chip.accent-solid, .btn.primary");
+      if (target) target.classList.add("sim-focused");
+    }
+
+    function renderMain() {
+      const stage = document.getElementById("stage");
+      stage.classList.remove("v-a", "v-b", "v-c");
+      stage.classList.add("v-" + state.variant);
+      document.getElementById("hw-status-hint").textContent = state.hasAcp5x
+        ? "has_acp5x: true · Deck Speakers visible"
+        : "has_acp5x: false · Deck Speakers hidden";
+      renderSidebar();
+      if (state.screen === "discovery") renderDiscovery();
+      if (state.screen === "liked") renderLiked();
+      if (state.screen === "settings") renderSettings();
+      applyFocusSim();
+    }
+
+    function setVariant(v) {
+      state.variant = v;
+      document.querySelectorAll(".variant-tab").forEach(t => t.classList.toggle("active", t.dataset.variant === v));
+      renderMain();
+    }
+    function setScreen(s) {
+      state.screen = s;
+      document.getElementById("screen-select").value = s;
+      renderMain();
+    }
+    function toggleFocusSim() {
+      state.focusSim = !state.focusSim;
+      document.getElementById("focus-btn").classList.toggle("active", state.focusSim);
+      applyFocusSim();
+    }
+    function setViewport(vp) {
+      const stage = document.getElementById("stage");
+      stage.classList.remove("vp-tv", "vp-full");
+      if (vp === "tv") stage.classList.add("vp-tv");
+      if (vp === "full") stage.classList.add("vp-full");
+      document.querySelectorAll(".vp-btn").forEach(b => b.classList.toggle("active", b.dataset.vp === vp));
+    }
+
+    let annoOn = false;
+    function toggleAnnotations() {
+      annoOn = !annoOn;
+      document.getElementById("anno-btn").classList.toggle("active", annoOn);
+      document.getElementById("sketch-tools").classList.toggle("pinned", annoOn);
+      if (!annoOn) document.getElementById("anno-tip").style.display = "none";
+    }
+    document.addEventListener("mousemove", e => {
+      const tip = document.getElementById("anno-tip");
+      if (!annoOn) return;
+      const el = e.target;
+      if (!el || el.closest("#sketch-tools") || el.closest("#variant-nav")) { tip.style.display = "none"; return; }
+      const cs = getComputedStyle(el);
+      tip.textContent = `${el.tagName.toLowerCase()} | ${cs.fontSize} · pad ${cs.padding}\nrad ${cs.borderRadius} · fg ${cs.color}\nbg ${cs.backgroundColor}`;
+      tip.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + "px";
+      tip.style.top = Math.min(window.innerHeight - 70, e.clientY + 14) + "px";
+      tip.style.display = "block";
+    });
+
+    document.getElementById("screen-select").addEventListener("change", e => setScreen(e.target.value));
+    document.getElementById("hw-select").addEventListener("change", e => {
+      state.hasAcp5x = e.target.value === "deck";
+      if (!state.hasAcp5x && state.eqPreset === "deck_speakers") pickPreset("tv_soundbar");
+      else renderMain();
+    });
+    document.getElementById("theme-switcher").addEventListener("change", e => {
+      document.getElementById("theme-link").href = `../themes/${e.target.value}.css`;
+      showToast(`Theme: ${e.target.options[e.target.selectedIndex].text}`);
+    });
+
+    renderMain();
+  </script>
+</body>
+</html>

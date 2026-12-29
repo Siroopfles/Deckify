@@ -53,6 +53,7 @@ yalc.lock
 .agents/skills/*
 !.agents/skills/steam-machine-test/
 !.agents/skills/github-workflow/
+!.agents/skills/sketch-findings-Deckify/
 test-results/
 steam-cdp-failure*.png
 
