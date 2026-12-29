@@ -1,177 +1,193 @@
 # Project Research Summary
 
-**Project:** Deckify (`v0.2-beta` Industry Standards Modernization)
-**Domain:** SteamOS / Decky Loader Spotify Client Plugin (Python 3.11+ Backend + React 19 / TypeScript CEF Frontend)
-**Researched:** 2026-12-03
-**Confidence:** HIGH
+**Project:** Deckify v0.9.0-beta.3 — Auth Persistence, Deep Audit Fixes & Full-App UI/UX Revamp
+**Domain:** SteamOS GamepadUI / 10-foot TV / controller-first Spotify Decky Loader plugin (Python async `_root` daemon + React/TypeScript CEF frontend + PipeWire audio)
+**Researched:** 2026-12-29
+**Confidence:** HIGH (all architectural findings, line counts, live bugs, package versions, and gate failures verified directly against the repository; external SteamOS CSS Loader internals and React 18/PipeWire semantics cross-checked)
 
 ## Executive Summary
 
-Deckify is a feature-complete SteamOS Decky Loader plugin (30 shipped phases across `v0.7`) that runs a dual-process architecture inside Valve's GamepadUI: a React 19 / `@decky/ui` frontend inside Steam's Chromium Embedded Framework (CEF) and a Python 3.11+ backend inside Decky's `plugin_loader`, bridged by `@decky/api` RPC. While functionally rich, the codebase has accumulated 7 major monoliths (1,545–3,314 LOC each), implicit `common._MAIN_MODULE` global coupling, 100+ scattered inline `callable()` bindings, unversioned JSON persistence, and minimal open-source/CI governance. Experts build production Decky plugins by keeping the Python runtime 100% pure stdlib (zero compiled C-extensions), compiling the frontend into a single `dist/index.js` bundle, and isolating volatile OS/client integrations behind strict domain boundaries and runtime kill-switches.
+Deckify `v0.9.0-beta.3` is not a greenfield build — it is a high-precision stabilization, contract-alignment, and full-app UI/UX revamp of a mature SteamOS Decky Loader plugin operating under unusually tight engineering constraints. The production codebase already enforces **100.0% combined/branch coverage** (including Vitest `perFile: true`), strict one-way import layering, an **800-line per-file ceiling** (already breached by `lifecycle.py` at 804 lines), a `v.strictObject` Valibot SSOT codegen pipeline, and a hard **`1.75 MB` bundle cap** with only **`60.94 KB` (`62,400` bytes)** of headroom remaining (`dist/index.js` is `1,772,608` / `1,835,008` bytes). Consequently, experts approaching this milestone add **zero new runtime dependencies**, split oversized backend files *before* editing them, activate already-written internal infrastructure (`src/core/stores/`), and migrate repeated inline TSX style objects onto shared semantic CSS utility classes so the UI revamp *reclaims* bundle bytes instead of blowing the cap.
 
-The recommended modernization approach executes a **zero-feature-loss** structural transformation across all **51 pillars** and **GitHub environment setup** while strictly enforcing Deckify's **8 Hard Platform Invariants**. Rather than rewriting from scratch or dropping secondary capabilities (`eco`, `soundtrack`, `romanize`/`cjk_tables`, `spectrum`, `equalizer`, `dock`, `cdp_bridge`, `mpris`, `lyrics_offsets`, `backup`, `stats`, `chords`, `SilentBanner`, `TvSplitView`), we reorganize `py_modules/` and `src/` into clean domain, integration, and feature-module packages; introduce build-time JSON Schema codegen (`contracts/`) driving pure-Python + Valibot/TS contracts; replace ad-hoc playback flags with a deterministic `PlaybackStateMachine` (SSOT); and consolidate scattered JSON caches into SQLite (WAL mode) plus atomic JSON config.
+The research uncovered concrete, live defects that must drive roadmap order rather than jumping straight to visual polish. On the backend, `check_file_size.py` fails on `lifecycle.py` (804L), `check_test_parity.py` fails against an archived baseline path, `ruff` reports 9 errors, `ci.yml` executes the full pytest pyramid 8× in one job, `release.yml` drifts on Node 20 vs 22, `settings_rpc_groups.py` (760L) lacks 22 `DEFAULT_SETTINGS` validators, `TaskSupervisor._resolve_supervisor()` misses 7 classes storing `self.plugin` (no underscore), `LibrespotEventServer` recreates its `0o600` socket as `root:root` without `chown` to UID 1000 after watchdog restarts, and `runuser`-spawned children escape process-group reaping (`register_process()` has zero callers). On the auth side, `settings.json`, `profiles.json`, and `tokens.json` suffer split-brain risks (`scopes_version` absent from `SettingsV2` codegen, `purpose="login"` skips `ProfileManager` sync, no `clear_tokens()` on logout, outgoing `spotify_client_id` leaks on profile switch, and 3 divergent QR login UIs). On the frontend, 3 competing `get_status` poll loops duplicate RPC traffic while `src/core/stores/` sits unused, 10 JSX `vgp_oncancel` prop spreads across 8 files silently fail under React, `SteamMenuPositionPickerModal` lacks `<ModalRoot>` and wraps a 3×3 CSS grid in `flow-children="horizontal"`, `imagePipeline.ts` poisons shared cover-art promises when the first caller aborts, `--deckify-surface-hover` collides with SteamOS `--gpSystemLightGrey`, `--deckify-focus-ring` is double-wrapped into invalid CSS in two places, and `DeckifyOverlay` runs a GPU blur pass behind an opaque background.
 
-The primary risks are SteamOS-specific runtime traps that local unit tests mask: breaking the `deck` (UID 1000) vs. `_root` permission split, leaking Decky's `LD_LIBRARY_PATH` into child processes, triggering `KeyError: '_'` via `sys.modules[__name__]`, breaking CEF's Content Security Policy or single-bundle loader, dropping `@decky/ui` spatial focus in virtualized lists, muting `steamwebhelper`/`Chromium` UI sounds in PipeWire, and causing HTTP 429 storms or split-brain playback states. We mitigate these by centralizing process/audio/image/RPC boundaries, enforcing custom ESLint and `bandit`/`semgrep` guardrails in CI, and gating every milestone on live Steam Machine verification (`scripts/steam-machine-test.ps1` + `scripts/steam-cdp-verify.mjs`).
+The key risk strategy is strict dependency sequencing paired with continuous live SteamOS verification. First unblock CI gates and perform three clean one-way backend splits (`spotify_client_lifecycle.py`, `settings_rpc_validators.py`, `oauth_profiles.py`); next establish SSOT contract parity via `scripts/codegen.py` and fix auth persistence with a single shared `OAuthQrModal`; harden audio/PipeWire/supervisor internals; consolidate frontend stores, modal cancel/focus primitives, and `imagePipeline` abort isolation; ship the remaining P1/P2 user features (Context Jump, NetEase `klyric`/`tlyric`, Podcast Chapters); apply the cohesive visual token revamp across all surfaces while tracking `dist/index.js`; and close with live Steam Machine CDP verification (because `deckyUiMock.tsx` and jsdom cannot catch real GamepadUI spatial-navigation, CSS Loader, or root `runuser` socket bugs).
 
 ## Key Findings
 
 ### Recommended Stack
 
-Deckify's stack is governed by two hard sandbox rules: **zero compiled C-extensions in the shipped Python runtime** (no `pydantic-core`, `orjson`, or Cython D-Bus bindings on SteamOS) and **a single-file frontend bundle** (`dist/index.js` via `@decky/rollup`, no `manualChunks` or network `React.lazy`). Heavy analysis, codegen, and fuzzing tools live exclusively in dev/CI dependencies. See [STACK.md](file:///C:/Users/djdje/Deckify/.planning/research/STACK.md).
+**Net new runtime dependencies: `0`.** See [STACK.md](file:///C:/Users/djdje/Deckify/.planning/research/STACK.md) for full details and compatibility notes.
 
-**Core technologies:**
-- **Python 3.11+ stdlib + `sqlite3` (WAL) + Atomic JSON:** Pure-Python runtime (`dataclasses`, `asyncio.TaskGroup`, `ctypes`, `socket`+`struct` D-Bus) guarantees zero ABI breakage across Decky Python 3.11–3.14 while replacing scattered JSON caches with ACID transactions.
-- **TypeScript 5.9.3 + React 19 + `@decky/ui` (`4.11.1`) / `@decky/api` (`1.1.3`):** Existing frontend core, tightened with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` and wrapped in a single typed `rpcClient.ts`.
-- **Valibot (`^1.0.0`) & `@tanstack/react-virtual` (`^3.13.x`):** Minimal runtime additions to `dist/index.js`—Valibot (`~1.4 kB` gzipped vs Zod `~4–14 kB`) validates RPC/settings payloads, and TanStack Virtual (`useFlushSync: false`) delivers 60fps virtualized 1,000+ track lists.
-- **Custom Typed `useTranslation()` Hook (`~1 kB`) + `Intl`:** Replaces `i18next` (`~15 kB`) with compile-time key safety and CI missing-key checks.
-- **Dev/CI Quality & Security Toolchain (`pyproject.toml`):** `ruff` (`^0.17.6`), `mypy` (`^2.4.1`), `pytest` + `pytest-asyncio` + `pytest-cov`, `hypothesis` (`^6.170.27`), `fast-check` (`^4.11.0`), `mutmut` (`^3.10.0`), `@stryker-mutator/vitest-runner` (`^10.1.1`), `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit`, `git-cliff`, and `actions/attest-build-provenance`.
+**Core zero-dependency technologies & patterns:**
+- **Native CSS Custom Properties + Singleton `<style>` Sheet** (`src/shared/theme/` → `src/core/styles.ts` + `src/core/themeBus.ts`): Zero runtime overhead, propagates across multi-window CEF documents (`QuickAccess_uid2`, Big Picture Mode) via `registerThemeDocument(doc)`, stays compatible with Decky CSS Loader `--gp*` fallbacks, and *reclaims* ~10–30 KB in `dist/index.js` when replacing repeated inline style objects.
+- **React `useSyncExternalStore` + Existing Store Factory** (`src/core/stores/storeFactory.ts`): Already implemented and tested (0 KB added) with shallow-equality bailout and selector caching to avoid React 18 `Object.is` infinite loops; currently dead code in production while 3 duplicate `get_status` poll loops run concurrently.
+- **Python `asyncio.create_subprocess_exec` + `start_new_session=True` + `os.killpg`** (Python 3.11+ stdlib): Mirrors existing `spectrum.py`/`dock.py` patterns, eliminates blocking `subprocess.Popen` + `asyncio.to_thread(stdout.read)` thread starvation in `CutsceneDetector`, parses PipeWire `Corked: yes/no` stream state, and guarantees `<100ms` process-group teardown for root-spawned `runuser` child trees.
+- **Pure-Stdlib Dataclass SSOT → Valibot `1.5.0` Codegen** (`scripts/codegen.py`, `sideEffects: false`): Keeps Python↔TS parity enforced via `pnpm run codegen:check`. Note that `StatusResponseSchema` and all `*SettingsSchema` emit `v.strictObject`, so any undeclared key returned by Python fails runtime RPC validation immediately.
+- **Existing `qrcode.react ^4.2.0` + `react-icons ^5.5.0` (subpath imports only)**: Reuse `qrcode.react` inside the single shared `OAuthQrModal`; avoid barrel imports, CSS-in-JS (Emotion/styled-components), Tailwind, Zustand, or C-extension Python packages.
+
+**Critical version & runtime gotchas:**
+- `react@18.3.1` runtime global paired with `@types/react@19.3.3` dev types: use a safe helper for HTML `inert` (`inert={blocked ? "" : undefined}` rather than assuming React 19 boolean semantics) and remember `pluginRuntime.test.tsx:215` stubs `useSyncExternalStore` statically.
+- Hard bundle ceiling: `dist/index.js` is `1,772,608` / `1,835,008` bytes (**`60.94 KB` free**).
 
 ### Expected Features
 
-The modernization scope encompasses **51 pillars** across Groups A–I plus **Group J (Full GitHub Environment & Community Setup)**, all governed by a non-negotiable **Zero-Feature-Loss** baseline preserving all 18+ existing user-facing capabilities behind bounded modules and runtime kill-switches. See [FEATURES.md](file:///C:/Users/djdje/Deckify/.planning/research/FEATURES.md).
+See [FEATURES.md](file:///C:/Users/djdje/Deckify/.planning/research/FEATURES.md) for the complete matrix, dependency graph, and competitor analysis.
 
-**Must have (table stakes for `v0.2-beta`):**
-- **Group A & I Core (Pillars 1–6, 48, 51):** Monolith decomposition into `py_modules/{contracts,core,domains,integrations,features}/` and `src/{contracts,core,app,features,shared}/`; end-to-end typed RPCs; deterministic Playback FSM; schema-driven settings (`v1 -> v2`); subsystem kill-switches; unified SQLite + atomic JSON storage; license attribution.
-- **Group B Core (Pillars 7–10, 12):** Structured `{ ok, data, error }` envelopes + circuit breakers; token-bucket Spotify rate-limit priority queue; frontend `AbortController` / debouncing; `TaskGroup` sleep/wake lifecycle; PipeWire `steamwebhelper` isolation.
-- **Group C & J (Pillars 15–18 + Group J):** OAuth/PKCE & `_root` least-privilege audit; `bandit`/`semgrep`/`gitleaks` SAST; log redaction + 1-click Factory Reset; ADRs; full `.github/` community health files, issue/PR templates, Dependabot, and branch rulesets.
-- **Group D/E/H Core (Pillars 19, 24, 27, 29, 30, 43, 50):** Spatial nav (`flow-children="horizontal"`) + 10-foot TV UI; React Error Boundaries; modular unit/contract/VCR/CDP test pyramid; `pyproject.toml` + custom ESLint rules; Decky Store compliance + 1-click Diagnostics Zip; live Steam Machine canary.
+**Must have (table stakes for `v0.9.0-beta.3`):**
+- **Cohesive 10-foot & handheld visual design** — Unified semantic tokens, tabular numerals (`tabular-nums`), legible typography, WCAG-verified focus halos, CSS Loader compatibility, Eco-Mode motion suspension, and QAM/modal 9-locale i18n completion.
+- **Deterministic controller & modal UX** — Imperative `vgp_oncancel` back-stack closure on 9 sub-modals + 4 top-level overlays, `inert` background locking, `<ModalRoot>` + 3 horizontal rows for `SteamMenuPositionPickerModal`, and `LatencyCalibrationModal` focus/click fixes.
+- **Context Jump** — Clickable Artist, Album, and Active Playlist/Show chips in Now Playing & Sidebar mini-player reusing existing detail views + `navigationHistoryRef` backstack, safely disabled when URI is absent and strictly on-demand (zero speculative Spotify prefetch).
+- **NetEase `klyric` karaoke & `tlyric` translation end-to-end** — Schema wiring, smooth active-line/word highlight on the *source* line only (line-level fade for translation/romanization), and `DeckifyOverlay` `get_lyrics` duration-seconds fix with discrete `setTimeout` scheduling.
+- **Podcast Chapters upgrade** — Strict timestamp parsing rejecting false positives + HTML tag/entity stripping on `html_description`, live `useClockPosition` active highlight, calculated durations, and controller-accessible Prev/Next chapter skip (3s restart-current convention).
+- **Cutscene audio-peak ducking / auto-pause hardening** — `Corked: yes` multi-stream filtering, `steamwebhelper`/Deckify/EQ/`parec` exclusion, `control_playback` binding, strict manual-pause respect, `asyncio.create_subprocess_exec`, live mid-game settings hook, and missing `DEFAULT_SETTINGS` validators.
+- **Multi-account OAuth QR & zero-relogin persistence** — Shared `OAuthQrModal` (`isSafeQrLandingUrl`, `pending_client_id`, countdown/retry), `scopes_version` persistence, `ProfileManager` sync on `purpose="login"`, per-profile `spotify_client_id`, `clear_tokens()` on logout/wipe, deduplicated `backfill_me_metadata()`, zero-flash auth hydration, and `oauth_complete`/`auth_expired` push listeners.
 
-**Should have (differentiators & `v0.3-rc` hardening):**
-- **Zero-Poll Event-First Mode (Pillar 8):** `librespot --onevent` (`<5ms` `AF_UNIX` push) dropping idle Web API polling near zero.
-- **Audio DSP, Connect Handoff & Watchdogs (Pillars 11, 13, 14, 40):** Self-healing watchdogs, ReplayGain/buffer tuning, external Connect yield/reclaim, zero-sink auto-pause.
-- **UI/UX Polish, Virtualization, CSS Loader & i18n (Pillars 20–23, 41–42, 44–45):** 60fps focus-pinned virtualized lists, semantic CSS vars + dynamic album accent, CEF/Python GC profiling, typed i18n, `bannerBus.ts` toast deduplication.
-- **Offline Continuity, Quotas & SteamOS Depth (Pillars 31–32, 34–39):** Offline mutation outbox, N+1 prefetch, checksummed `backup.py`, SSD wear-leveling quotas, Game/Desktop parity, chord conflict checks, `vdf_parser.py` hysteresis, Dock TV hot-swap.
-- **Advanced Verification (Pillars 25–26, 28, 47, 49):** Chaos/24h soak tests, `hypothesis`/`fast-check` fuzzing, Steam Beta CDP matrix, CI perf benchmarks, formal deprecation policy.
+**Should have (high-value P2 differentiators in `beta.3` if cleanly scoped):**
+- **Optional cached NetEase enrichment** when LRCLIB returns synced lyrics without karaoke/translation (gated behind user setting, duration sanity check, circuit breaker, `.lrc` disk cache tags; skipped in Travel Mode).
+- **Episode-list chapter preview badges** in `PodcastsTab` (parsed locally from already-fetched descriptions — zero extra Spotify API calls).
+- **Subtle Cutscene active-state indicator** in HUD/QAM.
 
-**Defer (`v1.0+` — P3):**
-- **Mutation Testing Gates (Pillar 46):** Scope `mutmut` and Stryker to critical core modules (FSM, OAuth, rate limiter, parsers) in nightly/release gates rather than blocking every PR.
-- **Post-Beta Feature Backlog:** `SCROBBLE-01`, `LOCAL-01`, `VOICE-01`, `MULTI-01` (enabled cleanly by Pillar 51's plug-and-play `features/` layout).
+**Defer (v1.x+ / explicit anti-features):**
+- TTML / `x-bg` background vocals, duet split layout, Podcasting 2.0 external RSS chapter artwork, adaptive translation font-size slider.
+- **Never build:** word-level karaoke fill on translated lines, continuous rAF/60 FPS ticker in `DeckifyOverlay`, `dangerouslySetInnerHTML` on podcast `html_description`, global `L2`/`R2` chapter skipping during gameplay, Spotify Web API volume stepping for cutscene ducking, forced auto-resume on game exit, or widespread `backdrop-filter: blur()`.
 
 ### Architecture Approach
 
-Deckify will keep Decky's required root entrypoints (`main.py` <250 LOC, `plugin.json`, `dist/index.js`, `bin/librespot`) while organizing all Python code directly under `py_modules/` (avoiding build-time copy drift and respecting Invariant #6) and all TypeScript under `src/`. An explicit `AppContext` DI container and `FeatureRegistry` replace `common._MAIN_MODULE`, while a single `src/core/rpcClient.ts` replaces 100+ scattered `callable()` bindings. See [ARCHITECTURE.md](file:///C:/Users/djdje/Deckify/.planning/research/ARCHITECTURE.md).
+Deckify enforces strict one-way layering across both runtimes — frontend `app -> features -> core / contracts / shared / i18n` (ESLint `no-restricted-imports`) and backend `contracts(0) -> core(1) -> domains/features/integrations(2) -> rpc(3) -> main(4)` (`scripts/check_import_layering.py`, zero new Tarjan SCC cycles) — plus the shrinking-only 800-line per-file cap (`scripts/check_file_size.py`). See [ARCHITECTURE.md](file:///C:/Users/djdje/Deckify/.planning/research/ARCHITECTURE.md).
 
-**Major components:**
-1. **`py_modules/contracts/` & `contracts/`:** Single source of truth (stdlib `dataclasses` → JSON Schema → generated TS types, Valibot schemas, and pure-Python validators) + versioned settings schema.
-2. **`py_modules/core/` & `py_modules/domains/`:** `AppContext`, `TaskSupervisor`, `FeatureRegistry` (with kill-switches), `PlaybackStateMachine`, `Storage` (SQLite WAL + atomic JSON), `Resilience` (token-bucket + circuit breakers), and domain services (`library`, `playlist`, `queue`, `discovery`, `radio`, `search`, `connect`, `lyrics`).
-3. **`py_modules/integrations/` & `py_modules/features/`:** Isolated external boundaries (`cdp/` split into transport + 5 domain adapters, `engine/`, `pipewire/sink_router.py`, `dbus/wire_codec.py`, `image_proxy.py`) and kill-switchable `FeatureModule` packages (`mpris`, `equalizer`, `dock`, `soundtrack`, `eco`, `spectrum`, `romanize`, `stats`, `backup`, `input_chords`, `lyrics_offsets`, `sleep_timer`).
-4. **`src/{core,app,features,shared}/`:** `rpcClient.ts`, `playbackStore.ts`, `settingsStore.ts`, `bannerBus.ts`, `themeBus.ts`, `i18n.ts`, top-level Decky surfaces (`qam/`, `modal/`, `overlay/`, `tv/`), feature-sliced tabs, and shared primitives (`DeckifyImage.tsx`, `VirtualList.tsx`, `ErrorBoundary.tsx`).
-
-**8 Hard Platform Invariants (Enforced Architecturally):**
-1. **UID 1000 `deck` user space** via centralized `core/paths.py` & `core/process.py` (`runuser -u deck` + `os.chown`).
-2. **Steam CEF CSP** via `DeckifyImage.tsx` + `image_proxy.py` Base64 Data URIs + ESLint ban on raw `<img src="http...">`.
-3. **GamepadUI spatial navigation** via `flow-children="horizontal"` ESLint rule + focus-pinned `VirtualList` + modal focus trap/restore.
-4. **`LD_LIBRARY_PATH` stripping** at `main.py` top and inside `core/process.py` for every child/worker process.
-5. **`__name__ == "_"` sandbox** via `sys.modules.get(__name__)` and `AppContext` DI (zero `common._MAIN_MODULE`).
-6. **No `bin/py_modules/`** enforced by `deploy.sh` and CI packaging checks.
-7. **`steamwebhelper` / `Chromium` PipeWire isolation** enforced in `pipewire/sink_router.py` hard deny-list.
-8. **Spotify rate-limit discipline** enforced by `core/resilience.py` token-bucket priority queue + `--onevent` push.
+**Major architectural components & changes:**
+1. **One-way backend splits (CI unblock & headroom):** Split `lifecycle.py` (804L) → `spotify_client_lifecycle.py` (~280L); `settings_rpc_groups.py` (760L) → pure `settings_rpc_validators.py` (~280L, adding all 22 missing validators with zero upward imports); `oauth_server.py` (798L) → `oauth_profiles.py` (~240L). Original files re-export moved symbols so `rpc/audio_mixin.py` and `rpc/settings_mixin.py` need zero edits.
+2. **Backend core hardening & auth SSOT:** Fix `TaskSupervisor._resolve_supervisor()` to check both `_plugin` and `plugin`, add `register_supervised_process()`/`unregister_supervised_process()`, add `ProfileManager.clear_tokens()`, sync `purpose="login"` and per-profile `spotify_client_id`, and extract shared `_chown_deck_socket()` for UID-1000 socket ownership.
+3. **Consolidated frontend state (`src/core/stores/statusSync.ts`):** Single reference-counted `get_status` poller (`min` cadence of active consumers: modal 1500ms, QAM 3000ms, overlay 4000ms; paused when hidden/eco) plus single Decky push-event bridge (`librespot_event`, `track_metadata`, `settings_changed`, `oauth_complete`, `auth_expired`, `profiles_changed`), replacing the 3 independent `setInterval` loops.
+4. **Shared UI/navigation primitives (`src/shared/`):** `src/shared/theme/` (pure base design tokens layered beneath `themeBus.ts` and CSS Loader without `!important`), `src/shared/components/OAuthQrModal.tsx` (relocating `isSafeQrLandingUrl` out of `app/qam/` so `features/` can legally import it), and `src/shared/hooks/useVgpOnCancel.ts` (replacing 10 broken JSX `vgp_oncancel` props).
+5. **Modal isolation & picker extraction:** Extract `src/app/modal/SteamMenuPositionPickerModal.tsx` (`<ModalRoot>`, 3 explicit `flow-children="horizontal"` rows inside `flow-children="column"`), apply `inert` consistently in `modalOverlays.tsx`, and unify `isOverlayBlocking` in `modalInputHandlers.ts`.
 
 ### Critical Pitfalls
 
-1. **Breaking `deck` (UID 1000) vs. `_root` Split & `mpris.py --worker` Paths** — Centralize all UID-1000 execution and `os.chown` in `core/process.py`; keep `"_root"` in `plugin.json` unless `input_watch.py` is migrated off `hidraw`; test `mpris.py --worker` standalone in CI.
-2. **Silent Feature Loss via `common._MAIN_MODULE` Removal** — Build a complete Feature Parity & RPC Inventory Matrix before moving files; replace wildcard imports with `AppContext` and migrate all 846 Python + 475 Vitest tests without deleting assertions.
-3. **Decky Sandbox & C-Extension Traps (`__name__ == "_"`, `LD_LIBRARY_PATH`, `pydantic-core`)** — Keep runtime Python 100% pure stdlib, pop `LD_LIBRARY_PATH` in `main.py` and every worker env, and assert `bin/` contains only native binaries.
-4. **CEF CSP Bypass, Rollup Chunking Failures & Virtualized Focus Loss** — Route all images through `DeckifyImage.tsx`, keep single-bundle `dist/index.js` (`inlineDynamicImports: true`) with deferred tab mounting, and use focus-pinned overscan in `VirtualList.tsx`.
-5. **`steamwebhelper` UI-Sound Muting & Playback FSM Split-Brain / 429 Storms** — Route all sink-input lookups through `sink_router.py` deny-listing `steamwebhelper`/`Chromium`; enforce monotonic `seq` + `source_priority` (`onevent > cdp > web_api > optimistic`) + post-seek suppression windows in `PlaybackFSM`.
+See [PITFALLS.md](file:///C:/Users/djdje/Deckify/.planning/research/PITFALLS.md) for all 11 pitfalls, warning signs, and recovery steps.
 
-See [PITFALLS.md](file:///C:/Users/djdje/Deckify/.planning/research/PITFALLS.md) for the full pitfall-to-phase mapping and "Looks Done But Isn't" checklist.
+1. **800L ceilings, 100% coverage ratchets & broken/divergent CI gates** (`lifecycle.py` already failing at 804L; `oauth_server.py` 798L; `DeckifyOverlay.tsx` 791L; `settingsAudioCards.tsx` 785L; `check_test_parity.py` broken on archived baseline; 9 `ruff` errors; 8× pytest in `ci.yml`; Node 20 vs 22 + unreachable SSH in `release.yml`; `60.94 KB` bundle headroom) — Split near-cap files *before* editing, emit coverage JSON once (`--all --from-json`), keep new helpers lean to hit 100% `perFile` branch coverage, and track `pnpm run check:bundle` after every frontend phase.
+2. **`v.strictObject` Valibot drift & `SettingsV2`/`ProfileManager` auth split-brain** — 29 schemas emit `v.strictObject`; always edit `py_modules/contracts/` first with backward-compatible optional defaults, run `pnpm run codegen`, keep `TOKEN_KEYS` out of `settings.json`, establish one authoritative sync path on `purpose="login"` / switch / logout, and test v1/v2 upgrade fixtures.
+3. **Root `runuser` orphans & `LibrespotEventServer` `root:root` `0o600` socket after watchdog restart** — Reuse `_chown_deck_socket()` (`0o600` + `DECK_UID`) in `resilience.py:124-140`, spawn long-lived `runuser` children with `start_new_session=True`, cache `pgid = proc.pid`, register with `TaskSupervisor`, and verify `steamwebhelper`/`Chromium` stays excluded via centralized deny-list.
+4. **`@decky/ui` v5 `ModalRoot` / `vgp_oncancel` / `inert` & `imagePipeline.ts` abort poisoning** — Standardize on imperative `useVgpOnCancel` + `inertProps(blocked)`, fix `SteamMenuPositionPickerModal` grid rows, and decouple `imgPending` in `imagePipeline.ts:294-319` from the first caller's `AbortSignal`.
+5. **CSS Loader collisions, invalid double-wrapped focus rings, HSL accent contrast & CEF GPU/battery traps** — Fix `--deckify-surface-hover` (`styles.ts:8` → `rgba(255, 255, 255, 0.12)`), fix `solid var(--deckify-focus-ring)` (`index.tsx:115`, `QamPinnedQueueSection.tsx:89`), enforce real WCAG relative luminance (`>= 4.5:1` text / `>= 3.0:1` UI) in `accentTheme.ts`, assert computed `pointer-events: none` on every node in `DeckifyOverlay`, remove redundant `backdrop-filter: blur(12px)` over opaque `#0E141B`, and idle-throttle `useTriggerNavigation.ts` rAF polling.
 
 ## Implications for Roadmap
 
-Based on dependencies, architectural boundaries, and pitfall prevention, the modernization maps cleanly into **7 sequential phases** covering all **51 pillars** and **Group J**:
+Based on verified dependency order, file-size limits, coverage ratchets, and architectural layering, a **7-phase roadmap** minimizes rework and keeps CI green continuously:
 
-### Phase 1: Foundation, Directory Layout & Monolith Decomposition
-**Rationale:** Directory structure (Pillar 51) and monolith decomposition (Pillar 1) must land first so every subsequent contract, state-machine, resilience, and test change goes into its permanent home without merge churn.
-**Delivers:** Target `py_modules/` + `src/` + `contracts/` + `tests/` + `docs/adr/` layout; `AppContext` DI container; `FeatureRegistry` with runtime kill-switches; centralized `core/process.py` (`LD_LIBRARY_PATH` + UID 1000); decomposed modules for all 7 monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) with 100% zero feature loss; initial ADRs.
-**Addresses:** Pillars 1, 5, 18, 51.
-**Avoids:** Pitfalls 1, 2, 3 (UID 1000 split, `common._MAIN_MODULE` feature loss, `--worker` breakage, `LD_LIBRARY_PATH`, `__name__ == "_"`).
+### Phase 1: CI Gate Recovery & Preemptive Backend Splits
+**Rationale:** CI gates are currently red or dangerously tight before a single feature line is written (`lifecycle.py` 804L, `check_test_parity.py` missing baseline, 9 `ruff` errors, `oauth_server.py` 798L, `settings_rpc_groups.py` 760L). Unblocking and splitting first prevents every subsequent phase from hitting hard size/CI failures or introducing new SCC cycles.
+**Delivers:** Three one-way backend splits (`spotify_client_lifecycle.py`, `settings_rpc_validators.py`, `oauth_profiles.py`) with re-exports leaving `rpc/` untouched; durable `check_test_parity.py` baseline path; 0 `ruff` errors; single-pass `ci.yml` coverage (`--all --from-json`); aligned `release.yml` (Node 22 + missing gates + gated SSH step).
+**Addresses:** Engineering foundation enabling all `v0.9.0-beta.3` phases.
+**Avoids:** Pitfall 9 (800L ceilings & allowlist rule), Pitfall 10 (broken parity/ruff/8× pytest/`release.yml` drift).
 
-### Phase 2: Contracts, Playback FSM, Settings Schema & Unified Storage
-**Rationale:** Once modules have clean boundaries, establishing the cross-language RPC contract (Pillar 2), canonical Playback FSM (Pillar 3), settings schema (Pillar 4), and crash-safe SQLite/atomic JSON storage (Pillars 6, 33) creates the typed backbone required by resilience and frontend phases.
-**Delivers:** `py_modules/contracts/` codegen emitting `contracts/*.schema.json`, `src/contracts/rpc.ts`, Valibot guards, and pure-Python validators (`codegen --check` in CI); deterministic `PlaybackStateMachine` + frontend `playbackStore.ts`; `settings.json` `v1 -> v2` migration + deprecation policy; SQLite WAL database + `temp + fsync + os.replace` atomic writer.
-**Addresses:** Pillars 2, 3, 4, 6, 33, 49.
-**Avoids:** Pitfalls 4, 8 (runtime C-extensions in Decky sandbox, playback split-brain, corrupt JSON on power loss).
+### Phase 2: Contracts, Auth Persistence & Shared `OAuthQrModal`
+**Rationale:** `v.strictObject` schemas block any new RPC keys until regenerated, and auth persistence (zero-relogin deploy/reload) is both the highest-trust P1 bug and a prerequisite for multi-account UI work.
+**Delivers:** Updated `py_modules/contracts/` (`scopes_version`, `has_acp5x`, `effective_latency_offset_ms`, `context_name`, `klyric`/`tlyric`) regenerated via `scripts/codegen.py`; `ProfileManager.clear_tokens()`; `sync_login_profile()` for `purpose="login"`; clean per-profile `spotify_client_id` restore; deduplicated `backfill_me_metadata()`; `authStore` wired to `oauth_complete`/`auth_expired` events; zero-flash hydration; shared `src/shared/components/OAuthQrModal.tsx` (`isSafeQrLandingUrl`, `pending_client_id`) adopted by `QamQrLoginPanel`, `OnboardingWizardModal` (fixing `accent_theme` enum), and `AccountsCard`; v1/v2 upgrade & logout fixture tests.
+**Uses:** Pure-stdlib dataclass SSOT → Valibot `1.5.0` codegen, `qrcode.react ^4.2.0`, `src/core/stores/authStore.ts`.
+**Implements:** Pattern 1 (Single-Source-of-Truth Auth).
+**Addresses:** Area 6 — Multi-Account OAuth QR & Zero-Relogin Persistence.
+**Avoids:** Pitfall 5 (`v.strictObject` drift & `SettingsV2`/`ProfileManager` split-brain), unvalidated QR URL & stale `tokens.json` security mistakes.
 
-### Phase 3: Resilience, Rate-Limit Discipline, Lifecycle & PipeWire/Audio Hardening
-**Rationale:** With contracts and FSM in place, wrap all external I/O (Spotify Web API, LRCLIB, CDP, `librespot`, PipeWire) in uniform error envelopes, rate-limit budgets, `TaskGroup` supervision, and audio-routing invariants.
-**Delivers:** `{ ok, data, error }` RPC envelopes + circuit breakers; token-bucket priority queue + `--onevent` event-first mode; frontend `AbortController` / input coalescing; `asyncio.TaskGroup` sleep/wake lifecycle + self-healing watchdogs; `pipewire/sink_router.py` (`steamwebhelper` isolation), `librespot`/DSP/ReplayGain/EQ tuning, multi-device Connect handoff, and zero-sink auto-pause.
-**Addresses:** Pillars 7, 8, 9, 10, 11, 12, 13, 14, 40.
-**Avoids:** Pitfalls 7, 8 (muting Steam UI clicks, HTTP 429 storms, zombie `librespot`/`pactl` processes across sleep/wake).
+### Phase 3: Backend Silent Breakages & Audio/PipeWire Hardening
+**Rationale:** Fixes silent runtime failures in daemon supervision, PipeWire stream isolation, socket permissions, and cutscene detection before frontend features depend on them.
+**Delivers:** All 22 missing `DEFAULT_SETTINGS` validators in `settings_rpc_validators.py` + completeness contract test; `TaskSupervisor._resolve_supervisor()` checking both `_plugin` and `plugin` + `register_supervised_process()`; shared `_chown_deck_socket()` (`0o600` + `DECK_UID`) in `LibrespotEventServer`; `start_new_session=True` + cached `pgid` + `<100ms` `os.killpg` teardown for `librespot`, `spotify_client`, `kwin_wayland`, `equalizer`, `cutscene`, and `mpris-proxy`; async `CutsceneDetector` (`asyncio.create_subprocess_exec`, `Corked: yes` multi-stream filter, `control_playback` binding, manual-pause respect, live settings hook); centralized `steamwebhelper`/`Chromium` deny-list + `EqualizerManager` `_lock`.
+**Uses:** `asyncio.create_subprocess_exec`, `start_new_session=True`, `os.killpg`, `Corked: yes/no` `pactl` parsing.
+**Implements:** Pattern 5 (`TaskSupervisor` `.plugin` lookup & `runuser` process-group reaping).
+**Addresses:** Area 5 — Cutscene Audio-Peak Ducking / Auto-Pause UX.
+**Avoids:** Pitfall 6 (missing validators, `CutsceneDetector`, `.plugin` blindness), Pitfall 7 (`runuser` orphans & root socket `EACCES`), Pitfall 8 (`steamwebhelper` mute & EQ/BT races).
 
-### Phase 4: Security, Privacy, Decky Store Compliance & GitHub Environment
-**Rationale:** Hardening security, privacy, Decky Store metadata, and open-source GitHub governance completes all `v0.2-beta` release-gating requirements before frontend polish and advanced verification.
-**Delivers:** OAuth/PKCE & `_root` least-privilege audit, `0600` token perms, `127.0.0.1`/`AF_UNIX` binds, SHA-256 `librespot` checksums, `plugin.json`/`package.json` version sync; `bandit`, `semgrep`, `gitleaks`, `pip-audit`, `pnpm audit` in Husky + CI; log redaction + 1-click Factory Reset + Diagnostics Zip; `THIRD_PARTY_LICENSES` automation; full `.github/` community files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, Issue/PR templates, `dependabot.yml`, `CODEOWNERS`, `git-cliff` + SLSA attestation, branch rulesets).
-**Addresses:** Pillars 15, 16, 17, 30, 48 + Group J (GitHub Environment).
-**Avoids:** Security & governance leaks (tokens in logs/diagnostics, unverified binary downloads, missing CVE disclosure path).
+### Phase 4: Frontend Core Consolidation, Controller UX & Modal Fixes
+**Rationale:** Activates existing `src/core/stores/` (eliminating 3 competing poll loops), establishes `src/shared/hooks/useVgpOnCancel.ts` and `src/shared/theme/` before the UI revamp, and resolves systemic focus/cancel/image bugs cleanly.
+**Delivers:** `src/core/stores/statusSync.ts` single ref-counted poll owner + Decky event bridge feeding `playbackStore`/`authStore`/`settingsStore` (with `usePlaybackStatus` kept as a thin adapter); `imagePipeline.ts` first-caller abort isolation; `useTriggerNavigation.ts` idle rAF throttle + coalesced EQ slider RPCs; `useVgpOnCancel` replacing all 10 broken JSX `vgp_oncancel` props across 8 files + covering 4 top-level overlays; `inertProps(blocked)` helper across `modalOverlays.tsx`; extracted `SteamMenuPositionPickerModal.tsx` (`<ModalRoot>` + 3 explicit horizontal rows); `LatencyCalibrationModal` focus/click fix.
+**Uses:** React 18 `useSyncExternalStore`, `src/core/stores/storeFactory.ts`, imperative DOM `vgp_oncancel` listener, `inertProps()` React 18 helper.
+**Implements:** Pattern 2 (Consolidated Store + Event Push), Pattern 3 (Systemic `vgp_oncancel` & `inert` Isolation).
+**Addresses:** Table-stakes controller navigation, modal trapping, and cross-surface state consistency.
+**Avoids:** Pitfall 1 (`@decky/ui` v5 modal/cancel/grid regressions), Pitfall 11 (abort poisoning & duplicate polls), Pitfall 4 (rAF/EQ RPC storms).
 
-### Phase 5: Frontend Engineering, Controller UX, Performance & i18n
-**Rationale:** With `rpcClient.ts`, `playbackStore.ts`, and `settingsStore.ts` stable, refactor the UI layer for 60fps GamepadUI performance, crash isolation, CSS Loader compatibility, and localization.
-**Delivers:** Per-panel React Error Boundaries; `bannerBus.ts` toast deduplication; strict `flow-children="horizontal"` + modal focus trap/restore + `TvSplitView` 10-foot scaling + touch/mouse parity; `@tanstack/react-virtual` (`useFlushSync: false`, focus-pinned overscan) + skeleton/zero-CLS loaders + optimistic rollback; SteamOS semantic CSS vars + dynamic album accent + CDP visual regression; single-bundle `dist/index.js` budget + deferred tab mounting + CEF/Python GC leak fixes; typed `useTranslation()` i18n + `README`/`site` sync.
-**Addresses:** Pillars 19, 20, 21, 22, 23, 41, 42, 43, 44, 45.
-**Avoids:** Pitfalls 5, 6 (CEF CSP image breakage, Rollup chunking failures, virtualized list focus loss, notification fatigue).
+### Phase 5: Playback & Content Features (Context Jump, NetEase Karaoke/Translation, Podcast Chapters)
+**Rationale:** All three user-facing playback/content features consume Phase 2's regenerated contracts and Phase 4's consolidated `playbackStore` / `useClockPosition` / modal primitives. Grouping them keeps visual polish in Phase 6 clean with zero feature churn.
+**Delivers:** Dual-surface Context Jump chips (Now Playing + Sidebar mini-player, reusing `navigationHistoryRef`, disabled when URI absent, on-demand cached fetch); NetEase `klyric` word-level karaoke & `tlyric` translation end-to-end (`LyricsTab`, `TvSplitView`, `DeckifyOverlay` seconds fix + discrete `setTimeout` translation, plus opt-in cached LRCLIB enrichment gated by circuit breaker & duration sanity check); strict Podcast Chapter parser (`html_description` HTML strip, bounds check, `>= 2` chapters), live active highlight, calculated durations, 3s-smart Prev/Next skip, and zero-API episode-list preview badges.
+**Uses:** `usePlaybackStore`, `useClockPosition`, existing `.lrc` disk cache tags (`[deckify-klyric]`/`[deckify-tlyric]`), existing `overlayLyricTimer.ts`.
+**Addresses:** Areas 2, 3, and 4 (Context Jump, NetEase Karaoke/Translation, Podcast Chapters — P1 + clean P2 items).
+**Avoids:** Anti-features (word-level fill on translations, rAF in `DeckifyOverlay`, `dangerouslySetInnerHTML`, speculative Spotify prefetching, unconditional NetEase calls).
 
-### Phase 6: Data Integrity, Offline Continuity & SteamOS Hardware Depth
-**Rationale:** Builds on Phase 2's SQLite store and Phase 3's lifecycle/audio layers to harden offline travel workflows, SSD longevity, and SteamOS hardware edge cases.
-**Delivers:** SQLite-backed offline mutation queue + conflict resolution; battery/rate-limit-safe N+1 cover & lyrics prefetching; checksummed portable `backup.py`; disk quotas + RAM write coalescing; Game Mode vs. Desktop Mode detector; conflict-checked chord registry; `vdf_parser.py` / per-game soundtrack hysteresis; Dock/HDMI-CEC `TvSplitView` hot-swap.
-**Addresses:** Pillars 31, 32, 34, 35, 36, 37, 38, 39.
-**Avoids:** Travel-mode data loss, eMMC/NVMe SSD wear from frequent position flushes, AppID soundtrack flapping, chord collisions.
+### Phase 6: Full-App UI/UX Visual Revamp & Design-System Migration
+**Rationale:** Restyling *after* features, modals, and tokens stabilize avoids double work and lets repeated inline TSX styles migrate onto `.deckify-*` utility classes to reclaim `dist/index.js` headroom.
+**Delivers:** `src/shared/theme/` token SSOT + expanded `src/core/styles.ts` (fixing `--deckify-surface-hover` / `--gpSystemLightGrey` collision and both double-wrapped `--deckify-focus-ring` sites); real WCAG relative luminance enforcement (`>= 4.5:1` text / `>= 3.0:1` UI) in `accentTheme.ts`; `themeBus.ts` `useSyncExternalStore` cleanup + multi-document registration audit; `DeckifyOverlay` computed `pointer-events: none` test + removal of redundant opaque `backdrop-filter: blur(12px)`; cohesive visual revamp across QAM `999.1`, Sidebar, Now Playing, Library tabs, Lyrics, TV Split-View, Settings, Modals, and Overlay (splitting `DeckifyOverlay.tsx` 791L / `settingsAudioCards.tsx` 785L preemptively if expanded); tabular numerals; 9-locale i18n completion; `pnpm run check:bundle` verified `<= 1.75 MB`.
+**Uses:** Native CSS custom properties, `--gp*` fallbacks, `.deckify-*` utility classes, `registerThemeDocument(doc)`.
+**Implements:** Pattern 6 (Layered Design-Token Architecture beneath dynamic accent & CSS Loader).
+**Addresses:** Area 1 (Cohesive 10-Foot & Handheld Visual Design, i18n, Eco-Mode animation suspension).
+**Avoids:** Pitfall 2 (CSS Loader collisions & broken focus rings), Pitfall 3 (accent contrast & overlay passthrough), Pitfall 4 (blur/GPU/battery regressions), Pitfall 9 (800L caps & 100% per-file coverage).
 
-### Phase 7: Verification Pyramid, DX, Chaos/Soak, Fuzzing & Live Canary
-**Rationale:** Finalizes the modular test pyramid, unifies contributor DX, and adds high-rigor verification (fuzzing, chaos, 24h soak, mutation testing, benchmarks, live canary) to certify `v0.2-beta` and `v0.3-rc` readiness.
-**Delivers:** Split `tests/{unit,contract,integration,e2e}/` with offline VCR fixtures; `pyproject.toml` (`ruff`, `mypy`, `pytest`) + strict `tsconfig.json` + custom ESLint rules (`flow-children`, raw `<img>`, i18n); `hypothesis` + `fast-check` parser fuzzing; fault-injection chaos + 24h Steam Machine soak test; SteamOS/Steam Beta CDP compatibility matrix; CI performance benchmarks; scoped `mutmut` + Stryker mutation gates; deterministic `steam-machine-test` + `steam-cdp-verify` release canary.
-**Addresses:** Pillars 24, 25, 26, 27, 28, 29, 46, 47, 50.
-**Avoids:** Pitfall 9 (silent Steam Beta `cdp_bridge` breakage), weak assertions in core FSM/parsers, unverified live releases.
+### Phase 7: Release Hygiene, Version Sync & Live Steam Machine CDP Verification
+**Rationale:** Unit mocks (`deckyUiMock.tsx`, jsdom) cannot validate real SteamOS GamepadUI spatial navigation, CSS Loader cascades, Gamescope overlay passthrough, PipeWire corked streams, or root `runuser` socket ownership.
+**Delivers:** Synced versions (`package.json` `0.9.0-beta.3`, `pyproject.toml` `0.9.0b3`, `pnpm run check:docs`); full green CI gate sweep (`check_file_size.py`, `check_import_layering.py`, `check_test_parity.py`, `ruff`, `codegen:check`, `check:bundle`, 100% pytest/Vitest); new `scripts/cdp-tests/NN-*.mjs` modules bundled via `node scripts/build-cdp-bundle.mjs` verifying sub-modal `B` backstack, 3×3 picker grid navigation, computed focus rings, `--deckify-surface-hover`, overlay `pointer-events: none`, live `stat` of `LibrespotEventServer` socket (`deck:deck 600`), zero orphan `librespot`/`parec` processes, real Cutscene detection sanity, and deploy/reload auth persistence.
+**Addresses:** Hardware UAT readiness and `v0.9.0-beta.3` release quality bar.
+**Avoids:** Every item in PITFALLS.md's "Looks Done But Isn't" checklist.
 
 ### Phase Ordering Rationale
 
-- **Dependency chain:** `Pillar 51 (Layout) -> Pillar 1 (Decomposition) -> Pillar 2 (Contracts) & Pillar 3 (FSM) -> Phase 3 (Resilience/Lifecycle) -> Phase 5/6 (Frontend/Platform) -> Phase 7 (Full Verification Pyramid)`.
-- **Early risk elimination:** Phases 1–3 neutralize the highest-severity SteamOS pitfalls (`_root` vs UID 1000, `LD_LIBRARY_PATH`, `common._MAIN_MODULE`, `steamwebhelper` muting, 429 storms) before UI polish or new storage features are layered on top.
-- **Beta gate alignment:** Completing Phases 1–4 (plus core parts of Phase 5 & 7) satisfies every `v0.2-beta` release gate; Phases 5–7 complete all `v0.3-rc` hardening and `v1.0+` engineering excellence pillars.
+- **Splits before edits (Phase 1 → 2/3):** `lifecycle.py` (804L), `oauth_server.py` (798L), and `settings_rpc_groups.py` (760L) cannot accept new logic without breaching `check_file_size.py`.
+- **Contracts before consumers (Phase 2 → 3/4/5):** `v.strictObject` fails closed on undeclared keys, so `codegen` must precede Python and TS payload changes.
+- **Core primitives before UI revamp (Phase 4 → 5 → 6):** Building `statusSync.ts`, `useVgpOnCancel`, and `src/shared/theme/` once prevents editing 15+ UI files twice and respects ESLint's `app -> features -> core/shared` dependency direction.
+- **Visual revamp last before device verification (Phase 6 → 7):** Moving repeated inline styles to CSS classes late lets all new components (`OAuthQrModal`, Context Jump, Chapters, Karaoke) share the exact same classes and gives an accurate final `check:bundle` reading.
 
 ### Research Flags
 
-Phases likely needing deeper research/spikes during planning:
-- **Phase 3 (PipeWire Native Bindings):** Spike whether `pulsectl` (`ctypes` against `libpulse.so.0`) works cleanly across SteamOS 3.5–3.7+ under Decky's environment vs. keeping a persistent `pactl subscribe` / `pw-mon` stream.
-- **Phase 4 (`_root` Flag Audit):** Verify whether `input_watch.py` (`hidraw`/`evdev`) can migrate to a non-root SteamInput/udev path or must retain `"_root"` in `plugin.json` for Decky Store submission.
-- **Phase 5 (`@tanstack/react-virtual` + `@decky/ui`):** Verify exact focus-pinning mechanics between TanStack Virtual (`useFlushSync: false`) and Valve's `GamepadNavigation` focus tree on live Steam CEF.
-- **Phase 7 (`cdp_bridge` Compatibility Matrix):** Establish baseline Steam Stable vs. Beta `Platform.Registry` selector probes on the live Steam Machine.
+Phases likely needing deeper research/inspection during planning:
+- **Phase 2 (Contracts & Auth Persistence):** Inspect exact authoritative precedence between `SettingsV2` and `ProfileManager` for `spotify_client_id` & `scopes_version`, and verify exact backend key names for `klyric`/`tlyric` RPC payloads (`lyrics_client.py`) before freezing `py_modules/contracts/` dataclasses.
+- **Phase 3 (Audio/PipeWire & Cutscene):** Verify exact PipeWire `pactl list sink-inputs` multi-stream behavior on real Proton/Wwise/FMOD games on the Steam Machine if test fixtures lack real `Corked: yes/no` examples; inspect whether `EqualizerManager` already holds a single `_lock` around all routing paths.
+- **Phase 6 (Full-App Visual Revamp):** Audit `dist/index.js` module/size breakdown (Rollup analyzer or bundle stats) before editing to confirm exact bytes saved by inline-style → CSS-class migration, and verify CSS Loader user-theme behavior against live SteamOS `--gp*` computed values.
 
-Phases with standard, well-documented patterns (can skip `/gsd-plan-phase --research-phase`):
-- **Phase 1 (Monolith Decomposition & ADRs):** AST/module boundaries are already mapped 1:1 in `ARCHITECTURE.md`.
-- **Phase 2 (Contracts, FSM & SQLite/Atomic JSON):** Pure-Python `dataclasses` codegen, FSM, and SQLite WAL patterns are fully specified.
-- **Phase 6 (Offline Queue, Quotas & Mode Detection):** Standard outbox, LRU quota, and env-detection patterns.
+Phases with standard, well-documented patterns (skip `--research-phase` if desired):
+- **Phase 1 (CI Gates & Splits):** Exact files, line counts, split boundaries, and CI flags are already mapped in `ARCHITECTURE.md` and `PITFALLS.md`.
+- **Phase 4 (Frontend Core Consolidation & Modal Fixes):** Exact hook/store/modal implementations are already specified (`src/core/stores/` already exists).
+- **Phase 7 (Release Hygiene & Live CDP):** Existing `scripts/build-cdp-bundle.mjs` + `scripts/steam-cdp-verify.mjs` workflow is established.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Verified against `package.json`, `rollup.config.js`, `tsconfig.json`, and Decky Loader sandbox constraints; versions confirmed on PyPI/npm/GitHub Marketplace. |
-| Features | HIGH | Directly mapped 1:1 to all 51 pillars + Group J in `.planning/notes/industry-standards-modernization.md` and current `v0.7` feature set. |
-| Architecture | HIGH | Grounded in direct AST/LOC inspection of all 7 monoliths and verified against all 8 Hard Platform Invariants. |
-| Pitfalls | HIGH | Derived directly from observed codebase patterns (`common._MAIN_MODULE`, `plugin.json` `_root`, `pactl` targets, `cdp_bridge.py`) and live SteamOS constraints. |
+| Stack | HIGH | All package versions, bundle byte counts, store files, subprocess patterns, and Valibot `1.5.0` codegen behavior verified directly in repo. Minor MEDIUM sub-area: Valve's undocumented internal `--gp*` CSS Loader tokens (mitigated via hex fallbacks). |
+| Features | HIGH | Verified against Deckify codebase gaps (`cutscene.py`, `lyrics_client.py`, `NowPlayingControlsLeaf.tsx`, `AccountsCard.tsx`, `OnboardingWizardModal.tsx`), `docs/SPOTIFY_RATE_LIMITS.md`, and mature console/audio UX standards. |
+| Architecture | HIGH | Every file path, exact `splitlines()` count, ESLint boundary, Tarjan SCC allowlist rule, `.plugin` lookup mismatch, and `vgp_oncancel` site verified directly in repository. |
+| Pitfalls | HIGH | Live defects directly observed via repo inspection and gate execution (`lifecycle.py` 804L, `check_test_parity.py` exit 1, 9 `ruff` errors, `styles.ts:8` collision, double-wrapped focus rings, `resilience.py` missing `chown`, `imagePipeline.ts:295` abort poisoning). |
 
 **Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **`pulsectl` vs. persistent `pactl subscribe`:** Needs a quick live SteamOS 3.5–3.7+ ABI spike in Phase 3 before committing to `ctypes` `libpulse.so.0` bindings.
-- **`_root` flag in `plugin.json`:** Needs explicit verification in Phase 4 on whether `hidraw`/`evdev` chord watching requires `"_root"` or has a viable non-root alternative for Decky Store approval.
-- **Steam Client Beta `Platform.Registry` drift:** Needs live CDP selector canary checks in Phase 7 to keep `cdp/` adapters resilient across Steam Client updates.
+- **React 18 runtime vs React 19 types mismatch (`inert` attribute):** `STACK.md` verified `react@18.3.1` runtime global with `@types/react@19.3.3` dev types, whereas `ARCHITECTURE.md` sketches React 19 boolean `inert={blocked}`. **Action in Phase 4:** Write a single `inertProps(blocked)` helper emitting `inert=""` / `undefined` (safe for React 18) and confirm live in SteamOS CEF that D-pad focus and pointer clicks are actually blocked.
+- **Exact `klyric` / `tlyric` backend payload shape & `scopes_version` contract location:** `STACK.md` notes `scopes_version` could live in `FeaturesSettings` or `PlaybackSettings`, and `klyric`/`tlyric` field names (`klyric`/`tlyric` vs `klyric_raw`/`tlyric_raw`) must match `lyrics_client.py` output verbatim. `PITFALLS.md` additionally flags split-brain risk because `scopes_version` already lives in `profiles.py`. **Action in Phase 2:** Inspect `lyrics_client.py` and `oauth_server.py` to pick one canonical placement before running `scripts/codegen.py`.
+- **`pluginRuntime.test.tsx:215` static `useSyncExternalStore` mock:** Tests using that stub will not re-render on store mutations. **Action in Phase 4:** Write live reactivity tests for `statusSync` / `playbackStore` / `authStore` using real React (RTL) rather than the static mock.
+- **Real hardware validation of `DeckifyOverlay` blur, `accentTheme` contrast & Proton `Corked: yes` streams:** Synthetic jsdom/Vitest cannot validate Gamescope frame pacing, SteamOS OLED/LCD luminance, or real game audio sink-inputs. **Action in Phase 7:** Validate explicitly on the living-room Steam Machine via `scripts/steam-machine-test.ps1` + bundled CDP suite + read-only `pactl`/`stat`/`ps` checks.
+- **Exact Rollup bundle savings from inline-style → CSS-class migration:** `STACK.md` estimates ~10–30 KB reclaimed, which is sufficient for the `60.94 KB` budget only if new UI stays disciplined. **Action in Phase 6:** Run `pnpm run check:bundle` after each surface revamp sub-task and trim/deduplicate early if `dist/index.js` approaches `1.72 MB`.
 
 ## Sources
 
-### Primary (HIGH confidence)
-- Repository baseline & AST inspection: `main.py`, `py_modules/*.py`, `src/*.tsx`, `plugin.json`, `package.json`, `tsconfig.json`, `eslint.config.js`, `rollup.config.js`, `.github/workflows/*.yml`
-- Authoritative specification: [industry-standards-modernization.md](file:///C:/Users/djdje/Deckify/.planning/notes/industry-standards-modernization.md) (51 pillars, Zero-Feature-Loss rule, 8 Hard Platform Invariants)
-- Research outputs: [STACK.md](file:///C:/Users/djdje/Deckify/.planning/research/STACK.md), [FEATURES.md](file:///C:/Users/djdje/Deckify/.planning/research/FEATURES.md), [ARCHITECTURE.md](file:///C:/Users/djdje/Deckify/.planning/research/ARCHITECTURE.md), [PITFALLS.md](file:///C:/Users/djdje/Deckify/.planning/research/PITFALLS.md)
-- Official tool docs: TanStack Virtual (`v3.x` React 19 `useFlushSync`), StrykerJS (`@stryker-mutator/vitest-runner >=10.1.1`), Valibot, PyPI (`ruff`, `mypy`, `hypothesis`, `mutmut`, `pulsectl`), npm (`fast-check`), GitHub Actions (`gitleaks-action@v3`, `bandit-action@v1`, `gh-action-pip-audit@v1.1.0`, `git-cliff-action@v4`)
+### Primary (HIGH confidence — Repository Verified)
+- `package.json`, `pyproject.toml`, `plugin.json`, `rollup.config.js`, `vitest.config.ts`, `eslint.config.js`
+- `scripts/check-bundle-budget.mjs` (`dist/index.js` = `1,772,608` / `1,835,008` bytes), `scripts/check_file_size.py`, `scripts/check_import_layering.py`, `scripts/check_test_parity.py`, `scripts/check_coverage_ratchet.py`, `scripts/coverage_ratchet.json`, `scripts/codegen.py`
+- `.github/workflows/ci.yml` & `.github/workflows/release.yml`
+- `py_modules/contracts/{settings,playback,library,rpc}.py`, `src/contracts/validators.ts` (29 `v.strictObject` schemas)
+- `py_modules/core/{config,profiles,supervisor,resilience,lifecycle_orchestrator,settings_rpc_groups,settings_rpc,logging}.py`
+- `py_modules/domains/audio/{lifecycle,engine}.py`, `py_modules/features/{cutscene,spectrum,equalizer,soundtrack}.py`, `py_modules/integrations/spotify/{oauth_server,lyrics_client}.py`
+- `src/core/{styles,themeBus,pluginRuntime}.ts(x)`, `src/core/stores/{index,storeFactory,playbackStore,settingsStore,authStore,modalNavStore}.ts`
+- `src/shared/utils/accentTheme.ts`, `src/shared/components/imagePipeline.ts`, `src/shared/hooks/{usePlaybackStatus,useTriggerNavigation}.ts`
+- `src/app/{qam/QuickAccessMenu,qam/QamQrLoginPanel,qam/QamPinnedQueueSection,overlay/DeckifyOverlay,overlay/DeckifyOverlayWrapper,modal/modalOverlays,modal/modalInputHandlers,modal/modalCoreHooks}.ts(x)`, `src/index.tsx`
+- `src/features/{settings/AccountsCard,onboarding/OnboardingWizardModal,playback/NowPlayingControlsLeaf,settings/settingsAudioCards}.ts(x)` + 8 JSX `vgp_oncancel` files
+- `docs/SPOTIFY_RATE_LIMITS.md` & `.planning/PROJECT.md`
 
-### Secondary (MEDIUM confidence)
-- Decky Loader Plugin Store submission guidelines (`deckbrew.xyz` / SteamDeckHomebrew)
-- OAuth 2.0 for Native Apps (RFC 8252) & OWASP Desktop/Embedded Security Guidelines
-- GitHub Community Health Files & Dependabot best practices (`docs.github.com`)
+### Secondary (MEDIUM confidence — External Standards & Platform Docs)
+- React 18 `useSyncExternalStore` snapshot stability & `Object.is` semantics (`react.dev`)
+- PipeWire / `pipewire-pulse` `pactl list sink-inputs` `Corked: yes/no` semantics & WirePlumber ducking caveats (`archlinux.org`)
+- Python 3.11+ `asyncio.create_subprocess_exec` + `start_new_session=True` + `os.killpg` guidance over `preexec_fn`
+- Decky Loader CSS Loader `--gp*` custom property conventions (subject to Valve SteamOS updates — mitigated with fallbacks)
+- Industry 10-foot / TV / controller music UX patterns: Spotify TV/PS5, Apple Music tvOS/Sing, AMLL/BetterLyrics dual-line hierarchy, Pocket Casts/Overcast/AntennaPod chapters, RFC 8628 QR OAuth device flows
 
 ---
-*Research completed: 2026-12-03*
+*Research completed: 2026-12-29*
 *Ready for roadmap: yes*

@@ -1,434 +1,209 @@
 # Feature Research
 
-**Domain:** SteamOS / Decky Loader Spotify Client Modernization, Architecture & Beta Readiness (`v0.2-beta`)
-**Researched:** 2026-12-03
-**Confidence:** HIGH (codebase baseline, Decky Store specs, GitHub standards verified) / MEDIUM (ecosystem runtime benchmarks)
+**Domain:** SteamOS / 10-foot TV / controller-first Spotify music client (Decky Loader plugin) — **Deckify v0.9.0-beta.3** new & revamped user capabilities
+**Researched:** 2026-12-29
+**Confidence:** HIGH (codebase-verified gaps + Spotify/Apple Music/AMLL/Pocket Casts/PipeWire/RFC 8628 industry patterns)
+
+> **Scope note:** Already-shipped baseline features (OAuth2 login, `librespot`/`spotify_client` Connect playback, QAM mini-player, full-screen modal tabs, TV Split-View, Gamescope HUD overlay, PipeWire 10-band EQ, Ducking, Sleep Timer, Pocket Mode, Canvas, Jam QR, Offline Travel Mode, Multi-account profiles, Backup v2) are **not** re-researched here. This document covers **only** the 6 new/revamped capability areas targeted in **v0.9.0-beta.3**.
 
 ---
 
-## Non-Negotiable Baseline: Zero-Feature-Loss Preservation Map
+## Feature Landscape
 
-Deckify v0.7 is already feature-complete across 30 shipped phases. Modernization for `v0.2-beta` **MUST preserve 100% of existing user-facing features** by encapsulating them into bounded domain/feature modules with explicit interfaces and runtime kill-switches—never by removing capabilities:
+### Table Stakes (Users Expect These)
 
-| Existing Feature | Current Location(s) | Target Domain / Feature Module | Runtime Kill-Switch |
-|------------------|---------------------|--------------------------------|---------------------|
-| Core Playback & Queue Studio | `py_modules/rpc_playback.py`, `src/components/DeckifyExpandedModal.tsx` | `backend/domains/playback/`, `frontend/features/playback/` | Always On (Core) |
-| Library, Discovery, Search 2.0 & Radio | `py_modules/rpc_library.py`, `py_modules/spotify.py` | `backend/domains/library/`, `frontend/features/library/` | Always On (Core) |
-| Podcasts & Audiobook Suite | `py_modules/rpc_playback.py`, `py_modules/cdp_bridge.py` | `backend/domains/podcasts/`, `frontend/features/podcasts/` | Always On (Core) |
-| Offline Downloads & Travel Mode | `py_modules/cdp_bridge.py`, `py_modules/resilience.py` | `backend/domains/offline/`, `frontend/features/offline/` | `flags.offline_sync` |
-| Spotify Jam (QR Sharing) | `py_modules/cdp_bridge.py`, `qrcode.react` | `backend/features/jam/`, `frontend/features/jam/` | `flags.jam` |
-| Eco Mode (`eco`) | `py_modules/eco.py` | `backend/features/eco/` | `flags.eco` |
-| Game Soundtracks (`soundtrack`) | `py_modules/soundtrack.py`, `py_modules/vdf_parser.py` | `backend/features/soundtrack/` | `flags.soundtrack` |
-| Lyrics, Offsets & CJK Romanization (`romanize`, `cjk_tables`, `lyrics_offsets`) | `py_modules/romanize.py`, `py_modules/cjk_tables.py`, `py_modules/lyrics_offsets.py` | `backend/features/lyrics/`, `frontend/features/lyrics/` | `flags.lyrics_romanize` |
-| PipeWire Spectrum Visualizer (`spectrum`) | `py_modules/spectrum.py` | `backend/features/spectrum/`, `frontend/features/spectrum/` | `flags.spectrum` |
-| 10-Band Biquad Equalizer (`equalizer`) | `py_modules/equalizer.py` | `backend/features/equalizer/`, `frontend/features/equalizer/` | `flags.equalizer` |
-| Dock Auto-Switching (`dock`) | `py_modules/dock.py` | `backend/features/dock/` | `flags.dock_autoswitch` |
-| Unified CDP Platform Bridge (`cdp_bridge`) | `py_modules/cdp_bridge.py` | `backend/integrations/cdp_bridge/` | `flags.cdp_bridge` |
-| MPRIS2 D-Bus Bridge (`mpris`) | `py_modules/mpris.py` | `backend/integrations/mpris/` | `flags.mpris` |
-| Profile Backup & Restore (`backup`) | `py_modules/backup.py` | `backend/domains/storage/backup.py` | `flags.backup` |
-| Deck Wrapped Stats (`stats`) | `py_modules/stats.py` | `backend/features/stats/`, `frontend/features/stats/` | `flags.stats` |
-| Global Quick Chords (`chords`) | `src/chords.ts`, `py_modules/input_watch.py` | `backend/features/chords/`, `frontend/features/chords/` | `flags.chords` |
-| Silent HUD Banner (`SilentBanner`) | `src/components/SilentBanner.tsx`, `src/components/DeckifyOverlay.tsx` | `frontend/features/overlay/` | `flags.silent_banner` |
-| 10-Foot TV Split-View (`TvSplitView`) | `src/components/TvSplitView.tsx` | `frontend/features/tv_view/` | `flags.tv_split_view` |
+Features users expect to "just work" in a polished SteamOS / 10-foot TV / controller-first music client. Missing or broken implementations make the app feel unfinished or buggy.
 
----
+| Feature Area | Feature | Why Expected | Complexity | Notes & Deckify Context |
+|---|---|---|---|---|
+| **1. Cohesive 10-Foot & Handheld Visual Design** | Unified design tokens, high-contrast focus halos, and CSS Loader compatibility across every surface (QAM `999.1`, Sidebar, Now Playing, Library tabs, Lyrics, TV Split-View, Settings, Modals, Overlay) | Console/TV clients (PS5 Spotify, Apple TV Apple Music) use a single spatial visual language; mismatched padding, font sizes, or low-contrast focus states break controller usability at 10 feet | HIGH | Must preserve dynamic album-art accent (`themeBus.ts`, WCAG `L >= 55%`), CSS Loader semantic variables (`getSemanticThemeVars`), and GPU-only transitions (`transform`, `opacity`). QAM stays shallow (quick controls); deep browsing lives in `DeckifyExpandedModal`. |
+| **1. Cohesive 10-Foot & Handheld Visual Design** | Deterministic `flow-children` spatial navigation, `B`/`vgp_oncancel` back-stack closure, and `inert` background locking on all sub-modals & overlays | Every modal/overlay on SteamOS GamepadUI must trap focus cleanly and close on `B` without bleeding D-pad presses to the view underneath | MEDIUM | Fixes systemic `vgp_oncancel` gaps (9 sub-modals + 4 top-level overlays + `inert={blocked}` + `SteamMenuPositionPickerModal` `<ModalRoot>`/`grid` + `LatencyCalibrationModal` focus/click). Horizontal rows **must** use `flow-children="horizontal"` (never `"row"`). |
+| **1. Cohesive 10-Foot & Handheld Visual Design** | Legible 10-foot typography & tabular numerals on timestamps/durations/EQ values | Small `< 14px` text becomes unreadable from a couch; proportional numerals jitter every second on seekbars and timers | LOW | Use `fontVariantNumeric: "tabular-nums"` for clocks/chapter durations/EQ dB and minimum comfortable legibility scales on TV Split-View & modal headers. |
+| **1. Cohesive 10-Foot & Handheld Visual Design** | Full i18n coverage across QAM, modals, and revamp surfaces | Deckify ships 9 locales via `useSyncExternalStore` `useTranslation()`; untranslated strings break visual consistency during a full UI revamp | LOW | Complete missing QAM/modal keys alongside the UI revamp; ensure long translations (German/French/Dutch) truncate or wrap cleanly without breaking horizontal focus rows. |
+| **2. Context Jump UX** | Clickable **Artist**, **Album**, and **Active Playlist / Show** links in Now Playing & Sidebar mini-player | Every modern music client (Spotify Desktop/TV, Apple Music) lets listeners jump directly from the currently playing track to its artist page, album, or playing context | LOW | Reuses existing Artist/Album detail views, Playlists/Shows views, and `navigationHistoryRef` (`B`-button backstack) in `DeckifyExpandedModal`. Must obey Spotify Dev Mode rate limits (single cached `GET /artists/{id}`, `/albums/{id}`, `/shows/{id}` on-demand — zero speculative prefetch). |
+| **2. Context Jump UX** | Context metadata fallback when `track.context_uri` is absent or restricted | Playing from Liked Songs, Queue, or Radio may not always expose a navigable playlist URI; dead clickable controls frustrate gamepad users | LOW | Hide or visibly disable jump chips when no valid URI/ID exists, and route `spotify:collection` to the Liked Songs tab rather than a broken detail view. |
+| **3. NetEase Karaoke & Translation UX** | End-to-end `klyric` word-level timing & `tlyric` translation contract wiring (backend → Valibot schema → `LyricsTab` / `TvSplitView` / `DeckifyOverlay`) | `lyrics_client.py` and `lyricsParsing.ts` already parse `klyric`/`tlyric`, so users who enable karaoke or translation expect them to actually pass validation and render smoothly | MEDIUM | Close the schema/prop/modal wiring gap so `klyric` words and `tlyric` lines aren't stripped or ignored. Smooth active-line & word highlight must interpolate using `useClockPosition` (modal/TV) without spamming React re-renders. |
+| **3. NetEase Karaoke & Translation UX** | Clear visual hierarchy in dual/triple-line layouts (Original + Translation + optional Romanization) | AMLL/Apple Music/BetterLyrics convention: primary lyric owns weight and word-level fill; secondary translation/romanization sits below at lower opacity (50–65%) and slightly smaller font, fading at line-level | LOW | Never apply word-level karaoke fill to translated text (syllable counts differ). Reserve uniform spacing per line cluster so wrapped lines never jump or overlap. |
+| **3. NetEase Karaoke & Translation UX** | Line-level translation toggle & smooth overlay translation display (`DeckifyOverlay` seconds fix) | Listeners switch between original-only, comprehension (+translation), and sing-along (+romanization); HUD overlay must stay readable mid-game without blocking GPU frame pacing | LOW | Respect existing Gamescope rule: **discrete `setTimeout` scheduling only** in `DeckifyOverlay` (no continuous clock ticker) and `pointerEvents: "none"`. Fix overlay `get_lyrics` duration-seconds mismatch. |
+| **4. Podcast Chapters UX** | Strict timestamp parsing that rejects false positives & strips `html_description` markup | Loose regexes (`CHAPTER_LINE_RE` in `NowPlayingControlsLeaf.tsx`) match stray times (`12:34`), ratios, or HTML entities/tags in show notes, creating bogus chapters | LOW | Require line-start or clear delimiter syntax, valid `MM:SS`/`HH:MM:SS` bounds (`sec < 60`, `min < 60`, `< durationMs`), deduplicated ascending start times, and HTML tag/entity stripping on `html_description` before parsing. Require `>= 2` valid chapters. |
+| **4. Podcast Chapters UX** | Live active-chapter sync, calculated chapter durations, and clickable chapter jump list | Pocket Casts / Overcast / AntennaPod baseline: listeners expect the active chapter to highlight automatically as playback advances, show each chapter's length, and seek on click/confirm | LOW | Wire chapter highlight to `useClockPosition` (not stale poll snapshots) with post-seek suppression. Compute duration as `nextChapter.startMs - chapter.startMs` (last chapter: `durationMs - startMs`). |
+| **4. Podcast Chapters UX** | Previous / Next Chapter skip controls (controller-accessible) | Long episodes (1–3h) are painful to scrub with `-15s`/`+15s` alone; chapter skip is the #1 ergonomic navigation feature in podcast clients | LOW | Handle standard podcast convention: "Previous Chapter" seeks to start of current chapter if `> 3s` past its start, otherwise jumps to the previous chapter. Coexists cleanly with existing `-15s`/`+15s` and modal-scoped L2/R2 seek. |
+| **5. Cutscene Audio-Peak Ducking / Auto-Pause UX** | Accurate game-only audio detection (`Corked: yes` multi-stream filtering, `steamwebhelper`/Deckify/EQ/`parec` exclusion) | Games routinely spawn multiple sink-inputs (Proton/Wwise/FMOD/ambient). Monitoring a corked (paused) stream or an excluded UI stream makes detection permanently miss cutscenes or self-trigger | MEDIUM | Fix `resolve_game_sink_input_ids` in `py_modules/features/cutscene.py` to filter out `Corked: yes` streams, handle multi-stream games properly, and use `asyncio.create_subprocess_exec` instead of blocking thread spawns. |
+| **5. Cutscene Audio-Peak Ducking / Auto-Pause UX** | Correct playback pause/resume binding (`control_playback`) and strict manual-pause respect | Auto-resuming music after a cutscene when the user explicitly pressed Pause is the #1 rage-inducing bug in smart ducking/auto-pause tools | LOW | Fix `CutsceneDetector._call_plugin_pause/_resume` to target the real `control_playback` method and ensure `notify_manual_playback_change` clears `_paused_by_cutscene` so manual pauses always win. Never force-resume on game exit or suspend. |
+| **5. Cutscene Audio-Peak Ducking / Auto-Pause UX** | Live mid-game enable/disable/threshold settings hook | Changing cutscene settings while a game is running should take effect immediately without restarting the game or Decky Loader | LOW | Hook settings updates into `CutsceneDetector` so toggling off stops `parec` within `< 100ms` and immediately releases any active cutscene duck lock. |
+| **6. Multi-Account OAuth QR & Zero-Relogin Persistence** | Shared `OAuthQrModal` (`isSafeQrLandingUrl` + `pending_client_id`) across QAM, Onboarding, and AccountsCard | Duplicated QR login panels drift in security validation, error states, and `client_id` handling; TV/console apps use one canonical RFC-8628-inspired QR flow with clear countdown, backup instructions, and binary Retry/Cancel focus | MEDIUM | Extract shared component reused by `QamQrLoginPanel`, `OnboardingWizardModal`, and `AccountsCard`. Enforce `isSafeQrLandingUrl`, bind `pending_client_id` for new/re-auth profiles, and fix `OnboardingWizardModal` `accent_theme` enum mismatch. |
+| **6. Multi-Account OAuth QR & Zero-Relogin Persistence** | Zero-relogin deploy/reload persistence (`scopes_version`, `ProfileManager` sync on `purpose="login"`, per-profile `spotify_client_id`, `clear_tokens()` on logout/wipe) | Having to re-scan a QR code after plugin reloads, updates, or profile switches destroys trust in a living-room console appliance | MEDIUM | Persist `scopes_version` in `SettingsV2`, sync `ProfileManager` on `purpose="login"`, restore each profile's `spotify_client_id` on switch, wipe `tokens.json` cleanly on logout/factory reset, and deduplicate `backfill_me_metadata` (saves `GET /me` calls). |
+| **6. Multi-Account OAuth QR & Zero-Relogin Persistence** | Zero-flash auth hydration & live `oauth_complete` / `auth_expired` event listeners | Flashing a logged-out QR prompt for 500ms on boot before tokens hydrate feels broken on TV/handheld hardware | LOW | Read hydrated auth state synchronously/before first auth-gate render (keep subtle loading shell until status resolves). Subscribe frontend to `oauth_complete` and `auth_expired` backend push events so all open surfaces (QAM, Modal, Onboarding) update instantly. |
 
-## Feature Landscape by Group (All 51 Pillars + GitHub Environment)
+### Differentiators (Competitive Advantage)
 
-### Group A: Architecture, Contracts & State (Pillars 1–6)
+Features that elevate Deckify above standard TV/console Spotify clients while aligning with its Core Value (rock-solid playback, responsive controller UX, low rate-limit footprint).
 
-#### Table Stakes (Group A)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 1** | **Domain Architecture & Monolith Decomposition** | 2,000–3,100+ LOC monoliths (`cdp_bridge.py`, `main.py`, `DeckifyExpandedModal.tsx`, `rpc_library.py`, `src/index.tsx`, `rpc_playback.py`, `mpris.py`) cause merge conflicts, regression cascades, and untestable coupling. | HIGH | Split into cohesive domain/feature packages (`<400` LOC per file); remove genuinely dead helpers/shims with zero feature loss. |
-| **Pillar 2** | **End-to-End Type-Safe Python ↔ TS RPC Contracts** | Untyped `call_plugin_method` strings and duplicated `types.ts` interfaces drift silently on refactors. | MEDIUM | Single source of truth (Pydantic/dataclasses → JSON Schema → generated TS types + runtime boundary validation). |
-| **Pillar 3** | **Explicit Playback State Machine (SSOT)** | Ad-hoc boolean flags (`isPlaying`, `isBuffering`, `isOffline`) desync between Spotify Web API, `librespot`, MPRIS, and optimistic UI. | HIGH | Deterministic FSM (`idle`, `connecting`, `buffering`, `playing`, `paused`, `reconnecting`, `offline`, `error`) with explicit transition guards. |
-| **Pillar 4** | **Schema-Driven Settings & Versioned Migrations** | QAM/Modal sliders and `settings.json` keys currently duplicate defaults, bounds, and validation logic. | MEDIUM | Versioned schema (`v1 -> v2`) with min/max bounds, defaults, and deterministic migration runner. |
-| **Pillar 5** | **Runtime Feature Flags & Subsystem Kill-Switches** | A Steam Client update breaking `cdp_bridge` or a PipeWire glitch in `spectrum` must not crash core playback. | LOW | Per-subsystem circuit-breaker kill-switches (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`) surfaced in Settings/Diagnostics. |
-| **Pillar 6** | **Unified Local Storage, Caching & Eviction** | Scattered JSON files (`settings`, `stats`, `lyrics_offsets`, `backup`) and unbounded disk caches risk corruption and bloat. | MEDIUM | Unified persistence layer (SQLite for stats/cache/queue + atomic JSON for user-editable config) with LRU/TTL eviction. |
+| Feature Area | Feature | Value Proposition | Complexity | Notes & Deckify Context |
+|---|---|---|---|---|
+| **1. Cohesive 10-Foot & Handheld Visual Design** | Dynamic album-art ambient glow & cohesive TV Split-View + QAM `999.1` polish with Eco-Mode animation suspension | Gives Deckify an Apple-Music-on-tvOS feel across both handheld 800p and docked 4K TV while automatically cutting GPU/compositor overhead on battery | MEDIUM | Already backed by `accentTheme.ts` (`L >= 55%` WCAG clamp) and `EcoStatusInfo.animations_suspended`; extend consistently into the revamped surfaces without introducing heavy backdrop-filter blur storms. |
+| **2. Context Jump UX** | Dual-surface Context Jump (from Sidebar *mini-player* as well as Now Playing) | Lets users jump straight to the active Artist/Album/Playlist from **any** tab without navigating back to Now Playing first | LOW | Keep Sidebar mini-player jump targets compact and clearly focusable via D-pad right/down; avoid nesting tiny inline links inside a single `<Focusable>` button (spatial nav trap!). |
+| **3. NetEase Karaoke & Translation UX** | Optional NetEase enrichment when LRCLIB returns synced lyrics *without* karaoke or translation | LRCLIB covers Western tracks reliably with synced lines but lacks word-level karaoke & `tlyric` translations; enriching selectively unlocks AMLL-class karaoke/translation even on LRCLIB-first tracks | MEDIUM | **Rate-limit / latency guard:** Only trigger opt-in enrichment asynchronously when LRCLIB hits, the user has karaoke or translation enabled, track isn't already enriched in `.lrc` disk cache, and enforce a strict circuit breaker + timeout + cache result (`[deckify-klyric]`/`[deckify-tlyric]` tags in `~/.cache/deckify/lyrics/`). Never block initial lyric display. |
+| **3. NetEase Karaoke & Translation UX** | Smart fallback + subtle source badge ("LRCLIB + NetEase") & seamless line-offset matching | Power users appreciate knowing *why* word-level fill or translation is active (or absent) and switching lyric providers on mismatch | LOW | Match NetEase `klyric`/`tlyric` timestamps against LRCLIB line timestamps within tolerance (e.g., `matchTlyricLine` ±500ms, rejecting clearly mismatched track durations so wrong-version translations never show). |
+| **4. Podcast Chapters UX** | Episode-list chapter count / preview badge in `PodcastsTab` | Lets users spot chapterized deep-dive episodes *before* pressing play (rare in console clients) | LOW | Parse already-fetched episode `description` / `html_description` locally in memory — **zero extra Spotify Web API calls** (100% rate-limit safe). |
+| **5. Cutscene Audio-Peak Ducking / Auto-Pause UX** | Dual-mode response (`duck` via PipeWire `VolumeFader` vs `pause` via `control_playback`) with threshold + hold/resume hysteresis | Beats blunt "mute everything when game runs" plugins by letting players choose gentle cinematic attenuation or full pause, rejecting brief explosions/chimes | MEDIUM | Already designed in `CutsceneHysteresis` (`hold_ms=1800`, `resume_ms=2500`, `threshold_db=-26dB`); fixing the runtime bugs makes this genuinely flagship. Shows clear status indicator when active. |
+| **6. Multi-Account OAuth QR & Zero-Relogin Persistence** | Fast profile-scoped QR re-auth & Spotify Dev Mode `client_id` isolation | Under Spotify's Feb 2026 Dev Mode limits (max 5 authorized users per Client ID, shared quota pool), households/testers need each profile to cleanly retain its own `client_id` across updates | MEDIUM | Directly aligns with `docs/SPOTIFY_RATE_LIMITS.md` (5-user Dev Mode cap). Persist `spotify_client_id` per profile and bind `pending_client_id` during QR flow so adding Account B never corrupts Account A. |
 
-#### Differentiators (Group A)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 1** | **Declarative Feature-Module Registry** | New features (`scrobble`, `local_files`) register lifecycle hooks (`on_load`, `on_unload`, `on_game_start`) without editing `main.py` or `src/index.tsx`. | MEDIUM | Clean internal plugin-within-a-plugin pattern. |
-| **Pillar 2** | **Runtime Contract Drift Detector in CI** | Fails PRs immediately if Python RPC signatures and generated TS client diverge. | LOW | Automated `codegen --check` step in CI. |
-| **Pillar 4** | **Auto-Generated Settings Controls** | Settings UI renders bounds/labels/descriptions directly from the backend schema, eliminating UI/backend drift. | MEDIUM | Preserves custom UI widgets where needed (EQ sliders, chord picker). |
+### Anti-Features (Commonly Requested, Often Problematic)
 
-#### Anti-Features (Group A)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 1** | **Microservices / Multi-Process Plugin Split** | "Clean isolation per feature" | Spawning separate Python processes per feature exhausts Steam Deck RAM and complicates Decky `_unload`. | In-process modular packages with `asyncio` supervision. |
-| **Pillar 2** | **gRPC / Protobuf Codegen** | "Industry standard RPC" | Decky Loader mandates `@decky/api` WebSocket/HTTP bridge; gRPC adds heavy C-extensions that clash with `LD_LIBRARY_PATH`. | JSON Schema + Pydantic/TS codegen over `@decky/api`. |
-| **Pillar 6** | **Encrypting All Local Caches with Hardware Keyring** | "Maximum security" | SteamOS GamepadUI has no interactive keyring unlock prompt; breaks headless startup. | Encrypt/restrict only OAuth tokens (`0600`), keep caches plain with TTLs. |
+Features that look attractive on paper but create severe UX, performance, rate-limit, or architectural regressions on SteamOS / Decky Loader.
 
----
-
-### Group B: Resilience, Audio & SteamOS Runtime (Pillars 7–14)
-
-#### Table Stakes (Group B)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 7** | **Structured Error Envelopes & Circuit Breakers** | Unhandled exceptions crash RPC calls; silent failures confuse users. | MEDIUM | Standard `{ success, data, error: { code, message, retryable } }` envelope; exponential backoff with jitter + circuit breakers for Spotify/LRCLIB/CDP. |
-| **Pillar 8** | **Adaptive Polling & Spotify Rate-Limit Budget** | Background polling must never starve user skip/like/search actions or trigger HTTP 429 bans. | MEDIUM | Token-bucket + priority queue where user actions preempt polling and honor `Retry-After`. |
-| **Pillar 9** | **IPC Backpressure, Debouncing & Request Cancellation** | Held D-pad/trigger inputs flood Python RPC with redundant volume/seek/tab calls. | LOW | Debounce/coalesce rapid inputs; cancel stale in-flight fetches via `AbortController`. |
-| **Pillar 10** | **Structured Concurrency & Sleep/Wake Lifecycle** | Unmanaged `asyncio.create_task` leaks timers and leaves zombie `librespot`/`pactl` processes across Steam Deck sleep/wake or plugin reload. | HIGH | `asyncio.TaskGroup` / tracked task registry, deterministic `_unload` teardown, unified sleep/wake + Wi-Fi/BT state transitions. |
-| **Pillar 11** | **Self-Healing Watchdogs** | Corrupt JSON, stale PID/lockfiles, or crashed `librespot` require manual plugin restarts today. | MEDIUM | Non-blocking startup & periodic health checks with bounded auto-recovery. |
-| **Pillar 12** | **Native PipeWire/D-Bus Integration & UI Stream Isolation** | Repeated `pactl` subprocess spawning adds latency/CPU overhead; `steamwebhelper`/`Chromium` streams must never be muted. | HIGH | Minimize `pactl` spawns via long-lived `pactl subscribe` / native D-Bus/MPRIS async bindings in UID 1000 while enforcing UI-sound allowlist/deny-list. |
-| **Pillar 13** | **Audio DSP, Latency, ReplayGain & Buffer Tuning** | Audio crackling on OLED/LCD Deck or inconsistent track loudness degrades listening experience. | MEDIUM | Tuned `librespot` flags, PipeWire quantum/buffer defaults, ReplayGain normalization, `equalizer.py` biquad stability, and crossfade parity. |
-| **Pillar 14** | **Multi-Device Spotify Connect Handoff** | Switching playback to phone/desktop causes `librespot` and Deckify UI to fight over active state. | MEDIUM | Deterministic yield/reclaim protocol reconciling Connect active-device events with local engine state. |
-
-#### Differentiators (Group B)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 8** | **Zero-Poll Event-First Mode** | Uses `librespot --onevent` (`<5ms` `AF_UNIX` push) + CDP WebSocket events to drop idle Web API polling near zero. | MEDIUM | Preserves battery and eliminates 429s during long sessions. |
-| **Pillar 12** | **Zero-Glitch Dock/BT Hot-Swap** | Seamless transition between handheld speakers, USB-C DAC, HDMI TV, and Bluetooth LDAC/AAC without resetting `bit_perfect_clock`. | MEDIUM | Already partially shipped; harden with state-machine guards. |
-
-#### Anti-Features (Group B)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 12** | **Restarting System `pipewire.service`** | "Apply EQ globally" | Kills game audio and Steam UI sounds mid-session. | Isolated per-app `pipewire -c` `filter-chain` (already used). |
-| **Pillar 8** | **1-Second Web API Polling** | "Instant UI sync" | Triggers Spotify 429 rate-limit bans and drains handheld battery. | Event-driven `--onevent` push + 20s/3s adaptive fallback. |
-
----
-
-### Group C: Security, Privacy & Governance (Pillars 15–18)
-
-#### Table Stakes (Group C)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 15** | **OAuth/PKCE & SteamOS Least-Privilege Audit** | `plugin.json` currently declares `"flags": ["_root"]` despite running user-space PipeWire/D-Bus; subprocesses and cache paths need hardening. | MEDIUM | Audit against RFC 8252 & OWASP; drop `_root` if unnecessary (or document strict justification), enforce `0600` token perms, path-traversal guards on `~/.cache/deckify/images/`, and `shell=False` everywhere. |
-| **Pillar 16** | **Automated SAST & Secret Scanning** | Prevents accidental `subprocess(shell=True)`, command injection, or leaked Spotify client secrets/tokens in PRs. | LOW | `bandit`, `semgrep`, and `gitleaks` in `.husky/pre-commit` and GitHub Actions CI. |
-| **Pillar 17** | **Privacy-by-Design, Log Redaction & Factory Reset** | OAuth tokens or auth headers in `decky.logger` or diagnostics bundles are a severe privacy leak. | LOW | Automated CI log-redaction tests, explicit local data inventory + TTLs, and 1-click "Factory Reset / Clear All Local Data" in UI & `uninstall.sh`. |
-| **Pillar 18** | **ADRs & Open-Source Governance Files** | Contributors lack context on SteamOS quirks (`LD_LIBRARY_PATH`, CSP proxy, `steamwebhelper` isolation) and vulnerability reporting. | LOW | `docs/adr/` for key architectural decisions + `CONTRIBUTING.md`, `SECURITY.md` (CVE disclosure), and issue/PR templates. |
-
-#### Differentiators (Group C)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 17** | **Zero-Trust Redacted Diagnostics Exporter** | Users can attach logs to bug reports safely with guaranteed scrubbing of tokens, usernames, and local paths. | LOW | Built into Support/Diagnostics bundle (links to Pillar 30). |
-
-#### Anti-Features (Group C)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 15** | **Hardcoded Shared OAuth Client Secret** | "Easier setup" | Violates RFC 8252 for native apps; any user can extract it from repo. | Pure PKCE flow without client secret (or user-provided Client ID). |
-
----
-
-### Group D: UI/UX, Performance & Compatibility (Pillars 19–23)
-
-#### Table Stakes (Group D)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 19** | **Controller Ergonomics, a11y & 10-Foot TV UI** | Broken D-pad focus (`flow-children="row"` instead of `"horizontal"`), missing focus restoration, or tiny text on 4K TVs ruins usability. | MEDIUM | Strict `@decky/ui` spatial nav, modal focus trap + deterministic `B`-button restoration, WCAG contrast, A/B/X/Y/LB/RB legends, 7" 1280x800 & 1080p/4K `TvSplitView` scaling. |
-| **Pillar 20** | **CSS Loader Theme Compatibility & CDP Visual Regression** | Hardcoded hex colors and z-indexes clash with popular SteamOS CSS Loader themes. | MEDIUM | Adopt SteamOS semantic CSS variables (`--gpColor-*`, `--decky-*`); run automated CDP visual regression screenshots in `scripts/steam-cdp-verify.mjs`. |
-| **Pillar 21** | **Performance Budgets & Rollup Bundle Splitting** | Monolithic `dist/index.js` slows QAM mount time and increases CEF memory pressure. | MEDIUM | Explicit budgets (bundle size, RAM, disk cache, idle CPU/battery); lazy-load heavy modal tabs (Lyrics, Stats, Settings, Equalizer). |
-| **Pillar 22** | **Memory & GC Profiling (CEF + Python)** | Multi-hour gaming sessions suffer if React closures, detached HUD DOM nodes, or Python caches leak memory. | MEDIUM | Periodic heap/RSS profiling across 4h+ sessions; fix detached DOM listeners in `DeckifyOverlay` & `DeckifyExpandedModal`. |
-| **Pillar 23** | **Typed i18n & Docs/Site Synchronization** | Non-English Steam Deck users see hardcoded English UI strings; `README_JP.md`/`README_ZH.md`/`site/index.html` drift from `README.md`. | MEDIUM | Lightweight typed i18n dictionary synced with SteamOS/Decky locale + CI check for missing keys and doc/site version parity. |
-
-#### Differentiators (Group D)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 20** | **Theme-Aware Dynamic Album Accent** | Blends WCAG-clamped (`L >= 55%`) album art accents smoothly over SteamOS CSS variables without breaking CSS Loader themes. | LOW | Enhances existing `THEME-01` feature. |
-
-#### Anti-Features (Group D)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 21** | **Heavy Runtime CSS-in-JS / Animation Libraries (e.g., Framer Motion)** | "Slick animations" | Bloats `dist/index.js` and drops Gamescope frame pacing on handheld APUs. | Native CSS transitions + `transform`/`opacity` GPU compositing. |
-
----
-
-### Group E: Testing, DX, CI/CD & Release (Pillars 24–30)
-
-#### Table Stakes (Group E)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 24** | **Modular Test Pyramid** | Coupled 2,000+ line test files (`src/index.test.tsx`, `DeckifyExpandedModal.test.tsx`) are slow and brittle. | HIGH | Split into unit (`tests/unit/`), Python↔TS contract (`tests/contract/`), mocked PipeWire/Spotify integration (`tests/integration/`), and modular CDP E2E (`scripts/cdp-tests/`). |
-| **Pillar 25** | **Chaos, Fault-Injection & 24h Soak Testing** | Unit tests pass while real-world 429 bursts, Wi-Fi drops, corrupt JSON, and 24h sessions fail. | MEDIUM | Automated fault-injection suite + 24h Steam Machine soak test monitoring RSS, FDs, and child processes. |
-| **Pillar 26** | **Property-Based Testing / Fuzzing for Parsers** | Hand-written parsers (`vdf_parser.py`, `romanize.py`, `cjk_tables.py`, LRC timestamps, CDP payloads) crash on malformed inputs. | MEDIUM | `hypothesis` (Python) + `fast-check` (TS) fuzzing in CI. |
-| **Pillar 27** | **Offline VCR / Sanitized Fixture Replay** | Tests must run 100% offline in CI without live Spotify credentials or network access. | LOW | Sanitized recorded fixtures for Spotify Web API, LRCLIB, and Steam CDP. |
-| **Pillar 28** | **SteamOS & Steam Client Compatibility Matrix** | Silent Steam Client Beta updates break `cdp_bridge.py` DOM/Registry selectors. | MEDIUM | Track SteamOS 3.5–3.7+, Decky API, Handheld vs. Steam Machine, and Steam Stable vs. Beta with selector canary checks. |
-| **Pillar 29** | **Unified DX, Hermetic Builds & Custom Linting** | Fragmented tooling slows contributors; invalid `flow-children="row"` or missing i18n keys slip into commits. | MEDIUM | `pyproject.toml` (`ruff`, `mypy`/`pyright`, `pytest`), strict `tsconfig.json`, devcontainer/pinned lockfiles, watch+SSH hot-reload, custom ESLint rules for `flow-children` & i18n. |
-| **Pillar 30** | **Decky Store Compliance, Supply-Chain Security & Diagnostics Bundle** | `plugin.json` / `package.json` mismatches, unverified `librespot` downloads, or lack of logs block Decky Store acceptance and support. | MEDIUM | Fix `package.json` version drift (`0.4.0` -> `0.2.0-beta`), checksum-verify `librespot`/`spotifyd` binaries, run `pnpm audit`/`pip-audit`, Conventional Commits + `CHANGELOG.md`, rotating structured logs with correlation IDs, and 1-click anonymized Diagnostics Bundle. |
-
-#### Differentiators (Group E)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 30** | **One-Click Support Diagnostics Zip** | Cuts GitHub issue triage time by 80% by bundling redacted logs, PipeWire sink state, CDP status, and settings schema version. | LOW | Triggered directly from Settings tab. |
-
-#### Anti-Features (Group E)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 24** | **Live Spotify Account Integration in GitHub CI** | "Real E2E in cloud CI" | Requires storing live Premium credentials in CI, flakes on 429s, and violates Spotify ToS. | Offline VCR fixtures in GitHub CI + local Steam Machine canary (`scripts/steam-machine-test.ps1`). |
-
----
-
-### Group F: Data Integrity, Offline & Sync (Pillars 31–35)
-
-#### Table Stakes (Group F)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 31** | **Offline Mutation Queue & Conflict Resolution** | Likes, playlist edits, and lyrics offset tweaks made in Travel Mode are lost if not queued. | MEDIUM | Persistent idempotent outbox replayed on reconnect with last-write-wins / server-merge conflict handling. |
-| **Pillar 32** | **Deterministic Cache Warming & Prefetching** | Next-track cover art and lyrics stutter on slow handheld Wi-Fi if fetched only on track change. | LOW | Prefetch N+1 queue cover art (Base64) & LRCLIB lyrics bounded by battery/Eco state and rate-limit budget. |
-| **Pillar 33** | **Atomic File I/O & Crash-Safe Persistence** | Sudden Steam Deck battery drain or hard reboot mid-write corrupts JSON settings/tokens/stats. | LOW | Enforce `write-to-temp + fsync + os.replace` across all critical persistence paths. |
-| **Pillar 34** | **Backup/Restore Integrity & Cross-Device Portability** | Migrating between Steam Deck and Steam Machine fails silently on schema mismatch or partial files. | LOW | Schema-versioned, SHA-256 checksummed JSON backups with Replace & Merge validation. |
-| **Pillar 35** | **Disk Space Quotas & SSD Wear-Leveling Discipline** | Unbounded image/lyrics caches and per-second stats/position disk writes degrade Steam Deck eMMC/NVMe. | LOW | Hard disk quotas (e.g., 250 MB images, 50 MB lyrics, 20 MB logs) + in-memory write coalescing (flush every 30–60s or on pause/unload). |
-
-#### Differentiators (Group F)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 31** | **Seamless Travel-Mode Continuity** | Users toggle likes/offsets on a flight and see them sync transparently when landing. | MEDIUM | Pairs with existing `OfflineAPI` Travel Mode. |
-
-#### Anti-Features (Group F)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 35** | **Flushing Playback Position to Disk Every Second** | "Exact resume after crash" | Causes 3,600+ unnecessary SSD writes/hour on handheld eMMC/NVMe. | Coalesce in RAM; flush on pause, track change, sleep, and `_unload`. |
-
----
-
-### Group G: SteamOS, Hardware & Platform Depth (Pillars 36–40)
-
-#### Table Stakes (Group G)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 36** | **Game Mode vs. Desktop Mode Parity & Detection** | Behavior differs between `gamescope-session`, KDE Desktop Mode, and headless Steam Machine. | MEDIUM | Deterministic runtime environment detector adapting overlay mounting, display scaling, and input listeners. |
-| **Pillar 37** | **Controller Input Profiles & Chord Conflict Avoidance** | Global chords (`chords.ts`, `input_watch.py`) must never hijack SteamOS system shortcuts or other Decky plugins. | MEDIUM | Conflict-checked chord registry with user-remappable bindings and active-game passthrough safety. |
-| **Pillar 38** | **Per-Game Profile & Soundtrack Automation Reliability** | Proton launcher transitions and Non-Steam shortcut AppID changes cause soundtrack/EQ flapping. | MEDIUM | Hardened `vdf_parser.py` + hysteresis/debounce guards on game launch/exit. |
-| **Pillar 39** | **Dock, HDMI-CEC & Display Resolution Hot-Swap** | Docking to a 4K TV or undocking to 800p handheld causes layout flicker or clipped `TvSplitView`. | LOW | Media-query + viewport observer triggering instant, flicker-free layout transitions. |
-| **Pillar 40** | **Headless / Zero-Audio-Sink Graceful Fallback** | Unplugging HDMI or losing Bluetooth mid-track can stall `librespot` or confuse the user. | LOW | Detect zero-sink state, auto-pause cleanly, and surface non-intrusive sink-lost status. |
-
-#### Differentiators (Group G)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 39** | **Automatic 10-Foot TV Mode on Dock** | Zero manual toggling when moving from couch handheld to living-room TV. | LOW | Combines `dock.py` detection with `TvSplitView.tsx`. |
-
-#### Anti-Features (Group G)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 37** | **Intercepting Global L2/R2 During Gameplay** | "Skip/seek anytime with triggers" | Breaks aiming/driving in every running game. | Keep triggers strictly modal-scoped; use safe chords for in-game control. |
-
----
-
-### Group H: Frontend Engineering & UX Polish (Pillars 41–45)
-
-#### Table Stakes (Group H)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 41** | **Virtualization & Infinite Scroll Performance** | Rendering 1,000+ liked songs in flat DOM lags Steam CEF below 30fps during D-pad scrolling. | MEDIUM | Windowed list virtualization compatible with `@decky/ui` spatial focus (`scrollIntoView` + focus index preservation). |
-| **Pillar 42** | **Skeleton Loading, Optimistic UI & Zero-CLS** | Async Base64 cover loading and track likes cause jarring layout jumps if containers lack fixed dimensions. | LOW | Fixed aspect-ratio cover boxes, skeleton placeholders, and optimistic UI with clean RPC-failure rollback. |
-| **Pillar 43** | **Error Boundary & Graceful Sub-Panel Isolation** | An uncaught React error in Lyrics or Stats should never crash the entire Decky QAM or Steam UI. | LOW | Per-panel React Error Boundaries around `DeckifyOverlay`, `TvSplitView`, each modal tab, and QAM sections with 1-click retry. |
-| **Pillar 44** | **Keyboard / Mouse / Touch Fallback Parity** | Handheld touchscreen taps and Desktop Mode mouse/keyboard users must be able to operate every control. | LOW | Dual pointer + `onOKButton` handlers that never break GamepadUI spatial focus. |
-| **Pillar 45** | **Notification & Toast Fatigue Prevention** | Transient Wi-Fi blips or rate-limit retries spam `toaster` mid-game. | LOW | Centralized `bannerBus.ts` priority queue + deduplication window + silent HUD preference. |
-
-#### Differentiators (Group H)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 41** | **60fps Controller-First Virtualized Library** | Instant A-Z / L2-R2 jumping across massive Spotify libraries without CEF jank. | MEDIUM | Preserves existing L2/R2 ±15/A-Z fast-skip ergonomics. |
-
-#### Anti-Features (Group H)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 41** | **Virtualization That Unmounts Focused DOM Nodes Mid-Hold** | "Maximum memory savings" | Destroys `@decky/ui` spatial focus cursor, trapping the user at the top of the list. | Overscan buffer + focus-preserving virtualizer. |
-
----
-
-### Group I: Engineering Excellence, Verification, Operations & Future-Proof Structure (Pillars 46–51)
-
-#### Table Stakes (Group I)
-| Pillar | Feature | Why Expected | Complexity | Notes |
-|--------|---------|--------------|------------|-------|
-| **Pillar 46** | **Mutation Testing & Branch-Coverage Gates** | High line coverage alone can hide weak assertions in critical logic. | MEDIUM | Apply `mutmut` (Python) and Stryker (TS) to FSM, OAuth, rate limiter, and parsers. |
-| **Pillar 47** | **Performance Regression Benchmarks in CI** | Silent regressions in `_main` startup, RPC latency, Base64 proxy throughput, or bundle parse time go unnoticed. | LOW | Automated CI benchmark thresholds with PR comparison comments. |
-| **Pillar 48** | **Dependency License & Attribution Automation** | GPL-3.0 compliance + Decky Store rules require accurate attribution for npm, PyPI, and `librespot`/`spotifyd` binaries. | LOW | Automated `THIRD_PARTY_LICENSES` / `NOTICE` generation and CI verification. |
-| **Pillar 49** | **Structured Migration & Deprecation Policy** | Ad-hoc renames of settings keys, RPCs, or deploy flags break existing users and scripts. | LOW | Formal deprecation lifecycle (warnings, grace periods, migration helpers) documented in `docs/`. |
-| **Pillar 50** | **Automated Smoke-Test & Canary Verification on Live Target** | Releases without live SteamOS verification risk shipping broken CEF/PipeWire integrations. | MEDIUM | Deterministic pass/fail exit codes + log/screenshot artifacts from `scripts/steam-machine-test.ps1`/`.sh` + `scripts/steam-cdp-verify.mjs` before tagging. |
-| **Pillar 51** | **Modern, Future-Proof Directory & Extensible Module Layout** | Flat 26-file `py_modules/` and mixed `src/` hinder onboarding and cause cross-cutting edits for every new feature. | HIGH | Reorganize into `backend/{core,domains,integrations,features}/`, `frontend/{app,features,shared}/`, `contracts/`, `tests/{unit,contract,integration,e2e}/`, `docs/adr/` while keeping root `main.py`, `plugin.json`, `dist/index.js` Decky entry points intact. |
-
-#### Differentiators (Group I)
-| Pillar | Feature | Value Proposition | Complexity | Notes |
-|--------|---------|-------------------|------------|-------|
-| **Pillar 51** | **Plug-and-Play Feature Folders** | Future features (`SCROBBLE-01`, `LOCAL-01`, `VOICE-01`) drop into `backend/features/<name>/` + `frontend/features/<name>/` with zero core edits. | MEDIUM | Directly enables post-Beta backlog velocity. |
-
-#### Anti-Features (Group I)
-| Pillar | Feature | Why Requested | Why Problematic | Alternative |
-|--------|---------|---------------|-----------------|-------------|
-| **Pillar 46** | **Running Mutation Testing on All 70K LOC on Every Commit** | "100% mutation score everywhere" | Takes hours in CI and blocks developer velocity. | Scope `mutmut`/Stryker to critical core modules on nightly/release or changed-file runs. |
-
----
-
-### Group J: Full GitHub Environment & Community Setup
-
-Currently `.github/` contains only `workflows/{ci.yml, deploy-pages.yml, release.yml}`. A Beta-ready open-source repository requires:
-
-#### Table Stakes (GitHub Environment)
-| Item | Why Expected | Complexity | Notes |
-|------|--------------|------------|-------|
-| **Community Health Files** (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`) | Required for GitHub Community Profile 100% score and safe CVE reporting. | LOW | `SECURITY.md` enables GitHub Private Vulnerability Reporting; links to Pillar 18. |
-| **Issue & PR Templates** (`.github/ISSUE_TEMPLATE/{bug_report.yml, feature_request.yml, config.yml}`, `.github/PULL_REQUEST_TEMPLATE.md`) | Forces structured bug reports (SteamOS version, Decky version, attached Diagnostics Bundle) and PR checklists (tests, zero-feature-loss, `flow-children` check). | LOW | YAML Issue Forms with dropdowns for Handheld vs. Steam Machine. |
-| **`.github/dependabot.yml` & Secret/Code Scanning** | Automates npm, pip, and GitHub Actions security updates + `gitleaks` / CodeQL / `bandit` SARIF uploads to GitHub Security tab. | LOW | Links to Pillar 16 & Pillar 30. |
-| **Branch Protection / Rulesets (`main`)** | Prevents accidental force-pushes or unreviewed commits bypassing CI gates. | LOW | Require passing `ci.yml` status checks and linear/conventional history. |
-| **Release & Changelog Automation** (`.github/release.yml`, Release Please / Conventional Commits) | Auto-generates categorized release notes and Decky-installable `.zip` artifacts with SHA-256 checksums. | LOW | Aligns `plugin.json`, `package.json`, and git tags (`v0.2.0-beta`). |
-
-#### Differentiators (GitHub Environment)
-| Item | Value Proposition | Complexity | Notes |
-|------|-------------------|------------|-------|
-| **`.github/CODEOWNERS` & Auto-Labeler** | Automatically routes PRs touching `backend/integrations/mpris/` or `frontend/` and labels `security`, `steamos`, `ui`. | LOW | Scales contributor triage. |
-| **GitHub Discussions + Roadmap Project Board** | Separates Q&A/feature ideas from actionable bug issues. | LOW | Referenced in `ISSUE_TEMPLATE/config.yml` & `SUPPORT.md`. |
-
-#### Anti-Features (GitHub Environment)
-| Item | Why Requested | Why Problematic | Alternative |
-|------|---------------|-----------------|-------------|
-| **Auto-Merging Major Dependabot PRs** | "Always latest" | Major `@decky/ui` or `rollup` bumps can silently break Steam CEF bundling. | Group patch/minor updates; require CI + human review for majors. |
-
----
-
-## Complete 51-Pillar Mapping Verification Matrix
-
-Every pillar from `.planning/notes/industry-standards-modernization.md` is accounted for 1:1 below:
-
-| # | Pillar Name | Group | Classification | Priority | Zero-Feature-Loss / Invariant Note |
-|---|-------------|-------|----------------|----------|------------------------------------|
-| 1 | Domain Architecture, Modularization & Dead-Code Cleanup | A | Table Stakes | P1 | Splits 7 monoliths; preserves all 18+ features |
-| 2 | End-to-End Type Safety & Python ↔ TS RPC Contracts | A | Table Stakes | P1 | Single schema source over `@decky/api` |
-| 3 | Playback State Machine (Single Source of Truth) | A | Table Stakes | P1 | Deterministic FSM across API/librespot/MPRIS/UI |
-| 4 | Schema-Driven Settings UI & Versioned Migrations | A | Table Stakes | P1 | `v1 -> v2` migration; preserves all settings |
-| 5 | Feature Flags & Subsystem Kill-Switches | A | Table Stakes | P1 | Isolates optional subsystems cleanly |
-| 6 | Unified Local Storage, Caching & Eviction | A | Table Stakes | P1 | Preserves CSP Base64 image & `.lrc` caches |
-| 7 | Error Handling, Resilience & Circuit Breakers | B | Table Stakes | P1 | Structured error envelopes; never crash loop |
-| 8 | Adaptive Polling & Spotify Rate-Limit Budget | B | Table Stakes | P1 | Enforces Spotify rate-limit discipline |
-| 9 | IPC Backpressure, Debouncing & Request Cancellation | B | Table Stakes | P1 | Coalesces rapid D-pad/trigger RPCs |
-| 10 | Sleep/Wake, Concurrency & Graceful Lifecycle | B | Table Stakes | P1 | `TaskGroup` + zero zombie processes |
-| 11 | Self-Healing Watchdogs | B | Table Stakes | P2 | Auto-recovers corrupt files & crashed `librespot` |
-| 12 | Native Audio & System Integration (PipeWire/D-Bus/MPRIS) | B | Table Stakes | P1 | Preserves `steamwebhelper`/`Chromium` isolation |
-| 13 | Audio DSP, Latency, ReplayGain & Buffer Tuning | B | Table Stakes | P2 | Preserves 10-band EQ & crossfade |
-| 14 | Multi-Device Spotify Connect Handoff | B | Table Stakes | P2 | Clean yield/reclaim on external takeovers |
-| 15 | Security, OAuth/PKCE Lifecycle & SteamOS Permissions | C | Table Stakes | P1 | Audit `_root` flag; UID 1000 & `LD_LIBRARY_PATH` |
-| 16 | SAST & Secret Scanning | C | Table Stakes | P1 | `bandit`, `semgrep`, `gitleaks` in CI & Husky |
-| 17 | Privacy-by-Design, Log Redaction & Local Data Governance | C | Table Stakes | P1 | Token-free logs + 1-click Factory Reset |
-| 18 | Architecture Decision Records (ADRs) & Open-Source Governance | C | Table Stakes | P1 | `docs/adr/` + GitHub governance files |
-| 19 | UI/UX, 10-Foot TV UI, a11y & Controller Ergonomics | D | Table Stakes | P1 | Enforces `flow-children="horizontal"` & TV scaling |
-| 20 | CSS Loader / Theme Compatibility & Visual Regression via CDP | D | Table Stakes | P2 | SteamOS CSS vars + CDP screenshots |
-| 21 | Steam Deck Performance, Bundle Splitting & Resource Footprint | D | Table Stakes | P2 | Rollup lazy tabs + RAM/CPU/bundle budgets |
-| 22 | Memory & GC Profiling (Embedded CEF + Python) | D | Table Stakes | P2 | Eliminates React closure & detached DOM leaks |
-| 23 | Internationalization (i18n) & Documentation/Site Sync | D | Table Stakes | P2 | Typed i18n + README/site sync |
-| 24 | Modular Test Pyramid (Unit, Contract, Integration, CDP E2E) | E | Table Stakes | P1 | Breaks up test monoliths (`src/index.test.tsx`, etc.) |
-| 25 | Chaos, Fault-Injection & 24h Soak Testing | E | Table Stakes | P2 | 429 bursts, Wi-Fi drops, 24h Steam Machine soak |
-| 26 | Property-Based Testing / Fuzzing for Parsers | E | Table Stakes | P2 | `hypothesis` + `fast-check` on VDF/LRC/CJK |
-| 27 | Offline VCR / Sanitized Fixture Replay | E | Table Stakes | P1 | 100% offline deterministic CI suite |
-| 28 | SteamOS & Steam Client Stable/Beta Compatibility Matrix | E | Table Stakes | P2 | Guards `cdp_bridge` against Steam Beta updates |
-| 29 | Unified DX, Hermetic Builds, Fast Inner-Dev Loop & Custom Linting | E | Table Stakes | P1 | `pyproject.toml` + custom `flow-children`/i18n lint |
-| 30 | Decky Store Compliance, Supply-Chain, Diagnostics & Release | E | Table Stakes | P1 | Checksums, `plugin.json` alignment, Support Zip |
-| 31 | Offline Mutation Queue & Conflict Resolution | F | Table Stakes | P2 | Idempotent replay after Travel Mode |
-| 32 | Deterministic Cache Warming & Prefetching | F | Table Stakes | P2 | Battery/rate-limit-safe N+1 cover & lyrics prefetch |
-| 33 | Atomic File I/O & Crash-Safe Persistence | F | Table Stakes | P1 | `temp + fsync + os.replace` everywhere |
-| 34 | Backup/Restore Integrity & Cross-Device Portability | F | Table Stakes | P2 | Versioned, SHA-256 checksummed `backup.py` |
-| 35 | Disk Space Quotas & SSD Wear-Leveling Discipline | F | Table Stakes | P2 | Hard cache caps + RAM write coalescing |
-| 36 | SteamOS Game Mode vs. Desktop Mode Parity & Detection | G | Table Stakes | P2 | Adapts `gamescope-session` vs. Desktop Mode |
-| 37 | Controller Input Profiles, Steam Input & Chord Conflict Avoidance | G | Table Stakes | P2 | Safe `chords.ts` / `input_watch.py` registry |
-| 38 | Per-Game Profile & Soundtrack Automation Reliability | G | Table Stakes | P2 | Hardens `soundtrack.py` & `vdf_parser.py` |
-| 39 | Dock, HDMI-CEC & Display Resolution Hot-Swap | G | Table Stakes | P2 | Flicker-free `TvSplitView` transitions |
-| 40 | Headless / Zero-Audio-Sink Graceful Fallback | G | Table Stakes | P2 | Clean auto-pause & UX when sink disappears |
-| 41 | Virtualization & Infinite Scroll Performance | H | Table Stakes | P2 | 60fps focus-safe virtualized 1,000+ track lists |
-| 42 | Skeleton Loading, Optimistic UI & Zero-Layout-Shift (CLS) | H | Table Stakes | P2 | Fixed aspect-ratio covers + optimistic rollback |
-| 43 | Error Boundary & Graceful Sub-Panel Isolation | H | Table Stakes | P1 | Isolates HUD, QAM, TV view, and modal tabs |
-| 44 | Keyboard / Mouse / Touch Fallback Parity | H | Table Stakes | P2 | Touchscreen & Desktop parity without focus loss |
-| 45 | Notification & Toast Fatigue Prevention | H | Table Stakes | P2 | Deduplicated `bannerBus.ts` + silent HUD option |
-| 46 | Mutation Testing & Branch-Coverage Gates | I | Differentiator | P3 | `mutmut` + Stryker on critical core logic |
-| 47 | Performance Regression Benchmarks in CI | I | Table Stakes | P2 | Startup, RPC latency, proxy throughput, bundle size |
-| 48 | Dependency License & Attribution Automation | I | Table Stakes | P1 | Automated `THIRD_PARTY_LICENSES` / `NOTICE` |
-| 49 | Structured Migration & Deprecation Policy | I | Table Stakes | P2 | Formal deprecation & settings migration rules |
-| 50 | Automated Smoke-Test & Canary Verification on Live Target | I | Table Stakes | P1 | Deterministic `steam-machine-test` + `steam-cdp-verify` |
-| 51 | Modern, Future-Proof Directory & Extensible Module Layout | I | Table Stakes | P1 | Clean `backend/` + `frontend/` + `contracts/` + `tests/` |
-| GH | Full GitHub Environment & Community Setup | J | Table Stakes | P1 | Community health files, templates, Dependabot, rulesets |
+| Feature | Why Requested | Why Problematic | Alternative |
+|---|---|---|---|
+| **Word-level karaoke animation on translated (`tlyric`) lines** | "Make both lines light up together" | Translated phrases rarely align word-for-word or syllable-for-syllable with original vocals; fake linear fills look desynced and increase eye strain | Keep word-level fill strictly on the original/source line; fade the translation line smoothly at the **line level** |
+| **Continuous 60 FPS clock ticker or per-word karaoke animation inside `DeckifyOverlay` (Gamescope HUD)** | "Bring full karaoke to the in-game overlay" | Frequent transparent DOM redraws in Gamescope degrade 60/90 FPS game frame pacing and compete with game GPU composition (explicitly Out of Scope in `PROJECT.md`) | Keep `DeckifyOverlay` strictly discrete `setTimeout` line-scheduled; render static active line + optional translation line beneath it |
+| **Unconditional NetEase enrichment call for every track played** | "Always try to get karaoke & translations" | Doubles external network traffic, risks NetEase throttling/IP blocks, adds battery wakeups, and breaks offline/Travel Mode speed | Gate behind user setting (karaoke or translation enabled) + `.lrc` disk cache check + duration sanity check + circuit breaker; skip entirely in Travel Mode |
+| **Nested inline clickable links inside a single Sidebar row `<Focusable>`** | "Put Artist, Album, and Play all on one tiny row" | SteamOS GamepadUI spatial navigation cannot reliably move D-pad focus into sub-links inside a focused card or triggers accidental play instead of context jump | Separate explicit focusable targets in a clean `flow-children="horizontal"` jump bar or dedicated Context Jump chip row inside Now Playing & Sidebar |
+| **Speculative Spotify Web API prefetching on hover/focus or on Context Jump render** | "Preload artist albums and related tracks for instant navigation" | Triggers rolling-30s `429` bursts and exhausts Spotify's 24h Dev Mode quota pool (`Retry-After: 73430s` observed live in Deckify!). Also `related-artists` & `artists/{id}/top-tracks` are `403`-restricted in Dev Mode | Fetch single target entity (`GET /artists/{id}`, `/albums/{id}`, `/shows/{id}`) **on demand when clicked**, backed by cache + existing CDP fallback + `is_rate_limit_breaker_open()` check |
+| **Inline HTML rendering (`dangerouslySetInnerHTML`) of podcast `html_description`** | "Keep bold formatting and links in show notes" | XSS risk inside Steam CEF (which has access to Decky RPC!) and ugly layout breaks in 10-foot UI | Strictly strip HTML tags & decode safe text entities into plain text before display and chapter parsing |
+| **Aggressive chapter auto-skipping (keyword sponsor/ad blocklists)** | "Automatically skip 'Sponsor' or 'Ad Break' chapters" | Dynamic Ad Insertion (DAI) shifts timestamps, false-positives skip legitimate content ("AdTech talk"), and causes jarring audio jumps | Provide fast manual Prev/Next Chapter skip buttons + clickable chapter timeline markers |
+| **Global `L2`/`R2` chapter skipping during gameplay or unfocused modal** | "Skip chapters without opening Deckify" | Intercepts game triggers (explicitly Out of Scope in `PROJECT.md`) | Scope chapter skip to open modal UI buttons/focusable rows (and optional existing safe chord system only if user explicitly opts in) |
+| **Spotify Web API volume stepping for cutscene ducking** | "Lower Spotify volume in the cloud when a cutscene plays" | Causes 200ms+ cloud lag and immediate HTTP `429` rate limits (explicitly Out of Scope in `PROJECT.md`) | Keep cutscene ducking 100% local via PipeWire `VolumeFader` with cosine easing |
+| **Re-forcing playback resume on game exit after cutscene auto-pause** | "Always unpause music when closing the game" | Unwanted surprise audio blasts in living rooms/TVs and overrides user intent if they exited the game to stop listening | Clear `_paused_by_cutscene` on `stop()` and `notify_manual_playback_change()`; only auto-resume when the cutscene itself releases while the same game is running |
+| **Blocking boot with network `GET /me` before showing UI (instead of cached hydration)** | "Ensure 100% fresh profile before first paint" | Causes multi-second blank screens on Wi-Fi wake, burns Dev Mode quota on reloads, and fails in Travel Mode | Hydrate auth state + cached profile metadata locally for zero-flash mount; deduplicate `backfill_me_metadata` to once per session |
+| **Heavy CSS `backdrop-filter: blur()` everywhere across lists and cards** | "Make it look like glassmorphism everywhere" | Expensive compositor passes inside SteamOS CEF / handheld AMD APU cause scroll stutter and frame drops over running games | Use layered translucent dark surfaces, subtle borders, and dynamic album-art gradient tints; reserve blur sparingly (e.g., static Now Playing/TV background layer) |
+| **Raw `OAuth` URL rendering in QR without `isSafeQrLandingUrl` validation** | "Just encode whatever URL the backend returns" | Open-redirect / `javascript:` / non-HTTPS phishing vector on a shared living-room device | Enforce `isSafeQrLandingUrl` (HTTPS or `127.0.0.1`/`localhost` only, no credentials/control chars) inside the single shared `OAuthQrModal` |
 
 ---
 
 ## Feature Dependencies
 
-```
-[Pillar 51: Target Directory Layout]
-    └──enables──> [Pillar 1: Monolith Decomposition & Feature Registry]
-                      ├──requires──> [Pillar 2: Python↔TS RPC Contracts]
-                      │                  ├──enables──> [Pillar 4: Schema-Driven Settings]
-                      │                  └──enables──> [Pillar 24: Contract & Unit Test Pyramid]
-                      ├──requires──> [Pillar 3: Playback State Machine (SSOT)]
-                      │                  └──enables──> [Pillar 10: Sleep/Wake TaskGroup Lifecycle]
-                      │                  └──enables──> [Pillar 14: Connect Handoff]
-                      └──requires──> [Pillar 5: Feature Flags & Kill-Switches]
-                                         └──protects──> [cdp_bridge, spectrum, eco, soundtrack, mpris, equalizer]
+```text
+[Unified Design Tokens & Focus/vgp_oncancel Layer]
+    ├──required-by──> [Cohesive Full-App UI/UX Revamp (QAM 999.1, Sidebar, Modal, TV, Overlay)]
+    ├──required-by──> [Context Jump Chips (Now Playing & Sidebar)]
+    ├──required-by──> [Shared OAuthQrModal Focus & ModalRoot Ergonomics]
+    └──required-by──> [Podcast Chapters Prev/Next & Episode Preview UI]
 
-[Pillar 6: Unified Storage & Pillar 33: Atomic File I/O]
-    ├──enables──> [Pillar 31: Offline Mutation Queue]
-    ├──enables──> [Pillar 34: Checksummed Backup/Restore]
-    └──enables──> [Pillar 35: Disk Quotas & Wear-Leveling]
+[Shared Status Store (consolidating 3 get_status poll loops)]
+    ├──enhances──> [Zero-Flash Auth Hydration & oauth_complete/auth_expired Sync]
+    ├──enhances──> [Cohesive Full-App UI/UX Revamp (consistent state across surfaces)]
+    └──enhances──> [useClockPosition Live Sync (Lyrics Karaoke & Podcast Chapters)]
 
-[Pillar 15/16/17: Security, SAST & Log Redaction] + [Pillar 30: Decky Store & Diagnostics] + [Group J: GitHub Setup]
-    └──gates──> [v0.2-beta Public Release]
+[Auth Persistence Fixes (scopes_version, ProfileManager sync, per-profile client_id, clear_tokens)]
+    └──required-by──> [Shared OAuthQrModal (pending_client_id + isSafeQrLandingUrl)]
+                          └──enhances──> [Multi-Account Switching & Onboarding Wizard]
+
+[Valibot Lyrics Schema & Overlay get_lyrics Seconds Fix]
+    └──required-by──> [NetEase klyric Word-Level Karaoke & tlyric Translation Wiring]
+                          └──required-by──> [Optional NetEase Enrichment (LRCLIB + NetEase)]
+                                                └──uses──> [Existing .lrc Disk Cache + Circuit Breaker]
+
+[Strict Timestamp Parser + html_description Strip]
+    └──required-by──> [Podcast Chapters Live Sync + Durations + Prev/Next Skip]
+                          └──enhances──> [Episode-List Chapter Preview Badges]
+
+[DEFAULT_SETTINGS Validators + Live Settings Hook + Corked Filter + control_playback Fix]
+    └──required-by──> [Cutscene Audio-Peak Ducking / Auto-Pause UX]
+                          └──uses──> [Existing PipeWire VolumeFader + TaskSupervisor]
+
+[Context Jump UI] ──uses──> [Existing Artist/Album/Show Views + navigationHistoryRef]
+[Context Jump UI] ──respects──> [Existing Spotify Client Rate-Limit Bucket + Circuit Breaker]
+
+[Overlay Translation Line] ──conflicts-with──> [Continuous rAF / Clock Ticker in Gamescope HUD]
+[Full-App Visual Revamp]   ──conflicts-with──> [Unbounded backdrop-filter blur / non-CSS-Loader hardcoded colors]
 ```
 
 ### Dependency Notes
-- **Pillar 51 & Pillar 1 before everything else:** Reorganizing the directory layout and decomposing the 7 monoliths must happen first so all subsequent state-machine, contract, and test refactors land in their permanent homes.
-- **Pillar 2 (Contracts) & Pillar 3 (FSM) unlock Group B & Group E:** Once RPC schemas and the Playback State Machine are explicit, resilience wrappers (Pillar 7), rate-limit budgets (Pillar 8), and contract tests (Pillar 24) become straightforward to implement.
-- **Pillar 15 (`_root` audit) & Pillar 30 (`plugin.json` / `package.json` sync) gate Beta release:** Decky Store compliance and GitHub security hygiene cannot be deferred past `v0.2-beta`.
+
+- **Shared `OAuthQrModal` requires Auth Persistence fixes (`scopes_version`, `ProfileManager` sync, per-profile `client_id`):** Otherwise users still re-login on deploy/reload or overwrite Account A's `client_id` when pairing Account B.
+- **NetEase `klyric`/`tlyric` UI requires Valibot contract + `LyricsTab`/`TvSplitView`/`DeckifyOverlay` wiring first:** Parsing already exists in `lyrics_client.py` and `lyricsParsing.ts`, so wiring the contract and overlay duration-seconds fix unblocks both direct NetEase results and optional LRCLIB enrichment.
+- **Optional NetEase enrichment requires `.lrc` disk cache + circuit breaker discipline:** Enriched `klyric`/`tlyric` payloads must persist inside existing `[deckify-klyric]`/`[deckify-tlyric]` `.lrc` tags so tracks are never re-fetched unnecessarily.
+- **Podcast Chapters UI requires strict timestamp parsing + `html_description` stripping:** Loose parsing pollutes both the `NowPlayingTab` chapter list/markers and `PodcastsTab` episode preview badges.
+- **Cutscene UX requires `DEFAULT_SETTINGS` validators + `control_playback` binding + `Corked: yes` filter + live settings hook:** Without validators, settings updates fail silently; without `Corked: yes` filtering, multi-stream games monitor paused audio streams; without `control_playback`, auto-pause never fires.
+- **Full-App Visual Revamp depends on unified design tokens & systemic `vgp_oncancel`/`inert` modal fixes:** Polishing visual surfaces before locking focus/back-button contracts risks rework on every tab and modal.
+- **Overlay Translation conflicts with continuous HUD ticking:** `DeckifyOverlay` must strictly preserve discrete `setTimeout` scheduling for both primary and translation lines.
 
 ---
 
-## MVP / Beta Readiness Definition (`v0.2-beta`)
+## MVP Definition
 
-### Launch With (`v0.2-beta` — P1 Must-Haves)
-- [ ] **Directory & Monolith Decomposition (Pillars 1, 51)** — All 7 monoliths split cleanly with **zero feature loss** and intact Decky root entry points.
-- [ ] **Contracts, FSM, Settings Schema & Kill-Switches (Pillars 2, 3, 4, 5)** — End-to-end typed RPCs, deterministic playback FSM, versioned settings migrations, and subsystem kill-switches.
-- [ ] **Unified Atomic Storage & Error/Lifecycle Resilience (Pillars 6, 7, 8, 9, 10, 12, 33)** — Atomic file I/O, structured error envelopes, rate-limit priority queue, `TaskGroup` sleep/wake lifecycle, and PipeWire `steamwebhelper` isolation.
-- [ ] **Security, SAST, Privacy, ADRs & GitHub Environment (Pillars 15, 16, 17, 18, 48, Group J)** — `_root` flag audit, `bandit`/`semgrep`/`gitleaks`, log redaction + Factory Reset, `THIRD_PARTY_LICENSES`, ADRs, and full `.github/` community health files, templates, and Dependabot.
-- [ ] **Core Testing, DX, Store Compliance & Live Canary (Pillars 19, 24, 27, 29, 30, 43, 50)** — Modular unit/contract/VCR/CDP test pyramid, `pyproject.toml`, React Error Boundaries, Decky Store compliance, Diagnostics Bundle, and live Steam Machine canary pass.
+### Launch With (`v0.9.0-beta.3`)
 
-### Add After Beta Validation (`v0.3-rc` — P2 Hardening & Polish)
-- [ ] **Audio DSP, Connect Handoff & Watchdogs (Pillars 11, 13, 14)** — Self-healing watchdogs, ReplayGain/buffer tuning, external Connect handoff refinement.
-- [ ] **UI Polish, Virtualization, CSS Loader, Bundle Splitting & i18n (Pillars 20, 21, 22, 23, 41, 42, 44, 45)** — 60fps virtualized lists, lazy-loaded tabs, CEF memory profiling, semantic CSS vars, typed i18n, touch/mouse parity.
-- [ ] **Offline Queue, Prefetching, Quotas & SteamOS Platform Depth (Pillars 31, 32, 34, 35, 36, 37, 38, 39, 40)** — Offline mutation outbox, N+1 prefetch, SSD wear-leveling, Game/Desktop parity, chord conflict checks, zero-sink fallback.
-- [ ] **Advanced Verification (Pillars 25, 26, 28, 47, 49)** — 24h soak & chaos tests, `hypothesis`/`fast-check` fuzzing, Steam Beta selector matrix, CI perf benchmarks, deprecation policy.
+Every item below directly resolves a confirmed `beta.3` milestone objective or silent breakage:
 
-### Future Consideration (`v1.0+` — P3)
-- [ ] **Mutation Testing Gates (Pillar 46)** — `mutmut` and Stryker integrated on core state machine/parsers.
-- [ ] **Deferred Backlog Features** — `SCROBBLE-01` (Last.fm/ListenBrainz), `LOCAL-01` (Local FLAC/MP3), `VOICE-01`, `MULTI-01` (now trivial to drop into `backend/features/` + `frontend/features/` thanks to Pillar 51).
+- [ ] **Cohesive UI/UX Visual Revamp across all surfaces** — Unified design tokens, typography/tabular numerals, focus halos, QAM `999.1`, Sidebar, Now Playing, Library tabs, Lyrics, TV Split-View, Settings, Modals, Overlay, CSS Loader compatibility, and QAM/modal i18n completion.
+- [ ] **Systemic controller UX fixes** — `vgp_oncancel` on 9 sub-modals + 4 top-level overlays, `inert={blocked}`, `SteamMenuPositionPickerModal` `<ModalRoot>`/`grid`, `LatencyCalibrationModal` focus/click fix.
+- [ ] **Now Playing & Sidebar Context Jump** — Clickable Artist, Album, and Active Playlist/Show chips routing cleanly into existing detail views + `navigationHistoryRef` backstack, disabled when URI unavailable.
+- [ ] **NetEase `klyric` karaoke & `tlyric` translation end-to-end** — Valibot schema wiring, smooth active-line/word karaoke highlight (source line only), clean dual/triple-line hierarchy (line-level translation fade), `DeckifyOverlay` discrete translation + `get_lyrics` seconds fix, and opt-in cached NetEase enrichment when LRCLIB lacks karaoke/translation.
+- [ ] **Podcast Chapters upgrade** — Strict timestamp parser, `html_description` tag/entity stripping, live `useClockPosition` active highlight, calculated chapter durations, Prev/Next chapter skip (with 3s restart-current convention), and episode-list chapter preview badges.
+- [ ] **Cutscene audio-peak ducking / auto-pause hardening** — `control_playback` wiring, manual-pause cancellation, `Corked: yes` multi-stream filtering, `asyncio.create_subprocess_exec`, live mid-game settings toggle/threshold hook, and missing `DEFAULT_SETTINGS` validators.
+- [ ] **Seamless multi-account OAuth QR & zero-relogin persistence** — Shared `OAuthQrModal` (`isSafeQrLandingUrl`, `pending_client_id`, backup copy, countdown/retry), `scopes_version` persistence, `ProfileManager` sync on `purpose="login"`, per-profile `spotify_client_id`, `clear_tokens()` on logout/wipe, `oauth_complete`/`auth_expired` frontend listeners, Onboarding `accent_theme` enum fix, and zero-flash hydration.
+
+### Add After Validation (`v1.0 RC`)
+
+- [ ] **Hardware UAT sweep on Steam Deck handheld + docked TV** — Validate `DEF-01`..`DEF-08`, Phase 47 checklist, `LatencyCalibrationModal`, Cutscene on real Proton/Wwise games, and Decky 3.3.1 compatibility.
+- [ ] **Adaptive translation font-size slider & TV distance presets** — Only add if couch-distance users report default translation sub-line scaling feels too small or large at 10 feet.
+- [ ] **Richer NetEase/LRCLIB mismatch controls** — One-click "Hide translation for this track" if a user hits an edge-case mismatched enrichment after duration gating.
+
+### Future Consideration (`v1.x+`)
+
+- [ ] **TTML / Enhanced-LRC ruby & background-vocal (`x-bg`) rendering** — Defer until NetEase `klyric`/`tlyric` proves stable in production; TTML adds significant parser/layout complexity (as seen in AMLL).
+- [ ] **Chapter artwork & external link metadata (Podcasting 2.0)** — Spotify Web API does not expose Podcasting 2.0 JSON chapter feeds for episodes; defer unless an external RSS opt-in is ever desired.
+- [ ] **Duet/multi-singer left-right split lyrics layout** — Requires reliable singer-role metadata rarely present in LRCLIB/NetEase.
 
 ---
 
 ## Feature Prioritization Matrix
 
-| Group / Scope | User Value | Implementation Cost | Priority |
-|---------------|------------|---------------------|----------|
-| Group A (Architecture, Contracts, FSM, Kill-Switches, Storage) | HIGH | HIGH | P1 |
-| Group B (Resilience, Rate-Limit, Concurrency, PipeWire Isolation) | HIGH | HIGH | P1 |
-| Group C (Security, SAST, Privacy, ADRs) + Group J (GitHub Setup) | HIGH | LOW–MEDIUM | P1 |
-| Group E Core (Modular Test Pyramid, VCR, DX, Store Compliance, Canary) | HIGH | MEDIUM–HIGH | P1 |
-| Group D Core (Spatial Nav, 10-Foot TV) + Group H Pillar 43 (Error Boundaries) | HIGH | LOW–MEDIUM | P1 |
-| Group D Polish (CSS Loader, Bundle Split, GC, i18n) + Group H (Virtualization, CLS, Toast) | MEDIUM–HIGH | MEDIUM | P2 |
-| Group F (Offline Queue, Prefetch, Checksummed Backup, Quotas) | MEDIUM | MEDIUM | P2 |
-| Group G (Mode Parity, Chords, Soundtrack Hardening, Hot-Swap, Zero-Sink) | MEDIUM | MEDIUM | P2 |
-| Group E/I Advanced (Chaos/Soak, Fuzzing, Perf CI, Deprecation Policy) | MEDIUM | MEDIUM | P2 |
-| Group I Pillar 46 (Mutation Testing Gates) | LOW–MEDIUM | MEDIUM | P3 |
+| Feature | User Value | Implementation Cost | Priority |
+|---|---|---|---|
+| Zero-relogin deploy/reload auth persistence & `scopes_version` | HIGH | MEDIUM | P1 |
+| Shared `OAuthQrModal` (`isSafeQrLandingUrl`, `pending_client_id`) + zero-flash hydration | HIGH | MEDIUM | P1 |
+| CutsceneDetector fixes (`control_playback`, `Corked: yes`, manual-pause, live hook, validators) | HIGH | MEDIUM | P1 |
+| Systemic `vgp_oncancel` / `inert` / modal focus fixes | HIGH | MEDIUM | P1 |
+| Full-app cohesive visual revamp (QAM `999.1`, Sidebar, Modal, TV, Overlay, tokens, i18n) | HIGH | HIGH | P1 |
+| Now Playing & Sidebar Context Jump (Artist / Album / Playlist / Show) | HIGH | LOW | P1 |
+| NetEase `klyric`/`tlyric` schema wiring, smooth highlight, dual/triple-line UX, overlay fix | HIGH | MEDIUM | P1 |
+| Podcast Chapters strict parser, `html_description` strip, live sync, durations, prev/next skip | HIGH | LOW | P1 |
+| Optional NetEase enrichment when LRCLIB lacks karaoke/translation (cached & gated) | MEDIUM | MEDIUM | P2 |
+| Podcast episode-list chapter preview badges | MEDIUM | LOW | P2 |
+| Cutscene active-state subtle HUD/QAM indicator | LOW | LOW | P2 |
+| Adaptive translation font-size scaling slider | LOW | LOW | P3 |
+| TTML / `x-bg` background vocal & duet split rendering | LOW | HIGH | P3 |
+
+**Priority key:**
+- P1: Must have for `v0.9.0-beta.3`
+- P2: High-value, low-risk polish included in `v0.9.0-beta.3` if scoped cleanly (otherwise immediate follow-up)
+- P3: Defer to `v1.x+`
 
 ---
 
-## Competitor & Ecosystem Feature Analysis
+## Competitor Feature Analysis
 
-| Capability | Official Spotify Client | CLI Clients (`ncspot` / `spotify-tui`) | Top Decky Plugins (CSS Loader, Audio Loader) | Deckify (`v0.2-beta` Target) |
-|------------|-------------------------|----------------------------------------|----------------------------------------------|------------------------------|
-| Controller Spatial Navigation & QAM | Poor (mouse/desktop-first) | Keyboard-only | Native `@decky/ui` | Native `@decky/ui` + QAM pills + L2/R2 + `TvSplitView` |
-| PipeWire Per-App EQ & Ducking | None | None | Global/UI sounds only | Isolated `pipewire -c` 10-band EQ + VAD ducking + `steamwebhelper` protection |
-| Game-Aware Automation | None | None | Per-game profiles (some) | Per-game Soundtracks + EQ + Volume + Eco Mode |
-| Steam CEF CSP & Offline Resilience | Native Electron | N/A | Local assets | Base64 image proxy + `.lrc` cache + `OfflineAPI` + mutation outbox |
-| Open-Source Governance & CI | Closed source | Standard OSS CI | Decky Store compliant (`plugin.json`, no `_root` unless required) | Full GitHub health files, SAST, contract tests, Decky Store compliance, Diagnostics Zip |
+| Feature Area | Spotify (TV / PS5) | Apple Music (Apple TV) | Pocket Casts / Overcast / AMLL / BetterLyrics | Deckify `v0.9.0-beta.3` Approach |
+|---|---|---|---|---|
+| **10-Foot & Console UI** | Sidebar + grid, Control Center mini-card, relies heavily on phone Connect | Top-bar + lush dynamic cover-art backgrounds, fluid focus scale | N/A | Cohesive QAM `999.1` mini-player + full modal + 50/50 TV Split-View + dynamic WCAG-clamped accent glow + CSS Loader compatibility + Eco-Mode suspension |
+| **Context Jump** | Clickable artist/album/context inside Now Playing | Go to Artist / Album via contextual action menu | N/A | Direct D-pad-focusable Artist / Album / Playlist / Show chips in **both** Now Playing & Sidebar mini-player using existing backstack |
+| **Karaoke & Translation Lyrics** | Line-synced scrolling lyrics; limited karaoke/translation | **Apple Music Sing**: word/syllable sync, romanization, translation, duet split | **AMLL / BetterLyrics**: word-level karaoke fill on primary line, line-level muted translation/pronunciation beneath, strict anchor stability | NetEase `klyric` word-level fill on source line + line-level `tlyric` translation & romanization, opt-in cached LRCLIB enrichment, discrete `setTimeout` overlay translation |
+| **Podcast Chapters** | Basic chapter UI only on supported Spotify shows; no description parsing | Basic Apple Podcasts chapter sheet | **Pocket Casts / Overcast / AntennaPod**: embedded/description chapters, active sync, durations, prev/next skip, chapter previews | Strict delimiter-safe description parser (`html_description` stripped), live `useClockPosition` sync, durations, 3s-smart prev/next skip, zero-extra-API episode-list badges |
+| **Game Cutscene Ducking / Auto-Pause** | Manual pause via PS5 Control Center only | Manual pause only | PipeWire/WirePlumber role ducking suffers from stuck-ducking & corked-stream bugs | Dedicated `parec` RMS dBFS detector with `Corked: yes` multi-stream filter, hold/resume hysteresis, `duck` vs `pause` modes, manual-pause respect, 100% local `VolumeFader` |
+| **Multi-Account QR Auth** | RFC 8628-style QR pairing; single active session, slow profile switches | Household Apple ID ecosystem | Console apps: deep-linked QR, countdown timer, synchronous local hydration for zero-flash boot | Shared `OAuthQrModal` (`isSafeQrLandingUrl`, `pending_client_id`), per-profile `client_id` isolation (fits Spotify 5-user Dev Mode cap), `scopes_version` deploy persistence, zero-flash hydration |
 
 ---
 
 ## Sources
 
-- Internal specifications: `.planning/PROJECT.md`, `.planning/notes/industry-standards-modernization.md`, `.planning/research/questions.md`
-- Repository state: `plugin.json`, `package.json`, `.github/workflows/{ci.yml, deploy-pages.yml, release.yml}`
-- Decky Loader Plugin Store submission & validation standards (`deckbrew.xyz` / SteamDeckHomebrew plugin database)
-- GitHub Community Health Files & Dependabot documentation (`docs.github.com`)
-- OAuth 2.0 for Native Apps (RFC 8252) & OWASP Desktop/Embedded Security Guidelines
+- **Deckify Internal Codebase & Constraints (HIGH confidence):**
+  - `.planning/PROJECT.md` (v0.9.0-beta.3 scope, shipped baseline, Out of Scope constraints)
+  - `docs/SPOTIFY_RATE_LIMITS.md` (Nov 2024 & Feb 2026 Spotify Dev Mode limits, 5-user cap, rolling 30s & 24h quota pool, `Retry-After: 73430s` live incident)
+  - `py_modules/features/cutscene.py` (current `resolve_game_sink_input_ids`, `CutsceneHysteresis`, `control_playback` mismatch, `notify_manual_playback_change`)
+  - `py_modules/integrations/spotify/lyrics_client.py` & `src/features/playback/lyricsParsing.ts` (current waterfall, `.lrc` tags, `klyric`/`tlyric` parsers)
+  - `src/features/playback/NowPlayingControlsLeaf.tsx` (current loose `CHAPTER_LINE_RE` & `parsePodcastChapters`)
+  - `src/shared/components/Sidebar.tsx`, `src/app/qam/QamQrLoginPanel.tsx`, `src/app/tv/TvSplitView.tsx`, `src/features/settings/AccountsCard.tsx`, `src/features/onboarding/OnboardingWizardModal.tsx`
+- **External Industry & Technical References (MEDIUM–HIGH confidence):**
+  - Spotify / Apple Music TV & PS5 10-foot UX patterns (PlayStation Control Center dual-layer UX, Apple Music Sing, 10-foot typography & focus contrast)
+  - AMLL (Apple Music Like Lyrics) & BetterLyrics dual-line karaoke/translation hierarchy & TTML concepts (`amll.dev`, `hitokara.app`, `microsoft.com`)
+  - Pocket Casts, AntennaPod, and Overcast podcast chapter UX, timestamp parsing, dynamic ad insertion caveats, and skip conventions (`pocketcasts.com`, `antennapod.org`, `overcast.fm`)
+  - PipeWire / `pipewire-pulse` corked sink-inputs, WirePlumber `media.role`, and stuck-ducking / suspend pitfalls (`archlinux.org`)
+  - SteamOS GamepadUI / Decky Loader `@decky/ui` focus navigation, shallow QAM, and GPU-composited animation guidance
+  - OAuth 2.0 Device Authorization Grant (RFC 8628) QR UX, household multi-account models, and synchronous local zero-flash hydration (`stackoverflow.blog`)
 
 ---
-*Feature research for: Deckify Industry Standards Modernization & Beta Readiness (`v0.2-beta`)*
-*Researched: 2026-12-03*
+*Feature research for: Deckify v0.9.0-beta.3 (SteamOS / 10-foot TV / controller-first Spotify client)*
+*Researched: 2026-12-29*

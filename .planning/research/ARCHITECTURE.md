@@ -1,384 +1,448 @@
-# Architecture Research: Modernization & Monolith Decomposition
+# Architecture Research: Deckify v0.9.0-beta.3 Integration
 
-**Domain:** SteamOS / Decky Loader Spotify Client Plugin (Python Backend + React/TypeScript GamepadUI Frontend)
-**Researched:** 2026-12-03
-**Confidence:** HIGH (directly grounded in full-repo AST/structural inspection and Decky Loader / SteamOS runtime constraints)
-
----
+**Domain:** SteamOS GamepadUI Decky Loader plugin (Python async backend + React/TypeScript CEF frontend + PipeWire audio)
+**Researched:** 2026-12-29
+**Confidence:** HIGH (every file path, line count, layer rule, and symbol verified directly against the Deckify repository)
 
 ## Standard Architecture
 
 ### System Overview
 
-Deckify runs as a dual-process Decky Loader plugin inside SteamOS (`deck` UID 1000): a React 19 / `@decky/ui` frontend inside Steam's Chromium Embedded Framework (CEF) and a Python 3.11+ stdlib-only backend inside Decky's `plugin_loader`, bridged by `@decky/api` RPC.
+Deckify enforces strict one-way dependency layering across both runtimes, plus a hard **800-line per-file budget** (600L for `src/*.ts(x)` root files) enforced by [`scripts/check_file_size.py`](file:///C:/Users/djdje/Deckify/scripts/check_file_size.py), [`scripts/check_import_layering.py`](file:///C:/Users/djdje/Deckify/scripts/check_import_layering.py), and [`eslint.config.js`](file:///C:/Users/djdje/Deckify/eslint.config.js).
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                   FRONTEND: SteamOS GamepadUI CEF (src/)                    │
-│  ┌──────────────────┐  ┌───────────────────┐  ┌──────────────────────────┐  │
-│  │ app/             │  │ features/         │  │ shared/                  │  │
-│  │ QAM, ModalShell, │  │ Discovery, Queue, │  │ ErrorBoundary,           │  │
-│  │ Overlay, TvSplit │  │ Library, Lyrics,  │  │ DeckifyImage (Base64),   │  │
-│  │                  │  │ Podcasts, Search, │  │ VirtualList, Skeletons   │  │
-│  │                  │  │ Settings, Stats   │  │                          │  │
-│  └────────┬─────────┘  └─────────┬─────────┘  └────────────┬─────────────┘  │
-│           └──────────────────────┼─────────────────────────┘                │
-│                                  ▼                                          │
-│  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ core/ + contracts/                                                    │  │
-│  │ Typed rpcClient (single callable() registry), PlaybackStore (FSM),    │  │
-│  │ SettingsSchemaForm, bannerBus, themeBus, InputChordRouter             │  │
-│  └──────────────────────────────────┬────────────────────────────────────┘  │
-└─────────────────────────────────────┼───────────────────────────────────────┘
-                                      │ @decky/api (Unix Socket / WebSocket)
-                                      │ Enveloped RPC: { ok, data, error }
-┌─────────────────────────────────────▼───────────────────────────────────────┐
-│                 BACKEND: Decky Python Runtime (main.py + py_modules/)       │
-│  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ main.py (Thin Decky Entry Point: _main, _unload, RPC Router)          │  │
-│  └──────────────────────────────────┬────────────────────────────────────┘  │
-│                                     ▼                                       │
-│  ┌──────────────────────┐  ┌────────────────────┐  ┌─────────────────────┐  │
-│  │ core/                │  │ domains/           │  │ features/           │  │
-│  │ TaskSupervisor,      │  │ PlaybackFSM,       │  │ FeatureRegistry +   │  │
-│  │ FeatureRegistry,     │  │ LibraryService,    │  │ Kill-Switches:      │  │
-│  │ SettingsSchema,      │  │ QueueService,      │  │ eco, soundtrack,    │  │
-│  │ Storage (SQLite+JSON)│  │ RadioService,      │  │ equalizer, dock,    │  │
-│  │ RateLimiter/Breaker  │  │ ConnectService     │  │ spectrum, mpris,    │  │
-│  └──────────┬───────────┘  └─────────┬──────────┘  │ romanize, backup    │  │
-│             │                        │             └──────────┬──────────┘  │
-│             └────────────────────────┼────────────────────────┘             │
-│                                      ▼                                      │
-│  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ integrations/                                                         │  │
-│  │ SpotifyWebAPI, CdpClient + Sub-Adapters (9229), LibrespotSupervisor,  │  │
-│  │ PipeWireAudio (steamwebhelper-isolated), DbusWireCodec, ImageProxy    │  │
-│  └───────────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────────┘
+```text
+┌───────────────────────────────────────────────────────────────────────────┐
+│  FRONTEND (SteamOS GamepadUI CEF — React 19 / @decky/ui / Valibot)        │
+│  Layer order: app ──► features ──► core / contracts / shared / i18n       │
+├───────────────────────────────────────────────────────────────────────────┤
+│  app/                                                                     │
+│  ┌────────────────────┐ ┌────────────────────┐ ┌───────────────────────┐  │
+│  │ DeckifyExpanded    │ │ QuickAccessMenu    │ │ DeckifyOverlayWrapper │  │
+│  │ Modal + Overlays   │ │ + QamQrLoginPanel  │ │ + SilentBanner        │  │
+│  │ (inert={blocked})  │ │ (no 3s poll loop)  │ │ (no 4s poll loop)     │  │
+│  └─────────┬──────────┘ └─────────┬──────────┘ └──────────┬────────────┘  │
+│            └──────────────────────┼───────────────────────┘               │
+│                                   ▼                                       │
+│  core/stores/ (ACTIVATED — single status sync owner + event bridge)       │
+│  ┌─────────────────┐ ┌────────────────┐ ┌───────────────┐ ┌────────────┐  │
+│  │ playbackStore   │ │ authStore      │ │ settingsStore │ │ modalNav   │  │
+│  │ (1 poll owner)  │ │ (oauth/expired)│ │ (SettingsV2)  │ │ Store      │  │
+│  └────────┬────────┘ └───────┬────────┘ └───────┬───────┘ └─────┬──────┘  │
+│           │                  │                  │               │         │
+│  shared/  ▼                  ▼                  ▼               ▼         │
+│  ┌─────────────────┐ ┌────────────────┐ ┌───────────────┐ ┌────────────┐  │
+│  │ theme/ [NEW]    │ │ components/    │ │ hooks/        │ │ utils/     │  │
+│  │ base tokens     │ │ OAuthQrModal   │ │ useVgpOnCancel│ │ accentTheme│  │
+│  │ under themeBus  │ │ [NEW]          │ │ [NEW]         │ │ (dynamic)  │  │
+│  └─────────────────┘ └────────────────┘ └───────────────┘ └────────────┘  │
+└────────────────────────────────────┬──────────────────────────────────────┘
+                                     │ @decky/api RPC + decky.emit() push
+                                     │ (oauth_complete, auth_expired,
+                                     │  librespot_event, track_metadata,
+                                     │  settings_changed, profiles_changed)
+┌────────────────────────────────────▼──────────────────────────────────────┐
+│  BACKEND (Python 3.11+ — Decky Loader UID 0 dropping to deck UID 1000)    │
+│  Layer order: contracts(0) ─► core(1) ─► domains/features/integrations(2) │
+│               ─► rpc(3) ─► main(4)   [NO NEW Tarjan SCC CYCLES]           │
+├───────────────────────────────────────────────────────────────────────────┤
+│  rpc/ (3)          audio_mixin.py  │  settings_mixin.py  │ playback_mixin │
+│                    (thin delegators, zero business logic)                 │
+├───────────────────────────────────────────────────────────────────────────┤
+│  integrations/ (2) spotify/oauth_server.py [SPLIT]                        │
+│                    spotify/oauth_profiles.py [NEW] (one-way import)       │
+│                    spotify/auth.py (token lock)                           │
+│  domains/ (2)      audio/lifecycle.py [SPLIT] (librespot only)            │
+│                    audio/spotify_client_lifecycle.py [NEW] (one-way)      │
+│  features/ (2)     cutscene, equalizer, soundtrack, bluetooth, voice      │
+│                    (self.plugin fixed via _resolve_supervisor)            │
+├───────────────────────────────────────────────────────────────────────────┤
+│  core/ (1)         supervisor.py (plugin lookup + register_process)       │
+│                    profiles.py (clear_tokens + per-profile client_id)     │
+│                    settings_rpc_groups.py [SPLIT]                         │
+│                    settings_rpc_validators.py [NEW] (+22 validators)      │
+├───────────────────────────────────────────────────────────────────────────┤
+│  contracts/ (0)    settings.py (SettingsV2 SSOT -> scripts/codegen.py)    │
+│                    rpc.py (StatusResponseSchema, AuthStatus, etc.)        │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Component Responsibilities
 
-| Component | Responsibility | Implementation |
-|-----------|----------------|----------------|
-| `main.py` (Root Entry) | Decky Loader lifecycle (`_main`, `_unload`, `_uninstall`, `_migration`), early `LD_LIBRARY_PATH` pop, `sys.modules.get(__name__)` safe lookup, thin RPC method routing | ~250 lines max; delegates all logic to `py_modules.core.app.DeckifyApp` |
-| `py_modules/core/` | `TaskGroup`/task supervision, `FeatureRegistry` + kill-switches, versioned `SettingsStore`, SQLite + atomic JSON storage, structured `{ ok, data, error }` RPC envelope, token-bucket rate limiter & circuit breakers | 100% Python stdlib; zero third-party C-extensions |
-| `py_modules/domains/` | Core business logic: `PlaybackStateMachine`, `LibraryService`, `PlaylistService`, `QueueService`, `DiscoveryService`, `RadioService`, `SearchService`, `PodcastService`, `ConnectService`, `LyricsService` | Domain-pure services injected via `AppContext` (no `common._MAIN_MODULE` global hack) |
-| `py_modules/integrations/` | External OS/network boundaries: `SpotifyClient`, `CdpTransport` + domain CDP adapters, `EngineSupervisor` (`librespot` / `spotify_client`), `PipeWireClient` (sink-input isolation), `DbusWireCodec`, `ImageCacheProxy` | Isolated behind interfaces so failures degrade gracefully |
-| `py_modules/features/` | Self-contained optional/secondary capabilities (`eco`, `soundtrack`, `equalizer`, `dock`, `spectrum`, `mpris`, `romanize`, `backup`, `stats`, `chords`, `offline_travel`) | Each implements `FeatureModule` protocol with `capability_flag` & runtime kill-switch |
-| `py_modules/contracts/` | Single source of truth for RPC method signatures, dataclasses, error codes, and settings schema | Generates `contracts/rpc.schema.json` and `src/contracts/rpc.ts` |
-| `src/contracts/` & `src/core/` | Generated TS types, single `rpcClient` (replacing 50+ inline `callable()` calls), `PlaybackStore` (mirrors backend FSM), `bannerBus`, `themeBus`, `i18n` | Strict TypeScript; zero direct `callable()` outside `src/core/rpcClient.ts` |
-| `src/features/` & `src/app/` | Feature-sliced UI tabs, QAM controls, `DeckifyOverlay`, `TvSplitView`, modal shell with focus trap & Error Boundaries | Lazy-loaded modal tabs via Rollup code-splitting where supported |
+| Component | Responsibility | Layer / Implementation |
+|-----------|----------------|------------------------|
+| `py_modules/contracts/settings.py` | Single source of truth for `SettingsV2` (add `scopes_version`) feeding `scripts/codegen.py` | Python `contracts` (rank 0) |
+| `py_modules/core/settings_rpc_validators.py` **[NEW]** | Pure validation constants, regex helpers, and all 22 missing `DEFAULT_SETTINGS` normalizers | Python `core` (rank 1) |
+| `py_modules/core/settings_rpc_groups.py` **[MOD/SPLIT]** | Orchestrates `_normalize_setting`, side effects (`equalizer`/`dock`/`mpris`/`eco`), and safe-mode RPCs | Python `core` (rank 1, legacy allowlist shrinks/unchanged) |
+| `py_modules/core/profiles.py` **[MOD]** | Multi-account registry (`profiles.json`, `0o600` `tokens.json`), new `clear_tokens()`, per-profile `spotify_client_id` & `scopes_version`, deduped `backfill_me_metadata()` | Python `core` (rank 1) |
+| `py_modules/core/supervisor.py` **[MOD]** | `TaskSupervisor` lookup for both `_plugin` and `plugin`, plus `register_supervised_process()` / `unregister_supervised_process()` and `runuser` process-group reaping | Python `core` (rank 1) |
+| `py_modules/domains/audio/spotify_client_lifecycle.py` **[NEW]** | Official Spotify Flatpak + virtual `kwin_wayland` spawn/CDP sync/kill (`start_new_session=True`, `register_process`) | Python `domains` (rank 2) |
+| `py_modules/domains/audio/lifecycle.py` **[MOD/SPLIT]** | `librespot` spawn/PID verification/monitor/kill + re-exports Spotify client lifecycle functions | Python `domains` (rank 2) |
+| `py_modules/integrations/spotify/oauth_profiles.py` **[NEW]** | Profile switch lock, `switch_active_profile`, `handle_active_steam_user`, login-time profile sync, and `backfill_me_metadata` helper | Python `integrations` (rank 2) |
+| `py_modules/integrations/spotify/oauth_server.py` **[MOD/SPLIT]** | PKCE HTTPS server, pending `client_id` offer/confirm/reject, `get_auth_status`, `logout_spotify` calling `clear_tokens()`, `_ensure_token`, re-exports from `oauth_profiles.py` | Python `integrations` (rank 2) |
+| `src/shared/theme/` **[NEW]** | Pure design-token constants (spacing, typography, radii, elevation, surface tiers, motion, focus halos) and base CSS generator referencing `:root` custom properties | TS `shared` |
+| `src/core/styles.ts` **[MOD]** | Singleton `<style id="deckify-semantic-tokens">` injector consuming `src/shared/theme/` base CSS (fixes `--deckify-surface-hover` collision) | TS `core` |
+| `src/core/themeBus.ts` **[MOD]** | Runtime multi-document CSS custom property override bus (`registerThemeDocument`) layering dynamic album-art accent and eco motion state above base tokens | TS `core` |
+| `src/core/stores/` **[MOD]** | Activated `useSyncExternalStore` stores (`playbackStore`, `authStore`, `settingsStore`, `modalNavStore`) + new `statusSync.ts` single poll/event driver | TS `core` |
+| `src/shared/components/OAuthQrModal.tsx` **[NEW]** | Shared QR modal with `isSafeQrLandingUrl`, `pending_client_id` polling/confirm/reject, `oauth_complete` auto-close, and `useVgpOnCancel` | TS `shared` |
+| `src/shared/hooks/useVgpOnCancel.ts` **[NEW]** | Systemic DOM `addEventListener("vgp_oncancel", ...)` hook with `preventDefault`/`stopPropagation`/`stopImmediatePropagation` and stable ref | TS `shared` |
+| `src/app/modal/SteamMenuPositionPickerModal.tsx` **[NEW]** | Extracted from `src/index.tsx` using `<ModalRoot>`, 3 explicit `flow-children="horizontal"` rows (no CSS `grid`), and `useVgpOnCancel` | TS `app` |
 
----
+## Recommended Project Structure
 
-## Recommended Project Structure (Pillar 51)
+Only files **new**, **split**, or **modified** for `v0.9.0-beta.3` are marked below (existing untouched modules omitted).
 
-Decky Loader's `plugin_loader` requires `plugin.json`, `package.json`, `main.py`, `py_modules/`, `dist/index.js`, and `bin/librespot` at the plugin root. Placing the Python package hierarchy directly inside `py_modules/` and compiling TypeScript from `src/` via `@decky/rollup` eliminates any build-time Python file-copying step, prevents `py_modules/` vs `backend/` drift, and honors Hard Invariant #6 (never placing Python modules under `bin/`).
+```text
+py_modules/
+├── contracts/
+│   ├── settings.py                          # [MOD] Add scopes_version to SettingsV2 + codegen
+│   └── rpc.py                               # [MOD] Add has_acp5x, effective_latency_offset_ms (paired w/ audio/overlay)
+├── core/
+│   ├── default_settings_gen.py              # [GEN] Regenerated via scripts/codegen.py
+│   ├── profiles.py                          # [MOD] Add clear_tokens(); verify per-profile client_id & backfill_me_metadata
+│   ├── settings_rpc_validators.py           # [NEW] Pure validators + 22 missing DEFAULT_SETTINGS keys (~280L)
+│   ├── settings_rpc_groups.py               # [SPLIT] Keep orchestration/side-effects/safe-mode (~550L)
+│   └── supervisor.py                        # [MOD] Fix .plugin lookup + register/unregister_supervised_process helpers (~360L)
+├── domains/audio/
+│   ├── spotify_client_lifecycle.py          # [NEW] Official Spotify Client + virtual KWin lifecycle (~280L)
+│   └── lifecycle.py                         # [SPLIT] librespot lifecycle + re-exports (~540L)
+├── features/
+│   ├── cutscene.py                          # [MOD] Uses fixed .plugin supervisor + register_process + asyncio subprocess
+│   └── equalizer.py                         # [MOD] Uses fixed .plugin supervisor + register_process
+├── integrations/
+│   ├── mpris/worker_manager.py              # [MOD] register_process for spawned mpris-proxy child
+│   └── spotify/
+│       ├── oauth_profiles.py                # [NEW] switch_active_profile, login sync, backfill_me_metadata (~240L)
+│       └── oauth_server.py                  # [SPLIT] OAuth HTTPS server + logout clear_tokens + re-exports (~580L)
+└── rpc/
+    ├── audio_mixin.py                       # [UNTOUCHED] Imports lifecycle.* re-exports seamlessly
+    └── settings_mixin.py                    # [UNTOUCHED] Imports oauth_server.* re-exports seamlessly
 
-```
-Deckify/
-├── plugin.json                         # Decky manifest (root required)
-├── package.json                        # pnpm scripts, deps, Rollup/Vitest config
-├── pyproject.toml                      # Unified ruff, mypy/pyright, pytest, coverage config
-├── rollup.config.js                    # @decky/rollup entry (compiles src/index.tsx -> dist/index.js)
-├── main.py                             # Thin Decky Plugin entry point (<250 LOC)
-├── bin/                                # Native binaries ONLY (librespot) — NEVER Python modules
-├── dist/                               # Compiled Rollup output (dist/index.js)
-├── contracts/                          # Generated cross-language schemas
-│   ├── rpc.schema.json                 # Generated from py_modules/contracts/
-│   └── settings.schema.json            # Versioned settings bounds, defaults, UI metadata
-├── py_modules/                         # Python backend (on Decky sys.path)
-│   ├── __init__.py
-│   ├── contracts/                      # Single source of truth (dataclasses, TypedDict, errors)
-│   │   ├── rpc_types.py                # Request/Response/Envelope dataclasses & error codes
-│   │   ├── settings_schema.py          # Versioned settings schema & v1->v2 migrations
-│   │   └── codegen.py                  # Dev-time generator -> contracts/*.json & src/contracts/
-│   ├── core/                           # Infrastructure & runtime primitives
-│   │   ├── app.py                      # AppContext DI container (replaces common._MAIN_MODULE)
-│   │   ├── paths.py                    # UID 1000, DECK_HOME, DECKY_PLUGIN_* path resolution
-│   │   ├── lifecycle.py                # TaskSupervisor, sleep/wake/resume coordinator
-│   │   ├── feature_registry.py         # FeatureModule protocol, registration & kill-switches
-│   │   ├── storage.py                  # Atomic JSON writer (tmp+fsync+replace) & SQLite WAL store
-│   │   ├── resilience.py               # Token-bucket rate limiter, circuit breakers, retry/jitter
-│   │   └── logging_redact.py           # Structured logger with correlation IDs & token redaction
-│   ├── domains/                        # Core Spotify & playback business logic
-│   │   ├── playback_fsm.py             # Explicit Playback State Machine (SSOT)
-│   │   ├── playback_service.py         # Transport, seek, shuffle/repeat, speed, likes
-│   │   ├── queue_service.py            # Queue mutations, optimistic cache, URI-slice fallback
-│   │   ├── library_service.py          # Liked tracks, albums, artists, shows, episodes
-│   │   ├── playlist_service.py         # Playlist CRUD, reordering, native folder sync
-│   │   ├── discovery_service.py        # Discovery feed, algorithmic mixes, browse categories
-│   │   ├── radio_service.py            # 3-tier radio waterfall & AI DJ
-│   │   ├── search_service.py           # Search + CDP fallback
-│   │   ├── connect_service.py          # Spotify Connect devices, hardware label, pull/transfer
-│   │   └── lyrics_service.py           # LRCLIB client + offline .lrc cache
-│   ├── integrations/                   # External processes, OS & network protocols
-│   │   ├── spotify_api.py              # Spotify Web API HTTP client + OAuth PKCE
-│   │   ├── cdp/                        # Decomposed from 3,314-line cdp_bridge.py
-│   │   │   ├── transport.py            # Port 9229 WebSocket/HTTP, Platform.Registry, readiness
-│   │   │   ├── player_adapter.py       # PlayerAPI, speed, queue, context playback
-│   │   │   ├── library_adapter.py      # LibraryAPI, PlaylistAPI, folder tree, likes
-│   │   │   ├── discovery_adapter.py    # Home mixes, browse categories, station radio, search
-│   │   │   ├── offline_adapter.py      # OfflineAPI downloads + statvfs 3GB guard + cache
-│   │   │   └── jam_adapter.py          # SocialConnectAPI Spotify Jam + guest normalization
-│   │   ├── engine/                     # Audio engine supervision
-│   │   │   ├── librespot.py            # librespot process, --onevent AF_UNIX server, prefs
-│   │   │   └── spotify_client.py       # Flatpak Spotify client launch, prefs, quality/crossfade
-│   │   ├── pipewire/                   # Audio routing & DSP
-│   │   │   ├── sink_router.py          # resolve_spotify_sink_input_ids (steamwebhelper isolation)
-│   │   │   └── volume_fader.py         # Cosine-eased VolumeFader with priority locks
-│   │   ├── dbus/                       # Pure-Python D-Bus wire protocol (no C extensions)
-│   │   │   └── wire_codec.py           # DbusMarshaller, DbusUnmarshaller, pack/unpack
-│   │   └── image_proxy.py              # Concurrency-throttled Base64 CSP image proxy & LRU cache
-│   └── features/                       # Self-contained, kill-switchable FeatureModules
-│       ├── mpris/                      # MprisDbusSession + MprisBridge + BlueZ mpris-proxy
-│       ├── equalizer/                  # Isolated pipewire -c 10-band biquad filter-chain
-│       ├── dock/                       # pactl subscribe hotplug watcher & bit_perfect_clock
-│       ├── soundtrack/                 # Game-specific soundtracks + vdf_parser.py
-│       ├── eco/                        # PowerGovernor battery eco-mode & idle sleep
-│       ├── spectrum/                   # Modal-scoped 15Hz parec spectrum analyzer
-│       ├── romanize/                   # Pure-Python CJK romanization + cjk_tables
-│       ├── stats/                      # Deck Wrapped local analytics
-│       ├── backup/                     # Secret-redacted, checksummed profile backup/restore
-│       ├── input_chords/               # Passive hidraw/evdev chord watcher
-│       ├── lyrics_offsets/             # Per-track -0.5s/+0.5s sync offsets
-│       └── sleep_timer/                # Priority-locked fade-out sleep timer
-├── src/                                # Frontend TypeScript / React 19 (Rollup root)
-│   ├── index.tsx                       # Thin Decky definePlugin bootstrap (<120 LOC)
-│   ├── contracts/                      # Generated TS types & validators (from contracts/)
-│   ├── core/                           # RPC client, FSM store, buses, i18n, ErrorBoundary
-│   │   ├── rpcClient.ts                # Single typed callable() registry + AbortController/retry
-│   │   ├── playbackStore.ts            # Frontend mirror of PlaybackFSM + monotonic clock
-│   │   ├── settingsStore.ts            # Schema-driven settings state
-│   │   ├── bannerBus.ts                # Deduplicated notification/toast bus
-│   │   ├── themeBus.ts                 # WCAG-clamped dynamic album-art accent CSS vars
-│   │   └── i18n.ts                     # Lightweight typed localization
-│   ├── app/                            # Top-level Decky surfaces
-│   │   ├── qam/                        # Quick Access Menu panel, Transport, PinnedPills, Auth
-│   │   ├── modal/                      # ExpandedModalShell, Sidebar, TabRouter, TriggerNav
-│   │   ├── overlay/                    # DeckifyOverlay, SilentBanner, Gamescope composition
-│   │   └── tv/                         # TvSplitView (10-foot docked UI)
-│   ├── features/                       # Feature-sliced tabs & domain modals
-│   │   ├── now_playing/
-│   │   ├── discovery/
-│   │   ├── playlists/
-│   │   ├── library/                    # LikedSongs, Albums, Artists, Recent
-│   │   ├── podcasts/
-│   │   ├── queue/
-│   │   ├── search/
-│   │   ├── devices/
-│   │   ├── lyrics/
-│   │   ├── soundtracks/
-│   │   ├── stats/
-│   │   └── settings/                   # Schema-driven settings, EQ faders, Backup, Chords
-│   └── shared/                         # Reusable UI primitives
-│       ├── DeckifyImage.tsx            # CSP-safe Base64 image component + queue pipeline
-│       ├── VirtualList.tsx             # 60fps GamepadUI spatial-nav virtualized list
-│       ├── ErrorBoundary.tsx           # Sub-panel crash isolation
-│       ├── InteractiveRow.tsx
-│       ├── ProgressScrubBar.tsx
-│       └── hooks/                      # usePlaybackClock, useTriggerNavigation, useGrabMoveOrder
-├── tests/                              # Modular test pyramid (Pillar 24)
-│   ├── unit/                           # Pure Python & TS unit tests + property-based fuzzing
-│   ├── contract/                       # Python <-> TS schema & envelope parity tests
-│   ├── integration/                    # Mocked PipeWire, Spotify VCR fixtures, SQLite, FSM
-│   └── e2e/                            # Canonical modular CDP suite (scripts/cdp-tests/)
-├── scripts/                            # Build, deploy, codegen, CDP verification
-│   ├── cdp-tests/                      # Modular CDP test modules (01..NN)
-│   ├── build-cdp-bundle.mjs
-│   ├── steam-cdp-verify.mjs
-│   ├── steam-machine-test.ps1
-│   └── steam-machine-test.sh
-└── docs/
-    └── adr/                            # Architecture Decision Records (Pillar 18)
+src/
+├── contracts/
+│   ├── settingsMeta.ts                      # [GEN] Regenerated via scripts/codegen.py (allowlisted)
+│   ├── types.ts                             # [GEN] Regenerated via scripts/codegen.py (allowlisted)
+│   └── validators.ts                        # [GEN] Regenerated via scripts/codegen.py
+├── shared/
+│   ├── theme/                               # [NEW] Design-token SSOT (layered beneath themeBus & CSS Loader)
+│   │   ├── tokens.ts                        # [NEW] Spacing, type scale, radii, elevation, glass/surface, motion
+│   │   ├── css.ts                           # [NEW] Base :root CSS vars + utility classes (no !important)
+│   │   └── index.ts                         # [NEW] Barrel exports
+│   ├── components/
+│   │   └── OAuthQrModal.tsx                 # [NEW] Shared QR modal + isSafeQrLandingUrl + pending_client_id
+│   └── hooks/
+│       ├── useVgpOnCancel.ts                # [NEW] Systemic DOM vgp_oncancel listener hook
+│       └── usePlaybackStatus.ts             # [MOD] Thin adapter over playbackStore + statusSync (no 1.5s interval)
+├── core/
+│   ├── styles.ts                            # [MOD] Consumes shared/theme/css.ts; fixes --deckify-surface-hover
+│   ├── themeBus.ts                          # [MOD] Preserves dynamic accent override + CSS Loader priority
+│   ├── pluginRuntime.tsx                    # [MOD] Subscribes oauth_complete/auth_expired -> authStore; starts statusSync
+│   └── stores/
+│       ├── authStore.ts                     # [MOD] Add needsReauth, pendingClientId fields
+│       ├── playbackStore.ts                 # [MOD] Align seq/boot_id gating + optimistic intent protection
+│       ├── statusSync.ts                    # [NEW] Single ref-counted poll owner + Decky event bridge (~220L)
+│       └── index.ts                         # [MOD] Export statusSync helpers
+├── features/
+│   ├── local/
+│   │   ├── LocalMusicTab.tsx                # [MOD] Replace JSX vgp_oncancel prop with useVgpOnCancel
+│   │   └── LocalTrackList.tsx               # [MOD] Replace 2 JSX vgp_oncancel props with useVgpOnCancel
+│   ├── onboarding/
+│   │   └── OnboardingWizardModal.tsx        # [MOD] Use OAuthQrModal + useVgpOnCancel + fix accent_theme enum
+│   ├── settings/
+│   │   ├── AccountsCard.tsx                 # [MOD] Replace private OAuthQrModal + JSX vgp_oncancel prop
+│   │   ├── BackupConfirmModals.tsx          # [MOD] Replace 2 JSX vgp_oncancel props with useVgpOnCancel
+│   │   ├── PrivacyDiagnosticsCard.tsx       # [MOD] Replace JSX vgp_oncancel prop with useVgpOnCancel
+│   │   ├── settingsSystemCards.tsx          # [MOD] Replace JSX vgp_oncancel prop with useVgpOnCancel
+│   │   └── StorageDashboardCard.tsx         # [MOD] Replace JSX vgp_oncancel prop with useVgpOnCancel
+│   └── stats/
+│       └── StatsResetModal.tsx              # [MOD] Replace JSX vgp_oncancel prop with useVgpOnCancel
+├── app/
+│   ├── modal/
+│   │   ├── modalCoreHooks.ts                # [MOD] Reuse useVgpOnCancel or keep aligned; verify trigger suppression
+│   │   ├── modalInputHandlers.ts            # [MOD] Cover all top-level overlays in handleModalCancelEvent
+│   │   ├── modalOverlays.tsx                # [MOD] Apply inert={blocked} consistently across all stacked panes
+│   │   └── SteamMenuPositionPickerModal.tsx # [NEW] <ModalRoot> + 3 explicit horizontal rows + useVgpOnCancel
+│   ├── overlay/
+│   │   └── DeckifyOverlayWrapper.tsx        # [MOD] Read from playbackStore/statusSync (remove 4s setInterval)
+│   └── qam/
+│       ├── QuickAccessMenu.tsx              # [MOD] Read from playbackStore/authStore (remove 3s setInterval)
+│       └── QamQrLoginPanel.tsx              # [MOD] Consume shared OAuthQrModal (keep QR UX parity)
+└── index.tsx                                # [MOD] Import SteamMenuPositionPickerModal; wire auth/status lifecycle
 ```
 
 ### Structure Rationale
 
-- **`py_modules/` as package root:** Decky's `plugin_loader` adds the plugin root and `py_modules/` directly to `sys.path`. Keeping `core/`, `domains/`, `integrations/`, `features/` inside `py_modules/` means `deploy.sh`, `install.sh`, and `unittest` all resolve the exact same import paths (`py_modules.domains.playback_fsm`) with zero copy scripts.
-- **Pluggable `features/` isolation:** Adding a new feature (e.g., `scrobble` or `local_files`) requires adding one directory under `py_modules/features/` implementing `FeatureModule` and one directory under `src/features/` registering its tab/settings card—without editing `PlaybackFSM`, `SpotifyClient`, or `DeckifyExpandedModal` internals.
-- **`contracts/` as the boundary:** Both Python and TypeScript import from generated/shared contract definitions, eliminating silent payload drift.
+- **Why `src/shared/theme/` instead of `src/core/theme/`:** `eslint.config.js` permits `core -> shared` (already used by `themeBus.ts` importing `accentTheme.ts`) and forbids `shared -> features/app`. Putting pure tokens in `src/shared/theme/` lets `shared/components/*`, `features/*`, `app/*`, and `core/styles.ts` all consume tokens with zero circular imports and zero coupling to the runtime `themeBus` side-effect layer.
+- **Why `src/shared/components/OAuthQrModal.tsx`:** Currently `AccountsCard.tsx` (in `features/settings/`) duplicates a weaker private `OAuthQrModal` while `isSafeQrLandingUrl` lives inside `app/qam/QuickAccessMenu.tsx`. ESLint forbids `features -> app`, so `shared/components/` is the only legal layer reachable by QAM (`app`), Onboarding (`features`), and AccountsCard (`features`).
+- **Why `src/shared/hooks/useVgpOnCancel.ts`:** Reached by both `features/*` (8 files with broken JSX `vgp_oncancel` props + 5 files with duplicated listeners) and `app/*` (`SteamMenuPositionPickerModal`, `modalCoreHooks`).
+- **Why `statusSync.ts` inside `src/core/stores/`:** Keeps all `get_status` polling, `seq`/`boot_id` monotonicity, optimistic intent protection, and `decky` event-push fan-in in `core`, so `app/overlay/`, `app/qam/`, and `shared/hooks/usePlaybackStatus.ts` all subscribe via `useSyncExternalStore` without violating layering.
+- **Why one-way backend splits:** Every split moves cohesive code to a sibling file imported *only* by the original file (never back), guaranteeing zero new Tarjan SCC cycles in `scripts/check_import_layering.py`.
 
----
+### 800-Line Budget & Import-Layering Verification Matrix
 
-## Monolith Decomposition & Dead-Code Inventory
+Exact line counts measured with `splitlines()` (matching `scripts/check_file_size.py`):
 
-Measured line counts from the repository baseline and exact target module boundaries (preserving **100% of existing features**):
+| File | Current | Status | Split / Target | Post-Change Est. | Layer / Cycle Check |
+|------|--------:|--------|----------------|-----------------:|---------------------|
+| `py_modules/domains/audio/lifecycle.py` | **804** | **FAIL (>800)** | Split out `spotify_client_lifecycle.py` | ~540 + ~280 | `domains` (rank 2), one-way `lifecycle -> spotify_client_lifecycle`, no cycle |
+| `py_modules/integrations/spotify/oauth_server.py` | **798** | **CRITICAL (2L left)** | Split out `oauth_profiles.py` | ~580 + ~240 | `integrations` (rank 2), one-way `oauth_server -> oauth_profiles`, no cycle |
+| `py_modules/core/settings_rpc_groups.py` | **760** | **CRITICAL (40L left)** | Split out `settings_rpc_validators.py` (+22 validators) | ~550 + ~280 | `core` (rank 1), `settings_rpc_validators` has ZERO upward imports |
+| `py_modules/core/profiles.py` | 703 | Watch (97L left) | Add `clear_tokens()` (~25L) | ~728 | `core` (rank 1), unchanged imports |
+| `py_modules/core/supervisor.py` | 322 | OK | Fix `.plugin` + process helpers (~40L) | ~362 | `core` (rank 1), unchanged imports |
+| `src/core/stores/*` (6 prod files) | 490 (435 non-empty) | OK (dead code) | Activate + add `statusSync.ts` (~220L) | ~710 total across 7 files | `core`, imports only `contracts` + `@decky/api` + `core/rpcClient` |
+| `src/app/overlay/DeckifyOverlay.tsx` | **791** | **Watch (9L left)** | Do not add theme/karaoke bulk inline; extract helpers if touched | <=791 | `app` |
+| `src/features/settings/settingsAudioCards.tsx` | **785** | **Watch (15L left)** | Preemptive split target before visual revamp if expanded | <=785 | `features` |
+| `src/app/modal/modalOverlays.tsx` | **755** | **Watch (45L left)** | Keep `inert={blocked}` edits tight; extract overlay pane helpers if >780 | <=770 | `app` |
+| `py_modules/core/settings_rpc.py` | **758** | Watch (42L left) | No new code needed if validators live in `settings_rpc_validators.py` | 758 | `core` |
+| `src/core/pluginRuntime.tsx` | 715 | Watch (85L left) | Add `oauth_complete`/`auth_expired` subscriptions + `statusSync` start (~25L) | ~740 | `core` |
 
-### 1. `py_modules/cdp_bridge.py` (3,314 lines)
-- **Mixed Responsibilities:** (a) CDP port 9229 WebSocket/HTTP transport & `Platform.Registry` JS evaluator; (b) `PlayerAPI` state, speed, context play; (c) queue reorder/remove/clear; (d) playlist CRUD, folder tree, likes; (e) home discovery mixes & DOM scraping + browse categories + station radio; (f) `OfflineAPI` downloads, `os.statvfs` 3 GB guard & offline cache; (g) `SocialConnectAPI` Spotify Jam; (h) CDP search.
-- **Target Split:** `py_modules/integrations/cdp/{transport,player_adapter,library_adapter,discovery_adapter,offline_adapter,jam_adapter}.py` (each ~250–500 lines).
-- **Shared/Dead Code to Clean:** Duplicate `_strip_html` (also in `rpc_library.py` L1854) → move to `py_modules/core/text_utils.py`. Unify `_write_offline_cache_unlocked` / `save_discovery_mixes_cache` onto `core/storage.py` atomic writer.
-
-### 2. `main.py` (3,052 lines)
-- **Mixed Responsibilities:** (a) Decky lifecycle (`_main`, `_unload`, `_uninstall`, `_migration`); (b) inline `librespot` and `spotify_client` process management, prefs writing, CDP quality/crossfade sync (`start_spotify_client`, `start_librespot`, `_write_spotify_client_prefs`, `_sync_spotify_client_*`); (c) monolithic `get_status` (163L) aggregating 10+ subsystems; (d) monolithic `set_setting` (279L) `if/elif` dispatch; (e) ~80 two-line RPC forwarding wrappers (`def get_playlists(self, ...): return rpc_library.get_playlists(self, ...)`).
-- **Target Split:**
-  - `main.py` (<250 lines): Decky `Plugin` shell + RPC method registration.
-  - `py_modules/integrations/engine/{librespot,spotify_client}.py`: engine lifecycle & prefs sync.
-  - `py_modules/core/app.py`: `AppContext` & `get_status()` aggregator querying `FeatureRegistry.collect_status()`.
-  - `py_modules/contracts/settings_schema.py`: table-driven `set_setting()` validation & side-effect hooks.
-- **Dead/Obsolete Shims to Remove:** `from py_modules import *` (L39), `common._MAIN_MODULE = sys.modules.get(__name__)` global monkeypatch (L72), `_default_save_settings` / `_default_exec` aliases (L83–84), duplicate `_validate_eq_bands` (move to `features/equalizer/`).
-
-### 3. `src/components/DeckifyExpandedModal.tsx` (2,918 lines)
-- **Mixed Responsibilities:** (a) 65+ inline `callable()` declarations (L75–140); (b) modal shell, sidebar, & tab routing; (c) L2/R2 trigger navigation & A/B/X/Y modal focus management; (d) playback transport & seek accumulation; (e) artist/album/show drill-down navigation stack (`navigationHistoryRef`); (f) action modals & Jam QR modal wiring.
-- **Target Split:**
-  - `src/core/rpcClient.ts`: single typed `callable()` registry.
-  - `src/app/modal/ExpandedModalShell.tsx` + `TabRouter.tsx` + `useNavigationStack.ts` (~300 lines each).
-  - Feature tabs already partially extracted under `src/components/tabs/` move to `src/features/<domain>/`.
-- **Dead/Duplicated Code to Clean:** Remove all 65+ local `const backend* = callable(...)` bindings duplicated across `DeckifyExpandedModal.tsx`, `src/index.tsx`, and tab files.
-
-### 4. `py_modules/rpc_library.py` (2,690 lines)
-- **Mixed Responsibilities:** (a) Playlists CRUD & native folder sync; (b) User library (liked tracks, albums, artists, shows, episodes, recent); (c) Search & Browse categories; (d) Discovery feed & `_fetch_made_for_you_section` (271L); (e) Lyrics, image proxy, recommendations, offline metadata annotation.
-- **Target Split:** `py_modules/domains/{playlist_service,library_service,search_service,discovery_service,lyrics_service}.py`.
-- **Dead/Duplicated Code to Clean:** Duplicate `_strip_html` (L1854), duplicate `_normalize_playlist_id` (L666, also in `cdp_bridge.py` L2183 and `resilience.py` L69) → centralize `normalize_spotify_uri()` in `core/spotify_uri.py`.
-
-### 5. `src/index.tsx` (2,300+ lines)
-- **Mixed Responsibilities:** (a) 35+ inline `callable()` declarations; (b) global `activeGameListeners` & `modalOpenListeners` pub/sub; (c) `setupChordListener` & chord action handlers; (d) QAM `Content` component (1,000+ lines) with transport, pinned pills, device dropdown, overlay controls, auth; (e) `DeckifyOverlayWrapper`, `GamescopeComposition`, `SteamClient.GameSessions` lifetime hooks.
-- **Target Split:**
-  - `src/index.tsx` (<120 lines): `definePlugin` registration only.
-  - `src/app/qam/`: `QamPanel.tsx`, `QamTransport.tsx`, `PinnedPillsRow.tsx`, `DeviceSelector.tsx`, `AuthCard.tsx`.
-  - `src/app/overlay/`: `OverlayHost.tsx` + `useGamescopeComposition.ts`.
-  - `src/core/chordRouter.ts` & `src/core/gameSessionBridge.ts`.
-
-### 6. `py_modules/rpc_playback.py` (1,797 lines)
-- **Mixed Responsibilities:** (a) Playback transport, speed, `play_tracks` (167L); (b) Queue management + optimistic queue cache + URI-slice mutation; (c) Track likes TTL cache; (d) Spotify Connect device matching, DMI hardware detection (`_read_dmi_attr`), pull/transfer; (e) `start_radio` (392L!) + AI DJ.
-- **Target Split:** `py_modules/domains/{playback_service,queue_service,connect_service,radio_service}.py`.
-- **Dead/Duplicated Code to Clean:** `_extract_seed_id` / `_dedupe_uris` → move to `core/spotify_uri.py`. Break `start_radio` (392L) into 3 explicit strategy classes (`CdpStationStrategy`, `WebApiSeedStrategy`, `MultiArtistSynthesisStrategy`).
-
-### 7. `py_modules/mpris.py` (1,545 lines)
-- **Mixed Responsibilities:** (a) Pure-Python D-Bus binary wire-protocol marshaller/unmarshaller; (b) `MprisDbusSession` MPRIS2 object server; (c) `MprisBridge` worker process & BlueZ `mpris-proxy` supervisor.
-- **Target Split:**
-  - `py_modules/integrations/dbus/wire_codec.py` (~420 lines)
-  - `py_modules/features/mpris/{session,bridge}.py` (~450 lines each)
-
----
+**Note on `scripts/check_import_layering.py`:** `LEGACY_UPWARD_ALLOWLIST` (15 entries) contains `py_modules/core/settings_rpc_groups.py -> (features, integrations)`. Because `settings_rpc_validators.py` stays pure (importing only `contracts`, `core.config`, `core.paths`, and stdlib), it introduces **zero** new allowlist entries.
 
 ## Architectural Patterns
 
-### Pattern 1: Feature-Module Registration & Runtime Kill-Switches (Pillars 1 & 5)
+### Pattern 1: Single-Source-of-Truth Auth Across `SettingsV2`, `ProfileManager`, and `OAuthQrModal`
 
-**What:** Optional/volatile subsystems (`cdp_bridge`, `spectrum`, `eco`, `soundtrack`, `mpris`, `equalizer`, `dock`, `romanize`, `stats`, `backup`) implement a uniform `FeatureModule` protocol and register with `FeatureRegistry`. Each module has a config flag (`feature_<name>_enabled`) AND an automatic circuit-breaker kill-switch (`tripped_reason`) that disables the feature on repeated crashes without affecting core playback.
-**When to use:** All secondary/platform-specific features that interact with volatile OS subsystems (PipeWire, D-Bus, Steam CEF CDP, `hidraw`).
-**Trade-offs:** Slight indirection on startup/status collection, in exchange for zero `main.py` bloat and instant fault isolation when SteamOS or Spotify updates break an integration.
+**What:** Eliminate split-brain auth state across `settings.json`, `profiles.json`, `tokens.json`, and 3 duplicate QR login UIs.
+**Verified gaps found in codebase:**
+1. `scopes_version` is missing from `py_modules/contracts/settings.py` (currently `False`), so `SettingsV2` codegen omits it even though `oauth_server.py:116,479` reads/writes it.
+2. `oauth_server.py:_complete_oauth_callback` updates `ProfileManager` only on `purpose == "add_account"` (L436); the `purpose == "login"` branch (L469-486) writes only to `self._settings` and never calls `pm.upsert_profile(...)`.
+3. `ProfileManager` (`py_modules/core/profiles.py`) has no `clear_tokens()` method; `_logout_spotify_locked()` (`oauth_server.py:207-220`) pops keys from `self._settings` but leaves profile `tokens.json` stale on disk.
+4. `switch_active_profile()` (`oauth_server.py:736-741`) only overwrites `settings["spotify_client_id"]` when non-empty, leaving the previous profile's Client ID leaking into the next profile.
+5. `backfill_me_metadata()` (`profiles.py:592`) is defined but has **zero** callers in `py_modules/`.
+6. `AccountsCard.tsx` defines a private `OAuthQrModal` lacking `isSafeQrLandingUrl`, `pending_client_id` confirm/reject, and `oauth_complete` handling; `isSafeQrLandingUrl` is trapped in `src/app/qam/QuickAccessMenu.tsx`.
 
-```python
-# py_modules/core/feature_registry.py
-from typing import Protocol, Any
+**Integration rule:**
+- Declare `scopes_version: int = 0` in `py_modules/contracts/settings.py` and re-run `scripts/codegen.py`.
+- Add `ProfileManager.clear_tokens(profile_id: str | None = None)` removing token fields atomically (`0o600`).
+- In `oauth_profiles.py`, implement `sync_login_profile(plugin, token_data, client_id, scopes_version)` (called for `purpose == "login"`) and `backfill_active_profile_me(plugin)` (single-flight deduplicated by in-flight flag/lock, skipping if `spotify_user_id` is already populated unless empty).
+- In `switch_active_profile()`, always restore per-profile `spotify_client_id` (falling back to `""` only if neither `target_tokens` nor `target_public` has one, never retaining the outgoing profile's ID).
+- In `src/shared/components/OAuthQrModal.tsx`, export both `isSafeQrLandingUrl` and `<OAuthQrModal>` (re-export `isSafeQrLandingUrl` from `QuickAccessMenu.tsx` if needed for test compatibility until `src/phase49FrontendMedium.test.ts` is updated).
 
-class FeatureModule(Protocol):
-    name: str
-    default_enabled: bool
-    async def start(self, ctx: "AppContext") -> None: ...
-    async def stop(self) -> None: ...
-    async def on_settings_changed(self, changed_keys: set[str], settings: dict[str, Any]) -> None: ...
-    def status(self) -> dict[str, Any]: ...
+### Pattern 2: Consolidated Store + Backend Event Push (3 Poll Loops -> 1)
 
-class FeatureRegistry:
-    def __init__(self) -> None:
-        self._modules: dict[str, FeatureModule] = {}
-        self._tripped: dict[str, str] = {}  # name -> failure reason (kill-switch)
+**What:** Activate the currently unused `src/core/stores/` (0 external imports today; 490 total / 435 non-empty lines) and replace all 3 independent `get_status` `setInterval` loops:
+- `src/app/overlay/DeckifyOverlayWrapper.tsx:292` (4000 ms)
+- `src/app/qam/QuickAccessMenu.tsx:292` (3000 ms)
+- `src/shared/hooks/usePlaybackStatus.ts:299` (1500 ms)
 
-    def register(self, module: FeatureModule) -> None:
-        self._modules[module.name] = module
+**Design (`src/core/stores/statusSync.ts`):**
+- Reference-counted lifecycle: `acquireStatusSync(consumer: "modal" | "qam" | "overlay")` increments a consumer set and picks the fastest active cadence (`modal` = 1500 ms, `qam` = 3000 ms, `overlay` = 4000 ms — paused when `document.hidden` or eco sleep is active). Releasing a consumer steps down or stops the timer cleanly.
+- Single global `decky` event listener set owned by `statusSync` / `pluginRuntime`:
+  - `librespot_event` -> updates `playbackStore` immediately (`isPlaying`, `progressMs`, `durationMs`, `volumePercent`) and schedules a debounced status reconciliation only when track identity changes.
+  - `track_metadata` -> updates `playbackStore.currentTrack`, `durationMs`, `isLiked`.
+  - `settings_changed` -> patches `settingsStore`.
+  - `oauth_complete` -> calls `markAuthenticated(...)` on `authStore` and triggers immediate `refreshStatusNow()`.
+  - `auth_expired` -> calls `markUnauthenticated("auth_expired")` on `authStore`.
+  - `profiles_changed` -> refreshes `authStore` + invalidates per-profile status state.
+- Preserves existing `seq`/`boot_id` monotonicity (`shouldAcceptSeq`) and `usePlaybackStatus()`'s optimistic intent-protection window (`beginOptimisticIntent`) so seek/play toggles never rubberband.
 
-    async def start_all(self, ctx: "AppContext") -> None:
-        for name, mod in self._modules.items():
-            if not ctx.settings.get(f"feature_{name}_enabled", mod.default_enabled):
-                continue
-            try:
-                await mod.start(ctx)
-            except Exception as exc:
-                self._tripped[name] = str(exc)  # Isolate failure; never crash _main()
+```typescript
+// src/core/stores/statusSync.ts (pattern sketch)
+export type StatusConsumer = "modal" | "qam" | "overlay";
+const CADENCE_MS: Record<StatusConsumer, number> = {
+  modal: 1500,
+  qam: 3000,
+  overlay: 4000,
+};
+
+export function acquireStatusSync(consumer: StatusConsumer): () => void {
+  // Adds consumer token, ensures Decky event bridge is mounted,
+  // adjusts single setInterval to min(active CADENCE_MS), runs initial fetch if stale.
+  // Returns idempotent release() that steps down or tears down timer + listeners at 0.
+}
 ```
 
-### Pattern 2: End-to-End Type-Safe Python ↔ TypeScript RPC Contracts (Pillar 2)
+**Trade-off:** Using a single ref-counted `statusSync` module instead of keeping per-component polling cuts idle background RPC traffic by ~60–70% and prevents stale/conflicting status snapshots between QAM, Modal, and Overlay while keeping `usePlaybackStatus()`'s public return signature compatible with existing callers and tests.
 
-**What:** Because Decky Loader's PyInstaller sandbox ships **no third-party Python packages** (Pydantic's Rust `pydantic-core` binary would risk ABI mismatches across SteamOS 3.5–3.7+), `py_modules/contracts/` uses **Python stdlib `dataclasses` + `typing`**. A dev-time codegen script (`py_modules/contracts/codegen.py`) emits `contracts/rpc.schema.json` and `src/contracts/rpc.ts` (types, method name union, and lightweight runtime payload guards). All responses use a uniform envelope: `{ ok: true, data: T } | { ok: false, error: { code: ErrorCode, message: string, retryable: boolean } }`.
-**When to use:** Every Python ↔ TypeScript boundary.
-**Trade-offs:** Requires running `pnpm run codegen` (enforced by CI/pre-commit drift check) when RPC signatures change, in exchange for zero runtime dependencies and 100% compile-time + runtime contract parity.
+### Pattern 3: Systemic `vgp_oncancel` DOM Hook & Modal-Stack `inert` Isolation
 
-### Pattern 3: Explicit Playback State Machine (Pillar 3)
+**What:** React silently ignores custom lowercase event props like `{...({ vgp_oncancel: fn })}`. The codebase currently has **10 broken JSX `vgp_oncancel` prop sites across 8 files** (`LocalMusicTab.tsx:631`, `LocalTrackList.tsx:80,239`, `AccountsCard.tsx:98`, `BackupConfirmModals.tsx:381,450`, `PrivacyDiagnosticsCard.tsx:93`, `settingsSystemCards.tsx:94`, `StorageDashboardCard.tsx:82`, `StatsResetModal.tsx:76`), while `SteamMenuPositionPickerModal` (`src/index.tsx:70`) lacks `<ModalRoot>` and places a 3×3 CSS `grid` inside `<Focusable flow-children="horizontal">`, breaking spatial D-pad navigation.
 
-**What:** A single `PlaybackStateMachine` in `py_modules/domains/playback_fsm.py` owns the canonical playback state: `idle | connecting | buffering | playing | paused | reconnecting | offline | error`. All state producers—Spotify Web API polls, `librespot` `--onevent` `AF_UNIX` pushes (`<5ms`), CDP `PlayerAPI`, and optimistic UI actions—submit typed `PlaybackEvent`s with a monotonic `seq` and `source_priority` (`onevent > cdp > web_api > optimistic`).
-**When to use:** All playback state transitions, seekbar anchoring, and sleep/wake recovery.
-**Trade-offs:** Slightly more upfront transition-table code, but eliminates rubberbanding, UI/engine desync, and multi-device Connect tug-of-war.
+```typescript
+// src/shared/hooks/useVgpOnCancel.ts
+import { useEffect, useRef, type RefObject } from "react";
 
+export function useVgpOnCancel(
+  ref: RefObject<HTMLElement | null>,
+  onCancel: () => void,
+  enabled = true,
+): void {
+  const cbRef = useRef(onCancel);
+  cbRef.current = onCancel;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    const handler = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      (e as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
+      cbRef.current();
+    };
+    el.addEventListener("vgp_oncancel", handler, false);
+    return () => el.removeEventListener("vgp_oncancel", handler, false);
+  }, [ref, enabled]);
+}
 ```
-  [idle] ──(play_requested)──► [connecting] ──(engine_ready)──► [buffering]
-    ▲                               │                               │
-    │ (stop / disconnect)           │ (timeout/err)                 ▼ (audio_started)
-    └─────────────────────────── [error] ◄────(network_lost)─── [playing] ◄──► [paused]
-                                    ▲                               │
-                                    └──(wake_fail)── [reconnecting] ◄┘ (sleep / wifi_drop)
-```
 
-### Pattern 4: Schema-Driven Settings & Unified Local Storage (Pillars 4 & 6)
+**Modal stack rules:**
+1. Every sub-modal container attaches `useVgpOnCancel(modalRef, onClose)` and stops propagation so pressing `B` pops **one** modal instead of dismissing the entire `DeckifyExpandedModal`.
+2. `modalOverlays.tsx` applies `inert={blocked}` (plus `tabIndex={blocked ? -1 : undefined}` and `pointerEvents: blocked ? "none" : "auto"`) to every occluded background layer — not just `renderTvSplitSection` (currently the only site using `inert={blocked}`, L121).
+3. `handleModalCancelEvent` (`modalInputHandlers.ts:269`) and trigger suppression (`useModalTriggerWiring`) check a single derived `isOverlayBlocking` boolean covering all top-level overlays (Jam QR, engine switch download, CRUD modals, Track/Collection action modals, `OAuthQrModal`, confirm modals).
+4. `SteamMenuPositionPickerModal` moves to `src/app/modal/SteamMenuPositionPickerModal.tsx`, wraps content in `<ModalRoot>`, renders 3 explicit `<Focusable flow-children="horizontal">` rows inside `<Focusable flow-children="column">` (never CSS `grid` for D-pad focus), and uses `useVgpOnCancel`.
 
-**What:**
-1. **Settings (`settings.json`):** Driven by `py_modules/contracts/settings_schema.py` (`schema_version`, field types, min/max bounds, defaults, UI control hints, and deterministic `v1 -> v2` migrations). Both `set_setting` and `SettingsTab` consume `contracts/settings.schema.json` so UI sliders/toggles and backend bounds cannot drift.
-2. **Structured State & Caches (SQLite WAL + Atomic File I/O):** Consolidate `stats.py`, `lyrics_offsets.py`, offline mutation queue, and cache metadata indexes into a single SQLite database (`DECKY_PLUGIN_RUNTIME_DIR/deckify.db`, `PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`) with bounded LRU/TTL eviction. Keep `settings.json` and `tokens.json` as atomic JSON (`write-temp + fsync + os.replace`) for human-inspectable backup/recovery.
-**When to use:** All persistent user data, caches (`~/.cache/deckify/{images,lyrics}/`), and offline queues.
+### Pattern 4: Safe One-Way Backend Splits (Zero New Cycles)
 
----
+Exact split boundaries honoring existing repo naming conventions (`settings_rpc_storage.py`, `oauth_html.py`):
+
+1. **`py_modules/domains/audio/lifecycle.py` (804L -> ~540L) + `spotify_client_lifecycle.py` (~280L):**
+   - Move to `spotify_client_lifecycle.py`: `_KWIN_BIN`, `_FLATPAK_BIN`, `_wait_proc_nonblocking`, `_write_spotify_client_prefs`, `_sync_spotify_client_quality_cdp`, `_sync_spotify_client_crossfade_cdp`, `start_spotify_client`, `stop_spotify_client`, `_kill_stale_kwin_spotify`, `_kill_spotify_client`.
+   - Keep in `lifecycle.py`: `_is_verified_librespot_pid`, private dir helpers, `start_librespot`, `stop_librespot`, `_kill_librespot`, `_kill_stale_librespot`, `_write_pid`, `_clear_pid`, `_monitor_process`.
+   - `lifecycle.py` imports and re-exports moved symbols so `py_modules/rpc/audio_mixin.py` requires **zero** edits.
+   - `spotify_client_lifecycle.py` never imports from `lifecycle.py` (calls `self._stop_monitor()` / `self._kill_librespot()` via `self`).
+2. **`py_modules/core/settings_rpc_groups.py` (760L -> ~550L) + `settings_rpc_validators.py` (~280L):**
+   - Move to `settings_rpc_validators.py`: pure key sets (`_BOOL_SETTING_KEYS`, `_STRICT_BOOL_SETTING_KEYS`, `_INT_CLAMP_SETTINGS`, `_FLOAT_DURATION_KEYS`, `_FLOAT_RANGE_SETTINGS`, `_STRICT_ENUM_SETTINGS`), regex/validation helpers, and **all 22 missing `DEFAULT_SETTINGS` keys**:
+     - Audio features: `audio_features_badges_enabled`, `audio_features_external_fallback`, `audio_features_key_format`
+     - Latency: `audio_latency_offset_ms`, `sink_latency_offsets`
+     - Auto-mute / sink loss: `auto_mute_action`, `auto_mute_on_overlay`, `auto_pause_on_sink_loss`
+     - Bluetooth: `bluetooth_audio_profiles`
+     - Cutscene: `cutscene_action`, `cutscene_auto_pause_enabled`, `cutscene_duck_pct`, `cutscene_hold_ms`, `cutscene_resume_ms`, `cutscene_threshold_db`
+     - EQ preamp: `eq_preamp_db`, `eq_preamp_mode`
+     - Lyrics: `lyrics_karaoke_enabled`, `lyrics_translation_enabled`
+     - Normalisation / onboarding / i18n: `normalisation_gain_type`, `onboarding_completed`, `ui_language`
+   - Keep in `settings_rpc_groups.py`: `_normalize_setting` dispatcher, side-effect triggers (`equalizer`, `dock`, `mpris`, `eco`, `spectrum`), and safe-mode RPCs.
+3. **`py_modules/integrations/spotify/oauth_server.py` (798L -> ~580L) + `oauth_profiles.py` (~240L):**
+   - Move to `oauth_profiles.py`: `_update_active_profile_tokens`, `_get_profile_switch_lock`, `switch_active_profile`, `handle_active_steam_user`, plus new `sync_login_profile` and `backfill_active_profile_me`.
+   - Keep in `oauth_server.py`: `start_oauth`, `get_auth_status`, pending `client_id` RPCs, `logout_spotify`, HTTP connection/callback handlers, `_ensure_token`, and re-exports of `switch_active_profile` and `handle_active_steam_user` so `py_modules/rpc/settings_mixin.py` requires **zero** edits.
+   - Shared lock `_get_token_lifecycle_lock` stays in `py_modules/integrations/spotify/auth.py` (rank 2, one-way).
+
+### Pattern 5: `TaskSupervisor` `.plugin` Lookup & `runuser` Process-Group Reaping
+
+**Verified bugs:**
+- `py_modules/core/supervisor.py:282` checks only `getattr(target, "_plugin", None)`. **7 classes across 6 files** store `self.plugin = plugin` instead: `VolumeFader`, `VoiceActivityDetector` (`volume_fader.py`), `BluetoothProfileManager` (`bluetooth_profiles.py`), `CutsceneDetector` (`cutscene.py`), `EqualizerManager` (`equalizer.py`), `SoundtrackManager` (`soundtrack.py`), and `VoiceService` (`voice/service.py`). All of them silently fall back to bare `asyncio.create_task()`, escaping `TaskSupervisor` quarantine and shutdown cancellation.
+- `register_process()` (`supervisor.py:216`) has **zero** callers anywhere outside `supervisor.py`.
+- `start_spotify_client()` spawns `kwin_wayland` (`lifecycle.py:324`) and `flatpak run ... spotify` (`lifecycle.py:359`) without `start_new_session=True`. Without `start_new_session=True`, `os.getpgid(pid) != pid`, so `terminate_process_tree()` cannot `os.killpg()` the `runuser` child tree, leaving orphaned audio/display processes on reload.
+
+**Fix:**
+1. In `_resolve_supervisor()`, check both `"_plugin"` and `"plugin"` attributes (including each object's `_supervisor` and `_ctx.supervisor`).
+2. Add `register_supervised_process(target, proc)` and `unregister_supervised_process(target, proc)` helpers in `supervisor.py` (mirroring `spawn_supervised()`).
+3. Pass `start_new_session=True` on all long-lived `runuser` subprocess spawns (`kwin_wayland`, `spotify_client`, `librespot`, `equalizer` filter-chain, `cutscene` `parec`, `mpris-proxy`), register immediately, unregister on exit, and reap via `terminate_process_tree(proc)` in `_kill_librespot()` / `_kill_spotify_client()` while retaining `_is_verified_librespot_pid()` for stale PID-file cleanup.
+
+### Pattern 6: Layered Design-Token Architecture Beneath Dynamic Accent & CSS Loader
+
+**Cascade order (lowest to highest priority):**
+1. **SteamOS native `--gp*` variables** (provided by GamepadUI CEF).
+2. **`src/shared/theme/css.ts` via `src/core/styles.ts`** (`<style id="deckify-semantic-tokens">`): defines base layout/surface/spacing/radius/typography/elevation/motion tokens (`--deckify-space-*`, `--deckify-radius-*`, `--deckify-text-*`, `--deckify-surface-1..3`, `--deckify-border-subtle`, `--deckify-shadow-*`, `--deckify-ease-*`). Uses **no `!important`** and fixes the `styles.ts:8` `--deckify-surface-hover: var(--gpSystemLightGrey, ...)` collision so `themeBus.ts` doesn't need its inline workaround.
+3. **CSS Loader user themes** (SteamOS Decky CSS Loader): inject stylesheets overriding `:root` `--deckify-*` or `.deckify-*` utility classes cleanly because base tokens are low-specificity `:root` rules and components avoid inline hard-coded hex colors.
+4. **Dynamic album-art accent override (`src/core/themeBus.ts`)**: updates only `--deckify-accent`, `--deckify-accent-rgb`, `--deckify-accent-transition`, and `--deckify-focus-ring` across all registered CEF `Document` objects (`registerThemeDocument`). Eco mode sets `--deckify-accent-transition: none`.
 
 ## Data Flow
 
-### Request Flow (Typed Enveloped RPC)
+### Auth & Profile Persistence Flow
 
+```text
+User scans QR in OAuthQrModal (shared, QAM/Onboarding/AccountsCard)
+    │  validates landing_url via isSafeQrLandingUrl()
+    ▼
+Phone POST /pending-client-id (in-memory nonce-bound) ──► Deck RPC confirm_pending_client_id
+    │                                                           │
+    ▼                                                           ▼
+Spotify PKCE /callback ──► oauth_server._complete_oauth_callback()
+    │  purpose="login":       sync_login_profile() -> ProfileManager.upsert_profile()
+    │                         + persist spotify_client_id + scopes_version (SettingsV2)
+    │                         + atomic 0o600 tokens.json + settings.json
+    │  purpose="add_account": existing upsert_profile(make_active=False)
+    ▼
+decky.emit("oauth_complete") / decky.emit("profiles_changed")
+    ▼
+pluginRuntime.tsx ──► authStore.markAuthenticated() + statusSync.refreshNow()
+    ▼
+OAuthQrModal auto-closes across whichever host opened it (QAM / Onboarding / AccountsCard)
+
+Logout:
+  logout_spotify() ──► ProfileManager.clear_tokens(active_id)
+                   ──► clear settings.json tokens + spotify_client_id
+                   ──► authStore.markUnauthenticated()
 ```
-[UI Component]
-    ↓ calls typed method
-[src/core/rpcClient.ts] (AbortController, debounce/coalesce, correlation ID)
-    ↓ @decky/api call_plugin_method
-[main.py Plugin.<method>] (thin router)
-    ↓ validates args + checks FeatureRegistry / RateLimiter
-[py_modules/domains/*] (updates PlaybackFSM or queries Integrations)
-    ↓ returns { ok, data, error }
-[src/core/rpcClient.ts] → [PlaybackStore / BannerBus] → [React Re-render]
+
+### Playback Status & Event-Push Flow (Consolidated)
+
+```text
+Backend (librespot --onevent / polling / FSM / settings / auth)
+    │  decky.emit("librespot_event" | "track_metadata" | "settings_changed"
+    │             | "oauth_complete" | "auth_expired" | "profiles_changed")
+    ▼
+src/core/stores/statusSync.ts (SINGLE event bridge + min-cadence get_status timer)
+    ├── modal open  ──► 1500ms  ┐
+    ├── QAM open    ──► 3000ms  ├── single setInterval = min(active cadences)
+    └── overlay on  ──► 4000ms  ┘   (paused on document.hidden / eco sleep)
+    │
+    ▼  (seq / boot_id monotonic merge + optimistic intent guard)
+playbackStore / authStore / settingsStore  (useSyncExternalStore)
+    ├── usePlaybackStatus()         (adapter for DeckifyExpandedModal)
+    ├── QuickAccessMenu             (selector subscription)
+    └── DeckifyOverlayWrapper       (selector subscription)
 ```
 
-### Key Data Flows
+### Modal Cancel & `inert` Isolation Flow
 
-1. **CSP-Compliant Image Proxy:** `DeckifyImage.tsx` requests cover art via `rpcClient.getImage(url)` → `py_modules/integrations/image_proxy.py` (concurrency-throttled queue, path-traversal-guarded LRU disk cache) → returns `data:image/jpeg;base64,...` URI (Invariant #2).
-2. **Event-Driven Playback Sync:** `librespot --onevent` writes to `AF_UNIX` `onevent.sock` (`<5ms`) → `PlaybackFSM.dispatch(OneventReceived)` → `decky.emit("playback_state", state)` → `src/core/playbackStore.ts` updates UI & `usePlaybackClock` anchor without polling heavy Web API endpoints (Invariant #8).
-3. **Isolated PipeWire Audio Control:** `VolumeFader` & `Equalizer` resolve target sink-inputs via `resolve_spotify_sink_input_ids()`, explicitly filtering out `steamwebhelper` and `Chromium` streams (Invariant #7) and stripping `LD_LIBRARY_PATH` before spawning `pactl` / `pipewire` (Invariant #4).
+```text
+Gamepad B press ──► SteamOS fires DOM "vgp_oncancel" on focused element
+    ▼
+useVgpOnCancel (innermost active sub-modal)
+    ├── preventDefault() + stopPropagation() + stopImmediatePropagation()
+    └── pops ONE modal layer ──► background panes revert inert={false}
+```
 
----
+### Dependency-Ordered Build Sequence
 
-## Hard Platform Invariants Compliance Matrix
+| Order | Workstream | Files Touched | Why This Order |
+|------:|------------|---------------|----------------|
+| **1** | **CI/Gate Unblock & Preemptive Splits** | `lifecycle.py` -> `spotify_client_lifecycle.py`; `settings_rpc_groups.py` -> `settings_rpc_validators.py`; `oauth_server.py` -> `oauth_profiles.py` | Unblocks `check_file_size.py` (currently failing at 804L) and creates headroom in `oauth_server.py` (798L) and `settings_rpc_groups.py` (760L) before adding any code |
+| **2** | **Contracts & SSOT Codegen** | `py_modules/contracts/settings.py` (`scopes_version`), `py_modules/contracts/rpc.py` (`has_acp5x`, `effective_latency_offset_ms`), run `scripts/codegen.py` | Regenerates `default_settings_gen.py`, `src/contracts/types.ts`, `settingsMeta.ts`, `validators.ts` so both backend and frontend build on identical schemas |
+| **3** | **Backend Core Hardening** | `supervisor.py` (`.plugin` + `register_supervised_process`), `profiles.py` (`clear_tokens`), `settings_rpc_validators.py` (+22 validators), `lifecycle.py` / `spotify_client_lifecycle.py` (`start_new_session=True` + `register_process` + `killpg`), `cutscene.py`, `equalizer.py`, `mpris/worker_manager.py` | Fixes silent task/process leakage and missing validators before auth/status changes rely on them |
+| **4** | **Auth SSOT Backend** | `oauth_profiles.py` (`sync_login_profile`, `backfill_active_profile_me`, `spotify_client_id` restore), `oauth_server.py` (`logout_spotify` -> `clear_tokens`) | Backend auth truth must exist before frontend `authStore` and `OAuthQrModal` consume it |
+| **5** | **Frontend Foundation (`shared/` + `core/`)** | `src/shared/theme/*`, `src/shared/hooks/useVgpOnCancel.ts`, `src/shared/components/OAuthQrModal.tsx`, `src/core/styles.ts`, `src/core/themeBus.ts`, `src/core/stores/statusSync.ts`, `src/core/pluginRuntime.tsx` | All `shared` primitives precede `features`/`app` consumers (respects ESLint `app -> features -> core/shared`) |
+| **6** | **Frontend Consumers & Modal Fixes** | Migrate `usePlaybackStatus`, `QuickAccessMenu`, `DeckifyOverlayWrapper` off 3 poll loops; migrate `QamQrLoginPanel`, `OnboardingWizardModal`, `AccountsCard` to `OAuthQrModal` (fix Onboarding `accent_theme`); replace 10 JSX `vgp_oncancel` props; add `inert={blocked}` in `modalOverlays.tsx`; extract `SteamMenuPositionPickerModal` | Consumes Step 5 primitives with zero circular deps |
+| **7** | **Full-App Visual Revamp** | Apply `src/shared/theme/` tokens across QAM, Sidebar, Now Playing, Library, Lyrics, TV Split-View, Settings, Modals, Overlay (watch 800L on `DeckifyOverlay.tsx` & `settingsAudioCards.tsx`) | Safe once base tokens, `themeBus`, and modal primitives are stable; preserves dynamic accent & CSS Loader overrides |
+| **8** | **Verification & Live Canary** | `check_file_size.py`, `check_import_layering.py`, `scripts/codegen.py --check`, ESLint, Vitest, pytest, `node scripts/build-cdp-bundle.mjs` + Steam Machine CDP verification | Validates all 6 integrations together on live SteamOS GamepadUI |
 
-| # | Invariant | Architectural Enforcement |
-|---|-----------|---------------------------|
-| 1 | **SteamOS `deck` UID 1000** | `py_modules/core/paths.py` resolves `DECK_USER`/`DECK_UID`/`DECK_HOME` dynamically; zero root-only paths or `sudo` inside runtime modules. |
-| 2 | **Steam CEF CSP (Base64 Images)** | `src/shared/DeckifyImage.tsx` + `py_modules/integrations/image_proxy.py` is the sole image rendering path; ESLint rule bans raw `<img src="http...">` in `src/`. |
-| 3 | **GamepadUI Spatial Navigation** | `src/shared/VirtualList.tsx` & modal shell enforce `flow-children="horizontal"` on horizontal groups (checked by custom ESLint rule) and deterministic focus trap/restore. |
-| 4 | **`LD_LIBRARY_PATH` Stripping** | `main.py` strips `LD_LIBRARY_PATH` at import time AND `core/subprocess_env.py` provides a sanitized `clean_env()` helper mandatory for all `Popen`/`exec` calls. |
-| 5 | **`__name__ == "_"` Sandbox** | `main.py` never indexes `sys.modules[__name__]`; `AppContext` DI container eliminates `common._MAIN_MODULE` completely. |
-| 6 | **No `bin/py_modules/`** | Python packages live exclusively under `py_modules/`; `deploy.sh` & CI packaging check assert `bin/` contains only native binaries (`librespot`). |
-| 7 | **`steamwebhelper`/`Chromium` Isolation** | All PipeWire/PulseAudio inspection goes through `py_modules/integrations/pipewire/sink_router.py`, which hard-denies `steamwebhelper` and `Chromium`. |
-| 8 | **Spotify Rate-Limit Discipline** | `py_modules/core/resilience.py` token-bucket + priority queue ensures user actions preempt background polls and honors `Retry-After` + global 429 circuit breaker. |
+## Scaling Considerations
 
----
+Deckify is a single-user local SteamOS plugin; scaling bottlenecks are **CPU/GPU frame-pacing, Spotify Web API 429 limits, and Steam CEF memory**, not multi-tenant traffic.
+
+| Concern | Current Bottleneck | v0.9.0-beta.3 Adjustment |
+|---------|--------------------|--------------------------|
+| `get_status` RPC polling | 3 independent loops (1.5s + 3s + 4s = ~1.25 req/s overlapping) | Single ref-counted `statusSync` (`min` cadence) + instant event-push updates |
+| Event-loop blocking | Sync SQLite/subprocess calls | Keep `lifecycle.py` / `cutscene.py` async subprocess + off-loop DB writes |
+| Subprocess orphans on reload | `runuser` spawned without `start_new_session=True` or `register_process()` | Session-leader spawning + `TaskSupervisor` process-group reaping |
+| Multi-document CSS overrides | Redundant inline `--deckify-surface-hover` patches | Clean `:root` base tokens in `shared/theme/css.ts`; `themeBus` only updates accent/motion vars on signature change |
 
 ## Anti-Patterns
 
-### Anti-Pattern 1: `common._MAIN_MODULE` Global Monkeypatching
-- **What people do:** Setting `common._MAIN_MODULE = sys.modules.get(__name__)` so submodules reach back into `Plugin` globals.
-- **Why it's wrong:** Creates hidden circular dependencies, breaks unit test isolation, and couples every feature to `main.py`.
-- **Do this instead:** Pass an explicit `AppContext` dependency container into domains and `FeatureModule.start(ctx)`.
+### Anti-Pattern 1: JSX `vgp_oncancel` Props
+**What people do:** `<Focusable {...({ vgp_oncancel: onClose } as Record<string, unknown>)}>`
+**Why it's wrong:** React does not attach DOM listeners for unknown lowercase custom event names; the handler never fires and `B` dismisses the parent modal instead.
+**Do this instead:** Use `useVgpOnCancel(containerRef, onClose)` backed by `el.addEventListener("vgp_oncancel", ...)`.
 
-### Anti-Pattern 2: Scattered Inline `callable()` Bindings
-- **What people do:** Declaring `const backendFoo = callable<...>("foo")` inside 10+ UI components with hand-written TS types.
-- **Why it's wrong:** Type signatures drift silently from Python, and `AbortController` / error envelopes / debouncing cannot be enforced centrally.
-- **Do this instead:** Centralize all RPC calls in `src/core/rpcClient.ts` backed by generated `src/contracts/rpc.ts`.
+### Anti-Pattern 2: CSS `grid` Inside SteamOS `<Focusable flow-children="horizontal">`
+**What people do:** `display: "grid", gridTemplateColumns: "repeat(3, 1fr)"` inside a single `flow-children="horizontal"` container (as in `SteamMenuPositionPickerModal`).
+**Why it's wrong:** GamepadUI's spatial D-pad navigator expects explicit row/column `flow-children` containers; grid cells cause erratic vertical focus jumps.
+**Do this instead:** Nest 3 explicit `<Focusable flow-children="horizontal">` row containers inside a `<Focusable flow-children="column">` inside `<ModalRoot>`.
 
-### Anti-Pattern 3: Monolithic Catch-All Modules (`cdp_bridge.py`, `main.py`)
-- **What people do:** Appending every new feature's CDP call, RPC wrapper, and state flag into the same 3,000-line file.
-- **Why it's wrong:** Makes testing slow, causes merge conflicts, and risks regressions in unrelated subsystems.
-- **Do this instead:** Split by domain (`integrations/cdp/*`, `domains/*`) and attach optional features via `FeatureRegistry`.
+### Anti-Pattern 3: Importing Across Layer Boundaries to Reuse Helpers
+**What people do:** Importing `isSafeQrLandingUrl` from `app/qam/QuickAccessMenu.tsx` inside `features/settings/AccountsCard.tsx`, or moving `settings_rpc_groups.py` side effects into a new `core` file with extra `features`/`integrations` imports.
+**Why it's wrong:** Fails ESLint `no-restricted-imports` and `scripts/check_import_layering.py` (allowlist may only shrink).
+**Do this instead:** Promote shared UI/utils to `src/shared/`, keep new backend validator files pure (rank 0–1 deps only), and split files strictly one-way to prevent new SCC cycles.
 
----
+### Anti-Pattern 4: Hard-Coded Hex or `!important` Over Theme Tokens
+**What people do:** Setting inline `style={{ background: "#1c1c1c" }}` or `!important` rules in `<style>` during the UI revamp.
+**Why it's wrong:** Breaks SteamOS Decky CSS Loader user themes and dynamic album-art accent propagation across `QuickAccess_uid2` and Big Picture Mode documents.
+**Do this instead:** Reference `var(--deckify-*, fallback)` tokens from `src/shared/theme/` and keep dynamic overrides restricted to `themeBus.ts`.
+
+### Anti-Pattern 5: Growing Already-Near-Budget Files Before Splitting
+**What people do:** Adding the 22 validators directly to `settings_rpc_groups.py` (760L) or login-profile sync to `oauth_server.py` (798L).
+**Why it's wrong:** Immediately trips `scripts/check_file_size.py` (>800L hard CI failure) and blocks unrelated PRs.
+**Do this instead:** Execute the 3 one-way backend splits in Step 1 before feature edits.
 
 ## Integration Points
 
@@ -386,29 +450,27 @@ class FeatureRegistry:
 
 | Service | Integration Pattern | Notes |
 |---------|---------------------|-------|
-| Spotify Web API | `SpotifyClient` + token-bucket priority queue + 429 circuit breaker | User actions preempt polls; offline mutations queued in SQLite |
-| Steam CEF CDP (9229) | `integrations/cdp/transport.py` + 5 domain adapters + kill-switch | Protected by compatibility matrix & DOM fallback tests |
-| `librespot` / `spotify_client` | `integrations/engine/` + `AF_UNIX` `--onevent` push | Clean `LD_LIBRARY_PATH` env; `TaskSupervisor` PID/process cleanup |
-| PipeWire / PulseAudio | `integrations/pipewire/` + isolated `pipewire -c` EQ | Strict `steamwebhelper`/`Chromium` allow/deny-list |
-| BlueZ / D-Bus MPRIS2 | `integrations/dbus/wire_codec.py` + `features/mpris/` | Pure-Python wire protocol; zero C-extension ABI issues |
-| LRCLIB | `domains/lyrics_service.py` + `.lrc` disk cache | Circuit-breaker protected; prefetched battery-safely |
+| Spotify OAuth 2.0 PKCE | Local HTTPS server (`oauth_server.py`) with nonce-bound LAN QR + Deck-confirmed `pending_client_id` | Never persist `client_id` over LAN HTTP; persist per-profile `spotify_client_id` and `scopes_version` atomically with `0o600` |
+| `librespot` / Official Spotify Flatpak | Spawned via `runuser -u deck -- env ...` with `LD_LIBRARY_PATH` stripped | Must use `start_new_session=True` + `register_supervised_process()` so `os.killpg` reaps child trees cleanly |
+| SteamOS Decky CSS Loader | Cascade over `<style id="deckify-semantic-tokens">` `:root` custom properties | Zero `!important` in base tokens; `themeBus` sets `--deckify-accent*` per registered CEF `Document` |
 
 ### Internal Boundaries
 
 | Boundary | Communication | Notes |
 |----------|---------------|-------|
-| `src/` ↔ `main.py` | `@decky/api` enveloped RPC (`{ ok, data, error }`) + `decky.emit` push | Typed via `contracts/rpc.schema.json` -> `src/contracts/rpc.ts` |
-| `main.py` ↔ `domains/` | `AppContext` method calls | `main.py` is a thin adapter with zero business logic |
-| `core/` ↔ `features/` | `FeatureModule` protocol + `FeatureRegistry` | Features subscribe to `PlaybackFSM` & settings events; kill-switch isolated |
-
----
+| `src/app` + `src/features` ↔ `src/core/stores` | `useSyncExternalStore` hooks + `acquireStatusSync()` | Replaces 3 independent `setInterval` poll loops; single owner for Decky event push |
+| `src/features` ↔ `src/shared` | Direct imports (`OAuthQrModal`, `useVgpOnCancel`, `theme/`) | ESLint-enforced one-way boundary |
+| `src/core` ↔ `src/shared` | `styles.ts` -> `shared/theme/css.ts`; `themeBus.ts` -> `shared/utils/accentTheme.ts` | Legal under `eslint.config.js` |
+| `py_modules/rpc` ↔ `lifecycle` / `oauth_server` | Direct calls via re-exports | `audio_mixin.py` and `settings_mixin.py` need zero import changes after splits |
+| `py_modules/features/*` ↔ `core/supervisor.py` | `spawn_supervised()` + `register_supervised_process()` | Fixed `_resolve_supervisor()` checks both `_plugin` and `plugin` |
+| `py_modules/contracts/settings.py` ↔ TS/Py generated files | `scripts/codegen.py` | Adding `scopes_version` here updates `default_settings_gen.py`, `types.ts`, `settingsMeta.ts`, `validators.ts` |
 
 ## Sources
 
-- Direct codebase AST & structural inspection (`main.py`, `py_modules/cdp_bridge.py`, `py_modules/rpc_library.py`, `py_modules/rpc_playback.py`, `py_modules/mpris.py`, `py_modules/resilience.py`, `py_modules/common.py`, `src/components/DeckifyExpandedModal.tsx`, `src/index.tsx`, `plugin.json`, `package.json`, `deploy.sh`)
-- `.planning/notes/industry-standards-modernization.md` (51-pillar authoritative specification & 8 Hard Platform Invariants)
-- `.planning/todos/pending/monolith-decomposition-inventory.md`
+- Repository gates: [`scripts/check_file_size.py`](file:///C:/Users/djdje/Deckify/scripts/check_file_size.py), [`scripts/check_import_layering.py`](file:///C:/Users/djdje/Deckify/scripts/check_import_layering.py), [`eslint.config.js`](file:///C:/Users/djdje/Deckify/eslint.config.js)
+- Backend core & splits: [`py_modules/core/supervisor.py`](file:///C:/Users/djdje/Deckify/py_modules/core/supervisor.py), [`py_modules/core/lifecycle_orchestrator.py`](file:///C:/Users/djdje/Deckify/py_modules/core/lifecycle_orchestrator.py), [`py_modules/core/profiles.py`](file:///C:/Users/djdje/Deckify/py_modules/core/profiles.py), [`py_modules/core/settings_rpc_groups.py`](file:///C:/Users/djdje/Deckify/py_modules/core/settings_rpc_groups.py), [`py_modules/core/default_settings_gen.py`](file:///C:/Users/djdje/Deckify/py_modules/core/default_settings_gen.py), [`py_modules/contracts/settings.py`](file:///C:/Users/djdje/Deckify/py_modules/contracts/settings.py), [`py_modules/domains/audio/lifecycle.py`](file:///C:/Users/djdje/Deckify/py_modules/domains/audio/lifecycle.py), [`py_modules/integrations/spotify/oauth_server.py`](file:///C:/Users/djdje/Deckify/py_modules/integrations/spotify/oauth_server.py)
+- Frontend stores, polling, modals & theme: [`src/core/stores/index.ts`](file:///C:/Users/djdje/Deckify/src/core/stores/index.ts), [`src/core/stores/storeFactory.ts`](file:///C:/Users/djdje/Deckify/src/core/stores/storeFactory.ts), [`src/core/stores/playbackStore.ts`](file:///C:/Users/djdje/Deckify/src/core/stores/playbackStore.ts), [`src/core/stores/authStore.ts`](file:///C:/Users/djdje/Deckify/src/core/stores/authStore.ts), [`src/core/styles.ts`](file:///C:/Users/djdje/Deckify/src/core/styles.ts), [`src/core/themeBus.ts`](file:///C:/Users/djdje/Deckify/src/core/themeBus.ts), [`src/shared/utils/accentTheme.ts`](file:///C:/Users/djdje/Deckify/src/shared/utils/accentTheme.ts), [`src/app/overlay/DeckifyOverlayWrapper.tsx`](file:///C:/Users/djdje/Deckify/src/app/overlay/DeckifyOverlayWrapper.tsx), [`src/app/qam/QuickAccessMenu.tsx`](file:///C:/Users/djdje/Deckify/src/app/qam/QuickAccessMenu.tsx), [`src/app/qam/QamQrLoginPanel.tsx`](file:///C:/Users/djdje/Deckify/src/app/qam/QamQrLoginPanel.tsx), [`src/shared/hooks/usePlaybackStatus.ts`](file:///C:/Users/djdje/Deckify/src/shared/hooks/usePlaybackStatus.ts), [`src/app/modal/modalOverlays.tsx`](file:///C:/Users/djdje/Deckify/src/app/modal/modalOverlays.tsx), [`src/app/modal/modalInputHandlers.ts`](file:///C:/Users/djdje/Deckify/src/app/modal/modalInputHandlers.ts), [`src/app/modal/modalCoreHooks.ts`](file:///C:/Users/djdje/Deckify/src/app/modal/modalCoreHooks.ts), [`src/features/settings/AccountsCard.tsx`](file:///C:/Users/djdje/Deckify/src/features/settings/AccountsCard.tsx), [`src/index.tsx`](file:///C:/Users/djdje/Deckify/src/index.tsx)
 
 ---
-*Architecture research for: Deckify v0.2-beta Industry Standards Modernization*
-*Researched: 2026-12-03*
+*Architecture research for: Deckify v0.9.0-beta.3*
+*Researched: 2026-12-29*
