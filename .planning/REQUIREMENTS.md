@@ -1,0 +1,149 @@
+# Requirements: Deckify — Milestone v0.9.0-beta.3
+
+**Defined:** 2026-12-29
+**Core Value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
+**Milestone:** v0.9.0-beta.3 — Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
+
+## v0.9.0-beta.3 Requirements
+
+Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one roadmap phase starting at **Phase 51**.
+
+### Auth, OAuth QR & Deploy Persistence (`AUTH`)
+
+- [ ] **AUTH-01**: User stays signed in across every deploy / `plugin_loader` restart because `scopes_version` is persisted in `SettingsV2` (`py_modules/contracts/settings.py`) and synchronized with the active `ProfileManager` profile.
+- [ ] **AUTH-02**: Re-authenticating via `purpose="login"` updates `ProfileManager` (`profiles/<active>/tokens.json`) and emits `profiles_changed`, so stale profile tokens never overwrite a fresh login on restart.
+- [ ] **AUTH-03**: `spotify_client_id` is stored per profile and restored on startup and profile switch, with `_ensure_token` preferring the active profile's `spotify_client_id`.
+- [ ] **AUTH-04**: Logout, `invalid_grant`/`invalid_client` token wipes, and removing the last profile explicitly clear both legacy `tokens.json` and active profile tokens via `clear_tokens()` (no zombie tokens); `factory_reset` resets `_token_expires_at` and `_token_retry_at`.
+- [ ] **AUTH-05**: `backfill_me_metadata()` runs for legacy-migrated `default` profiles so re-auth / Add Account does not create duplicate profiles; a missing `_access_token` with a valid `_refresh_token` triggers refresh and starts polling.
+- [ ] **AUTH-06**: QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal` (`onStartLogin`), and `AccountsCard` share a single `OAuthQrModal` (`src/shared/components/OAuthQrModal.tsx`) enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`).
+- [ ] **AUTH-07**: Frontend subscribes to `oauth_complete` and `auth_expired` events and tracks loading state (`authenticated === null`) instead of flashing the unauthenticated QR prompt on mount/reload.
+- [ ] **AUTH-08**: `OnboardingWizardModal` reads and writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`) instead of invalid `"dynamic"` / `"spotify"`.
+
+### Silent Breakages & Audio/PipeWire Hardening (`AUDIO`)
+
+- [ ] **AUDIO-01**: All 22 missing `DEFAULT_SETTINGS` keys have strict validators in `settings_rpc_validators.py` (guarded by a completeness contract test), allowing cutscene, overlay auto-mute, karaoke/translation, audio-feature, normalisation, onboarding, and language settings to persist via `set_setting()`.
+- [ ] **AUDIO-02**: `CutsceneDetector` pauses/resumes via `control_playback("pause"|"play")`, respects manual pause (`notify_manual_playback_change`), toggles live mid-game, filters `Corked: yes` multi-stream game audio, and runs asynchronously via `asyncio.create_subprocess_exec` + `start_new_session=True` + `os.killpg` teardown.
+- [ ] **AUDIO-03**: `TaskSupervisor._resolve_supervisor()` recognizes both `_plugin` and `plugin`, and all long-lived child processes (`librespot`, `spotify_client`, `kwin_wayland`, `equalizer`, `cutscene`, `mpris-proxy`) register via `register_supervised_process()` for clean process-group reaping.
+- [ ] **AUDIO-04**: `LibrespotEventServer` restores UID-1000 `deck` ownership (`0o600` + `_chown_deck_socket()`) on every startup/watchdog restart; `set_pa_volume_percent()` uses the centralized allowlist + `_build_deck_command`; `VolumeFader` uses a consistent `100%` baseline (fixing the ~67% `effective_volume` bug).
+- [ ] **AUDIO-05**: `EqualizerManager` routes `spotify_client` into `deckify_eq_sink` on start/restart, acquires `_lock` in `set_eq_preamp` while preserving active game/BT bands, and restores BT profiles after `clear_preview()`.
+- [ ] **AUDIO-06**: `BluetoothProfileManager` RPCs read `_active_prefix` instead of `_active_bt_prefix` and propagate validation errors as `{ ok: false, error }`; `DockAudioSwitcher` watchdog stays active for sink-loss auto-pause and BT profiles even when `dock_auto_switch_enabled` is false.
+- [ ] **AUDIO-07**: `StatusResponseSchema` (SSOT codegen) includes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` hides automatically on Steam Machine (including `GameEqModal`) and active BT latency propagates live.
+- [ ] **AUDIO-08**: Synchronous SQLite/disk operations and DMI reads move off the asyncio event loop; `podcasts.py`/`catalog.py` handle `SpotifyRateLimitError` cleanly within Dev Mode limits; NetEase gains its own `CircuitBreaker`; PipeWire sink-name regexes match across `engine.py` and `equalizer_config.py`.
+
+### Listening Features Completion & Upgrades (`FEAT`)
+
+- [ ] **FEAT-01**: User can jump from `NowPlayingTab` directly to Artist, Album, and active Playlist/Show context via separate D-pad focusable chips (on-demand fetch with zero hover prefetch, preserving `navigationHistoryRef` backstack).
+- [ ] **FEAT-02**: `Sidebar` mini-player provides direct, focus-safe context jump / navigation to Now Playing and its context while preserving `Y` for `TrackActionModal`.
+- [ ] **FEAT-03**: `LyricsResultSchema` (SSOT codegen) accepts `klyric` and `tlyric`; `modalDataHelpers.ts` and `modalTabRenderer.tsx` wire both fields and persisted karaoke/translation toggles into `LyricsTab` and `TvSplitView`.
+- [ ] **FEAT-04**: Active `klyric` line animates smoothly on the source line only (line-level fade for translation/romanization, rAF suspended in Eco/hidden state), and `DeckifyOverlay` supports an optional translation line via discrete `setTimeout` while passing `duration_sec` in seconds (not ms) to `get_lyrics`.
+- [ ] **FEAT-05**: Opt-in NetEase enrichment (cached in `.lrc` disk cache, guarded by `CircuitBreaker` and duration sanity check, skipped in Travel Mode) populates `klyric`/`tlyric` when LRCLIB returns synced lyrics without them.
+- [ ] **FEAT-06**: Podcast Chapters use a strict timestamp parser (no mid-sentence false positives), HTML tag/entity stripping on `html_description`, live `useClockPosition` active highlight, calculated durations, 3s-smart Prev/Next chapter skip, and zero-API chapter preview badges in `PodcastsTab`.
+
+### Controller UX, Modals & Performance (`UX`)
+
+- [ ] **UX-01**: Imperative `useVgpOnCancel` hook replaces all 10 broken JSX `vgp_oncancel` props across 8 files; `handleModalCancelEvent` and trigger suppression cover `folderPickerCollection`, `showOnboarding`, `playlistPickerOpen`, `showAddToPlaylistModal`, `jamModalOpen`, and `pendingEngineSwitchDownload`.
+- [ ] **UX-02**: Main modal layout applies React-18-safe `inertProps(blocked)` when overlays are open; `FolderPickerModal` receives initial focus and focus restoration; `SteamMenuPositionPickerModal` is extracted with `<ModalRoot>` and 3 explicit `flow-children="horizontal"` rows.
+- [ ] **UX-03**: `imagePipeline.ts` isolates shared `imgPending` promises from the first caller's `AbortSignal`; closing the modal no longer wipes the global `imgMemoryCache`.
+- [ ] **UX-04**: The 3 parallel `get_status` poll loops (`DeckifyOverlayWrapper`, `QuickAccessMenu`, `usePlaybackStatus`) consolidate onto `src/core/stores/` via a single ref-counted `statusSync.ts` + Decky event bridge (with `mountedRef` guards).
+- [ ] **UX-05**: `useTriggerNavigation.ts` throttles/pauses rAF polling when idle or `document.hidden`; EQ and preamp sliders use trailing coalescing with a consistent 4-part sync signature; `NowPlayingTab` uses `isValidCanvasUrl` and fires `enterPocketMode` once; `modalDrilldowns.ts` adds sequence/unmount guards and `try/catch` (no `"[object Object]"` toasts).
+- [ ] **UX-06**: `LatencyCalibrationModal` has working auto-focus, controller navigation, and audible click playback (`42-UAT` bug); `VolumeBar` has a visible focus halo; `EpisodeRow` avoids nested focusables; hardcoded English QAM/modal strings are migrated to 9-locale `useTranslation()`.
+
+### Full-App UI/UX Visual Revamp (`UI`)
+
+- [ ] **UI-01**: Unified design-token system in `src/shared/theme/` + cleaned `src/core/styles.ts` (fixing `--deckify-surface-hover` / `--gpSystemLightGrey` collision and both double-wrapped `--deckify-focus-ring` sites), CSS Loader compatible, with `tabular-nums`, consistent spacing/radii/typography, and WCAG relative-luminance enforcement (`>= 4.5:1` text / `>= 3.0:1` UI) in `accentTheme.ts`.
+- [ ] **UI-02**: QAM visual & layout revamp (`999.1`): clean 2-row transport controls, promoted `"Open Deckify"` CTA even while playing, removal of `.blur()` on clicks, and crisp card layout inside ~300px sidebar width.
+- [ ] **UI-03**: Expanded Modal shell & `Sidebar` visual revamp with clear visual hierarchy, active tab indicators, high-contrast focus rings, and a refined Now Playing mini-widget.
+- [ ] **UI-04**: `NowPlayingTab`, `LyricsTab`, and `TvSplitView` (10-foot TV) visual revamp featuring clean album-art composition, integrated context chips, refined karaoke/translation typography, and responsive 1280x800 / 1080p / 4K layouts.
+- [ ] **UI-05**: Library, Search, Discovery, Queue, Local Music, Soundtracks, Devices, Stats, and Settings tabs (including `EqBandFaders` with larger touch/D-pad targets) visually aligned to the design system.
+- [ ] **UI-06**: `DeckifyOverlay` & all sub-modals visually refreshed, redundant `backdrop-filter: blur(12px)` over opaque `#0E141B` removed, computed `pointer-events: none` verified by test, and repeated inline styles migrated to `.deckify-*` classes so `dist/index.js <= 1.75 MB`.
+
+### CI Gates, File-Size & Release Hygiene (`CI`)
+
+- [ ] **CI-01**: Split `py_modules/domains/audio/lifecycle.py` (804L) into `spotify_client_lifecycle.py` plus preemptive one-way splits for `settings_rpc_groups.py` (`settings_rpc_validators.py`) and `oauth_server.py` (`oauth_profiles.py`); `check_file_size.py` and `check_import_layering.py` pass with zero new SCC cycles.
+- [ ] **CI-02**: Relocate `check_test_parity.py`'s baseline JSON to a durable path outside `.planning/phases/` and fix all 9 live `ruff` errors.
+- [ ] **CI-03**: Deduplicate `ci.yml` pytest coverage from 8x to 1x (`--all --from-json`); align `release.yml` to Node 22, full verification gates, and gated SSH canary handling.
+- [ ] **CI-04**: Sync all version manifests and documentation to `0.9.0-beta.3` / `0.9.0b3` (`package.json`, `pyproject.toml`, `README*.md`, `CHANGELOG.md`, `site/`, `SECURITY.md`, `docs/COMPATIBILITY.md`).
+- [ ] **CI-05**: Clean up the 3 stale todos in `.planning/todos/pending/` and remove the stale `fuzz.test.ts` console-log allowlist entry in `scripts/check_test_theater.py`.
+- [ ] **CI-06**: Pass live Steam Machine CDP & SSH verification covering `v0.9.0-beta.3` changes (zero-relogin auth persistence across deploy/restart, shared `OAuthQrModal`, `deck:deck 0o600` event socket, zero orphan PIDs, `ModalRoot` / 3x3 grid / computed focus rings, overlay `pointer-events: none`, and modular CDP suite green).
+
+## Future Requirements (v1.0 RC / v1.x)
+
+Deferred items tracked for post-`beta.3` milestones:
+
+- **RC-01**: Close remaining unimpacted legacy `DEF-01`..`DEF-08` hardware UAT items (`v0.9.0-beta.1`).
+- **RC-02**: Execute Phase 47 31-item security/hardware UAT checklist on live hardware.
+- **RC-03**: Confirm Decky `3.3.1` + Steam Stable backward compatibility for `@decky/ui` 5 (Phase 47.5).
+- **RC-04**: Refresh stale Phase 48 verification fingerprint after `v0.9.0-beta.3` contract/i18n updates.
+- **LYR-FUT-01**: Adaptive translation font-size slider for 10-foot TV distances (pending UAT feedback).
+- **POD-FUT-01**: Podcasting 2.0 external RSS chapter artwork.
+
+## Out of Scope
+
+Explicit exclusions & anti-features for `v0.9.0-beta.3`:
+
+| Feature | Reason |
+|---------|--------|
+| Last.fm / ListenBrainz scrobbling (`SCROBBLE-01`) | Permanently removed by user decision (2026-12-13). |
+| New runtime npm/Python dependencies | `dist/index.js` has only `60.94 KB` headroom under `1.75 MB`; pure-stdlib Python invariant applies. |
+| Widespread `backdrop-filter: blur()` on scrollable lists | Degrades Steam Deck handheld APU compositor frame pacing. |
+| Continuous rAF/60 FPS clock ticker in `DeckifyOverlay` | Hurts in-game FPS; overlay lyrics remain strictly discrete `setTimeout`. |
+| `dangerouslySetInnerHTML` for podcast `html_description` | XSS risk; strip HTML tags/entities purely as text. |
+| Word-level karaoke fill on translated/romanized lines | Visually noisy and unsynced against `klyric` word timestamps; use line-level fade. |
+| Global `L2`/`R2` chapter skipping during gameplay | Interferes with in-game triggers; strictly modal-scoped. |
+| Forced playback auto-resume on game exit | Respects manual pause and avoids startling audio after closing a game. |
+
+## Traceability
+
+Populated during roadmap creation (Phases 51+).
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| AUTH-01 | TBD | Pending |
+| AUTH-02 | TBD | Pending |
+| AUTH-03 | TBD | Pending |
+| AUTH-04 | TBD | Pending |
+| AUTH-05 | TBD | Pending |
+| AUTH-06 | TBD | Pending |
+| AUTH-07 | TBD | Pending |
+| AUTH-08 | TBD | Pending |
+| AUDIO-01 | TBD | Pending |
+| AUDIO-02 | TBD | Pending |
+| AUDIO-03 | TBD | Pending |
+| AUDIO-04 | TBD | Pending |
+| AUDIO-05 | TBD | Pending |
+| AUDIO-06 | TBD | Pending |
+| AUDIO-07 | TBD | Pending |
+| AUDIO-08 | TBD | Pending |
+| FEAT-01 | TBD | Pending |
+| FEAT-02 | TBD | Pending |
+| FEAT-03 | TBD | Pending |
+| FEAT-04 | TBD | Pending |
+| FEAT-05 | TBD | Pending |
+| FEAT-06 | TBD | Pending |
+| UX-01 | TBD | Pending |
+| UX-02 | TBD | Pending |
+| UX-03 | TBD | Pending |
+| UX-04 | TBD | Pending |
+| UX-05 | TBD | Pending |
+| UX-06 | TBD | Pending |
+| UI-01 | TBD | Pending |
+| UI-02 | TBD | Pending |
+| UI-03 | TBD | Pending |
+| UI-04 | TBD | Pending |
+| UI-05 | TBD | Pending |
+| UI-06 | TBD | Pending |
+| CI-01 | TBD | Pending |
+| CI-02 | TBD | Pending |
+| CI-03 | TBD | Pending |
+| CI-04 | TBD | Pending |
+| CI-05 | TBD | Pending |
+| CI-06 | TBD | Pending |
+
+**Coverage:**
+- v0.9.0-beta.3 requirements: 40 total (`AUTH` 8, `AUDIO` 8, `FEAT` 6, `UX` 6, `UI` 6, `CI` 6)
+- Mapped to phases: 0
+- Unmapped: 40 (to be mapped during roadmap creation)
+
+---
+*Requirements defined: 2026-12-29*
+*Last updated: 2026-12-29 after initial definition*
