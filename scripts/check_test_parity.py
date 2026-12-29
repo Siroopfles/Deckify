@@ -9,10 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_BASELINE = (
-    ".planning/phases/50-testsuite-herbouw-ci-gates-docs-site-sync/"
-    "50-PARITY-BASELINE.json"
-)
+DEFAULT_BASELINE = "scripts/test_parity_baseline.json"
 
 VITEST_TEST_RE = re.compile(
     r"\b(?:it|test)\s*(?:\.\s*(?:only|concurrent|sequential|each\s*\([^)]*\)))?\s*\("

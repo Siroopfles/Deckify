@@ -17,12 +17,12 @@ import check_test_parity as parity  # noqa: E402
 
 
 class TestCheckTestParity(unittest.TestCase):
-    def test_default_baseline_points_to_phase_50(self) -> None:
-        self.assertIn(
-            "50-testsuite-herbouw-ci-gates-docs-site-sync/50-PARITY-BASELINE.json",
+    def test_default_baseline_points_to_scripts_dir(self) -> None:
+        self.assertEqual(
             parity.DEFAULT_BASELINE,
+            "scripts/test_parity_baseline.json",
         )
-        self.assertNotIn("37-verification-pyramid", parity.DEFAULT_BASELINE)
+        self.assertNotIn(".planning/phases/", parity.DEFAULT_BASELINE)
 
     def test_skips_and_todos_are_excluded_from_vitest_counts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
