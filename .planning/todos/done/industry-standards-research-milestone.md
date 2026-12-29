@@ -2,6 +2,8 @@
 title: Start industry-standards research milestone
 date: 2026-12-03
 priority: high
+status: superseded
+archived_at: 2026-12-29
 audit_acknowledged:
   milestone: v0.7
   at: 2026-12-03
@@ -19,3 +21,7 @@ audit_acknowledged:
 
 - `.planning/notes/industry-standards-modernization.md`
 - `.planning/research/questions.md`
+
+## Archive Note (2026-12-29, Phase 51 / CI-05)
+
+**Superseded:** Superseded by milestones `v0.8.0-beta.6` and `v0.9.0-beta.x`. Archived in `.planning/todos/done/`.

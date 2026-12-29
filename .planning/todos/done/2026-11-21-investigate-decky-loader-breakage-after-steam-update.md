@@ -34,3 +34,5 @@ Executed strictly read-only SSH diagnostics (`BatchMode=yes`, `ConnectTimeout=5`
 **Resolved on live Steam Machine:** Updating Decky Loader to the prerelease branch (`v4.0.0-pre2`, `"branch": 1`) resolved the post-Steam-update breakage. `plugin_loader` is active, Deckify is loaded and responding over RPC, and Steam CEF CDP port `9229` is listening.
 
 **Note:** If the issue still occurs on a separate handheld Steam Deck running Stable Decky Loader, switching that device to the Decky Loader prerelease channel (`v4.0.0-pre2` or newer) and verifying `systemctl is-active plugin_loader` + `127.0.0.1:9229` resolves the same Steam Client update incompatibility.
+
+**Archived (2026-12-29, Phase 51 / CI-05):** Moved from `.planning/todos/pending/` to `.planning/todos/done/` (already resolved on `2026-12-13`).
