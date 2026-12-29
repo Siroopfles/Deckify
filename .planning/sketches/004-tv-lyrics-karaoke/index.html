@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deckify Sketch 004 — 10-Foot TV Split-View &amp; Karaoke Lyrics</title>
+  <link id="theme-link" rel="stylesheet" href="../themes/default.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background: #05070a; color: var(--color-text);
+      font-family: var(--font-sans); -webkit-font-smoothing: antialiased; min-height: 100vh;
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; padding: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* ── Top Harness Bar ── */
+    #variant-nav {
+      position: fixed; top: 0; left: 0; right: 0; min-height: 48px; z-index: 9998;
+      background: rgba(10, 13, 18, 0.96); border-bottom: 1px solid rgba(255,255,255,0.10);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 6px 16px; font-size: 12px;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sketch-badge {
+      font-weight: 700; font-size: 11px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #9aa7b8;
+      padding-right: 10px; border-right: 1px solid rgba(255,255,255,0.12);
+    }
+    .variant-tab {
+      padding: 6px 11px; border-radius: 7px; font-weight: 600; font-size: 12px;
+      color: #b5c0ce; transition: background var(--motion-fast), color var(--motion-fast);
+    }
+    .variant-tab:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .variant-tab.active { background: var(--color-accent); color: var(--color-accent-ink); }
+    .ctrl-select {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+      color: #f4f7fb; border-radius: 7px; padding: 5px 9px; font-size: 11.5px; outline: none;
+    }
+    .ctrl-select option { background: #131a22; color: #f4f7fb; }
+    .ctrl-toggle {
+      padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.15);
+      font-size: 11px; font-weight: 600; color: #d0d8e2; transition: all var(--motion-fast);
+    }
+    .ctrl-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .ctrl-toggle.active { border-color: var(--color-accent); background: rgba(var(--accent-rgb), 0.16); color: #fff; }
+
+    /* ── Focus Halo ── */
+    .focusable {
+      outline: none;
+      transition: background var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+    .focusable:focus-visible, .focusable.sim-focused { box-shadow: var(--focus-ring) !important; z-index: 6; }
+
+    /* ── Stage ── */
+    #stage-wrap { padding: 66px 16px 38px; display: flex; justify-content: center; }
+    #stage {
+      width: 100%; max-width: 1520px; height: 855px;
+      background: var(--color-bg); border-radius: 18px;
+      border: 1px solid var(--color-border-strong);
+      box-shadow: 0 32px 96px rgba(0,0,0,0.75);
+      overflow: hidden; position: relative; display: flex; flex-direction: column;
+      transition: max-width 220ms ease, height 220ms ease;
+    }
+    #stage.vp-deck { max-width: 1280px; height: 800px; }
+    #stage.vp-full { max-width: 100%; height: calc(100vh - 94px); min-height: 680px; border-radius: 12px; }
+    .ambient-wash {
+      position: absolute; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(60% 70% at 24% 38%, rgba(var(--accent-rgb), var(--ambient-opacity)) 0%, transparent 72%),
+        radial-gradient(50% 60% at 78% 28%, rgba(var(--accent-rgb), calc(var(--ambient-opacity) * 0.55)) 0%, transparent 74%);
+      transition: background 420ms ease;
+    }
+
+    /* ── Top Minimal TV Header ── */
+    .tv-topbar {
+      position: relative; z-index: 2; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 28px 8px;
+    }
+    .brand-mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+    .brand-dot {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: var(--color-accent); color: var(--color-accent-ink);
+      display: grid; place-items: center; font-weight: 900; font-size: 13px;
+    }
+    .meta-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 4px 9px; border-radius: 99px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--color-border);
+      color: var(--color-text-muted); font-variant-numeric: tabular-nums;
+    }
+    .meta-badge.accent { color: var(--color-accent); background: rgba(var(--accent-rgb), 0.14); border-color: rgba(var(--accent-rgb), 0.35); }
+
+    /* ── Split Grid Variants ── */
+    .tv-body {
+      position: relative; z-index: 1; flex: 1; min-height: 0;
+      display: grid; gap: 28px; padding: 12px 32px 18px;
+    }
+    .v-a .tv-body { grid-template-columns: 45% minmax(0, 1fr); }
+    .v-b .tv-body { grid-template-columns: 36% minmax(0, 1fr); }
+    .v-c .tv-body { grid-template-columns: 42% minmax(0, 1fr); }
+
+    .tv-left { display: flex; flex-direction: column; justify-content: center; gap: 16px; min-height: 0; }
+    .v-b .tv-left { justify-content: space-between; padding: 12px 0; }
+    .v-c .tv-left { justify-content: flex-start; gap: 14px; }
+
+    .tv-art-lg {
+      width: 280px; height: 280px; border-radius: 22px; overflow: hidden;
+      box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border-strong);
+    }
+    #stage.vp-deck .tv-art-lg { width: 220px; height: 220px; }
+    .tv-art-md {
+      width: 190px; height: 190px; border-radius: 16px; overflow: hidden; flex-shrink: 0;
+      box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border-strong);
+    }
+    .tv-art-sm {
+      width: 100%; max-width: 210px; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden;
+      box-shadow: var(--shadow-md), 0 0 0 1px var(--color-border-strong);
+    }
+    .tv-title { margin: 0; font-size: clamp(24px, 2.5vw, 34px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.08; }
+    .tv-artist { font-size: 16px; color: var(--color-text-muted); margin-top: 3px; }
+    .ctx-row { display: flex; gap: 7px; flex-wrap: wrap; }
+    .ctx-chip {
+      padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+      background: rgba(255,255,255,0.065); border: 1px solid var(--color-border); color: var(--color-text);
+    }
+    .ctx-chip:hover { background: rgba(var(--accent-rgb), 0.16); border-color: rgba(var(--accent-rgb), 0.45); }
+
+    /* ── 16-Band PipeWire Spectrum Visualizer ── */
+    .viz-row {
+      display: flex; align-items: flex-end; gap: 5px; height: 42px;
+      padding: 4px 2px;
+    }
+    .viz-bar {
+      flex: 1; min-width: 4px; border-radius: 4px 4px 2px 2px;
+      background: linear-gradient(180deg, var(--color-accent) 0%, rgba(var(--accent-rgb), 0.35) 100%);
+      height: 18%; transition: height 110ms linear;
+    }
+
+    /* ── Seek & Transport ── */
+    .seek-rail { height: 5px; border-radius: 99px; background: rgba(255,255,255,0.14); position: relative; cursor: pointer; }
+    .seek-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--color-accent); }
+    .seek-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .transport { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--color-border);
+      display: grid; place-items: center; color: var(--color-text);
+    }
+    .icon-btn:hover { background: var(--color-surface-hover); }
+    .play-btn {
+      width: 56px; height: 56px; border-radius: 50%;
+      background: var(--color-accent); color: var(--color-accent-ink);
+      display: grid; place-items: center;
+      box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.35);
+    }
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--color-border); color: var(--color-text-muted);
+    }
+    .pill-btn:hover { background: var(--color-surface-hover); color: #fff; }
+    .pill-btn.active { background: rgba(var(--accent-rgb), 0.16); border-color: rgba(var(--accent-rgb), 0.45); color: var(--color-text); }
+
+    /* ── Studio Cards (Variant C Queue & Variant B Drawer) ── */
+    .studio-card {
+      background: rgba(19, 26, 34, 0.84); border: 1px solid var(--color-border);
+      border-radius: 15px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .studio-head {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--color-text-subtle); display: flex; justify-content: space-between;
+      padding-bottom: 5px; border-bottom: 1px solid var(--color-border);
+    }
+    .q-row { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 8px; text-align: left; width: 100%; }
+    .q-row:hover { background: var(--color-surface-hover); }
+    .q-idx { font-size: 11px; font-weight: 700; color: var(--color-text-subtle); width: 22px; font-variant-numeric: tabular-nums; }
+    .q-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .q-sub { font-size: 11px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .q-dur { margin-left: auto; font-size: 11px; color: var(--color-text-subtle); font-variant-numeric: tabular-nums; }
+
+    /* ── Right Column: Karaoke Lyrics Stage ── */
+    .tv-right { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
+    .v-c .tv-right {
+      background: rgba(19, 26, 34, 0.72); border: 1px solid var(--color-border);
+      border-radius: 20px; padding: 18px 22px;
+    }
+    .lyrics-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .lyrics-scroll {
+      flex: 1; min-height: 0; overflow-y: auto;
+      display: flex; flex-direction: column; justify-content: center; gap: 18px;
+      padding: 10px 8px; scrollbar-width: none;
+    }
+    .v-b .lyrics-scroll { align-items: center; text-align: center; gap: 22px; }
+    .lyric-line {
+      width: 100%; text-align: left; border-radius: 12px; padding: 8px 14px;
+      opacity: 0.42; transform: scale(0.98); transform-origin: left center;
+      transition: opacity 260ms ease, transform 260ms ease, background 200ms ease;
+      position: relative;
+    }
+    .v-b .lyric-line { text-align: center; transform-origin: center center; max-width: 780px; }
+    .v-c .lyric-line.active {
+      background: rgba(var(--accent-rgb), 0.10);
+      border-left: 4px solid var(--color-accent);
+      padding-left: 16px;
+    }
+    .lyric-line:hover { opacity: 0.78; background: rgba(255,255,255,0.04); }
+    .lyric-line.past { opacity: 0.28; }
+    .lyric-line.active { opacity: 1; transform: scale(1.0); }
+
+    /* Source line with word-level klyric sweep (STRICTLY source line only!) */
+    .lyric-src {
+      font-size: clamp(22px, 2.3vw, 31px);
+      font-weight: 800; line-height: 1.24; letter-spacing: -0.02em;
+    }
+    .v-b .lyric-src { font-size: clamp(26px, 2.8vw, 38px); }
+    .lyric-line.active .lyric-src.sweep {
+      background-image: linear-gradient(90deg, var(--color-accent) 0%, #ffffff var(--k-pct, 0%), rgba(255,255,255,0.42) var(--k-pct, 0%), rgba(255,255,255,0.42) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    /* Line-level calm fade ONLY for romanization & translation */
+    .lyric-rom {
+      font-size: 13.5px; font-weight: 600; color: rgba(var(--accent-rgb), 0.90);
+      margin-top: 4px; letter-spacing: 0.01em;
+      transition: opacity 260ms ease;
+    }
+    .lyric-tl {
+      font-size: 16px; font-weight: 500; color: var(--color-text-muted);
+      margin-top: 3px;
+      transition: opacity 260ms ease;
+    }
+    .lyric-line.active .lyric-tl { color: #dbe4ef; }
+    .lyric-ts {
+      position: absolute; right: 12px; top: 10px;
+      font-size: 10px; color: var(--color-text-subtle); font-variant-numeric: tabular-nums;
+      opacity: 0;
+    }
+    .lyric-line:hover .lyric-ts, .lyric-line.active .lyric-ts { opacity: 0.8; }
+
+    /* ── Hint Bar & Toolbar ── */
+    .hint-bar {
+      height: 36px; flex-shrink: 0; border-top: 1px solid var(--color-border);
+      background: rgba(8, 11, 16, 0.90); display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px; font-size: 11.5px; color: var(--color-text-muted); z-index: 3;
+    }
+    .hints { display: flex; align-items: center; gap: 15px; }
+    .hint { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-glyph {
+      display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
+      border-radius: 99px; font-size: 10px; font-weight: 800; background: rgba(255,255,255,0.12); color: #fff;
+    }
+    .btn-glyph.x { background: #3b82f6; color: #fff; }
+    .btn-glyph.y { background: #eab308; color: #161000; }
+    .btn-glyph.b { background: #ef4444; color: #fff; }
+
+    #toast {
+      position: fixed; top: 60px; right: 20px; z-index: 10000;
+      background: #131a22; border: 1px solid rgba(var(--accent-rgb), 0.5); color: #f4f7fb;
+      padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      box-shadow: var(--shadow-md); opacity: 0; transform: translateY(-6px);
+      pointer-events: none; transition: all 180ms ease;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    #sketch-tools {
+      position: fixed; bottom: 14px; right: 14px; z-index: 9999; font-size: 12px;
+      background: rgba(8, 11, 16, 0.92); color: #f4f7fb; border: 1px solid rgba(255,255,255,0.16);
+      padding: 8px 12px; border-radius: 10px; display: flex; align-items: center; gap: 8px; opacity: 0.6;
+      transition: opacity 180ms ease;
+    }
+    #sketch-tools:hover, #sketch-tools.pinned { opacity: 1; }
+    #sketch-tools select, #sketch-tools button {
+      background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14);
+      color: #fff; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px;
+    }
+    #sketch-tools button.active { background: var(--color-accent); color: var(--color-accent-ink); border-color: transparent; }
+    #anno-tip {
+      position: fixed; z-index: 10001; pointer-events: none; background: rgba(0,0,0,0.92);
+      border: 1px solid #f59e0b; color: #fef3c7; font-family: var(--font-mono); font-size: 10.5px;
+      padding: 5px 8px; border-radius: 6px; display: none; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="variant-nav">
+    <div class="nav-group">
+      <span class="sketch-badge">Sketch 004</span>
+      <button class="variant-tab active" data-variant="a" onclick="setVariant('a')">A: Cinema 45/55 Split ★ Selected</button>
+      <button class="variant-tab" data-variant="b" onclick="setVariant('b')">B: Ambient Focus Stage</button>
+      <button class="variant-tab" data-variant="c" onclick="setVariant('c')">C: Living-Room Dashboard</button>
+    </div>
+    <div class="nav-group">
+      <select id="track-select" class="ctrl-select" aria-label="Track">
+        <option value="yoasobi">YOASOBI — 夜に駆ける (CJK + Romaji + NL)</option>
+        <option value="daft">Daft Punk — Instant Crush (EN + NL)</option>
+      </select>
+      <button id="eco-btn" class="ctrl-toggle" onclick="toggleEco()">Eco Motion Off</button>
+      <button id="focus-btn" class="ctrl-toggle" onclick="toggleFocusSim()">Simulate Focus</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <div id="anno-tip"></div>
+
+  <div id="stage-wrap">
+    <div id="stage" class="v-a">
+      <div class="ambient-wash"></div>
+      <div class="tv-topbar">
+        <div class="brand-mark"><span class="brand-dot">D</span>Deckify <span style="font-weight:500;color:var(--color-text-muted);font-size:13px;">· 10-Foot TV Mode</span></div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="meta-badge accent" id="provider-badge">NetEase · klyric + tlyric</span>
+          <span class="meta-badge" id="motion-badge">60 Hz Active Line</span>
+        </div>
+      </div>
+      <div id="tv-body" class="tv-body"></div>
+      <div class="hint-bar">
+        <div class="hints">
+          <span class="hint"><span class="btn-glyph x">X</span>−0.5s Sync</span>
+          <span class="hint"><span class="btn-glyph y">Y</span>+0.5s Sync</span>
+          <span class="hint"><span class="btn-glyph b">B</span>Exit TV Mode</span>
+        </div>
+        <span class="tabular" id="sync-status" style="font-size:11px;opacity:0.75;">Offset: 0.0s · Click any lyric line to seek</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="sketch-tools">
+    <select id="theme-switcher" aria-label="Theme Switcher">
+      <option value="default">Modern Cinema</option>
+      <option value="oled-cinema">OLED Pure Black</option>
+      <option value="steamos-slate">SteamOS Slate</option>
+    </select>
+    <button class="vp-btn active" data-vp="tv" onclick="setViewport('tv')">TV 1920×1080</button>
+    <button class="vp-btn" data-vp="deck" onclick="setViewport('deck')">Deck 1280×800</button>
+    <button class="vp-btn" data-vp="full" onclick="setViewport('full')">Full</button>
+    <button id="anno-btn" onclick="toggleAnnotations()">Inspect</button>
+  </div>
+
+  <script>
+    const ICONS = {
+      play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+      pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>',
+      prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M18.5 6v12L9 12z"/></svg>',
+      next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5.5 6v12L15 12z"/></svg>',
+    };
+
+    function makeArt(c1, c2, c3, label) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+        <defs><linearGradient id="g-${label}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c1}"/><stop offset="55%" stop-color="${c2}"/><stop offset="100%" stop-color="${c3}"/>
+        </linearGradient></defs>
+        <rect width="360" height="360" fill="url(#g-${label})"/>
+        <circle cx="265" cy="100" r="105" fill="rgba(255,255,255,0.12)"/>
+        <text x="28" y="310" fill="rgba(255,255,255,0.92)" font-family="system-ui,sans-serif" font-weight="800" font-size="44">${label}</text>
+      </svg>`;
+      return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    }
+
+    const TRACKS = {
+      yoasobi: {
+        title: "夜に駆ける (Racing Into The Night)",
+        artist: "YOASOBI",
+        album: "THE BOOK",
+        context: "Anime Night Mix",
+        accent: "#a78bfa", rgb: "167, 139, 250", ink: "#120a24",
+        art: makeArt("#2e1065", "#5b21b6", "#a78bfa", "OST"),
+        duration: 261,
+        lines: [
+          { t: 0, end: 5, src: "沈むように溶けてゆくように", rom: "Shizumu you ni tokete yuku you ni", tl: "Alsof we langzaam wegzinken en oplossen" },
+          { t: 5, end: 10, src: "二人だけの空が広がる夜に", rom: "Futari dake no sora ga hirogaru yoru ni", tl: "In de nacht waar de lucht alleen van ons is" },
+          { t: 10, end: 15, src: "「さよなら」だけだった", rom: "\"Sayonara\" dake datta", tl: "Het enige woord was \"vaarwel\"" },
+          { t: 15, end: 20, src: "その一言で全てが分かった", rom: "Sono hitokoto de subete ga wakatta", tl: "Met dat ene woord begreep ik alles" },
+          { t: 20, end: 25, src: "日が沈み出した空と君の姿", rom: "Hi ga shizumidashita sora to kimi no sugata", tl: "De zinkende zon aan de hemel en jouw silhouet" },
+          { t: 25, end: 30, src: "フェンス越しに重なっていた", rom: "Fensu-goshi ni kasanatte ita", tl: "Versmolten samen achter het hekwerk" },
+        ],
+        queue: [
+          { title: "アイドル (Idol)", sub: "YOASOBI · THE BOOK 3", dur: "3:33" },
+          { title: "Kick Back", sub: "Kenshi Yonezu", dur: "3:13" },
+          { title: "Shinunoga E-Wa", sub: "Fujii Kaze", dur: "3:05" },
+        ]
+      },
+      daft: {
+        title: "Instant Crush",
+        artist: "Daft Punk, Julian Casablancas",
+        album: "Random Access Memories",
+        context: "Late Night Synthwave",
+        accent: "#f59e0b", rgb: "245, 158, 11", ink: "#160d00",
+        art: makeArt("#1e1b4b", "#7c2d12", "#f59e0b", "RAM"),
+        duration: 337,
+        lines: [
+          { t: 0, end: 5, src: "I didn't want to be the one to forget", rom: "", tl: "Ik wilde niet degene zijn die het vergat" },
+          { t: 5, end: 10, src: "I thought of everything I'd never regret", rom: "", tl: "Ik dacht aan alles waar ik nooit spijt van zou hebben" },
+          { t: 10, end: 15, src: "A little time with you is all that I get", rom: "", tl: "Even bij jou zijn is alles wat ik krijg" },
+          { t: 15, end: 20, src: "That's all we need because it's all we can take", rom: "", tl: "Dat is genoeg, want meer kunnen we niet aan" },
+          { t: 20, end: 25, src: "One thing I never see the same when you're round", rom: "", tl: "Alles voelt anders wanneer jij er bent" },
+          { t: 25, end: 30, src: "I don't believe in him, his lips on the ground", rom: "", tl: "Ik geloof niet in hem, stil en verslagen" },
+        ],
+        queue: [
+          { title: "Nightcall", sub: "Kavinsky · OutRun", dur: "4:18" },
+          { title: "Resonance", sub: "HOME · Odyssey", dur: "3:32" },
+          { title: "Veridis Quo", sub: "Daft Punk · Discovery", dur: "5:45" },
+        ]
+      }
+    };
+
+    const state = {
+      variant: "a",
+      trackKey: "yoasobi",
+      playing: true,
+      karaoke: true,
+      translation: true,
+      romanize: true,
+      visualizer: true,
+      eco: false,
+      focusSim: false,
+      drawerOpen: false,
+      offsetSec: 0,
+      posSec: 6.2,
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 1900);
+    }
+    function fmt(s) { s = Math.max(0, Math.floor(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }
+
+    function applyAccent() {
+      const t = TRACKS[state.trackKey];
+      document.documentElement.style.setProperty("--color-accent", t.accent);
+      document.documentElement.style.setProperty("--accent-rgb", t.rgb);
+      document.documentElement.style.setProperty("--color-accent-ink", t.ink);
+    }
+
+    function activeLineIdx(t) {
+      const eff = state.posSec + state.offsetSec;
+      for (let i = 0; i < t.lines.length; i++) {
+        if (eff >= t.lines[i].t && eff < t.lines[i].end) return i;
+      }
+      return eff < 0 ? 0 : t.lines.length - 1;
+    }
+
+    function renderToolbar() {
+      const hasRom = state.trackKey === "yoasobi";
+      return `
+        <div class="lyrics-toolbar">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="pill-btn focusable ${state.karaoke ? "active" : ""}" onclick="state.karaoke=!state.karaoke;render()">Karaoke (klyric)</button>
+            <button class="pill-btn focusable ${state.translation ? "active" : ""}" onclick="state.translation=!state.translation;render()">Translation (tlyric)</button>
+            ${hasRom ? `<button class="pill-btn focusable ${state.romanize ? "active" : ""}" onclick="state.romanize=!state.romanize;render()">Romanize</button>` : ""}
+            <button class="pill-btn focusable ${state.visualizer ? "active" : ""}" onclick="state.visualizer=!state.visualizer;render()">16-Band Viz</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="pill-btn focusable" onclick="nudge(-0.5)">X −0.5s</button>
+            <button class="pill-btn focusable" onclick="nudge(0.5)">Y +0.5s</button>
+          </div>
+        </div>`;
+    }
+
+    function renderLyricsLines(t) {
+      const idx = activeLineIdx(t);
+      const line = t.lines[idx];
+      const eff = state.posSec + state.offsetSec;
+      const pct = state.karaoke && !state.eco ? Math.max(0, Math.min(100, ((eff - line.t) / (line.end - line.t)) * 100)) : 100;
+      return t.lines.map((l, i) => {
+        const cls = i === idx ? "active" : i < idx ? "past" : "";
+        const sweep = i === idx && state.karaoke && !state.eco ? "sweep" : "";
+        return `
+          <button class="lyric-line focusable ${cls}" style="--k-pct:${pct.toFixed(1)}%" onclick="seekLine(${l.t})">
+            <span class="lyric-ts">${fmt(l.t)}</span>
+            <div class="lyric-src ${sweep}">${l.src}</div>
+            ${state.romanize && l.rom ? `<div class="lyric-rom">${l.rom}</div>` : ""}
+            ${state.translation && l.tl ? `<div class="lyric-tl">${l.tl}</div>` : ""}
+          </button>`;
+      }).join("");
+    }
+
+    function renderViz() {
+      if (!state.visualizer) return "";
+      return `<div id="viz-row" class="viz-row">${Array.from({length: 16}, () => `<span class="viz-bar"></span>`).join("")}</div>`;
+    }
+
+    function renderQueueCard(t) {
+      return `
+        <div class="studio-card">
+          <div class="studio-head"><span>Up Next · Queue</span><span>${t.queue.length}</span></div>
+          ${t.queue.map((q, i) => `
+            <button class="q-row focusable" onclick="showToast('Playing: ${q.title.replace(/'/g,"\\'")}')">
+              <span class="q-idx">0${i+1}</span>
+              <span style="min-width:0;flex:1;"><div class="q-title">${q.title}</div><div class="q-sub">${q.sub}</div></span>
+              <span class="q-dur">${q.dur}</span>
+            </button>`).join("")}
+        </div>`;
+    }
+
+    function render() {
+      applyAccent();
+      const t = TRACKS[state.trackKey];
+      const stage = document.getElementById("stage");
+      stage.classList.remove("v-a", "v-b", "v-c");
+      stage.classList.add("v-" + state.variant);
+      document.getElementById("motion-badge").textContent = state.eco ? "Eco · Motion Paused" : "rAF Active Line Only";
+      document.getElementById("sync-status").textContent = `Offset: ${state.offsetSec > 0 ? "+" : ""}${state.offsetSec.toFixed(1)}s · Click any lyric line to seek`;
+
+      const pct = (state.posSec / 30) * 100;
+      const seekBlock = `
+        <div>
+          <div class="seek-rail" onclick="seekClick(event,this)"><div class="seek-fill" style="width:${pct}%"></div></div>
+          <div class="seek-times"><span id="pos-txt">${fmt(state.posSec)}</span><span>Demo loop 0:30</span><span>0:30</span></div>
+        </div>`;
+      const transportBlock = `
+        <div class="transport">
+          <button class="icon-btn focusable" onclick="state.posSec=0;render()">${ICONS.prev}</button>
+          <button class="play-btn focusable" onclick="state.playing=!state.playing;render()">${state.playing ? ICONS.pause : ICONS.play}</button>
+          <button class="icon-btn focusable" onclick="switchTrack()">${ICONS.next}</button>
+          ${state.variant === "c" ? `<button class="pill-btn focusable" style="margin-left:auto;" onclick="showToast('Spotify Jam QR opened')">Jam QR</button>` : ""}
+        </div>`;
+
+      let leftHtml = "", rightHtml = "";
+      if (state.variant === "a") {
+        leftHtml = `
+          <div class="tv-art-lg"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+          <div>
+            <h1 class="tv-title">${t.title}</h1>
+            <div class="tv-artist">${t.artist}</div>
+          </div>
+          <div class="ctx-row">
+            <button class="ctx-chip focusable" onclick="showToast('Jump → Artist: ${t.artist}')">${t.artist} ↗</button>
+            <button class="ctx-chip focusable" onclick="showToast('Jump → Album: ${t.album}')">${t.album} ↗</button>
+            <button class="ctx-chip focusable" onclick="showToast('Jump → ${t.context}')">${t.context} ↗</button>
+          </div>
+          ${renderViz()}
+          ${seekBlock}
+          ${transportBlock}`;
+        rightHtml = `${renderToolbar()}<div class="lyrics-scroll">${renderLyricsLines(t)}</div>`;
+      } else if (state.variant === "b") {
+        leftHtml = `
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="tv-art-sm"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+            <div>
+              <h1 class="tv-title" style="font-size:26px;">${t.title}</h1>
+              <div class="tv-artist" style="font-size:14px;">${t.artist}</div>
+            </div>
+            ${renderViz()}
+            ${seekBlock}
+            ${transportBlock}
+          </div>
+          <div>
+            <button class="pill-btn focusable" onclick="state.drawerOpen=!state.drawerOpen;render()">Up Next Queue ${state.drawerOpen ? "▾" : "▸"}</button>
+            ${state.drawerOpen ? `<div style="margin-top:8px;">${renderQueueCard(t)}</div>` : ""}
+          </div>`;
+        rightHtml = `<div class="lyrics-scroll">${renderLyricsLines(t)}</div>${renderToolbar()}`;
+      } else {
+        leftHtml = `
+          <div style="display:flex;align-items:center;gap:16px;">
+            <div class="tv-art-md"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover;" alt="" /></div>
+            <div style="min-width:0;">
+              <h1 class="tv-title" style="font-size:25px;">${t.title}</h1>
+              <div class="tv-artist" style="font-size:14px;margin-bottom:8px;">${t.artist}</div>
+              <div class="ctx-row">
+                <button class="ctx-chip focusable" onclick="showToast('Jump → ${t.album}')">${t.album}</button>
+              </div>
+            </div>
+          </div>
+          ${renderViz()}
+          ${seekBlock}
+          ${transportBlock}
+          ${renderQueueCard(t)}`;
+        rightHtml = `${renderToolbar()}<div class="lyrics-scroll">${renderLyricsLines(t)}</div>`;
+      }
+
+      document.getElementById("tv-body").innerHTML = `<div class="tv-left">${leftHtml}</div><div class="tv-right">${rightHtml}</div>`;
+      if (state.focusSim) {
+        const el = document.querySelector(".lyric-line.active, .play-btn");
+        if (el) el.classList.add("sim-focused");
+      }
+    }
+
+    function setVariant(v) {
+      state.variant = v;
+      document.querySelectorAll(".variant-tab").forEach(t => t.classList.toggle("active", t.dataset.variant === v));
+      render();
+    }
+    function switchTrack() {
+      state.trackKey = state.trackKey === "yoasobi" ? "daft" : "yoasobi";
+      document.getElementById("track-select").value = state.trackKey;
+      state.posSec = 6.2;
+      render();
+    }
+    function nudge(d) {
+      state.offsetSec = Number((state.offsetSec + d).toFixed(1));
+      showToast(`Lyrics sync offset: ${state.offsetSec > 0 ? "+" : ""}${state.offsetSec.toFixed(1)}s`);
+      render();
+    }
+    function seekLine(sec) {
+      state.posSec = sec;
+      render();
+    }
+    function seekClick(ev, el) {
+      const r = el.getBoundingClientRect();
+      state.posSec = Math.max(0, Math.min(29.9, ((ev.clientX - r.left) / r.width) * 30));
+      render();
+    }
+    function toggleEco() {
+      state.eco = !state.eco;
+      document.getElementById("eco-btn").classList.toggle("active", state.eco);
+      showToast(state.eco ? "Eco Motion OFF — rAF paused" : "Active-line klyric sweep ON");
+      render();
+    }
+    function toggleFocusSim() {
+      state.focusSim = !state.focusSim;
+      document.getElementById("focus-btn").classList.toggle("active", state.focusSim);
+      render();
+    }
+    function setViewport(vp) {
+      const stage = document.getElementById("stage");
+      stage.classList.remove("vp-deck", "vp-full");
+      if (vp === "deck") stage.classList.add("vp-deck");
+      if (vp === "full") stage.classList.add("vp-full");
+      document.querySelectorAll(".vp-btn").forEach(b => b.classList.toggle("active", b.dataset.vp === vp));
+    }
+
+    document.getElementById("track-select").addEventListener("change", e => {
+      state.trackKey = e.target.value; state.posSec = 6.2; render();
+    });
+    document.getElementById("theme-switcher").addEventListener("change", e => {
+      document.getElementById("theme-link").href = `../themes/${e.target.value}.css`;
+      showToast(`Theme: ${e.target.options[e.target.selectedIndex].text}`);
+    });
+
+    let annoOn = false;
+    function toggleAnnotations() {
+      annoOn = !annoOn;
+      document.getElementById("anno-btn").classList.toggle("active", annoOn);
+      document.getElementById("sketch-tools").classList.toggle("pinned", annoOn);
+      if (!annoOn) document.getElementById("anno-tip").style.display = "none";
+    }
+    document.addEventListener("mousemove", e => {
+      const tip = document.getElementById("anno-tip");
+      if (!annoOn) return;
+      const el = e.target;
+      if (!el || el.closest("#sketch-tools") || el.closest("#variant-nav")) { tip.style.display = "none"; return; }
+      const cs = getComputedStyle(el);
+      tip.textContent = `${el.tagName.toLowerCase()} | ${cs.fontSize} · pad ${cs.padding}\nrad ${cs.borderRadius} · fg ${cs.color}\nbg ${cs.backgroundColor}`;
+      tip.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + "px";
+      tip.style.top = Math.min(window.innerHeight - 70, e.clientY + 14) + "px";
+      tip.style.display = "block";
+    });
+
+    // Smooth active-line klyric sweep + lightweight visualizer loop (paused when eco === true)
+    let lastTs = performance.now();
+    let lastIdx = -1;
+    function tick(now) {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+      if (state.playing) {
+        state.posSec = (state.posSec + dt) % 30;
+        const t = TRACKS[state.trackKey];
+        const idx = activeLineIdx(t);
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          render();
+        } else {
+          const line = t.lines[idx];
+          const eff = state.posSec + state.offsetSec;
+          const pct = Math.max(0, Math.min(100, ((eff - line.t) / (line.end - line.t)) * 100));
+          const activeSrc = document.querySelector(".lyric-line.active .lyric-src.sweep");
+          if (activeSrc) activeSrc.closest(".lyric-line").style.setProperty("--k-pct", pct.toFixed(1) + "%");
+          const fill = document.querySelector(".seek-fill");
+          if (fill) fill.style.width = ((state.posSec / 30) * 100).toFixed(1) + "%";
+          const posTxt = document.getElementById("pos-txt");
+          if (posTxt) posTxt.textContent = fmt(state.posSec);
+        }
+        if (state.visualizer && !state.eco) {
+          document.querySelectorAll("#viz-row .viz-bar").forEach((bar, i) => {
+            const h = 16 + Math.abs(Math.sin(now / 190 + i * 0.65)) * 78;
+            bar.style.height = h.toFixed(0) + "%";
+          });
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    render();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
