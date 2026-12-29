@@ -287,7 +287,12 @@ class SessionBookmarkManagerBase:
     async def _fetch_remote_player(self, token: str) -> dict[str, Any] | None:  # pragma: no cover -- overridden
         return None
 
-    async def _invoke_play_tracks(self, context_uri: str, offset_uri: str, position_ms: int) -> dict[str, Any]:  # pragma: no cover -- overridden
+    async def _invoke_play_tracks(  # pragma: no cover -- overridden
+        self,
+        context_uri: str,
+        offset_uri: str,
+        position_ms: int,
+    ) -> dict[str, Any]:
         return {"ok": False, "error": "play_tracks not configured"}
 
     async def on_poll_network_result(self, ok: bool) -> dict[str, Any] | None:

@@ -70,9 +70,7 @@ ALLOWLIST_SYS_MODULES: dict[str, int] = {
 }
 
 # Check 4: console.log in test files (plan 50-04)
-ALLOWLIST_CONSOLE_LOG: dict[str, int] = {
-    "src/core/fuzz.test.ts": 1,  # plan 50-04
-}
+ALLOWLIST_CONSOLE_LOG: dict[str, int] = {}
 
 # Check 5: patch / patch.object on ._private without `-- <reason>` (plans 50-04..50-08)
 ALLOWLIST_PRIVATE_PATCH: dict[str, int] = {
