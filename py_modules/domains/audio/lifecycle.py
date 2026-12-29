@@ -23,6 +23,7 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import DECK_UID, PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.domains.audio import spotify_client_lifecycle as _spotify_client_lifecycle
 from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs_content
 from py_modules.integrations.cdp import client as _cdp_client
 
@@ -33,8 +34,8 @@ def _m(name: str, default, plugin_or_ctx=None):
     return resolve_dep(name, default, plugin_or_ctx)
 
 
-_KWIN_BIN = "/usr/bin/kwin_wayland"
-_FLATPAK_BIN = "/usr/bin/flatpak"
+_KWIN_BIN = _spotify_client_lifecycle._KWIN_BIN
+_FLATPAK_BIN = _spotify_client_lifecycle._FLATPAK_BIN
 
 
 def _is_verified_librespot_pid(pid, proc_root: str = "/proc") -> bool:
@@ -122,280 +123,61 @@ def _prepare_librespot_cache_dir(cache_dir: str | None = None) -> str:
 
 def _write_spotify_client_prefs(self) -> None:
     """Write audio quality and playback settings to the Official Spotify Client prefs files."""
-    try:
-        if os.path.islink(_m("SPOTIFY_CLIENT_CONFIG_DIR", SPOTIFY_CLIENT_CONFIG_DIR)):
-            decky.logger.warning("Refusing to write Spotify prefs through symlinked config dir")
-            return
-        os.makedirs(_m("SPOTIFY_CLIENT_CONFIG_DIR", SPOTIFY_CLIENT_CONFIG_DIR), exist_ok=True)
-        quality = str(self._settings.get("audio_quality", "320")).lower()
-        gapless = bool(self._settings.get("gapless", True))
-        normalisation = bool(self._settings.get("normalisation", True))
-        crossfade_seconds = int(self._settings.get("crossfade_seconds", 0) or 0)
-
-        target_files = [os.path.join(_m("SPOTIFY_CLIENT_CONFIG_DIR", SPOTIFY_CLIENT_CONFIG_DIR), "prefs")]
-        users_dir = os.path.join(_m("SPOTIFY_CLIENT_CONFIG_DIR", SPOTIFY_CLIENT_CONFIG_DIR), "Users")
-        if os.path.isdir(users_dir) and not os.path.islink(users_dir):
-            for user_sub in os.listdir(users_dir):
-                sub_path = os.path.join(users_dir, user_sub)
-                if os.path.isdir(sub_path) and not os.path.islink(sub_path):
-                    target_files.append(os.path.join(sub_path, "prefs"))
-
-        nofollow = getattr(os, "O_NOFOLLOW", 0)
-        is_root = hasattr(os, "geteuid") and os.geteuid() == 0
-        for pfile in target_files:
-            if os.path.islink(pfile):
-                decky.logger.warning("Skipping symlinked Spotify prefs file: %s", pfile)
-                continue
-            existing = ""
-            if _m("os", os).path.isfile(pfile):
-                try:
-                    rfd = os.open(pfile, os.O_RDONLY | nofollow)
-                    with os.fdopen(rfd, "r", encoding="utf-8", errors="ignore") as f:
-                        existing = f.read()
-                except Exception as _exc:
-                    decky.logger.debug(f'[lifecycle:69] suppressed error: {_exc}')
-            updated = _update_spotify_prefs_content(
-                existing, quality, gapless, normalisation, crossfade_seconds=crossfade_seconds
-            )
-            wfd = os.open(pfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o600)
-            try:
-                if is_root and hasattr(os, "chown"):  # pragma: no cover -- root-only chown on SteamOS
-                    with contextlib.suppress(Exception):
-                        os.chown(wfd, DECK_UID, DECK_UID)
-                with os.fdopen(wfd, "w", encoding="utf-8") as f:
-                    wfd = -1
-                    f.write(updated)
-            finally:
-                if wfd >= 0:
-                    os.close(wfd)
-    except Exception as e:
-        decky.logger.warning("Failed to write Spotify client prefs: %s", e)
+    return _spotify_client_lifecycle._write_spotify_client_prefs(
+        self,
+        m_fn=_m,
+        os_mod=os,
+        decky_mod=decky,
+        config_dir=SPOTIFY_CLIENT_CONFIG_DIR,
+        update_prefs_fn=_update_spotify_prefs_content,
+    )
 
 
 async def _sync_spotify_client_quality_cdp(self, quality: str) -> None:
     """Apply streaming quality live inside the running Official Spotify Client via SettingsAPI."""
-    if not self._spotify_client_process or self._spotify_client_process.poll() is not None:
-        return
-    enum_map = {"96": 2, "160": 3, "320": 4, "lossless": 5}
-    q_enum = enum_map.get(str(quality).lower(), 4)
-    expr = f"""
-    (async () => {{
-      const mainEl = document.getElementById('main');
-      if (!mainEl) return false;
-      const rk = Object.keys(mainEl).find(k => k.startsWith('__reactContainer'));
-      const q = [mainEl[rk]];
-      const visited = new Set();
-      let reg = null;
-      while (q.length > 0 && visited.size < 1000) {{
-        const curr = q.shift();
-        if (!curr || visited.has(curr)) continue;
-        visited.add(curr);
-        let m = curr.memoizedState;
-        while (m) {{
-          if (m.memoizedState && typeof m.memoizedState === 'object') {{
-            const val = m.memoizedState;
-            if (val._map && val._map instanceof Map) {{ reg = val._map; break; }}
-            if (val.value && typeof val.value.getRegistry === 'function') {{
-              reg = val.value.getRegistry()._map; break;
-            }}
-          }}
-          m = m.next;
-        }}
-        if (reg) break;
-        if (curr.child) q.push(curr.child);
-        if (curr.sibling) q.push(curr.sibling);
-      }}
-      if (!reg) return false;
-      for (const [k, v] of reg.entries()) {{
-        if (String(k.description) === 'SettingsAPI') {{
-          const s = v.instance;
-          if (s.quality && s.quality.streamingQuality && typeof s.quality.streamingQuality.setValue === 'function') {{
-            await s.quality.streamingQuality.setValue({q_enum});
-            return true;
-          }}
-        }}
-      }}
-      return false;
-    }})()
-    """
-    try:
-        await _m("_exec", _exec)(_cdp_evaluate, expr, SPOTIFY_CDP_PORT, None, 4.0, timeout=5)
-    except Exception as e:
-        decky.logger.debug("CDP quality sync failed: %s", e)
+    return await _spotify_client_lifecycle._sync_spotify_client_quality_cdp(
+        self,
+        quality,
+        m_fn=_m,
+        decky_mod=decky,
+        exec_fn=_exec,
+        cdp_eval_fn=_cdp_evaluate,
+        cdp_port=SPOTIFY_CDP_PORT,
+    )
 
 
 async def _sync_spotify_client_crossfade_cdp(self, crossfade_seconds: int) -> None:
     """Apply crossfade duration live inside the running Official Spotify Client via SettingsAPI."""
-    if not self._spotify_client_process or self._spotify_client_process.poll() is not None:
-        return
-    cf_sec = max(0, min(12, int(crossfade_seconds)))
-    cf_enabled = "true" if cf_sec > 0 else "false"
-    cf_ms = cf_sec * 1000
-    expr = f"""
-    (async () => {{
-      const mainEl = document.getElementById('main');
-      if (!mainEl) return false;
-      const rk = Object.keys(mainEl).find(k => k.startsWith('__reactContainer'));
-      const q = [mainEl[rk]];
-      const visited = new Set();
-      let reg = null;
-      while (q.length > 0 && visited.size < 1000) {{
-        const curr = q.shift();
-        if (!curr || visited.has(curr)) continue;
-        visited.add(curr);
-        let m = curr.memoizedState;
-        while (m) {{
-          if (m.memoizedState && typeof m.memoizedState === 'object') {{
-            const val = m.memoizedState;
-            if (val._map && val._map instanceof Map) {{ reg = val._map; break; }}
-            if (val.value && typeof val.value.getRegistry === 'function') {{
-              reg = val.value.getRegistry()._map; break;
-            }}
-          }}
-          m = m.next;
-        }}
-        if (reg) break;
-        if (curr.child) q.push(curr.child);
-        if (curr.sibling) q.push(curr.sibling);
-      }}
-      if (!reg) return false;
-      for (const [k, v] of reg.entries()) {{
-        if (String(k.description) === 'SettingsAPI') {{
-          const s = v.instance;
-          try {{
-            if (s.audio?.crossfade && typeof s.audio.crossfade.setValue === 'function') {{
-              await s.audio.crossfade.setValue({cf_enabled});
-            }}
-          }} catch (_) {{}}
-          try {{
-            if (s.audio?.crossfadeTime && typeof s.audio.crossfadeTime.setValue === 'function') {{
-              await s.audio.crossfadeTime.setValue({cf_ms});
-            }}
-          }} catch (_) {{}}
-          try {{
-            if (s.playback?.crossfade && typeof s.playback.crossfade.setValue === 'function') {{
-              await s.playback.crossfade.setValue({cf_sec});
-            }}
-          }} catch (_) {{}}
-          return true;
-        }}
-      }}
-      return false;
-    }})()
-    """
-    try:
-        await _m("_exec", _exec)(_cdp_evaluate, expr, SPOTIFY_CDP_PORT, None, 4.0, timeout=5)
-    except Exception as e:
-        decky.logger.debug("CDP crossfade sync failed: %s", e)
+    return await _spotify_client_lifecycle._sync_spotify_client_crossfade_cdp(
+        self,
+        crossfade_seconds,
+        m_fn=_m,
+        decky_mod=decky,
+        exec_fn=_exec,
+        cdp_eval_fn=_cdp_evaluate,
+        cdp_port=SPOTIFY_CDP_PORT,
+    )
 
 
 async def start_spotify_client(self) -> dict:
     """Start the Official Spotify Linux Client headless in the background (stopping librespot first)."""
-    # Cleanly stop librespot so both engines never run simultaneously
-    await self._stop_monitor()
-    await self._kill_librespot()
-
-    if self._spotify_client_process and self._spotify_client_process.poll() is None:
-        return {"ok": True, "message": "already running", "audio_backend": "spotify_client"}
-
-    await self._kill_spotify_client()
-    self._write_spotify_client_prefs()
-
-    is_lossless = self._settings.get("audio_quality") == "lossless" and bool(
-        self._settings.get("bit_perfect_clock", True)
+    return await _spotify_client_lifecycle.start_spotify_client(
+        self,
+        m_fn=_m,
+        decky_mod=decky,
+        asyncio_mod=asyncio,
+        subprocess_mod=subprocess,
+        glob_mod=glob,
+        build_cmd_fn=_build_deck_command,
+        exec_fn=_exec,
+        cdp_client_mod=_cdp_client,
+        flatpak_id=SPOTIFY_FLATPAK_ID,
+        cdp_port=SPOTIFY_CDP_PORT,
     )
-    await self._configure_pipewire_clock(is_lossless)
-
-    try:
-        before_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
-        kwin_cmd, kwin_env = _m("_build_deck_command", _build_deck_command)(
-            [
-                _KWIN_BIN,
-                "--virtual",
-                "--xwayland",
-                "--socket",
-                "wayland-spotify",
-                "--width",
-                "1280",
-                "--height",
-                "800",
-            ]
-        )
-        self._kwin_process = _m("subprocess", subprocess).Popen(
-            kwin_cmd,
-            env=kwin_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        # Wait up to 3s for virtual Xwayland socket
-        disp = ":2"
-        for _ in range(15):
-            await _m("asyncio", asyncio).sleep(0.2)
-            after_x = set(_m("glob", glob).glob("/tmp/.X11-unix/X*"))  # nosec B108 - standard X11 Unix socket directory
-            new_x = sorted(after_x - before_x)
-            if new_x:
-                candidate = ":" + new_x[0].split("X")[-1]
-                if re.fullmatch(r":[0-9]+", candidate):
-                    disp = candidate
-                break
-        if not re.fullmatch(r":[0-9]+", disp):  # pragma: no cover -- disp initialized to :2 and regex-guarded
-            disp = ":2"
-        self._virtual_display = disp
-
-        sp_cmd, sp_env = _m("_build_deck_command", _build_deck_command)(
-            [
-                _FLATPAK_BIN,
-                "run",
-                "--nosocket=wayland",
-                f"--env=DISPLAY={disp}",
-                "--command=/app/extra/bin/spotify",
-                SPOTIFY_FLATPAK_ID,
-                f"--remote-debugging-port={SPOTIFY_CDP_PORT}",
-            ],
-            extra_env={"DISPLAY": disp},
-        )
-        sp_env.pop("WAYLAND_DISPLAY", None)
-        decky.logger.info("Starting Official Spotify Client on virtual display %s", disp)
-        self._spotify_client_process = _m("subprocess", subprocess).Popen(
-            sp_cmd,
-            env=sp_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except Exception as e:
-        msg = f"Failed to start Official Spotify Client: {e}"
-        decky.logger.error(msg)
-        await self._kill_spotify_client()
-        await decky.emit("librespot_status", {"running": False, "error": msg, "audio_backend": "spotify_client"})
-        return {"ok": False, "error": msg}
-
-    self._last_event = None
-    self._pa_volume_boosted = False
-    self._stopping = False
-    self._start_monitor()
-    ready_res = await _m("_exec", _exec)(_cdp_client.wait_for_cdp_ready, timeout=12.0)
-    if not isinstance(ready_res, dict) or not ready_res.get("ok"):
-        decky.logger.warning(
-            "Spotify CDP readiness wait timed out: %s",
-            ready_res.get("error") if isinstance(ready_res, dict) else "unknown",
-        )
-    await decky.emit("librespot_status", {"running": True, "error": None, "audio_backend": "spotify_client"})
-    decky.logger.info(
-        "Official Spotify Client started, pid=%d display=%s", self._spotify_client_process.pid, self._virtual_display
-    )
-    return {"ok": True, "pid": self._spotify_client_process.pid, "audio_backend": "spotify_client"}
 
 
 async def stop_spotify_client(self) -> dict:
-    self._stopping = True
-    try:
-        await self._stop_monitor()
-        await self._kill_spotify_client()
-        self._last_event = None
-        await decky.emit("librespot_status", {"running": False, "error": None, "audio_backend": "spotify_client"})
-        return {"ok": True}
-    finally:
-        self._stopping = False
+    return await _spotify_client_lifecycle.stop_spotify_client(self, decky_mod=decky)
 
 
 async def start_librespot(self) -> dict:
@@ -544,78 +326,28 @@ async def _wait_proc_nonblocking(proc, timeout: float) -> None:
 
 
 def _kill_stale_kwin_spotify():
-    """Terminate orphaned virtual kwin_wayland instances for Deckify's wayland-spotify socket.
-
-    Strictly checks /proc/<pid>/cmdline for 'kwin_wayland', '--virtual', and
-    'wayland-spotify' tokens so a real Desktop Mode kwin_wayland or Steam
-    compositor is never signalled.
-    """
-    proc_root = "/proc"
-    if not _m("os", os).path.isdir(proc_root):
-        return 0
-    my_pid = _m("os", os).getpid()
-    killed = 0
-    for entry in _m("os", os).listdir(proc_root):
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        if pid <= 1 or pid == my_pid:
-            continue
-        try:
-            with open(os.path.join(proc_root, entry, "cmdline"), "rb") as f:
-                raw = f.read()
-        except OSError:
-            continue
-        if not raw:
-            continue
-        tokens = [t.decode("utf-8", errors="ignore") for t in raw.split(b"\x00") if t]
-        if (
-            any(os.path.basename(t) == "kwin_wayland" for t in tokens)
-            and "--virtual" in tokens
-            and "wayland-spotify" in tokens
-        ):
-            decky.logger.info("Stopping stale virtual kwin_wayland pid=%d (wayland-spotify)", pid)
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                _m("os", os).kill(pid, 15)  # SIGTERM
-                killed += 1
-    if killed:
-        _m("time", time).sleep(0.5)
-    return killed
+    """Terminate orphaned virtual kwin_wayland instances for Deckify's wayland-spotify socket."""
+    return _spotify_client_lifecycle._kill_stale_kwin_spotify(
+        m_fn=_m,
+        os_mod=os,
+        decky_mod=decky,
+        time_mod=time,
+    )
 
 
 async def _kill_spotify_client(self):
     """Cleanly terminate the Official Spotify Client Flatpak and its virtual KWin display."""
-    sp_proc = self._spotify_client_process
-    self._spotify_client_process = None
-    if sp_proc and sp_proc.poll() is None:
-        decky.logger.info("Stopping Official Spotify Client pid=%d", sp_proc.pid)
-        try:
-            sp_proc.terminate()
-            await _wait_proc_nonblocking(sp_proc, 3)
-        except Exception:
-            with contextlib.suppress(Exception):
-                sp_proc.kill()
-    try:
-        cmd, env = _m("_build_deck_command", _build_deck_command)([_FLATPAK_BIN, "kill", SPOTIFY_FLATPAK_ID])
-        await _m("_exec", _exec)(lambda: subprocess.run(cmd, env=env, capture_output=True), timeout=4)
-    except Exception as _exc:
-        decky.logger.debug(f'[lifecycle:443] suppressed error: {_exc}')
-
-    kw_proc = self._kwin_process
-    self._kwin_process = None
-    self._virtual_display = None
-    if kw_proc and kw_proc.poll() is None:
-        try:
-            kw_proc.terminate()
-            await _wait_proc_nonblocking(kw_proc, 3)
-        except Exception:
-            with contextlib.suppress(Exception):
-                kw_proc.kill()
-    # Also clean up orphaned virtual kwin_wayland processes from a prior plugin reload
-    try:
-        await _m("_exec", _exec)(_kill_stale_kwin_spotify, timeout=3)
-    except Exception as _exc:
-        decky.logger.debug(f"[lifecycle] stale kwin cleanup skipped: {_exc}")
+    return await _spotify_client_lifecycle._kill_spotify_client(
+        self,
+        m_fn=_m,
+        decky_mod=decky,
+        subprocess_mod=subprocess,
+        build_cmd_fn=_build_deck_command,
+        exec_fn=_exec,
+        wait_proc=_wait_proc_nonblocking,
+        kill_stale_fn=_kill_stale_kwin_spotify,
+        flatpak_id=SPOTIFY_FLATPAK_ID,
+    )
 
 
 async def _kill_librespot(self):
