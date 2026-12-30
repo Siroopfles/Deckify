@@ -24,7 +24,7 @@ jobs:
           version: 9
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -34,13 +34,43 @@ jobs:
       - run: pnpm run codegen:check
       - run: pnpm run lint
       - run: pnpm run typecheck
-      - run: pnpm run test:all
+      - name: Lint Python (ruff)
+        run: ruff check .
+      - name: Check file-size budgets
+        run: python3 scripts/check_file_size.py
+      - name: Check Python import layering
+        run: python3 scripts/check_import_layering.py
+      - name: Check test parity
+        run: python3 scripts/check_test_parity.py
+      - name: Check test theater
+        run: python3 scripts/check_test_theater.py
+      - name: Check real sleeps in tests
+        run: python3 scripts/check_test_theater.py --check-sleeps
+      - name: Run Vitest with coverage
+        run: pnpm exec vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary
+      - name: Run pytest pyramid with unified coverage config
+        run: python3 -m pytest tests/unit tests/contract tests/integration tests/e2e --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage/coverage.json
+      - name: Coverage ratchet (all layers)
+        run: python3 scripts/check_coverage_ratchet.py --all --from-json coverage/coverage.json
+      - name: Build frontend bundle
+        run: pnpm run build
+      - name: Check bundle budget
+        run: pnpm run check:bundle
       - name: Verify mutation gate config
         run: python3 scripts/run_mutation_gates.py --check-config
       - name: Verify live canary script and compatibility matrix
+        env:
+          DECKIFY_CANARY_SSH_HOST: ${{ secrets.DECKIFY_CANARY_SSH_HOST }}
+          DECKIFY_CANARY_SSH_KEY: ${{ secrets.DECKIFY_CANARY_SSH_KEY }}
+          CANARY_RUNNER_ENABLED: ${{ vars.CANARY_RUNNER_ENABLED }}
         run: |
           test -f docs/COMPATIBILITY.md
-          bash scripts/steam-machine-test.sh --verify-only
+          if [ -n "${DECKIFY_CANARY_SSH_HOST:-}" ] && [ -n "${DECKIFY_CANARY_SSH_KEY:-}" ] && [ "${CANARY_RUNNER_ENABLED:-}" = "true" ]; then
+            bash scripts/steam-machine-test.sh
+          else
+            echo "SSH canary secrets/var absent; running offline --verify-only preflight."
+            bash scripts/steam-machine-test.sh --verify-only
+          fi
 
   build-librespot:
     name: Build librespot
@@ -96,7 +126,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -128,7 +158,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
