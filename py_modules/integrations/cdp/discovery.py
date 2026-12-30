@@ -10,26 +10,24 @@ from py_modules.integrations.cdp.client import (
     _strip_html,
     evaluate_with_registry,
 )
-from py_modules.integrations.cdp.discovery_dom import (
-    _AI_DJ_NAME_RE as _AI_DJ_NAME_RE,
-    _AI_DJ_PLAYLIST_ID as _AI_DJ_PLAYLIST_ID,
-    _BLEND_NAME_RE as _BLEND_NAME_RE,
-    _BROWSE_CAT_ID_RE as _BROWSE_CAT_ID_RE,
-    _BROWSE_CATEGORIES_BODY_JS as _BROWSE_CATEGORIES_BODY_JS,
-    _BROWSE_CATEGORIES_DOM_JS as _BROWSE_CATEGORIES_DOM_JS,
-    _BROWSE_JUNK_IDS as _BROWSE_JUNK_IDS,
-    _CATEGORY_PLAYLISTS_DOM_JS as _CATEGORY_PLAYLISTS_DOM_JS,
-    _CDP_SEARCH_BODY_JS as _CDP_SEARCH_BODY_JS,
-    _CORE_MIX_NAME_RE as _CORE_MIX_NAME_RE,
-    _DAYLIST_PLAYLIST_ID as _DAYLIST_PLAYLIST_ID,
-    _DAYLIST_SUBTITLE_RE as _DAYLIST_SUBTITLE_RE,
-    _GENERIC_MIX_NAME_RE as _GENERIC_MIX_NAME_RE,
-    _HOME_MIX_CAP as _HOME_MIX_CAP,
-    _HOME_MIX_ID_RE as _HOME_MIX_ID_RE,
-    _HOME_MIX_NAME_RE as _HOME_MIX_NAME_RE,
-    _HOME_MIXES_DOM_JS as _HOME_MIXES_DOM_JS,
-    _classify_discovery_kind as _classify_discovery_kind,
-)
+from py_modules.integrations.cdp.discovery_dom import _AI_DJ_NAME_RE as _AI_DJ_NAME_RE
+from py_modules.integrations.cdp.discovery_dom import _AI_DJ_PLAYLIST_ID as _AI_DJ_PLAYLIST_ID
+from py_modules.integrations.cdp.discovery_dom import _BLEND_NAME_RE as _BLEND_NAME_RE
+from py_modules.integrations.cdp.discovery_dom import _BROWSE_CAT_ID_RE as _BROWSE_CAT_ID_RE
+from py_modules.integrations.cdp.discovery_dom import _BROWSE_CATEGORIES_BODY_JS as _BROWSE_CATEGORIES_BODY_JS
+from py_modules.integrations.cdp.discovery_dom import _BROWSE_CATEGORIES_DOM_JS as _BROWSE_CATEGORIES_DOM_JS
+from py_modules.integrations.cdp.discovery_dom import _BROWSE_JUNK_IDS as _BROWSE_JUNK_IDS
+from py_modules.integrations.cdp.discovery_dom import _CATEGORY_PLAYLISTS_DOM_JS as _CATEGORY_PLAYLISTS_DOM_JS
+from py_modules.integrations.cdp.discovery_dom import _CDP_SEARCH_BODY_JS as _CDP_SEARCH_BODY_JS
+from py_modules.integrations.cdp.discovery_dom import _CORE_MIX_NAME_RE as _CORE_MIX_NAME_RE
+from py_modules.integrations.cdp.discovery_dom import _DAYLIST_PLAYLIST_ID as _DAYLIST_PLAYLIST_ID
+from py_modules.integrations.cdp.discovery_dom import _DAYLIST_SUBTITLE_RE as _DAYLIST_SUBTITLE_RE
+from py_modules.integrations.cdp.discovery_dom import _GENERIC_MIX_NAME_RE as _GENERIC_MIX_NAME_RE
+from py_modules.integrations.cdp.discovery_dom import _HOME_MIX_CAP as _HOME_MIX_CAP
+from py_modules.integrations.cdp.discovery_dom import _HOME_MIX_ID_RE as _HOME_MIX_ID_RE
+from py_modules.integrations.cdp.discovery_dom import _HOME_MIX_NAME_RE as _HOME_MIX_NAME_RE
+from py_modules.integrations.cdp.discovery_dom import _HOME_MIXES_DOM_JS as _HOME_MIXES_DOM_JS
+from py_modules.integrations.cdp.discovery_dom import _classify_discovery_kind as _classify_discovery_kind
 
 # Serialize DOM navigation scripts that mutate window History (INT-27).
 _DOM_NAV_LOCK = threading.Lock()

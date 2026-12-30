@@ -30,26 +30,26 @@ from py_modules.integrations.spotify.auth import (
     _spotify_token_request,
 )
 from py_modules.integrations.spotify.client import _spotify_api_request
+from py_modules.integrations.spotify.oauth_html import _CLIENT_ID_HEX_RE as _CLIENT_ID_HEX_RE
+from py_modules.integrations.spotify.oauth_html import OAUTH_MAX_HEADER_BYTES as OAUTH_MAX_HEADER_BYTES
+from py_modules.integrations.spotify.oauth_html import OAUTH_READ_TIMEOUT_SECONDS as OAUTH_READ_TIMEOUT_SECONDS
 from py_modules.integrations.spotify.oauth_html import (
-    _CLIENT_ID_HEX_RE as _CLIENT_ID_HEX_RE,
-    OAUTH_MAX_HEADER_BYTES as OAUTH_MAX_HEADER_BYTES,
-    OAUTH_READ_TIMEOUT_SECONDS as OAUTH_READ_TIMEOUT_SECONDS,
     PENDING_CLIENT_ID_MAX_BODY_BYTES as PENDING_CLIENT_ID_MAX_BODY_BYTES,
-    _build_redirect_header as _build_redirect_header,
-    _build_spotify_auth_url as _build_spotify_auth_url,
-    _close_writer as _close_writer,
-    _completion_page_html as _completion_page_html,
-    _continue_form_html as _continue_form_html,
-    _landing_page_html as _landing_page_html,
-    _mask_client_id as _mask_client_id,
-    _parse_request_head as _parse_request_head,
-    _pending_submitted_page_html as _pending_submitted_page_html,
-    _read_http_head as _read_http_head,
-    _read_request_body as _read_request_body,
-    _send_html as _send_html,
-    _send_http_response as _send_http_response,
-    _valid_session_nonce as _valid_session_nonce,
 )
+from py_modules.integrations.spotify.oauth_html import _build_redirect_header as _build_redirect_header
+from py_modules.integrations.spotify.oauth_html import _build_spotify_auth_url as _build_spotify_auth_url
+from py_modules.integrations.spotify.oauth_html import _close_writer as _close_writer
+from py_modules.integrations.spotify.oauth_html import _completion_page_html as _completion_page_html
+from py_modules.integrations.spotify.oauth_html import _continue_form_html as _continue_form_html
+from py_modules.integrations.spotify.oauth_html import _landing_page_html as _landing_page_html
+from py_modules.integrations.spotify.oauth_html import _mask_client_id as _mask_client_id
+from py_modules.integrations.spotify.oauth_html import _parse_request_head as _parse_request_head
+from py_modules.integrations.spotify.oauth_html import _pending_submitted_page_html as _pending_submitted_page_html
+from py_modules.integrations.spotify.oauth_html import _read_http_head as _read_http_head
+from py_modules.integrations.spotify.oauth_html import _read_request_body as _read_request_body
+from py_modules.integrations.spotify.oauth_html import _send_html as _send_html
+from py_modules.integrations.spotify.oauth_html import _send_http_response as _send_http_response
+from py_modules.integrations.spotify.oauth_html import _valid_session_nonce as _valid_session_nonce
 
 OAUTH_IDLE_TIMEOUT_SECONDS = 300
 OAUTH_TIMEOUT_SECONDS = OAUTH_IDLE_TIMEOUT_SECONDS

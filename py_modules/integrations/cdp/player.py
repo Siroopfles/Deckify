@@ -8,15 +8,13 @@ from py_modules.integrations.cdp.client import (
     _strip_html,
     evaluate_with_registry,
 )
-from py_modules.integrations.cdp.jam import (
-    _EXTRACT_JAM_JOIN_URL_JS as _EXTRACT_JAM_JOIN_URL_JS,
-    _normalize_jam_guests as _normalize_jam_guests,
-    _normalize_jam_response as _normalize_jam_response,
-    _validate_jam_join_url as _validate_jam_join_url,
-    end_spotify_jam as _end_spotify_jam,
-    get_jam_status as _get_jam_status,
-    start_spotify_jam as _start_spotify_jam,
-)
+from py_modules.integrations.cdp.jam import _EXTRACT_JAM_JOIN_URL_JS as _EXTRACT_JAM_JOIN_URL_JS
+from py_modules.integrations.cdp.jam import _normalize_jam_guests as _normalize_jam_guests
+from py_modules.integrations.cdp.jam import _normalize_jam_response as _normalize_jam_response
+from py_modules.integrations.cdp.jam import _validate_jam_join_url as _validate_jam_join_url
+from py_modules.integrations.cdp.jam import end_spotify_jam as _end_spotify_jam
+from py_modules.integrations.cdp.jam import get_jam_status as _get_jam_status
+from py_modules.integrations.cdp.jam import start_spotify_jam as _start_spotify_jam
 
 
 def cdp_set_playback_speed(

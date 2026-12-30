@@ -15,19 +15,17 @@ from py_modules.core.async_utils import _maybe_await
 from py_modules.core.config import _exec, _save_settings, decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.features.equalizer import EQ_PRESETS, clamp_eq_bands
-from py_modules.features.soundtrack_helpers import (
-    MAX_APP_ID as MAX_APP_ID,
-    MAX_PLAYLISTS as MAX_PLAYLISTS,
-    MAX_STR as MAX_STR,
-    VALID_EXIT_POLICIES as VALID_EXIT_POLICIES,
-    VALID_MODES as VALID_MODES,
-    VALID_RESUME_MODES as VALID_RESUME_MODES,
-    _PROFILE_DEFAULTS as _PROFILE_DEFAULTS,
-    _clean_str as _clean_str,
-    _clean_uri as _clean_uri,
-    _sanitize_cover_url as _sanitize_cover_url,
-    validate_app_id as validate_app_id,
-)
+from py_modules.features.soundtrack_helpers import _PROFILE_DEFAULTS as _PROFILE_DEFAULTS
+from py_modules.features.soundtrack_helpers import MAX_APP_ID as MAX_APP_ID
+from py_modules.features.soundtrack_helpers import MAX_PLAYLISTS as MAX_PLAYLISTS
+from py_modules.features.soundtrack_helpers import MAX_STR as MAX_STR
+from py_modules.features.soundtrack_helpers import VALID_EXIT_POLICIES as VALID_EXIT_POLICIES
+from py_modules.features.soundtrack_helpers import VALID_MODES as VALID_MODES
+from py_modules.features.soundtrack_helpers import VALID_RESUME_MODES as VALID_RESUME_MODES
+from py_modules.features.soundtrack_helpers import _clean_str as _clean_str
+from py_modules.features.soundtrack_helpers import _clean_uri as _clean_uri
+from py_modules.features.soundtrack_helpers import _sanitize_cover_url as _sanitize_cover_url
+from py_modules.features.soundtrack_helpers import validate_app_id as validate_app_id
 from py_modules.integrations.spotify.client import _spotify_api_request
 from py_modules.integrations.steam import vdf_parser
 

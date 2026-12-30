@@ -17,34 +17,32 @@ from py_modules.core.config import (
 from py_modules.core.decky_shim import decky
 from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.audio.engine import _set_pactl_sink_input
-from py_modules.features.equalizer_config import (
-    EQ_BAND_FREQS as EQ_BAND_FREQS,
-    EQ_CONF_PATH as EQ_CONF_PATH,
-    EQ_OUTPUT_MEDIA_NAME as EQ_OUTPUT_MEDIA_NAME,
-    EQ_OUTPUT_NODE_NAME as EQ_OUTPUT_NODE_NAME,
-    EQ_PRESETS as EQ_PRESETS,
-    EQ_SINK_NAME as EQ_SINK_NAME,
-    PACTL_BIN as PACTL_BIN,
-    PIPEWIRE_BIN as PIPEWIRE_BIN,
-    PREAMP_MAX_DB as PREAMP_MAX_DB,
-    PREAMP_MIN_DB as PREAMP_MIN_DB,
-    PW_CLI_BIN as PW_CLI_BIN,
-    PW_DUMP_BIN as PW_DUMP_BIN,
-    _PW_CLI_THROTTLE_S as _PW_CLI_THROTTLE_S,
-    _SAVE_DEBOUNCE_S as _SAVE_DEBOUNCE_S,
-    _SETTINGS_DIR as _SETTINGS_DIR,
-    _SINK_NAME_RE as _SINK_NAME_RE,
-    _compute_preamp_mult as _compute_preamp_mult,
-    _is_valid_sink_name as _is_valid_sink_name,
-    build_pw_cli_params as build_pw_cli_params,
-    clamp_eq_bands as clamp_eq_bands,
-    clamp_preamp_db as clamp_preamp_db,
-    compute_preamp_db as compute_preamp_db,
-    generate_filter_chain_conf as generate_filter_chain_conf,
-    is_clipping_warning as is_clipping_warning,
-    parse_eq_node_id as parse_eq_node_id,
-    resolve_effective_preamp_db as resolve_effective_preamp_db,
-)
+from py_modules.features.equalizer_config import _PW_CLI_THROTTLE_S as _PW_CLI_THROTTLE_S
+from py_modules.features.equalizer_config import _SAVE_DEBOUNCE_S as _SAVE_DEBOUNCE_S
+from py_modules.features.equalizer_config import _SETTINGS_DIR as _SETTINGS_DIR
+from py_modules.features.equalizer_config import _SINK_NAME_RE as _SINK_NAME_RE
+from py_modules.features.equalizer_config import EQ_BAND_FREQS as EQ_BAND_FREQS
+from py_modules.features.equalizer_config import EQ_CONF_PATH as EQ_CONF_PATH
+from py_modules.features.equalizer_config import EQ_OUTPUT_MEDIA_NAME as EQ_OUTPUT_MEDIA_NAME
+from py_modules.features.equalizer_config import EQ_OUTPUT_NODE_NAME as EQ_OUTPUT_NODE_NAME
+from py_modules.features.equalizer_config import EQ_PRESETS as EQ_PRESETS
+from py_modules.features.equalizer_config import EQ_SINK_NAME as EQ_SINK_NAME
+from py_modules.features.equalizer_config import PACTL_BIN as PACTL_BIN
+from py_modules.features.equalizer_config import PIPEWIRE_BIN as PIPEWIRE_BIN
+from py_modules.features.equalizer_config import PREAMP_MAX_DB as PREAMP_MAX_DB
+from py_modules.features.equalizer_config import PREAMP_MIN_DB as PREAMP_MIN_DB
+from py_modules.features.equalizer_config import PW_CLI_BIN as PW_CLI_BIN
+from py_modules.features.equalizer_config import PW_DUMP_BIN as PW_DUMP_BIN
+from py_modules.features.equalizer_config import _compute_preamp_mult as _compute_preamp_mult
+from py_modules.features.equalizer_config import _is_valid_sink_name as _is_valid_sink_name
+from py_modules.features.equalizer_config import build_pw_cli_params as build_pw_cli_params
+from py_modules.features.equalizer_config import clamp_eq_bands as clamp_eq_bands
+from py_modules.features.equalizer_config import clamp_preamp_db as clamp_preamp_db
+from py_modules.features.equalizer_config import compute_preamp_db as compute_preamp_db
+from py_modules.features.equalizer_config import generate_filter_chain_conf as generate_filter_chain_conf
+from py_modules.features.equalizer_config import is_clipping_warning as is_clipping_warning
+from py_modules.features.equalizer_config import parse_eq_node_id as parse_eq_node_id
+from py_modules.features.equalizer_config import resolve_effective_preamp_db as resolve_effective_preamp_db
 
 
 class EqualizerManager:

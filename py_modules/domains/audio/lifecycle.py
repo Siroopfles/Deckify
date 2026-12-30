@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import glob
 import os
-import re
 import socket
 import subprocess
 import time

@@ -168,7 +168,7 @@ def _build_redirect_header(auth_url: str) -> bytes:
         "X-Frame-Options: DENY\r\n"
         "X-Content-Type-Options: nosniff\r\n"
         "Connection: close\r\n\r\n"
-    ).encode("utf-8")
+    ).encode()
 
 
 async def _read_http_head(reader, deadline: float, max_bytes: int = OAUTH_MAX_HEADER_BYTES) -> bytes | None:

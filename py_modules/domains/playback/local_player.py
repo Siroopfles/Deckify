@@ -23,10 +23,10 @@ from py_modules.core.paths import resolve_allowed_user_dir
 from py_modules.core.storage import get_active_storage
 from py_modules.domains.playback.fsm import get_playback_fsm
 from py_modules.domains.playback.local_player_paths import (
-    _DECODER_BIN_DIRS as _DECODER_BIN_DIRS,
+    _DECK_UID as _DECK_UID,
 )
 from py_modules.domains.playback.local_player_paths import (
-    _DECK_UID as _DECK_UID,
+    _DECODER_BIN_DIRS as _DECODER_BIN_DIRS,
 )
 from py_modules.domains.playback.local_player_paths import (
     _IPC_READ_LIMIT as _IPC_READ_LIMIT,

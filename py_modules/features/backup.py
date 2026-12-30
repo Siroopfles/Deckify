@@ -22,26 +22,24 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import DECK_HOME
 from py_modules.core.paths import resolve_safe_cache_path
-from py_modules.features.backup_sanitize import (
-    BACKUP_FILENAME_RE as BACKUP_FILENAME_RE,
-    BACKUP_SCHEMA_VERSION as BACKUP_SCHEMA_VERSION,
-    LAYOUT_PROFILE_SETTING_KEYS as LAYOUT_PROFILE_SETTING_KEYS,
-    LAYOUT_PROTECTED_LOCAL_KEYS as LAYOUT_PROTECTED_LOCAL_KEYS,
-    MAX_BACKUP_BYTES as MAX_BACKUP_BYTES,
-    PRESERVED_LOCAL_SETTING_KEYS as PRESERVED_LOCAL_SETTING_KEYS,
-    REDACTED_SETTING_KEYS as REDACTED_SETTING_KEYS,
-    VALID_BACKUP_SCOPES as VALID_BACKUP_SCOPES,
-    _clamp_eq_bands as _clamp_eq_bands,
-    _compute_backup_sha256 as _compute_backup_sha256,
-    _compute_listening_hours as _compute_listening_hours,
-    _detect_source_device as _detect_source_device,
-    _hashable_folder_id as _hashable_folder_id,
-    _merge_playlist_folders as _merge_playlist_folders,
-    _sanitize_game_profiles as _sanitize_game_profiles,
-    _sanitize_lyrics_offsets as _sanitize_lyrics_offsets,
-    _sanitize_playlist_folders as _sanitize_playlist_folders,
-    _sanitize_ui_state as _sanitize_ui_state,
-)
+from py_modules.features.backup_sanitize import BACKUP_FILENAME_RE as BACKUP_FILENAME_RE
+from py_modules.features.backup_sanitize import BACKUP_SCHEMA_VERSION as BACKUP_SCHEMA_VERSION
+from py_modules.features.backup_sanitize import LAYOUT_PROFILE_SETTING_KEYS as LAYOUT_PROFILE_SETTING_KEYS
+from py_modules.features.backup_sanitize import LAYOUT_PROTECTED_LOCAL_KEYS as LAYOUT_PROTECTED_LOCAL_KEYS
+from py_modules.features.backup_sanitize import MAX_BACKUP_BYTES as MAX_BACKUP_BYTES
+from py_modules.features.backup_sanitize import PRESERVED_LOCAL_SETTING_KEYS as PRESERVED_LOCAL_SETTING_KEYS
+from py_modules.features.backup_sanitize import REDACTED_SETTING_KEYS as REDACTED_SETTING_KEYS
+from py_modules.features.backup_sanitize import VALID_BACKUP_SCOPES as VALID_BACKUP_SCOPES
+from py_modules.features.backup_sanitize import _clamp_eq_bands as _clamp_eq_bands
+from py_modules.features.backup_sanitize import _compute_backup_sha256 as _compute_backup_sha256
+from py_modules.features.backup_sanitize import _compute_listening_hours as _compute_listening_hours
+from py_modules.features.backup_sanitize import _detect_source_device as _detect_source_device
+from py_modules.features.backup_sanitize import _hashable_folder_id as _hashable_folder_id
+from py_modules.features.backup_sanitize import _merge_playlist_folders as _merge_playlist_folders
+from py_modules.features.backup_sanitize import _sanitize_game_profiles as _sanitize_game_profiles
+from py_modules.features.backup_sanitize import _sanitize_lyrics_offsets as _sanitize_lyrics_offsets
+from py_modules.features.backup_sanitize import _sanitize_playlist_folders as _sanitize_playlist_folders
+from py_modules.features.backup_sanitize import _sanitize_ui_state as _sanitize_ui_state
 from py_modules.features.stats import StatsTracker
 
 BACKUPS_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "backups")
