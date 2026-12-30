@@ -1,53 +1,48 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.9.0-beta.3",
+  "milestone": "v0.9.0-beta.3 — Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp",
   "phases": [
     {
-      "number": "46",
-      "name": "Stop de Bloeding — Data-Loss, Shutdown, Loops & Release-Integriteit",
+      "number": "51",
+      "name": "CI Gate Recovery & Preemptive Backend Splits",
       "status": "complete"
     },
     {
-      "number": "47",
-      "name": "Security & `_root`-Hardening",
-      "status": "complete"
+      "number": "52",
+      "name": "Contracts, Auth Persistence & Shared OAuthQrModal",
+      "status": "pending"
     },
     {
-      "number": "47.5",
-      "name": "Decky Loader 4 / `@decky/ui` 5-compatibiliteit",
-      "status": "complete"
+      "number": "53",
+      "name": "Backend Silent Breakages & Audio/PipeWire Hardening",
+      "status": "pending"
     },
     {
-      "number": "48",
-      "name": "Contract-, Codegen- & i18n-Unificatie",
-      "status": "complete"
+      "number": "54",
+      "name": "Frontend Core Consolidation, Controller UX & Modal Fixes",
+      "status": "pending"
     },
     {
-      "number": "49",
-      "name": "Performance, Batterijduur, SteamOS UX, Stabiliteit & God-Component Splits",
-      "status": "complete"
+      "number": "55",
+      "name": "Playback & Content Features (Context Jump, Lyrics & Podcast Chapters)",
+      "status": "pending"
     },
     {
-      "number": "50",
-      "name": "Testsuite-Herbouw, CI-Gates, Docs & Site-Sync",
-      "status": "complete"
+      "number": "56",
+      "name": "Full-App UI/UX Visual Revamp & Design-System Migration",
+      "status": "pending"
     },
     {
-      "number": "50.1",
-      "name": "Monolith Decomposition & Dead-Code Cleanup",
-      "status": "complete"
-    },
-    {
-      "number": "50.1.1",
-      "name": "Address v0.9.0-beta.2 tech debt",
-      "status": "complete"
+      "number": "57",
+      "name": "Release Hygiene, Version Sync & Live Steam Machine Verification",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 52)",
+    "reason": "Phase 2 of 7 — needs a plan"
   },
-  "updated_at": "2026-12-29T00:29:01.360Z"
+  "updated_at": "2026-12-30T13:04:24.929Z"
 }
