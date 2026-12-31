@@ -22,7 +22,11 @@ from py_modules.core.config import (
 from py_modules.core.config import _build_deck_command as _default_build_deck_command
 from py_modules.core.config import _exec as _default_exec
 from py_modules.core.decky_shim import decky
-from py_modules.core.supervisor import spawn_supervised
+from py_modules.core.supervisor import (
+    register_supervised_process,
+    spawn_supervised,
+    unregister_supervised_process,
+)
 from py_modules.integrations.mpris.dbus_wire import (
     MPRIS_BUS_NAME,
     NO_TRACK_PATH,
@@ -348,7 +352,14 @@ class MprisBridge:
             try:
                 cmd, env = _build_deck_command([mpris_proxy_bin])
                 env.pop("LD_LIBRARY_PATH", None)
-                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                proc = subprocess.Popen(
+                    cmd,
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                register_supervised_process(self._plugin, proc)
                 self._proxy_proc = proc
                 self._proxy_running = True
                 self._proxy_managed = True
@@ -363,6 +374,7 @@ class MprisBridge:
         if self._proxy_proc is not None:
             proc = self._proxy_proc
             self._proxy_proc = None
+            unregister_supervised_process(self._plugin, proc)
             await self._terminate_popen_async(proc)
         self._proxy_running = False
         self._proxy_managed = False

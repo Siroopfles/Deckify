@@ -22,6 +22,7 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import DECK_UID, PULSE_SERVER, decky
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.core.supervisor import register_supervised_process, unregister_supervised_process
 from py_modules.domains.audio import spotify_client_lifecycle as _spotify_client_lifecycle
 from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs_content
 from py_modules.integrations.cdp import client as _cdp_client
@@ -279,6 +280,7 @@ async def start_librespot(self) -> dict:
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+        register_supervised_process(self, self._process)
     except Exception as e:
         msg = f"Failed to start librespot: {e}"
         decky.logger.error(msg)
@@ -354,6 +356,7 @@ async def _kill_librespot(self):
     if proc is None:
         return
     self._process = None
+    unregister_supervised_process(self, proc)
 
     if proc.poll() is not None:
         self._clear_pid()
