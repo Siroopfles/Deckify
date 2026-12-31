@@ -269,8 +269,8 @@ async def factory_reset(
         plugin._settings = copy.deepcopy(DEFAULT_SETTINGS)
         plugin._access_token = None
         plugin._refresh_token = None
-        if hasattr(plugin, "_token_expires"):
-            plugin._token_expires = 0
+        plugin._token_expires_at = 0
+        plugin._token_retry_at = 0
         profiles_mgr = getattr(plugin, "_profiles_manager", None)
         if profiles_mgr is not None:
             if hasattr(profiles_mgr, "_profiles"):

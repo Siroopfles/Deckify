@@ -237,6 +237,17 @@ def save_tokens(tokens: dict[str, Any], tokens_file: str | None = None) -> None:
     atomic_write_json(target, payload, mode=0o600)
 
 
+def clear_tokens(tokens_file: str | None = None) -> None:
+    """Remove persisted OAuth tokens JSON file if present (no zombie tokens)."""
+    target = tokens_file or TOKENS_FILE
+    try:
+        os.unlink(target)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        decky.logger.warning("clear_tokens failed for %s: %s", target, exc)
+
+
 def _clamp_with_field_meta(domain: str, field_name: str, value: Any, default: Any) -> Any:
     meta = SETTINGS_FIELD_META.get((domain, field_name))
     if meta is None:

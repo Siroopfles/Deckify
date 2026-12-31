@@ -16,6 +16,7 @@ from py_modules.core.config import (
     SPOTIFY_AUTH_URL,
     SPOTIFY_SCOPES,
     _save_settings,
+    clear_tokens,
 )
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
@@ -218,6 +219,12 @@ async def _logout_spotify_locked(self) -> dict:
     for key in ("access_token", "refresh_token", "token_expires_at"):
         self._settings.pop(key, None)
     _m("_save_settings", _save_settings)(self._settings)
+    _m("clear_tokens", clear_tokens)()
+    _update_active_profile_tokens(
+        self,
+        {"access_token": "", "refresh_token": "", "token_expires_at": 0},
+        "clear logout tokens",
+    )
     decky.logger.info("Spotify logged out, tokens and client_id cleared")
     return {"ok": True}
 
@@ -581,6 +588,7 @@ async def _ensure_token(self) -> str | None:
                 for key in ("access_token", "refresh_token", "token_expires_at"):
                     self._settings.pop(key, None)
                 _m("_save_settings", _save_settings)(self._settings)
+                _m("clear_tokens", clear_tokens)()
                 _update_active_profile_tokens(
                     self,
                     {"access_token": "", "refresh_token": "", "token_expires_at": 0},

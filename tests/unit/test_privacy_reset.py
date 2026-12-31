@@ -85,7 +85,8 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
                 _settings={"device_name": "Custom"},
                 _access_token="abc",
                 _refresh_token="def",
-                _token_expires=12345,
+                _token_expires_at=12345,
+                _token_retry_at=67890,
             )
 
             result = await factory_reset(plugin, preserve_backups=True, paths=paths)
@@ -96,7 +97,8 @@ class TestPrivacyReset(unittest.IsolatedAsyncioTestCase):
             plugin.stop_librespot.assert_awaited_once()
             self.assertIsNone(plugin._access_token)
             self.assertIsNone(plugin._refresh_token)
-            self.assertEqual(plugin._token_expires, 0)
+            self.assertEqual(plugin._token_expires_at, 0)
+            self.assertEqual(plugin._token_retry_at, 0)
             poll_task.cancel.assert_called_once()
 
             self.assertFalse(os.path.exists(paths["tokens_path"]))

@@ -10,7 +10,7 @@ from typing import Any
 
 from py_modules.core import settings_rpc
 from py_modules.core.circuit_breaker import rpc_safe
-from py_modules.core.config import SETTINGS_FILE
+from py_modules.core.config import SETTINGS_FILE, clear_tokens
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _exec
 from py_modules.core.profiles import MAX_PROFILES, ProfileManager, sanitize_profile_id
@@ -300,6 +300,7 @@ class SettingsRpcMixin:
                 self._access_token = None
                 self._refresh_token = None
                 self._token_expires_at = 0
+                clear_tokens()
                 if storage is not None and hasattr(storage, "set_active_profile_id"):
                     with contextlib.suppress(Exception):
                         await asyncio.to_thread(storage.set_active_profile_id, "default")
