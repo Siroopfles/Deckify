@@ -27,6 +27,7 @@ export interface InteractiveRowProps {
   onBlur?: () => void;
   active?: boolean;
   suppressFocusHalo?: boolean;
+  className?: string;
   style?: CSSProperties;
   tabIndex?: number;
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
@@ -110,6 +111,7 @@ export function InteractiveRow({
   onBlur,
   active,
   suppressFocusHalo,
+  className,
   style,
   tabIndex,
   onKeyDown,
@@ -132,14 +134,8 @@ export function InteractiveRow({
   };
   const showFocus = focused && !suppressFocusHalo;
   const showHighlight = (focused || hovered) && !suppressFocusHalo;
-  const handleFocus = () => {
-    setFocused(true);
-    onFocus?.();
-  };
-  const handleBlur = () => {
-    setFocused(false);
-    onBlur?.();
-  };
+  const handleFocus = () => { setFocused(true); onFocus?.(); };
+  const handleBlur = () => { setFocused(false); onBlur?.(); };
   return (
     <Focusable
       noFocusRing
@@ -149,6 +145,7 @@ export function InteractiveRow({
       data-deckify-label={dataDeckifyLabel}
       data-row-key={dataRowKey}
       data-testid={dataTestId}
+      className={className}
       data-deckify-focused={showFocus ? "true" : undefined}
       onClick={handleActivate}
       onActivate={handleActivate}
@@ -188,6 +185,7 @@ export interface DeckifyPillButtonProps {
   onClick: (e?: ClickEventLike) => void;
   active?: boolean;
   disabled?: boolean;
+  className?: string;
   style?: CSSProperties;
   "data-testid"?: string;
   "aria-label"?: string;
@@ -202,6 +200,7 @@ export function DeckifyPillButton({
   onClick,
   active = false,
   disabled = false,
+  className,
   style,
   "data-testid": testId,
   "aria-label": ariaLabel,
@@ -211,6 +210,7 @@ export function DeckifyPillButton({
     <DialogButton
       data-testid={testId}
       aria-label={ariaLabel}
+      className={className}
       disabled={disabled}
       onClick={onClick}
       onGamepadFocus={() => setFocused(true)}

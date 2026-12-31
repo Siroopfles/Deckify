@@ -73,18 +73,9 @@ function renderDualLyricText(
   if (!romanizeEnabled || !romanized) return <span>{text}</span>;
   if (displayStyle === "romanized_only") return <span>{romanized}</span>;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-      <span style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}>{text}</span>
-      <span
-        style={{
-          fontSize: 18,
-          fontWeight: 400,
-          opacity: 0.75,
-          lineHeight: 1.4,
-          overflowWrap: "anywhere",
-          wordBreak: "break-word",
-        }}
-      >
+    <div className="deckify-flex-col" style={{ gap: 4, minWidth: 0 }}>
+      <span className="deckify-lyric-line">{text}</span>
+      <span className="deckify-lyric-translation" style={{ fontSize: "calc(18px * var(--deckify-scale, 1))", fontWeight: 400, opacity: 0.75, lineHeight: 1.4 }}>
         {romanized}
       </span>
     </div>
@@ -131,14 +122,10 @@ const TV_LYRICS_PANE_STYLE: CSSProperties = {
   flex: "1 1 60%",
   minHeight: 0,
   minWidth: 0,
-  background: "var(--deckify-surface, #1C1C1C)",
-  borderRadius: 16,
-  padding: 16,
+  padding: "calc(16px * var(--deckify-scale, 1))",
   overflowY: "auto",
   overflowX: "hidden",
-  display: "flex",
-  flexDirection: "column",
-  gap: 12,
+  gap: "calc(12px * var(--deckify-scale, 1))",
 };
 
 function renderTvKaraokeWords(
@@ -312,7 +299,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   const plainLines = !hasSynced && plainLyrics ? plainLyrics.split("\n") : [];
 
   return (
-    <div data-testid="tv-lyrics-pane" tabIndex={0} style={TV_LYRICS_PANE_STYLE}>
+    <div data-testid="tv-lyrics-pane" tabIndex={0} className="deckify-card deckify-flex-col" style={TV_LYRICS_PANE_STYLE}>
       {loadingLyrics && !hasSynced && plainLines.length === 0 && <SkeletonLyrics />}
       {effectiveSyncedLyrics.map((line, idx) => (
         <TvSyncedLyricRow
@@ -385,7 +372,7 @@ const TvRightPane: FC<TvRightPaneProps> = ({
   const visibleQueue = queueTracks.slice(0, showLyricsRegion ? 4 : 10);
 
   return (
-    <div data-testid="tv-right-pane" style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+    <div data-testid="tv-right-pane" className="deckify-flex-col" style={{ flex: 1, minWidth: 0, minHeight: 0, gap: "calc(16px * var(--deckify-scale, 1))" }}>
       {showLyricsRegion && (
         <TvLyricsSection
           syncedLyrics={syncedLyrics}
@@ -458,6 +445,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
     <div
       data-testid="tv-split-view"
       data-active-tab={activeTab}
+      className="deckify-tv"
       onKeyDown={(e) => {
         resetIdleTimer();
         if (e?.key === "Escape" || e?.key === "Backspace") onExitTvMode?.();
@@ -466,10 +454,9 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       onFocus={resetIdleTimer}
       style={{
         ...getSemanticThemeVars(),
-        width: "100%", height: "100%", background: "var(--deckify-bg, #121212)", color: "var(--deckify-text, #FFFFFF)",
-        fontSize: "calc(16px * var(--deckify-scale, 1))",
-        padding: 24, boxSizing: "border-box", display: "flex", flexDirection: "column",
-        gap: 24, opacity: burnInGuardEnabled && isIdleDimmed ? 0.72 : 1,
+        width: "100%", fontSize: "calc(16px * var(--deckify-scale, 1))",
+        padding: "calc(24px * var(--deckify-scale, 1))", boxSizing: "border-box",
+        gap: "calc(24px * var(--deckify-scale, 1))", opacity: burnInGuardEnabled && isIdleDimmed ? 0.72 : 1,
         transition: "opacity 800ms ease", overflow: "hidden",
       }}
     >
@@ -482,7 +469,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
           onCycleVisualizerStyle={onCycleVisualizerStyle} onOpenJamModal={onOpenJamModal}
           onExitTvMode={onExitTvMode}
         />
-        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: 32 }}>
+        <div className="deckify-tv-split" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", gap: "calc(32px * var(--deckify-scale, 1))" }}>
           <TvLeftPane
             status={status} currentPositionMs={currentPositionMs} clockController={clockController}
             visualizerEnabled={effectiveVisualizerEnabled} visualizerStyle={visualizerStyle}

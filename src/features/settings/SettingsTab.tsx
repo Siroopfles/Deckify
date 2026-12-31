@@ -118,7 +118,7 @@ function renderSearchResultsView(searchResults: SettingsEntry[], t: ReturnType<t
       ) : (
         searchResults.map((entry) => (
           <div key={entry.id} data-testid={`settings-search-match-${entry.id}`}>
-            <div data-testid={`settings-search-category-label-${entry.id}`} style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--deckify-text-muted, #B8BCBF)", marginBottom: 4 }}>
+            <div className="deckify-section-label" data-testid={`settings-search-category-label-${entry.id}`} style={{ fontSize: 11, marginBottom: 4 }}>
               {t(getCategoryLabelKey(entry.categoryId))}
             </div>
             {entry.node}
@@ -194,7 +194,7 @@ export const SettingsTab: FC<SettingsTabProps> = (props) => {
     <Focusable flow-children="column" onButtonDown={handleButtonDown} {...({ vgp_onbuttondown: handleButtonDown } as Record<string, unknown>)} style={{ maxWidth: 960, width: "100%" }}>
       <style>{SETTINGS_SEARCH_STYLE}</style>
       <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>{t("settings.pageTitle")}</h2>
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+      <Focusable className="deckify-flex-row" flow-children="horizontal" style={{ gap: 8, marginBottom: 12 }}>
         <div data-deckify-settings-search="true" style={{ flex: 1, minWidth: 0 }}>
           <TextField {...({ "data-testid": "settings-search-input" } as Record<string, unknown>)} value={searchQuery} onChange={(e: unknown) => setSearchQuery(getTextFieldValue(e))} bShowClearAction={false} placeholder={t("settingsCategories.searchPlaceholder")} />
         </div>

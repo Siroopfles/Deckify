@@ -86,10 +86,10 @@ function renderAlbumListRow({
         <FaCompactDisc size={20} color="#888" style={{ flexShrink: 0 }} />
       )}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-        <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 700 }}>
           {alb.name}
         </div>
-        <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate deckify-muted deckify-tabular" style={{ fontSize: 11 }}>
           {alb.artist} · {alb.track_count || 0} tracks
         </div>
       </div>
@@ -223,18 +223,18 @@ function renderAlbumHeader({
   const offlineInfo = getItemOfflineInfo(activeAlbum, offlineDownloads);
   return (
     <div>
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16, flexWrap: "wrap" }}>
+      <Focusable className="deckify-flex-row" flow-children="horizontal" style={{ gap: 14, marginBottom: 16, flexWrap: "wrap" }}>
         <InteractiveRow onClick={onCloseAlbum} style={{ minHeight: 36, padding: "4px 16px", fontSize: 12, flexShrink: 0 }}>
           ← Back (B)
         </InteractiveRow>
         <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          <div className="deckify-flex-row" style={{ gap: 8, minWidth: 0 }}>
+            <h2 className="deckify-truncate" style={{ fontSize: 20, fontWeight: 700, margin: 0, minWidth: 0 }}>
               {activeAlbum.name}
             </h2>
             <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
           </div>
-          <span style={{ fontSize: 12, opacity: 0.6, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span className="deckify-truncate deckify-muted" style={{ fontSize: 12, display: "block" }}>
             {activeAlbum.artist}
           </span>
         </div>

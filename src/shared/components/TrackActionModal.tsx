@@ -93,14 +93,8 @@ const BACKDROP_STYLE = {
 };
 
 const CARD_STYLE = {
-  background: "#1c1c1c",
-  border: "1px solid rgba(255,255,255,0.15)",
-  borderRadius: 14,
-  padding: 20,
   width: 380,
   maxWidth: "90%",
-  display: "flex",
-  flexDirection: "column" as const,
 };
 
 function restoreFocusSafely(target: HTMLElement | null, onAfter?: () => void) {
@@ -270,13 +264,13 @@ interface TrackActionsOverlayArgs {
 function renderTrackActionsHeader(actionTrack: TrackItem) {
   const coverSrc = actionTrack.artwork_url || actionTrack.image_url || undefined;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+    <div className="deckify-flex-row" style={{ gap: 12, marginBottom: 8 }}>
       {coverSrc && <DeckifyImage src={coverSrc} width={44} height={44} style={{ borderRadius: 6 }} />}
       <div style={{ overflow: "hidden", flex: 1 }}>
-        <div style={{ fontSize: 15, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate" style={{ fontSize: 15, fontWeight: 800 }}>
           {actionTrack.name}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.6 }}>{actionTrack.artist}</div>
+        <div className="deckify-muted" style={{ fontSize: 12 }}>{actionTrack.artist}</div>
       </div>
     </div>
   );
@@ -387,7 +381,7 @@ function renderTrackActionsOverlay(args: TrackActionsOverlayArgs) {
   const isSpoken = isSpokenContent(actionTrack);
   return (
     <div ref={args.modalContainerRef} data-testid="track-action-modal" style={{ ...BACKDROP_STYLE, zIndex: 100 }}>
-      <Focusable flow-children="column" onCancelButton={args.onClose} style={{ ...CARD_STYLE, gap: 8 }}>
+      <Focusable flow-children="column" onCancelButton={args.onClose} className="deckify-modal-panel" style={{ ...CARD_STYLE, gap: 8 }}>
         {renderTrackActionsHeader(actionTrack)}
         <InteractiveRow tabIndex={0} onClick={() => args.onPlayTrack(actionTrack.uri || "")} style={{ gap: 10 }}>
           <FaPlay size={12} color="var(--deckify-accent, #1DB954)" />
@@ -505,7 +499,7 @@ function renderPlaylistPickerOverlay(args: {
 
   return (
     <div ref={args.pickerContainerRef} data-testid="playlist-picker-overlay" style={{ ...BACKDROP_STYLE, zIndex: 101 }}>
-      <Focusable flow-children="column" onCancelButton={args.onCloseAddToPlaylist} style={{ ...CARD_STYLE, maxHeight: "75%" }}>
+      <Focusable flow-children="column" onCancelButton={args.onCloseAddToPlaylist} className="deckify-modal-panel" style={{ ...CARD_STYLE, maxHeight: "75%" }}>
         <h3 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 800 }}>Add to Playlist</h3>
         <p style={{ fontSize: 12, opacity: 0.6, margin: "0 0 10px 0" }}>Add &apos;{args.actionTrack.name}&apos; to:</p>
         <div style={{ marginBottom: 8 }}>

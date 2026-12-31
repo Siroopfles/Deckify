@@ -105,23 +105,22 @@ function executeSaveProfile(
 
 function renderTabHeader() {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+    <div className="deckify-flex-between" style={{ gap: 12 }}>
       <div>
         <h2
+          className="deckify-flex-row"
           style={{
             margin: 0,
             fontSize: 20,
             fontWeight: 700,
             lineHeight: 1.2,
-            display: "flex",
-            alignItems: "center",
             gap: 8,
           }}
         >
           <FaGamepad size={18} color="var(--deckify-accent, #1DB954)" />
           <span>Game Soundtracks</span>
         </h2>
-        <div style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, opacity: 0.65, marginTop: 4 }}>
+        <div className="deckify-muted" style={{ fontSize: 14, fontWeight: 400, lineHeight: 1.5, marginTop: 4 }}>
           Link Spotify playlists or albums and configure per-game EQ &amp; volume profiles for Steam &amp; Non-Steam games.
         </div>
       </div>
@@ -212,14 +211,12 @@ function renderGameBadges(isRunning: boolean, isNonSteam?: boolean) {
     isRunning ? (
       <span
         key="running"
+        className="deckify-badge"
         style={{
           background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)",
-          color: "var(--deckify-accent, #1DB954)",
+          color: "var(--deckify-accent-text, #1DB954)",
           fontSize: 12,
-          fontWeight: 700,
-          lineHeight: 1.3,
           padding: "2px 6px",
-          borderRadius: 4,
           flexShrink: 0,
         }}
       >
@@ -229,14 +226,12 @@ function renderGameBadges(isRunning: boolean, isNonSteam?: boolean) {
     isNonSteam ? (
       <span
         key="non-steam"
+        className="deckify-badge"
         style={{
-          background: "rgba(255,255,255,0.1)",
+          background: "var(--deckify-surface-hover, rgba(255,255,255,0.1))",
           color: "#fff",
           fontSize: 12,
-          fontWeight: 700,
-          lineHeight: 1.3,
           padding: "2px 6px",
-          borderRadius: 4,
           flexShrink: 0,
         }}
       >
@@ -262,23 +257,13 @@ export function renderGameHeader(opts: {
     >
       {renderGameThumbnail(game.icon_url)}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <span
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              lineHeight: 1.2,
-              minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
+        <div className="deckify-flex-row" style={{ gap: 8, minWidth: 0 }}>
+          <span className="deckify-truncate" style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2, minWidth: 0 }}>
             {game.name}
           </span>
           {renderGameBadges(isRunning, game.is_non_steam)}
         </div>
-        <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.3, opacity: 0.65, marginTop: 2 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.3, marginTop: 2 }}>
           {formatGameProfileSubtitle(profile)}
         </div>
       </div>

@@ -186,10 +186,11 @@ function renderQueueHeader({
 }) {
   return (
     <Focusable
+      className="deckify-flex-between"
       flow-children="horizontal"
-      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}
+      style={{ gap: 12, marginBottom: 16 }}
     >
-      <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{`Next in Queue (${count})`}</h2>
+      <h2 className="deckify-tabular" style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{`Next in Queue (${count})`}</h2>
       {count > 0 && onClearQueue && !confirmClear && (
         <InteractiveRow
           aria-label="Clear Queue"
@@ -238,15 +239,11 @@ function renderCurrentlyPlayingCard({
   const artSrc = currentlyPlaying.artwork_url || currentlyPlaying.image_url || undefined;
   return (
     <div
+      className="deckify-card deckify-flex-row"
       data-testid="now-playing-card"
       style={{
-        display: "flex",
-        alignItems: "center",
         gap: 12,
         padding: "10px 14px",
-        borderRadius: 8,
-        background: "rgba(255, 255, 255, 0.06)",
-        border: "1px solid rgba(255, 255, 255, 0.12)",
         marginBottom: 16,
       }}
     >
@@ -259,26 +256,24 @@ function renderCurrentlyPlayingCard({
       )}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
         <div
+          className="deckify-section-label"
           data-testid="now-playing-badge"
           style={{
             fontSize: 10,
-            fontWeight: 700,
-            textTransform: "uppercase",
-            letterSpacing: 0.5,
-            color: isPlaying ? "var(--deckify-accent, #1DB954)" : "#999",
+            color: isPlaying ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text-muted, #B8BCBF)",
             marginBottom: 2,
           }}
         >
           {isPlaying ? "NOW PLAYING" : "CURRENT TRACK"}
         </div>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div className="deckify-truncate" style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>
           {currentlyPlaying.name || "Unknown Track"}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div className="deckify-truncate deckify-muted" style={{ fontSize: 12 }}>
           {currentlyPlaying.artist || "Unknown Artist"}
         </div>
       </div>
-      <span style={{ fontSize: 12, opacity: 0.5, flexShrink: 0 }}>
+      <span className="deckify-tabular deckify-muted" style={{ fontSize: 12, flexShrink: 0 }}>
         {formatMs(currentlyPlaying.duration_ms || 0)}
       </span>
       {onOpenActions && (
@@ -437,11 +432,11 @@ function renderQueueRow(args: RenderQueueRowArgs) {
       onFocus={() => onFocusTrack?.(rawTrack)}
       style={{ gap: 12, ...grabbedStyle }}
     >
-      <span style={{ width: 22, fontSize: 12, opacity: 0.5 }}>{idx + 1}</span>
+      <span className="deckify-tabular deckify-muted" style={{ width: 22, fontSize: 12 }}>{idx + 1}</span>
       {art && <DeckifyImage src={art} width={32} height={32} style={{ borderRadius: 4, flexShrink: 0 }} />}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-        <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</div>
-        <div style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.artist}</div>
+        <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
+        <div className="deckify-truncate deckify-muted" style={{ fontSize: 11 }}>{t.artist}</div>
       </div>
       {renderLikeButton(t, handleToggleLike)}
       {renderQueueInlineControls({
@@ -459,7 +454,7 @@ function renderQueueRow(args: RenderQueueRowArgs) {
           <FaEllipsisH size={12} />
         </span>
       )}
-      <span style={{ fontSize: 12, opacity: 0.5 }}>{formatMs(t.duration_ms || 0)}</span>
+      <span className="deckify-tabular deckify-muted" style={{ fontSize: 12 }}>{formatMs(t.duration_ms || 0)}</span>
     </InteractiveRow>
   );
 }

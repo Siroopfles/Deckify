@@ -336,7 +336,7 @@ function renderOverlayTrackRow(params: {
   const musicIconSize = isTvCorner ? 22 : 16;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: isTvCorner ? 12 : 10 }}>
+    <div className="deckify-flex-row" style={{ gap: isTvCorner ? 12 : 10 }}>
       {renderOverlayArtwork({
         art,
         artSize,
@@ -346,16 +346,12 @@ function renderOverlayTrackRow(params: {
         canvasUrl,
         onCanvasError,
       })}
-      <div style={{ overflow: "hidden", display: "flex", flexDirection: "column", gap: isTvCorner ? 4 : 2 }}>
+      <div className="deckify-flex-col" style={{ overflow: "hidden", gap: isTvCorner ? 4 : 2 }}>
         <div
+          className="deckify-flex-row deckify-truncate"
           style={{
             fontSize: titleFontSize,
             fontWeight: 700,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            display: "flex",
-            alignItems: "center",
             gap: 6,
           }}
         >
@@ -368,12 +364,10 @@ function renderOverlayTrackRow(params: {
         </div>
         {artist && (
           <div
+            className="deckify-truncate"
             style={{
               fontSize: artistFontSize,
               opacity: 0.7,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
             }}
           >
             {artist}
@@ -413,13 +407,11 @@ function renderOverlaySubLine(params: {
     <span
       key={key}
       data-testid={testId}
+      className="deckify-truncate"
       style={{
         display: "block",
         fontSize: isTvCorner ? 13 : 12,
         opacity: 0.72,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         ...extraStyle,
       }}
     >
@@ -442,22 +434,22 @@ function renderOverlayLyricRow(params: {
   const rowMetrics = getLyricRowMetrics(showDualRomanized, showSingleRomanized, showTranslation, isTvCorner);
   const fadeAnim = animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease";
   const lineStyle: React.CSSProperties = {
-    display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", animation: fadeAnim,
+    display: "block", animation: fadeAnim,
   };
 
   return (
     <div
       data-testid="overlay-lyric-row"
+      className="deckify-truncate"
       style={{
         ...rowMetrics,
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        borderTop: "1px solid rgba(255, 255, 255, 0.08)", paddingTop: 4, marginTop: 4,
+        borderTop: "1px solid var(--deckify-border, rgba(255, 255, 255, 0.10))", paddingTop: 4, marginTop: 4,
         opacity: isPlaying ? 1 : 0.5,
         transition: animationsSuspended ? "none" : "opacity 200ms ease",
         color: hasActiveLine ? "rgba(255, 255, 255, 0.90)" : "rgba(255, 255, 255, 0.55)",
       }}
     >
-      <span key={lyricDisplayKey} style={lineStyle}>{displayLyricText}</span>
+      <span key={lyricDisplayKey} className="deckify-truncate" style={lineStyle}>{displayLyricText}</span>
       {showDualRomanized && activeRomanized && renderOverlaySubLine({
         key: `${lyricDisplayKey}-roma`, testId: "overlay-lyric-romanized", text: activeRomanized, isTvCorner,
       })}
@@ -524,30 +516,15 @@ function getCornerOffsets(position: string, isTvCorner: boolean): React.CSSPrope
   };
 }
 
-function isOverlayBlurActive(params: {
-  isVisible: boolean;
-  isPlaying: boolean;
-  ecoActive: boolean;
-  animationsSuspended: boolean;
-}): boolean {
-  const { isVisible, isPlaying, ecoActive, animationsSuspended } = params;
-  const isDocHidden = typeof document !== "undefined" && Boolean(document.hidden);
-  const blurEnabled = isVisible && isPlaying && !ecoActive && !animationsSuspended && !isDocHidden;
-  return blurEnabled;
-}
-
 function buildOverlayPosStyle(params: {
   position: string;
   accent: ReturnType<typeof useAccentTheme>["accent"];
   animationsSuspended: boolean;
   isVisible: boolean;
-  isPlaying: boolean;
-  ecoActive: boolean;
   isTvCorner: boolean;
 }): React.CSSProperties {
   const { position, accent, animationsSuspended, isVisible, isTvCorner } = params;
   const isTop = normalizeOverlayCorner(position).startsWith("top");
-  const blurEnabled = isOverlayBlurActive(params);
   return {
     ...getSemanticThemeVars(),
     ...getThemeCssVars(accent, animationsSuspended),
@@ -555,16 +532,10 @@ function buildOverlayPosStyle(params: {
     zIndex: 9999,
     pointerEvents: "none",
     ...getCornerOffsets(position, isTvCorner),
-    background: "var(--deckify-bg, rgba(18, 18, 18, 0.88))",
-    ...(blurEnabled ? { backdropFilter: "blur(12px)" } : {}),
-    border: "1px solid rgba(255, 255, 255, 0.12)",
+    background: "var(--deckify-bg, #0E141B)",
     borderRadius: isTvCorner ? 12 : 10,
     padding: isTvCorner ? "12px 16px" : "8px 12px",
-    display: "flex",
-    flexDirection: "column",
     gap: isTvCorner ? 8 : 6,
-    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.6)",
-    color: "var(--deckify-text, #fff)",
     maxWidth: isTvCorner ? 420 : 320,
     opacity: isVisible ? 1 : 0,
     transform: isVisible ? "translateY(0)" : isTop ? "translateY(-10px)" : "translateY(10px)",
@@ -720,13 +691,16 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
     accent,
     animationsSuspended,
     isVisible,
-    isPlaying,
-    ecoActive: Boolean(ecoActive),
     isTvCorner,
   });
 
   return (
-    <div style={posStyle} className="deckify-ingame-overlay" data-deckify-overlay="true" data-display-mode={displayMode}>
+    <div
+      style={posStyle}
+      className="deckify-ingame-overlay deckify-overlay deckify-overlay-card deckify-flex-col"
+      data-deckify-overlay="true"
+      data-display-mode={displayMode}
+    >
       {renderOverlayCardBody({
         track,
         isPlaying,

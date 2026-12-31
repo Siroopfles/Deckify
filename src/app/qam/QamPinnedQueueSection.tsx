@@ -41,9 +41,9 @@ interface PinnedPillProps {
 
 export const QAM_CARD_STYLE: CSSProperties = {
   padding: "8px 10px",
-  borderRadius: 10,
-  background: "rgba(255, 255, 255, 0.05)",
-  border: "1px solid rgba(255, 255, 255, 0.10)",
+  borderRadius: "var(--deckify-radius-md, 10px)",
+  background: "var(--deckify-surface, #1A222C)",
+  border: "1px solid var(--deckify-border, rgba(255, 255, 255, 0.10))",
 };
 
 /**
@@ -73,31 +73,27 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
       onGamepadBlur={() => setFocused(false)}
       data-deckify-pinned-pill="true"
       data-focused={focused ? "true" : "false"}
+      className={`deckify-pill${focused ? " deckify-focus-ring" : ""}`}
       style={{
         ...focusHalo(focused),
         minHeight: 32,
         maxWidth: 132,
         minWidth: "auto",
         padding: "3px 8px",
-        borderRadius: 14,
         gap: 6,
-        display: "inline-flex",
-        alignItems: "center",
         flexShrink: 0,
         cursor: "pointer",
-        border: focused
-          ? "1px solid var(--deckify-focus-ring, #fff)"
-          : isActive
+        border: focused || isActive
           ? "1px solid var(--deckify-accent, #1DB954)"
-          : "1px solid rgba(255,255,255,0.12)",
+          : "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
         background: focused
           ? isActive
             ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.28)"
-            : "rgba(255, 255, 255, 0.16)"
+            : "var(--deckify-surface-hover, rgba(255, 255, 255, 0.12))"
           : isActive
           ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)"
-          : "rgba(255, 255, 255, 0.06)",
-        color: isActive ? "var(--deckify-accent, #1DB954)" : "#fff",
+          : "var(--deckify-surface, #1A222C)",
+        color: isActive ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text, #FFFFFF)",
         transition: "background 0.14s ease, border-color 0.14s ease",
       }}
     >
@@ -109,14 +105,8 @@ const PinnedPill: FC<PinnedPillProps> = ({ pill, isActive, fallbackIcon, onClick
         fallback={fallbackIcon}
       />
       <span
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          lineHeight: 1.2,
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-        }}
+        className="deckify-truncate"
+        style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2 }}
       >
         {pill.name}
       </span>
@@ -146,26 +136,24 @@ export const QamOfflineOutboxCard: FC<QamOfflineOutboxCardProps> = ({
     <PanelSectionRow>
       <div
         data-testid="qam-offline-outbox"
+        className="deckify-qam-card deckify-flex-col"
         style={{
-          ...QAM_CARD_STYLE,
-          border: failedCount > 0
-            ? "1px solid rgba(229, 72, 77, 0.45)"
-            : "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
-          display: "flex",
-          flexDirection: "column",
+          borderColor: failedCount > 0
+            ? "rgba(229, 72, 77, 0.45)"
+            : "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
           gap: 6,
           width: "100%",
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--deckify-accent, #1DB954)" }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--deckify-accent-text, #1DB954)" }}>
           {t("settings.offlineQueueTitle")}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.85 }}>
+        <div className="deckify-muted" style={{ fontSize: 12 }}>
           {failedCount > 0
             ? t("settings.offlineQueueFailedError", { count: failedCount })
             : t("settings.offlineQueuePendingSummary", { count: pendingCount })}
         </div>
-        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, width: "100%" }}>
+        <Focusable flow-children="horizontal" className="deckify-flex-row" style={{ gap: 8, width: "100%" }}>
           <DialogButton
             data-testid="qam-outbox-sync-btn"
             disabled={busy || pendingCount === 0}

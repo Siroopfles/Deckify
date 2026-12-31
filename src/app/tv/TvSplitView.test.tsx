@@ -386,4 +386,15 @@ describe("47-05 APP-22 canvasUrl allowlist", () => {
     );
     expect(screen.queryByTestId("tv-canvas-video")).toBeNull();
   });
+
+  it("applies Phase 56 responsive TV design-system classes and --deckify-scale sizing", () => {
+    const { container } = render(<TvSplitView {...makeProps()} />);
+    const root = screen.getByTestId("tv-split-view");
+    expect(root.className).toContain("deckify-tv");
+    expect(root.style.fontSize).toContain("--deckify-scale");
+    expect(root.style.padding).toContain("--deckify-scale");
+    expect(container.querySelector(".deckify-tv-split")).not.toBeNull();
+    expect(screen.getByTestId("tv-lyrics-pane").className).toContain("deckify-card");
+    expect(container.querySelector(".deckify-lyric-line-active")).not.toBeNull();
+  });
 });

@@ -67,7 +67,7 @@ describe("sharedCoreR7Gap50 coverage closure", () => {
       expect(btn.style.boxShadow).toBe("none");
 
       fireEvent.focus(btn);
-      expect(btn.style.background).toContain("rgba(255, 255, 255, 0.18)");
+      expect(btn.style.background).toContain("--deckify-surface-hover");
 
       fireEvent.blur(btn);
       expect(btn.style.boxShadow).toBe("none");

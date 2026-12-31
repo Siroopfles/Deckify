@@ -189,7 +189,7 @@ describe("Phase 49-05: TvSplitView karaoke + romanization (D-12, APP-20..21)", (
     expect(src).toContain('data-testid="tv-romanized-line"');
     expect(src).toContain("Math.abs(k.timeMs - line.time_ms) <= 1500");
     expect(src).toContain("useMemo(");
-    expect(src).toContain('tabIndex={0} style={TV_LYRICS_PANE_STYLE}');
+    expect(src).toContain('tabIndex={0} className="deckify-card deckify-flex-col" style={TV_LYRICS_PANE_STYLE}');
     const sharedSrc = readSource("src/app/tv/tvShared.tsx");
     expect(sharedSrc).toContain("setSpectrumReason(undefined)");
   });
@@ -205,8 +205,8 @@ describe("Phase 49-05: DeckifyOverlay video/blur pause & corner norm (D-07, APP-
   it("pauses Canvas video and disables backdropFilter blur when paused/eco/hidden", () => {
     const src = readSource("src/app/overlay/DeckifyOverlay.tsx");
     expect(src).toContain("el.pause?.();");
-    expect(src).toContain("const blurEnabled = isVisible && isPlaying && !ecoActive && !animationsSuspended && !isDocHidden;");
-    expect(src).toContain('...(blurEnabled ? { backdropFilter: "blur(12px)" } : {})');
+    expect(src).toContain("const shouldPlayCanvas = Boolean(shouldShowCanvas && isVisible && isPlaying && !ecoActive && !isDocHidden);");
+    expect(src).not.toContain("backdropFilter");
     expect(src).not.toContain("margin: edge,");
     expect(src).toContain("sortedSyncedLyrics");
   });

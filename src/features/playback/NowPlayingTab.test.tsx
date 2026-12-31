@@ -335,4 +335,34 @@ describe("NowPlayingTab AI DJ, Jam, DJ interlude, TV Mode, actions & idle state"
       { startMs: 3723000, label: "Deep Dive", timestampLabel: "1:02:03", durationMs: 3477000 },
     ]);
   });
+
+  it("applies Phase 56 design-system classes to hero, timestamps, and pills", () => {
+    const { container } = render(
+      <NowPlayingTab
+        {...makeProps({
+          status: makeStatus({
+            context_uri: "spotify:playlist:pl-1",
+            track_meta: {
+              id: "t1",
+              name: "Styled Track",
+              artist: "Styled Artist",
+              artist_id: "art-1",
+              album: "Styled Album",
+              album_id: "alb-1",
+              uri: "spotify:track:t1",
+              duration_ms: 240000,
+              media_type: "track",
+            },
+          }),
+        })}
+      />,
+    );
+
+    expect(container.querySelector(".deckify-np")).not.toBeNull();
+    expect(container.querySelector(".deckify-np-hero")).not.toBeNull();
+    expect(container.querySelector(".deckify-tabular")).not.toBeNull();
+    expect(screen.getByTestId("context-jump-chips").className).toContain("deckify-np-chips");
+    expect(screen.getByTestId("context-jump-artist").className).toContain("deckify-chip");
+    expect(screen.getByTestId("now-playing-tv-mode-btn").className).toContain("deckify-pill");
+  });
 });

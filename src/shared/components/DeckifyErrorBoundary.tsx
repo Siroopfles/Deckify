@@ -65,13 +65,10 @@ export class DeckifyErrorBoundary extends Component<
     return (
       <Focusable
         data-testid="deckify-error-card"
+        className="deckify-card deckify-flex-col"
         style={{
-          display: "flex",
-          flexDirection: "column",
           gap: 12,
           padding: 16,
-          borderRadius: 8,
-          background: "var(--deckify-surface, #1A222C)",
           color: "var(--deckify-text, #FFFFFF)",
           border: "1px solid var(--deckify-danger, #E5484D)",
           boxSizing: "border-box",

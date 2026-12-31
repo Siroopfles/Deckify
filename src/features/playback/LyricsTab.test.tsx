@@ -250,4 +250,25 @@ describe("LyricsTab", () => {
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }
   });
+
+  it("applies Phase 56 lyric hierarchy and translation classes", () => {
+    const { container } = render(
+      <LyricsTab
+        {...makeBaseProps({
+          syncedLyrics: [
+            { time_ms: 5000, text: "Hello world" },
+            { time_ms: 9000, text: "Goodbye world" },
+          ],
+          tlyricRaw: "[00:05.00]Bonjour le monde\n[00:09.00]Au revoir le monde",
+          translationEnabled: true,
+          currentLineIndex: 0,
+        })}
+      />,
+    );
+
+    expect(container.querySelector(".deckify-lyric-line-active")).not.toBeNull();
+    expect(container.querySelectorAll(".deckify-lyric-line").length).toBe(2);
+    expect(screen.getAllByTestId("tlyric-line")[0].className).toContain("deckify-lyric-translation");
+    expect(container.querySelector(".deckify-chip")).not.toBeNull();
+  });
 });

@@ -162,7 +162,7 @@ function renderPlaylistsSection(
   return (
     <div key="playlists" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Playlists</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 3 }}>
         {playlists.map((pl) => (
           <InteractiveRow
             key={pl.id}
@@ -177,10 +177,10 @@ function renderPlaylistsSection(
               <FaFolder size={16} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
             )}
             <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600 }}>
                 {pl.name}
               </div>
-              <div style={{ fontSize: 11, opacity: 0.6 }}>{pl.track_count || 0} tracks</div>
+              <div className="deckify-muted deckify-tabular" style={{ fontSize: 11 }}>{pl.track_count || 0} tracks</div>
             </div>
           </InteractiveRow>
         ))}
@@ -230,7 +230,7 @@ function renderArtistsSection(
   return (
     <div key="artists" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Artists</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 3 }}>
         {artists.map((art) => (
           <InteractiveRow
             key={art.id}
@@ -240,7 +240,7 @@ function renderArtistsSection(
             style={{ gap: 10 }}
           >
             {art.image_url && <DeckifyImage src={art.image_url} width={30} height={30} style={{ borderRadius: "50%", flexShrink: 0 }} />}
-            <span style={{ fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600, minWidth: 0 }}>
               {art.name}
             </span>
           </InteractiveRow>
@@ -260,7 +260,7 @@ function renderAlbumsSection(
   return (
     <div key="albums" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Albums</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 3 }}>
         {albums.map((alb) => (
           <InteractiveRow
             key={alb.id}
@@ -271,10 +271,10 @@ function renderAlbumsSection(
           >
             {alb.image_url && <DeckifyImage src={alb.image_url} width={30} height={30} style={{ borderRadius: 4, flexShrink: 0 }} />}
             <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600 }}>
                 {alb.name}
               </div>
-              <div style={{ fontSize: 11, opacity: 0.6 }}>{alb.artist}</div>
+              <div className="deckify-muted" style={{ fontSize: 11 }}>{alb.artist}</div>
             </div>
           </InteractiveRow>
         ))}
@@ -293,7 +293,7 @@ function renderPodcastsSection(
   return (
     <div key="podcasts" style={{ marginTop: 10, marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Podcasts</h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 3 }}>
         {shows.map((show) => (
           <InteractiveRow
             key={show.id}
@@ -308,11 +308,11 @@ function renderPodcastsSection(
               <FaPodcast size={20} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
             )}
             <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600 }}>
                 {show.name}
               </div>
               {show.publisher && (
-                <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div className="deckify-truncate deckify-muted" style={{ fontSize: 11 }}>
                   {show.publisher}
                 </div>
               )}

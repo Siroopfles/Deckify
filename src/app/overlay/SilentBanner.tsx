@@ -73,13 +73,11 @@ function buildBannerStyle(
     minHeight: 48,
     padding: "12px 16px",
     borderRadius: 8,
-    background: "var(--deckify-bg, rgba(18, 18, 18, 0.92))",
-    border: "1px solid rgba(255, 255, 255, 0.12)",
+    background: "var(--deckify-bg, #0E141B)",
+    border: "1px solid var(--deckify-border, rgba(255, 255, 255, 0.10))",
     borderLeft: `3px solid ${getToneAccentColor(tone)}`,
-    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.6)",
-    color: "var(--deckify-text, #fff)",
-    display: "flex",
-    alignItems: "center",
+    boxShadow: "var(--deckify-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.45))",
+    color: "var(--deckify-text, #FFFFFF)",
     gap: 8,
     boxSizing: "border-box",
     transition: fading ? "opacity 250ms ease-in" : "opacity 150ms ease-out",
@@ -114,6 +112,7 @@ function renderBannerContent(payload: BannerPayload, safeCover: string | null) {
       ) : null}
       <div style={{ minWidth: 0, flex: 1 }}>
         <div
+          className="deckify-truncate"
           style={{
             fontSize: 16,
             fontWeight: 700,
@@ -127,6 +126,7 @@ function renderBannerContent(payload: BannerPayload, safeCover: string | null) {
         </div>
         {payload.secondaryText ? (
           <div
+            className="deckify-truncate"
             style={{
               fontSize: 12,
               fontWeight: 700,
@@ -221,6 +221,7 @@ export const SilentBanner: FC<SilentBannerProps> = ({
     <div
       data-testid="deckify-silent-banner"
       data-banner-id={payload.id}
+      className="deckify-overlay deckify-flex-row"
       style={{
         ...getSemanticThemeVars(),
         ...getThemeCssVars(accent, animationsSuspended),

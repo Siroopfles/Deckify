@@ -15,9 +15,87 @@ export const STEAMOS_DECK_BLUE: AccentColor = {
   rgb: "26, 159, 255",
 };
 
+export const DEFAULT_DARK_BG_HEX = "#0E141B";
+export const DEFAULT_ELEVATED_BG_HEX = "#1A222C";
+export const WCAG_TEXT_CONTRAST_MIN = 4.5;
+export const WCAG_UI_CONTRAST_MIN = 3.0;
+
 const HUE_BIN_COUNT = 24;
 const ACCENT_CACHE_CAPACITY = 64;
 const accentCache = new Map<string, AccentColor>();
+
+function parseHexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const normalized = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+    return null;
+  }
+  return {
+    r: Number.parseInt(normalized.slice(0, 2), 16),
+    g: Number.parseInt(normalized.slice(2, 4), 16),
+    b: Number.parseInt(normalized.slice(4, 6), 16),
+  };
+}
+
+function linearizeSrgbChannel(channel: number): number {
+  const c = Math.max(0, Math.min(255, channel)) / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Computes WCAG 2.x relative luminance for an sRGB color (0..255 channels).
+ */
+export function relativeLuminance(r: number, g: number, b: number): number {
+  return (
+    0.2126 * linearizeSrgbChannel(r) +
+    0.7152 * linearizeSrgbChannel(g) +
+    0.0722 * linearizeSrgbChannel(b)
+  );
+}
+
+/**
+ * Computes WCAG 2.x contrast ratio between two 6-digit hex colors.
+ * Returns 1 when either color cannot be parsed.
+ */
+export function contrastRatio(hexA: string, hexB: string): number {
+  const rgbA = parseHexToRgb(hexA);
+  const rgbB = parseHexToRgb(hexB);
+  if (!rgbA || !rgbB) {
+    return 1;
+  }
+  const lumA = relativeLuminance(rgbA.r, rgbA.g, rgbA.b);
+  const lumB = relativeLuminance(rgbB.r, rgbB.g, rgbB.b);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Lifts an accent color along HSL lightness until it satisfies `minRatio`
+ * against `bgHex` without collapsing hue or saturation.
+ */
+export function ensureAccessibleAccent(
+  color: AccentColor,
+  bgHex: string = DEFAULT_DARK_BG_HEX,
+  minRatio: number = WCAG_TEXT_CONTRAST_MIN,
+): AccentColor {
+  if (contrastRatio(color.hex, bgHex) >= minRatio) {
+    return color;
+  }
+  const parsed = parseHexToRgb(color.hex);
+  if (!parsed) {
+    return CLASSIC_SPOTIFY_GREEN;
+  }
+  const hsl = rgbToHsl(parsed.r, parsed.g, parsed.b);
+  for (let l = Math.min(0.95, Math.max(hsl.l + 0.02, 0.05)); l <= 0.95; l += 0.02) {
+    const rgb = hslToRgb(hsl.h, hsl.s, l);
+    const candidate = formatAccentColor(rgb.r, rgb.g, rgb.b);
+    if (contrastRatio(candidate.hex, bgHex) >= minRatio) {
+      return candidate;
+    }
+  }
+  const fallbackRgb = hslToRgb(hsl.h, hsl.s, 0.95);
+  return formatAccentColor(fallbackRgb.r, fallbackRgb.g, fallbackRgb.b);
+}
 
 export function resolvePresetAccent(mode?: AccentThemeMode): AccentColor {
   if (mode === "steamos_blue") {
@@ -150,7 +228,8 @@ export function extractAccentFromImageData(data: Uint8ClampedArray): AccentColor
     best.sumL / best.weight,
   );
   const rgb = hslToRgb(clamped.h, clamped.s, clamped.l);
-  return formatAccentColor(rgb.r, rgb.g, rgb.b);
+  const formatted = formatAccentColor(rgb.r, rgb.g, rgb.b);
+  return ensureAccessibleAccent(formatted, DEFAULT_ELEVATED_BG_HEX, WCAG_UI_CONTRAST_MIN);
 }
 
 function setCachedAccent(key: string, color: AccentColor): void {

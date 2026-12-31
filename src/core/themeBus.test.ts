@@ -34,6 +34,9 @@ vi.mock("../shared/components/imagePipeline", () => ({
 
 vi.mock("../shared/utils/accentTheme", () => ({
   CLASSIC_SPOTIFY_GREEN: { hex: "#1DB954", rgb: "29, 185, 84" },
+  DEFAULT_ELEVATED_BG_HEX: "#1A222C",
+  WCAG_TEXT_CONTRAST_MIN: 4.5,
+  ensureAccessibleAccent: (color: { hex: string; rgb: string }) => color,
   resolvePresetAccent: (mode: string) => {
     if (mode === "blue") return { hex: "#1A9FFF", rgb: "26, 159, 255" };
     return { hex: "#1DB954", rgb: "29, 185, 84" };
@@ -44,7 +47,14 @@ vi.mock("../shared/utils/accentTheme", () => ({
 
 import { useEffect, useState } from "react";
 import {
+  DECKIFY_CSS_TOKENS,
+  DECKIFY_STYLE_ELEMENT_ID,
+  ensureDeckifyStyles,
+  getSemanticThemeVars,
+} from "./styles";
+import {
   ACCENT_TRANSITION_NORMAL,
+  DECKIFY_SURFACE_HOVER_VALUE,
   getActiveAccent,
   getAnimationsSuspended,
   getThemeCssVars,
@@ -258,5 +268,33 @@ describe("themeBus", () => {
     });
 
     cleanup?.();
+  });
+
+  it("injects .deckify-* utilities and keeps --deckify-surface-hover decoupled from --gpSystemLightGrey", () => {
+    const vars = getSemanticThemeVars() as Record<string, string | number>;
+    expect(String(vars["--deckify-surface-hover"])).not.toContain("gpSystemLightGrey");
+    expect(vars["--deckify-surface-hover"]).toBe(DECKIFY_SURFACE_HOVER_VALUE);
+    expect(String(vars["--deckify-text-muted"])).toContain("gpSystemLightGrey");
+
+    const surfaceHoverLine = DECKIFY_CSS_TOKENS.split("\n").find((l) =>
+      l.includes("--deckify-surface-hover:"),
+    );
+    expect(surfaceHoverLine).toBeDefined();
+    expect(surfaceHoverLine).not.toContain("gpSystemLightGrey");
+
+    const injected: Array<{ id: string; textContent: string }> = [];
+    const doc = {
+      head: { appendChild: (el: { id: string; textContent: string }) => injected.push(el) },
+      getElementById: () => null,
+      createElement: () => ({ id: "", textContent: "" }),
+    } as unknown as Document;
+
+    ensureDeckifyStyles(doc);
+    expect(injected).toHaveLength(1);
+    expect(injected[0].id).toBe(DECKIFY_STYLE_ELEMENT_ID);
+    expect(injected[0].textContent).toContain(".deckify-card");
+    expect(injected[0].textContent).toContain(".deckify-btn-primary");
+    expect(injected[0].textContent).toContain(".deckify-overlay");
+    expect(injected[0].textContent).toContain(".deckify-tabular");
   });
 });

@@ -185,10 +185,11 @@ const PocketModeRing: FC<{ progress: number }> = ({ progress }) => {
   const strokeDashoffset = RING_CIRCUMFERENCE * (1 - progress);
   return (
     <div
+      className="deckify-flex-col"
       style={{
-        display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
+        alignItems: "center", gap: 12,
         padding: "16px 24px", borderRadius: 999,
-        border: "1px solid rgba(255, 255, 255, 0.08)",
+        border: "1px solid var(--deckify-border, rgba(255, 255, 255, 0.10))",
         background: "rgba(255, 255, 255, 0.03)",
         color: "rgba(255, 255, 255, 0.35)", pointerEvents: "none",
       }}
@@ -256,9 +257,10 @@ export const PocketModeOverlay: FC<PocketModeOverlayProps> = ({
         onPointerUp={(e) => finishPointer(e, true)}
         onPointerCancel={(e) => finishPointer(e, true)}
         onPointerLeave={(e) => finishPointer(e, false)}
+        className="deckify-flex-col"
         style={{
           position: "fixed", inset: 0, zIndex: 10050, background: "#000000",
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+          alignItems: "center", justifyContent: "center",
           userSelect: "none", touchAction: "none",
         }}
       >

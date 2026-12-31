@@ -249,7 +249,7 @@ export function renderAudiophileFeaturesCard({ t, status, localSettings, audioBa
   const autoplay = readBoolSetting(localSettings, rs, "autoplay", true);
   const normalisation = readBoolSetting(localSettings, rs, "normalisation", true);
   return (
-    <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+    <div className="deckify-card" style={{ marginBottom: 20, padding: 14 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>Playback &amp; Audiophile Features</h3>
       {renderToggleRowBadge({ active: bitPerfect, label: "Bit-Perfect Output Clock", description: "Direct sample rate sync (44.1/48kHz), prevents ALSA jitter", marginBottom: 10, onClick: () => void toggleRaw("bit_perfect_clock", "Bit-Perfect Clock", bitPerfect) })}
       {renderToggleRowBadge({ active: gapless, label: "Gapless Playback", description: "Seamless transition between consecutive album tracks", marginBottom: 10, onClick: () => void toggleRaw("gapless", "Gapless playback", gapless) })}
@@ -265,15 +265,16 @@ export function renderEqualizerOverrideBanner({ liveGameOverride }: { liveGameOv
   return (
   <>
     <div
+      className="deckify-flex-row"
       data-testid="active-game-eq-override-badge"
       style={{
-        display: "flex", alignItems: "center", width: "100%", boxSizing: "border-box", minWidth: 0, marginBottom: 6,
+        width: "100%", boxSizing: "border-box", minWidth: 0, marginBottom: 6,
         padding: "4px 10px", borderRadius: 6, background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
-        color: "var(--deckify-accent, #1DB954)", fontSize: 12, fontWeight: 700, lineHeight: 1.3,
+        color: "var(--deckify-accent-text, #1DB954)", fontSize: 12, fontWeight: 700, lineHeight: 1.3,
       }}
     >
       <span style={{ flexShrink: 0, whiteSpace: "pre" }}>Active Game EQ Override: </span>
-      <span style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span className="deckify-truncate" style={{ flex: "0 1 auto", minWidth: 0 }}>
         {liveGameOverride.app_name || `App ${liveGameOverride.app_id}`}
       </span>
       <span style={{ flexShrink: 0, whiteSpace: "pre" }}>
@@ -306,16 +307,14 @@ function renderEqPreampSection({
 }) {
   return (
     <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+      <div className="deckify-flex-between" style={{ gap: 8, marginBottom: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
           {tr("audioDsp.preampModeLabel", "Preamp Mode")}
         </span>
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6 }}>
           {(["auto", "manual"] as const).map((mode) => (
             <InteractiveRow
-              key={mode}
-              data-testid={`eq-preamp-mode-${mode}`}
-              active={preampMode === mode}
+              key={mode} data-testid={`eq-preamp-mode-${mode}`} active={preampMode === mode}
               onClick={() => onPreampModeChange?.(mode)}
               style={{ minHeight: 32, padding: "4px 12px", fontSize: 12, fontWeight: 700, justifyContent: "center" }}
             >
@@ -326,37 +325,19 @@ function renderEqPreampSection({
       </div>
       <SliderField
         label={tr("audioDsp.preampDbLabel", `Preamp Gain (${effectivePreampDb.toFixed(1)} dB)`, { db: effectivePreampDb.toFixed(1) })}
-        min={-12}
-        max={6}
-        step={0.5}
-        showValue
-        value={effectivePreampDb}
-        onChange={(val: number) => {
-          const snapped = Math.min(6, Math.max(-12, Math.round(val * 2) / 2));
-          onPreampDbChange?.(snapped);
-        }}
+        min={-12} max={6} step={0.5} showValue value={effectivePreampDb}
+        onChange={(val: number) => { onPreampDbChange?.(Math.min(6, Math.max(-12, Math.round(val * 2) / 2))); }}
       />
       {hasClipRisk && (
         <div
-          data-testid="eq-clip-warning"
-          role="status"
+          data-testid="eq-clip-warning" role="status"
           style={{
-            marginTop: 8,
-            padding: "6px 10px",
-            borderRadius: 6,
-            background: "rgba(255, 167, 38, 0.16)",
-            border: "1px solid rgba(255, 167, 38, 0.4)",
-            color: "#FFB74D",
-            fontSize: 12,
-            fontWeight: 700,
-            lineHeight: 1.3,
+            marginTop: 8, padding: "6px 10px", borderRadius: 6,
+            background: "rgba(255, 167, 38, 0.16)", border: "1px solid rgba(255, 167, 38, 0.4)",
+            color: "#FFB74D", fontSize: 12, fontWeight: 700, lineHeight: 1.3,
           }}
         >
-          {tr(
-            "audioDsp.preampClipWarning",
-            `Clipping risk: peak +${peakHeadroomDb.toFixed(1)} dB exceeds 0.0 dB headroom`,
-            { db: peakHeadroomDb.toFixed(1) },
-          )}
+          {tr("audioDsp.preampClipWarning", `Clipping risk: peak +${peakHeadroomDb.toFixed(1)} dB exceeds 0.0 dB headroom`, { db: peakHeadroomDb.toFixed(1) })}
         </div>
       )}
     </div>
@@ -402,17 +383,17 @@ export function renderEqualizerSettingsCard({
     t ? t(key, params) : fallback;
 
   return (
-    <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: liveGameOverride?.eq_preset ? 6 : 10 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+    <div className="deckify-card" style={{ marginBottom: 20, padding: 14 }}>
+      <div className="deckify-flex-between" style={{ gap: 8, marginBottom: liveGameOverride?.eq_preset ? 6 : 10 }}>
+        <h3 className="deckify-flex-row" style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, gap: 8, flexShrink: 0 }}>
           <FaSlidersH /> Equalizer &amp; Audio Presets
         </h3>
         {localEqPreset === "flat" && preampMode === "auto" ? (
-          <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.6, flexShrink: 0 }}>
+          <span className="deckify-tabular deckify-muted" style={{ fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
             {tr("audioDsp.preampBypass", "Bypass (0.0 dB)")}
           </span>
         ) : (
-          <span style={{ fontSize: 12, fontWeight: 700, color: hasClipRisk ? "#FFA726" : "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
+          <span className="deckify-tabular" style={{ fontSize: 12, fontWeight: 700, color: hasClipRisk ? "#FFA726" : "var(--deckify-accent-text, #1DB954)", flexShrink: 0 }}>
             {`Preamp: ${effectivePreampDb > 0 ? "+" : ""}${effectivePreampDb.toFixed(1)} dB`}
           </span>
         )}
@@ -448,9 +429,9 @@ export function renderAudioSinksCard({ audioSinks, loadAudioSinks, refreshStatus
   showToast: (msg: string) => void;
 }) {
   return (
-  <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+  <div className="deckify-card" style={{ marginBottom: 20, padding: 14 }}>
     <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 8 }}>Audio Output Sink (PipeWire)</h3>
-    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+    <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 4 }}>
       {audioSinks.map((s) => {
         const isActive = s.is_active ?? s.is_default;
         return (
@@ -493,23 +474,13 @@ function renderBluetoothProfileRow({
   return (
     <div
       key={profile.prefix}
+      className="deckify-flex-between"
       data-testid={`bt-profile-row-${profile.prefix}`}
-      style={{
-        padding: "10px 12px",
-        borderRadius: 8,
-        background: "rgba(255,255,255,0.03)",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 8,
-        flexWrap: "wrap",
-      }}
+      style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)", gap: 8, flexWrap: "wrap" }}
     >
       <div style={{ minWidth: 0, flex: "1 1 180px" }}>
-        <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {label}
-        </div>
-        <div style={{ fontSize: 11, opacity: 0.65, display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+        <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>
+        <div className="deckify-muted deckify-tabular" style={{ fontSize: 11, display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
           <span>{profile.prefix}</span>
           {profile.target_volume != null && (
             <span>
@@ -571,9 +542,9 @@ export function renderBluetoothProfilesCard({
     null;
 
   return (
-    <div data-testid="bt-profiles-card" style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+    <div className="deckify-card" data-testid="bt-profiles-card" style={{ marginBottom: 20, padding: 14 }}>
+      <div className="deckify-flex-between" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <h3 className="deckify-flex-row" style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", margin: 0, gap: 8 }}>
           <FaBluetooth /> {tr("audioDsp.btProfilesTitle", "Bluetooth Audio Profiles")}
         </h3>
         <DeckifyPillButton
@@ -744,7 +715,7 @@ export function renderSmartDuckingCard({
   const cutsceneDuckPct = readNumSetting(localSettings, rs, "cutscene_duck_pct", 80);
 
   return (
-    <div data-testid="smart-ducking-card" style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+    <div className="deckify-card" data-testid="smart-ducking-card" style={{ marginBottom: 20, padding: 14 }}>
       <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         {tr("audioDsp.overlayAutoMuteTitle", "Overlay Auto-Mute")}
       </h3>

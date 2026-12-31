@@ -40,6 +40,8 @@ export function SidebarBtn({
   return (
     <Focusable
       noFocusRing
+      data-active={active ? "true" : "false"}
+      className={`deckify-sidebar-item${active ? " deckify-sidebar-item-active" : ""}${focused ? " deckify-focus-ring" : ""}`}
       onClick={() => onSelect(id)}
       /* v8 ignore start -- unreachable: Decky gamepad-only Focusable activation callback */
       onActivate={() => onSelect(id)}
@@ -49,26 +51,22 @@ export function SidebarBtn({
       onGamepadFocus={() => setFocused(true)}
       onGamepadBlur={() => setFocused(false)}
       style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-        padding: "8px 12px",
-        borderRadius: 8,
         marginBottom: 2,
+        borderLeft: active ? "3px solid var(--deckify-accent, #1DB954)" : "3px solid transparent",
         background: active
-          ? "var(--deckify-accent, #1DB954)"
+          ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.18)"
           : focused
-          ? "rgba(255,255,255,0.18)"
+          ? "var(--deckify-surface-hover, rgba(255,255,255,0.12))"
           : "transparent",
-        color: active ? "#000" : "#fff",
+        color: active ? "var(--deckify-text, #FFFFFF)" : "var(--deckify-text-muted, #B8BCBF)",
         fontWeight: active ? 700 : 500,
         cursor: "pointer",
         fontSize: 13,
         ...focusHalo(focused),
       }}
     >
-      <span style={{ fontSize: 14 }}>{icon}</span>
-      <span style={{ fontSize: 13 }}>{label}</span>
+      <span style={{ fontSize: 14, color: active ? "var(--deckify-accent-text, #1DB954)" : undefined }}>{icon}</span>
+      <span className="deckify-truncate" style={{ fontSize: 13 }}>{label}</span>
     </Focusable>
   );
 }
@@ -92,12 +90,12 @@ function renderSidebarNavMenu(params: {
   const { mode, onSelectMode, featureStatuses, t } = params;
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "4px 8px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionPlayback")}</div>
+      <Focusable flow-children="column" className="deckify-flex-col" style={{ gap: 1 }}>
+        <div className="deckify-section-label" style={{ padding: "4px 8px" }}>{t("tabs.sectionPlayback")}</div>
         <SidebarBtn id="now_playing" label={t("tabs.nowPlaying")} icon={<FaPlay size={12} />} active={mode === "now_playing"} onSelect={onSelectMode} />
         <SidebarBtn id="lyrics" label={t("tabs.lyrics")} icon={<FaMicrophone size={12} />} active={mode === "lyrics"} onSelect={onSelectMode} />
 
-        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionLibrary")}</div>
+        <div className="deckify-section-label" style={{ padding: "8px 8px 4px" }}>{t("tabs.sectionLibrary")}</div>
         <SidebarBtn id="discovery" label={t("tabs.discovery")} icon={<FaCompass size={12} />} active={mode === "discovery"} onSelect={onSelectMode} />
         <SidebarBtn id="playlists" label={t("tabs.playlists")} icon={<FaFolder size={12} />} active={mode === "playlists"} onSelect={onSelectMode} />
         <SidebarBtn id="liked" label={t("tabs.likedSongs")} icon={<FaHeart size={12} />} active={mode === "liked"} onSelect={onSelectMode} />
@@ -110,7 +108,7 @@ function renderSidebarNavMenu(params: {
           <SidebarBtn id="stats" label={t("tabs.deckWrapped")} icon={<FaChartBar size={12} />} active={mode === "stats"} onSelect={onSelectMode} />
         )}
 
-        <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.4, padding: "8px 8px 4px", textTransform: "uppercase", letterSpacing: 0.8 }}>{t("tabs.sectionControl")}</div>
+        <div className="deckify-section-label" style={{ padding: "8px 8px 4px" }}>{t("tabs.sectionControl")}</div>
         <SidebarBtn id="search" label={t("tabs.search")} icon={<FaSearch size={12} />} active={mode === "search"} onSelect={onSelectMode} />
         <SidebarBtn id="queue" label={t("tabs.queue")} icon={<FaListUl size={12} />} active={mode === "queue"} onSelect={onSelectMode} />
         <SidebarBtn id="devices" label={t("tabs.devices")} icon={<FaTv size={12} />} active={mode === "devices"} onSelect={onSelectMode} />
@@ -135,24 +133,31 @@ function renderSidebarNowPlaying(params: {
     <InteractiveRow
       data-testid="sidebar-mini-player"
       aria-label={`Open Now Playing: ${track.name}`}
+      className="deckify-card deckify-flex-row"
       onFocus={() => onFocusTrack?.(track as TrackItem)}
       onBlur={() => onFocusTrack?.(null)}
       onClick={() => onSelectMode("now_playing")}
       style={{
-        flexShrink: 0, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.05)",
-        display: "flex", alignItems: "center", gap: 8,
+        flexShrink: 0,
+        padding: 8,
+        gap: 8,
       }}
     >
       {artwork ? (
-        <DeckifyImage src={artwork} width={34} height={34} style={{ borderRadius: 4 }} />
+        <DeckifyImage
+          src={artwork}
+          width={36}
+          height={36}
+          style={{ borderRadius: 6, border: "1px solid var(--deckify-border, rgba(255,255,255,0.10))" }}
+        />
       ) : (
-        <FaMusic size={18} color="#888" />
+        <FaMusic size={18} color="var(--deckify-text-muted, #B8BCBF)" />
       )}
       <div style={{ overflow: "hidden", flex: 1 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate" style={{ fontSize: 12, fontWeight: 700 }}>
           {track.name}
         </div>
-        <div style={{ fontSize: 10, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate deckify-muted" style={{ fontSize: 11 }}>
           {track.artist}
         </div>
       </div>
@@ -176,10 +181,9 @@ export const Sidebar: FC<SidebarProps> = ({
   return (
     <Focusable
       flow-children="column"
+      className="deckify-sidebar"
       style={{
         width: 220,
-        background: "rgba(0,0,0,0.45)",
-        borderRight: "1px solid rgba(255,255,255,0.08)",
         display: "flex",
         flexDirection: "column",
         padding: 16,
@@ -189,10 +193,10 @@ export const Sidebar: FC<SidebarProps> = ({
       }}
     >
       {/* Brand Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexShrink: 0 }}>
+      <div className="deckify-flex-row" style={{ gap: 8, marginBottom: 8, flexShrink: 0 }}>
         <div style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--deckify-accent, #1DB954)" }} />
         <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: 0.5 }}>Deckify</span>
-        <span style={{ fontSize: 9, opacity: 0.4, marginLeft: "auto", background: "rgba(255,255,255,0.1)", padding: "2px 5px", borderRadius: 4 }}>
+        <span className="deckify-badge" style={{ marginLeft: "auto", fontSize: 9 }}>
           L1/R1
         </span>
       </div>
@@ -202,14 +206,14 @@ export const Sidebar: FC<SidebarProps> = ({
 
       {/* Pinned Back to Steam (B) Footer */}
       <InteractiveRow
+        className="deckify-btn deckify-btn-ghost"
         onClick={() => closeModal?.()}
         style={{
           flexShrink: 0,
-          borderTop: "1px solid rgba(255,255,255,0.08)",
+          borderTop: "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
           marginTop: 4,
           minHeight: 44,
           justifyContent: "center",
-          background: "rgba(255,255,255,0.08)",
           fontSize: 12,
           fontWeight: 600,
           gap: 6,

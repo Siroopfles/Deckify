@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, FC } from "react";
-import { PanelSection, PanelSectionRow, DropdownItem, SliderField, Focusable } from "@decky/ui";
+import { PanelSection, PanelSectionRow, DropdownItem, SliderField, Focusable, ButtonItem } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
 import { DeckifyPillButton, formatMs } from "../../shared/components/InteractiveRow";
@@ -22,14 +22,14 @@ export { isSafeQrLandingUrl } from "./QamQrLoginPanel";
 
 import { QamMiniPlayer, QamPodcastControls, QamSecondaryControls, useQamTransportActions } from "./QamControlsLeaf";
 import { PendingClientIdInfo, QamAuthAndAlerts, QamStatusBanner, useQamEventSubscriptions } from "./QamQrLoginPanel";
-import { QAM_CARD_STYLE, QamOfflineOutboxCard, QamPinnedStrip, useQamEngineActions, useQamOutboxAndSettingsActions } from "./QamPinnedQueueSection";
+import { QamOfflineOutboxCard, QamPinnedStrip, useQamEngineActions, useQamOutboxAndSettingsActions } from "./QamPinnedQueueSection";
 
 function renderQamDjInterludeBar(positionSec: number) {
   const pct = Math.min(100, Math.max(8, ((positionSec * 1000) / 25000) * 100));
   return (
     <PanelSectionRow>
       <div style={{ width: "100%", padding: "4px 0" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
+        <div className="deckify-flex-between deckify-tabular" style={{ fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
           <span>{formatMs(positionSec * 1000)}</span>
           <span>DJ X</span>
         </div>
@@ -473,12 +473,10 @@ const QamQuarantineBanner: FC<{ t: ReturnType<typeof useTranslation>["t"] }> = (
   <PanelSectionRow>
     <div
       data-testid="qam-quarantine-banner"
+      className="deckify-qam-card deckify-flex-col"
       style={{
-        ...QAM_CARD_STYLE,
         background: "rgba(255, 193, 7, 0.12)",
-        border: "1px solid rgba(255, 193, 7, 0.35)",
-        display: "flex",
-        flexDirection: "column",
+        borderColor: "rgba(255, 193, 7, 0.35)",
         gap: 6,
       }}
     >
@@ -506,15 +504,15 @@ const QamEcoQuickActions: FC<{
   t: ReturnType<typeof useTranslation>["t"];
 }> = ({ tvHudOn, onToggleTvHud, onEnterPocket, t }) => (
   <PanelSectionRow>
-    <Focusable data-testid="qam-eco44-quick-actions" flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+    <Focusable data-testid="qam-eco44-quick-actions" flow-children="horizontal" className="deckify-flex-row" style={{ gap: 6, width: "100%" }}>
       <DeckifyPillButton
         data-testid="qam-tv-mini-hud-toggle"
         onClick={onToggleTvHud}
         style={{
           flex: 1, minWidth: "auto", minHeight: 34, padding: "4px 8px", fontSize: 11, fontWeight: 600, borderRadius: 8,
-          border: tvHudOn ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
-          background: tvHudOn ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)" : "rgba(255,255,255,0.06)",
-          color: tvHudOn ? "var(--deckify-accent, #1DB954)" : "#fff",
+          border: tvHudOn ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
+          background: tvHudOn ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)" : "var(--deckify-surface, #1A222C)",
+          color: tvHudOn ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text, #FFFFFF)",
         }}
       >
         {t("tvMiniHud.toggleLabel")}
@@ -524,7 +522,9 @@ const QamEcoQuickActions: FC<{
         onClick={onEnterPocket}
         style={{
           flex: 1, minWidth: "auto", minHeight: 34, padding: "4px 8px", fontSize: 11, fontWeight: 600, borderRadius: 8,
-          border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", color: "#fff",
+          border: "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
+          background: "var(--deckify-surface, #1A222C)",
+          color: "var(--deckify-text, #FFFFFF)",
         }}
       >
         {t("pocketMode.title")}
@@ -535,11 +535,21 @@ const QamEcoQuickActions: FC<{
 
 const QamIdleCard: FC<{ t: ReturnType<typeof useTranslation>["t"] }> = ({ t }) => (
   <PanelSectionRow>
-    <div style={QAM_CARD_STYLE}>
+    <div className="deckify-qam-card">
       <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>{t("qam.idleTitle")}</div>
-      <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
+      <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4 }}>
         {t("qam.idleBody")}
       </div>
+    </div>
+  </PanelSectionRow>
+);
+
+const QamOpenDeckifyCta: FC = () => (
+  <PanelSectionRow>
+    <div data-testid="qam-open-deckify-cta" className="deckify-qam" style={{ width: "100%" }}>
+      <ButtonItem layout="below" onClick={openExpandedView}>
+        <span className="deckify-qam-cta">Open Deckify (Full Screen)</span>
+      </ButtonItem>
     </div>
   </PanelSectionRow>
 );
@@ -593,6 +603,7 @@ function renderQamSections({
         onCycleRepeat={transport.handleCycleRepeat} onToggleLike={transport.handleToggleLike}
       />
       {s.authenticated && !s.needsReauth && !s.trackMeta?.name && <QamIdleCard t={t} />}
+      <QamOpenDeckifyCta />
       <QamPinnedStrip
         pinnedPlaylists={s.settings.pinned_playlists || []}
         activeContextUri={s.optimisticContextUri ?? s.contextUri}
@@ -605,21 +616,19 @@ function renderQamSections({
         t={t}
       />
       <DeckifyErrorBoundary mode="card" label={t("qam.quickActions")} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
-        <>
-          <QamSecondaryControls
-            hasTrack={Boolean(s.trackMeta?.name)} volume={s.volume} isDucked={s.isDucked}
-            hasGameOverride={s.hasGameOverride} effectiveVolume={s.effectiveVolume}
-            onVolumeChange={transport.handleVolumeChange} activeGameAppId={s.activeGameAppId}
-            onQuickBind={actions.handleQuickBind} travelModeEnabled={s.travelModeEnabled}
-            onTravelModeChange={actions.handleTravelModeChange} controlsExpanded={s.controlsExpanded}
-            onToggleControlsExpanded={() => s.setControlsExpanded((prev) => !prev)}
-            devices={s.devices} activeDeviceId={s.activeDeviceId} onTransfer={engine.handleTransfer}
-            currentTvOverride={currentTvOverride} onSelectTvOverride={actions.handleSelectTvOverride}
-            settings={s.settings} setSettings={s.setSettings}
-            activeBackend={s.settings.audio_backend || "librespot"} running={s.running}
-            toggling={s.toggling} audioStreamInfo={s.audioStreamInfo} onToggleEngine={engine.handleToggleEngine}
-          />
-        </>
+        <QamSecondaryControls
+          hasTrack={Boolean(s.trackMeta?.name)} volume={s.volume} isDucked={s.isDucked}
+          hasGameOverride={s.hasGameOverride} effectiveVolume={s.effectiveVolume}
+          onVolumeChange={transport.handleVolumeChange} activeGameAppId={s.activeGameAppId}
+          onQuickBind={actions.handleQuickBind} travelModeEnabled={s.travelModeEnabled}
+          onTravelModeChange={actions.handleTravelModeChange} controlsExpanded={s.controlsExpanded}
+          onToggleControlsExpanded={() => s.setControlsExpanded((prev) => !prev)}
+          devices={s.devices} activeDeviceId={s.activeDeviceId} onTransfer={engine.handleTransfer}
+          currentTvOverride={currentTvOverride} onSelectTvOverride={actions.handleSelectTvOverride}
+          settings={s.settings} setSettings={s.setSettings}
+          activeBackend={s.settings.audio_backend || "librespot"} running={s.running}
+          toggling={s.toggling} audioStreamInfo={s.audioStreamInfo} onToggleEngine={engine.handleToggleEngine}
+        />
       </DeckifyErrorBoundary>
     </PanelSection>
   );

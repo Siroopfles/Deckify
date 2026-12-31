@@ -94,16 +94,7 @@ export function extractContextTargets(
 
 const CHIP_STYLE = {
   minHeight: 32,
-  padding: "4px 12px",
-  fontSize: 12,
-  fontWeight: 600,
   maxWidth: 160,
-};
-
-const LABEL_STYLE = {
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap" as const,
 };
 
 export const ContextJumpChips: FC<ContextJumpChipsProps> = ({
@@ -122,57 +113,55 @@ export const ContextJumpChips: FC<ContextJumpChipsProps> = ({
     <Focusable
       flow-children="horizontal"
       data-testid="context-jump-chips"
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        marginBottom: 10,
-      }}
+      className="deckify-np-chips"
+      style={{ justifyContent: "center", marginBottom: 10 }}
     >
       {targets.artist && (
         <DeckifyPillButton
           data-testid="context-jump-artist"
           aria-label={`Open artist ${targets.artist.label}`}
+          className="deckify-chip"
           onClick={() => onOpenArtist?.(targets.artist!.id, targets.artist!.label)}
           style={CHIP_STYLE}
         >
           <FaUser size={11} style={{ flexShrink: 0 }} />
-          <span style={LABEL_STYLE}>{targets.artist.label}</span>
+          <span className="deckify-truncate">{targets.artist.label}</span>
         </DeckifyPillButton>
       )}
       {targets.album && (
         <DeckifyPillButton
           data-testid="context-jump-album"
           aria-label={`Open album ${targets.album.label}`}
+          className="deckify-chip"
           onClick={() => onOpenAlbum?.(targets.album!.id, targets.album!.label)}
           style={CHIP_STYLE}
         >
           <FaCompactDisc size={11} style={{ flexShrink: 0 }} />
-          <span style={LABEL_STYLE}>{targets.album.label}</span>
+          <span className="deckify-truncate">{targets.album.label}</span>
         </DeckifyPillButton>
       )}
       {targets.show && (
         <DeckifyPillButton
           data-testid="context-jump-context"
           aria-label={`Open show ${targets.show.label}`}
+          className="deckify-chip"
           onClick={() => onOpenShow?.(targets.show!.id, targets.show!.label)}
           style={CHIP_STYLE}
         >
           <FaPodcast size={11} style={{ flexShrink: 0 }} />
-          <span style={LABEL_STYLE}>{targets.show.label}</span>
+          <span className="deckify-truncate">{targets.show.label}</span>
         </DeckifyPillButton>
       )}
       {!targets.show && targets.playlist && (
         <DeckifyPillButton
           data-testid="context-jump-context"
           aria-label={`Open playlist ${targets.playlist.label}`}
+          className="deckify-chip"
           onClick={() => onOpenPlaylist?.(targets.playlist!.id, targets.playlist!.label)}
           style={CHIP_STYLE}
         >
           <FaListUl size={11} style={{ flexShrink: 0 }} />
-          <span style={LABEL_STYLE}>{targets.playlist.label}</span>
+          <span className="deckify-truncate">{targets.playlist.label}</span>
         </DeckifyPillButton>
       )}
     </Focusable>

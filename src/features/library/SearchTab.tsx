@@ -654,21 +654,22 @@ const SearchVoiceStatusBar: FC<{
   const { t } = useTranslation();
   return (
     <Focusable
+      className="deckify-flex-row"
       flow-children="horizontal"
       data-testid="voice-search-status-bar"
       onActivate={isListening ? onStop : undefined}
       onClick={isListening ? onStop : undefined}
       style={{
-        display: "flex", alignItems: "center", gap: 10, marginTop: 8, padding: "8px 12px", borderRadius: 8,
+        gap: 10, marginTop: 8, padding: "8px 12px", borderRadius: 8,
         background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.12)",
         border: "1px solid rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
       }}
     >
-      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--deckify-accent-text, #1DB954)", flexShrink: 0 }}>
         {isListening ? t("voiceSearch.listening") : t("voiceSearch.processing")}
       </span>
       <VoiceLevelMeter active={isListening} ecoActive={ecoActive} />
-      {isListening && <span style={{ fontSize: 11, opacity: 0.78, flexShrink: 0 }}>{t("voiceSearch.tapToStop")}</span>}
+      {isListening && <span className="deckify-muted" style={{ fontSize: 11, flexShrink: 0 }}>{t("voiceSearch.tapToStop")}</span>}
     </Focusable>
   );
 };

@@ -45,18 +45,17 @@ export interface CollectionActionModalProps {
 
 function renderCollectionHeader(collection: CollectionActionItem, typeLabel: string) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+    <div className="deckify-flex-row" style={{ gap: 12, marginBottom: 8 }}>
       {collection.image_url ? (
         <DeckifyImage src={collection.image_url} width={44} height={44} style={{ borderRadius: 6, flexShrink: 0 }} />
       ) : (
         <div
+          className="deckify-flex-row"
           style={{
             width: 44,
             height: 44,
             borderRadius: 6,
             background: "rgba(255,255,255,0.08)",
-            display: "flex",
-            alignItems: "center",
             justifyContent: "center",
             flexShrink: 0,
           }}
@@ -65,10 +64,10 @@ function renderCollectionHeader(collection: CollectionActionItem, typeLabel: str
         </div>
       )}
       <div style={{ overflow: "hidden", flex: 1 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate" style={{ fontSize: 14, fontWeight: 700 }}>
           {collection.name}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.6 }}>{typeLabel}</div>
+        <div className="deckify-muted" style={{ fontSize: 12 }}>{typeLabel}</div>
       </div>
     </div>
   );
@@ -212,9 +211,9 @@ function renderCollectionActionRows(params: {
     <Focusable
       flow-children="column"
       onCancelButton={onClose}
+      className="deckify-modal-panel"
       style={{
-        background: "#1c1c1c", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
-        padding: 20, width: 380, maxWidth: "90%", display: "flex", flexDirection: "column", gap: 8,
+        width: 380, maxWidth: "90%", gap: 8,
       }}
     >
       {renderCollectionHeader(collection, typeLabel)}

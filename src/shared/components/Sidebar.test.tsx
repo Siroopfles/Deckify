@@ -127,8 +127,24 @@ describe("Sidebar pinned Back to Steam (B) footer (RTL)", () => {
     render(<Sidebar mode="stats" onSelectMode={onSelectMode} status={null} />);
 
     const statsEl = screen.getByText("Deck Wrapped").closest("[data-decky-ui='Focusable']") as HTMLElement;
+    expect(statsEl.getAttribute("data-active")).toBe("true");
+    expect(statsEl.className).toContain("deckify-sidebar-item-active");
     fireEvent.click(statsEl);
     expect(onSelectMode).toHaveBeenCalledWith("stats");
+  });
+
+  it("applies deckify-sidebar root class and deckify-card mini-player class", () => {
+    const { container } = render(
+      <Sidebar
+        mode="now_playing"
+        onSelectMode={vi.fn()}
+        status={{ is_playing: true, track: { id: "t1", name: "Song", artist: "Artist" } } as any}
+      />,
+    );
+    const root = container.firstChild as HTMLElement;
+    expect(root.className).toContain("deckify-sidebar");
+    const miniPlayer = screen.getByTestId("sidebar-mini-player");
+    expect(miniPlayer.className).toContain("deckify-card");
   });
 
   it("renders Dutch navigation labels and Back to Steam (B) when setUiLanguage('nl') is active", async () => {

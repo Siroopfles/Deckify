@@ -27,13 +27,10 @@ export interface TrackRowItemProps {
 function renderGrabReorderBadge(reorderingLabel: string) {
   return (
     <span
+      className="deckify-badge"
       aria-label={reorderingLabel}
       style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
         padding: "4px 8px",
-        borderRadius: 6,
         background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.35)",
       }}
     >
@@ -115,10 +112,10 @@ function renderTrackMeta(track: TrackItem, img?: string | null) {
         <FaMusic size={14} color="#888" />
       )}
       <div style={{ flex: 1, overflow: "hidden" }}>
-        <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate" style={{ fontSize: 13, fontWeight: 600 }}>
           {track.name}
         </div>
-        <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="deckify-truncate deckify-muted" style={{ fontSize: 11 }}>
           {track.artist}
         </div>
       </div>
@@ -240,6 +237,7 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
 
   return (
     <InteractiveRow
+      className="deckify-row"
       key={track._rowKey || track.id || track.uri || index}
       data-deckify-list-item="true"
       data-deckify-label={track.name || ""}
@@ -261,16 +259,17 @@ export const TrackRowItem: FC<TrackRowItemProps> = ({
         onOpenActions(track);
       }}
       onFocus={() => onFocus?.(track)}
-      style={{ gap: 12, ...grabbedStyle }}
+      style={grabbedStyle}
     >
-      <span style={{ width: 22, fontSize: 12, opacity: 0.5, textAlign: "right" }}>{index + 1}</span>
+      <span className="deckify-tabular deckify-muted" style={{ width: 22, fontSize: 12, textAlign: "right" }}>{index + 1}</span>
       {renderTrackMeta(track, img)}
       <Focusable
+        className="deckify-flex-row"
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}
+        style={{ gap: 6, flexShrink: 0 }}
       >
         {renderTrackLikeButton(track, track.is_liked ? t("common.unlike") : t("common.like"), hasActiveGrab, onToggleLike)}
-        <span style={{ fontSize: 12, opacity: 0.5 }}>{formatMs(track.duration_ms || 0)}</span>
+        <span className="deckify-tabular deckify-muted" style={{ fontSize: 12 }}>{formatMs(track.duration_ms || 0)}</span>
         {renderInlineControlButtons({
           track, index, isGrabbed, hasActiveGrab, canReorder, canRemove,
           onGrabTrack, onRemoveTrack,

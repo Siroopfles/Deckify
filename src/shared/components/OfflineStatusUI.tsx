@@ -111,6 +111,7 @@ export const OfflineDownloadButton: FC<{
 
   return (
     <DialogButton
+      className="deckify-btn"
       onClick={(e) => {
         e?.stopPropagation?.();
         onClick();
@@ -131,9 +132,6 @@ export const OfflineDownloadButton: FC<{
         padding: compact ? "4px 10px" : "6px 14px",
         fontSize: 12,
         fontWeight: 700,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
         background: isDownloaded ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)" : undefined,
         color: isDownloaded ? "var(--deckify-accent, #1DB954)" : undefined,
       }}
@@ -151,28 +149,22 @@ export const TravelModeBanner: FC<{
   <Focusable
     flow-children="horizontal"
     data-testid="travel-mode-banner"
+    className="deckify-flex-between deckify-card"
     style={{
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
       gap: 12,
-      background: "#1C1C1C",
       border: "1px solid var(--deckify-accent, #1DB954)",
-      borderRadius: 10,
       padding: "8px 12px",
       marginBottom: 16,
     }}
   >
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1, overflow: "hidden" }}>
+    <div className="deckify-flex-row" style={{ gap: 8, minWidth: 0, flex: 1, overflow: "hidden" }}>
       <FaPlane size={13} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
       <span
+        className="deckify-truncate"
         style={{
           fontSize: 13,
           fontWeight: 700,
-          color: "#fff",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
+          color: "var(--deckify-text, #FFFFFF)",
         }}
       >
         {message || "Offline Travel Mode"}

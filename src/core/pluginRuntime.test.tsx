@@ -283,12 +283,13 @@ function flattenNodes(node: any): any[] {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(flattenNodes);
   let resolved = node;
-  if (typeof node.type === "function") {
-    if (node.type.prototype && typeof node.type.prototype.render === "function") {
-      const inst = new node.type(node.props || {});
+  let guard = 0;
+  while (resolved && typeof resolved === "object" && typeof resolved.type === "function" && guard++ < 16) {
+    if (resolved.type.prototype && typeof resolved.type.prototype.render === "function") {
+      const inst = new resolved.type(resolved.props || {});
       resolved = inst.render();
     } else {
-      resolved = node.type(node.props || {});
+      resolved = resolved.type(resolved.props || {});
     }
   }
   if (!resolved || typeof resolved !== "object") return [];

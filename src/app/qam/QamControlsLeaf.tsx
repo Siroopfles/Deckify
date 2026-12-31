@@ -8,11 +8,11 @@ import { createStepAccumulator, createTrailingCoalescer } from "../../core/coale
 import { formatPlaybackSpeed } from "../../shared/utils/playback";
 import { useTranslation } from "../../i18n";
 import { rpcClient } from "../../core/rpcClient";
-import { backendControlPlayback, backendSetRepeat, backendSetShuffle, backendSetVolume, backendToggleLike, openExpandedView, runtimeState } from "../../core/pluginRuntime";
+import { backendControlPlayback, backendSetRepeat, backendSetShuffle, backendSetVolume, backendToggleLike, runtimeState } from "../../core/pluginRuntime";
 import { type AudioStreamInfo, type EngineSettings, type SpotifyDevice, type TrackMeta, type TvLayoutOverride } from "../../contracts/types";
 
 import { QamOverlayControls, QamTvLayoutOverride } from "./QamQrLoginPanel";
-import { type ButtonClickEvent, gamepadFocusProps } from "./QamPinnedQueueSection";
+import { gamepadFocusProps } from "./QamPinnedQueueSection";
 import { QamProgressLeaf, type QamState } from "./QuickAccessMenu";
 
 interface QamTransportRowProps {
@@ -101,8 +101,7 @@ const getSkipBtnStyle = (): Record<string, unknown> => ({
 const QamVoiceButton: FC<{
   focusedKey: string | null;
   setFocusedKey: React.Dispatch<React.SetStateAction<string | null>>;
-  blurAnd: (fn: () => void) => (e?: ButtonClickEvent) => void;
-}> = ({ focusedKey, setFocusedKey, blurAnd }) => {
+}> = ({ focusedKey, setFocusedKey }) => {
   const { t } = useTranslation();
   const { voiceUnavailable, voiceListening, handleVoicePress } = useQamVoiceSearch();
   const ariaLabel = voiceUnavailable
@@ -114,7 +113,7 @@ const QamVoiceButton: FC<{
     <DialogButton
       data-testid="qam-voice-search-btn"
       aria-label={ariaLabel}
-      onClick={blurAnd(handleVoicePress)}
+      onClick={handleVoicePress}
       {...gamepadFocusProps("voice", focusedKey, setFocusedKey, {
         minWidth: "auto",
         minHeight: 36,
@@ -123,7 +122,7 @@ const QamVoiceButton: FC<{
         opacity: voiceUnavailable ? 0.45 : 1,
         background: voiceListening ? "rgba(229, 72, 77, 0.22)" : "rgba(255, 255, 255, 0.05)",
         border: voiceListening ? "1px solid rgba(229, 72, 77, 0.65)" : "1px solid rgba(255, 255, 255, 0.08)",
-        color: voiceListening ? "#ff7b7b" : "var(--deckify-accent, #1DB954)",
+        color: voiceListening ? "#ff7b7b" : "var(--deckify-accent-text, #1DB954)",
       })}
     >
       {voiceListening ? <FaStop size={12} /> : voiceUnavailable ? <FaMicrophoneSlash size={13} /> : <FaMicrophone size={13} />}
@@ -136,47 +135,53 @@ const QamTransportRow: FC<QamTransportRowProps> = ({
   onToggleShuffle, onPrev, onPlayPause, onNext, onCycleRepeat, onToggleLike,
 }) => {
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const blurAnd = (fn: () => void) => (e?: ButtonClickEvent) => {
-    (e?.currentTarget as { blur?: () => void } | null)?.blur?.();
-    fn();
-  };
   return (
     <PanelSectionRow>
-      <Focusable
-        data-deckify-qam-transport="true"
-        style={{ display: "flex", justifyContent: "center", gap: 6, alignItems: "center", width: "100%", padding: "2px 0" }}
-        flow-children="horizontal"
-      >
-        <DialogButton aria-label="Shuffle" onClick={blurAnd(onToggleShuffle)} {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, getActiveToggleStyle(shuffleState))}>
-          <FaRandom size={13} />
-        </DialogButton>
-        <DialogButton aria-label="Previous" onClick={blurAnd(onPrev)} {...gamepadFocusProps("prev", focusedKey, setFocusedKey, getSkipBtnStyle())}>
-          <FaStepBackward size={13} />
-        </DialogButton>
-        <DialogButton
-          aria-label={isPlaying ? "Pause" : "Play"}
-          onClick={blurAnd(onPlayPause)}
-          {...gamepadFocusProps("play", focusedKey, setFocusedKey, {
-            minWidth: "auto", minHeight: 40, padding: "8px 18px", borderRadius: 999,
-            background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)",
-            border: "1px solid var(--deckify-accent, #1DB954)",
-            color: "var(--deckify-accent, #1DB954)",
-          })}
+      <div className="deckify-qam" data-deckify-qam-transport="true" style={{ width: "100%", padding: "2px 0" }}>
+        <Focusable
+          data-testid="qam-transport-primary"
+          className="deckify-qam-transport"
+          flow-children="horizontal"
+          style={{ width: "100%" }}
         >
-          {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
-        </DialogButton>
-        <DialogButton aria-label="Next" onClick={blurAnd(onNext)} {...gamepadFocusProps("next", focusedKey, setFocusedKey, getSkipBtnStyle())}>
-          <FaStepForward size={13} />
-        </DialogButton>
-        <DialogButton aria-label="Repeat" onClick={blurAnd(onCycleRepeat)} {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, getActiveToggleStyle(repeatState !== "off"))}>
-          <FaRedo size={13} />
-          {repeatState === "track" && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
-        </DialogButton>
-        <DialogButton aria-label={isLiked ? "Unlike" : "Like"} onClick={blurAnd(onToggleLike)} {...gamepadFocusProps("like", focusedKey, setFocusedKey, getActiveToggleStyle(isLiked))}>
-          {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
-        </DialogButton>
-        <QamVoiceButton focusedKey={focusedKey} setFocusedKey={setFocusedKey} blurAnd={blurAnd} />
-      </Focusable>
+          <DialogButton aria-label="Previous" onClick={onPrev} {...gamepadFocusProps("prev", focusedKey, setFocusedKey, getSkipBtnStyle())}>
+            <FaStepBackward size={13} />
+          </DialogButton>
+          <DialogButton
+            aria-label={isPlaying ? "Pause" : "Play"}
+            onClick={onPlayPause}
+            {...gamepadFocusProps("play", focusedKey, setFocusedKey, {
+              minWidth: "auto", minHeight: 40, padding: "8px 18px", borderRadius: 999,
+              background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.22)",
+              border: "1px solid var(--deckify-accent, #1DB954)",
+              color: "var(--deckify-accent-text, #1DB954)",
+            })}
+          >
+            {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
+          </DialogButton>
+          <DialogButton aria-label="Next" onClick={onNext} {...gamepadFocusProps("next", focusedKey, setFocusedKey, getSkipBtnStyle())}>
+            <FaStepForward size={13} />
+          </DialogButton>
+        </Focusable>
+        <Focusable
+          data-testid="qam-transport-secondary"
+          className="deckify-flex-row"
+          flow-children="horizontal"
+          style={{ justifyContent: "center", gap: 6, width: "100%" }}
+        >
+          <DialogButton aria-label="Shuffle" onClick={onToggleShuffle} {...gamepadFocusProps("shuffle", focusedKey, setFocusedKey, getActiveToggleStyle(shuffleState))}>
+            <FaRandom size={13} />
+          </DialogButton>
+          <DialogButton aria-label="Repeat" onClick={onCycleRepeat} {...gamepadFocusProps("repeat", focusedKey, setFocusedKey, getActiveToggleStyle(repeatState !== "off"))}>
+            <FaRedo size={13} />
+            {repeatState === "track" && <span className="deckify-tabular" style={{ fontSize: 9, fontWeight: 700, marginLeft: 2 }}>1</span>}
+          </DialogButton>
+          <DialogButton aria-label={isLiked ? "Unlike" : "Like"} onClick={onToggleLike} {...gamepadFocusProps("like", focusedKey, setFocusedKey, getActiveToggleStyle(isLiked))}>
+            {isLiked ? <FaHeart size={13} /> : <FaRegHeart size={13} />}
+          </DialogButton>
+          <QamVoiceButton focusedKey={focusedKey} setFocusedKey={setFocusedKey} />
+        </Focusable>
+      </div>
     </PanelSectionRow>
   );
 };
@@ -336,17 +341,15 @@ const QamVolumeRow: FC<{
   const { t } = useTranslation();
   return (
     <PanelSectionRow>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 4 }}>
+      <div className="deckify-flex-between" style={{ width: "100%", marginBottom: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>{t("qam.volume")}</span>
         {(isDucked || hasGameOverride) && (
           <span
+            className="deckify-badge"
             style={{
               background: "var(--deckify-accent, #1db954)",
-              color: "#000",
+              color: "#0E141B",
               fontSize: 10,
-              fontWeight: 800,
-              padding: "2px 6px",
-              borderRadius: 4,
               letterSpacing: "0.5px",
             }}
           >
@@ -436,10 +439,8 @@ const QamDeviceAndEngineRows: FC<{
 const QamIdleSecondaryControls: FC<{
   props: QamSecondaryControlsProps;
   travelRow: ReactNode;
-  openRow: ReactNode;
-}> = ({ props, travelRow, openRow }) => (
+}> = ({ props, travelRow }) => (
   <>
-    {openRow}
     <QamDeviceAndEngineRows
       devices={[]}
       activeDeviceId={props.activeDeviceId}
@@ -474,16 +475,11 @@ export const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
       />
     </PanelSectionRow>
   );
-  const openRow = (
-    <PanelSectionRow>
-      <ButtonItem layout="below" onClick={openExpandedView}>Open Deckify (Full Screen)</ButtonItem>
-    </PanelSectionRow>
-  );
 
   if (!props.hasTrack) {
     return (
       <>
-        <QamIdleSecondaryControls props={props} travelRow={travelRow} openRow={openRow} />
+        <QamIdleSecondaryControls props={props} travelRow={travelRow} />
       </>
     );
   }
@@ -501,7 +497,7 @@ export const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
       {travelRow}
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={props.onToggleControlsExpanded}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700 }}>
+          <span className="deckify-flex-row" style={{ gap: 8, fontSize: 12, fontWeight: 700 }}>
             {props.controlsExpanded ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
             <span>Controls &amp; Settings</span>
           </span>
@@ -521,7 +517,6 @@ export const QamSecondaryControls: FC<QamSecondaryControlsProps> = (props) => {
           />
           <QamTvLayoutOverride currentOverride={props.currentTvOverride} onSelect={props.onSelectTvOverride} />
           <QamOverlayControls settings={props.settings} setSettings={props.setSettings} />
-          {openRow}
         </>
       )}
     </>

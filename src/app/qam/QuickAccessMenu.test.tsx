@@ -424,4 +424,32 @@ describe("QuickAccessMenu & GameSessions AppLifetime (RTL)", () => {
     unmount();
     plugin.onDismount?.();
   });
+
+  it("renders promoted Open Deckify CTA while playing and uses 2-row transport controls without blur()", async () => {
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+    const Content = plugin.content.type;
+
+    mockGetStatus.mockResolvedValue(makeStatus({ is_playing: true, play_state: "playing" }));
+    const { unmount } = render(<Content />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+
+    const cta = screen.getByTestId("qam-open-deckify-cta");
+    expect(cta.textContent).toContain("Open Deckify (Full Screen)");
+    expect(screen.getByTestId("qam-transport-primary")).toBeTruthy();
+    expect(screen.getByTestId("qam-transport-secondary")).toBeTruthy();
+
+    const playPauseBtn = screen.getByRole("button", { name: "Pause" });
+    const blurSpy = vi.spyOn(playPauseBtn, "blur");
+    fireEvent.click(playPauseBtn);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(blurSpy).not.toHaveBeenCalled();
+
+    unmount();
+    plugin.onDismount?.();
+  });
 });

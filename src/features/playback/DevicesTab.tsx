@@ -93,46 +93,25 @@ const LocalDeckStatusCard: FC<LocalDeckStatusCardProps> = ({
   const statusColor = engineStatus === "Active" ? "var(--deckify-accent, #1DB954)" : "rgba(255,255,255,0.72)";
   return (
     <div
+      className="deckify-card deckify-flex-between"
       style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
         gap: 12,
         padding: "12px 16px",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.06)",
         marginBottom: 12,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+      <div className="deckify-flex-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
         <FaGamepad size={18} style={{ flexShrink: 0, color: statusColor }} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span
-              style={{
-                fontSize: 14,
-                fontWeight: 700,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
+          <div className="deckify-flex-row" style={{ gap: 8, minWidth: 0 }}>
+            <span className="deckify-truncate" style={{ fontSize: 14, fontWeight: 700 }}>
               {localDeviceName}
             </span>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                padding: "2px 8px",
-                borderRadius: 999,
-                background: "rgba(255,255,255,0.12)",
-                flexShrink: 0,
-              }}
-            >
+            <span className="deckify-pill" style={{ fontSize: 11, padding: "2px 8px", flexShrink: 0 }}>
               {engineLabel}
             </span>
           </div>
-          <div style={{ fontSize: 12, opacity: 0.65 }}>
+          <div className="deckify-muted" style={{ fontSize: 12 }}>
             {`${hardwareLabel} Engine`} · <span style={{ color: statusColor, fontWeight: 600, whiteSpace: "nowrap" }}>{engineStatus}</span>
           </div>
         </div>
@@ -483,24 +462,20 @@ function renderDevicesJamBar({
 
   return (
     <Focusable
+      className="deckify-card deckify-flex-between"
       flow-children="horizontal"
       style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
         gap: 10,
         padding: "10px 14px",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.04)",
         marginBottom: 12,
         flexWrap: "wrap",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      <div className="deckify-flex-row" style={{ gap: 8, minWidth: 0 }}>
         <FaQrcode size={14} color="var(--deckify-accent, #1DB954)" />
         <span style={{ fontSize: 13, fontWeight: 700 }}>Living Room Spotify Jam</span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      <div className="deckify-flex-row" style={{ gap: 8, flexShrink: 0 }}>
         {isActive && (
           <DeckifyPillButton
             data-testid="devices-jam-pill"
@@ -618,8 +593,9 @@ export const DevicesTab: FC<DevicesTabProps> = ({ showToast, jamSession, onOpenJ
       style={{ minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", overflowX: "hidden" }}
     >
       <Focusable
+        className="deckify-flex-between"
         flow-children="horizontal"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12, flexWrap: "wrap", minWidth: 0 }}
+        style={{ marginBottom: 16, gap: 12, flexWrap: "wrap", minWidth: 0 }}
       >
         <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Spotify Connect Devices</h2>
         <DeckifyPillButton

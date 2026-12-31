@@ -284,7 +284,7 @@ describe("DeckifyOverlay R12 gap coverage", () => {
       />,
     );
     const root = container.firstChild as HTMLElement;
-    expect(root.style.backdropFilter).toBe("blur(12px)");
+    expect(root.style.backdropFilter).toBe("");
     expect(screen.getByTestId("overlay-canvas-video")).toBeTruthy();
     expect(playSpy).toHaveBeenCalled();
 

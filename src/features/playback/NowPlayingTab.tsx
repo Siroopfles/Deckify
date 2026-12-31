@@ -69,7 +69,7 @@ const TrackArtwork: FC<{
   onCanvasError?: () => void;
   isLossless?: boolean;
 }> = ({ artwork, canvasUrl, onCanvasError, isLossless }) => (
-  <div style={{ position: "relative", marginBottom: 24 }}>
+  <div className="deckify-np-hero" style={{ position: "relative", justifyContent: "center", marginBottom: 8 }}>
     {canvasUrl && isValidCanvasUrl(canvasUrl) ? (
       <video
         data-testid="now-playing-canvas-video"
@@ -84,9 +84,9 @@ const TrackArtwork: FC<{
         style={{
           width: 240,
           height: 240,
-          borderRadius: 14,
+          borderRadius: "var(--deckify-radius-lg, 14px)",
           objectFit: "cover",
-          boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
+          boxShadow: "0 16px 40px rgba(0,0,0,0.6), 0 0 36px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
         }}
       />
     ) : artwork ? (
@@ -94,15 +94,17 @@ const TrackArtwork: FC<{
         src={artwork}
         width={240}
         height={240}
-        style={{ borderRadius: 14, boxShadow: "0 16px 40px rgba(0,0,0,0.6)" }}
+        style={{
+          borderRadius: "var(--deckify-radius-lg, 14px)",
+          boxShadow: "0 16px 40px rgba(0,0,0,0.6), 0 0 36px rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
+        }}
       />
     ) : (
       <div
+        className="deckify-card"
         style={{
           width: 240,
           height: 240,
-          borderRadius: 14,
-          background: "#222",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -114,15 +116,15 @@ const TrackArtwork: FC<{
 
     {isLossless && (
       <div
+        className="deckify-badge"
         style={{
           position: "absolute",
           top: 10,
           right: 10,
-          background: "rgba(0,0,0,0.8)",
+          background: "rgba(14,20,27,0.88)",
           border: "1px solid var(--deckify-accent, #1DB954)",
-          color: "var(--deckify-accent, #1DB954)",
+          color: "var(--deckify-accent-text, #1DB954)",
           padding: "3px 8px",
-          borderRadius: 6,
           fontSize: 10,
           fontWeight: 800,
         }}
@@ -394,7 +396,7 @@ export const ProgressScrubBar: FC<ProgressScrubBarProps> = ({ durationMs, curren
 
   return (
     <div style={{ width: "100%", marginBottom: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.6, marginBottom: 4 }}>
+      <div className="deckify-flex-between deckify-muted deckify-tabular" style={{ fontSize: 11, marginBottom: 4 }}>
         <span>{formatMs(effectivePositionMs)}</span>
         <span>{formatMs(durationMs)}</span>
       </div>
@@ -504,10 +506,12 @@ function readTrackDescription(track?: TrackMeta | TrackItem | null): string {
 const PocketModeLaunchButton: FC<{ label: string }> = ({ label }) => (
   <Focusable
     flow-children="horizontal"
-    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 }}
+    className="deckify-flex-row"
+    style={{ justifyContent: "center", gap: 8, marginBottom: 8 }}
   >
     <DeckifyPillButton
       data-testid="now-playing-pocket-mode-btn"
+      className="deckify-pill"
       onClick={() => {
         /* v8 ignore start -- SSR/non-browser guard */
         if (typeof window !== "undefined") {
@@ -515,7 +519,7 @@ const PocketModeLaunchButton: FC<{ label: string }> = ({ label }) => (
           window.dispatchEvent(new CustomEvent("deckify:pocket_mode_toggle"));
         }
       }}
-      style={{ minHeight: 34, padding: "6px 14px", fontSize: 12, fontWeight: 600 }}
+      style={{ minHeight: 34, padding: "6px 14px" }}
     >
       <FaMoon size={12} />
       <span>{label}</span>
@@ -595,7 +599,10 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
   const { chapters, chaptersExpanded, toggleChaptersExpanded } = useSpokenChapters(vm.track, vm.isSpoken, trackId);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", maxWidth: 500, margin: "0 auto", textAlign: "center" }}>
+    <div
+      className="deckify-np"
+      style={{ alignItems: "center", justifyContent: "center", height: "100%", maxWidth: 500, margin: "0 auto", textAlign: "center" }}
+    >
       <TrackArtwork artwork={vm.artwork} canvasUrl={activeCanvasUrl} onCanvasError={onCanvasError} isLossless={vm.isLossless} />
       {renderAiDjIndicator(vm.aiDjActive, vm.aiDjSpeaking)}
       {vm.showConnectBanner && (

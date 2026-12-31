@@ -97,12 +97,12 @@ function renderLikedSongsHeader({
   onTogglePin?: LikedSongsTabProps["onTogglePin"];
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+    <div className="deckify-flex-between" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
       <div>
         <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{title}</h2>
-        <span style={{ fontSize: 12, opacity: 0.6 }}>{visibleTracks.length} of {totalLabel} tracks</span>
+        <span className="deckify-muted deckify-tabular" style={{ fontSize: 12 }}>{visibleTracks.length} of {totalLabel} tracks</span>
       </div>
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <Focusable className="deckify-flex-row" flow-children="horizontal" style={{ gap: 10, flexWrap: "wrap" }}>
         {visibleTracks.length > 0 && (
           <>
             <InteractiveRow
@@ -170,11 +170,12 @@ const LikedSongsFilterEmpty: FC<{ onReset: () => void }> = ({ onReset }) => {
   const { t } = useTranslation();
   return (
     <div
+      className="deckify-card deckify-flex-col deckify-muted"
       data-testid="track-filter-empty"
       style={{
-        display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
+        alignItems: "center", gap: 12,
         textAlign: "center", padding: "32px 16px",
-        color: "var(--deckify-text-muted, #B8BCBF)", fontSize: 14,
+        fontSize: 14,
       }}
     >
       <span>{t("playlistFilter.emptyFiltered")}</span>

@@ -315,7 +315,8 @@ describe("qamGap50", () => {
     expect(onToggleControlsExpanded).toHaveBeenCalled();
 
     rerender(<QamSecondaryControls hasTrack={false} {...baseProps} isDucked={false} hasGameOverride={true} />);
-    expect(screen.getByText("Open Deckify (Full Screen)")).toBeTruthy();
+    expect(screen.getByText("Bind current music to game")).toBeTruthy();
+    expect(screen.queryByText("Controls & Settings")).toBeNull();
   });
 
   it("useQamTransportActions covers optimistic toggles, errors, volume coalescing, and track step", async () => {

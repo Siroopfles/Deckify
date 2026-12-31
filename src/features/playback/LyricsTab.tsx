@@ -233,7 +233,8 @@ export const LyricsNudgeToolbar: FC<LyricsNudgeToolbarProps> = ({
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}
+      className="deckify-flex-row"
+      style={{ gap: 8, flexWrap: "wrap", marginBottom: 16 }}
     >
       <LyricsOffsetControls
         trackOffsetMs={trackOffsetMs}
@@ -279,11 +280,11 @@ function renderTranslationLine(translation: string, isCurrent?: boolean) {
   return (
     <span
       data-testid="tlyric-line"
+      className="deckify-lyric-translation"
       style={{
         fontSize: 12,
         fontWeight: 400,
         lineHeight: 1.4,
-        color: "var(--deckify-text-muted, #B8BCBF)",
         opacity: isCurrent ? 0.95 : 0.65,
       }}
     >
@@ -330,10 +331,10 @@ function renderLyricLineContent(
   if (romanOnly && !showTranslation) return romanized;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+    <div className="deckify-flex-col" style={{ gap: 4 }}>
       <span>{romanOnly ? romanized : primaryNode}</span>
       {showRomanized && !romanOnly && (
-        <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.72, lineHeight: 1.3 }}>
+        <span className="deckify-lyric-translation" style={{ fontSize: 12, fontWeight: 400, opacity: 0.72, lineHeight: 1.3 }}>
           {romanized}
         </span>
       )}
@@ -357,9 +358,9 @@ const PlainLyricsBody: FC<PlainLyricsBodyProps> = ({
 }) => {
   if (!plainLyrics) {
     return (
-      <div style={{ padding: "24px 0" }}>
+      <div className="deckify-card" style={{ padding: "24px 16px" }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 8px 0" }}>No Lyrics Available</h3>
-        <p style={{ fontSize: 14, opacity: 0.6, margin: 0, lineHeight: 1.5 }}>
+        <p className="deckify-muted" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
           No synced or plain lyrics were found for this track. Press Try Next Source to search another provider.
         </p>
       </div>
@@ -368,9 +369,9 @@ const PlainLyricsBody: FC<PlainLyricsBodyProps> = ({
   if (romanizeEnabled && plainRomanizedLines && plainRomanizedLines.length > 0) {
     const lines = plainLyrics.split("\n");
     return (
-      <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0", fontSize: 14, lineHeight: 1.5, opacity: 0.85 }}>
+      <div className="deckify-flex-col" style={{ flex: 1, overflowY: "auto", gap: 8, padding: "24px 0", fontSize: 14, opacity: 0.85 }}>
         {lines.map((line, idx) => (
-          <div key={idx}>
+          <div key={idx} className="deckify-lyric-line">
             {renderLyricLineContent(line, plainRomanizedLines[idx], {
               romanizeEnabled: true,
               displayStyle: romanizeDisplayStyle,
@@ -381,7 +382,7 @@ const PlainLyricsBody: FC<PlainLyricsBodyProps> = ({
     );
   }
   return (
-    <div style={{ flex: 1, overflowY: "auto", whiteSpace: "pre-line", opacity: 0.7, fontSize: 14, lineHeight: 1.5, padding: "24px 0" }}>
+    <div className="deckify-lyric-line" style={{ flex: 1, overflowY: "auto", whiteSpace: "pre-line", opacity: 0.75, fontSize: 14, padding: "24px 0" }}>
       {plainLyrics}
     </div>
   );
@@ -405,38 +406,29 @@ function renderLyricsHeader({
   handleNextLyricsSource,
 }: LyricsHeaderProps) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+    <div className="deckify-flex-between" style={{ marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
+      <div className="deckify-flex-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
         <FaMicrophone size={18} color="var(--deckify-accent, #1DB954)" style={{ flexShrink: 0 }} />
         <div style={{ minWidth: 0, overflow: "hidden" }}>
           <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Lyrics</h2>
-          <span style={{ fontSize: 12, opacity: 0.6, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span className="deckify-muted deckify-truncate" style={{ fontSize: 12, display: "block" }}>
             {trackName} — {artistName}
           </span>
         </div>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      <div className="deckify-flex-row" style={{ gap: 8, flexShrink: 0 }}>
         {travelModeEnabled && (
-          <span
-            data-testid="lyrics-offline-pill"
-            style={{
-              fontSize: 12,
-              background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.16)",
-              color: "var(--deckify-accent, #1DB954)",
-              padding: "4px 8px",
-              borderRadius: 12,
-              fontWeight: 700,
-            }}
-          >
+          <span data-testid="lyrics-offline-pill" className="deckify-chip">
             Offline Mode · Cached .lrc
           </span>
         )}
-        <span style={{ fontSize: 12, background: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.2)", color: "var(--deckify-accent, #1DB954)", padding: "4px 8px", borderRadius: 12, fontWeight: 700 }}>
+        <span className="deckify-chip" style={{ fontWeight: 700 }}>
           Source: {lyricsSource || "Auto"}{lyricsCached ? " (Cached)" : ""}
         </span>
         <InteractiveRow
           onClick={handleNextLyricsSource}
-          style={{ minHeight: 36, padding: "8px 12px", fontSize: 12, fontWeight: 700, background: "rgba(255,255,255,0.08)", borderRadius: 12 }}
+          className="deckify-pill"
+          style={{ minHeight: 36, padding: "8px 12px" }}
         >
           <FaSyncAlt size={10} style={{ marginRight: 4 }} />
           Try Next Source
@@ -529,7 +521,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   }, [effectiveLineIndex, resolvedRef, animationsSuspended]);
 
   return (
-    <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0" }}>
+    <div className="deckify-flex-col" style={{ flex: 1, overflowY: "auto", gap: 8, padding: "24px 0" }}>
       {syncedLyrics.map((line, idx) => {
         const isCurrent = idx === effectiveLineIndex;
         const { words, translation } = resolveLineKaraokeAndTranslation({
@@ -540,6 +532,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
             key={buildLyricLineKey(line.time_ms, line.text, idx)}
             ref={isCurrent ? resolvedRef : undefined}
             data-active={isCurrent ? "true" : "false"}
+            className={isCurrent ? "deckify-lyric-line deckify-lyric-line-active" : "deckify-lyric-line"}
           >
             <InteractiveRow
               onClick={() => onSeekPlayback(Math.max(0, line.time_ms + trackOffsetMs + clampedSinkLatency))}
@@ -547,7 +540,7 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
               style={{
                 fontSize: isCurrent ? "calc(20px * var(--deckify-scale, 1))" : "calc(14px * var(--deckify-scale, 1))",
                 fontWeight: isCurrent ? 700 : 400,
-                color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
+                color: isCurrent ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text-muted, rgba(255,255,255,0.62))",
                 background: isCurrent ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.15)" : "transparent",
                 padding: "8px 12px",
               }}
@@ -572,7 +565,8 @@ function renderLyricsSourcesBar(
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}
+      className="deckify-flex-row"
+      style={{ gap: 8, flexWrap: "wrap", marginBottom: 8 }}
     >
       {LYRICS_SOURCES.map((src) => {
         const isActive = lyricsSource === src.label;
@@ -683,7 +677,7 @@ export const LyricsTab: FC<LyricsTabProps> = (props) => {
   const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
   const effectiveRomanizeEnabled = romanizeEnabled && romanizeModuleActive;
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+    <div className="deckify-flex-col" style={{ height: "100%" }}>
       {renderLyricsHeader({ trackName, artistName, lyricsSource, lyricsCached, travelModeEnabled, handleNextLyricsSource: safeNextLyricsSource })}
       {renderLyricsSourcesBar(lyricsSource, safeSelectLyricsSource)}
       <LyricsNudgeToolbar

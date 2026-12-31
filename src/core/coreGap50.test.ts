@@ -25,10 +25,13 @@ vi.mock("../shared/components/imagePipeline", () => {
 
 vi.mock("../shared/utils/accentTheme", () => ({
   CLASSIC_SPOTIFY_GREEN: { hex: "#1DB954", rgb: "29, 185, 84" },
+  DEFAULT_ELEVATED_BG_HEX: "#1A222C",
+  WCAG_TEXT_CONTRAST_MIN: 4.5,
   resolvePresetAccent: (mode: string) =>
     mode === "steamos_blue"
       ? { hex: "#1A9FFF", rgb: "26, 159, 255" }
       : { hex: "#1DB954", rgb: "29, 185, 84" },
+  ensureAccessibleAccent: (accent: { hex: string; rgb: string }) => accent,
   extractAccentFromDataUri: (...args: unknown[]) => extractAccentMock(...args),
 }));
 

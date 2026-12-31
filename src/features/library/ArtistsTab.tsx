@@ -92,7 +92,7 @@ function FollowedArtistsListView({
               ) : (
                 <FaUser size={20} color="#888" />
               )}
-              <span style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <span className="deckify-truncate" style={{ fontSize: 14, fontWeight: 700 }}>
                 {art.name}
               </span>
             </InteractiveRow>
@@ -160,8 +160,9 @@ function renderArtistHeader({
 }) {
   return (
     <Focusable
+      className="deckify-flex-row"
       flow-children="horizontal"
-      style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 16, flexWrap: "wrap" }}
+      style={{ gap: 16, marginBottom: 16, flexWrap: "wrap" }}
     >
       <InteractiveRow onClick={onCloseArtist} style={{ minHeight: 36, padding: "4px 16px", fontSize: 12 }}>
         ← Back (B)
@@ -169,18 +170,7 @@ function renderArtistHeader({
       {activeArtist.image_url && (
         <DeckifyImage src={activeArtist.image_url} width={42} height={42} style={{ borderRadius: "50%", flexShrink: 0 }} />
       )}
-      <h2
-        style={{
-          fontSize: 20,
-          fontWeight: 700,
-          margin: 0,
-          flex: 1,
-          minWidth: 0,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
+      <h2 className="deckify-truncate" style={{ fontSize: 20, fontWeight: 700, margin: 0, flex: 1, minWidth: 0 }}>
         {activeArtist.name}
       </h2>
       {onStartArtistRadio && (
@@ -268,7 +258,7 @@ function renderArtistDetail(
       <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", marginBottom: 10 }}>
         Albums & Singles
       </h3>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <Focusable className="deckify-flex-col" flow-children="column" style={{ gap: 4 }}>
         {artistAlbums.map((alb) => (
           <InteractiveRow key={alb.id} data-deckify-list-item="true" data-deckify-label={alb.name || ""} onClick={() => onOpenAlbum(alb)} style={{ gap: 10 }}>
             {alb.image_url && <DeckifyImage src={alb.image_url} width={30} height={30} style={{ borderRadius: 4 }} />}

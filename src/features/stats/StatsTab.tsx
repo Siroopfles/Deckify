@@ -121,23 +121,16 @@ function renderStatsHeader({
   onSelectRange: (range: StatsTimeRange) => void;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        flexWrap: "wrap",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div className="deckify-flex-between" style={{ gap: 12, flexWrap: "wrap" }}>
+      <div className="deckify-flex-row" style={{ gap: 8 }}>
         <FaChartBar size={18} style={{ color: "var(--deckify-accent, #1DB954)" }} />
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.2 }}>Deck Wrapped</h2>
       </div>
       <Focusable
+        className="deckify-flex-row"
         flow-children="horizontal"
         data-testid="stats-filter-bar"
-        style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center" }}
+        style={{ gap: 8, flexShrink: 0 }}
       >
         {TIME_RANGES.map((r) => {
           const active = timeRange === r.id;
@@ -182,60 +175,43 @@ function renderStatsHeroStrip({
         gap: 12,
       }}
     >
-      <div style={{ background: "#1C1C1C", padding: 16, borderRadius: 10 }}>
-        <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.65, marginBottom: 4 }}>
+      <div className="deckify-card" style={{ padding: 16 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
           Total Listening Time
         </div>
         <div
+          className="deckify-tabular"
           style={{
             fontSize: 24,
             fontWeight: 700,
             lineHeight: 1.2,
-            color: "var(--deckify-accent, #1DB954)",
+            color: "var(--deckify-accent-text, #1DB954)",
           }}
         >
           {formatListeningDuration(totalMs)}
         </div>
       </div>
 
-      <div style={{ background: "#1C1C1C", padding: 16, borderRadius: 10 }}>
-        <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.65, marginBottom: 4 }}>
+      <div className="deckify-card" style={{ padding: 16 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
           Music vs Podcasts
         </div>
-        <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
+        <div className="deckify-tabular" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
           {formatListeningDuration(musicMs)}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.75, marginTop: 4 }}>
+        <div className="deckify-muted deckify-tabular" style={{ fontSize: 12, marginTop: 4 }}>
           {`Music: ${formatListeningDuration(musicMs)} · Podcasts: ${formatListeningDuration(podcastMs)}`}
         </div>
       </div>
 
-      <div style={{ background: "#1C1C1C", padding: 16, borderRadius: 10 }}>
-        <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.65, marginBottom: 4 }}>
+      <div className="deckify-card" style={{ padding: 16 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
           Top Game Pairing
         </div>
-        <div
-          style={{
-            fontSize: 24,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
+        <div className="deckify-tabular deckify-truncate" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
           {topPairing ? formatListeningDuration(topPairing.total_ms) : "0m"}
         </div>
-        <div
-          style={{
-            fontSize: 12,
-            opacity: 0.75,
-            marginTop: 4,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
+        <div className="deckify-muted deckify-truncate" style={{ fontSize: 12, marginTop: 4 }}>
           {topPairing ? topPairing.name : "SteamOS / No Game"}
         </div>
       </div>
@@ -494,14 +470,11 @@ function renderStatsGamesSection({
 function renderStatsErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <div
+      className="deckify-card deckify-flex-col"
       data-testid="stats-error-state"
       style={{
-        background: "var(--deckify-surface, #1C1C1C)",
         color: "var(--deckify-text, #FFFFFF)",
-        borderRadius: 10,
         padding: 24,
-        display: "flex",
-        flexDirection: "column",
         alignItems: "center",
         gap: 12,
         textAlign: "center",
@@ -521,13 +494,10 @@ function renderStatsErrorState({ onRetry }: { onRetry: () => void }) {
 function renderStatsEmptyState() {
   return (
     <div
+      className="deckify-card deckify-flex-col"
       data-testid="stats-empty-state"
       style={{
-        background: "#1C1C1C",
-        borderRadius: 10,
         padding: "48px 24px",
-        display: "flex",
-        flexDirection: "column",
         alignItems: "center",
         gap: 8,
         textAlign: "center",

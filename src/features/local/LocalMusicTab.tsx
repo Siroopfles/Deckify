@@ -183,21 +183,15 @@ const LocalTrackInfoText: FC<{
 }> = ({ title, subtitle, isActive }) => (
   <div style={{ flex: 1, minWidth: 0 }}>
     <div
+      className="deckify-truncate"
       style={{
         fontSize: 14, fontWeight: 600,
-        color: isActive ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        color: isActive ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text, #FFFFFF)",
       }}
     >
       {title}
     </div>
-    <div
-      style={{
-        fontSize: 12, fontWeight: 400,
-        color: "var(--deckify-text-muted, #B8BCBF)",
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-      }}
-    >
+    <div className="deckify-truncate deckify-muted" style={{ fontSize: 12, fontWeight: 400 }}>
       {subtitle}
     </div>
   </div>
@@ -207,19 +201,12 @@ const LocalTrackBadges: FC<{ formatLabel: string; durationMs: number }> = ({ for
   const { t } = useTranslation();
   return (
     <>
-      <span
-        style={{
-          fontSize: 12, fontWeight: 600, padding: "2px 6px", borderRadius: 4,
-          border: "1px solid rgba(255,255,255,0.16)", color: "var(--deckify-text-muted, #B8BCBF)", flexShrink: 0,
-        }}
-      >
+      <span className="deckify-badge" style={{ border: "1px solid var(--deckify-border, rgba(255,255,255,0.16))", flexShrink: 0 }}>
         {t("localMusic.formatBadge", { format: formatLabel })}
       </span>
       <span
-        style={{
-          fontSize: 12, fontWeight: 400, color: "var(--deckify-text-muted, #B8BCBF)",
-          fontVariantNumeric: "tabular-nums", minWidth: 36, textAlign: "right", flexShrink: 0,
-        }}
+        className="deckify-tabular deckify-muted"
+        style={{ fontSize: 12, fontWeight: 400, minWidth: 36, textAlign: "right", flexShrink: 0 }}
       >
         {formatMs(durationMs)}
       </span>
@@ -250,8 +237,8 @@ const LocalHeaderControls: FC<{
     { id: "folders", label: t("localMusic.filter.folders"), testId: "local-filter-folders" },
   ];
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 8 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+    <div className="deckify-flex-col" style={{ gap: 8, marginBottom: 8 }}>
+      <div className="deckify-flex-between" style={{ gap: 12 }}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600, lineHeight: 1.2, color: "var(--deckify-text, #FFFFFF)" }}>
           {t("localMusic.tabTitle")}
         </h2>
@@ -629,9 +616,10 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
   useVgpOnCancel(drillContainerRef, () => setDrillGroup(null), canCancelDrill);
   return (
     <div ref={drillContainerRef} style={{ minHeight: "100%" }}><Focusable
+      className="deckify-flex-col"
       flow-children="column" onKeyDown={handleKeyDown}
       onCancelButton={canCancelDrill ? () => setDrillGroup(null) : undefined}
-      style={{ display: "flex", flexDirection: "column", gap: 8, padding: 16, paddingBottom: 64, minHeight: "100%", background: "var(--deckify-bg, #0E141B)" }}
+      style={{ gap: 8, padding: 16, paddingBottom: 64, minHeight: "100%", background: "var(--deckify-bg, #0E141B)" }}
     >
       <LocalHeaderControls
         filterMode={filterMode} query={lib.query} isScanning={lib.isScanning}

@@ -2,8 +2,15 @@ import { type CSSProperties, useEffect, useState } from "react";
 import type { AccentThemeMode } from "../contracts/types";
 import { fetchWithQueueAndCache, imgMemoryCache } from "../shared/components/imagePipeline";
 import {
+  DECKIFY_SURFACE_HOVER_VALUE,
+  DECKIFY_TEXT_MUTED_VALUE,
+} from "../shared/theme/tokens";
+import {
   type AccentColor,
   CLASSIC_SPOTIFY_GREEN,
+  DEFAULT_ELEVATED_BG_HEX,
+  WCAG_TEXT_CONTRAST_MIN,
+  ensureAccessibleAccent,
   extractAccentFromDataUri,
   resolvePresetAccent,
 } from "../shared/utils/accentTheme";
@@ -25,8 +32,7 @@ const subscribers = new Set<() => void>();
 const registeredDocuments = new Map<Document, number>();
 const lastAppliedCssSignature = new WeakMap<Document, string>();
 
-export const DECKIFY_SURFACE_HOVER_VALUE = "rgba(255, 255, 255, 0.12)";
-export const DECKIFY_TEXT_MUTED_VALUE = "var(--gpSystemLightGrey, #B8BCBF)";
+export { DECKIFY_SURFACE_HOVER_VALUE, DECKIFY_TEXT_MUTED_VALUE };
 
 function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: boolean): void {
   ensureDeckifyStyles(doc);
@@ -38,8 +44,14 @@ function applyCssVariablesToDoc(doc: Document, accent: AccentColor, suspended: b
   if (lastAppliedCssSignature.get(doc) === signature) {
     return;
   }
+  const accessibleTextAccent = ensureAccessibleAccent(
+    accent,
+    DEFAULT_ELEVATED_BG_HEX,
+    WCAG_TEXT_CONTRAST_MIN,
+  );
   style.setProperty("--deckify-accent", accent.hex);
   style.setProperty("--deckify-accent-rgb", accent.rgb);
+  style.setProperty("--deckify-accent-text", accessibleTextAccent.hex);
   style.setProperty(
     "--deckify-accent-transition",
     suspended ? "none" : ACCENT_TRANSITION_NORMAL,

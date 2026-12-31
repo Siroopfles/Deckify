@@ -26,15 +26,8 @@ export const ELLIPSIS_ROW_TEXT: CSSProperties = {
 };
 
 const STATUS_PILL_STYLE: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
   justifyContent: "center",
-  padding: "4px 12px",
-  borderRadius: 999,
-  background: "#1C1C1C",
-  color: "rgba(255,255,255,0.75)",
-  fontSize: 14,
-  fontWeight: 700,
+  fontSize: "calc(14px * var(--deckify-scale, 1))",
   lineHeight: 1.2,
 };
 
@@ -159,9 +152,10 @@ export const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
     return (
       <div
         data-testid="tv-status-pill"
-        style={{ display: "flex", justifyContent: "center", width: "100%", padding: "4px 0" }}
+        className="deckify-flex-row"
+        style={{ justifyContent: "center", width: "100%", padding: "4px 0" }}
       >
-        <span style={STATUS_PILL_STYLE}>{gateMsg}</span>
+        <span className="deckify-pill" style={STATUS_PILL_STYLE}>{gateMsg}</span>
       </div>
     );
   }

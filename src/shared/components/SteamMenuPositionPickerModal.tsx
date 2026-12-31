@@ -101,7 +101,7 @@ export const SteamMenuPositionPickerModal: FC<SteamMenuPositionPickerModalProps>
                   <DialogButton
                     key={pos}
                     onClick={() => handleSelect(pos)}
-                    onGamepadFocus={(e) => setFocusOutline(e, "2px solid var(--deckify-focus-ring, #fff)")}
+                    onGamepadFocus={(e) => setFocusOutline(e, "var(--deckify-focus-ring, 2px solid #1DB954)")}
                     onGamepadBlur={(e) => setFocusOutline(e, "")}
                     style={getPositionButtonStyle(pos === currentPos)}
                   >

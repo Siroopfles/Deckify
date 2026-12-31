@@ -216,9 +216,9 @@ const OverviewHeader: FC<{
   onToggleCreatePlaylist: () => void;
   onToggleCreateFolder: () => void;
 }> = ({ onToggleCreatePlaylist, onToggleCreateFolder }) => (
-  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+  <div className="deckify-flex-between" style={{ marginBottom: 12 }}>
     <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>Folders & Playlists</h2>
-    <div style={{ display: "flex", gap: 8 }}>
+    <div className="deckify-flex-row" style={{ gap: 8 }}>
       <InteractiveRow
         onClick={onToggleCreatePlaylist}
         style={{ padding: "6px 12px", background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, fontSize: 12, gap: 6 }}
@@ -241,7 +241,7 @@ const CreateFolderBar: FC<{
   onSave: () => Promise<void>;
   onCancel: () => void;
 }> = ({ value, onChange, onSave, onCancel }) => (
-  <div style={{ marginBottom: 16, padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.06)", display: "flex", gap: 10, alignItems: "center" }}>
+  <div className="deckify-card deckify-flex-row" style={{ marginBottom: 16, gap: 10 }}>
     <TextField label="Folder Name" value={value} onChange={(e) => onChange(e.target.value)} />
     <InteractiveRow onClick={() => void onSave()} style={{ background: "var(--deckify-accent, #1DB954)", color: "#000", fontWeight: 700, padding: "8px 14px" }}>
       Save
@@ -474,7 +474,7 @@ const OverviewLists: FC<{
         }
         if (entry.kind === "header") {
           return (
-            <div style={{ marginTop: 14, fontSize: 12, fontWeight: 700, opacity: 0.5, textTransform: "uppercase", marginBottom: 6, letterSpacing: 0.8 }}>
+            <div className="deckify-section-label deckify-tabular" style={{ marginTop: 14, marginBottom: 6 }}>
               Uncategorized Playlists ({entry.count})
             </div>
           );

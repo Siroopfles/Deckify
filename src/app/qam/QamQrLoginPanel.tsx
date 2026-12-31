@@ -20,7 +20,7 @@ import {
   type TravelModePayload,
 } from "./qamSnapshotHelpers";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
-import { QAM_CARD_STYLE, gamepadFocusProps } from "./QamPinnedQueueSection";
+import { gamepadFocusProps } from "./QamPinnedQueueSection";
 
 interface QamSubscriptionHandlers {
   setIsDucked: (v: boolean) => void;
@@ -289,9 +289,9 @@ export const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverr
 
   return (
     <PanelSectionRow>
-      <div data-testid="qam-tv-layout-override" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.9 }}>{t("qam.tvLayoutOverride")}</div>
-        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+      <div data-testid="qam-tv-layout-override" className="deckify-flex-col" style={{ width: "100%", gap: 4 }}>
+        <div className="deckify-section-label">{t("qam.tvLayoutOverride")}</div>
+        <Focusable flow-children="horizontal" className="deckify-flex-row" style={{ gap: 6, width: "100%" }}>
           {options.map((opt) => {
             const active = currentOverride === opt.id;
             return (
@@ -309,11 +309,11 @@ export const QamTvLayoutOverride: FC<QamTvLayoutOverrideProps> = ({ currentOverr
                   borderRadius: 8,
                   border: active
                     ? "1px solid var(--deckify-accent, #1DB954)"
-                    : "1px solid rgba(255,255,255,0.10)",
+                    : "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
                   background: active
                     ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.24)"
-                    : "rgba(255,255,255,0.06)",
-                  color: active ? "var(--deckify-accent, #1DB954)" : "#fff",
+                    : "var(--deckify-surface, #1A222C)",
+                  color: active ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text, #FFFFFF)",
                 })}
               >
                 {opt.label}
@@ -442,20 +442,18 @@ const QamEcoSleepBanner: FC<{ onWakeAndPlay: () => void }> = ({ onWakeAndPlay })
   return (
     <PanelSectionRow>
       <div
+        className="deckify-qam-card deckify-flex-col"
         style={{
-          ...QAM_CARD_STYLE,
           padding: "10px 12px",
-          border: "1px solid rgba(255, 193, 7, 0.35)",
-          display: "flex",
-          flexDirection: "column",
+          borderColor: "rgba(255, 193, 7, 0.35)",
           gap: 6,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 700, color: "#FFD54F" }}>
+        <div className="deckify-flex-row" style={{ gap: 8, fontSize: 16, fontWeight: 700, color: "#FFD54F" }}>
           <FaMoon size={14} />
           <span>Eco-Sleep Active</span>
         </div>
-        <div style={{ fontSize: 14, opacity: 0.8, lineHeight: 1.4 }}>
+        <div className="deckify-muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
           Engine paused on battery to save power. Press Play to wake.
         </div>
         <DialogButton
@@ -468,7 +466,7 @@ const QamEcoSleepBanner: FC<{ onWakeAndPlay: () => void }> = ({ onWakeAndPlay })
             gap: 8,
             fontSize: 12,
             fontWeight: 700,
-            color: "var(--deckify-accent, #1DB954)",
+            color: "var(--deckify-accent-text, #1DB954)",
           })}
         >
           <FaPlay size={12} />
@@ -504,23 +502,21 @@ function PendingClientIdBanner(props: {
     <PanelSectionRow>
       <div
         data-testid="qam-pending-client-id-banner"
+        className="deckify-qam-card deckify-flex-col"
         style={{
-          ...QAM_CARD_STYLE,
           padding: "10px 12px",
-          border: "1px solid rgba(29, 185, 84, 0.45)",
-          display: "flex",
-          flexDirection: "column",
+          borderColor: "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.45)",
           gap: 6,
         }}
       >
         <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
           Confirm Spotify Client ID from your phone?
         </div>
-        <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, lineHeight: 1.4 }}>
           Client ID {props.maskedClientId} was entered on the mobile
           login page. It is only saved if you confirm here.
         </div>
-        <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+        <Focusable flow-children="horizontal" className="deckify-flex-row" style={{ gap: 6, width: "100%" }}>
           <DeckifyPillButton
             data-testid="qam-pending-client-id-confirm"
             onClick={props.onConfirm}
@@ -565,13 +561,8 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
           <div
             data-testid="qam-auth-loading-skeleton"
             aria-busy="true"
-            style={{
-              ...QAM_CARD_STYLE,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-              padding: "10px 12px",
-            }}
+            className="deckify-qam-card deckify-flex-col"
+            style={{ gap: 8, padding: "10px 12px" }}
           >
             <div style={{ width: "55%", height: 10, borderRadius: 4, background: "rgba(255,255,255,0.12)" }} />
             <div style={{ width: "85%", height: 10, borderRadius: 4, background: "rgba(255,255,255,0.08)" }} />

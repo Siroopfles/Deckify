@@ -7,12 +7,19 @@ vi.mock("@decky/api", () => ({
 import {
   CLASSIC_SPOTIFY_GREEN,
   STEAMOS_DECK_BLUE,
+  DEFAULT_DARK_BG_HEX,
+  DEFAULT_ELEVATED_BG_HEX,
+  WCAG_TEXT_CONTRAST_MIN,
+  WCAG_UI_CONTRAST_MIN,
   resolvePresetAccent,
   clampAccentHsl,
   extractAccentFromImageData,
   extractAccentFromDataUri,
   clearAccentCache,
   rgbToHsl,
+  relativeLuminance,
+  contrastRatio,
+  ensureAccessibleAccent,
 } from "./accentTheme";
 import {
   ACCENT_TRANSITION_NORMAL,
@@ -102,6 +109,59 @@ describe("accentTheme", () => {
     const result = await extractAccentFromDataUri("https://i.scdn.co/image/abc123");
     expect(result).toEqual(CLASSIC_SPOTIFY_GREEN);
     expect(imageSpy).not.toHaveBeenCalled();
+  });
+
+  it("computes WCAG 2.x relative luminance and contrast ratio accurately", () => {
+    expect(relativeLuminance(0, 0, 0)).toBeCloseTo(0, 5);
+    expect(relativeLuminance(255, 255, 255)).toBeCloseTo(1, 5);
+    expect(contrastRatio("#FFFFFF", "#000000")).toBeCloseTo(21, 1);
+    expect(contrastRatio("#0E141B", "#0E141B")).toBeCloseTo(1, 5);
+    expect(contrastRatio("not-a-hex", "#0E141B")).toBe(1);
+  });
+
+  it("ensures preset accents meet >= 4.5:1 WCAG text contrast against dark-slate backgrounds", () => {
+    for (const preset of [CLASSIC_SPOTIFY_GREEN, STEAMOS_DECK_BLUE]) {
+      for (const bg of [DEFAULT_DARK_BG_HEX, DEFAULT_ELEVATED_BG_HEX]) {
+        expect(contrastRatio(preset.hex, bg)).toBeGreaterThanOrEqual(WCAG_TEXT_CONTRAST_MIN);
+      }
+    }
+  });
+
+  it("lifts dark low-luminance accents along HSL lightness without collapsing hue", () => {
+    const darkNavy = { hex: "#141B33", rgb: "20, 27, 51" };
+    expect(contrastRatio(darkNavy.hex, DEFAULT_DARK_BG_HEX)).toBeLessThan(WCAG_UI_CONTRAST_MIN);
+
+    const liftedUi = ensureAccessibleAccent(darkNavy, DEFAULT_ELEVATED_BG_HEX, WCAG_UI_CONTRAST_MIN);
+    expect(contrastRatio(liftedUi.hex, DEFAULT_DARK_BG_HEX)).toBeGreaterThanOrEqual(WCAG_UI_CONTRAST_MIN);
+    expect(contrastRatio(liftedUi.hex, DEFAULT_ELEVATED_BG_HEX)).toBeGreaterThanOrEqual(WCAG_UI_CONTRAST_MIN);
+
+    const liftedText = ensureAccessibleAccent(darkNavy, DEFAULT_DARK_BG_HEX, WCAG_TEXT_CONTRAST_MIN);
+    expect(contrastRatio(liftedText.hex, DEFAULT_DARK_BG_HEX)).toBeGreaterThanOrEqual(WCAG_TEXT_CONTRAST_MIN);
+
+    const [r, g, b] = liftedText.rgb.split(",").map((v) => Number(v.trim()));
+    const origHsl = rgbToHsl(20, 27, 51);
+    const liftedHsl = rgbToHsl(r, g, b);
+    expect(Math.abs(liftedHsl.h - origHsl.h)).toBeLessThan(15);
+
+    // Already-accessible accents pass through unchanged
+    expect(ensureAccessibleAccent(CLASSIC_SPOTIFY_GREEN)).toBe(CLASSIC_SPOTIFY_GREEN);
+    // Invalid hex falls back cleanly to CLASSIC_SPOTIFY_GREEN
+    expect(ensureAccessibleAccent({ hex: "bad", rgb: "0, 0, 0" })).toEqual(CLASSIC_SPOTIFY_GREEN);
+  });
+
+  it("guarantees extracted album-art accents meet WCAG >= 3.0:1 UI contrast", () => {
+    // Pure deep indigo pixels (20, 15, 160, 255)
+    const pixels = new Uint8ClampedArray(16 * 4);
+    for (let i = 0; i < 16; i++) {
+      pixels[i * 4] = 20;
+      pixels[i * 4 + 1] = 15;
+      pixels[i * 4 + 2] = 160;
+      pixels[i * 4 + 3] = 255;
+    }
+
+    const accent = extractAccentFromImageData(pixels);
+    expect(contrastRatio(accent.hex, DEFAULT_DARK_BG_HEX)).toBeGreaterThanOrEqual(WCAG_UI_CONTRAST_MIN);
+    expect(contrastRatio(accent.hex, DEFAULT_ELEVATED_BG_HEX)).toBeGreaterThanOrEqual(WCAG_UI_CONTRAST_MIN);
   });
 });
 

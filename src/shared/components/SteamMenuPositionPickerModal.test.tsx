@@ -67,12 +67,29 @@ vi.mock("@decky/ui", async () => {
     DialogButton: ({
       children,
       onClick,
+      onGamepadFocus,
+      onGamepadBlur,
       style,
     }: {
       children?: React.ReactNode;
       onClick?: () => void;
+      onGamepadFocus?: (e: { currentTarget: HTMLElement }) => void;
+      onGamepadBlur?: (e: { currentTarget: HTMLElement }) => void;
       style?: React.CSSProperties;
-    }) => React.createElement("button", { type: "button", onClick, style }, children),
+    }) =>
+      React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick,
+          onFocus: (e: React.FocusEvent<HTMLButtonElement>) =>
+            onGamepadFocus?.({ currentTarget: e.currentTarget }),
+          onBlur: (e: React.FocusEvent<HTMLButtonElement>) =>
+            onGamepadBlur?.({ currentTarget: e.currentTarget }),
+          style,
+        },
+        children,
+      ),
     Navigation: {
       CloseSideMenus: mocks.closeSideMenus,
     },
@@ -136,5 +153,17 @@ describe("SteamMenuPositionPickerModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "common.close" }));
     expect(closeModal).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies --deckify-focus-ring directly without double-wrapping border width/style", () => {
+    render(<SteamMenuPositionPickerModal closeModal={vi.fn()} />);
+    const btn = screen.getByRole("button", { name: "5" });
+
+    fireEvent.focus(btn);
+    expect(btn.style.outline).toBe("var(--deckify-focus-ring, 2px solid #1DB954)");
+    expect(btn.style.outline).not.toMatch(/2px solid var\(--deckify-focus-ring/);
+
+    fireEvent.blur(btn);
+    expect(btn.style.outline).toBe("");
   });
 });

@@ -64,18 +64,6 @@ export function useTrackAudioFeatures(
   return feature;
 }
 
-const AUDIO_BADGE_STYLE = {
-  fontSize: 12,
-  fontWeight: 600,
-  lineHeight: 1.3,
-  fontVariantNumeric: "tabular-nums" as const,
-  padding: "4px 8px",
-  borderRadius: 6,
-  background: "var(--deckify-surface, rgba(255,255,255,0.06))",
-  border: "1px solid rgba(255,255,255,0.1)",
-  color: "var(--deckify-text-muted, #B8BCBF)",
-};
-
 export const AudioFeaturesBadgesRow: FC<{
   feature: AudioFeatureEntry | null;
   keyFormat: "standard" | "camelot";
@@ -91,20 +79,21 @@ export const AudioFeaturesBadgesRow: FC<{
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginBottom: 12 }}
+      className="deckify-np-chips"
+      style={{ justifyContent: "center", marginBottom: 12 }}
     >
       {hasBpm && (
-        <span data-testid="audio-badge-bpm" style={AUDIO_BADGE_STYLE}>
+        <span data-testid="audio-badge-bpm" className="deckify-badge deckify-tabular">
           {t("audioFeatures.badgeBpm", { bpm: Math.round(feature.bpm as number) })}
         </span>
       )}
       {hasEnergy && (
-        <span data-testid="audio-badge-energy" style={AUDIO_BADGE_STYLE}>
+        <span data-testid="audio-badge-energy" className="deckify-badge deckify-tabular">
           {t("audioFeatures.badgeEnergy", { energy: Math.round((feature.energy as number) * 100) })}
         </span>
       )}
       {hasKey && (
-        <span data-testid="audio-badge-key" style={AUDIO_BADGE_STYLE}>
+        <span data-testid="audio-badge-key" className="deckify-badge">
           {t("audioFeatures.badgeKey", { key: keyText as string })}
         </span>
       )}
@@ -120,35 +109,19 @@ const ChapterListRow: FC<{
   <InteractiveRow
     data-testid="chapter-row"
     active={isCurrent}
+    className="deckify-row"
     onClick={() => onSeekPlayback?.(chapter.startMs)}
-    style={{
-      minHeight: 36,
-      padding: "8px 16px",
-      display: "flex",
-      alignItems: "center",
-      gap: 12,
-      borderRadius: 8,
-      textAlign: "left",
-    }}
+    style={{ minHeight: 36, padding: "8px 16px", textAlign: "left" }}
   >
-    <span
-      style={{
-        fontSize: 12,
-        fontVariantNumeric: "tabular-nums",
-        color: "var(--deckify-text-muted, #B8BCBF)",
-        flexShrink: 0,
-      }}
-    >
+    <span className="deckify-muted deckify-tabular" style={{ fontSize: 12, flexShrink: 0 }}>
       {chapter.timestampLabel}
     </span>
     <span
+      className="deckify-truncate"
       style={{
         fontSize: 14,
-        color: isCurrent ? "var(--deckify-accent, #1DB954)" : "var(--deckify-text, #FFFFFF)",
+        color: isCurrent ? "var(--deckify-accent-text, #1DB954)" : "var(--deckify-text, #FFFFFF)",
         fontWeight: isCurrent ? 600 : 400,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         flex: 1,
       }}
     >
@@ -157,12 +130,8 @@ const ChapterListRow: FC<{
     {typeof chapter.durationMs === "number" && chapter.durationMs > 0 && (
       <span
         data-testid="chapter-duration"
-        style={{
-          fontSize: 11,
-          fontVariantNumeric: "tabular-nums",
-          color: "var(--deckify-text-muted, #B8BCBF)",
-          flexShrink: 0,
-        }}
+        className="deckify-muted deckify-tabular"
+        style={{ fontSize: 11, flexShrink: 0 }}
       >
         {formatMs(chapter.durationMs)}
       </span>
@@ -243,21 +212,15 @@ export const PodcastChaptersSection: FC<{
   const nextTarget = getSmartNextChapterTarget(chapters, livePositionMs);
 
   return (
-    <div style={{ width: "100%", marginBottom: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+    <div className="deckify-flex-col" style={{ width: "100%", marginBottom: 12, alignItems: "center", gap: 8 }}>
       {activeChapter && (
         <div
           data-testid="current-chapter-label"
-          style={{
-            fontSize: 12,
-            color: "var(--deckify-text-muted, #B8BCBF)",
-            maxWidth: "100%",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
+          className="deckify-muted deckify-truncate"
+          style={{ fontSize: 12, maxWidth: "100%" }}
         >
           <span>{t("chapters.currentPrefix")} </span>
-          <span style={{ color: "var(--deckify-accent, #1DB954)", fontWeight: 600 }}>
+          <span style={{ color: "var(--deckify-accent-text, #1DB954)", fontWeight: 600 }}>
             {activeChapter.label}
           </span>
         </div>
@@ -273,17 +236,8 @@ export const PodcastChaptersSection: FC<{
       {expanded && (
         <Focusable
           flow-children="column"
-          style={{
-            width: "100%",
-            maxHeight: 200,
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            background: "var(--deckify-surface, rgba(255,255,255,0.04))",
-            borderRadius: 10,
-            padding: 8,
-          }}
+          className="deckify-card deckify-flex-col"
+          style={{ width: "100%", maxHeight: 200, overflowY: "auto", gap: 4, padding: 8 }}
         >
           {chapters.map((ch) => (
             <ChapterListRow
@@ -344,7 +298,8 @@ export function renderTransportRow({
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}
+      className="deckify-flex-row"
+      style={{ justifyContent: "center", gap: 14 }}
     >
       <RoundBtn onClick={() => onSetShuffle(!status?.shuffle_state)} active={status?.shuffle_state} size={42} aria-label="Shuffle">
         <FaRandom size={16} />
@@ -407,7 +362,7 @@ export const VolumeBar: FC<{ volume: number; handleVolumeDelta: (delta: number) 
 }) => {
   const [focused, setFocused] = useState(false);
   return (
-    <div style={{ marginTop: 20, width: "100%", maxWidth: 360, display: "flex", alignItems: "center", gap: 10 }}>
+    <div className="deckify-flex-row" style={{ marginTop: 20, width: "100%", maxWidth: 360, gap: 10 }}>
       <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32} aria-label="Volume Down">
         <FaVolumeMute size={12} />
       </RoundBtn>
@@ -467,7 +422,7 @@ function renderDjInterludeProgressBar(currentPositionMs: number) {
   const fillPct = Math.min(100, Math.max(8, (currentPositionMs / 25000) * 100));
   return (
     <div data-testid="dj-interlude-progress-bar" style={{ width: "100%", marginBottom: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.6, marginBottom: 4 }}>
+      <div className="deckify-flex-between deckify-muted deckify-tabular" style={{ fontSize: 11, marginBottom: 4 }}>
         <span>{formatMs(currentPositionMs)}</span>
         <span>DJ X</span>
       </div>
@@ -591,10 +546,12 @@ export function renderJamActionBar({
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}
+      className="deckify-np-chips"
+      style={{ justifyContent: "center", marginTop: 12 }}
     >
       <DeckifyPillButton
         data-testid="now-playing-tv-mode-btn"
+        className="deckify-pill"
         onClick={() => onEnterTvMode?.()}
         style={JAM_PILL_STYLE}
       >
@@ -604,6 +561,7 @@ export function renderJamActionBar({
       {isActive && (
         <DeckifyPillButton
           data-testid="now-playing-jam-pill"
+          className="deckify-pill"
           onClick={() => onOpenJamModal?.()}
           style={{ ...JAM_PILL_STYLE, background: "var(--deckify-accent, #1DB954)", color: "#000000" }}
         >
@@ -614,6 +572,7 @@ export function renderJamActionBar({
       {isActive && jamSession?.is_host && onEndJam && (
         <DeckifyPillButton
           data-testid="now-playing-end-jam-btn"
+          className="deckify-pill"
           onClick={() => onEndJam()}
           style={{
             ...JAM_PILL_STYLE,
@@ -626,7 +585,7 @@ export function renderJamActionBar({
         </DeckifyPillButton>
       )}
       {!isActive && (
-        <DeckifyPillButton data-testid="now-playing-start-jam-btn" onClick={() => onOpenJamModal?.()} style={JAM_PILL_STYLE}>
+        <DeckifyPillButton data-testid="now-playing-start-jam-btn" className="deckify-pill" onClick={() => onOpenJamModal?.()} style={JAM_PILL_STYLE}>
           <FaQrcode size={12} />
           <span>Start / Share Spotify Jam</span>
         </DeckifyPillButton>
@@ -659,14 +618,8 @@ export function ConnectBanner({
   return (
     <Focusable
       flow-children="horizontal"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        marginBottom: 10,
-        flexWrap: "wrap",
-      }}
+      className="deckify-np-chips"
+      style={{ justifyContent: "center", gap: 8, marginBottom: 10 }}
     >
       <PlaybackStatusPill
         state={fsmState}

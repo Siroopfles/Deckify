@@ -108,6 +108,7 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
 
   return (
     <Focusable
+      className="deckify-card deckify-flex-row"
       noFocusRing
       data-testid="discovery-card-ai-dj"
       onClick={handleActivate}
@@ -117,12 +118,7 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
       onGamepadFocus={handleFocus}
       onGamepadBlur={() => setFocused(false)}
       style={{
-        display: "flex",
-        alignItems: "center",
         gap: 16,
-        padding: 12,
-        borderRadius: 10,
-        background: "#1C1C1C",
         opacity: cdpActive ? 1 : 0.6,
         cursor: cdpActive ? "pointer" : "default",
         ...focusHalo(focused),
@@ -134,11 +130,11 @@ const AiDjCard: FC<AiDjCardProps> = ({ dj, cdpActive, onCardFocus }) => {
         height={64}
         style={{ borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
       />
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>
+      <div className="deckify-flex-col" style={{ gap: 4, minWidth: 0 }}>
+        <div className="deckify-truncate" style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>
           {dj.name || "Spotify AI DJ"}
         </div>
-        <div style={{ fontSize: 12, fontWeight: 500, color: "#fff", opacity: 0.75 }}>
+        <div className="deckify-muted" style={{ fontSize: 12, fontWeight: 500 }}>
           {subtitle}
         </div>
       </div>
@@ -190,19 +186,15 @@ const ReauthCard: FC<{ onReauthenticate?: () => void }> = ({ onReauthenticate })
 
   return (
     <div
+      className="deckify-card deckify-flex-between"
       data-testid="discovery-reauth-card"
       style={{
-        background: "#1C1C1C",
-        borderRadius: 10,
         padding: 32,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
         gap: 16,
         flexWrap: "wrap",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+      <div className="deckify-flex-row" style={{ gap: 12, minWidth: 0 }}>
         <FaLock size={16} style={{ color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }} />
         <div style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5, color: "#fff" }}>
           Re-authenticate to unlock Top Tracks &amp; Top Artists
@@ -257,22 +249,19 @@ export interface DiscoveryTabProps {
 function renderDiscoveryEmptyState({ rateLimited }: { rateLimited?: boolean }) {
   return (
     <div
+      className="deckify-card deckify-flex-col"
       data-testid="discovery-empty-state"
       style={{
-        background: "var(--deckify-surface, #1C1C1C)",
         color: "var(--deckify-text, #FFFFFF)",
-        borderRadius: 10,
         padding: 32,
-        display: "flex",
-        flexDirection: "column",
         gap: 8,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
+      <div className="deckify-flex-row" style={{ gap: 8, fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
         <FaCompass size={16} style={{ color: "var(--deckify-accent, #1DB954)" }} />
         <span>{rateLimited ? "Rate limited" : "No personalized recommendations yet"}</span>
       </div>
-      <div style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5, opacity: 0.8 }}>
+      <div className="deckify-muted" style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.5 }}>
         {rateLimited
           ? "Spotify rate limit cooldown active. Wait a moment and select Refresh Feed to try again."
           : "Play a few tracks or follow playlists on Spotify, then select Refresh Feed to populate your Discovery hub."}
@@ -517,8 +506,8 @@ function renderDiscoveryHeaderBar({
   onSelectRange: (r: DiscoveryTimeRange) => void;
 }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+    <div className="deckify-flex-col" style={{ gap: 24 }}>
+      <div className="deckify-flex-between" style={{ gap: 16 }}>
         <div data-testid="discovery-greeting" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, color: "#fff" }}>
           {greeting}
         </div>
@@ -685,7 +674,7 @@ export const DiscoveryTab: FC<DiscoveryTabProps> = (props) => {
 
   const greeting = getGreetingForHour(new Date().getHours());
   return (
-    <div aria-label={t("tabs.discovery")} style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 64 }}>
+    <div className="deckify-flex-col" aria-label={t("tabs.discovery")} style={{ gap: 24, paddingBottom: 64 }}>
       {props.travelModeEnabled && (
         <TravelModeBanner message="Offline Travel Mode — showing cached Discovery mixes" onExitTravelMode={props.onExitTravelMode} />
       )}

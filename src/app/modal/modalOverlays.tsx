@@ -60,7 +60,8 @@ function renderModalContentStatusBar(props: StatusBarProps & { t: ReturnType<typ
   return (
     <Focusable
       flow-children="horizontal"
-      style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, marginBottom: 8, flexShrink: 0 }}
+      className="deckify-flex-row"
+      style={{ justifyContent: "flex-end", gap: 8, marginBottom: 8, flexShrink: 0 }}
     >
       <PlaybackStatusPill state={fsmState} reason={fsmReason} onRetry={refreshStatus} />
       {showTravelPill && (
@@ -234,7 +235,8 @@ export function renderModalMainLayout(opts: {
           data-testid="content-pane-focusable"
           flow-children="column"
           navEntryPreferPosition={NavEntryPositionPreferences.FIRST}
-          style={{ flex: 1, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", padding: "20px 28px", display: "flex", flexDirection: "column", overflowX: "hidden", overflowY: "auto" }}
+          className="deckify-flex-col"
+          style={{ flex: 1, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", padding: "20px 28px", overflowX: "hidden", overflowY: "auto" }}
         >
           {renderModalContentStatusBar({ ...statusBar, t })}
           <DeckifyErrorBoundary mode="card" resetKey={mode} label={mode} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
@@ -271,21 +273,17 @@ export function renderModalShellRoot(opts: {
         data-testid="deckify-modal-shell"
         data-active-tab={mode}
         data-tv-mode={tvModeActive ? "true" : "false"}
+        className="deckify-modal deckify-flex-col"
         style={{
           ...getSemanticThemeVars(),
           ...getThemeCssVars(accent, animationsSuspended),
           ...FULL_BLEED,
           height: "84vh",
-          display: "flex",
-          flexDirection: "column",
           borderRadius: 14,
-          background: "var(--deckify-bg, #121212)",
-          color: "var(--deckify-text, #fff)",
+          background: "var(--deckify-bg, #0E141B)",
           overflow: "hidden",
           boxShadow: "0 24px 64px rgba(0,0,0,0.85)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          position: "relative",
-          zIndex: "var(--deckify-z-modal, 250)" as unknown as number,
+          border: "1px solid var(--deckify-border, rgba(255,255,255,0.10))",
         }}
       >
         {renderModalAmbientGlow(artwork)}
@@ -409,14 +407,9 @@ const ENGINE_SWITCH_OVERLAY_STYLE: React.CSSProperties = {
 };
 
 const ENGINE_SWITCH_CARD_STYLE: React.CSSProperties = {
-  background: "#1C1C1C",
-  border: "1px solid rgba(255,255,255,0.12)",
-  borderRadius: 12,
-  padding: 24,
   maxWidth: 460,
   width: "100%",
-  display: "flex",
-  flexDirection: "column",
+  padding: 24,
   gap: 16,
 };
 
@@ -443,6 +436,7 @@ const EngineSwitchDialogContent: React.FC<{
         flow-children="column"
         {...({ retainFocus: true } as Record<string, unknown>)}
         onCancelButton={onStay}
+        className="deckify-modal-panel"
         style={ENGINE_SWITCH_CARD_STYLE}
       >
         <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>
@@ -453,7 +447,8 @@ const EngineSwitchDialogContent: React.FC<{
         </div>
         <Focusable
           flow-children="horizontal"
-          style={{ display: "flex", flexWrap: "wrap", width: "100%", gap: 8, justifyContent: "flex-end" }}
+          className="deckify-modal-footer"
+          style={{ flexWrap: "wrap", width: "100%" }}
         >
           <DialogButton
             data-testid="engine-switch-stay-btn"
@@ -514,7 +509,7 @@ export function renderModalActionLegend({
 }) {
   if (!showHints) return null;
   return (
-    <div style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+    <div className="deckify-flex-between" style={{ flexShrink: 0, gap: 8 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <ActionLegendBar items={legendItems} data-testid="deckify-action-legend-bar" />
       </div>
