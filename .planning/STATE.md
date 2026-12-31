@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.3
 milestone_name: Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
-current_phase: 52
-current_phase_name: Contracts, Auth Persistence & Shared OAuthQrModal
+current_phase: 53
+current_phase_name: Backend Silent Breakages & Audio/PipeWire Hardening
 status: planning
-stopped_at: Phase 52 context gathered
-last_updated: "2026-12-31T00:45:07.968Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 51 complete, transitioned to Phase 52
-state_head: 3b58bd7b5dcbb71a066373137124e2492ad518fa
+stopped_at: Phase 52 complete, ready to plan Phase 53
+last_updated: "2026-12-31T02:04:09.097Z"
+last_activity: 2026-12-31
+last_activity_desc: Phase 52 complete, transitioned to Phase 53
+state_head: 19c102486afbeded8d1f0dbeef66748027080393
 progress:
   total_phases: 7
-  completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
-  percent: 14
+  completed_phases: 2
+  total_plans: 8
+  completed_plans: 8
+  percent: 29
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md)
 
 ## Current Position
 
-Phase: 52 — Contracts, Auth Persistence & Shared OAuthQrModal
+Phase: 53 — Backend Silent Breakages & Audio/PipeWire Hardening
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-30 — Phase 51 complete, transitioned to Phase 52
+Last activity: 2026-12-31 — Phase 52 complete, transitioned to Phase 53
 
 
 ## Performance Metrics
@@ -64,6 +64,7 @@ Last activity: 2026-12-30 — Phase 51 complete, transitioned to Phase 52
 | 50.1 | 7 | - | - |
 | 50.1.1 | 3 | - | - |
 | 51 | 3 | - | - |
+| 52 | 5 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -262,7 +263,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-31T00:45:06.486Z
-Stopped at: Phase 52 context gathered
+Stopped at: Phase 52 complete, ready to plan Phase 53
 Resume file: .planning/phases/52-contracts-auth-persistence-shared-oauthqrmodal/52-CONTEXT.md
 
 ## Operator Next Steps

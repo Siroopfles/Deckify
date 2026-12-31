@@ -10,14 +10,14 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 
 ### Auth, OAuth QR & Deploy Persistence (`AUTH`)
 
-- [ ] **AUTH-01**: User stays signed in across every deploy / `plugin_loader` restart because `scopes_version` is persisted in `SettingsV2` (`py_modules/contracts/settings.py`) and synchronized with the active `ProfileManager` profile.
-- [ ] **AUTH-02**: Re-authenticating via `purpose="login"` updates `ProfileManager` (`profiles/<active>/tokens.json`) and emits `profiles_changed`, so stale profile tokens never overwrite a fresh login on restart.
-- [ ] **AUTH-03**: `spotify_client_id` is stored per profile and restored on startup and profile switch, with `_ensure_token` preferring the active profile's `spotify_client_id`.
-- [ ] **AUTH-04**: Logout, `invalid_grant`/`invalid_client` token wipes, and removing the last profile explicitly clear both legacy `tokens.json` and active profile tokens via `clear_tokens()` (no zombie tokens); `factory_reset` resets `_token_expires_at` and `_token_retry_at`.
-- [ ] **AUTH-05**: `backfill_me_metadata()` runs for legacy-migrated `default` profiles so re-auth / Add Account does not create duplicate profiles; a missing `_access_token` with a valid `_refresh_token` triggers refresh and starts polling.
-- [ ] **AUTH-06**: QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal` (`onStartLogin`), and `AccountsCard` share a single `OAuthQrModal` (`src/shared/components/OAuthQrModal.tsx`) enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`).
-- [ ] **AUTH-07**: Frontend subscribes to `oauth_complete` and `auth_expired` events and tracks loading state (`authenticated === null`) instead of flashing the unauthenticated QR prompt on mount/reload.
-- [ ] **AUTH-08**: `OnboardingWizardModal` reads and writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`) instead of invalid `"dynamic"` / `"spotify"`.
+- [x] **AUTH-01**: User stays signed in across every deploy / `plugin_loader` restart because `scopes_version` is persisted in `SettingsV2` (`py_modules/contracts/settings.py`) and synchronized with the active `ProfileManager` profile.
+- [x] **AUTH-02**: Re-authenticating via `purpose="login"` updates `ProfileManager` (`profiles/<active>/tokens.json`) and emits `profiles_changed`, so stale profile tokens never overwrite a fresh login on restart.
+- [x] **AUTH-03**: `spotify_client_id` is stored per profile and restored on startup and profile switch, with `_ensure_token` preferring the active profile's `spotify_client_id`.
+- [x] **AUTH-04**: Logout, `invalid_grant`/`invalid_client` token wipes, and removing the last profile explicitly clear both legacy `tokens.json` and active profile tokens via `clear_tokens()` (no zombie tokens); `factory_reset` resets `_token_expires_at` and `_token_retry_at`.
+- [x] **AUTH-05**: `backfill_me_metadata()` runs for legacy-migrated `default` profiles so re-auth / Add Account does not create duplicate profiles; a missing `_access_token` with a valid `_refresh_token` triggers refresh and starts polling.
+- [x] **AUTH-06**: QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal` (`onStartLogin`), and `AccountsCard` share a single `OAuthQrModal` (`src/shared/components/OAuthQrModal.tsx`) enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`).
+- [x] **AUTH-07**: Frontend subscribes to `oauth_complete` and `auth_expired` events and tracks loading state (`authenticated === null`) instead of flashing the unauthenticated QR prompt on mount/reload.
+- [x] **AUTH-08**: `OnboardingWizardModal` reads and writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`) instead of invalid `"dynamic"` / `"spotify"`.
 
 ### Silent Breakages & Audio/PipeWire Hardening (`AUDIO`)
 
@@ -27,7 +27,7 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 - [ ] **AUDIO-04**: `LibrespotEventServer` restores UID-1000 `deck` ownership (`0o600` + `_chown_deck_socket()`) on every startup/watchdog restart; `set_pa_volume_percent()` uses the centralized allowlist + `_build_deck_command`; `VolumeFader` uses a consistent `100%` baseline (fixing the ~67% `effective_volume` bug).
 - [ ] **AUDIO-05**: `EqualizerManager` routes `spotify_client` into `deckify_eq_sink` on start/restart, acquires `_lock` in `set_eq_preamp` while preserving active game/BT bands, and restores BT profiles after `clear_preview()`.
 - [ ] **AUDIO-06**: `BluetoothProfileManager` RPCs read `_active_prefix` instead of `_active_bt_prefix` and propagate validation errors as `{ ok: false, error }`; `DockAudioSwitcher` watchdog stays active for sink-loss auto-pause and BT profiles even when `dock_auto_switch_enabled` is false.
-- [ ] **AUDIO-07**: `StatusResponseSchema` (SSOT codegen) includes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` hides automatically on Steam Machine (including `GameEqModal`) and active BT latency propagates live.
+- [x] **AUDIO-07**: `StatusResponseSchema` (SSOT codegen) includes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` hides automatically on Steam Machine (including `GameEqModal`) and active BT latency propagates live.
 - [ ] **AUDIO-08**: Synchronous SQLite/disk operations and DMI reads move off the asyncio event loop; `podcasts.py`/`catalog.py` handle `SpotifyRateLimitError` cleanly within Dev Mode limits; NetEase gains its own `CircuitBreaker`; PipeWire sink-name regexes match across `engine.py` and `equalizer_config.py`.
 
 ### Listening Features Completion & Upgrades (`FEAT`)
@@ -96,21 +96,21 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| AUTH-01 | Phase 52 | Pending |
-| AUTH-02 | Phase 52 | Pending |
-| AUTH-03 | Phase 52 | Pending |
-| AUTH-04 | Phase 52 | Pending |
-| AUTH-05 | Phase 52 | Pending |
-| AUTH-06 | Phase 52 | Pending |
-| AUTH-07 | Phase 52 | Pending |
-| AUTH-08 | Phase 52 | Pending |
+| AUTH-01 | Phase 52 | Complete |
+| AUTH-02 | Phase 52 | Complete |
+| AUTH-03 | Phase 52 | Complete |
+| AUTH-04 | Phase 52 | Complete |
+| AUTH-05 | Phase 52 | Complete |
+| AUTH-06 | Phase 52 | Complete |
+| AUTH-07 | Phase 52 | Complete |
+| AUTH-08 | Phase 52 | Complete |
 | AUDIO-01 | Phase 53 | Pending |
 | AUDIO-02 | Phase 53 | Pending |
 | AUDIO-03 | Phase 53 | Pending |
 | AUDIO-04 | Phase 53 | Pending |
 | AUDIO-05 | Phase 53 | Pending |
 | AUDIO-06 | Phase 53 | Pending |
-| AUDIO-07 | Phase 52 | Pending |
+| AUDIO-07 | Phase 52 | Complete |
 | AUDIO-08 | Phase 53 | Pending |
 | FEAT-01 | Phase 55 | Pending |
 | FEAT-02 | Phase 55 | Pending |

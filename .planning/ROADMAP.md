@@ -84,7 +84,7 @@
 ### Phases
 
 - [x] **Phase 51: CI Gate Recovery & Preemptive Backend Splits** - Unblock failing CI gates and split near-cap backend modules cleanly before edits (completed 2026-12-30)
-- [ ] **Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal** - Regenerate SSOT contracts, eliminate auth split-brain across deploys/reloads, and unify QR login UI
+- [x] **Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal** - Regenerate SSOT contracts, eliminate auth split-brain across deploys/reloads, and unify QR login UI (completed 2026-12-31)
 - [ ] **Phase 53: Backend Silent Breakages & Audio/PipeWire Hardening** - Restore missing settings validators, fix async CutsceneDetector, supervisor process-group reaping, socket permissions, and EQ/BT isolation
 - [ ] **Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes** - Consolidate polling onto shared stores, fix abort poisoning, systemic `vgp_oncancel`/`inert` modal isolation, and picker/calibration UX
 - [ ] **Phase 55: Playback & Content Features (Context Jump, Lyrics & Podcast Chapters)** - Ship clickable Context Jump, NetEase `klyric`/`tlyric` end-to-end, overlay duration fix, and upgraded Podcast Chapters
@@ -193,7 +193,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 51. CI Gate Recovery & Preemptive Backend Splits | 3/3 | Complete    | 2026-12-30 |
-| 52. Contracts, Auth Persistence & Shared OAuthQrModal | 0/TBD | Not started | - |
+| 52. Contracts, Auth Persistence & Shared OAuthQrModal | 5/5 | Complete    | 2026-12-31 |
 | 53. Backend Silent Breakages & Audio/PipeWire Hardening | 0/TBD | Not started | - |
 | 54. Frontend Core Consolidation, Controller UX & Modal Fixes | 0/TBD | Not started | - |
 | 55. Playback & Content Features (Context Jump, Lyrics & Podcast Chapters) | 0/TBD | Not started | - |
