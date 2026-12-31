@@ -15,6 +15,7 @@ from py_modules.core.config import (
 )
 from py_modules.core.decky_shim import DECK_UID, decky
 from py_modules.core.process import _build_deck_command, _exec
+from py_modules.core.supervisor import register_supervised_process, unregister_supervised_process
 from py_modules.domains.audio.engine import _cdp_evaluate, _update_spotify_prefs_content
 from py_modules.integrations.cdp import client as _cdp_client
 
@@ -274,7 +275,9 @@ async def start_spotify_client(
             env=kwin_env,
             stdout=_subprocess.DEVNULL,
             stderr=_subprocess.DEVNULL,
+            start_new_session=True,
         )
+        register_supervised_process(self, self._kwin_process)
         # Wait up to 3s for virtual Xwayland socket
         disp = ":2"
         for _ in range(15):
@@ -309,7 +312,9 @@ async def start_spotify_client(
             env=sp_env,
             stdout=_subprocess.DEVNULL,
             stderr=_subprocess.DEVNULL,
+            start_new_session=True,
         )
+        register_supervised_process(self, self._spotify_client_process)
     except Exception as e:
         msg = f"Failed to start Official Spotify Client: {e}"
         _decky.logger.error(msg)
@@ -327,6 +332,16 @@ async def start_spotify_client(
             "Spotify CDP readiness wait timed out: %s",
             ready_res.get("error") if isinstance(ready_res, dict) else "unknown",
         )
+    eq_mgr = getattr(self, "_equalizer_manager", None)
+    if eq_mgr is not None and (
+        self._settings.get("eq_preset", "flat") != "flat" or getattr(eq_mgr, "has_ephemeral_override", False) is True
+    ):
+        for attempt in range(3):
+            routed = await eq_mgr.on_librespot_started()
+            if routed:
+                break
+            if attempt < 2:
+                await _m("asyncio", _asyncio).sleep(0.3)
     await _decky.emit("librespot_status", {"running": True, "error": None, "audio_backend": "spotify_client"})
     _decky.logger.info(
         "Official Spotify Client started, pid=%d display=%s", self._spotify_client_process.pid, self._virtual_display
@@ -413,6 +428,8 @@ async def _kill_spotify_client(
 
     sp_proc = self._spotify_client_process
     self._spotify_client_process = None
+    if sp_proc is not None:
+        unregister_supervised_process(self, sp_proc)
     if sp_proc and sp_proc.poll() is None:
         _decky.logger.info("Stopping Official Spotify Client pid=%d", sp_proc.pid)
         try:
@@ -430,6 +447,8 @@ async def _kill_spotify_client(
     kw_proc = self._kwin_process
     self._kwin_process = None
     self._virtual_display = None
+    if kw_proc is not None:
+        unregister_supervised_process(self, kw_proc)
     if kw_proc and kw_proc.poll() is None:
         try:
             kw_proc.terminate()

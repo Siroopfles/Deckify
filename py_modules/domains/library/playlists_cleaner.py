@@ -1,5 +1,6 @@
 """Playlist cleaner analysis, batch deletes, P46-FU-01 undo snapshot trim, and smart shuffle."""
 
+import asyncio
 import random
 import re
 import sys
@@ -337,7 +338,8 @@ async def clean_playlist_tracks(
     storage = _resolve_storage(plugin)
     if storage is not None and hasattr(storage, "save_cleaner_snapshot"):
         try:
-            undo_id = storage.save_cleaner_snapshot(
+            undo_id = await asyncio.to_thread(
+                storage.save_cleaner_snapshot,
                 pid,
                 removable,
                 snapshot_id=current_snapshot_id,
@@ -346,7 +348,7 @@ async def clean_playlist_tracks(
             decky.logger.error("clean_playlist_tracks(%s): snapshot save failed: %s", pid, snap_exc)
             return {"ok": False, "error": "Could not save undo snapshot; nothing was removed"}
 
-    def _trim_snapshot() -> None:
+    async def _trim_snapshot() -> None:
         if (
             undo_id
             and removed_so_far > 0
@@ -354,7 +356,8 @@ async def clean_playlist_tracks(
             and hasattr(storage, "update_cleaner_snapshot_items")
         ):
             try:
-                storage.update_cleaner_snapshot_items(
+                await asyncio.to_thread(
+                    storage.update_cleaner_snapshot_items,
                     undo_id,
                     removable[:removed_so_far],
                     snapshot_id=current_snapshot_id,
@@ -420,7 +423,7 @@ async def clean_playlist_tracks(
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
-        _trim_snapshot()
+        await _trim_snapshot()
         return {
             "ok": False,
             "error": _parse_spotify_error(e),
@@ -429,7 +432,7 @@ async def clean_playlist_tracks(
             "removed_count": removed_so_far,
         }
     except SpotifyRateLimitError as e:
-        _trim_snapshot()
+        await _trim_snapshot()
         decky.logger.debug("clean_playlist_tracks(%s) rate limited: %s", pid, e)
         return {
             "ok": False,
@@ -440,7 +443,7 @@ async def clean_playlist_tracks(
             "removed_count": removed_so_far,
         }
     except Exception as e:
-        _trim_snapshot()
+        await _trim_snapshot()
         decky.logger.error("clean_playlist_tracks(%s) failed: %s", pid, e)
         return {
             "ok": False,
@@ -461,7 +464,7 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
     if storage is None:
         return {"ok": False, "error": "Storage unavailable"}
 
-    snapshot = storage.get_cleaner_snapshot(clean_undo_id)
+    snapshot = await asyncio.to_thread(storage.get_cleaner_snapshot, clean_undo_id)
     if not snapshot:
         return {"ok": False, "error": "Undo snapshot not found"}
     if snapshot.get("restored"):
@@ -485,19 +488,20 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
     )
     uris = [str(item.get("uri") or "").strip() for item in restorable]
     if not pid or not uris:
-        storage.mark_cleaner_snapshot_restored(clean_undo_id)
+        await asyncio.to_thread(storage.mark_cleaner_snapshot_restored, clean_undo_id)
         return {"ok": True, "restored_count": 0, "playlist_id": pid, "snapshot_id": ""}
 
     restored_so_far = 0
     current_snapshot_id = ""
 
-    def _trim_undo_snapshot() -> None:
+    async def _trim_undo_snapshot() -> None:
         if (
             restored_so_far > 0
             and hasattr(storage, "update_cleaner_snapshot_items")
         ):
             try:
-                storage.update_cleaner_snapshot_items(
+                await asyncio.to_thread(
+                    storage.update_cleaner_snapshot_items,
                     clean_undo_id,
                     restorable[restored_so_far:],
                     snapshot_id=current_snapshot_id,
@@ -541,7 +545,7 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
             restored_so_far += len(chunk)
 
         # Only mark restored after every POST succeeded so failures stay retryable.
-        if not storage.mark_cleaner_snapshot_restored(clean_undo_id):
+        if not await asyncio.to_thread(storage.mark_cleaner_snapshot_restored, clean_undo_id):
             return {"ok": False, "error": "Undo snapshot already restored"}
 
         return {
@@ -551,10 +555,10 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
             "snapshot_id": current_snapshot_id,
         }
     except urllib.error.HTTPError as e:
-        _trim_undo_snapshot()
+        await _trim_undo_snapshot()
         return {"ok": False, "error": _parse_spotify_error(e), "restored_count": restored_so_far}
     except SpotifyRateLimitError as e:
-        _trim_undo_snapshot()
+        await _trim_undo_snapshot()
         decky.logger.debug("undo_playlist_clean(%s) rate limited: %s", clean_undo_id, e)
         return {
             "ok": False,
@@ -563,7 +567,7 @@ async def undo_playlist_clean(plugin, undo_id: str) -> dict:
             "restored_count": restored_so_far,
         }
     except Exception as e:
-        _trim_undo_snapshot()
+        await _trim_undo_snapshot()
         decky.logger.error("undo_playlist_clean(%s) failed: %s", clean_undo_id, e)
         return {"ok": False, "error": str(e), "restored_count": restored_so_far}
 
@@ -606,7 +610,7 @@ async def smart_shuffle_playlist(
     recent_map: dict[str, float] = {}
     storage = _resolve_storage(plugin)
     if storage is not None and hasattr(storage, "get_recent_play_history"):
-        recent_map = storage.get_recent_play_history(uris, window_s=window_s)
+        recent_map = await asyncio.to_thread(storage.get_recent_play_history, uris, window_s=window_s)
 
     fresh: list[str] = []
     recent: list[tuple[float, str]] = []

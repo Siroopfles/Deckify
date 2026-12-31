@@ -332,7 +332,9 @@ async def _track_change_bookkeeping(self, item, track_id) -> None:
     storage = getattr(self, "_storage", None) or get_active_storage()
     if storage is not None and hasattr(storage, "record_track_play") and track_id:
         try:
-            storage.record_track_play(track_id=track_id, track_uri=str(item.get("uri") or ""))
+            await _m("_exec", _exec)(
+                lambda: storage.record_track_play(track_id=track_id, track_uri=str(item.get("uri") or ""))
+            )
         except Exception as exc:
             decky.logger.debug("Track-change play_history record failed: %s", exc)
     if storage is not None and hasattr(storage, "flush_all_coalesced"):
@@ -480,7 +482,7 @@ async def _apply_playback_state(self, data, track_id, progress_ms, duration_ms, 
         storage = getattr(self, "_storage", None) or get_active_storage()
         if storage is not None and hasattr(storage, "flush_all_coalesced"):
             try:
-                storage.flush_all_coalesced(reason="pause")
+                await _m("_exec", _exec)(lambda: storage.flush_all_coalesced(reason="pause"))
             except Exception as exc:
                 decky.logger.debug("Poll-pause coalesced flush failed: %s", exc)
         if getattr(self, "_stats_tracker", None) and hasattr(self._stats_tracker, "flush"):
@@ -614,7 +616,7 @@ async def _poll_playback(self) -> bool:
     storage = getattr(self, "_storage", None) or get_active_storage()
     if storage is not None and hasattr(storage, "maybe_flush_coalesced"):
         try:
-            storage.maybe_flush_coalesced()
+            await _m("_exec", _exec)(storage.maybe_flush_coalesced)
         except Exception as exc:
             decky.logger.debug("Periodic coalesced flush failed: %s", exc)
 
