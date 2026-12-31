@@ -39,8 +39,13 @@ def _send_group_signal(proc: Any, sig: int) -> bool:
         if pgid == pid:
             os.killpg(pgid, sig)
             return True
-    except (ProcessLookupError, PermissionError, OSError):
-        pass
+    except (ProcessLookupError, PermissionError, OSError) as exc:
+        decky.logger.debug(
+            "Failed to send group signal %s to pid %s: %s",
+            sig,
+            pid,
+            exc,
+        )
     return False
 
 
@@ -280,8 +285,10 @@ def _resolve_supervisor(target: Any) -> TaskSupervisor | None:
         sup = getattr(ctx, "supervisor", None)
         if isinstance(sup, TaskSupervisor):
             return sup
-    plugin = getattr(target, "_plugin", None)
-    if plugin is not None:
+    for attr in ("_plugin", "plugin"):
+        plugin = getattr(target, attr, None)
+        if plugin is None:
+            continue
         sup = getattr(plugin, "_supervisor", None)
         if isinstance(sup, TaskSupervisor):
             return sup
@@ -291,6 +298,21 @@ def _resolve_supervisor(target: Any) -> TaskSupervisor | None:
             if isinstance(sup, TaskSupervisor):
                 return sup
     return None
+
+
+def register_supervised_process(target: Any, proc: Any) -> Any:
+    """Register a child process with the resolved TaskSupervisor if available."""
+    sup = _resolve_supervisor(target)
+    if sup is not None and proc is not None:
+        return sup.register_process(proc)
+    return proc
+
+
+def unregister_supervised_process(target: Any, proc: Any) -> None:
+    """Unregister a child process from the resolved TaskSupervisor if available."""
+    sup = _resolve_supervisor(target)
+    if sup is not None and proc is not None:
+        sup.unregister_process(proc)
 
 
 def spawn_supervised(

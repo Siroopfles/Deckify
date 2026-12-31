@@ -8,7 +8,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from py_modules.core.app_context import AppContext
-from py_modules.core.supervisor import TaskSupervisor, spawn_supervised
+from py_modules.core.supervisor import (
+    TaskSupervisor,
+    _resolve_supervisor,
+    register_supervised_process,
+    spawn_supervised,
+    unregister_supervised_process,
+)
 
 
 class TestSupervisorIntegration(unittest.IsolatedAsyncioTestCase):
@@ -99,6 +105,40 @@ class TestSupervisorIntegration(unittest.IsolatedAsyncioTestCase):
         task = spawn_supervised(SimpleNamespace(), "standalone_job", _standalone)
         self.assertIsNotNone(task)
         await asyncio.wait_for(done.wait(), timeout=2.0)
+
+    def test_resolve_supervisor_checks_plugin_and_underscore_plugin(self) -> None:
+        sup_under = TaskSupervisor()
+        sub_under = SimpleNamespace(_plugin=SimpleNamespace(_supervisor=sup_under))
+        self.assertIs(_resolve_supervisor(sub_under), sup_under)
+
+        sup_public = TaskSupervisor()
+        sub_public = SimpleNamespace(plugin=SimpleNamespace(_supervisor=sup_public))
+        self.assertIs(_resolve_supervisor(sub_public), sup_public)
+
+        sup_public_ctx = TaskSupervisor()
+        sub_public_ctx = SimpleNamespace(plugin=SimpleNamespace(_ctx=SimpleNamespace(supervisor=sup_public_ctx)))
+        self.assertIs(_resolve_supervisor(sub_public_ctx), sup_public_ctx)
+
+        self.assertIsNone(_resolve_supervisor(SimpleNamespace(plugin=SimpleNamespace())))
+
+    def test_register_and_unregister_supervised_process_helpers(self) -> None:
+        sup = TaskSupervisor()
+        subsystem = SimpleNamespace(plugin=SimpleNamespace(_supervisor=sup))
+        proc = SimpleNamespace(pid=4242)
+
+        returned = register_supervised_process(subsystem, proc)
+        self.assertIs(returned, proc)
+        self.assertEqual(sup.tracked_process_count, 1)
+
+        unregister_supervised_process(subsystem, proc)
+        self.assertEqual(sup.tracked_process_count, 0)
+
+        # Safe no-op when no supervisor or proc is None
+        standalone_proc = SimpleNamespace(pid=5151)
+        self.assertIs(register_supervised_process(SimpleNamespace(), standalone_proc), standalone_proc)
+        unregister_supervised_process(SimpleNamespace(), standalone_proc)
+        self.assertIsNone(register_supervised_process(subsystem, None))
+        unregister_supervised_process(subsystem, None)
 
 
 if __name__ == "__main__":

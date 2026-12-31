@@ -171,6 +171,7 @@ _REGISTRY_LOCK = threading.Lock()
 _BREAKERS: dict[str, CircuitBreaker] = {
     "spotify_api": CircuitBreaker("spotify_api"),
     "lrclib": CircuitBreaker("lrclib"),
+    "netease_api": CircuitBreaker("netease_api"),
     "steam_cdp": CircuitBreaker("steam_cdp"),
 }
 
@@ -188,6 +189,11 @@ def get_breaker(name: str) -> CircuitBreaker:
 def get_lrclib_breaker() -> CircuitBreaker:
     """Return the dedicated LRCLIB CircuitBreaker isolated from Spotify Web API (D-17)."""
     return get_breaker("lrclib")
+
+
+def get_netease_breaker() -> CircuitBreaker:
+    """Return the dedicated NetEase CircuitBreaker isolated from Spotify Web API (D-13)."""
+    return get_breaker("netease_api")
 
 
 def all_breaker_snapshots() -> dict[str, dict[str, Any]]:

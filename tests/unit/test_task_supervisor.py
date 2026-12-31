@@ -8,10 +8,11 @@ import subprocess
 import sys
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from py_modules.core.process import spawn_deck_subprocess_env
-from py_modules.core.supervisor import TaskSupervisor, terminate_process_tree
+from py_modules.core.supervisor import TaskSupervisor, _send_group_signal, terminate_process_tree
 
 
 class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
@@ -159,6 +160,31 @@ class TestTaskSupervisor(unittest.IsolatedAsyncioTestCase):
             env = spawn_deck_subprocess_env({"CUSTOM_KEY": "ok"})
         self.assertNotIn("LD_LIBRARY_PATH", env)
         self.assertEqual(env["CUSTOM_KEY"], "ok")
+
+    def test_send_group_signal_logs_getpgid_and_killpg_failures(self) -> None:
+        proc = SimpleNamespace(pid=12345)
+        with (
+            patch("py_modules.core.supervisor.os.getpgid", side_effect=ProcessLookupError("no such process")),
+            patch("py_modules.core.supervisor.decky.logger.debug") as mock_debug,
+        ):
+            self.assertFalse(_send_group_signal(proc, 15))
+            mock_debug.assert_called_once()
+            args = mock_debug.call_args[0]
+            self.assertEqual(args[1], 15)
+            self.assertEqual(args[2], 12345)
+            self.assertIsInstance(args[3], ProcessLookupError)
+
+        with (
+            patch("py_modules.core.supervisor.os.getpgid", return_value=12345),
+            patch("py_modules.core.supervisor.os.killpg", side_effect=PermissionError("denied")),
+            patch("py_modules.core.supervisor.decky.logger.debug") as mock_debug,
+        ):
+            self.assertFalse(_send_group_signal(proc, 9))
+            mock_debug.assert_called_once()
+            args = mock_debug.call_args[0]
+            self.assertEqual(args[1], 9)
+            self.assertEqual(args[2], 12345)
+            self.assertIsInstance(args[3], PermissionError)
 
 
 if __name__ == "__main__":

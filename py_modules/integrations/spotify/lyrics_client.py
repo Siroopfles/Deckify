@@ -494,6 +494,9 @@ def _impl__fetch_spotify_cdp_lyrics() -> dict | None:
 
 # 3. NetEase Cloud Music API
 def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
+    breaker = get_breaker("netease_api")
+    if not breaker.allow_request():
+        return None
     try:
         query = urllib.parse.quote(f"{clean_title} {artist}".strip(), safe="")
         search_url = f"https://music.163.com/api/search/get/web?s={query}&type=1&offset=0&total=true&limit=5"
@@ -506,10 +509,8 @@ def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
-        if not songs:
-            return None
-        song_id = songs[0].get("id")
-        if not song_id:
+        if not songs or not (song_id := songs[0].get("id")):
+            breaker.record_success()
             return None
 
         lyric_url = f"https://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1&rv=-1"
@@ -517,30 +518,23 @@ def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
         with _call_client("_urlopen_no_redirect", _default__urlopen_no_redirect)(l_req, timeout=3.5) as l_resp:  # nosec B310 - constant https://music.163.com URL, context=_API_SSL_CTX
             l_data = json.loads(_read_bounded(l_resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
+        breaker.record_success()
         lrc_text = (l_data.get("lrc") or {}).get("lyric", "")
         if not lrc_text:
             return None
         romalrc = (l_data.get("romalrc") or {}).get("lyric", "")
         klyric = (l_data.get("klyric") or {}).get("lyric", "")
         tlyric = (l_data.get("tlyric") or {}).get("lyric", "")
-
-        # Check if synced LRC format [mm:ss.xx]
-        if re.search(r"\[\d{2}:\d{2}\.\d{2,3}\]", lrc_text):
-            return {
-                "syncedLyrics": lrc_text,
-                "plainLyrics": None,
-                "romalrc": romalrc,
-                "klyric": klyric,
-                "tlyric": tlyric,
-            }
+        is_synced = bool(re.search(r"\[\d{2}:\d{2}\.\d{2,3}\]", lrc_text))
         return {
-            "syncedLyrics": None,
-            "plainLyrics": lrc_text,
+            "syncedLyrics": lrc_text if is_synced else None,
+            "plainLyrics": None if is_synced else lrc_text,
             "romalrc": romalrc,
             "klyric": klyric,
             "tlyric": tlyric,
         }
     except Exception:
+        breaker.record_failure()
         return None
 
 

@@ -50,18 +50,29 @@ _BOOL_SETTING_KEYS = frozenset({
 })
 
 _STRICT_BOOL_SETTING_KEYS = frozenset({
-    "canvas_enabled", "canvas_overlay_enabled", "ha_allow_non_local",
-    "ha_enabled", "ha_privacy_redact", "safe_mode_active",
+    "audio_features_badges_enabled", "audio_features_external_fallback",
+    "auto_mute_on_overlay", "auto_pause_on_sink_loss",
+    "canvas_enabled", "canvas_overlay_enabled", "cutscene_auto_pause_enabled",
+    "device_name_customized", "ha_allow_non_local",
+    "ha_enabled", "ha_privacy_redact", "lyrics_karaoke_enabled",
+    "lyrics_translation_enabled", "onboarding_completed", "safe_mode_active",
     "show_controller_hints", "travel_mode_enabled", "travel_mode_manual",
     "trigger_nav_enabled", "tv_mini_hud_always_visible", "voice_search_enabled",
 })
 
 # key -> (min, max, reject_bool, error message)
 _INT_CLAMP_SETTINGS: dict[str, tuple[int, int, bool, str]] = {
+    "audio_latency_offset_ms": (
+        -500, 500, True, "audio_latency_offset_ms must be an integer between -500 and 500",
+    ),
     "crossfade_seconds": (0, 12, True, "crossfade_seconds must be an integer between 0 and 12"),
+    "cutscene_duck_pct": (50, 95, True, "cutscene_duck_pct must be an integer between 50 and 95"),
+    "cutscene_hold_ms": (500, 5000, True, "cutscene_hold_ms must be an integer between 500 and 5000"),
+    "cutscene_resume_ms": (1000, 10000, True, "cutscene_resume_ms must be an integer between 1000 and 10000"),
     "resilience_bookmark_expiry_hours": (
         1, 24, True, "resilience_bookmark_expiry_hours must be an integer between 1 and 24",
     ),
+    "scopes_version": (0, 1000, True, "scopes_version must be an integer between 0 and 1000"),
     "sleep_timer_fade_duration": (5, 120, True, "sleep_timer_fade_duration must be an integer between 5 and 120"),
     "overlay_lyrics_offset_ms": (
         -2000, 2000, True, "overlay_lyrics_offset_ms must be an integer between -2000 and 2000",
@@ -76,12 +87,37 @@ _INT_CLAMP_SETTINGS: dict[str, tuple[int, int, bool, str]] = {
 
 _FLOAT_DURATION_KEYS = ("duck_fade_down_duration", "duck_fade_up_duration", "voice_ducking_hold_delay")
 _FLOAT_RANGE_SETTINGS: dict[str, tuple[float, float]] = {
+    "cutscene_threshold_db": (-48.0, -6.0),
+    "eq_preamp_db": (-12.0, 6.0),
     "soundtrack_launch_debounce": (0.5, 10.0),
     "soundtrack_exit_debounce": (0.5, 10.0),
 }
 
+# key -> (canonical allowed values, error template with {value})
+_CASE_SENSITIVE_ENUM_SETTINGS: dict[str, tuple[frozenset[str], str]] = {
+    "ui_language": (
+        frozenset({"auto", "en", "nl", "de", "fr", "es", "ja", "zh-CN", "ko", "pt-BR"}),
+        "Invalid ui_language: {value}",
+    ),
+}
+
 # key -> (allowed values, require str input, error template with {value})
 _STRICT_ENUM_SETTINGS: dict[str, tuple[tuple[str, ...], bool, str]] = {
+    "audio_features_key_format": (
+        ("standard", "camelot"), True, "audio_features_key_format must be 'standard' or 'camelot'",
+    ),
+    "auto_mute_action": (
+        ("fade_mute", "pause"), True, "auto_mute_action must be 'fade_mute' or 'pause'",
+    ),
+    "cutscene_action": (
+        ("pause", "duck"), True, "cutscene_action must be 'pause' or 'duck'",
+    ),
+    "eq_preamp_mode": (
+        ("auto", "manual"), True, "eq_preamp_mode must be 'auto' or 'manual'",
+    ),
+    "normalisation_gain_type": (
+        ("track", "album", "auto"), True, "normalisation_gain_type must be 'track', 'album', or 'auto'",
+    ),
     "romanize_display_style": (
         ("dual", "romanized_only"), True, "romanize_display_style must be 'dual' or 'romanized_only'",
     ),
@@ -102,6 +138,7 @@ _CORNER_POSITIONS = frozenset({"top-left", "top-right", "bottom-left", "bottom-r
 _MAC_ADDRESS_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9]{1,64}$")
 _SPOTIFY_URI_OR_ID_RE = re.compile(r"^[A-Za-z0-9:_-]{1,256}$")
+_SINK_KEY_RE = re.compile(r"^[A-Za-z0-9._:/@+-]{1,128}$")
 _VOICE_LANG_RE = re.compile(r"^(?:auto|[a-z]{2}(?:-[a-z]{2})?)$")
 _HOSTNAME_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
@@ -274,6 +311,31 @@ def _normalize_collection_setting(
         return cleaned_dirs, None
     if key == "game_audio_profiles":
         return (value, None) if isinstance(value, dict) else _err("game_audio_profiles must be a dict")
+    if key == "bluetooth_audio_profiles":
+        if not isinstance(value, dict):
+            return _err("bluetooth_audio_profiles must be a dict")
+        validated_bt: dict[str, dict[str, Any]] = {}
+        for dev_key, profile in value.items():
+            if not isinstance(dev_key, str) or _has_control_chars(dev_key) or not dev_key.strip():
+                return _err("bluetooth_audio_profiles keys must be non-empty strings without control characters")
+            if not isinstance(profile, dict):
+                return _err(f"bluetooth_audio_profiles entry for '{dev_key}' must be a dict")
+            validated_bt[dev_key.strip()] = profile
+        return validated_bt, None
+    if key == "sink_latency_offsets":
+        if not isinstance(value, dict):
+            return _err("sink_latency_offsets must be a dict")
+        validated_offsets: dict[str, int] = {}
+        for sink_key, offset in value.items():
+            if not isinstance(sink_key, str) or _has_control_chars(sink_key):
+                return _err("sink_latency_offsets keys must be non-empty strings without control characters")
+            cleaned_sink = sink_key.strip()
+            if not cleaned_sink or len(cleaned_sink) > 128 or not _SINK_KEY_RE.fullmatch(cleaned_sink):
+                return _err(f"Invalid sink_latency_offsets key: {sink_key}")
+            if isinstance(offset, bool) or not isinstance(offset, int):
+                return _err(f"sink_latency_offsets value for '{cleaned_sink}' must be an integer between -500 and 500")
+            validated_offsets[cleaned_sink] = max(-500, min(500, offset))
+        return validated_offsets, None
     if key == "pinned_playlists":
         if not isinstance(value, list):
             return _err("pinned_playlists must be a list")
@@ -457,6 +519,15 @@ def _normalize_enum_and_collection_setting(
     resolve_dir: Callable[..., Any] | None = None,
 ) -> _Normalized | None:
     """Enumerated choices, screen positions and list/dict collection settings."""
+    cs_spec = _CASE_SENSITIVE_ENUM_SETTINGS.get(key)
+    if cs_spec is not None:
+        allowed_cs, template_cs = cs_spec
+        if not isinstance(value, str):
+            return _err(f"{key} must be a string")
+        val_cs = value.strip()
+        if val_cs not in allowed_cs:
+            return _err(template_cs.format(value=value))
+        return val_cs, None
     enum_spec = _STRICT_ENUM_SETTINGS.get(key)
     if enum_spec is not None:
         allowed, require_str, template = enum_spec

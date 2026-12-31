@@ -7,6 +7,7 @@ import json
 from io import BytesIO
 from unittest.mock import AsyncMock, patch
 
+from py_modules.core.circuit_breaker import all_breaker_snapshots, get_breaker, get_netease_breaker
 from py_modules.domains.playback import polling
 from py_modules.integrations.spotify.client import (
     _fetch_netease_lyrics,
@@ -219,3 +220,51 @@ def test_polling_forwards_description_for_episodes_only() -> None:
         }
     )
     assert "description" not in track_meta
+
+
+def test_netease_breaker_isolates_failures_from_spotify_and_lrclib() -> None:
+    ne = get_netease_breaker()
+    sp = get_breaker("spotify_api")
+    lrc = get_breaker("lrclib")
+    ne.reset()
+    sp.reset()
+    lrc.reset()
+    try:
+        assert "netease_api" in all_breaker_snapshots()
+        assert ne is get_breaker("netease_api")
+        calls = 0
+
+        def _fail_urlopen(req, timeout=0):
+            nonlocal calls
+            calls += 1
+            raise OSError("netease down")
+
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=_fail_urlopen):
+            for _ in range(ne.failure_threshold):
+                assert _fetch_netease_lyrics("Song", "Artist") is None
+            assert ne.state == "open"
+            assert ne.is_open() is True
+            assert sp.state == "closed"
+            assert sp.failures == 0
+            assert lrc.state == "closed"
+            assert lrc.failures == 0
+            # Open breaker short-circuits without hitting the network.
+            calls_before = calls
+            assert _fetch_netease_lyrics("Song", "Artist") is None
+            assert calls == calls_before
+
+        # Reset and verify empty search response counts as success (closes/resets failures).
+        ne.reset()
+        ne.record_failure()
+        assert ne.failures == 1
+        with patch(
+            "py_modules.integrations.spotify.client._urlopen_no_redirect",
+            return_value=_FakeHttpResponse({"result": {"songs": []}}),
+        ):
+            assert _fetch_netease_lyrics("Unknown", "Artist") is None
+        assert ne.state == "closed"
+        assert ne.failures == 0
+    finally:
+        ne.reset()
+        sp.reset()
+        lrc.reset()
