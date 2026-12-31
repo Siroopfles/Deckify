@@ -41,12 +41,12 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 
 ### Controller UX, Modals & Performance (`UX`)
 
-- [ ] **UX-01**: Imperative `useVgpOnCancel` hook replaces all 10 broken JSX `vgp_oncancel` props across 8 files; `handleModalCancelEvent` and trigger suppression cover `folderPickerCollection`, `showOnboarding`, `playlistPickerOpen`, `showAddToPlaylistModal`, `jamModalOpen`, and `pendingEngineSwitchDownload`.
-- [ ] **UX-02**: Main modal layout applies React-18-safe `inertProps(blocked)` when overlays are open; `FolderPickerModal` receives initial focus and focus restoration; `SteamMenuPositionPickerModal` is extracted with `<ModalRoot>` and 3 explicit `flow-children="horizontal"` rows.
-- [ ] **UX-03**: `imagePipeline.ts` isolates shared `imgPending` promises from the first caller's `AbortSignal`; closing the modal no longer wipes the global `imgMemoryCache`.
-- [ ] **UX-04**: The 3 parallel `get_status` poll loops (`DeckifyOverlayWrapper`, `QuickAccessMenu`, `usePlaybackStatus`) consolidate onto `src/core/stores/` via a single ref-counted `statusSync.ts` + Decky event bridge (with `mountedRef` guards).
-- [ ] **UX-05**: `useTriggerNavigation.ts` throttles/pauses rAF polling when idle or `document.hidden`; EQ and preamp sliders use trailing coalescing with a consistent 4-part sync signature; `NowPlayingTab` uses `isValidCanvasUrl` and fires `enterPocketMode` once; `modalDrilldowns.ts` adds sequence/unmount guards and `try/catch` (no `"[object Object]"` toasts).
-- [ ] **UX-06**: `LatencyCalibrationModal` has working auto-focus, controller navigation, and audible click playback (`42-UAT` bug); `VolumeBar` has a visible focus halo; `EpisodeRow` avoids nested focusables; hardcoded English QAM/modal strings are migrated to 9-locale `useTranslation()`.
+- [x] **UX-01**: Imperative `useVgpOnCancel` hook replaces all 10 broken JSX `vgp_oncancel` props across 8 files; `handleModalCancelEvent` and trigger suppression cover `folderPickerCollection`, `showOnboarding`, `playlistPickerOpen`, `showAddToPlaylistModal`, `jamModalOpen`, and `pendingEngineSwitchDownload`.
+- [x] **UX-02**: Main modal layout applies React-18-safe `inertProps(blocked)` when overlays are open; `FolderPickerModal` receives initial focus and focus restoration; `SteamMenuPositionPickerModal` is extracted with `<ModalRoot>` and 3 explicit `flow-children="horizontal"` rows.
+- [x] **UX-03**: `imagePipeline.ts` isolates shared `imgPending` promises from the first caller's `AbortSignal`; closing the modal no longer wipes the global `imgMemoryCache`.
+- [x] **UX-04**: The 3 parallel `get_status` poll loops (`DeckifyOverlayWrapper`, `QuickAccessMenu`, `usePlaybackStatus`) consolidate onto `src/core/stores/` via a single ref-counted `statusSync.ts` + Decky event bridge (with `mountedRef` guards).
+- [x] **UX-05**: `useTriggerNavigation.ts` throttles/pauses rAF polling when idle or `document.hidden`; EQ and preamp sliders use trailing coalescing with a consistent 4-part sync signature; `NowPlayingTab` uses `isValidCanvasUrl` and fires `enterPocketMode` once; `modalDrilldowns.ts` adds sequence/unmount guards and `try/catch` (no `"[object Object]"` toasts).
+- [x] **UX-06**: `LatencyCalibrationModal` has working auto-focus, controller navigation, and audible click playback (`42-UAT` bug); `VolumeBar` has a visible focus halo; `EpisodeRow` avoids nested focusables; hardcoded English QAM/modal strings are migrated to 9-locale `useTranslation()`.
 
 ### Full-App UI/UX Visual Revamp (`UI`)
 
@@ -118,12 +118,12 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 | FEAT-04 | Phase 55 | Pending |
 | FEAT-05 | Phase 55 | Pending |
 | FEAT-06 | Phase 55 | Pending |
-| UX-01 | Phase 54 | Pending |
-| UX-02 | Phase 54 | Pending |
-| UX-03 | Phase 54 | Pending |
-| UX-04 | Phase 54 | Pending |
-| UX-05 | Phase 54 | Pending |
-| UX-06 | Phase 54 | Pending |
+| UX-01 | Phase 54 | Complete |
+| UX-02 | Phase 54 | Complete |
+| UX-03 | Phase 54 | Complete |
+| UX-04 | Phase 54 | Complete |
+| UX-05 | Phase 54 | Complete |
+| UX-06 | Phase 54 | Complete |
 | UI-01 | Phase 56 | Pending |
 | UI-02 | Phase 56 | Pending |
 | UI-03 | Phase 56 | Pending |

@@ -86,7 +86,7 @@
 - [x] **Phase 51: CI Gate Recovery & Preemptive Backend Splits** - Unblock failing CI gates and split near-cap backend modules cleanly before edits (completed 2026-12-30)
 - [x] **Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal** - Regenerate SSOT contracts, eliminate auth split-brain across deploys/reloads, and unify QR login UI (completed 2026-12-31)
 - [x] **Phase 53: Backend Silent Breakages & Audio/PipeWire Hardening** - Restore missing settings validators, fix async CutsceneDetector, supervisor process-group reaping, socket permissions, and EQ/BT isolation (completed 2026-12-31)
-- [ ] **Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes** - Consolidate polling onto shared stores, fix abort poisoning, systemic `vgp_oncancel`/`inert` modal isolation, and picker/calibration UX
+- [x] **Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes** - Consolidate polling onto shared stores, fix abort poisoning, systemic `vgp_oncancel`/`inert` modal isolation, and picker/calibration UX (completed 2026-12-31)
 - [ ] **Phase 55: Playback & Content Features (Context Jump, Lyrics & Podcast Chapters)** - Ship clickable Context Jump, NetEase `klyric`/`tlyric` end-to-end, overlay duration fix, and upgraded Podcast Chapters
 - [ ] **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration** - Unify design tokens, fix CSS Loader/focus-ring bugs, revamp all app surfaces within `<= 1.75 MB`, and verify overlay passthrough
 - [ ] **Phase 57: Release Hygiene, Version Sync & Live Steam Machine Verification** - Sync `0.9.0-beta.3` manifests/docs and pass live Steam Machine CDP & SSH verification across all changes
@@ -205,7 +205,7 @@ Plans:
 | 51. CI Gate Recovery & Preemptive Backend Splits | 3/3 | Complete    | 2026-12-30 |
 | 52. Contracts, Auth Persistence & Shared OAuthQrModal | 5/5 | Complete    | 2026-12-31 |
 | 53. Backend Silent Breakages & Audio/PipeWire Hardening | 5/5 | Complete    | 2026-12-31 |
-| 54. Frontend Core Consolidation, Controller UX & Modal Fixes | 0/TBD | Not started | - |
+| 54. Frontend Core Consolidation, Controller UX & Modal Fixes | 5/5 | Complete    | 2026-12-31 |
 | 55. Playback & Content Features (Context Jump, Lyrics & Podcast Chapters) | 0/TBD | Not started | - |
 | 56. Full-App UI/UX Visual Revamp & Design-System Migration | 0/TBD | Not started | - |
 | 57. Release Hygiene, Version Sync & Live Steam Machine Verification | 0/TBD | Not started | - |
