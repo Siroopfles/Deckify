@@ -136,7 +136,17 @@ Plans:
   3. `TaskSupervisor._resolve_supervisor()` detects both `_plugin` and `plugin`, and all long-lived child processes (`librespot`, `spotify_client`, `kwin_wayland`, `equalizer`, `cutscene`, `mpris-proxy`) register via `register_supervised_process()` with clean process-group reaping.
   4. `LibrespotEventServer` restores UID-1000 `deck` ownership (`0o600` + `_chown_deck_socket()`) on every startup/watchdog restart; `set_pa_volume_percent()` uses the centralized allowlist + `_build_deck_command`; `VolumeFader` holds a consistent `100%` baseline instead of ~67%.
   5. `EqualizerManager` routes `spotify_client` into `deckify_eq_sink` on start/restart, locks `set_eq_preamp` while preserving active game/BT bands, and restores BT profiles after `clear_preview()`; `BluetoothProfileManager` RPCs read `_active_prefix` and return `{ ok: false, error }` on validation errors; `DockAudioSwitcher` stays active for sink-loss/BT even when `dock_auto_switch_enabled` is false; sync SQLite/disk/DMI work runs off the event loop, `podcasts.py`/`catalog.py` handle `SpotifyRateLimitError`, NetEase uses its own `CircuitBreaker`, and sink-name regexes match across `engine.py` and `equalizer_config.py`.
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+**Wave 1**
+- [ ] 53-01-PLAN.md — Strict validators for all 24 missing `DEFAULT_SETTINGS` keys & blocking completeness contract test (`AUDIO-01`)
+- [ ] 53-02-PLAN.md — `TaskSupervisor` helpers, `LibrespotEventServer` UID-1000 socket ownership & `VolumeFader` 100% baseline (`AUDIO-03`, `AUDIO-04`)
+- [ ] 53-03-PLAN.md — NetEase `CircuitBreaker`, `SpotifyRateLimitError` handling, DMI caching & unified `_SINK_NAME_RE` (`AUDIO-08`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 53-04-PLAN.md — Async multi-stream `CutsceneDetector`, live toggle, `controls.py` offloading & `librespot`/`mpris-proxy` registration (`AUDIO-02`, `AUDIO-03`, `AUDIO-08`)
+- [ ] 53-05-PLAN.md — `EqualizerManager` locked preamp & BT precedence, BT RPC fixes, `DockAudioSwitcher` watchdog & `kwin_wayland`/`spotify_client` registration (`AUDIO-03`, `AUDIO-05`, `AUDIO-06`, `AUDIO-08`)
 **Notes**: Absorbs `999.2` preamp `_lock` and active band preservation fixes. Verify multi-stream `Corked: yes/no` fixtures against real Proton/Wwise/FMOD behavior where available.
 
 ### Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes
