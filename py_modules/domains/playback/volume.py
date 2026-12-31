@@ -12,6 +12,7 @@ from py_modules.core.supervisor import spawn_supervised as spawn_supervised
 from py_modules.domains.audio.engine import (
     _parse_pactl_sink_inputs,
     _set_pactl_sink_input,
+    resolve_spotify_sink_input_ids,
 )
 from py_modules.domains.playback.volume_fader import (
     VoiceActivityDetector as VoiceActivityDetector,
@@ -100,58 +101,41 @@ async def set_pa_volume_percent(plugin, percent: int) -> bool:
     clamped_pct = max(0, min(100, int(round(raw_pct))))
     pid = plugin._process.pid
     try:
-        env = os.environ.copy()
-        env.pop("LD_LIBRARY_PATH", None)
-        env["PULSE_SERVER"] = PULSE_SERVER
+        list_cmd, list_env = _build_deck_command(["pactl", "list", "sink-inputs"])
 
         def _list_sinks():
-            pactl = shutil.which("pactl") or "/usr/bin/pactl"
             return subprocess.run(
-                [pactl, "list", "sink-inputs"],
+                list_cmd,
                 capture_output=True,
                 text=True,
-                env=env,
+                env=list_env,
+                shell=False,
                 timeout=2,
             )
 
         result = await _exec(_list_sinks)
-        sink_input_id = None
-        current_id = None
-        current_is_ignored = False
-        current_pid_match = False
-        for raw_line in result.stdout.splitlines():
-            line = raw_line.strip()
-            if line.startswith("Sink Input #"):
-                if current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
-                    sink_input_id = current_id
-                    break
-                cand = line.split("#", 1)[1].strip()
-                current_id = cand if cand.isdigit() else None
-                current_is_ignored = False
-                current_pid_match = False
-            elif line.startswith(("application.process.binary", "application.name")):
-                low = line.lower()
-                if "steamwebhelper" in low or "chromium" in low:
-                    current_is_ignored = True
-            elif "application.process.id" in line and f'"{pid}"' in line:
-                current_pid_match = True
-        if not sink_input_id and current_pid_match and not current_is_ignored and current_id and current_id.isdigit():
-            sink_input_id = current_id
+        if not result or result.returncode != 0 or not result.stdout:
+            return False
 
-        if sink_input_id and sink_input_id.isdigit():
+        sink_ids = resolve_spotify_sink_input_ids(result.stdout, pids={str(pid)})
+        sink_id = sink_ids[0] if sink_ids else None
+        if sink_id and str(sink_id).isdigit():
+            set_cmd, set_env = _build_deck_command(
+                ["pactl", "set-sink-input-volume", str(sink_id), f"{clamped_pct}%"]
+            )
 
             def _set_vol():
-                pactl = shutil.which("pactl") or "/usr/bin/pactl"
                 return subprocess.run(
-                    [pactl, "set-sink-input-volume", sink_input_id, f"{clamped_pct}%"],
+                    set_cmd,
                     capture_output=True,
                     text=True,
-                    env=env,
+                    env=set_env,
+                    shell=False,
                     timeout=2,
                 )
 
-            await _exec(_set_vol)
-            return True
+            set_result = await _exec(_set_vol)
+            return set_result is None or set_result.returncode == 0
     except Exception as e:
         decky.logger.warning("Failed to set PA volume to %d%%: %s", percent, e)
     return False

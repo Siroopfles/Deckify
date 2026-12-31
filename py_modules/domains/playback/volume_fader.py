@@ -37,7 +37,7 @@ class VolumeFader:
         self.plugin = plugin
         self._fade_task: asyncio.Task | None = None
         self._fade_seq: int = 0
-        self._current_sink_volume: float = 150.0 if getattr(plugin, "_pa_volume_boosted", False) else 100.0
+        self._current_sink_volume: float = 100.0
         self._target_sink_volume: float = self._current_sink_volume
         self._cached_sink_input_id: str | None = None
         self._duck_reasons: set[str] = set()
@@ -58,7 +58,7 @@ class VolumeFader:
 
     @property
     def effective_volume(self) -> int:
-        baseline = 150.0 if getattr(self.plugin, "_pa_volume_boosted", False) else 100.0
+        baseline = 100.0
         ratio = (self._current_sink_volume / baseline) if baseline > 0 else 1.0
         base_vol = getattr(self.plugin, "_poll_volume", 80) or 80
         return max(0, min(100, int(round(base_vol * ratio))))
@@ -339,7 +339,7 @@ class VolumeFader:
             raise
 
     async def _emit_state(self) -> None:
-        baseline = 150.0 if getattr(self.plugin, "_pa_volume_boosted", False) else 100.0
+        baseline = 100.0
         ratio = (self._current_sink_volume / baseline) if baseline > 0 else 1.0
         base_vol = getattr(self.plugin, "_poll_volume", 80) or 80
         effective_vol = max(0, min(100, int(round(base_vol * ratio))))

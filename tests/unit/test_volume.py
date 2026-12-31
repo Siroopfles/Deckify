@@ -324,16 +324,61 @@ class TestVolumeFader(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.mock_plugin._pa_volume_boosted)
         self.assertEqual(self.fader._current_sink_volume, 100.0)
 
-    def test_effective_volume_with_boosted_pa_volume(self):
+    async def test_effective_volume_with_boosted_pa_volume(self):
         self.mock_plugin._pa_volume_boosted = True
-        self.fader._current_sink_volume = 150.0
-        self.mock_plugin._poll_volume = 80
-        # When unducked at 150% sink vol with 150% baseline -> ratio 1.0 -> 80
-        self.assertEqual(self.fader.effective_volume, 80)
+        boosted_fader = VolumeFader(self.mock_plugin)
+        self.assertEqual(boosted_fader._current_sink_volume, 100.0)
+        self.assertEqual(boosted_fader._target_sink_volume, 100.0)
 
-        # When ducked to 75% sink vol with 150% baseline -> ratio 0.5 -> 40
-        self.fader._current_sink_volume = 75.0
-        self.assertEqual(self.fader.effective_volume, 40)
+        self.mock_plugin._poll_volume = 80
+        # Consistent 100.0 baseline even when _pa_volume_boosted=True (fixes ~67% bug)
+        boosted_fader._current_sink_volume = 100.0
+        self.assertEqual(boosted_fader.effective_volume, 80)
+
+        boosted_fader._current_sink_volume = 50.0
+        self.assertEqual(boosted_fader.effective_volume, 40)
+
+        with patch.object(volume.decky, "emit", new_callable=AsyncMock) as mock_emit:
+            boosted_fader._current_sink_volume = 100.0
+            await boosted_fader._emit_state()
+            mock_emit.assert_called_once_with(
+                "ducking_state_changed",
+                {
+                    "is_ducked": False,
+                    "effective_volume": 80,
+                    "base_volume": 80,
+                    "duck_reasons": [],
+                    "has_game_override": False,
+                },
+            )
+
+    @patch("subprocess.run")
+    async def test_set_pa_volume_percent_uses_build_deck_command_and_excludes_steam_ui(self, mock_run):
+        pactl_output = (
+            "Sink Input #10\n"
+            '    application.name = "Chromium"\n'
+            '    application.process.binary = "steamwebhelper"\n'
+            '    application.process.id = "12345"\n'
+            "Sink Input #42\n"
+            '    application.name = "librespot"\n'
+            '    application.process.id = "12345"\n'
+        )
+        mock_run.side_effect = [
+            SimpleNamespace(returncode=0, stdout=pactl_output, stderr=""),
+            SimpleNamespace(returncode=0, stdout="", stderr=""),
+        ]
+        with patch(
+            "py_modules.domains.playback.volume._build_deck_command",
+            side_effect=lambda args: (["su", "-s", "/bin/sh", "deck", "--", *args], {"PULSE_SERVER": "/run/pulse"}),
+        ) as mock_build:
+            ok = await volume.set_pa_volume_percent(self.mock_plugin, 150)
+
+        self.assertTrue(ok)
+        self.assertEqual(mock_build.call_count, 2)
+        self.assertEqual(mock_build.call_args_list[0][0][0], ["pactl", "list", "sink-inputs"])
+        self.assertEqual(mock_build.call_args_list[1][0][0], ["pactl", "set-sink-input-volume", "42", "100%"])
+        self.assertFalse(mock_run.call_args_list[0].kwargs.get("shell", True))
+        self.assertFalse(mock_run.call_args_list[1].kwargs.get("shell", True))
 
     async def test_sleep_lock_blocks_ducking_fades_and_tracks_reasons(self):
         self.fader.resolve_sink_input_id = AsyncMock(return_value="42")
