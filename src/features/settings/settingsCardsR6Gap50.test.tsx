@@ -558,7 +558,10 @@ describe("settingsCardsR6Gap50", () => {
       expect(result.current.localEqPreset).toBe("custom");
 
       mockRpc.setEqBands.mockResolvedValueOnce({ ok: false });
-      await act(() => result.current.handleBandChange(0, 6));
+      await act(async () => {
+        result.current.handleBandChange(0, 6);
+        await new Promise((r) => setTimeout(r, 150));
+      });
       expect(showToast).toHaveBeenCalledWith(expect.stringContaining("Equalizer engine unavailable"));
 
       mockRpc.setSetting.mockResolvedValueOnce({ ok: false });
@@ -570,7 +573,10 @@ describe("settingsCardsR6Gap50", () => {
       expect(showToast).toHaveBeenCalledWith("Equalizer engine unavailable — preamp not saved");
 
       mockRpc.setEqPreamp.mockResolvedValueOnce({ ok: true });
-      await act(() => result.current.handlePreampDbChange(-3));
+      await act(async () => {
+        result.current.handlePreampDbChange(-3);
+        await new Promise((r) => setTimeout(r, 150));
+      });
       expect(result.current.preampDb).toBe(-3);
       expect(refreshStatus).toHaveBeenCalled();
     });

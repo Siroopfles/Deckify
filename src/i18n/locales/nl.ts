@@ -61,6 +61,18 @@ export const nl: TranslationDictionary = {
     tvLayoutAuto: "Automatisch",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Handheld",
+    idleTitle: "Afspelen inactief",
+    idleBody: "Start met afspelen op Spotify of kies hieronder een vastgemaakte afspeellijst.",
+    sessionExpiredToast: "Sessie verlopen — log opnieuw in",
+    actionFailedToast: "Actie mislukt: {{message}}. Probeer het zo opnieuw.",
+  },
+  modal: {
+    travelModeOn: "Offline reismodus: AAN",
+    travelMode: "Offline reismodus",
+    engineSwitchTitle: "Overschakelen naar de officiële Spotify-client?",
+    engineSwitchBody: "Offline downloads vereisen de officiële Spotify-client.",
+    engineSwitchStay: "Blijf bij librespot",
+    engineSwitchConfirm: "Schakel naar Spotify-client en download",
   },
   settings: {
     uiLanguage: "Interfacetaal",

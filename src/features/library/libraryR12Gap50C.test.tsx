@@ -387,10 +387,8 @@ describe("PodcastsTab gap50 (R12)", () => {
         onToggleOfflineDownload={onToggleOfflineDownload}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Remove Download" }));
-    expect(onToggleOfflineDownload).toHaveBeenCalledWith(
-      expect.objectContaining({ uri: "spotify:episode:ep1", type: "episode", isDownloaded: true }),
-    );
+    // Phase 54 UX-06: EpisodeRow no longer nests a focusable OfflineDownloadButton inside InteractiveRow
+    expect(screen.queryByRole("button", { name: "Remove Download" })).toBeNull();
 
     // Empty show episodes (non-travel mode)
     rerender(

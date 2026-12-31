@@ -1,6 +1,7 @@
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Focusable, ModalRoot } from "@decky/ui";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { useTranslation } from "../../i18n";
 import { nowMs } from "../../core/time";
 
@@ -63,16 +64,23 @@ function playClickTone(ctx: AudioContext | null): boolean {
   /* v8 ignore stop -- end invariant: callers only invoke playClickTone when AudioContext is running */
   try {
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(880, now);
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
+    const pulses: ReadonlyArray<{ offset: number; freq: number; peak: number; dur: number; type: OscillatorType }> = [
+      { offset: 0, freq: 1050, peak: 0.34, dur: 0.022, type: "triangle" },
+      { offset: 0.024, freq: 1680, peak: 0.22, dur: 0.021, type: "sine" },
+    ];
+    for (const p of pulses) {
+      const start = now + p.offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = p.type;
+      osc.frequency.setValueAtTime(p.freq, start);
+      gain.gain.setValueAtTime(p.peak, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + p.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + p.dur + 0.004);
+    }
     return true;
   } catch {
     return false;
@@ -235,6 +243,22 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const [saving, setSaving] = useState<boolean>(false);
+  const modalPanelRef = useRef<HTMLDivElement | null>(null);
+  useVgpOnCancel(modalPanelRef, onClose, isOpen);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const raf = typeof requestAnimationFrame === "function"
+      ? requestAnimationFrame(() => {
+        const tapBtn = modalPanelRef.current?.querySelector?.('[data-testid="latency-tap-btn"]') as HTMLElement | null;
+        tapBtn?.focus?.();
+      })
+      : null;
+    return () => {
+      if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+    };
+  }, [isOpen]);
+
   const { offsetMs, setOffsetMs, samples, setSamples, pulseActive, audioFallback, handleTap } =
     useLatencyCalibrationEngine(isOpen, initialOffsetMs, sinkKey);
   const handleNudge = useCallback((delta: number) => setOffsetMs((prev) => clampLatencyOffsetMs(prev + delta)), [setOffsetMs]);
@@ -251,19 +275,21 @@ export const LatencyCalibrationModal: FC<LatencyCalibrationModalProps> = ({
 
   return (
     <ModalRootCompat onCancel={onClose} closeModal={onClose}>
-      <div data-testid="latency-calibration-modal" style={{ padding: 16, minWidth: 360, maxWidth: 460, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--deckify-text, #FFFFFF)" }}>{resolvedTitle}</div>
-          <div data-testid="latency-target-sink" style={{ fontSize: 12, color: "var(--deckify-text-muted, rgba(255,255,255,0.68))", marginTop: 2 }}>{t("latencyCalibration.target", { sink: resolvedSinkLabel })}</div>
-        </div>
-        {renderLatencyPulseSection({ pulseActive, offsetMs, audioFallback, samples, handleTap, t })}
-        {renderLatencyOffsetControls({ offsetMs, setOffsetMs, handleNudge, t })}
-        <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
-          <DeckifyPillButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>{t("latencyCalibration.reset")}</DeckifyPillButton>
-          <DeckifyPillButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>{t("latencyCalibration.cancel")}</DeckifyPillButton>
-          <DeckifyPillButton data-testid="latency-save-btn" disabled={saving} onClick={() => void handleSave()} style={{ minWidth: 88, fontWeight: 700 }}>
-            {saving ? t("latencyCalibration.saving") : t("latencyCalibration.save")}
-          </DeckifyPillButton>
+      <div ref={modalPanelRef} data-testid="latency-calibration-modal" style={{ padding: 16, minWidth: 360, maxWidth: 460, display: "flex", flexDirection: "column", gap: 14 }}>
+        <Focusable flow-children="column" onCancelButton={onClose} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "var(--deckify-text, #FFFFFF)" }}>{resolvedTitle}</div>
+            <div data-testid="latency-target-sink" style={{ fontSize: 12, color: "var(--deckify-text-muted, rgba(255,255,255,0.68))", marginTop: 2 }}>{t("latencyCalibration.target", { sink: resolvedSinkLabel })}</div>
+          </div>
+          {renderLatencyPulseSection({ pulseActive, offsetMs, audioFallback, samples, handleTap, t })}
+          {renderLatencyOffsetControls({ offsetMs, setOffsetMs, handleNudge, t })}
+          <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+            <DeckifyPillButton data-testid="latency-reset-btn" onClick={handleReset} style={{ minWidth: 76 }}>{t("latencyCalibration.reset")}</DeckifyPillButton>
+            <DeckifyPillButton data-testid="latency-cancel-btn" onClick={onClose} style={{ minWidth: 80 }}>{t("latencyCalibration.cancel")}</DeckifyPillButton>
+            <DeckifyPillButton data-testid="latency-save-btn" disabled={saving} onClick={() => void handleSave()} style={{ minWidth: 88, fontWeight: 700 }}>
+              {saving ? t("latencyCalibration.saving") : t("latencyCalibration.save")}
+            </DeckifyPillButton>
+          </Focusable>
         </Focusable>
       </div>
     </ModalRootCompat>

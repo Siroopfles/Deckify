@@ -58,7 +58,19 @@
     "tvLayoutOverride": "TV分割ビューレイアウト",
     "tvLayoutAuto": "自動",
     "tvLayoutTv": "TV",
-    "tvLayoutHandheld": "携帯モード"
+    "tvLayoutHandheld": "携帯モード",
+    "idleTitle": "再生待機中",
+    "idleBody": "Spotifyで再生を開始するか、下のピン留めプレイリストを選んでください。",
+    "sessionExpiredToast": "セッションの有効期限が切れました — 再度ログインしてください",
+    "actionFailedToast": "操作に失敗しました: {{message}}。しばらくしてから再試行してください。"
+  },
+  "modal": {
+    "travelModeOn": "オフライントラベルモード: オン",
+    "travelMode": "オフライントラベルモード",
+    "engineSwitchTitle": "公式Spotifyクライアントに切り替えますか？",
+    "engineSwitchBody": "オフラインダウンロードには公式Spotifyクライアントが必要です。",
+    "engineSwitchStay": "librespotのままにする",
+    "engineSwitchConfirm": "Spotifyクライアントに切り替えてダウンロード"
   },
   "settings": {
     "uiLanguage": "表示言語",

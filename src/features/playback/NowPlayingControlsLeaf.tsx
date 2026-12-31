@@ -4,7 +4,7 @@ import { FaRandom, FaStepBackward, FaPlay, FaPause, FaStepForward, FaRedo, FaUnd
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
-import { DeckifyPillButton, InteractiveRow, RoundBtn, formatMs } from "../../shared/components/InteractiveRow";
+import { DeckifyPillButton, InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
 import { deriveFsmState } from "../../shared/hooks/usePlaybackStatus";
 import { type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
@@ -389,52 +389,59 @@ export function renderSpokenSpeedDropdown({
 export const VolumeBar: FC<{ volume: number; handleVolumeDelta: (delta: number) => void }> = ({
   volume,
   handleVolumeDelta,
-}) => (
-  <div style={{ marginTop: 20, width: "100%", maxWidth: 360, display: "flex", alignItems: "center", gap: 10 }}>
-    <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32} aria-label="Volume Down">
-      <FaVolumeMute size={12} />
-    </RoundBtn>
-    <Focusable
-      role="slider"
-      aria-label="Volume"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={volume}
-      onClick={(e) => {
-        const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
-        if (!rect || rect.width <= 0) return;
-        const pct = Math.min(100, Math.max(0, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-        handleVolumeDelta(pct - volume);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowLeft") handleVolumeDelta(-5);
-        if (e.key === "ArrowRight") handleVolumeDelta(5);
-      }}
-      onGamepadDirection={(e: GamepadEvent): boolean => {
-        const btn = e.detail?.button;
-        if (btn === GamepadButton.DIR_LEFT) {
-          e.preventDefault?.();
-          e.stopPropagation?.();
-          handleVolumeDelta(-5);
-          return true;
-        }
-        if (btn === GamepadButton.DIR_RIGHT) {
-          e.preventDefault?.();
-          e.stopPropagation?.();
-          handleVolumeDelta(5);
-          return true;
-        }
-        return false;
-      }}
-      style={{ flex: 1, height: 10, background: "rgba(255,255,255,0.15)", borderRadius: 5, padding: 0, overflow: "hidden", cursor: "pointer" }}
-    >
-      <div style={{ width: `${volume}%`, height: "100%", background: "var(--deckify-accent, #1DB954)" }} />
-    </Focusable>
-    <RoundBtn onClick={() => handleVolumeDelta(5)} size={32} aria-label="Volume Up">
-      <FaVolumeUp size={12} />
-    </RoundBtn>
-  </div>
-);
+}) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div style={{ marginTop: 20, width: "100%", maxWidth: 360, display: "flex", alignItems: "center", gap: 10 }}>
+      <RoundBtn onClick={() => handleVolumeDelta(-5)} size={32} aria-label="Volume Down">
+        <FaVolumeMute size={12} />
+      </RoundBtn>
+      <Focusable
+        role="slider"
+        aria-label="Volume"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={volume}
+        data-deckify-focused={focused ? "true" : undefined}
+        onGamepadFocus={() => setFocused(true)}
+        onGamepadBlur={() => setFocused(false)}
+        {...({ onFocus: () => setFocused(true), onBlur: () => setFocused(false) } as Record<string, unknown>)}
+        onClick={(e) => {
+          const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+          if (!rect || rect.width <= 0) return;
+          const pct = Math.min(100, Math.max(0, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+          handleVolumeDelta(pct - volume);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") handleVolumeDelta(-5);
+          if (e.key === "ArrowRight") handleVolumeDelta(5);
+        }}
+        onGamepadDirection={(e: GamepadEvent): boolean => {
+          const btn = e.detail?.button;
+          if (btn === GamepadButton.DIR_LEFT) {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            handleVolumeDelta(-5);
+            return true;
+          }
+          if (btn === GamepadButton.DIR_RIGHT) {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            handleVolumeDelta(5);
+            return true;
+          }
+          return false;
+        }}
+        style={{ flex: 1, height: 10, background: "rgba(255,255,255,0.15)", borderRadius: 5, padding: 0, overflow: "hidden", cursor: "pointer", ...focusHalo(focused) }}
+      >
+        <div style={{ width: `${volume}%`, height: "100%", background: "var(--deckify-accent, #1DB954)" }} />
+      </Focusable>
+      <RoundBtn onClick={() => handleVolumeDelta(5)} size={32} aria-label="Volume Up">
+        <FaVolumeUp size={12} />
+      </RoundBtn>
+    </div>
+  );
+};
 
 export function resolveIsLossless(status: StatusResponse | null): boolean {
   const legacyStream = (status as { stream_info?: { is_lossless_rate?: boolean } } | null)?.stream_info;

@@ -190,10 +190,11 @@ describe("LatencyCalibrationModal component", () => {
     expect(collectText(findByTestId(tree, "latency-offset-value"))).toBe("+120 ms");
 
     const focusables = findAll(tree, (n) => n.type === "Focusable");
-    expect(focusables.length).toBeGreaterThanOrEqual(2);
-    for (const f of focusables) {
-      expect(f.props["flow-children"]).toBe("horizontal");
-    }
+    expect(focusables.length).toBeGreaterThanOrEqual(3);
+    expect(focusables[0].props["flow-children"]).toBe("column");
+    expect(focusables[0].props.onCancelButton).toBe(props.onClose);
+    const horizontalRows = focusables.filter((f) => f.props["flow-children"] === "horizontal");
+    expect(horizontalRows.length).toBeGreaterThanOrEqual(2);
   });
 
   it("falls back gracefully when AudioContext constructor throws", () => {
@@ -291,5 +292,80 @@ describe("LatencyCalibrationModal component", () => {
     renderModal(props);
     vi.advanceTimersByTime(500);
     expect(() => cleanupEffects()).not.toThrow();
+  });
+
+  it("auto-focuses tap button on open, closes on vgp_oncancel, and schedules synthetic click bursts", () => {
+    const tapFocus = vi.fn();
+    const listeners = new Map<string, EventListener>();
+    const fakePanel = {
+      addEventListener: (ev: string, fn: EventListener) => listeners.set(ev, fn),
+      removeEventListener: (ev: string) => listeners.delete(ev),
+      querySelector: (sel: string) => (sel === '[data-testid="latency-tap-btn"]' ? { focus: tapFocus } : null),
+      contains: () => false,
+    };
+    const origRaf = (globalThis as unknown as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+    const origCaf = (globalThis as unknown as { cancelAnimationFrame?: unknown }).cancelAnimationFrame;
+    (globalThis as unknown as { requestAnimationFrame: (cb: () => void) => number }).requestAnimationFrame = (cb) => {
+      cb();
+      return 1;
+    };
+    (globalThis as unknown as { cancelAnimationFrame: (id: number) => void }).cancelAnimationFrame = vi.fn();
+
+    const createdOscs: Array<{ type: string; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+    class MockAudioContext {
+      state = "running";
+      currentTime = 1.0;
+      destination = {};
+      createOscillator = () => {
+        const osc = {
+          type: "",
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        createdOscs.push(osc);
+        return osc;
+      };
+      createGain = () => ({
+        gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+      });
+      close = vi.fn().mockResolvedValue(undefined);
+    }
+    (globalThis as unknown as { window?: unknown }).window = { AudioContext: MockAudioContext };
+
+    const onClose = vi.fn();
+    const props: LatencyCalibrationModalProps = {
+      isOpen: true,
+      initialOffsetMs: 0,
+      onSave: vi.fn(),
+      onClose,
+    };
+
+    try {
+      resetHooks();
+      const tree = LatencyCalibrationModal(props);
+      const modalDiv = findByTestId(tree, "latency-calibration-modal")!;
+      // Attach mock DOM panel ref before flushing effects
+      const refObj = modalDiv.props.ref as { current: unknown } | undefined;
+      if (refObj) refObj.current = fakePanel;
+      flushEffects();
+
+      expect(tapFocus).toHaveBeenCalledTimes(1);
+      expect(createdOscs.length).toBeGreaterThanOrEqual(2);
+      expect(createdOscs[0].type).toBe("triangle");
+      expect(createdOscs[1].type).toBe("sine");
+      expect(createdOscs[0].start).toHaveBeenCalledTimes(1);
+      expect(createdOscs[1].start).toHaveBeenCalledTimes(1);
+
+      const cancelHandler = listeners.get("vgp_oncancel");
+      expect(cancelHandler).toBeDefined();
+      cancelHandler!({ preventDefault: vi.fn(), stopPropagation: vi.fn(), stopImmediatePropagation: vi.fn() } as unknown as Event);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      (globalThis as unknown as { requestAnimationFrame?: unknown }).requestAnimationFrame = origRaf;
+      (globalThis as unknown as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = origCaf;
+    }
   });
 });

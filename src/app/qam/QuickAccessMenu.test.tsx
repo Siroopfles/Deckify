@@ -411,7 +411,7 @@ describe("QuickAccessMenu & GameSessions AppLifetime (RTL)", () => {
 
     expect(screen.queryByRole("button", { name: "Show Login QR Code" })).not.toBeNull();
     const expiredToasts = mockToasterToast.mock.calls.filter(
-      (call) => call[0]?.body === "Sessie verlopen — log opnieuw in",
+      (call) => call[0]?.body === "Session expired — please sign in again",
     );
     expect(expiredToasts).toHaveLength(1);
 

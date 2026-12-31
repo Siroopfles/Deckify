@@ -61,6 +61,18 @@ export const ptBR: TranslationDictionary = {
     tvLayoutAuto: "Auto",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Portátil",
+    idleTitle: "Reprodução inativa",
+    idleBody: "Comece a tocar no Spotify ou escolha uma playlist fixada abaixo para iniciar.",
+    sessionExpiredToast: "Sessão expirada — faça login novamente",
+    actionFailedToast: "Falha na ação: {{message}}. Tente novamente em instantes.",
+  },
+  modal: {
+    travelModeOn: "Modo viagem offline: ATIVADO",
+    travelMode: "Modo viagem offline",
+    engineSwitchTitle: "Alternar para o cliente oficial do Spotify?",
+    engineSwitchBody: "Downloads offline exigem o cliente oficial do Spotify.",
+    engineSwitchStay: "Permanecer no librespot",
+    engineSwitchConfirm: "Alternar para o cliente Spotify e baixar",
   },
   settings: {
     uiLanguage: "Idioma da interface",

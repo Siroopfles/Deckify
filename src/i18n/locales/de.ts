@@ -61,6 +61,18 @@ export const de: TranslationDictionary = {
     tvLayoutAuto: "Auto",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Handheld",
+    idleTitle: "Wiedergabe inaktiv",
+    idleBody: "Starte die Wiedergabe auf Spotify oder wähle unten eine angeheftete Playlist.",
+    sessionExpiredToast: "Sitzung abgelaufen — bitte erneut anmelden",
+    actionFailedToast: "Aktion fehlgeschlagen: {{message}}. Bitte gleich erneut versuchen.",
+  },
+  modal: {
+    travelModeOn: "Offline-Reisemodus: EIN",
+    travelMode: "Offline-Reisemodus",
+    engineSwitchTitle: "Zum offiziellen Spotify-Client wechseln?",
+    engineSwitchBody: "Offline-Downloads erfordern den offiziellen Spotify-Client.",
+    engineSwitchStay: "Bei librespot bleiben",
+    engineSwitchConfirm: "Zu Spotify-Client wechseln & herunterladen",
   },
   settings: {
     uiLanguage: "UI-Sprache",

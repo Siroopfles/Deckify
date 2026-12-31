@@ -207,7 +207,8 @@ describe("settingsAudioCards", () => {
     // Band change failure + success
     mockRpc.setEqBands.mockResolvedValueOnce({ ok: false });
     await act(async () => {
-      await result.current.handleBandChange(0, 20);
+      result.current.handleBandChange(0, 20);
+      await new Promise((r) => setTimeout(r, 150));
     });
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("Equalizer engine unavailable"));
     // Dirty window skips sync
@@ -234,12 +235,14 @@ describe("settingsAudioCards", () => {
     });
     expect(showToast).toHaveBeenCalledWith("Equalizer engine unavailable — preamp not saved");
     await act(async () => {
-      await result.current.handlePreampDbChange(-15);
+      result.current.handlePreampDbChange(-15);
+      await new Promise((r) => setTimeout(r, 150));
     });
     expect(result.current.preampDb).toBe(-12);
     mockRpc.setEqPreamp.mockResolvedValueOnce({ ok: false });
     await act(async () => {
-      await result.current.handlePreampDbChange(2);
+      result.current.handlePreampDbChange(2);
+      await new Promise((r) => setTimeout(r, 150));
     });
     expect(showToast).toHaveBeenCalledTimes(5);
   });

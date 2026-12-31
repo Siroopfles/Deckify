@@ -61,6 +61,18 @@ export const fr: TranslationDictionary = {
     tvLayoutAuto: "Auto",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Portable",
+    idleTitle: "Lecture inactive",
+    idleBody: "Lancez la lecture sur Spotify ou choisissez une playlist épinglée ci-dessous.",
+    sessionExpiredToast: "Session expirée — veuillez vous reconnecter",
+    actionFailedToast: "Échec de l’action : {{message}}. Réessayez dans un instant.",
+  },
+  modal: {
+    travelModeOn: "Mode voyage hors ligne : ACTIVÉ",
+    travelMode: "Mode voyage hors ligne",
+    engineSwitchTitle: "Passer au client officiel Spotify ?",
+    engineSwitchBody: "Les téléchargements hors ligne nécessitent le client officiel Spotify.",
+    engineSwitchStay: "Rester sur librespot",
+    engineSwitchConfirm: "Passer au client Spotify et télécharger",
   },
   settings: {
     uiLanguage: "Langue de l'interface",

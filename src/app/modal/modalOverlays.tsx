@@ -51,10 +51,10 @@ interface StatusBarProps {
   onToggleTravel: () => void;
 }
 
-function renderModalContentStatusBar(props: StatusBarProps) {
+function renderModalContentStatusBar(props: StatusBarProps & { t: ReturnType<typeof useTranslation>["t"] }) {
   const {
     fsmState, fsmReason, refreshStatus, travelModeEnabled,
-    travelPillFocused, setTravelPillFocused, showTravelPill, onToggleTravel,
+    travelPillFocused, setTravelPillFocused, showTravelPill, onToggleTravel, t,
   } = props;
   if (!isDegradedFsmState(fsmState) && !showTravelPill) return null;
   return (
@@ -91,7 +91,7 @@ function renderModalContentStatusBar(props: StatusBarProps) {
           }}
         >
           <FaPlane size={11} />
-          <span>{travelModeEnabled ? "Offline Travel Mode: ON" : "Offline Travel Mode"}</span>
+          <span>{travelModeEnabled ? t("modal.travelModeOn") : t("modal.travelMode")}</span>
         </DialogButton>
       )}
     </Focusable>
@@ -236,7 +236,7 @@ export function renderModalMainLayout(opts: {
           navEntryPreferPosition={NavEntryPositionPreferences.FIRST}
           style={{ flex: 1, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", padding: "20px 28px", display: "flex", flexDirection: "column", overflowX: "hidden", overflowY: "auto" }}
         >
-          {renderModalContentStatusBar(statusBar)}
+          {renderModalContentStatusBar({ ...statusBar, t })}
           <DeckifyErrorBoundary mode="card" resetKey={mode} label={mode} tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
             {tabs}
           </DeckifyErrorBoundary>
@@ -429,19 +429,14 @@ const ENGINE_SWITCH_BTN_BASE: React.CSSProperties = {
   padding: "8px 14px",
 };
 
-export function renderModalEngineSwitchDialog({
-  modalRef,
-  focusedModalBtn,
-  setFocusedModalBtn,
-  onStay,
-  onConfirm,
-}: {
+const EngineSwitchDialogContent: React.FC<{
   modalRef: React.RefObject<HTMLDivElement | null>;
   focusedModalBtn: string | null;
   setFocusedModalBtn: React.Dispatch<React.SetStateAction<string | null>>;
   onStay: () => void;
   onConfirm: () => void;
-}) {
+}> = ({ modalRef, focusedModalBtn, setFocusedModalBtn, onStay, onConfirm }) => {
+  const { t } = useTranslation();
   return (
     <div ref={modalRef} data-testid="engine-switch-download-modal" style={ENGINE_SWITCH_OVERLAY_STYLE}>
       <Focusable
@@ -451,10 +446,10 @@ export function renderModalEngineSwitchDialog({
         style={ENGINE_SWITCH_CARD_STYLE}
       >
         <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>
-          Switch to Official Spotify Client?
+          {t("modal.engineSwitchTitle")}
         </div>
         <div style={{ fontSize: 14, color: "rgba(255,255,255,0.8)", lineHeight: 1.5 }}>
-          Offline downloads require the Official Spotify Client.
+          {t("modal.engineSwitchBody")}
         </div>
         <Focusable
           flow-children="horizontal"
@@ -467,7 +462,7 @@ export function renderModalEngineSwitchDialog({
             onGamepadBlur={() => setFocusedModalBtn((k) => (k === "stay" ? null : k))}
             style={{ ...ENGINE_SWITCH_BTN_BASE, ...focusHalo(focusedModalBtn === "stay") }}
           >
-            Stay on librespot
+            {t("modal.engineSwitchStay")}
           </DialogButton>
           <DialogButton
             data-testid="engine-switch-download-btn"
@@ -482,12 +477,22 @@ export function renderModalEngineSwitchDialog({
               ...focusHalo(focusedModalBtn === "download"),
             }}
           >
-            Switch to Spotify Client & Download
+            {t("modal.engineSwitchConfirm")}
           </DialogButton>
         </Focusable>
       </Focusable>
     </div>
   );
+};
+
+export function renderModalEngineSwitchDialog(props: {
+  modalRef: React.RefObject<HTMLDivElement | null>;
+  focusedModalBtn: string | null;
+  setFocusedModalBtn: React.Dispatch<React.SetStateAction<string | null>>;
+  onStay: () => void;
+  onConfirm: () => void;
+}) {
+  return <EngineSwitchDialogContent {...props} />;
 }
 
 export function renderModalActionLegend({

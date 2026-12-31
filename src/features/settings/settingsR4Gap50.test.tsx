@@ -460,10 +460,11 @@ describe("settingsSystemCards & settingsAudioCards R4 gap closure", () => {
     const refreshStatus = vi.fn();
     const { result: eq } = renderHook(() => useSettingsEqState(null, showToast, refreshStatus));
     await act(async () => {
-      await eq.current.handleBandChange(0, 3);
+      eq.current.handleBandChange(0, 3);
       await eq.current.handleSelectPreset({ id: "bass", label: "Bass Boost" });
       await eq.current.handlePreampModeChange("manual");
-      await eq.current.handlePreampDbChange(2);
+      eq.current.handlePreampDbChange(2);
+      await new Promise((r) => setTimeout(r, 150));
     });
     expect(mockRpc.setEqBands).toHaveBeenCalled();
     expect(mockRpc.setEqPreamp).toHaveBeenCalledWith("manual", 2);

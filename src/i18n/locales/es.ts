@@ -61,6 +61,18 @@ export const es: TranslationDictionary = {
     tvLayoutAuto: "Auto",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Portátil",
+    idleTitle: "Reproducción en pausa",
+    idleBody: "Inicia la reproducción en Spotify o elige una lista fijada abajo para comenzar.",
+    sessionExpiredToast: "Sesión caducada — vuelve a iniciar sesión",
+    actionFailedToast: "Error en la acción: {{message}}. Inténtalo de nuevo en un momento.",
+  },
+  modal: {
+    travelModeOn: "Modo viaje sin conexión: ACTIVO",
+    travelMode: "Modo viaje sin conexión",
+    engineSwitchTitle: "¿Cambiar al cliente oficial de Spotify?",
+    engineSwitchBody: "Las descargas sin conexión requieren el cliente oficial de Spotify.",
+    engineSwitchStay: "Seguir en librespot",
+    engineSwitchConfirm: "Cambiar al cliente de Spotify y descargar",
   },
   settings: {
     uiLanguage: "Idioma de la interfaz",

@@ -87,7 +87,7 @@ export const EpisodeRow: FC<{
   onPlayTrack: (uri: string) => void;
   offlineDownloads?: Record<string, OfflineDownloadItem>;
   onToggleOfflineDownload?: (item: OfflineTogglePayload) => void;
-}> = ({ episode, onPlayTrack, offlineDownloads, onToggleOfflineDownload }) => {
+}> = ({ episode, onPlayTrack, offlineDownloads, onToggleOfflineDownload: _onToggleOfflineDownload }) => {
   const { showBar, pct, badge } = computeProgress(episode);
   const offlineInfo = getItemOfflineInfo(episode, offlineDownloads);
   const durationMs = episode.duration_ms ?? 0;
@@ -112,22 +112,6 @@ export const EpisodeRow: FC<{
         <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metaText}</div>
       </div>
       <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
-      {onToggleOfflineDownload && (
-        <OfflineDownloadButton
-          compact
-          state={offlineInfo.state}
-          progress={offlineInfo.progress}
-          onClick={() =>
-            onToggleOfflineDownload({
-              uri: episode.uri,
-              name: episode.name,
-              type: "episode",
-              image_url: episode.image_url,
-              isDownloaded: offlineInfo.state === "downloaded",
-            })
-          }
-        />
-      )}
       {badge && (
         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>
           {badge}

@@ -61,6 +61,18 @@ export const zhCN: TranslationDictionary = {
     tvLayoutAuto: "自动",
     tvLayoutTv: "电视",
     tvLayoutHandheld: "掌机",
+    idleTitle: "播放空闲",
+    idleBody: "在 Spotify 上开始播放，或在下方选择已固定的播放列表。",
+    sessionExpiredToast: "会话已过期 — 请重新登录",
+    actionFailedToast: "操作失败：{{message}}。请稍后重试。",
+  },
+  modal: {
+    travelModeOn: "离线旅行模式：开",
+    travelMode: "离线旅行模式",
+    engineSwitchTitle: "切换到官方 Spotify 客户端？",
+    engineSwitchBody: "离线下载需要官方 Spotify 客户端。",
+    engineSwitchStay: "继续使用 librespot",
+    engineSwitchConfirm: "切换到 Spotify 客户端并下载",
   },
   settings: {
     uiLanguage: "界面语言",

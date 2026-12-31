@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { DropdownItem, Focusable, SliderField } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
 import { nowMs } from "../../core/time";
@@ -12,6 +12,10 @@ import { EQ_PRESET_ROWS, getSettingMeta } from "./settingsCardHelpers";
 
 import { CrossfadeSettingRow } from "./settingsPlaybackCards";
 import { SettingsMap, readBoolSetting, readNumSetting, readStrSetting, renderToggleRowBadge } from "./settingsSystemCards";
+
+const EQ_WRITE_COALESCE_MS = 120;
+const buildEqSyncSig = (preset: EqualizerPreset, bands: number[], mode: "auto" | "manual", db: number) =>
+  `${preset}:${bands.join(",")}:${mode}:${db}`;
 
 function applyEqSync({
   settings,
@@ -43,7 +47,7 @@ function applyEqSync({
   const nextMode: "auto" | "manual" = settings.eq_preamp_mode === "manual" ? "manual" : "auto";
   const rawDb = Number(settings.eq_preamp_db ?? 0);
   const nextDb = Number.isFinite(rawDb) ? Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2)) : 0;
-  const sig = `${nextPreset}:${nextCustom.join(",")}:${nextMode}:${nextDb}`;
+  const sig = buildEqSyncSig(nextPreset, nextCustom, nextMode, nextDb);
   if (nowMs() < eqDirtyUntilRef.current || sig === lastSyncedEqRef.current) return;
   lastSyncedEqRef.current = sig;
   setLocalEqPreset(nextPreset);
@@ -85,6 +89,12 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
   preampModeRef.current = preampMode;
   const preampDbRef = useRef<number>(preampDb);
   preampDbRef.current = preampDb;
+  const bandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preampTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (bandTimerRef.current !== null) clearTimeout(bandTimerRef.current);
+    if (preampTimerRef.current !== null) clearTimeout(preampTimerRef.current);
+  }, []);
 
   const syncFromSettings = useCallback((settings: SettingsMap) => {
     applyEqSync({
@@ -93,17 +103,22 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     });
   }, []);
 
-  const handleBandChange = useCallback(async (idx: number, rawVal: number) => {
+  const handleBandChange = useCallback((idx: number, rawVal: number) => {
     const clamped = Math.min(12, Math.max(-12, Math.round(rawVal * 2) / 2));
     const nextBands = localBandsRef.current.map((b, i) => (i === idx ? clamped : b));
     localBandsRef.current = nextBands;
     eqDirtyUntilRef.current = nowMs() + 2500;
-    lastSyncedEqRef.current = `custom:${nextBands.join(",")}`;
+    lastSyncedEqRef.current = buildEqSyncSig("custom", nextBands, preampModeRef.current, preampDbRef.current);
     setLocalBands(nextBands);
     setLocalCustomBands(nextBands);
     setLocalEqPreset("custom");
-    const res = await rpcClient.setEqBands(nextBands);
-    if (res && res.ok === false) showToast("Equalizer engine unavailable — routed directly to hardware output");
+    if (bandTimerRef.current !== null) clearTimeout(bandTimerRef.current);
+    bandTimerRef.current = setTimeout(() => {
+      bandTimerRef.current = null;
+      void rpcClient.setEqBands(localBandsRef.current).then((res) => {
+        if (res && res.ok === false) showToast("Equalizer engine unavailable — routed directly to hardware output");
+      });
+    }, EQ_WRITE_COALESCE_MS);
   }, [showToast]);
 
   const handleSelectPreset = useCallback(async (eq: { id: EqualizerPreset; label: string }) => {
@@ -112,47 +127,31 @@ export function useSettingsEqState(status: StatusResponse | null, showToast: (ms
     const resolved = eq.id === "custom" ? [...localCustomBands] : [...EQ_PRESET_CURVES[eq.id]];
     localBandsRef.current = resolved;
     setLocalBands(resolved);
-    lastSyncedEqRef.current = `${eq.id}:${localCustomBands.join(",")}`;
+    lastSyncedEqRef.current = buildEqSyncSig(eq.id, localCustomBands, preampModeRef.current, preampDbRef.current);
     const res = await rpcClient.setSetting("eq_preset", eq.id);
     if (res && res.ok === false) showToast("Equalizer engine unavailable — routed directly to hardware output");
     else { showToast(`Audio preset: ${eq.label}`); refreshStatus(); }
   }, [localCustomBands, refreshStatus, showToast]);
 
   const { handlePreampModeChange, handlePreampDbChange } = useEqPreampHandlers({
-    eqDirtyUntilRef,
-    preampModeRef,
-    preampDbRef,
-    setPreampMode,
-    setPreampDb,
-    refreshStatus,
-    showToast,
+    eqDirtyUntilRef, lastSyncedEqRef, localEqPreset, localCustomBands, preampModeRef, preampDbRef, preampTimerRef,
+    setPreampMode, setPreampDb, refreshStatus, showToast,
   });
 
-  return {
-    localEqPreset,
-    localBands,
-    preampMode,
-    preampDb,
-    syncFromSettings,
-    handleBandChange,
-    handleSelectPreset,
-    handlePreampModeChange,
-    handlePreampDbChange,
-  };
+  return { localEqPreset, localBands, preampMode, preampDb, syncFromSettings, handleBandChange, handleSelectPreset, handlePreampModeChange, handlePreampDbChange };
 }
 
 function useEqPreampHandlers({
-  eqDirtyUntilRef,
-  preampModeRef,
-  preampDbRef,
-  setPreampMode,
-  setPreampDb,
-  refreshStatus,
-  showToast,
+  eqDirtyUntilRef, lastSyncedEqRef, localEqPreset, localCustomBands, preampModeRef, preampDbRef, preampTimerRef,
+  setPreampMode, setPreampDb, refreshStatus, showToast,
 }: {
   eqDirtyUntilRef: React.MutableRefObject<number>;
+  lastSyncedEqRef: React.MutableRefObject<string>;
+  localEqPreset: EqualizerPreset;
+  localCustomBands: number[];
   preampModeRef: React.MutableRefObject<"auto" | "manual">;
   preampDbRef: React.MutableRefObject<number>;
+  preampTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
   setPreampMode: (m: "auto" | "manual") => void;
   setPreampDb: (db: number) => void;
   refreshStatus: () => void;
@@ -161,23 +160,30 @@ function useEqPreampHandlers({
   const handlePreampModeChange = useCallback(async (mode: "auto" | "manual") => {
     eqDirtyUntilRef.current = nowMs() + 2500;
     preampModeRef.current = mode;
+    lastSyncedEqRef.current = buildEqSyncSig(localEqPreset, localCustomBands, mode, preampDbRef.current);
     setPreampMode(mode);
     const res = await rpcClient.setEqPreamp(mode, preampDbRef.current);
     if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
     else refreshStatus();
-  }, [eqDirtyUntilRef, preampDbRef, preampModeRef, refreshStatus, setPreampMode, showToast]);
+  }, [eqDirtyUntilRef, lastSyncedEqRef, localEqPreset, localCustomBands, preampDbRef, preampModeRef, refreshStatus, setPreampMode, showToast]);
 
-  const handlePreampDbChange = useCallback(async (rawDb: number) => {
+  const handlePreampDbChange = useCallback((rawDb: number) => {
     const clamped = Math.min(6, Math.max(-12, Math.round(rawDb * 2) / 2));
     eqDirtyUntilRef.current = nowMs() + 2500;
     preampModeRef.current = "manual";
     preampDbRef.current = clamped;
+    lastSyncedEqRef.current = buildEqSyncSig(localEqPreset, localCustomBands, "manual", clamped);
     setPreampMode("manual");
     setPreampDb(clamped);
-    const res = await rpcClient.setEqPreamp("manual", clamped);
-    if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
-    else refreshStatus();
-  }, [eqDirtyUntilRef, preampDbRef, preampModeRef, refreshStatus, setPreampDb, setPreampMode, showToast]);
+    if (preampTimerRef.current !== null) clearTimeout(preampTimerRef.current);
+    preampTimerRef.current = setTimeout(() => {
+      preampTimerRef.current = null;
+      void rpcClient.setEqPreamp("manual", preampDbRef.current).then((res) => {
+        if (res && res.ok === false) showToast("Equalizer engine unavailable — preamp not saved");
+        else refreshStatus();
+      });
+    }, EQ_WRITE_COALESCE_MS);
+  }, [eqDirtyUntilRef, lastSyncedEqRef, localEqPreset, localCustomBands, preampDbRef, preampModeRef, preampTimerRef, refreshStatus, setPreampDb, setPreampMode, showToast]);
 
   return { handlePreampModeChange, handlePreampDbChange };
 }

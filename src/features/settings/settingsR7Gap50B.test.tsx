@@ -412,7 +412,10 @@ describe("settingsR7Gap50B", () => {
 
       // Handle band change ok + preamp mode change ok + preamp db error
       mockRpc.setEqBands.mockResolvedValueOnce({ ok: true });
-      await act(() => result.current.handleBandChange(1, 20));
+      await act(async () => {
+        result.current.handleBandChange(1, 20);
+        await new Promise((r) => setTimeout(r, 150));
+      });
       expect(result.current.localBands[1]).toBe(12);
 
       mockRpc.setEqPreamp.mockResolvedValueOnce({ ok: true });
@@ -420,7 +423,10 @@ describe("settingsR7Gap50B", () => {
       expect(result.current.preampMode).toBe("auto");
 
       mockRpc.setEqPreamp.mockResolvedValueOnce({ ok: false });
-      await act(() => result.current.handlePreampDbChange(-20));
+      await act(async () => {
+        result.current.handlePreampDbChange(-20);
+        await new Promise((r) => setTimeout(r, 150));
+      });
       expect(result.current.preampDb).toBe(-12);
       expect(showToast).toHaveBeenCalledWith("Equalizer engine unavailable — preamp not saved");
     });

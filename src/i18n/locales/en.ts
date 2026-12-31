@@ -59,6 +59,18 @@ export const en = {
     tvLayoutAuto: "Auto",
     tvLayoutTv: "TV",
     tvLayoutHandheld: "Handheld",
+    idleTitle: "Playback Idle",
+    idleBody: "Start playing on Spotify or pick a pinned playlist below to begin.",
+    sessionExpiredToast: "Session expired — please sign in again",
+    actionFailedToast: "Action failed: {{message}}. Try again in a moment.",
+  },
+  modal: {
+    travelModeOn: "Offline Travel Mode: ON",
+    travelMode: "Offline Travel Mode",
+    engineSwitchTitle: "Switch to Official Spotify Client?",
+    engineSwitchBody: "Offline downloads require the Official Spotify Client.",
+    engineSwitchStay: "Stay on librespot",
+    engineSwitchConfirm: "Switch to Spotify Client & Download",
   },
   settings: {
     uiLanguage: "UI Language",

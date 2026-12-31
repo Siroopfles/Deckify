@@ -533,12 +533,12 @@ const QamEcoQuickActions: FC<{
   </PanelSectionRow>
 );
 
-const QamIdleCard: FC = () => (
+const QamIdleCard: FC<{ t: ReturnType<typeof useTranslation>["t"] }> = ({ t }) => (
   <PanelSectionRow>
     <div style={QAM_CARD_STYLE}>
-      <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>Playback Idle</div>
+      <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 }}>{t("qam.idleTitle")}</div>
       <div style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.4, opacity: 0.75 }}>
-        Start playing on Spotify or pick a pinned playlist below to begin.
+        {t("qam.idleBody")}
       </div>
     </div>
   </PanelSectionRow>
@@ -592,7 +592,7 @@ function renderQamSections({
         onNext={() => transport.trackStepAccumulatorRef.current.step(1)}
         onCycleRepeat={transport.handleCycleRepeat} onToggleLike={transport.handleToggleLike}
       />
-      {s.authenticated && !s.needsReauth && !s.trackMeta?.name && <QamIdleCard />}
+      {s.authenticated && !s.needsReauth && !s.trackMeta?.name && <QamIdleCard t={t} />}
       <QamPinnedStrip
         pinnedPlaylists={s.settings.pinned_playlists || []}
         activeContextUri={s.optimisticContextUri ?? s.contextUri}
@@ -626,6 +626,7 @@ function renderQamSections({
 }
 
 export const QuickAccessMenu: FC = () => {
+  const { t } = useTranslation();
   const s = useQamState();
   const { featureStatuses } = useFeatureStatuses();
   const dockToastEnabledRef = useRef<boolean | undefined>(s.settings.dock_toast_enabled);
@@ -652,18 +653,18 @@ export const QuickAccessMenu: FC = () => {
       setAuthenticated(false);
       if (!authExpiredToastShownRef.current) {
         authExpiredToastShownRef.current = true;
-        toaster.toast({ title: "Deckify", body: "Sessie verlopen — log opnieuw in", duration: 4000 });
+        toaster.toast({ title: "Deckify", body: t("qam.sessionExpiredToast"), duration: 4000 });
       }
     });
     return () => {
       removeEventListener("oauth_complete", unsubComplete);
       removeEventListener("auth_expired", unsubExpired);
     };
-  }, [refreshStatus, authExpiredToastShownRef, setAuthenticated, setNeedsReauth, setPendingClientId, setQrUrl]);
+  }, [refreshStatus, authExpiredToastShownRef, setAuthenticated, setNeedsReauth, setPendingClientId, setQrUrl, t]);
 
   const showActionError = useCallback((message?: string | null) => {
-    toaster.toast({ title: "Deckify", body: `Action failed: ${message || "Request failed"}. Try again in a moment.`, duration: 3000 });
-  }, []);
+    toaster.toast({ title: "Deckify", body: t("qam.actionFailedToast", { message: message || "Request failed" }), duration: 3000 });
+  }, [t]);
   const transport = useQamTransportActions(s, refreshStatus, showActionError);
   const engine = useQamEngineActions(s, refreshStatus, refreshDevices, showActionError);
   const actions = useQamOutboxAndSettingsActions(s, refreshStatus, refreshOutboxState);
@@ -676,7 +677,6 @@ export const QuickAccessMenu: FC = () => {
       runtimeState.qamOpen = false;
     };
   }, []);
-  const { t } = useTranslation();
 
   return (
     <div ref={qamRootRef} data-deckify-qam-root="true" style={{ display: "contents", ...getSemanticThemeVars(), ...getThemeCssVars(accent, animationsSuspended) }}>
