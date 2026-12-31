@@ -21,10 +21,12 @@ from py_modules.core import config, settings_rpc
 from py_modules.core.config import (
     DEFAULT_SETTINGS,
     _save_settings,
+    flat_to_v2,
     get_setting_value,
     load_settings_v2,
     load_tokens,
     set_setting_value,
+    v2_to_flat,
 )
 from py_modules.core.deprecation import DeprecationRegistry
 
@@ -76,6 +78,18 @@ class TestSettingsV2Contract(unittest.TestCase):
         self.assertIn('"step":', content)
         self.assertIn('"options":', content)
         self.assertIn(("audio", "auto_ducking_volume"), SETTINGS_FIELD_META)
+
+    def test_scopes_version_default_and_round_trip(self) -> None:
+        self.assertEqual(DEFAULT_SETTINGS["scopes_version"], 0)
+        self.assertEqual(V1_TO_V2_MAP["scopes_version"], ("features", "scopes_version"))
+
+        v2 = flat_to_v2({"scopes_version": 8})
+        self.assertEqual(v2["features"]["scopes_version"], 8)
+        flat = v2_to_flat(v2)
+        self.assertEqual(flat["scopes_version"], 8)
+
+        default_v2 = flat_to_v2({})
+        self.assertEqual(default_v2["features"]["scopes_version"], 0)
 
 
 class TestSettingsV2Migration(unittest.TestCase):

@@ -271,3 +271,35 @@ def test_frontend_rpc_modules_have_no_invoke_ok_and_aligned_params() -> None:
         f"Expected >=80 RPC methods inspected to avoid vacuous pass, got {inspected_methods}"
     )
     assert not param_mismatches, f"RPC parameter name mismatches: {param_mismatches}"
+
+
+def test_status_response_optional_phase52_fields_and_lyrics_boundary() -> None:
+    playback_schema = json.loads((CONTRACTS_DIR / "playback.schema.json").read_text(encoding="utf-8"))
+    defs = playback_schema.get("$defs") or playback_schema.get("definitions") or {}
+    status_props = defs["StatusResponse"]["properties"]
+    status_required = set(defs["StatusResponse"].get("required", []))
+
+    assert status_props["has_acp5x"]["type"] == "boolean"
+    assert status_props["effective_latency_offset_ms"]["type"] == "integer"
+    assert "has_acp5x" not in status_required
+    assert "effective_latency_offset_ms" not in status_required
+
+    validators_src = (REPO_ROOT / "src" / "contracts" / "validators.ts").read_text(encoding="utf-8")
+    status_block = re.search(
+        r"export const StatusResponseSchema = v\.strictObject\(\{.*?\}\);",
+        validators_src,
+        re.DOTALL,
+    )
+    assert status_block is not None, "StatusResponseSchema not found in validators.ts"
+    assert "has_acp5x: v.optional(v.boolean())," in status_block.group(0)
+    assert "effective_latency_offset_ms: v.optional(v.number())," in status_block.group(0)
+
+    # D-13 scope boundary: klyric/tlyric are deferred to Phase 55
+    lyrics_block = re.search(
+        r"export const LyricsResultSchema = v\.strictObject\(\{.*?\}\);",
+        validators_src,
+        re.DOTALL,
+    )
+    assert lyrics_block is not None, "LyricsResultSchema not found in validators.ts"
+    assert "klyric" not in lyrics_block.group(0)
+    assert "tlyric" not in lyrics_block.group(0)
