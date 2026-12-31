@@ -15,7 +15,11 @@ from py_modules.core.config import (
     _save_settings,
 )
 from py_modules.core.decky_shim import decky
-from py_modules.core.supervisor import spawn_supervised
+from py_modules.core.supervisor import (
+    register_supervised_process,
+    spawn_supervised,
+    unregister_supervised_process,
+)
 from py_modules.domains.audio.engine import _set_pactl_sink_input
 from py_modules.features.equalizer_config import _PW_CLI_THROTTLE_S as _PW_CLI_THROTTLE_S
 from py_modules.features.equalizer_config import _SAVE_DEBOUNCE_S as _SAVE_DEBOUNCE_S
@@ -356,6 +360,7 @@ class EqualizerManager:
             await self._fallback_to_hardware_sink()
             return {"ok": False, "error": f"Failed to spawn pipewire -c: {e}"}
 
+        register_supervised_process(self, self._process)
         proc_pid = getattr(self._process, "pid", None)
         if isinstance(proc_pid, int) and not isinstance(proc_pid, bool) and proc_pid > 0:
             self._write_pid(proc_pid)
@@ -423,6 +428,24 @@ class EqualizerManager:
         if self._target_hardware_sink:
             await self._route_eq_output_to_sink(self._target_hardware_sink)
         return None
+
+    async def apply_preamp(self) -> dict:
+        """Reapply pw-cli preamp under _lock, preserving active game > BT > global bands."""
+        async with self._lock:
+            if not self.is_active:
+                return {"ok": True, "applied": False}
+            if self._active_bands is not None:
+                bands = list(self._active_bands)
+            elif self.has_ephemeral_override and self._ephemeral_bands is not None:
+                bands = clamp_eq_bands(self._ephemeral_bands)
+            elif self._bt_profile_bands is not None:
+                bands = clamp_eq_bands(self._bt_profile_bands)
+            else:
+                preset = str((getattr(self.plugin, "_settings", None) or {}).get("eq_preset", "flat") or "flat")
+                custom_bands = (getattr(self.plugin, "_settings", None) or {}).get("eq_custom_bands")
+                bands = self._resolve_preset_bands(preset if preset in EQ_PRESETS else "flat", custom_bands)
+            applied = await self._apply_pw_cli_params(bands)
+            return {"ok": True, "applied": applied}
 
     async def apply_preset(self, preset: str, custom_bands: list[float] | None = None) -> dict:
         """Apply an EQ preset (flat performs true bypass teardown)."""
@@ -547,6 +570,10 @@ class EqualizerManager:
 
         if self.has_ephemeral_override:
             return await self.apply_preset(self._ephemeral_preset, custom_bands=self._ephemeral_bands)
+
+        if self._bt_profile_bands is not None or self._bt_profile_preset is not None:
+            bt_preset = self._bt_profile_preset if self._bt_profile_preset in EQ_PRESETS else "custom"
+            return await self.apply_preset(bt_preset, custom_bands=self._bt_profile_bands)
 
         global_preset = self.plugin._settings.get("eq_preset", "flat")
         if not isinstance(global_preset, str) or global_preset not in EQ_PRESETS:
@@ -675,6 +702,8 @@ class EqualizerManager:
         self._process = None
         self._node_id = None
         self._config_target_sink = None
+        if proc is not None:
+            unregister_supervised_process(self, proc)
         if proc is not None and proc.poll() is None:
             pid = getattr(proc, "pid", None)
             try:

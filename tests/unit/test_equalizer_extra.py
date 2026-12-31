@@ -78,6 +78,93 @@ class TestEqualizerPriorityOverrides(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(mgr.get_effective_preamp(), ("auto", 0.0))
             self.assertEqual(applied[-1], ("vocal", None, "auto", 0.0))
 
+    async def test_apply_preamp_acquires_lock_and_preserves_precedence(self):
+        self.plugin._settings["eq_preset"] = "vocal"
+        mgr = equalizer.EqualizerManager(self.plugin)
+        mgr._process = MagicMock(poll=lambda: None)
+        applied_bands: list[list[float]] = []
+
+        async def fake_pw_cli(bands):
+            self.assertTrue(mgr._lock.locked(), "apply_preamp must hold _lock")
+            applied_bands.append(list(bands))
+            return True
+
+        with patch.object(mgr, "_apply_pw_cli_params", side_effect=fake_pw_cli):
+            # 1. Active bands take priority
+            active = [1.0] * 10
+            mgr._active_bands = active
+            mgr._ephemeral_preset = "custom"
+            mgr._ephemeral_bands = [2.0] * 10
+            mgr._bt_profile_bands = [3.0] * 10
+            res = await mgr.apply_preamp()
+            self.assertEqual(res, {"ok": True, "applied": True})
+            self.assertEqual(applied_bands[-1], active)
+
+            # 2. Ephemeral game bands over BT when _active_bands is None
+            mgr._active_bands = None
+            res = await mgr.apply_preamp()
+            self.assertEqual(res, {"ok": True, "applied": True})
+            self.assertEqual(applied_bands[-1], [2.0] * 10)
+
+            # 3. BT bands over global when no game override
+            mgr._ephemeral_preset = None
+            mgr._ephemeral_bands = None
+            res = await mgr.apply_preamp()
+            self.assertEqual(res, {"ok": True, "applied": True})
+            self.assertEqual(applied_bands[-1], [3.0] * 10)
+
+            # 4. Global preset fallback when neither game nor BT bands set
+            mgr._bt_profile_bands = None
+            res = await mgr.apply_preamp()
+            self.assertEqual(res, {"ok": True, "applied": True})
+            self.assertEqual(applied_bands[-1], list(equalizer.EQ_PRESETS["vocal"]))
+
+    async def test_apply_preamp_inactive_noop(self):
+        mgr = equalizer.EqualizerManager(self.plugin)
+        res = await mgr.apply_preamp()
+        self.assertEqual(res, {"ok": True, "applied": False})
+
+    async def test_clear_preview_restores_bt_profile_before_global(self):
+        self.plugin._settings["eq_preset"] = "vocal"
+        mgr = equalizer.EqualizerManager(self.plugin)
+        bt_bands = [4.0, 2.0] + [0.0] * 8
+        mgr._bt_profile_preset = "custom"
+        mgr._bt_profile_bands = bt_bands
+        mgr._preview_active = True
+
+        applied: list[tuple[str, list[float] | None]] = []
+
+        async def fake_apply(preset, custom_bands=None):
+            applied.append((preset, custom_bands))
+            return {"ok": True, "preset": preset}
+
+        with patch.object(mgr, "apply_preset", side_effect=fake_apply):
+            res = await mgr.clear_preview()
+            self.assertTrue(res["ok"])
+            self.assertFalse(mgr._preview_active)
+            self.assertEqual(applied[-1], ("custom", bt_bands))
+
+    async def test_start_and_stop_register_and_unregister_supervised_process(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            conf_path = f"{tmpdir}/eq.conf"
+            mgr = equalizer.EqualizerManager(self.plugin, conf_path=conf_path)
+            fake_proc = MagicMock(pid=43210, poll=lambda: None)
+            with (
+                patch("py_modules.features.equalizer.subprocess.Popen", return_value=fake_proc),
+                patch.object(mgr, "_wait_for_eq_sink", new=AsyncMock(return_value=True)),
+                patch.object(mgr, "_discover_node_id", new=AsyncMock(return_value=99)),
+                patch("py_modules.features.equalizer.register_supervised_process") as reg_mock,
+                patch("py_modules.features.equalizer.unregister_supervised_process") as unreg_mock,
+                patch("py_modules.features.equalizer.os.killpg"),
+                patch("py_modules.features.equalizer.os.getpgid", return_value=43210),
+                patch("py_modules.features.equalizer._exec", new=AsyncMock(return_value=0)),
+            ):
+                res = await mgr._start_process([0.0] * 10)
+                self.assertEqual(res, {"ok": True})
+                reg_mock.assert_called_once_with(mgr, fake_proc)
+                await mgr.stop()
+                unreg_mock.assert_called_once_with(mgr, fake_proc)
+
 
 if __name__ == "__main__":
     unittest.main()
