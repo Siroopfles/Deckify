@@ -6,6 +6,7 @@ import { useTranslation } from "../../i18n";
 import { useAccentTheme } from "../../core/themeBus";
 import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../contracts/types";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
+import { isValidCanvasUrl } from "../../shared/components/imagePipeline";
 import { DeckifyPillButton, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
 import { isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
 import { deriveFsmState } from "../../shared/hooks/usePlaybackStatus";
@@ -64,7 +65,7 @@ const TrackArtwork: FC<{
   isLossless?: boolean;
 }> = ({ artwork, canvasUrl, onCanvasError, isLossless }) => (
   <div style={{ position: "relative", marginBottom: 24 }}>
-    {canvasUrl && canvasUrl.startsWith("https://") ? (
+    {canvasUrl && isValidCanvasUrl(canvasUrl) ? (
       <video
         data-testid="now-playing-canvas-video"
         src={canvasUrl}
@@ -503,7 +504,6 @@ const PocketModeLaunchButton: FC<{ label: string }> = ({ label }) => (
     <DeckifyPillButton
       data-testid="now-playing-pocket-mode-btn"
       onClick={() => {
-        void Promise.resolve(rpcClient.enterPocketMode(false)).catch(() => {});
         /* v8 ignore start -- SSR/non-browser guard */
         if (typeof window !== "undefined") {
         /* v8 ignore stop -- end SSR/non-browser guard */
@@ -532,7 +532,7 @@ function useTrackCanvasUrl(canvasOptIn: boolean, animationsSuspended: boolean, t
       .then((res) => {
         if (cancelled) return;
         const url = res?.ok && typeof res.canvas_url === "string" ? res.canvas_url : null;
-        setCanvasUrl(url && url.startsWith("https://") ? url : null);
+        setCanvasUrl(url && isValidCanvasUrl(url) ? url : null);
       })
       .catch(() => {
         if (!cancelled) setCanvasUrl(null);

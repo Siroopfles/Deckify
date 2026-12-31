@@ -350,7 +350,7 @@ describe("NowPlayingTab R8 gaps", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRpc.getAudioFeatures.mockResolvedValue({ features: {} });
-    mockRpc.getTrackCanvas.mockResolvedValue({ ok: true, canvas_url: "https://cdn.example/canvas.mp4" });
+    mockRpc.getTrackCanvas.mockResolvedValue({ ok: true, canvas_url: "https://canvaz.scdn.co/canvas.mp4" });
     mockRpc.enterPocketMode.mockResolvedValue({ ok: true });
   });
 
@@ -428,7 +428,7 @@ describe("NowPlayingTab R8 gaps", () => {
     await waitFor(() => expect(screen.getByTestId("deckify-img")).toBeTruthy());
 
     fireEvent.click(screen.getByTestId("now-playing-pocket-mode-btn"));
-    expect(mockRpc.enterPocketMode).toHaveBeenCalledWith(false);
+    expect(mockRpc.enterPocketMode).not.toHaveBeenCalled();
     expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "deckify:pocket_mode_toggle" }));
 
     mockRpc.getTrackCanvas.mockResolvedValueOnce({ ok: true, canvas_url: "http://insecure.example/v.mp4" });

@@ -328,7 +328,7 @@ describe("NowPlayingTab R12 gap coverage", () => {
   it("handles canvas https video, onError fallback, rejection, and pocket mode launch rejection", async () => {
     mockRpc.getTrackCanvas.mockResolvedValueOnce({
       ok: true,
-      canvas_url: "https://cdn.example.com/canvas.mp4",
+      canvas_url: "https://canvaz.scdn.co/canvas.mp4",
     });
     mockRpc.enterPocketMode.mockRejectedValueOnce(new Error("rpc fail"));
 
@@ -346,7 +346,7 @@ describe("NowPlayingTab R12 gap coverage", () => {
     );
 
     const video = await screen.findByTestId("now-playing-canvas-video");
-    expect(video.getAttribute("src")).toBe("https://cdn.example.com/canvas.mp4");
+    expect(video.getAttribute("src")).toBe("https://canvaz.scdn.co/canvas.mp4");
 
     fireEvent.error(video);
     await waitFor(() => {
@@ -354,7 +354,7 @@ describe("NowPlayingTab R12 gap coverage", () => {
     });
 
     fireEvent.click(screen.getByTestId("now-playing-pocket-mode-btn"));
-    expect(mockRpc.enterPocketMode).toHaveBeenCalledWith(false);
+    expect(mockRpc.enterPocketMode).not.toHaveBeenCalled();
     expect(pocketListener).toHaveBeenCalledTimes(1);
 
     // Non-https canvas ignored

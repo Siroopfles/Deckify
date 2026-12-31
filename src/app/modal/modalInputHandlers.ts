@@ -206,6 +206,10 @@ export function handleGamepadAction(
 
 export interface ModalCancelCtx {
   grabCancelRef: React.RefObject<(() => boolean) | null>;
+  folderPickerCollectionRef?: React.RefObject<unknown>;
+  showOnboardingRef?: React.RefObject<boolean>;
+  playlistPickerOpenRef?: React.RefObject<boolean>;
+  showAddToPlaylistModalRef?: React.RefObject<boolean>;
   jamModalOpenRef: React.RefObject<boolean>;
   pendingEngineSwitchDownloadRef: React.RefObject<unknown>;
   isCrudModalOpenRef: React.RefObject<boolean>;
@@ -220,6 +224,10 @@ export interface ModalCancelCtx {
   modeRef: React.RefObject<ViewMode>;
   searchQueryRef: React.RefObject<string>;
   contentPaneRef: React.RefObject<HTMLDivElement | null>;
+  setFolderPickerCollection?: (v: null) => void;
+  setShowOnboarding?: (v: boolean) => void;
+  setPlaylistPickerOpen?: (v: boolean) => void;
+  setShowAddToPlaylistModal?: (v: boolean) => void;
   setJamModalOpen: (v: boolean) => void;
   setPendingEngineSwitchDownload: (v: null) => void;
   setActionTrack: (v: null) => void;
@@ -268,16 +276,20 @@ function handleDrilldownCancel(e: StoppableEvent, ctx: ModalCancelCtx): boolean 
 
 export function handleModalCancelEvent(e: StoppableEvent, ctx: ModalCancelCtx): void {
   if (typeof ctx.grabCancelRef.current === "function" && ctx.grabCancelRef.current()) { haltCancelEvent(e); return; }
-  if (ctx.jamModalOpenRef.current) { haltCancelEvent(e); ctx.setJamModalOpen(false); return; }
-  if (ctx.pendingEngineSwitchDownloadRef.current) { haltCancelEvent(e); ctx.setPendingEngineSwitchDownload(null); return; }
-  if (ctx.isCrudModalOpenRef.current) { haltCancelEvent(e); return; }
-  if (ctx.actionTrackRef.current) { haltCancelEvent(e); ctx.setActionTrack(null); return; }
-  if (ctx.actionCollectionRef.current) { haltCancelEvent(e); ctx.setActionCollection(null); return; }
-  if (ctx.tvModeActiveRef.current) {
-    haltCancelEvent(e);
-    ctx.setTvLayoutOverride("handheld");
-    ctx.setMode("now_playing");
-    return;
+  const overlayHandlers: Array<[boolean, (() => void) | undefined]> = [
+    [Boolean(ctx.folderPickerCollectionRef?.current), () => ctx.setFolderPickerCollection?.(null)],
+    [Boolean(ctx.showOnboardingRef?.current), () => ctx.setShowOnboarding?.(false)],
+    [Boolean(ctx.playlistPickerOpenRef?.current), () => ctx.setPlaylistPickerOpen?.(false)],
+    [Boolean(ctx.showAddToPlaylistModalRef?.current), () => ctx.setShowAddToPlaylistModal?.(false)],
+    [Boolean(ctx.jamModalOpenRef.current), () => ctx.setJamModalOpen(false)],
+    [Boolean(ctx.pendingEngineSwitchDownloadRef.current), () => ctx.setPendingEngineSwitchDownload(null)],
+    [Boolean(ctx.isCrudModalOpenRef.current), undefined],
+    [Boolean(ctx.actionTrackRef.current), () => ctx.setActionTrack(null)],
+    [Boolean(ctx.actionCollectionRef.current), () => ctx.setActionCollection(null)],
+    [Boolean(ctx.tvModeActiveRef.current), () => { ctx.setTvLayoutOverride("handheld"); ctx.setMode("now_playing"); }],
+  ];
+  for (const [isActive, close] of overlayHandlers) {
+    if (isActive) { haltCancelEvent(e); close?.(); return; }
   }
   handleDrilldownCancel(e, ctx);
 }

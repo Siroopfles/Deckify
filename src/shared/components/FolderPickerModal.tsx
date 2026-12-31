@@ -1,8 +1,9 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { Focusable, TextField } from "@decky/ui";
 import { FaCheck, FaFolder, FaFolderOpen, FaLock, FaPlus } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
+import { useVgpOnCancel } from "../hooks/useVgpOnCancel";
 import { InteractiveRow } from "./InteractiveRow";
 
 export const MAX_FOLDER_NAME_LENGTH = 64;
@@ -195,6 +196,29 @@ const FOLDER_MODAL_PANEL_STYLE = {
   display: "flex", flexDirection: "column" as const, gap: 8,
 };
 
+function useFolderPickerFocus(panelRef: React.RefObject<HTMLDivElement | null>): void {
+  const prevFocusedRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    prevFocusedRef.current =
+      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const raf =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(() => {
+            const rootRow = panelRef.current?.querySelector(
+              '[data-testid="folder-picker-root"]',
+            ) as HTMLElement | null;
+            rootRow?.focus?.();
+          })
+        : null;
+    return () => {
+      if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      const prev = prevFocusedRef.current;
+      prevFocusedRef.current = null;
+      if (prev && prev.isConnected) prev.focus?.();
+    };
+  }, [panelRef]);
+}
+
 export const FolderPickerModal: FC<FolderPickerModalProps> = ({
   playlistName,
   folders,
@@ -207,6 +231,9 @@ export const FolderPickerModal: FC<FolderPickerModalProps> = ({
   const [showNewInput, setShowNewInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useVgpOnCancel(panelRef, onClose);
+  useFolderPickerFocus(panelRef);
 
   const handleSelectFolder = (folder: PlaylistFolderItem) => {
     /* v8 ignore start -- invariant: read-only native folders are already blocked by FolderPickerItemRow */
@@ -223,7 +250,8 @@ export const FolderPickerModal: FC<FolderPickerModalProps> = ({
 
   return (
     <div data-testid="folder-picker-modal" style={FOLDER_MODAL_BACKDROP_STYLE}>
-      <Focusable flow-children="column" onCancelButton={onClose} style={FOLDER_MODAL_PANEL_STYLE}>
+      <div ref={panelRef} style={{ display: "contents" }}>
+        <Focusable flow-children="column" onCancelButton={onClose} style={FOLDER_MODAL_PANEL_STYLE}>
         <div style={{ marginBottom: 4 }}>
           <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>{t("folderPicker.title")}</div>
           <div style={{ fontSize: 12, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -251,7 +279,8 @@ export const FolderPickerModal: FC<FolderPickerModalProps> = ({
         <InteractiveRow onClick={onClose} style={{ justifyContent: "center", marginTop: 4 }}>
           <span>{`${t("common.close")} (B)`}</span>
         </InteractiveRow>
-      </Focusable>
+        </Focusable>
+      </div>
     </div>
   );
 };

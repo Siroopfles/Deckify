@@ -281,7 +281,18 @@ export function useModalNavRuntime(
   const triggerNavEnabled = (playback.status?.settings as Record<string, unknown> | undefined)?.trigger_nav_enabled !== false;
   useModalTriggerWiring({
     triggerNavEnabled,
-    suppressed: Boolean(ui.isGrabbing || ui.isCrudModalOpen || drill.actionTrack || drill.showAddToPlaylistModal || drill.actionCollection || drill.playlistPickerOpen),
+    suppressed: Boolean(
+      ui.isGrabbing ||
+      ui.isCrudModalOpen ||
+      drill.actionTrack ||
+      drill.actionCollection ||
+      drill.folderPickerCollection ||
+      ui.showOnboarding ||
+      drill.playlistPickerOpen ||
+      drill.showAddToPlaylistModal ||
+      ui.jamModalOpen ||
+      ui.pendingEngineSwitchDownload
+    ),
     seekCtx: {
       status: playback.status, track: data.track, isSpokenRef: refs.isSpokenRef,
       pendingSeekDeltaSecRef: refs.pendingSeekDeltaSecRef, seekBaseMsRef: refs.seekBaseMsRef,
@@ -303,13 +314,22 @@ export function useModalNavRuntime(
     },
   });
   const attachNav = useModalAttachNav(ui.isGrabbingRef, ui.grabCommitRef, {
-    grabCancelRef: ui.grabCancelRef, jamModalOpenRef: ui.jamModalOpenRef,
+    grabCancelRef: ui.grabCancelRef,
+    folderPickerCollectionRef: drill.folderPickerCollectionRef,
+    showOnboardingRef: ui.showOnboardingRef,
+    playlistPickerOpenRef: drill.playlistPickerOpenRef,
+    showAddToPlaylistModalRef: drill.showAddToPlaylistModalRef,
+    jamModalOpenRef: ui.jamModalOpenRef,
     pendingEngineSwitchDownloadRef: ui.pendingEngineSwitchDownloadRef, isCrudModalOpenRef: ui.isCrudModalOpenRef,
     actionTrackRef: refs.actionTrackRef, actionCollectionRef: refs.actionCollectionRef,
     tvModeActiveRef: ui.tvModeActiveRef, navigationHistoryRef: refs.navigationHistoryRef,
     activeAlbumRef: refs.activeAlbumRef, activeArtistRef: refs.activeArtistRef,
     activePlaylistRef: refs.activePlaylistRef, activeShowRef: refs.activeShowRef,
     modeRef: refs.modeRef, searchQueryRef: refs.searchQueryRef, contentPaneRef: refs.contentPaneRef,
+    setFolderPickerCollection: drill.setFolderPickerCollection,
+    setShowOnboarding: ui.setShowOnboarding,
+    setPlaylistPickerOpen: drill.setPlaylistPickerOpen,
+    setShowAddToPlaylistModal: drill.setShowAddToPlaylistModal,
     setJamModalOpen: ui.setJamModalOpen, setPendingEngineSwitchDownload: ui.setPendingEngineSwitchDownload,
     setActionTrack: drill.setActionTrack, setActionCollection: drill.setActionCollection,
     setTvLayoutOverride: ui.setTvLayoutOverride, setMode, setActiveAlbum: drill.setActiveAlbum,

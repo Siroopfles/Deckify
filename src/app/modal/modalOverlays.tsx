@@ -19,6 +19,7 @@ import { getSemanticThemeVars } from "../../core/styles";
 import { imgMemoryCache, safeCssBackgroundImage } from "../../shared/components/imagePipeline";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
 import { ActionLegendBar } from "../../shared/components/ActionLegendBar";
+import { inertProps } from "../../shared/utils/inertProps";
 import { useTranslation } from "../../i18n";
 
 import { type ComponentType } from "react";
@@ -118,7 +119,7 @@ export function renderTvSplitSection(props: React.ComponentProps<typeof TvSplitV
   return (
     <div
       tabIndex={blocked ? -1 : undefined}
-      inert={blocked}
+      {...inertProps(blocked)}
       style={{ flex: 1, minHeight: 0, position: "relative", zIndex: 1, display: "flex", pointerEvents: blocked ? "none" : "auto" }}
     >
       <DeckifyErrorBoundary
@@ -219,6 +220,7 @@ export function renderModalMainLayout(opts: {
     <Focusable
       flow-children="horizontal"
       tabIndex={blocked ? -1 : undefined}
+      {...inertProps(blocked)}
       style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden", position: "relative", zIndex: 1, pointerEvents: blocked ? "none" : "auto" }}
     >
       <Sidebar mode={mode} status={status} onSelectMode={onSelectMode} closeModal={closeModal} onFocusTrack={onFocusTrack} onOpenActions={onOpenActions} featureStatuses={featureStatuses} />

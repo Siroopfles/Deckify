@@ -112,6 +112,8 @@ function renderBundleTvSection(b: ModalBundle) {
     core.drill.actionTrack ||
     core.drill.actionCollection ||
     core.drill.folderPickerCollection ||
+    core.drill.playlistPickerOpen ||
+    core.drill.showAddToPlaylistModal ||
     core.ui.jamModalOpen ||
     core.ui.pendingEngineSwitchDownload ||
     core.ui.showOnboarding,
@@ -436,6 +438,8 @@ export function renderDeckifyModalBundle(b: ModalBundle) {
     core.drill.actionTrack ||
     core.drill.actionCollection ||
     core.drill.folderPickerCollection ||
+    core.drill.playlistPickerOpen ||
+    core.drill.showAddToPlaylistModal ||
     core.ui.jamModalOpen ||
     core.ui.pendingEngineSwitchDownload ||
     core.ui.showOnboarding,
@@ -536,6 +540,8 @@ export function useModalUiState(status: StatusResponse | null | undefined) {
   const [pendingEditPlaylist, setPendingEditPlaylist] = useState<PlaylistItem | null>(null);
   const [pendingDeletePlaylist, setPendingDeletePlaylist] = useState<PlaylistItem | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const showOnboardingRef = useRef(showOnboarding);
+  showOnboardingRef.current = showOnboarding;
   const onboardingCheckedRef = useRef(false);
   useEffect(() => {
     if (!status || onboardingCheckedRef.current) return;
@@ -559,7 +565,7 @@ export function useModalUiState(status: StatusResponse | null | undefined) {
     tileSearchMode, setTileSearchMode, searchHistory, setSearchHistory,
     focusedHistoryQuery, setFocusedHistoryQuery,
     isGrabbing, setIsGrabbing, isGrabbingRef, isCrudModalOpen, setIsCrudModalOpen, isCrudModalOpenRef,
-    showOnboarding, setShowOnboarding,
+    showOnboarding, setShowOnboarding, showOnboardingRef,
     pendingEditPlaylist, setPendingEditPlaylist, pendingDeletePlaylist, setPendingDeletePlaylist,
     focusedIndexRef, grabCancelRef, grabCommitRef, queueGrabTriggerRef, playlistGrabTriggerRef,
     ...featureUi,
@@ -577,8 +583,14 @@ export function useModalDrilldownState() {
   const [actionTrack, setActionTrack] = useState<TrackItem | null>(null);
   const [actionCollection, setActionCollection] = useState<PinnedPlaylistItem | null>(null);
   const [folderPickerCollection, setFolderPickerCollection] = useState<CollectionActionItem | null>(null);
+  const folderPickerCollectionRef = useRef(folderPickerCollection);
+  folderPickerCollectionRef.current = folderPickerCollection;
   const [showAddToPlaylistModal, setShowAddToPlaylistModal] = useState(false);
+  const showAddToPlaylistModalRef = useRef(showAddToPlaylistModal);
+  showAddToPlaylistModalRef.current = showAddToPlaylistModal;
   const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
+  const playlistPickerOpenRef = useRef(playlistPickerOpen);
+  playlistPickerOpenRef.current = playlistPickerOpen;
   return {
     activePlaylist, setActivePlaylist,
     playlistTracks, setPlaylistTracks,
@@ -589,9 +601,9 @@ export function useModalDrilldownState() {
     artistAlbums, setArtistAlbums,
     actionTrack, setActionTrack,
     actionCollection, setActionCollection,
-    folderPickerCollection, setFolderPickerCollection,
-    showAddToPlaylistModal, setShowAddToPlaylistModal,
-    playlistPickerOpen, setPlaylistPickerOpen,
+    folderPickerCollection, setFolderPickerCollection, folderPickerCollectionRef,
+    showAddToPlaylistModal, setShowAddToPlaylistModal, showAddToPlaylistModalRef,
+    playlistPickerOpen, setPlaylistPickerOpen, playlistPickerOpenRef,
   };
 }
 

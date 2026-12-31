@@ -1,4 +1,4 @@
-import { useCallback, useRef, useMemo } from "react";
+import { useCallback, useEffect, useRef, useMemo } from "react";
 import { toaster } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
 import { AlbumItem, ArtistItem, EpisodeItem, FolderItem, PinnedPlaylistItem, PlaylistItem, ShowItem, TrackItem, TrackMeta, StatusResponse } from "../../contracts/types";
@@ -21,6 +21,12 @@ import { useModalCleanupAndLineScroll, useModalPushNavHistory, useModalTabLoadEf
 import { resolveLyricsAndTvMeta, resolveModalBackend, useModalJamHandlers, useModalSearchHistory, useModalTvEnvironmentSync, useModalTvHandlers } from "./modalOverlays";
 import type { useModalCoreState } from "./modalTabRenderer";
 import { useModalLyricsHandlers, useModalOfflineAndTravelHandlers, useModalOfflineSync, useModalOpenArtistAndShowHandlers, useModalOpenCollectionHandlers, useModalPlaybackCore } from "./modalCoreHooks";
+
+export function formatActionError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const msg = raw.trim();
+  return msg && msg !== "[object Object]" ? msg : fallback;
+}
 
 function mergeQueueRowKeys(prev: TrackItem[], incoming: TrackItem[]): TrackItem[] {
   const used = new Set<number>();
@@ -178,6 +184,7 @@ interface ModalTrackActionsCtx {
   setPlaylistTracks: React.Dispatch<React.SetStateAction<TrackItem[]>>;
   showToast: (msg: string) => void;
   refreshStatus: () => void;
+  mountedRef: React.MutableRefObject<boolean>;
 }
 
 function useModalRadioHandlers(
@@ -235,25 +242,38 @@ function useModalRadioHandlers(
 function useModalTrackActions(ctx: ModalTrackActionsCtx) {
   const {
     actionTrack, activePlaylist, playlistTracks,
-    setActionTrack, setShowAddToPlaylistModal, setPlaylistTracks, showToast, refreshStatus,
+    setActionTrack, setShowAddToPlaylistModal, setPlaylistTracks, showToast, refreshStatus, mountedRef,
   } = ctx;
   const radio = useModalRadioHandlers(showToast, refreshStatus, setActionTrack);
 
   const handleAddToQueue = useCallback(async (t: TrackItem) => {
     if (!t.uri) return;
-    const res = await rpcClient.addToQueue(t.uri, "");
-    showToast(res.ok ? `Added to queue: ${t.name}` : `Queue error: ${res.error || "Failed"}`);
-    setActionTrack(null);
-  }, [showToast, setActionTrack]);
+    try {
+      const res = await rpcClient.addToQueue(t.uri, "");
+      if (!mountedRef.current) return;
+      showToast(res.ok ? `Added to queue: ${t.name}` : `Queue error: ${formatActionError(res.error, "Failed")}`);
+      setActionTrack(null);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      showToast(`Queue error: ${formatActionError(err, "Failed")}`);
+      setActionTrack(null);
+    }
+  }, [showToast, setActionTrack, mountedRef]);
 
   const handleAddTrackToPlaylist = useCallback(async (playlistId: string, playlistName: string) => {
     if (!actionTrack?.uri) return;
-    const res = await rpcClient.addTrackToPlaylist(playlistId, actionTrack.uri);
-    if (res.ok) { recordPlaylistAddCount(playlistId); showToast(`Added to ${playlistName}`); }
-    else showToast(`Error adding: ${res.error || "Failed"}`);
+    try {
+      const res = await rpcClient.addTrackToPlaylist(playlistId, actionTrack.uri);
+      if (!mountedRef.current) return;
+      if (res.ok) { recordPlaylistAddCount(playlistId); showToast(`Added to ${playlistName}`); }
+      else showToast(`Error adding: ${formatActionError(res.error, "Failed")}`);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      showToast(`Error adding: ${formatActionError(err, "Failed")}`);
+    }
     setShowAddToPlaylistModal(false);
     setActionTrack(null);
-  }, [actionTrack, showToast, setShowAddToPlaylistModal, setActionTrack]);
+  }, [actionTrack, showToast, setShowAddToPlaylistModal, setActionTrack, mountedRef]);
 
   const handleRemovePlaylistTrack = useCallback(
     async (playlistId: string, track: TrackItem, originalIndex: number): Promise<void> => {
@@ -287,24 +307,41 @@ function useModalFolderAndPinHandlers(opts: {
   loadFolders: () => void;
   pinnedPlaylists: PinnedPlaylistItem[];
   setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>;
+  mountedRef: React.MutableRefObject<boolean>;
 }) {
-  const { showToast, loadFolders, pinnedPlaylists, setStatus } = opts;
+  const { showToast, loadFolders, pinnedPlaylists, setStatus, mountedRef } = opts;
   const handleCreateFolder = useCallback(async (name: string) => {
-    const res = await rpcClient.managePlaylistFolder("create", "", name, "");
-    if (res.ok) { showToast(`Folder '${name}' created`); loadFolders(); }
-    else showToast(`Error: ${res.error || "Failed"}`);
-  }, [showToast, loadFolders]);
+    try {
+      const res = await rpcClient.managePlaylistFolder("create", "", name, "");
+      if (!mountedRef.current) return;
+      if (res.ok) { showToast(`Folder '${name}' created`); loadFolders(); }
+      else showToast(`Error: ${formatActionError(res.error, "Failed")}`);
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed")}`);
+    }
+  }, [showToast, loadFolders, mountedRef]);
 
   const handleRenameFolder = useCallback(async (folderId: string, newName: string) => {
-    const res = await rpcClient.managePlaylistFolder("rename", folderId, newName, "");
-    if (res.ok) { showToast("Folder renamed"); loadFolders(); }
-    else showToast(`Error: ${res.error || "Failed"}`);
-  }, [showToast, loadFolders]);
+    try {
+      const res = await rpcClient.managePlaylistFolder("rename", folderId, newName, "");
+      if (!mountedRef.current) return;
+      if (res.ok) { showToast("Folder renamed"); loadFolders(); }
+      else showToast(`Error: ${formatActionError(res.error, "Failed")}`);
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed")}`);
+    }
+  }, [showToast, loadFolders, mountedRef]);
 
   const handleDeleteFolder = useCallback(async (folderId: string, folderName: string) => {
-    const res = await rpcClient.managePlaylistFolder("delete", folderId, "", "");
-    if (res.ok) { showToast(`Folder '${folderName}' deleted`); loadFolders(); }
-  }, [showToast, loadFolders]);
+    try {
+      const res = await rpcClient.managePlaylistFolder("delete", folderId, "", "");
+      if (!mountedRef.current) return;
+      if (res.ok) { showToast(`Folder '${folderName}' deleted`); loadFolders(); }
+      else showToast(`Error: ${formatActionError(res.error, "Failed")}`);
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed")}`);
+    }
+  }, [showToast, loadFolders, mountedRef]);
 
   const handleTogglePin = useCallback(async (item: PinnedPlaylistItem) => {
     const exists = pinnedPlaylists.some((p) => p.uri === item.uri);
@@ -313,13 +350,46 @@ function useModalFolderAndPinHandlers(opts: {
       return;
     }
     const next = exists ? pinnedPlaylists.filter((p) => p.uri !== item.uri) : [...pinnedPlaylists, item];
-    const res = await rpcClient.setSetting("pinned_playlists", next);
-    if (!res?.ok) return;
-    setStatus((prev) => applyPinnedSettingUpdate(prev, res.settings, next));
-    toaster.toast({ title: "Deckify", body: exists ? "Unpinned from QAM" : "Pinned to QAM", duration: 2500 });
-  }, [pinnedPlaylists, setStatus]);
+    try {
+      const res = await rpcClient.setSetting("pinned_playlists", next);
+      if (!mountedRef.current || !res?.ok) return;
+      setStatus((prev) => applyPinnedSettingUpdate(prev, res.settings, next));
+      toaster.toast({ title: "Deckify", body: exists ? "Unpinned from QAM" : "Pinned to QAM", duration: 2500 });
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed to update pin")}`);
+    }
+  }, [pinnedPlaylists, setStatus, showToast, mountedRef]);
 
   return { handleCreateFolder, handleRenameFolder, handleDeleteFolder, handleTogglePin };
+}
+
+function useModalPlaylistCreateHandlers(opts: {
+  setAllUserPlaylists: React.Dispatch<React.SetStateAction<PlaylistItem[]>>;
+  showToast: (msg: string) => void;
+  mountedRef: React.MutableRefObject<boolean>;
+}) {
+  const { setAllUserPlaylists, showToast, mountedRef } = opts;
+  const handleCreatePlaylist = useCallback(async (name: string, description?: string) => {
+    try {
+      const res = await rpcClient.createPlaylist(name, false, description || "");
+      if (!mountedRef.current) return;
+      if (res?.ok) { if (res.playlist) setAllUserPlaylists((p) => [res.playlist!, ...p]); showToast(`Playlist '${name}' created!`); }
+      else showToast(`Error: ${formatActionError(res?.error, "Failed")}`);
+    } catch (err: unknown) { if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed")}`); }
+  }, [setAllUserPlaylists, showToast, mountedRef]);
+  const handleCreatePlaylistWithTrack = useCallback(async (name: string, description: string, trackUri: string): Promise<void> => {
+    try {
+      const res = await rpcClient.createPlaylist(name, false, description || "");
+      if (!mountedRef.current) return;
+      if (!res?.ok || !res.playlist) { showToast(`Error: ${formatActionError(res?.error, "Failed to create playlist")}`); return; }
+      setAllUserPlaylists((p) => [res.playlist!, ...p]);
+      const addRes = await rpcClient.addTrackToPlaylist(res.playlist.id, trackUri);
+      if (!mountedRef.current) return;
+      if (addRes?.ok) { recordPlaylistAddCount(res.playlist.id); showToast(`Created '${name}' and added track`); }
+      else showToast(`Created '${name}', but failed to add track: ${formatActionError(addRes?.error, "Failed")}`);
+    } catch (err: unknown) { if (mountedRef.current) showToast(`Error: ${formatActionError(err, "Failed to create playlist")}`); }
+  }, [setAllUserPlaylists, showToast, mountedRef]);
+  return { handleCreatePlaylist, handleCreatePlaylistWithTrack };
 }
 
 function useModalPlaylistHandlers(opts: {
@@ -331,50 +401,49 @@ function useModalPlaylistHandlers(opts: {
   setFolders: React.Dispatch<React.SetStateAction<FolderItem[]>>;
   setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>;
   showToast: (msg: string) => void;
+  mountedRef: React.MutableRefObject<boolean>;
 }) {
   const {
     activePlaylist, playlistTracks, setAllUserPlaylists, setActivePlaylist,
-    setPlaylistTracks, setFolders, setStatus, showToast,
+    setPlaylistTracks, setFolders, setStatus, showToast, mountedRef,
   } = opts;
-
-  const handleCreatePlaylist = useCallback(async (name: string, description?: string) => {
-    const res = await rpcClient.createPlaylist(name, false, description || "");
-    if (res?.ok) {
-      if (res.playlist) setAllUserPlaylists((prev) => [res.playlist!, ...prev]);
-      showToast(`Playlist '${name}' created!`);
-    } else showToast(`Error: ${res?.error || "Failed"}`);
-  }, [setAllUserPlaylists, showToast]);
-
-  const handleCreatePlaylistWithTrack = useCallback(async (name: string, description: string, trackUri: string): Promise<void> => {
-    const res = await rpcClient.createPlaylist(name, false, description || "");
-    if (!res?.ok || !res.playlist) { showToast(`Error: ${res?.error || "Failed to create playlist"}`); return; }
-    setAllUserPlaylists((prev) => [res.playlist!, ...prev]);
-    const addRes = await rpcClient.addTrackToPlaylist(res.playlist.id, trackUri);
-    if (addRes?.ok) { recordPlaylistAddCount(res.playlist.id); showToast(`Created '${name}' and added track`); }
-    else showToast(`Created '${name}', but failed to add track: ${addRes?.error || "Failed"}`);
-  }, [setAllUserPlaylists, showToast]);
+  const { handleCreatePlaylist, handleCreatePlaylistWithTrack } = useModalPlaylistCreateHandlers({
+    setAllUserPlaylists, showToast, mountedRef,
+  });
 
   const handleUpdatePlaylistDetails = useCallback(async (playlistId: string, name: string, description: string): Promise<boolean> => {
-    const res = await rpcClient.updatePlaylistDetails(playlistId, name, description);
-    if (!res?.ok) { showToast(res?.error || "Failed to update playlist"); return false; }
-    setAllUserPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, name, description } : p)));
-    setActivePlaylist((prev) => (prev && prev.id === playlistId ? { ...prev, name, description } : prev));
-    showToast("Playlist updated");
-    return true;
-  }, [setAllUserPlaylists, setActivePlaylist, showToast]);
+    try {
+      const res = await rpcClient.updatePlaylistDetails(playlistId, name, description);
+      if (!mountedRef.current) return false;
+      if (!res?.ok) { showToast(formatActionError(res?.error, "Failed to update playlist")); return false; }
+      setAllUserPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, name, description } : p)));
+      setActivePlaylist((prev) => (prev && prev.id === playlistId ? { ...prev, name, description } : prev));
+      showToast("Playlist updated");
+      return true;
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(formatActionError(err, "Failed to update playlist"));
+      return false;
+    }
+  }, [setAllUserPlaylists, setActivePlaylist, showToast, mountedRef]);
 
   const handleDeletePlaylist = useCallback(async (playlist: PlaylistItem): Promise<boolean> => {
-    const res = await rpcClient.deletePlaylist(playlist.id);
-    if (!res?.ok) { showToast(res?.error || "Failed to delete playlist"); return false; }
-    setAllUserPlaylists((prev) => prev.filter((p) => p.id !== playlist.id));
-    if (res.folders) setFolders(res.folders);
-    if (res.pinned_playlists) {
-      setStatus((prev) => (prev?.settings ? { ...prev, settings: { ...prev.settings, pinned_playlists: res.pinned_playlists } } : prev));
+    try {
+      const res = await rpcClient.deletePlaylist(playlist.id);
+      if (!mountedRef.current) return false;
+      if (!res?.ok) { showToast(formatActionError(res?.error, "Failed to delete playlist")); return false; }
+      setAllUserPlaylists((prev) => prev.filter((p) => p.id !== playlist.id));
+      if (res.folders) setFolders(res.folders);
+      if (res.pinned_playlists) {
+        setStatus((prev) => (prev?.settings ? { ...prev, settings: { ...prev.settings, pinned_playlists: res.pinned_playlists } } : prev));
+      }
+      if (activePlaylist?.id === playlist.id) { setActivePlaylist(null); setPlaylistTracks([]); }
+      showToast(`Deleted '${playlist.name}'`);
+      return true;
+    } catch (err: unknown) {
+      if (mountedRef.current) showToast(formatActionError(err, "Failed to delete playlist"));
+      return false;
     }
-    if (activePlaylist?.id === playlist.id) { setActivePlaylist(null); setPlaylistTracks([]); }
-    showToast(`Deleted '${playlist.name}'`);
-    return true;
-  }, [activePlaylist, setAllUserPlaylists, setFolders, setActivePlaylist, setPlaylistTracks, setStatus, showToast]);
+  }, [activePlaylist, setAllUserPlaylists, setFolders, setActivePlaylist, setPlaylistTracks, setStatus, showToast, mountedRef]);
 
   const handleReorderPlaylistTrack = useCallback(
     async (...args: [string, number, number, TrackItem[], TrackItem[]?]): Promise<boolean> => {
@@ -692,6 +761,11 @@ export function useModalActionsRuntime(
   const { playback, drill, lib, refs } = core;
   const { status, setStatus, refreshStatus, clock } = playback;
   const showToast = data.toast.showToast;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const handleToggleMix = useModalToggleMix({
     activePlaylist: drill.activePlaylist, mixingBusy: lib.mixingBusy,
     setMixingBusy: lib.setMixingBusy, setActivePlaylist: drill.setActivePlaylist, showToast,
@@ -708,15 +782,15 @@ export function useModalActionsRuntime(
   const trackActions = useModalTrackActions({
     actionTrack: drill.actionTrack, activePlaylist: drill.activePlaylist, playlistTracks: drill.playlistTracks,
     setActionTrack: drill.setActionTrack, setShowAddToPlaylistModal: drill.setShowAddToPlaylistModal,
-    setPlaylistTracks: drill.setPlaylistTracks, showToast, refreshStatus,
+    setPlaylistTracks: drill.setPlaylistTracks, showToast, refreshStatus, mountedRef,
   });
   const playlist = useModalPlaylistHandlers({
     activePlaylist: drill.activePlaylist, playlistTracks: drill.playlistTracks,
     setAllUserPlaylists: lib.setAllUserPlaylists, setActivePlaylist: drill.setActivePlaylist,
-    setPlaylistTracks: drill.setPlaylistTracks, setFolders: lib.setFolders, setStatus, showToast,
+    setPlaylistTracks: drill.setPlaylistTracks, setFolders: lib.setFolders, setStatus, showToast, mountedRef,
   });
   const pinnedPlaylists: PinnedPlaylistItem[] = useMemo(() => status?.settings?.pinned_playlists ?? [], [status?.settings?.pinned_playlists]);
   const pinnedUris = useMemo(() => new Set(pinnedPlaylists.map((p) => p.uri)), [pinnedPlaylists]);
-  const folderPin = useModalFolderAndPinHandlers({ showToast, loadFolders: data.loaders.loadFolders, pinnedPlaylists, setStatus });
+  const folderPin = useModalFolderAndPinHandlers({ showToast, loadFolders: data.loaders.loadFolders, pinnedPlaylists, setStatus, mountedRef });
   return { handleToggleMix, pb, pbModes, queue, trackActions, playlist, pinnedPlaylists, pinnedUris, folderPin };
 }

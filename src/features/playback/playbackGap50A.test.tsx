@@ -286,7 +286,7 @@ describe("NowPlayingTab & NowPlayingControlsLeaf gap coverage", () => {
 
     fireEvent.error(video);
     fireEvent.click(screen.getByTestId("now-playing-pocket-mode-btn"));
-    expect(mockRpc.enterPocketMode).toHaveBeenCalledWith(false);
+    expect(mockRpc.enterPocketMode).not.toHaveBeenCalled();
     expect(dispatchSpy).toHaveBeenCalled();
 
     rerender(
