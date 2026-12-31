@@ -59,7 +59,7 @@ def _update_spotify_prefs_content(
     return "\n".join(out_lines) + "\n"
 
 
-_SINK_NAME_RE = re.compile(r"^[A-Za-z0-9._:@/+=-]+$")
+_SINK_NAME_RE = re.compile(r"^[A-Za-z0-9@][A-Za-z0-9._:@/+=-]{0,127}$")
 _PACTL_BIN = "/usr/bin/pactl"
 _FLATPAK_BIN = "/usr/bin/flatpak"
 

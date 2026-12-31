@@ -7,8 +7,11 @@ from py_modules.core import config as common
 from py_modules.domains import library as rpc_library
 from py_modules.domains import playback as rpc_playback
 from py_modules.domains.audio import engine
+from py_modules.domains.library import catalog as lib_catalog
 from py_modules.domains.library import podcasts as lib_podcasts
 from py_modules.domains.playback import controls as playback_controls
+from py_modules.domains.playback import controls_liked
+from py_modules.integrations.spotify.client import SpotifyRateLimitError
 
 
 def make_plugin(audio_backend: str = "spotify_client"):
@@ -258,6 +261,53 @@ class TestPodcastPollAndShowEpisodes(unittest.IsolatedAsyncioTestCase):
         speed_calls2 = [c for c in mock_emit2.await_args_list if c.args[0] == "playback_speed_changed"]
         self.assertEqual(len(speed_calls2), 1)
         self.assertEqual(speed_calls2[0].args[1], {"speed": 1.5})
+
+
+class TestRateLimitAndDmiCache(unittest.IsolatedAsyncioTestCase):
+    async def test_podcasts_and_catalog_return_rate_limited_payload(self):
+        plugin = make_plugin("spotify_client")
+        err = SpotifyRateLimitError("slow down", retry_after=30)
+
+        with patch.object(lib_podcasts, "_spotify_api_request", side_effect=err):
+            res_show = await rpc_library.get_show_episodes(plugin, "show123")
+        self.assertFalse(res_show.get("ok"))
+        self.assertTrue(res_show.get("rate_limited"))
+        self.assertIn("slow down", res_show.get("error", ""))
+
+        with patch.object(lib_catalog, "_spotify_api_request", side_effect=err):
+            res_album = await rpc_library.get_album_tracks(plugin, "album123")
+            res_artist = await rpc_library.get_artist_albums(plugin, "artist123")
+
+        for res in (res_album, res_artist):
+            self.assertFalse(res.get("ok"))
+            self.assertTrue(res.get("rate_limited"))
+            self.assertIn("slow down", res.get("error", ""))
+
+    def test_detect_host_hardware_label_caches_default_paths_only(self):
+        orig = controls_liked._cached_host_hardware_label
+        controls_liked._cached_host_hardware_label = None
+        try:
+            with patch.object(controls_liked, "_read_dmi_attr", return_value="jupiter") as mock_dmi:
+                first = controls_liked.detect_host_hardware_label(
+                    read_power_supply_fn=lambda _: (True, None),
+                )
+                second = controls_liked.detect_host_hardware_label(
+                    read_power_supply_fn=lambda _: (True, None),
+                )
+            self.assertEqual(first, "Steam Deck")
+            self.assertEqual(second, "Steam Deck")
+            self.assertEqual(mock_dmi.call_count, 2)
+
+            with patch.object(controls_liked, "_read_dmi_attr", side_effect=["fremont", ""]):
+                custom = controls_liked.detect_host_hardware_label(
+                    dmi_root="/tmp/custom-dmi",
+                    sysfs_root="/tmp/custom-sysfs",
+                    read_power_supply_fn=lambda _: (False, None),
+                )
+            self.assertEqual(custom, "Steam Machine")
+            self.assertEqual(controls_liked._cached_host_hardware_label, "Steam Deck")
+        finally:
+            controls_liked._cached_host_hardware_label = orig
 
 
 if __name__ == "__main__":

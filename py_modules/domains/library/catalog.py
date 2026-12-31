@@ -187,6 +187,9 @@ async def get_album_tracks(plugin, album_id: str, offset: int = 0) -> dict:
         await plugin._annotate_tracks_liked(token, tracks)
         total = data.get("total", 0) if isinstance(data, dict) else 0
         return {"ok": True, "tracks": tracks, "total": total, "offset": safe_offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_album_tracks skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_album_tracks failed: %s", e)
         return {"ok": False, "error": str(e)}
@@ -273,6 +276,9 @@ async def get_artist_albums(plugin, artist_id: str, offset: int = 0) -> dict:
         annotate_offline_metadata(albums)
         total = data.get("total", 0) if isinstance(data, dict) else 0
         return {"ok": True, "albums": albums, "total": total, "offset": safe_offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_artist_albums skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_artist_albums failed: %s", e)
         return {"ok": False, "error": str(e)}

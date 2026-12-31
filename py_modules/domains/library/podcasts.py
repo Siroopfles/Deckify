@@ -212,6 +212,9 @@ async def get_show_episodes(plugin, show_id: str, offset: int = 0) -> dict:
         annotate_offline_metadata(episodes)
         total = data.get("total", len(episodes)) if isinstance(data, dict) else len(episodes)
         return {"ok": True, "episodes": episodes, "total": total, "offset": safe_offset}
+    except SpotifyRateLimitError as e:
+        decky.logger.debug("get_show_episodes skipped due to rate limit: %s", e)
+        return {"ok": False, "error": str(e), "rate_limited": True}
     except Exception as e:
         decky.logger.error("get_show_episodes failed: %s", e)
         return {"ok": False, "error": str(e)}

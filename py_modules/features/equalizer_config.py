@@ -3,16 +3,15 @@
 import json
 import math
 import os
-import re
 from typing import Any
 
 from py_modules.core.decky_shim import decky
+from py_modules.domains.audio.engine import _SINK_NAME_RE as _SINK_NAME_RE
 
 PACTL_BIN = "/usr/bin/pactl"
 PW_DUMP_BIN = "/usr/bin/pw-dump"
 PW_CLI_BIN = "/usr/bin/pw-cli"
 PIPEWIRE_BIN = "/usr/bin/pipewire"
-_SINK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 EQ_BAND_FREQS: tuple[float, ...] = (
     31.0,

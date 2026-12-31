@@ -342,28 +342,41 @@ def _read_dmi_attr(dmi_root: str, attr: str) -> str:
         return ""
 
 
+_DEFAULT_DMI_ROOT = "/sys/devices/virtual/dmi/id"
+_DEFAULT_SYSFS_ROOT = "/sys/class/power_supply"
+_cached_host_hardware_label: str | None = None
+
+
 def detect_host_hardware_label(
-    dmi_root: str = "/sys/devices/virtual/dmi/id",
-    sysfs_root: str = "/sys/class/power_supply",
+    dmi_root: str = _DEFAULT_DMI_ROOT,
+    sysfs_root: str = _DEFAULT_SYSFS_ROOT,
     *,
     read_power_supply_fn: Callable[[str], tuple[bool, Any]],
 ) -> str:
     """Detect user-facing hardware label ('Steam Deck', 'Steam Machine', or 'Local Device')."""
+    global _cached_host_hardware_label
+    use_cache = dmi_root == _DEFAULT_DMI_ROOT and sysfs_root == _DEFAULT_SYSFS_ROOT
+    if use_cache and _cached_host_hardware_label is not None:
+        return _cached_host_hardware_label
+
     product_name = _read_dmi_attr(dmi_root, "product_name")
     board_name = _read_dmi_attr(dmi_root, "board_name")
     dmi_values = (product_name, board_name)
 
     if any(token in val for val in dmi_values for token in ("jupiter", "galileo", "steam deck")):
-        return "Steam Deck"
-    if any(token in val for val in dmi_values for token in ("steam machine", "fremont")):
-        return "Steam Machine"
+        label = "Steam Deck"
+    elif any(token in val for val in dmi_values for token in ("steam machine", "fremont")):
+        label = "Steam Machine"
+    else:
+        try:
+            has_battery, _ = read_power_supply_fn(sysfs_root)
+        except OSError:
+            return "Local Device"
+        label = "Steam Machine" if not has_battery else "Local Device"
 
-    try:
-        has_battery, _ = read_power_supply_fn(sysfs_root)
-    except OSError:
-        return "Local Device"
-
-    return "Steam Machine" if not has_battery else "Local Device"
+    if use_cache:
+        _cached_host_hardware_label = label
+    return label
 
 
 def _match_local_device(devices: list, local_device_name: str) -> dict | None:
