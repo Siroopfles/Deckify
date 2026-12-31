@@ -1,6 +1,7 @@
 ---
 phase: 52-contracts-auth-persistence-shared-oauthqrmodal
-verified: 2026-12-31T02:04:00Z
+verified: 2026-12-31T11:57:55Z
+verified_head: c8acd54d4527b05127fbdc69527986ed5d025505
 status: passed
 score: 5/5 must-haves verified
 covered_files:
@@ -63,9 +64,17 @@ covered_files:
   - "tests/unit/test_core_settings_rpc_cov.py"
   - "tests/unit/test_privacy_reset.py"
   - "tests/unit/test_settings_v2_migration.py"
-covered_digest: "v4:sha256:639e0e312c72fae12360a0386ae6e82345e44d95f85ca050b6d2bb2beccd5430"
+covered_digest: "v4:sha256:6e1520ef888a5de1ad9f382579cea5abf6e29608ffa52663d1f29146d3ca8d49"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 5/5
+  previous_digest: "v4:sha256:639e0e312c72fae12360a0386ae6e82345e44d95f85ca050b6d2bb2beccd5430"
+  reason: "Phase 53 modified covered files py_modules/core/lifecycle_orchestrator.py and py_modules/domains/playback/volume.py"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 deferred:
   - truth: "Zero-relogin persistence after live Steam Machine deploy / plugin_loader restart"
     addressed_in: "Phase 57"
@@ -78,9 +87,19 @@ deferred:
 # Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal Verification Report
 
 **Phase Goal:** Users remain reliably signed in across deploys, restarts, and profile switches through a single authoritative auth flow, shared OAuth QR login experience, and regenerated SSOT RPC contracts.
-**Verified:** 2026-12-31T02:04:00Z
+**Verified:** 2026-12-31T11:57:55Z
+**Verified HEAD:** `c8acd54d4527b05127fbdc69527986ed5d025505`
 **Status:** passed
-**Re-verification:** No — initial verification
+**Re-verification:** Yes — re-verified after Phase 53 modified `py_modules/core/lifecycle_orchestrator.py` and `py_modules/domains/playback/volume.py`
+
+## Re-Verification Diff Audit (vs `2d84918e`)
+
+Only two Phase 52 covered files changed between `2d84918e` and `c8acd54d4527b05127fbdc69527986ed5d025505`:
+
+| File | Commit | Change Summary | Impact on Phase 52 |
+|------|--------|----------------|--------------------|
+| `py_modules/core/lifecycle_orchestrator.py` | `a01a7906` (53-05) | `_watchdog_tick` line 239 removed the `dock_auto_switch_enabled` gate so dock switcher watchdog stays active whenever `dock_sw is not None`. | None — Phase 52 auth/`scopes_version`/`client_id` logic untouched. |
+| `py_modules/domains/playback/volume.py` | `55a9cc12` (53-02) | `set_pa_volume_percent` now uses `_build_deck_command`, `shell=False`, `resolve_spotify_sink_input_ids`, and checks `result.returncode`. | None — Phase 52 `has_acp5x` / `effective_latency_offset_ms` / `deck_speakers -> flat` fallback logic untouched. |
 
 ## Goal Achievement
 
@@ -88,11 +107,11 @@ deferred:
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Deploying/restarting keeps user logged in: `scopes_version` persists in `SettingsV2` synced with `ProfileManager`, `purpose="login"` updates `profiles/<active>/tokens.json` and emits `profiles_changed`, and per-profile `spotify_client_id` restores cleanly on startup and profile switch. | ✓ VERIFIED | `py_modules/contracts/settings.py:352` (`scopes_version: int = 0`), `py_modules/integrations/spotify/oauth_server.py:385,406,464` (`_resolve_active_client_id`, `profiles_changed`), `py_modules/integrations/spotify/oauth_profiles.py:133,216-217,252`, `tests/unit/test_auth_persistence_p52.py` (6/6 passed), `tests/unit/test_settings_v2_migration.py` (10/10 passed). |
-| 2 | Logout, `invalid_grant`/`invalid_client`, or removing last profile clears legacy `tokens.json` and active profile tokens via `clear_tokens()`; `factory_reset` clears `_token_expires_at` and `_token_retry_at`; legacy `default` profiles backfill metadata without duplicates and refresh valid `_refresh_token` entries when `_access_token` is missing. | ✓ VERIFIED | `py_modules/core/config.py:240` (`clear_tokens`), `py_modules/core/privacy.py:272-273` (`_token_expires_at = 0`, `_token_retry_at = 0`), `py_modules/integrations/spotify/oauth_server.py:222,591-632`, `py_modules/rpc/settings_mixin.py:303,435-436`, `py_modules/integrations/spotify/oauth_profiles.py:300-342`, `tests/unit/test_privacy_reset.py` (5/5 passed), `tests/unit/test_auth_persistence_p52.py`. |
-| 3 | QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal`, and `AccountsCard` all launch the single shared `OAuthQrModal` enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`). | ✓ VERIFIED | `src/shared/utils/oauthUrl.ts` (`isSafeQrLandingUrl`), `src/shared/components/OAuthQrModal.tsx` (lines 6, 127, 160-161, 239, 307, 366, 552), wired in `src/app/qam/QuickAccessMenu.tsx:7,365,431,445,688`, `src/features/settings/AccountsCard.tsx:16,501`, `src/features/onboarding/OnboardingWizardModal.tsx:8,514`. `OAuthQrModal.test.tsx` (5/5), `QuickAccessMenu.test.tsx`, `AccountsCard.test.tsx` (6/6), `OnboardingWizardModal.test.tsx` all passed. |
-| 4 | On mount/reload UI shows loading state (`authenticated === null`) rather than flashing unauthenticated QR prompt, reacts live to `oauth_complete` and `auth_expired` events, and `OnboardingWizardModal` reads/writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`). | ✓ VERIFIED | `src/app/qam/QuickAccessMenu.tsx:139,634-651` (`useState<boolean | null>(null)`, `authExpiredToastShownRef`, `"Sessie verlopen — log opnieuw in"`), `src/app/qam/QamQrLoginPanel.tsx:563-566` (`qam-auth-loading-skeleton`), `src/features/onboarding/OnboardingWizardModal.tsx:419` (`"dynamic_album"` / `"spotify_green"`), `src/app/modal/modalTabRenderer.tsx:364` (defensive legacy mapping). |
-| 5 | `StatusResponseSchema` regenerated via `scripts/codegen.py` exposes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` auto-hides on Steam Machine (including `GameEqModal`) and active BT latency propagates live without `v.strictObject` failures. | ✓ VERIFIED | `py_modules/contracts/playback.py:137-138`, `src/contracts/validators.ts:124-125`, `src/contracts/types.ts:548-549`, `py_modules/core/settings_rpc.py:64,255-268`, `py_modules/domains/playback/volume.py:259,447-479`, `src/app/modal/modalTabRenderer.tsx:312` → `src/features/soundtracks/SoundtracksTab.tsx:35,423,434,473,492,669,703` → `src/features/soundtracks/GameEqModal.tsx:55,274,280,283,613,627,639,657,705`. `test_codegen_contracts.py` (7/7), `test_core_settings_rpc_cov.py` (7/7), `GameEqModal.test.tsx` (13/13), `SettingsTab.audio.test.tsx` (11/11) all passed. |
+| 1 | Deploying/restarting keeps user logged in: `scopes_version` persists in `SettingsV2` synced with `ProfileManager`, `purpose="login"` updates `profiles/<active>/tokens.json` and emits `profiles_changed`, and per-profile `spotify_client_id` restores cleanly on startup and profile switch. | ✓ VERIFIED | `py_modules/contracts/settings.py:352` (`scopes_version: int = 0`), `py_modules/integrations/spotify/oauth_server.py:385,406,464` (`_resolve_active_client_id`, `profiles_changed`), `py_modules/integrations/spotify/oauth_profiles.py:133,216-217,252`. Re-verified: `tests/unit/test_auth_persistence_p52.py` (6/6 passed), `tests/unit/test_settings_v2_migration.py` (passed). |
+| 2 | Logout, `invalid_grant`/`invalid_client`, or removing last profile clears legacy `tokens.json` and active profile tokens via `clear_tokens()`; `factory_reset` clears `_token_expires_at` and `_token_retry_at`; legacy `default` profiles backfill metadata without duplicates and refresh valid `_refresh_token` entries when `_access_token` is missing. | ✓ VERIFIED | `py_modules/core/config.py:240` (`clear_tokens`), `py_modules/core/privacy.py:272-273` (`_token_expires_at = 0`, `_token_retry_at = 0`), `py_modules/integrations/spotify/oauth_server.py:222,591-632`, `py_modules/rpc/settings_mixin.py:303,435-436`, `py_modules/integrations/spotify/oauth_profiles.py:300-342`. Re-verified: `tests/unit/test_privacy_reset.py` (5/5 passed), `tests/unit/test_auth_persistence_p52.py`. |
+| 3 | QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal`, and `AccountsCard` all launch the single shared `OAuthQrModal` enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`). | ✓ VERIFIED | Unchanged since `2d84918e`. `src/shared/utils/oauthUrl.ts` (`isSafeQrLandingUrl`), `src/shared/components/OAuthQrModal.tsx`, wired in `QuickAccessMenu.tsx`, `AccountsCard.tsx`, `OnboardingWizardModal.tsx`. |
+| 4 | On mount/reload UI shows loading state (`authenticated === null`) rather than flashing unauthenticated QR prompt, reacts live to `oauth_complete` and `auth_expired` events, and `OnboardingWizardModal` reads/writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`). | ✓ VERIFIED | Unchanged since `2d84918e`. `QuickAccessMenu.tsx:139,634-651`, `QamQrLoginPanel.tsx:563-566`, `OnboardingWizardModal.tsx:419`, `modalTabRenderer.tsx:364`. |
+| 5 | `StatusResponseSchema` regenerated via `scripts/codegen.py` exposes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` auto-hides on Steam Machine (including `GameEqModal`) and active BT latency propagates live without `v.strictObject` failures. | ✓ VERIFIED | Re-verified: `test_codegen_contracts.py` (7/7 passed), `test_core_settings_rpc_cov.py` (7/7 passed), `test_volume.py` (passed), `codegen:check` (0 drifted files). |
 
 **Score:** 5/5 truths verified (0 present, behavior-unverified)
 
@@ -100,22 +119,23 @@ deferred:
 
 | Check | Status | Evidence |
 |-------|--------|----------|
-| `klyric`/`tlyric` NOT prematurely added to `LyricsResultSchema` | ✓ VERIFIED | `grep` confirmed zero occurrences in `py_modules/contracts/playback.py` and `src/contracts/validators.ts` (lines 507–516 strictly unchanged). Deferred to Phase 55. |
-| `isSafeQrLandingUrl` still re-exported from `QamQrLoginPanel.tsx` | ✓ VERIFIED | `src/app/qam/QamQrLoginPanel.tsx:184` (`export { isSafeQrLandingUrl } from "../../shared/utils/oauthUrl";`) and `src/app/qam/QuickAccessMenu.tsx:20`. |
-| `hasAcp5x` flows `modalTabRenderer.tsx` → `SoundtracksTab.tsx` → `GameEqModal.tsx` | ✓ VERIFIED | Confirmed at `modalTabRenderer.tsx:312`, `SoundtracksTab.tsx:35,423,434,473,492,669,703`, `GameEqModal.tsx:55,274,280,283,613,627,639,657,705`. |
-| `src/features/settings/settingsAudioCards.tsx` stayed untouched | ✓ VERIFIED | `git log --oneline 6178e5bf..HEAD -- src/features/settings/settingsAudioCards.tsx` returned empty. |
+| `klyric`/`tlyric` NOT prematurely added to `LyricsResultSchema` | ✓ VERIFIED | `test_status_response_optional_phase52_fields_and_lyrics_boundary` PASSED |
+| `isSafeQrLandingUrl` still re-exported from `QamQrLoginPanel.tsx` | ✓ VERIFIED | Unchanged since `2d84918e` |
+| `hasAcp5x` flows `modalTabRenderer.tsx` → `SoundtracksTab.tsx` → `GameEqModal.tsx` | ✓ VERIFIED | Unchanged since `2d84918e` |
+| `src/features/settings/settingsAudioCards.tsx` stayed untouched | ✓ VERIFIED | No changes in `2d84918e..c8acd54d` |
 
-### Repository Checks & Test Runs
+### Advisory (New Scope, Unevidenced)
+
+None.
+
+### Repository Checks & Test Runs (Re-Verification at `c8acd54d`)
 
 | Command | Result | Status |
 |---------|--------|--------|
-| `pnpm run codegen:check` | `Contract check passed (0 drifted files).` | ✓ PASS |
 | `python3 scripts/check_file_size.py` | `File-size budget check passed.` | ✓ PASS |
 | `python3 scripts/check_import_layering.py` | `Import-layering check passed.` | ✓ PASS |
-| `python3 scripts/check_test_parity.py` | `python=(2572/2564 cases, 12744/12682 assertions), vitest=(1665/1654 cases, 8822/8774 assertions)` | ✓ PASS |
-| `ruff check py_modules tests` | `All checks passed!` | ✓ PASS |
-| `pytest` (7 targeted Phase 52 suites) | `89 passed in 12.38s` | ✓ PASS |
-| `vitest run` (10 targeted Phase 52 suites) | `10 passed (10), 82 passed (82) in 57.64s` | ✓ PASS |
+| `pnpm run codegen:check` | `Contract check passed (0 drifted files).` | ✓ PASS |
+| `pytest tests/contract/test_codegen_contracts.py tests/unit/test_auth_persistence_p52.py tests/unit/test_core_settings_rpc_cov.py tests/unit/test_privacy_reset.py tests/unit/test_settings_v2_migration.py tests/unit/test_volume.py tests/unit/test_dock_watchdog.py -v` | `113 passed in 14.50s` | ✓ PASS |
 
 ### Requirements Coverage
 
@@ -135,9 +155,9 @@ deferred:
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `src/shared/components/OAuthQrModal.tsx` | 513 (via test stderr) | React warning for JSX `vgp_oncancel` prop | ℹ️ Info | Pre-existing repo pattern tracked for systemic replacement by imperative `useVgpOnCancel` in Phase 54 (`UX-01`). |
+| `src/shared/components/OAuthQrModal.tsx` | 513 (prior run stderr) | React warning for JSX `vgp_oncancel` prop | ℹ️ Info | Pre-existing repo pattern tracked for systemic replacement by imperative `useVgpOnCancel` in Phase 54 (`UX-01`). |
 
-No `TBD`, `FIXME`, or `XXX` debt markers found in any Phase 52 implementation file.
+No `TBD`, `FIXME`, or `XXX` debt markers found in Phase 52 implementation files.
 
 ### Deferred Items (Scheduled for Later Phases)
 
@@ -148,9 +168,9 @@ No `TBD`, `FIXME`, or `XXX` debt markers found in any Phase 52 implementation fi
 
 ### Gaps Summary
 
-No gaps found. All 5 roadmap success criteria, all 9 requirements (`AUTH-01`..`AUTH-08`, `AUDIO-07`), and all repository quality gates passed cleanly.
+No gaps or regressions found. Phase 53's edits to `py_modules/core/lifecycle_orchestrator.py` and `py_modules/domains/playback/volume.py` are orthogonal to Phase 52 contracts and all targeted tests and repository gates passed at `c8acd54d4527b05127fbdc69527986ed5d025505`.
 
 ---
 
-_Verified: 2026-12-31T02:04:00Z_
+_Verified: 2026-12-31T11:57:55Z_
 _Verifier: the agent (gsd-verifier)_
