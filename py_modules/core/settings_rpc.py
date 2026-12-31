@@ -61,6 +61,7 @@ from py_modules.core.supervisor import spawn_supervised
 from py_modules.domains.playback import controls as rpc_playback
 from py_modules.domains.playback import lyrics_offsets
 from py_modules.domains.playback.fsm import get_playback_fsm
+from py_modules.domains.playback.volume import resolve_status_audio_flags
 from py_modules.features import backup, dock
 from py_modules.integrations.mpris import service as mpris
 from py_modules.integrations.steam import vdf_parser
@@ -251,6 +252,10 @@ async def get_status(self: Any) -> dict[str, Any]:
         )
         else None
     )
+    has_acp5x, effective_latency_offset_ms = resolve_status_audio_flags(self)
+    public_settings = {k: v for k, v in self._settings.items() if k in public_keys}
+    if not has_acp5x and public_settings.get("eq_preset") == "deck_speakers":
+        public_settings["eq_preset"] = "flat"
     return {
         "authenticated": bool(self._access_token),
         "running": running,
@@ -258,7 +263,9 @@ async def get_status(self: Any) -> dict[str, Any]:
         "spotify_client_running": self._is_spotify_client_running(),
         "audio_backend": self._settings.get("audio_backend", "librespot"),
         "binary_found": os.path.isfile(LIBRESPOT_BIN),
-        "settings": {k: v for k, v in self._settings.items() if k in public_keys},
+        "settings": public_settings,
+        "has_acp5x": has_acp5x,
+        "effective_latency_offset_ms": effective_latency_offset_ms,
         "active_game_app_id": active_game_app_id,
         "active_game_override": active_game_override,
         "last_event": self._last_event,

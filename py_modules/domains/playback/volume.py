@@ -442,3 +442,39 @@ async def set_overlay_muted_rpc(plugin, active: bool) -> dict:
         plugin._volume_fader = VolumeFader(plugin)
     await plugin._volume_fader.set_duck_reason("overlay", is_active)
     return {"ok": True, "muted": is_active, "action": "fade_mute"}
+
+
+def resolve_status_audio_flags(plugin) -> tuple[bool, int]:
+    """Resolve (has_acp5x, effective_latency_offset_ms) safely for get_status()."""
+    dock_switcher = getattr(plugin, "_dock_switcher", None)
+    raw_sinks = getattr(dock_switcher, "_last_sinks", None) if dock_switcher is not None else None
+    sinks = raw_sinks if isinstance(raw_sinks, (list, tuple)) else []
+    if not sinks:
+        has_acp5x = True
+    else:
+        has_acp5x = any(
+            "acp5x" in str(s.get("name", "") if isinstance(s, dict) else s).lower()
+            for s in sinks
+        )
+
+    settings = getattr(plugin, "_settings", None) or {}
+    active_sink = getattr(plugin, "_active_audio_sink", None) or getattr(dock_switcher, "_active_sink", None)
+    if not active_sink:
+        eq_mgr = getattr(plugin, "_equalizer_manager", None)
+        active_sink = getattr(eq_mgr, "_target_hardware_sink", None) if eq_mgr is not None else None
+
+    bt_mgr = getattr(plugin, "_bt_profile_manager", None) or getattr(plugin, "_bluetooth_profiles", None)
+    resolver = getattr(bt_mgr, "resolve_effective_latency_offset_ms", None) if bt_mgr is not None else None
+    if callable(resolver):
+        try:
+            latency_ms = int(resolver(active_sink) or 0)
+        except Exception:
+            latency_ms = 0
+    else:
+        try:
+            latency_ms = int(settings.get("audio_latency_offset_ms", 0) or 0)
+        except Exception:
+            latency_ms = 0
+
+    return bool(has_acp5x), latency_ms
+
