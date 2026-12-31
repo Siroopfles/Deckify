@@ -11,6 +11,11 @@ import socket as socket
 import time
 from typing import Any
 
+try:
+    import pwd
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    pwd = None  # type: ignore[assignment]
+
 from py_modules.core import config
 from py_modules.core.config import ONEVENT_SOCK_FILE
 from py_modules.core.decky_shim import decky
@@ -97,6 +102,25 @@ from py_modules.features.sleep_timer import monotonic_now
 from py_modules.integrations.spotify.client import _spotify_api_request
 
 
+def _chown_deck_socket(sock_path: str) -> bool:
+    """Enforce UID-1000 'deck' ownership on a Unix socket when running as root (fail-closed)."""
+    if not hasattr(os, "geteuid") or not hasattr(os, "chown") or pwd is None:
+        return True
+    try:
+        if os.geteuid() != 0:
+            return True
+        pw = pwd.getpwnam("deck")
+        os.chown(sock_path, pw.pw_uid, pw.pw_gid)
+        return True
+    except (KeyError, PermissionError, OSError) as exc:
+        decky.logger.warning(
+            "Fail-closed: failed to chown LibrespotEventServer socket %s to deck: %s",
+            sock_path,
+            exc,
+        )
+        return False
+
+
 class LibrespotEventServer:
     """Non-blocking AF_UNIX server receiving librespot --onevent notifications."""
 
@@ -135,6 +159,7 @@ class LibrespotEventServer:
             self._server = await start_unix(self._handle_client, path=self.sock_path)
             if os.path.exists(self.sock_path):
                 os.chmod(self.sock_path, 0o600)
+                _chown_deck_socket(self.sock_path)
             self._running = True
             self._unhealthy = False
             self._started_at = time.monotonic()

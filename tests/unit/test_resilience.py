@@ -238,6 +238,64 @@ class TestLibrespotEventServer(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.plugin._poll_wake_event.is_set())
         self.assertEqual(server.get_poll_interval(self.plugin), 3.0)
 
+    async def test_start_enforces_0600_and_chown_on_initial_and_restart(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sock_path = os.path.join(tmpdir, "onevent.sock")
+            server = resilience.LibrespotEventServer(self.plugin, sock_path=sock_path)
+            mock_srv = MagicMock()
+            mock_srv.close = MagicMock()
+            mock_srv.wait_closed = AsyncMock()
+
+            async def fake_start_unix(_cb, path):
+                with open(path, "w", encoding="utf-8"):
+                    pass
+                return mock_srv
+
+            with (
+                patch("asyncio.start_unix_server", side_effect=fake_start_unix),
+                patch.object(resilience.os, "chmod") as mock_chmod,
+                patch.object(resilience, "_chown_deck_socket", return_value=True) as mock_chown,
+            ):
+                self.assertTrue(await server.start())
+                mock_chmod.assert_called_once_with(sock_path, 0o600)
+                mock_chown.assert_called_once_with(sock_path)
+
+                # Simulate watchdog restart
+                await server.stop()
+                self.assertTrue(await server.start())
+                self.assertEqual(mock_chmod.call_count, 2)
+                self.assertEqual(mock_chown.call_count, 2)
+                mock_chmod.assert_called_with(sock_path, 0o600)
+                mock_chown.assert_called_with(sock_path)
+                await server.stop()
+
+    def test_chown_deck_socket_fail_closed_logs_warning(self):
+        fake_pw = SimpleNamespace(pw_uid=1000, pw_gid=1000)
+        with (
+            patch.object(resilience.os, "geteuid", return_value=0, create=True),
+            patch.object(resilience.pwd, "getpwnam", return_value=fake_pw),
+            patch.object(resilience.os, "chown", return_value=None, create=True) as mock_chown,
+        ):
+            self.assertTrue(resilience._chown_deck_socket("/tmp/test.sock"))
+            mock_chown.assert_called_once_with("/tmp/test.sock", 1000, 1000)
+
+        with (
+            patch.object(resilience.os, "geteuid", return_value=0, create=True),
+            patch.object(resilience.pwd, "getpwnam", return_value=fake_pw),
+            patch.object(resilience.os, "chown", side_effect=OSError("perm denied"), create=True),
+            patch.object(resilience.decky.logger, "warning") as mock_warn,
+        ):
+            self.assertFalse(resilience._chown_deck_socket("/tmp/test.sock"))
+            mock_warn.assert_called_once()
+
+        with (
+            patch.object(resilience.os, "geteuid", return_value=0, create=True),
+            patch.object(resilience.pwd, "getpwnam", side_effect=KeyError("deck")),
+            patch.object(resilience.decky.logger, "warning") as mock_warn,
+        ):
+            self.assertFalse(resilience._chown_deck_socket("/tmp/test.sock"))
+            mock_warn.assert_called_once()
+
 
 class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
