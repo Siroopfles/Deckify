@@ -291,8 +291,11 @@ export function fetchWithQueueAndCache(
   }
   let promise = imgPending.get(src);
   if (!promise) {
+    // 54-03 (D-04, UX-03): Never bind the first caller's AbortSignal to the
+    // shared queued/in-flight task; otherwise aborting caller A would reject
+    // or cancel sibling callers awaiting the same imgPending entry.
     promise = imgRequestQueue
-      .enqueue(() => backendGetImage(src), signal)
+      .enqueue(() => backendGetImage(src))
       .then((res) => {
         // Defense-in-depth: only cache/render raster data URIs from the proxy.
         if (res && res.ok && res.data_url && isSafeImageDataUri(res.data_url)) {
@@ -306,9 +309,10 @@ export function fetchWithQueueAndCache(
         imgPending.delete(src);
       });
     imgPending.set(src, promise);
-  } else if (signal) {
-    // Shared in-flight request: aborting this caller resolves null for it
-    // without cancelling the fetch other consumers still wait on.
+  }
+  if (signal) {
+    // Per-caller abort isolation: aborting this caller resolves null for it
+    // without cancelling or poisoning the shared fetch other consumers await.
     const shared = promise;
     return new Promise<string | null>((resolve) => {
       const onAbort = () => resolve(null);

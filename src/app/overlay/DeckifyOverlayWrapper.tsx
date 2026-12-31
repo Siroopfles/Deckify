@@ -6,6 +6,7 @@ import { PocketModeOverlay } from "./PocketModeOverlay";
 import { SilentBanner } from "./SilentBanner";
 import { parseLrc } from "../../utils";
 import { rpcClient } from "../../core/rpcClient";
+import { setStatusFetcher, usePlaybackStore, useSettingsStore, useStatusSync } from "../../core/stores";
 import {
   backendGetLyrics,
   backendGetStatus,
@@ -35,12 +36,6 @@ interface SteamOverlayWindow {
       ) => unknown;
     };
   };
-}
-
-interface LibrespotEventPayload {
-  event?: string;
-  position_ms?: number;
-  duration_ms?: number;
 }
 
 const setGamescopeComposition = (mode: number): void => {
@@ -159,145 +154,68 @@ const useGamescopeNotificationComposition = (anyHudVisible: boolean): void => {
 
 const tvConnectedBox = { value: false };
 
-function applyOverlayTiming(
-  s: StatusResponse,
-  track: TrackMeta | null,
-  setters: {
-    setEffectiveLatencyOffsetMs: (v: number) => void;
-    setPositionMs: (v: number) => void;
-    setDurationMs: (v: number) => void;
-  },
-): void {
-  const latency =
-    typeof s.effective_latency_offset_ms === "number"
-      ? s.effective_latency_offset_ms
-      : s.settings?.audio_latency_offset_ms;
-  if (typeof latency === "number") setters.setEffectiveLatencyOffsetMs(latency);
-  if (typeof s.position_ms === "number") setters.setPositionMs(s.position_ms);
-  const nextDuration = typeof s.duration_ms === "number" ? s.duration_ms || track?.duration_ms || 0 : track?.duration_ms;
-  if (nextDuration) setters.setDurationMs(nextDuration);
+function resolveOverlayDurationMs(
+  status: StatusResponse,
+  track: StatusResponse["track"] | StatusResponse["track_meta"] | null,
+): number {
+  const statusDur = typeof status.duration_ms === "number" ? status.duration_ms : 0;
+  return statusDur || track?.duration_ms || 0;
 }
 
-function applyOverlayStatusSnapshot(
-  s: StatusResponse,
-  setters: {
-    setTrack: (t: TrackMeta) => void;
-    setIsPlaying: (v: boolean) => void;
-    setSettings: React.Dispatch<React.SetStateAction<EngineSettings | null>>;
-    setEffectiveLatencyOffsetMs: (v: number) => void;
-    setPositionMs: (v: number) => void;
-    setDurationMs: (v: number) => void;
-  },
-): void {
-  syncRuntimeStatus(s);
-  const t = s.track || s.track_meta || null;
-  if (t) setters.setTrack(t);
-  if (typeof s.is_playing === "boolean") setters.setIsPlaying(s.is_playing);
-  if (typeof s.tv_context?.is_tv_connected === "boolean") {
-    tvConnectedBox.value = s.tv_context.is_tv_connected;
-  }
-  if (s.settings) {
-    syncNotificationSettings(s.settings);
-    setters.setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...s.settings }));
-  }
-  applyOverlayTiming(s, t, setters);
+function resolveOverlayLatencyMs(
+  status: StatusResponse,
+  settings: EngineSettings | null,
+): number {
+  return status.effective_latency_offset_ms ?? settings?.audio_latency_offset_ms ?? 0;
 }
 
-function subscribeOverlayEvents(handlers: {
-  setTrack: (t: TrackMeta) => void;
-  setIsPlaying: (p: boolean) => void;
-  setSettings: React.Dispatch<React.SetStateAction<EngineSettings | null>>;
-  setPositionMs: (p: number) => void;
-  setDurationMs: (d: number) => void;
-  onEcoChange: (paused: boolean) => void;
-  onVisible: () => void;
-}): () => void {
-  const unsubMeta = addEventListener<[TrackMeta | null | undefined]>("track_metadata", (meta) => {
-    if (!meta) return;
-    handlers.setTrack(meta);
-    if (meta.duration_ms) handlers.setDurationMs(meta.duration_ms);
-  });
-  const unsubLibre = addEventListener<[LibrespotEventPayload | null | undefined]>("librespot_event", (ev) => {
-    if (ev?.event === "playing") handlers.setIsPlaying(true);
-    else if (ev?.event === "paused" || ev?.event === "stopped") handlers.setIsPlaying(false);
-    if (typeof ev?.position_ms === "number") handlers.setPositionMs(ev.position_ms);
-    if (typeof ev?.duration_ms === "number") handlers.setDurationMs(ev.duration_ms);
-  });
-  const unsubSettings = addEventListener<[Partial<EngineSettings> | null | undefined]>("settings_changed", (st) => {
-    if (!st) return;
-    syncNotificationSettings(st);
-    handlers.setSettings((prev) => ({ ...(prev ?? ({} as EngineSettings)), ...st }));
-  });
-  const unsubEco = addEventListener<[EcoStatusPayload | null | undefined]>("eco_status_changed", (ev) => {
-    if (!ev) return;
-    handlers.onEcoChange(Boolean(ev.animations_suspended || ev.status === "on_battery_active"));
-  });
-  const handleVisibilityChange = () => {
-    if (typeof document !== "undefined" && !document.hidden) handlers.onVisible();
-  };
-  /* v8 ignore start -- SSR/non-browser document guard */
-  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+function deriveOverlayStatus(
+  status: StatusResponse | null,
+  storeSettings: Partial<EngineSettings> | null,
+) {
+  if (!status) {
+    const settings = storeSettings as EngineSettings | null;
+    return {
+      track: null,
+      isPlaying: false,
+      settings,
+      positionMs: 0,
+      durationMs: 0,
+      effectiveLatencyOffsetMs: settings?.audio_latency_offset_ms ?? 0,
+    };
   }
-  /* v8 ignore stop -- end SSR/non-browser document guard */
-  return () => {
-    removeEventListener("track_metadata", unsubMeta);
-    removeEventListener("librespot_event", unsubLibre);
-    removeEventListener("settings_changed", unsubSettings);
-    removeEventListener("eco_status_changed", unsubEco);
-    /* v8 ignore start -- SSR/non-browser document guard */
-    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
-    /* v8 ignore stop -- end SSR/non-browser document guard */
+  const track = status.track || status.track_meta || null;
+  const settings = (storeSettings ?? status.settings ?? null) as EngineSettings | null;
+  return {
+    track,
+    isPlaying: Boolean(status.is_playing),
+    settings,
+    positionMs: typeof status.position_ms === "number" ? status.position_ms : 0,
+    durationMs: resolveOverlayDurationMs(status, track),
+    effectiveLatencyOffsetMs: resolveOverlayLatencyMs(status, settings),
   };
 }
 
 function useOverlayStatusSync() {
-  const [track, setTrack] = useState<TrackMeta | null>(null);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [settings, setSettings] = useState<EngineSettings | null>(null);
-  const [positionMs, setPositionMs] = useState<number>(0);
-  const [durationMs, setDurationMs] = useState<number>(0);
-  const [effectiveLatencyOffsetMs, setEffectiveLatencyOffsetMs] = useState<number>(0);
+  // Ensure statusSync invokes pluginRuntime.backendGetStatus (same rpcClient.getStatus in prod, mockable in legacy overlay tests).
+  setStatusFetcher(backendGetStatus);
+  useStatusSync();
+  const status = usePlaybackStore((s) => s.status as StatusResponse | null);
+  const storeSettings = useSettingsStore((s) => s.settings);
 
   useEffect(() => {
-    let mounted = true;
-    let inFlight = false;
-    let ecoPaused = false;
-    const pollStatusOnce = async () => {
-      if (!mounted || inFlight || ecoPaused) return;
-      if (typeof document !== "undefined" && document.hidden) return;
-      inFlight = true;
-      try {
-        const s = await backendGetStatus();
-        if (mounted && s) {
-          applyOverlayStatusSnapshot(s, {
-            setTrack, setIsPlaying, setSettings,
-            setEffectiveLatencyOffsetMs, setPositionMs, setDurationMs,
-          });
-        }
-      } catch (err) {
-        console.debug("Deckify: overlay status poll failed:", err);
-      } finally {
-        inFlight = false;
-      }
-    };
-    void pollStatusOnce();
-    const cleanupEvents = subscribeOverlayEvents({
-      setTrack, setIsPlaying, setSettings, setPositionMs, setDurationMs,
-      onEcoChange: (paused) => { ecoPaused = paused; },
-      onVisible: () => { void pollStatusOnce(); },
-    });
-    const poll = setInterval(() => { void pollStatusOnce(); }, 4000);
-    return () => {
-      mounted = false;
-      clearInterval(poll);
-      cleanupEvents();
-    };
-  }, []);
+    if (!status) return;
+    syncRuntimeStatus(status);
+    if (typeof status.tv_context?.is_tv_connected === "boolean") {
+      tvConnectedBox.value = status.tv_context.is_tv_connected;
+    }
+  }, [status]);
 
-  return { track, isPlaying, settings, positionMs, durationMs, effectiveLatencyOffsetMs };
+  useEffect(() => {
+    if (storeSettings) syncNotificationSettings(storeSettings);
+  }, [storeSettings]);
+
+  return deriveOverlayStatus(status, storeSettings);
 }
 
 interface EcoStatusPayload {
@@ -378,15 +296,17 @@ function useOverlayLyricsSync(
       setTrackLyricsOffsetMs(0);
       return;
     }
+    let mounted = true;
     const activeId = trackId;
     backendGetTrackLyricsOffset(activeId)
       .then((res) => {
-        if (currentTrackIdRef.current !== activeId) return;
+        if (!mounted || currentTrackIdRef.current !== activeId) return;
         setTrackLyricsOffsetMs(res?.ok && typeof res.offset_ms === "number" ? res.offset_ms : 0);
       })
       .catch(() => {
-        if (currentTrackIdRef.current === activeId) setTrackLyricsOffsetMs(0);
+        if (mounted && currentTrackIdRef.current === activeId) setTrackLyricsOffsetMs(0);
       });
+    return () => { mounted = false; };
   }, [overlayLyricsEnabled, trackId]);
 
   useEffect(() => {
@@ -403,25 +323,23 @@ function useOverlayLyricsSync(
     setSyncedLyrics([]);
     setLyricsLoaded(false);
 
+    let mounted = true;
     const fetchKey = trackKey;
     const dur = durationMs || track?.duration_ms || 0;
     backendGetLyrics(trackTitle, trackArtist, dur, 0, trackId)
       .then((res) => {
-        if (currentTrackKeyRef.current !== fetchKey) return;
-        const parsed =
-          res?.ok && Array.isArray(res?.romanized_lines) && res.romanized_lines.length > 0
-            ? res.romanized_lines
-            : res?.ok && res?.synced_lyrics
-              ? parseLrc(res.synced_lyrics)
-              : [];
+        if (!mounted || currentTrackKeyRef.current !== fetchKey) return;
+        const parsed = res?.ok && Array.isArray(res?.romanized_lines) && res.romanized_lines.length > 0
+          ? res.romanized_lines
+          : res?.ok && res?.synced_lyrics ? parseLrc(res.synced_lyrics) : [];
         setSyncedLyrics(parsed);
         setLyricsLoaded(true);
       })
       .catch(() => {
-        if (currentTrackKeyRef.current !== fetchKey) return;
-        setSyncedLyrics([]);
-        setLyricsLoaded(true);
+        if (!mounted || currentTrackKeyRef.current !== fetchKey) return;
+        setSyncedLyrics([]); setLyricsLoaded(true);
       });
+    return () => { mounted = false; };
   }, [overlayLyricsEnabled, trackKey, trackId, trackTitle, trackArtist, durationMs, track?.duration_ms]);
 
   return { syncedLyrics, lyricsLoaded, trackLyricsOffsetMs };

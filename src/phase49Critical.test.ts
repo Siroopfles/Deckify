@@ -313,9 +313,11 @@ describe("Phase 49 Wave 1 Frontend Critical Fixes", () => {
       const pollStart = src.indexOf("function useOverlayStatusSync()");
       const pollEnd = src.indexOf("function useEcoActive()");
       const pollBody = src.slice(pollStart, pollEnd);
-      expect(pollBody).toContain("inFlight");
-      expect(pollBody).toContain("ecoPaused");
-      expect(pollBody).toContain("document.hidden");
+      expect(pollBody).toContain("useStatusSync");
+      const statusSyncSrc = readRepoFile("src/core/stores/statusSync.ts");
+      expect(statusSyncSrc).toContain("inFlight");
+      expect(statusSyncSrc).toContain("ecoPaused");
+      expect(statusSyncSrc).toContain("document.hidden");
     });
   });
 

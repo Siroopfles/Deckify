@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
+import {
+  resetPlaybackStoreForTest,
+  resetSettingsStoreForTest,
+  resetStatusSyncForTest,
+} from "../core/stores";
 import type {
   AlbumItem,
   ArtistItem,
@@ -157,6 +162,9 @@ function makeQamState(overrides: Record<string, unknown> = {}) {
 function resetAllMocks() {
   vi.clearAllMocks();
   mockListeners.clear();
+  resetStatusSyncForTest();
+  resetPlaybackStoreForTest();
+  resetSettingsStoreForTest();
   mockDropdownCapture.onChange = null;
   mockRuntime.runtimeState.cachedContextUri = null;
   mockRuntime.runtimeState.qamOpen = false;
@@ -212,24 +220,24 @@ describe("appSniperR20 - QuickAccessMenu", () => {
 
     // Poll 2: pending call rejects -> .catch(() => null) & if (!pending) return
     mockRuntime.backendGetStatus.mockResolvedValue(unauthStatus(2));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     // Poll 3: pending true with missing masked_client_id & expires_in_seconds -> ?? "" / ?? 0
     mockRuntime.backendGetStatus.mockResolvedValue(unauthStatus(3));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     // Poll 4: pending false when pendingClientId is set vs cleared
     mockRuntime.backendGetPendingClientId.mockResolvedValueOnce({ pending: false });
     mockRuntime.backendGetStatus.mockResolvedValue(unauthStatus(4));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
     // Poll 5: pending false when pendingClientId is already null -> false branch of L205
     mockRuntime.backendGetStatus.mockResolvedValue(unauthStatus(5));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     // Poll 6: backendGetAuthStatus rejects -> .catch(() => null) & if (auth) false branch
     mockRuntime.backendGetAuthStatus.mockRejectedValueOnce(new Error("auth boom"));
     mockRuntime.backendGetStatus.mockResolvedValue(unauthStatus(6));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     expect(mockRuntime.backendGetPendingClientId).toHaveBeenCalled();
     expect(mockRuntime.backendGetAuthStatus).toHaveBeenCalled();
@@ -324,7 +332,7 @@ describe("appSniperR20 - QuickAccessMenu", () => {
     mockRuntime.backendGetStatus.mockResolvedValue(
       makeStatus(2, { state: "playing", device_scope: "remote", device_name: "Living Room", track } as Partial<StatusResponse>),
     );
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     const switchBtn = screen.getByTestId("qam-switch-to-deck-btn");
     mockRuntime.backendGetDevices.mockResolvedValue({ ok: true, devices: [{ id: "deck-1", name: "Deckify", is_active: false }] });

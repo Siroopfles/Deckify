@@ -1,6 +1,7 @@
 import { FC, useEffect, useRef } from "react";
 import { Focusable } from "@decky/ui";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 
 export interface ResetStatsConfirmModalProps {
   isBusy: boolean;
@@ -55,6 +56,7 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
   onConfirm,
 }) => {
   const { modalRef, onCancelRef } = useResetModalFocus(onCancel);
+  useVgpOnCancel(modalRef, () => onCancelRef.current());
 
   return (
     <div
@@ -73,7 +75,6 @@ export const ResetStatsConfirmModal: FC<ResetStatsConfirmModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancelRef.current()}
-        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",

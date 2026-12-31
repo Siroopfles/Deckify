@@ -224,7 +224,11 @@ describe("settingsSystemCards exact gaps", () => {
     expect(capturedCancels.length).toBeGreaterThan(0);
     const last = capturedCancels[capturedCancels.length - 1];
     last.onCancelButton?.();
-    last.vgp_oncancel?.();
+    act(() => {
+      screen.getByTestId("bulk-delete-confirm-modal").dispatchEvent(
+        new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+      );
+    });
     expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
@@ -452,7 +456,11 @@ describe("BackupManagerCard exact gaps", () => {
       fireEvent.click(screen.getByTestId("cancel-restore-backup-btn"));
       const last = capturedCancels[capturedCancels.length - 1];
       last.onCancelButton?.();
-      last.vgp_oncancel?.();
+      act(() => {
+        screen.getByTestId("restore-backup-confirm-modal").dispatchEvent(
+          new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+        );
+      });
       expect(onCancel).toHaveBeenCalledTimes(3);
     } finally {
       Object.defineProperty(globalThis, "requestAnimationFrame", { value: origRaf, configurable: true, writable: true });
@@ -471,7 +479,11 @@ describe("BackupManagerCard exact gaps", () => {
     );
     const last = capturedCancels[capturedCancels.length - 1];
     last.onCancelButton?.();
-    last.vgp_oncancel?.();
+    act(() => {
+      screen.getByTestId("delete-backup-confirm-modal").dispatchEvent(
+        new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+      );
+    });
     expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
@@ -665,11 +677,11 @@ describe("QuickAccessMenu exact gaps", () => {
     );
     mockRuntime.backendGetAuthStatus.mockResolvedValue({ authenticated: false, needs_reauth: true });
     mockRuntime.backendGetPendingClientId.mockResolvedValue({ pending: true, masked_client_id: "1234...5678", expires_in_seconds: 120 });
-    await act(async () => { vi.advanceTimersByTime(3100); });
+    await act(async () => { vi.advanceTimersByTime(5100); });
     const loginQrBtn = await waitFor(() => screen.getByRole("button", { name: "Show Login QR Code" }));
     fireEvent.click(loginQrBtn);
     await waitFor(() => expect(mockRuntime.backendStartOAuth).toHaveBeenCalledWith("qr"));
-    await act(async () => { vi.advanceTimersByTime(3100); });
+    await act(async () => { vi.advanceTimersByTime(5100); });
     await waitFor(() => expect(screen.getByTestId("qam-pending-client-id-banner")).toBeTruthy());
     fireEvent.click(screen.getByTestId("qam-pending-client-id-confirm"));
     fireEvent.click(screen.getByTestId("qam-pending-client-id-reject"));

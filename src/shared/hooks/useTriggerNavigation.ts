@@ -85,25 +85,33 @@ function isTextInputFocused(): boolean {
   return activeTag === "INPUT" || activeTag === "TEXTAREA";
 }
 
+function isDocumentHidden(): boolean {
+  return typeof document !== "undefined" && Boolean(document.hidden);
+}
+
 function pollGamepadsOnce(
   controllers: Map<string, TriggerController>,
   onTrigger: (side: TriggerSide) => void,
-): void {
+): boolean {
   try {
     const gamepads = navigator.getGamepads();
-    if (!gamepads) return;
+    if (!gamepads) return false;
     const now = Date.now();
+    let hasConnected = false;
     for (let i = 0; i < gamepads.length; i++) {
       const gp = gamepads[i];
       if (!gp?.connected) continue;
+      hasConnected = true;
       const controller = getController(controllers, `gp:${gp.index ?? i}`);
       const l2Val = gp.buttons?.[6]?.value ?? 0;
       const r2Val = gp.buttons?.[7]?.value ?? 0;
       if (controller.processTrigger("L2", l2Val, now)) onTrigger("L2");
       if (controller.processTrigger("R2", r2Val, now)) onTrigger("R2");
     }
+    return hasConnected;
   } catch {
     // Ignore transient gamepad API errors in restricted CEF contexts
+    return false;
   }
 }
 
@@ -173,9 +181,20 @@ function cleanupTriggerListeners(params: {
   handleVgpButtonDown: (e: Event) => void;
   handleVgpButtonUp: (e: Event) => void;
   handleKeyDown: (e: KeyboardEvent) => void;
+  handleVisibilityChange: () => void;
+  handleGamepadConnected: () => void;
   controllers: Map<string, TriggerController>;
 }): void {
-  const { rafId, unregisters, handleVgpButtonDown, handleVgpButtonUp, handleKeyDown, controllers } = params;
+  const {
+    rafId,
+    unregisters,
+    handleVgpButtonDown,
+    handleVgpButtonUp,
+    handleKeyDown,
+    handleVisibilityChange,
+    handleGamepadConnected,
+    controllers,
+  } = params;
   if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
   for (const unsub of unregisters) {
     try {
@@ -191,6 +210,10 @@ function cleanupTriggerListeners(params: {
     window.removeEventListener("vgp_onbuttondown", handleVgpButtonDown);
     window.removeEventListener("vgp_onbuttonup", handleVgpButtonUp);
     window.removeEventListener("keydown", handleKeyDown);
+    window.removeEventListener("gamepadconnected", handleGamepadConnected);
+  }
+  if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
   }
   resetAllControllers(controllers);
   controllers.clear();
@@ -236,6 +259,60 @@ function attachVgpAndKeyListeners(
   return { handleVgpButtonDown, handleVgpButtonUp, handleKeyDown };
 }
 
+function createGamepadPoller(params: {
+  controllers: Map<string, TriggerController>;
+  isActive: () => boolean;
+  isTriggerActive: () => boolean;
+  onTrigger: (side: TriggerSide) => void;
+}) {
+  const { controllers, isActive, isTriggerActive, onTrigger } = params;
+  const hasGamepadsApi = typeof navigator !== "undefined" && typeof navigator.getGamepads === "function";
+  let rafId: number | null = null;
+
+  const stopPolling = () => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    rafId = null;
+  };
+  const pollGamepads = () => {
+    rafId = null;
+    if (!isActive()) return;
+    if (isDocumentHidden() || !hasGamepadsApi) {
+      resetAllControllers(controllers);
+      return;
+    }
+    const hasConnected = isTriggerActive()
+      ? pollGamepadsOnce(controllers, onTrigger)
+      : (resetAllControllers(controllers), false);
+    if (!hasConnected) {
+      resetAllControllers(controllers);
+      return;
+    }
+    /* v8 ignore start -- stop scheduling after unmount or without rAF */
+    if (isActive() && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
+    /* v8 ignore stop -- end stop scheduling after unmount or without rAF */
+  };
+  const startPolling = () => {
+    if (!isActive() || !hasGamepadsApi || isDocumentHidden() || rafId !== null) return;
+    if (!isTriggerActive() || typeof requestAnimationFrame !== "function") return;
+    rafId = requestAnimationFrame(pollGamepads);
+  };
+  const handleVisibilityChange = () => {
+    if (isDocumentHidden()) { stopPolling(); resetAllControllers(controllers); }
+    else startPolling();
+  };
+  const handleGamepadConnected = () => { startPolling(); };
+
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("gamepadconnected", handleGamepadConnected);
+  }
+  startPolling();
+
+  return { getRafId: () => rafId, handleVisibilityChange, handleGamepadConnected };
+}
+
 export function useTriggerNavigation({
   enabled,
   suppressed,
@@ -258,13 +335,10 @@ export function useTriggerNavigation({
   });
 
   useEffect(() => {
-    if (!enabled || suppressed) {
-      return;
-    }
+    if (!enabled || suppressed) return;
     let active = true;
     const controllers = new Map<string, TriggerController>();
     const unregisters: Array<(() => void) | { Unregister?: () => void } | undefined> = [];
-    let rafId: number | null = null;
 
     const isTriggerActive = (): boolean =>
       active && enabledRef.current && !suppressedRef.current && !isTextInputFocused();
@@ -278,28 +352,18 @@ export function useTriggerNavigation({
     };
 
     const handleTriggerValue = (controllerId: string, side: TriggerSide, value: number) => {
-      if (!isTriggerActive()) {
-        resetAllControllers(controllers);
-        return;
-      }
-      const controller = getController(controllers, controllerId);
-      if (controller.processTrigger(side, value, Date.now())) onTriggerRef.current(side);
+      if (!isTriggerActive()) { resetAllControllers(controllers); return; }
+      if (getController(controllers, controllerId).processTrigger(side, value, Date.now())) onTriggerRef.current(side);
     };
 
     subscribeFocusNavInput(controllers, dispatchAction, handleTriggerValue, unregisters);
 
-    const hasGamepadsApi = typeof navigator !== "undefined" && typeof navigator.getGamepads === "function";
-    const pollGamepads = () => {
-      if (!active) return;
-      if (isTriggerActive() && hasGamepadsApi) pollGamepadsOnce(controllers, (s) => onTriggerRef.current(s));
-      /* v8 ignore start -- pollGamepads only runs when hasGamepadsApi is true, so else implies !isTriggerActive() */
-      else if (!isTriggerActive()) resetAllControllers(controllers);
-      /* v8 ignore stop -- end pollGamepads only runs when hasGamepadsApi is true, so else implies !isTriggerActive() */
-      /* v8 ignore start -- stop scheduling after unmount or without rAF */
-      if (active && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
-      /* v8 ignore stop -- end stop scheduling after unmount or without rAF */
-    };
-    if (hasGamepadsApi && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(pollGamepads);
+    const { getRafId, handleVisibilityChange, handleGamepadConnected } = createGamepadPoller({
+      controllers,
+      isActive: () => active,
+      isTriggerActive,
+      onTrigger: (s) => onTriggerRef.current(s),
+    });
 
     const { handleVgpButtonDown, handleVgpButtonUp, handleKeyDown } = attachVgpAndKeyListeners(
       controllers,
@@ -311,11 +375,13 @@ export function useTriggerNavigation({
     return () => {
       active = false;
       cleanupTriggerListeners({
-        rafId,
+        rafId: getRafId(),
         unregisters,
         handleVgpButtonDown,
         handleVgpButtonUp,
         handleKeyDown,
+        handleVisibilityChange,
+        handleGamepadConnected,
         controllers,
       });
     };

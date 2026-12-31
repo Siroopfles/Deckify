@@ -3,7 +3,6 @@ import { rpcClient } from "../../core/rpcClient";
 import { JamSessionStatus, NavHistoryEntry, PlaylistItem, TrackItem, StatusResponse, ViewMode } from "../../contracts/types";
 
 import { useAccentTheme } from "../../core/themeBus";
-import { clearImageCache } from "../../shared/components/imagePipeline";
 import { type ActionLegendItem } from "../../shared/components/ActionLegendBar";
 import { useTranslation } from "../../i18n";
 
@@ -166,7 +165,6 @@ export function useModalCleanupAndLineScroll(opts: {
 }) {
   const { pillTimerRef, seekDebounceTimerRef, activeLineRef, currentLineIndex } = opts;
   useEffect(() => () => {
-    clearImageCache();
     if (pillTimerRef.current) { clearTimeout(pillTimerRef.current); pillTimerRef.current = null; }
     if (seekDebounceTimerRef.current) { clearTimeout(seekDebounceTimerRef.current); seekDebounceTimerRef.current = null; }
   }, [pillTimerRef, seekDebounceTimerRef]);

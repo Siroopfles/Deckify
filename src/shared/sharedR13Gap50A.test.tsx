@@ -204,10 +204,10 @@ describe("sharedR13Gap50A: usePlaybackStatus", () => {
       await Promise.all([first, second]);
     });
 
-    // Interval tick triggers another poll
+    // Interval tick triggers another poll (5s idle poll per statusSync D-01)
     const callsBefore = mockGetStatus.mock.calls.length;
     await act(async () => {
-      vi.advanceTimersByTime(1550);
+      vi.advanceTimersByTime(5100);
       await Promise.resolve();
     });
     expect(mockGetStatus.mock.calls.length).toBeGreaterThan(callsBefore);
@@ -390,6 +390,10 @@ describe("sharedR13Gap50A: useTriggerNavigation", () => {
     textarea.focus();
     rafBox.cb?.(64);
     document.body.removeChild(textarea);
+
+    // Ensure rAF is actively scheduled (connected gamepad) before toggling suppressed
+    getGamepads.mockReturnValueOnce([{ connected: true, index: 0, buttons: [] }]);
+    window.dispatchEvent(new Event("gamepadconnected"));
 
     // Toggling suppressed triggers cleanup
     rerender({ suppressed: true });

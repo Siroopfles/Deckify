@@ -3,6 +3,7 @@ import { Focusable } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { COMPACT_BTN_STYLE, useEscapeAndRestoreFocus } from "./settingsCards";
 
 type StorageUsage = Awaited<ReturnType<typeof rpcClient.getStorageUsage>> & {
@@ -67,6 +68,7 @@ export const StorageClearConfirmModal: FC<{
 }> = ({ title, body, confirmLabel, cancelLabel, isBusy, onCancel, onConfirm }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, onCancel);
   return (
     <div
       ref={modalRef}
@@ -79,7 +81,6 @@ export const StorageClearConfirmModal: FC<{
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancel()}
-        {...({ vgp_oncancel: () => onCancel() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
           padding: 24, width: 420, maxWidth: "90%", display: "flex", flexDirection: "column", gap: 14,

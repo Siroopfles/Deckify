@@ -107,6 +107,7 @@ vi.mock("@decky/ui", () => ({
   SliderField: (props: any) => ({ type: "SliderField", props }),
   Focusable: ({ children, ...props }: any) => ({ type: "Focusable", props: { children, ...props } }),
   DialogButton: ({ children, ...props }: any) => ({ type: "DialogButton", props: { children, ...props } }),
+  ModalRoot: ({ children, ...props }: any) => ({ type: "ModalRoot", props: { children, ...props } }),
   Navigation: { Navigate: vi.fn() },
   Router: { MainRunningApp: { appid: 1091500, display_name: "Cyberpunk 2077" } },
   showModal: vi.fn(),
@@ -205,6 +206,13 @@ let hookIdx = 0;
 let refSlots = new Set<number>();
 let effectCleanups: Array<() => void> = [];
 function resetHooks() {
+  for (const cleanup of effectCleanups.splice(0)) {
+    try {
+      cleanup();
+    } catch {
+      // ignore mock cleanup errors
+    }
+  }
   hookValues = [];
   hookIdx = 0;
   refSlots = new Set();
@@ -242,7 +250,6 @@ vi.mock("react", () => ({
     return hookValues[i];
   },
   useEffect: (fn: any) => {
-    if (hookIdx === 0) return;
     const cleanup = fn();
     if (typeof cleanup === "function") {
       effectCleanups.push(cleanup);
@@ -306,9 +313,11 @@ async function flushMicrotasks(): Promise<void> {
 
 
 describe("Phase 17: Event-Driven librespot (--onevent) & QAM Resilience UX", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     resetHooks();
+    const { setPlaybackStatus } = await import("./stores");
+    setPlaybackStatus(null);
     mockGetStatus.mockResolvedValue(null);
     mockGetDevices.mockResolvedValue({ ok: true, devices: [] });
     mockRestoreBookmark.mockResolvedValue({ ok: true });
@@ -706,6 +715,13 @@ async function mountChordHarness(initialStatus: any = null): Promise<ChordHarnes
   const getHandler = (eventName: string) => {
     const calls = (addEventListener as any).mock.calls.filter((c: any[]) => c[0] === eventName);
     expect(calls.length).toBeGreaterThan(0);
+    if (eventName === "settings_changed") {
+      return (payload: any) => {
+        for (const call of calls) {
+          call[1](payload);
+        }
+      };
+    }
     return calls[calls.length - 1][1];
   };
 

@@ -419,7 +419,11 @@ describe("settingsSniperR20", () => {
       expect(captured.focusableCancels.length).toBeGreaterThan(0);
       const last = captured.focusableCancels[captured.focusableCancels.length - 1];
       last.onCancelButton?.();
-      last.vgp_oncancel?.();
+      act(() => {
+        screen.getByTestId("factory-reset-confirm-modal").dispatchEvent(
+          new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+        );
+      });
       expect(onCancel).toHaveBeenCalledTimes(2);
       unmount();
     });
@@ -648,7 +652,11 @@ describe("settingsSniperR20", () => {
       );
       const last = captured.focusableCancels[captured.focusableCancels.length - 1];
       last.onCancelButton?.();
-      last.vgp_oncancel?.();
+      act(() => {
+        screen.getByTestId("storage-clear-confirm-modal").dispatchEvent(
+          new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+        );
+      });
       expect(onCancel).toHaveBeenCalledTimes(2);
     });
 

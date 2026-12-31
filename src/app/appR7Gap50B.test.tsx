@@ -670,9 +670,9 @@ describe("QuickAccessMenu R7 gap coverage", () => {
       await Promise.resolve();
     });
 
-    // Advance 3s interval to trigger refreshStatus -> syncQamPendingClientId
+    // Advance idle poll interval (5s) to trigger statusSync -> syncQamPendingClientId
     await act(async () => {
-      vi.advanceTimersByTime(3100);
+      vi.advanceTimersByTime(5100);
       await Promise.resolve();
       await Promise.resolve();
     });

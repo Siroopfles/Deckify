@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { rpcClient } from "../../core/rpcClient";
 import { isSafeQrLandingUrl } from "../utils/oauthUrl";
 import { DeckifyPillButton } from "./InteractiveRow";
+import { useVgpOnCancel } from "../hooks/useVgpOnCancel";
 
 export interface OAuthQrModalProps {
   open?: boolean;
@@ -70,18 +71,12 @@ function useOAuthModalCancel(
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  useVgpOnCancel(modalRef, () => onCloseRef.current(), active);
+
   useEffect(() => {
     if (!active) return;
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const el = modalRef.current;
-
-    const handleCancel = (e: Event) => {
-      e.preventDefault();
-      e.stopPropagation();
-      (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-      onCloseRef.current();
-    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -91,10 +86,8 @@ function useOAuthModalCancel(
       }
     };
 
-    el?.addEventListener?.("vgp_oncancel", handleCancel);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      el?.removeEventListener?.("vgp_oncancel", handleCancel);
       window.removeEventListener("keydown", handleKeyDown);
       if (previousFocus && typeof previousFocus.focus === "function") {
         try {
@@ -556,7 +549,6 @@ export const OAuthQrModal: FC<OAuthQrModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={onClose}
-        {...({ vgp_oncancel: onClose } as Record<string, unknown>)}
         style={MODAL_PANEL_STYLE}
       >
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--deckify-accent, #1DB954)" }}>

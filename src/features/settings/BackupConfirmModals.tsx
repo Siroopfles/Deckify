@@ -2,6 +2,7 @@ import { FC, RefObject, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import type { RpcBackupScope, RpcLayoutKeyDiff } from "../../core/rpcClient";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import {
   ProfileBackupEntry,
   ProfileBackupSummary,
@@ -371,6 +372,7 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
     onCancel,
     hasIntegrityWarning ? cancelBtnRef : undefined,
   );
+  useVgpOnCancel(modalRef, () => onCancelRef.current());
   const previewSummaryText = formatRestorePreviewSummary(backup, preview, t);
 
   return (
@@ -378,7 +380,6 @@ export const RestoreBackupConfirmModal: FC<RestoreBackupConfirmModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancelRef.current()}
-        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={RESTORE_MODAL_PANEL_STYLE}
       >
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#FFFFFF" }}>
@@ -429,6 +430,7 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const onCancelRef = useBackupModalFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, () => onCancelRef.current());
 
   return (
     <div
@@ -447,7 +449,6 @@ export const DeleteBackupConfirmModal: FC<DeleteBackupConfirmModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancelRef.current()}
-        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",

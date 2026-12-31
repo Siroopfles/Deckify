@@ -92,6 +92,11 @@ import {
   modalOpenListeners,
   runtimeState,
 } from "../../core/pluginRuntime";
+import {
+  resetPlaybackStoreForTest,
+  resetSettingsStoreForTest,
+  resetStatusSyncForTest,
+} from "../../core/stores";
 import { DeckifyOverlayWrapper } from "./DeckifyOverlayWrapper";
 
 function emitEvent(name: string, payload: unknown) {
@@ -109,6 +114,9 @@ async function flushPromises() {
 describe("DeckifyOverlayWrapper gap coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetStatusSyncForTest();
+    resetPlaybackStoreForTest();
+    resetSettingsStoreForTest();
     vi.useFakeTimers();
     eventHandlers.clear();
     capturedOverlayCallback = null;

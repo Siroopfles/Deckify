@@ -11,6 +11,7 @@ import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../co
 import { getSemanticThemeVars } from "../../core/styles";
 import { useTranslation } from "../../i18n";
 import { rpcClient } from "../../core/rpcClient";
+import { setStatusFetcher, subscribeStatusPollTick, usePlaybackStore, useStatusSync } from "../../core/stores";
 import { backendGetAuthStatus, backendGetDevices, backendGetOfflineOutboxState, backendGetPendingClientId, backendGetStatus, backendSeekPlayback, openExpandedView, runtimeState } from "../../core/pluginRuntime";
 import { isFeatureActive, type AudioStreamInfo, type EcoStatusInfo, type EngineSettings, type FeatureStatus, type FsmState, type ResilienceStatusInfo, type SpotifyDevice, type StatusResponse, type TrackMeta, type TvLayoutOverride } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
@@ -235,8 +236,11 @@ async function syncQamAuthAndPending(st: QamState, mountedRef: { current: boolea
 }
 
 function useQamRefreshers(s: QamState) {
+  // Ensure statusSync invokes pluginRuntime.backendGetStatus (same rpcClient.getStatus in prod, mockable in legacy QAM tests).
+  setStatusFetcher(backendGetStatus);
+  const { refreshStatus: triggerStatusSync } = useStatusSync();
+  const storeStatus = usePlaybackStore((st) => st.status as StatusResponse | null);
   const lastStatusRef = useRef<StatusResponse | null>(null);
-  const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const sRef = useRef(s);
   sRef.current = s;
@@ -246,27 +250,34 @@ function useQamRefreshers(s: QamState) {
     return () => { mountedRef.current = false; };
   }, []);
 
+  useEffect(() => {
+    if (!storeStatus || !mountedRef.current) return;
+    if (!shouldAcceptSeq(lastStatusRef.current, storeStatus.seq, storeStatus.boot_id)) return;
+    lastStatusRef.current = storeStatus;
+    applyStatusSnapshot(storeStatus, sRef.current);
+  }, [storeStatus]);
+
   const refreshStatus = useCallback(async () => {
-    if (inFlightRef.current || !mountedRef.current) return;
-    inFlightRef.current = true;
+    if (!mountedRef.current) return;
     const st = sRef.current;
     try {
-      const status = await backendGetStatus();
-      if (!mountedRef.current || !status || !shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) return;
-      lastStatusRef.current = status;
-      applyStatusSnapshot(status, st);
+      const status = await triggerStatusSync();
+      if (!mountedRef.current) return;
+      if (status && shouldAcceptSeq(lastStatusRef.current, status.seq, status.boot_id)) {
+        lastStatusRef.current = status;
+        applyStatusSnapshot(status, st);
+      }
       await syncQamAuthAndPending(st, mountedRef);
     } catch (err: unknown) {
       console.debug("[Deckify QAM] refreshStatus failed", err);
-    } finally {
-      inFlightRef.current = false;
     }
-  }, []);
+  }, [triggerStatusSync]);
 
   const refreshDevices = useCallback(async () => {
     const st = sRef.current;
     try {
       const res = await backendGetDevices();
+      if (!mountedRef.current) return;
       if (res.ok && res.devices) {
         st.setDevices(res.devices);
         const resLocalName = (res as { local_device_name?: string }).local_device_name;
@@ -283,6 +294,7 @@ function useQamRefreshers(s: QamState) {
     const st = sRef.current;
     try {
       const res = await backendGetOfflineOutboxState();
+      if (!mountedRef.current) return;
       if (res && typeof res === "object") {
         st.setOutboxPendingCount(Number(res.pending_count ?? 0));
         st.setOutboxFailedCount(Number(res.failed_count ?? 0));
@@ -293,16 +305,13 @@ function useQamRefreshers(s: QamState) {
   }, []);
 
   useEffect(() => {
-    refreshStatus();
-    refreshDevices();
-    refreshOutboxState();
-    const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      if (sRef.current.ecoStatus?.engine_sleeping) return;
-      void refreshStatus();
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [refreshStatus, refreshDevices, refreshOutboxState]);
+    void refreshDevices();
+    void refreshOutboxState();
+    return subscribeStatusPollTick(() => {
+      if (!mountedRef.current) return;
+      void syncQamAuthAndPending(sRef.current, mountedRef);
+    });
+  }, [refreshDevices, refreshOutboxState]);
 
   return { refreshStatus, refreshDevices, refreshOutboxState };
 }

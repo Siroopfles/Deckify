@@ -71,6 +71,11 @@ vi.mock("@decky/ui", () => ({
       {children}
     </div>
   ),
+  ModalRoot: ({ children, onCancel, closeModal }: any) => (
+    <div data-testid="modal-root" onKeyDown={(e) => { if (e.key === "Escape") (onCancel ?? closeModal)?.(); }}>
+      {children}
+    </div>
+  ),
   Navigation: {
     NavigateBack: () => navigateBackMock(),
     CloseSideMenus: () => closeSideMenusMock(),

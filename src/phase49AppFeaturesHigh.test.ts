@@ -161,8 +161,8 @@ describe("Phase 49-05: QAM & Modal hardening (D-06, APP-11..19)", () => {
     const rootBody = src.slice(rootIdx);
     expect(rootBody).not.toContain("usePlaybackClock(");
     expect(src).toContain("const QamProgressLeaf: FC<");
-    expect(src).toContain("inFlightRef");
-    expect(src).toContain("document.hidden");
+    expect(src).toContain("useStatusSync");
+    expect(readSource("src/core/stores/statusSync.ts")).toContain("document.hidden");
   });
 
   it("cleans up vgp_onok/vgp_oncancel listeners and guards drilldowns/lyrics in Modal", () => {

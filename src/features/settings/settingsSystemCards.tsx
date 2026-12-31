@@ -4,6 +4,7 @@ import { addEventListener, removeEventListener } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
 import { ActiveGameOverrideInfo, AudioSinkInfo, BluetoothAudioProfile, EcoStatusInfo, EqualizerPreset, FeatureStatus, MprisStatusInfo, OfflineDownloadItem, ResilienceStatusInfo, StatusResponse, normalizeFeatureStatuses } from "../../contracts/types";
 import { useFeatureStatuses } from "../../shared/hooks/useFeatureStatuses";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { setUiLanguage, SUPPORTED_LOCALES, type UiLanguageSetting, useTranslation } from "../../i18n";
 import { DeckifyPillButton, InteractiveRow } from "../../shared/components/InteractiveRow";
 import { LOCALE_LABELS, getSettingMeta } from "./settingsCardHelpers";
@@ -78,6 +79,7 @@ export const BulkDeleteConfirmModal: FC<{
 }> = ({ count, isBusy, onCancel, onConfirm }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, onCancel);
 
   return (
     <div
@@ -91,7 +93,6 @@ export const BulkDeleteConfirmModal: FC<{
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancel()}
-        {...({ vgp_oncancel: () => onCancel() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
           padding: 24, width: 420, maxWidth: "90%", display: "flex", flexDirection: "column", gap: 14,

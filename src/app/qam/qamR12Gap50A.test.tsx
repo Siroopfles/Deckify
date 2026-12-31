@@ -2,6 +2,11 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpotifyDevice, StatusResponse, TrackMeta } from "../../contracts/types";
 import { setUiLanguage } from "../../i18n";
+import {
+  resetPlaybackStoreForTest,
+  resetSettingsStoreForTest,
+  resetStatusSyncForTest,
+} from "../../core/stores";
 
 const apiListeners = new Map<string, Array<(...args: unknown[]) => void>>();
 const mockToasterToast = vi.hoisted(() => vi.fn());
@@ -160,6 +165,9 @@ describe("qamR12Gap50A", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiListeners.clear();
+    resetStatusSyncForTest();
+    resetPlaybackStoreForTest();
+    resetSettingsStoreForTest();
     setUiLanguage("en");
     mockFeatureStatuses.items = [{ id: "eco", enabled: true, active: true, quarantined: false }];
     mockRouter.MainRunningApp = undefined;
@@ -421,29 +429,30 @@ describe("qamR12Gap50A", () => {
 
       // Hidden document skips interval refresh
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
       const callsBeforeHidden = mockBackend.getStatus.mock.calls.length;
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush();
       });
       expect(mockBackend.getStatus.mock.calls.length).toBe(callsBeforeHidden);
 
-      // Visible document triggers interval refresh (hits catch branch)
+      // Visible document triggers immediate refresh on visibilitychange (hits catch branch)
       Object.defineProperty(document, "hidden", { configurable: true, value: false });
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        document.dispatchEvent(new Event("visibilitychange"));
         await flush();
       });
       expect(mockBackend.getStatus.mock.calls.length).toBeGreaterThan(callsBeforeHidden);
 
       // Subsequent tick sets engine_sleeping -> skips next tick
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush();
       });
       const callsBeforeSleep = mockBackend.getStatus.mock.calls.length;
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush();
       });
       expect(mockBackend.getStatus.mock.calls.length).toBe(callsBeforeSleep);
@@ -479,14 +488,14 @@ describe("qamR12Gap50A", () => {
 
       // Next interval sees pending: true
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush(10);
       });
       expect(screen.getByTestId("qam-pending-client-id-banner")).toBeTruthy();
 
       // Next interval sees pending: false without confirm -> clears QR
       await act(async () => {
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush(10);
       });
       expect(screen.queryByTestId("mock-qr")).toBeNull();
@@ -498,9 +507,9 @@ describe("qamR12Gap50A", () => {
       await act(async () => {
         fireEvent.click(qrBtn2);
         await flush(10);
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush(10);
-        vi.advanceTimersByTime(3100);
+        vi.advanceTimersByTime(5100);
         await flush(10);
       });
     });

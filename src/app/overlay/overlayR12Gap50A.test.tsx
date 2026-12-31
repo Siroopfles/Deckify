@@ -117,6 +117,11 @@ vi.mock("./PocketModeOverlay", () => ({
 
 import { dispatchNotification } from "../../core/notifications";
 import { modalOpenListeners, runtimeState } from "../../core/pluginRuntime";
+import {
+  resetPlaybackStoreForTest,
+  resetSettingsStoreForTest,
+  resetStatusSyncForTest,
+} from "../../core/stores";
 import { DeckifyOverlayWrapper } from "./DeckifyOverlayWrapper";
 
 function emitEvent(name: string, payload: unknown) {
@@ -141,6 +146,9 @@ function setDocumentHidden(hidden: boolean) {
 describe("DeckifyOverlayWrapper R12 gap coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetStatusSyncForTest();
+    resetPlaybackStoreForTest();
+    resetSettingsStoreForTest();
     vi.useFakeTimers();
     eventHandlers.clear();
     capturedOverlayCallback = null;

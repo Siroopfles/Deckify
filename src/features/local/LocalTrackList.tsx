@@ -6,6 +6,7 @@ import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { COMPACT_BTN_STYLE, useEscapeAndRestoreFocus } from "../settings/settingsCards";
 
 import { DANGER_BTN_STYLE, LocalFolderRecord, LocalTrackRecord, SURFACE_CARD_STYLE, getCoverSrc, getFolderDisplayName, getParentFolder, getTrackDisplayTitle } from "./LocalMusicTab";
@@ -59,6 +60,7 @@ const ConfirmRemoveFolderModal: FC<ConfirmRemoveFolderModalProps> = ({
   const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, onCancel);
 
   return (
     <div
@@ -77,7 +79,6 @@ const ConfirmRemoveFolderModal: FC<ConfirmRemoveFolderModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={onCancel}
-        {...({ vgp_oncancel: onCancel } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",
@@ -217,6 +218,7 @@ export const LocalTrackActionModal: FC<TrackActionModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onClose);
+  useVgpOnCancel(modalRef, onClose);
   const title = getTrackDisplayTitle(track);
 
   return (
@@ -236,7 +238,6 @@ export const LocalTrackActionModal: FC<TrackActionModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={onClose}
-        {...({ vgp_oncancel: onClose } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",

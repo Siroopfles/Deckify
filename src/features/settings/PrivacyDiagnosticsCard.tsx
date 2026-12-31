@@ -3,6 +3,7 @@ import { Focusable, ToggleField } from "@decky/ui";
 import { rpcClient } from "../../core/rpcClient";
 import { FaFileArchive, FaShieldAlt, FaTrashAlt } from "react-icons/fa";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 
 const COMPACT_BTN_STYLE = { width: "auto", minWidth: "auto", flexShrink: 0, borderRadius: 4 } as const;
 
@@ -72,6 +73,7 @@ export const FactoryResetConfirmModal: FC<FactoryResetConfirmModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const onCancelRef = useModalEscapeAndFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, () => onCancelRef.current());
 
   return (
     <div
@@ -90,7 +92,6 @@ export const FactoryResetConfirmModal: FC<FactoryResetConfirmModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={() => onCancelRef.current()}
-        {...({ vgp_oncancel: () => onCancelRef.current() } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,82,82,0.4)",

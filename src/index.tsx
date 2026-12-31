@@ -1,17 +1,17 @@
 import { useEffect, FC } from "react";
-import { DialogButton, Focusable, Navigation, Router, showModal, staticClasses } from "@decky/ui";
+import { Navigation, Router, showModal, staticClasses } from "@decky/ui";
 import { addEventListener, removeEventListener, definePlugin, routerHook } from "@decky/api";
 import { FaMusic, FaSpotify } from "react-icons/fa";
-import { getMenuPosition, registerSteamMenu, setMenuPosition } from "./core/steamMenu";
+import { getMenuPosition, registerSteamMenu } from "./core/steamMenu";
 import { QuickAccessMenu } from "./app/qam/QuickAccessMenu";
 import { DeckifyOverlayWrapper } from "./app/overlay/DeckifyOverlayWrapper";
-import { translate, useTranslation } from "./i18n";
+import { SteamMenuPositionPickerModal } from "./shared/components/SteamMenuPositionPickerModal";
+import { translate } from "./i18n";
 import {
   applyThemeBusSync,
   backendGetStatus,
   backendHandleAppLifetimeEvent,
   backendTriggerDucking,
-  notifyMessage,
   openExpandedView,
   resetModuleRuntimeState,
   runtimeState,
@@ -58,79 +58,6 @@ const DeckifyRouteOpener: FC = () => {
     return () => clearTimeout(id);
   }, []);
   return null;
-};
-
-function setFocusOutline(e: unknown, outline: string): void {
-  const el = (e as { currentTarget?: HTMLElement | null } | null)?.currentTarget;
-  if (el?.style) el.style.outline = outline;
-}
-
-const MENU_POSITIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
-
-const SteamMenuPositionPickerModal: FC<{ closeModal?: () => void }> = ({ closeModal }) => {
-  const { t } = useTranslation();
-  const currentPos = getMenuPosition();
-
-  const handleSelect = (pos: number) => {
-    const saved = setMenuPosition(pos);
-    closeModal?.();
-    notifyMessage(t("steamMenu.positionUpdatedToast", { position: saved }), "accent");
-    try {
-      Navigation.CloseSideMenus?.();
-    } catch (err) {
-      console.debug("Deckify: CloseSideMenus unavailable:", err);
-    }
-  };
-
-  return (
-    <Focusable
-      flow-children="column"
-      onCancelButton={() => closeModal?.()}
-      style={{
-        background: "#1c1c1c",
-        border: "1px solid rgba(255,255,255,0.15)",
-        borderRadius: 14,
-        padding: 20,
-        width: 380,
-        maxWidth: "90vw",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
-      <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>{t("steamMenu.pickerTitle")}</div>
-      <div style={{ fontSize: 12, color: "rgba(255,255,255,0.7)" }}>
-        {t("steamMenu.positionLabel", { position: currentPos })}
-      </div>
-      <Focusable
-        flow-children="horizontal"
-        style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}
-      >
-        {MENU_POSITIONS.map((pos) => {
-          const isCurrent = pos === currentPos;
-          return (
-            <DialogButton
-              key={pos}
-              onClick={() => handleSelect(pos)}
-              onGamepadFocus={(e) => setFocusOutline(e, "2px solid var(--deckify-focus-ring, #fff)")}
-              onGamepadBlur={(e) => setFocusOutline(e, "")}
-              style={{
-                minWidth: 0,
-                padding: "8px 0",
-                fontWeight: isCurrent ? 700 : 500,
-                background: isCurrent ? "rgba(var(--deckify-accent-rgb, 29, 185, 84), 0.25)" : undefined,
-                border: isCurrent ? "1px solid var(--deckify-accent, #1DB954)" : "1px solid rgba(255,255,255,0.12)",
-                color: isCurrent ? "var(--deckify-accent, #1DB954)" : "#fff",
-              }}
-            >
-              {String(pos)}
-            </DialogButton>
-          );
-        })}
-      </Focusable>
-      <DialogButton onClick={() => closeModal?.()}>{t("common.close")}</DialogButton>
-    </Focusable>
-  );
 };
 
 function subscribePluginEvents() {

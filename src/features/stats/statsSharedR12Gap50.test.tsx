@@ -381,11 +381,14 @@ describe("StatsTab uncovered branches and callbacks", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onCancel).not.toHaveBeenCalled();
 
-    // Focusable onCancelButton and vgp_oncancel callbacks
+    // Focusable onCancelButton and imperative vgp_oncancel event
     expect(captured.onCancelButtons.length).toBeGreaterThanOrEqual(1);
-    expect(captured.vgpOnCancels.length).toBeGreaterThanOrEqual(1);
     captured.onCancelButtons[0]();
-    captured.vgpOnCancels[0]();
+    act(() => {
+      screen.getByTestId("reset-stats-confirm-modal").dispatchEvent(
+        new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+      );
+    });
     expect(onCancel).toHaveBeenCalledTimes(2);
 
     rerender(<ResetStatsConfirmModal isBusy={false} onCancel={onCancel} onConfirm={onConfirm} />);

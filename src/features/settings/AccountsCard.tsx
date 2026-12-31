@@ -10,6 +10,7 @@ import {
   FaUser,
 } from "react-icons/fa";
 import { rpcClient } from "../../core/rpcClient";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
@@ -77,6 +78,7 @@ const RemoveAccountConfirmModal: FC<RemoveConfirmModalProps> = ({
   const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement | null>(null);
   useEscapeAndRestoreFocus(modalRef, onCancel);
+  useVgpOnCancel(modalRef, onCancel);
 
   return (
     <div
@@ -95,7 +97,6 @@ const RemoveAccountConfirmModal: FC<RemoveConfirmModalProps> = ({
       <Focusable
         flow-children="column"
         onCancelButton={onCancel}
-        {...({ vgp_oncancel: onCancel } as Record<string, unknown>)}
         style={{
           background: "#1C1C1C",
           border: "1px solid rgba(255,255,255,0.15)",

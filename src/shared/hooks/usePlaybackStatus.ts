@@ -1,8 +1,15 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
-import * as deckyApi from "@decky/api";
 import { toaster } from "@decky/api";
 import { rpcClient } from "../../core/rpcClient";
-import { DeviceScope, FsmState, StatusResponse, TrackMeta } from "../../contracts/types";
+import {
+  playbackStore,
+  refreshStatusNow,
+  setPlaybackStatus,
+  shouldAcceptStatusSeq,
+  usePlaybackStore,
+  useStatusSync,
+} from "../../core/stores";
+import type { DeviceScope, FsmState, PlaybackState, StatusResponse } from "../../contracts/types";
 import { DEFAULT_INTENT_PROTECTION_MS, usePlaybackClockController } from "./usePlaybackClock";
 import { nowMs } from "../../core/time";
 
@@ -25,13 +32,7 @@ export function shouldAcceptSeq(
   incomingSeq?: number | null,
   incomingBootId?: string | null,
 ): boolean {
-  if (incomingBootId && prev?.boot_id && incomingBootId !== prev.boot_id) {
-    return true;
-  }
-  if (typeof incomingSeq === "number" && typeof prev?.seq === "number" && incomingSeq < prev.seq) {
-    return false;
-  }
-  return true;
+  return shouldAcceptStatusSeq(prev, incomingSeq, incomingBootId);
 }
 
 export function deriveFsmState(status: StatusResponse | null): FsmState {
@@ -58,76 +59,6 @@ function createBaseStatus(): StatusResponse {
   };
 }
 
-function applyLibrespotPlaybackEvent(
-  next: StatusResponse,
-  ev: Record<string, unknown>,
-): void {
-  if (ev.event === "playing" || ev.event === "started") {
-    next.is_playing = true;
-    next.play_state = "playing";
-    if (!ev.state) next.state = "playing";
-  } else if (ev.event === "paused") {
-    next.is_playing = false;
-    next.play_state = "paused";
-    if (!ev.state) next.state = "paused";
-  } else if (ev.event === "stopped" || ev.event === "session_disconnected") {
-    next.is_playing = false;
-    next.play_state = null;
-    if (!ev.state) next.state = "idle";
-  }
-  if (typeof ev.position_ms === "number") next.position_ms = ev.position_ms;
-  if (typeof ev.duration_ms === "number") next.duration_ms = ev.duration_ms;
-  if (typeof ev.volume === "number") next.volume = ev.volume;
-  if (typeof ev.track_id === "string" && ev.track_id && next.track) {
-    next.track = { ...next.track, track_id: ev.track_id, id: ev.track_id };
-  }
-}
-
-function applyLibrespotEvent(
-  prev: StatusResponse | null,
-  ev: Record<string, unknown>
-): StatusResponse {
-  const incomingSeq = typeof ev.seq === "number" ? ev.seq : undefined;
-  const incomingBootId = typeof ev.boot_id === "string" ? ev.boot_id : undefined;
-  if (!shouldAcceptSeq(prev, incomingSeq, incomingBootId)) {
-    /* v8 ignore start -- defensive fallback when stale event arrives before initial status */
-    return prev ?? createBaseStatus();
-    /* v8 ignore stop -- end defensive fallback when stale event arrives before initial status */
-  }
-  const next: StatusResponse = { ...(prev ?? createBaseStatus()) };
-  if (typeof incomingSeq === "number") next.seq = incomingSeq;
-  if (incomingBootId) next.boot_id = incomingBootId;
-  if (typeof ev.state === "string" && VALID_FSM_STATES.has(ev.state)) {
-    next.state = ev.state as FsmState;
-  }
-  if (ev.device_scope === "local" || ev.device_scope === "remote") {
-    next.device_scope = ev.device_scope;
-  }
-  if (typeof ev.error_message === "string" || ev.error_message === null) {
-    next.error_message = ev.error_message;
-  }
-  applyLibrespotPlaybackEvent(next, ev);
-  return next;
-}
-
-function applyTrackMetadata(
-  prev: StatusResponse | null,
-  meta: Record<string, unknown>
-): StatusResponse {
-  const base = prev ?? createBaseStatus();
-  const trackMeta = meta as unknown as TrackMeta;
-  return {
-    ...base,
-    track: trackMeta,
-    track_meta: trackMeta,
-    duration_ms:
-      typeof trackMeta.duration_ms === "number" && trackMeta.duration_ms > 0
-        ? trackMeta.duration_ms
-        : base.duration_ms,
-    ...(typeof meta.is_liked === "boolean" ? { is_liked: meta.is_liked } : {}),
-  };
-}
-
 async function commitSeekWithToast(targetMs: number): Promise<void> {
   try {
     const res = await backendSeekPlayback(targetMs, "");
@@ -145,63 +76,6 @@ async function commitSeekWithToast(targetMs: number): Promise<void> {
       duration: 3000,
     });
   }
-}
-
-type SetStatusFn = Dispatch<SetStateAction<StatusResponse | null>>;
-
-function subscribeDeckyPlaybackEvents(setStatus: SetStatusFn): () => void {
-  const api = deckyApi as unknown as {
-    addEventListener?: (ev: string, cb: (payload: unknown) => void) => unknown;
-    removeEventListener?: (ev: string, token: unknown) => void;
-  };
-  const subscribe = typeof api.addEventListener === "function" ? api.addEventListener : null;
-  const unsubscribe = typeof api.removeEventListener === "function" ? api.removeEventListener : null;
-  if (!subscribe) {
-    return () => undefined;
-  }
-
-  const unsubLibre = subscribe("librespot_event", (ev) => {
-    if (!ev || typeof ev !== "object") return;
-    setStatus((prev) => applyLibrespotEvent(prev, ev as Record<string, unknown>));
-  });
-
-  const unsubMeta = subscribe("track_metadata", (meta) => {
-    if (!meta || typeof meta !== "object") return;
-    setStatus((prev) => applyTrackMetadata(prev, meta as Record<string, unknown>));
-  });
-
-  const unsubSpeed = subscribe("playback_speed_changed", (ev) => {
-    if (!ev || typeof ev !== "object") return;
-    const speed = (ev as Record<string, unknown>).speed;
-    if (typeof speed !== "number") return;
-    setStatus((prev) => ({ ...(prev ?? createBaseStatus()), playback_speed: speed }));
-  });
-
-  const unsubAiDj = subscribe("ai_dj_state", (ev) => {
-    if (!ev || typeof ev !== "object") return;
-    const payload = ev as Record<string, unknown>;
-    setStatus((prev) => {
-      const next: StatusResponse = { ...(prev ?? createBaseStatus()) };
-      if (typeof payload.ai_dj_active === "boolean") {
-        next.ai_dj_active = payload.ai_dj_active;
-      }
-      if (typeof payload.ai_dj_speaking === "boolean") {
-        next.ai_dj_speaking = payload.ai_dj_speaking;
-      }
-      if (typeof payload.context_uri === "string") {
-        next.context_uri = payload.context_uri;
-      }
-      return next;
-    });
-  });
-
-  return () => {
-    if (!unsubscribe) return;
-    if (unsubLibre !== null) unsubscribe("librespot_event", unsubLibre);
-    if (unsubMeta !== null) unsubscribe("track_metadata", unsubMeta);
-    if (unsubSpeed !== null) unsubscribe("playback_speed_changed", unsubSpeed);
-    if (unsubAiDj !== null) unsubscribe("ai_dj_state", unsubAiDj);
-  };
 }
 
 function extractClockInputs(status: StatusResponse | null) {
@@ -224,158 +98,94 @@ function extractClockInputs(status: StatusResponse | null) {
   };
 }
 
-function mergePolledStatus(params: {
-  prev: StatusResponse | null;
-  incoming: StatusResponse;
-  authoritativeRef: React.MutableRefObject<StatusResponse | null>;
-  intentDeadlineRef: React.MutableRefObject<number>;
-  clearIntentProtection: () => void;
-}): StatusResponse | null {
-  const { prev, incoming: s, authoritativeRef, intentDeadlineRef, clearIntentProtection } = params;
-  if (!shouldAcceptSeq(prev, s.seq, s.boot_id)) return prev;
-  const prevAuthSeq = authoritativeRef.current?.seq;
-  const prevAuthBoot = authoritativeRef.current?.boot_id;
-  authoritativeRef.current = s;
-  const seqAdvanced =
-    (typeof s.seq === "number" && typeof prevAuthSeq === "number" && s.seq > prevAuthSeq) ||
-    Boolean(s.boot_id && prevAuthBoot && s.boot_id !== prevAuthBoot);
-  if (nowMs() < intentDeadlineRef.current && !seqAdvanced && prev) {
-    return {
-      ...s,
-      is_playing: prev.is_playing,
-      play_state: prev.play_state,
-      state: prev.state,
-      position_ms: prev.position_ms,
-    };
-  }
-  if (seqAdvanced) clearIntentProtection();
-  return s;
+interface OptimisticIntentOverlay {
+  patch: Partial<StatusResponse>;
+  baseSeq?: number;
+  baseBootId?: string | null;
+  deadlineMs: number;
 }
 
-function useOptimisticIntent(
-  setStatus: React.Dispatch<React.SetStateAction<StatusResponse | null>>,
-  authoritativeRef: React.MutableRefObject<StatusResponse | null>,
+function useOptimisticIntentOverlay(
+  storeStatus: StatusResponse | null,
   mountedRef: React.MutableRefObject<boolean>,
 ) {
-  const intentDeadlineRef = useRef<number>(0);
+  const [optimistic, setOptimistic] = useState<OptimisticIntentOverlay | null>(null);
   const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const clearIntentProtection = useCallback(() => {
-    intentDeadlineRef.current = 0;
+    if (intentTimerRef.current) {
+      clearTimeout(intentTimerRef.current);
+      intentTimerRef.current = null;
+    }
+    if (mountedRef.current) setOptimistic(null);
+  }, [mountedRef]);
+
+  useEffect(() => () => {
     if (intentTimerRef.current) {
       clearTimeout(intentTimerRef.current);
       intentTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!optimistic || !storeStatus) return;
+    const bootChanged = Boolean(
+      storeStatus.boot_id && optimistic.baseBootId && storeStatus.boot_id !== optimistic.baseBootId,
+    );
+    const seqAdvanced =
+      typeof storeStatus.seq === "number" &&
+      typeof optimistic.baseSeq === "number" &&
+      storeStatus.seq > optimistic.baseSeq;
+    if (bootChanged || seqAdvanced) clearIntentProtection();
+  }, [clearIntentProtection, optimistic, storeStatus]);
+
   const beginOptimisticIntent = useCallback(
     (patch: Partial<StatusResponse>, windowMs = DEFAULT_INTENT_PROTECTION_MS) => {
-      clearIntentProtection();
-      intentDeadlineRef.current = nowMs() + windowMs;
-      setStatus((prev) => ({ ...(prev ?? createBaseStatus()), ...patch }));
+      if (!mountedRef.current) return;
+      if (intentTimerRef.current) clearTimeout(intentTimerRef.current);
+      const prev = (playbackStore.getSnapshot().status as StatusResponse | null) ?? null;
+      setOptimistic({ patch, baseSeq: prev?.seq, baseBootId: prev?.boot_id, deadlineMs: nowMs() + windowMs });
       intentTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
-        intentDeadlineRef.current = 0;
         intentTimerRef.current = null;
-        if (authoritativeRef.current) setStatus(authoritativeRef.current);
+        if (playbackStore.getSnapshot().status !== null) setOptimistic(null);
       }, windowMs);
     },
-    [clearIntentProtection, setStatus, authoritativeRef, mountedRef],
+    [mountedRef],
   );
-  return { intentDeadlineRef, clearIntentProtection, beginOptimisticIntent };
-}
 
-function usePlaybackStatusEvents(params: {
-  mountedRef: { current: boolean };
-  statusRef: { current: StatusResponse | null };
-  authoritativeRef: { current: StatusResponse | null };
-  pollGenRef: { current: number };
-  refreshStatus: () => Promise<void>;
-  clearIntentProtection: () => void;
-  setStatus: (s: StatusResponse | null) => void;
-}) {
-  const { mountedRef, statusRef, authoritativeRef, pollGenRef, refreshStatus, clearIntentProtection, setStatus } = params;
-  useEffect(() => {
-    mountedRef.current = true;
-    void refreshStatus();
-    const id = setInterval(() => { void refreshStatus(); }, 1500);
-    const cleanupEvents = subscribeDeckyPlaybackEvents((updater) => {
-      if (!mountedRef.current) return;
-      const prev = statusRef.current;
-      /* v8 ignore start -- defensive support for non-function updater */
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      /* v8 ignore stop -- end defensive support for non-function updater */
-      /* v8 ignore start -- defensive guard when updater returns null */
-      if (!next) return;
-      /* v8 ignore stop -- end defensive guard when updater returns null */
-      if (shouldAcceptSeq(authoritativeRef.current, next.seq, next.boot_id)) {
-        authoritativeRef.current = next;
-        const bootChanged = Boolean(next.boot_id && prev?.boot_id && next.boot_id !== prev.boot_id);
-        const seqAdvanced =
-          typeof next.seq === "number" && typeof prev?.seq === "number" && next.seq > prev.seq;
-        if (bootChanged || seqAdvanced) clearIntentProtection();
-      }
-      statusRef.current = next;
-      setStatus(next);
-    });
-    return () => {
-      mountedRef.current = false;
-      pollGenRef.current += 1;
-      clearInterval(id);
-      cleanupEvents();
-      clearIntentProtection();
-    };
-  }, [authoritativeRef, clearIntentProtection, mountedRef, pollGenRef, refreshStatus, setStatus, statusRef]);
+  return { optimistic, beginOptimisticIntent };
 }
 
 export function usePlaybackStatus() {
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const authoritativeRef = useRef<StatusResponse | null>(null);
-  const statusRef = useRef<StatusResponse | null>(null);
-  statusRef.current = status;
+  useStatusSync();
+  const storeStatus = usePlaybackStore((s) => s.status as StatusResponse | null);
   const mountedRef = useRef<boolean>(true);
-  const inFlightRef = useRef<boolean>(false);
-  const pollGenRef = useRef<number>(0);
-  const { intentDeadlineRef, clearIntentProtection, beginOptimisticIntent } = useOptimisticIntent(
-    setStatus,
-    authoritativeRef,
-    mountedRef,
-  );
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const { optimistic, beginOptimisticIntent } = useOptimisticIntentOverlay(storeStatus, mountedRef);
+
+  const setStatus: Dispatch<SetStateAction<StatusResponse | null>> = useCallback((updater) => {
+    if (!mountedRef.current) return;
+    const prev = (playbackStore.getSnapshot().status as StatusResponse | null) ?? null;
+    const next = typeof updater === "function" ? updater(prev) : updater;
+    setPlaybackStatus(next as unknown as PlaybackState | null);
+  }, []);
+
+  const status: StatusResponse | null =
+    optimistic && (nowMs() < optimistic.deadlineMs || storeStatus === null)
+      ? { ...(storeStatus ?? createBaseStatus()), ...optimistic.patch }
+      : storeStatus;
 
   const refreshStatus = useCallback(async () => {
-    if (inFlightRef.current || !mountedRef.current) return;
-    inFlightRef.current = true;
-    const gen = ++pollGenRef.current;
-    try {
-      const s = await backendGetStatus();
-      if (!s || !mountedRef.current || gen !== pollGenRef.current) return;
-      const merged = mergePolledStatus({
-        prev: statusRef.current,
-        incoming: s,
-        authoritativeRef,
-        intentDeadlineRef,
-        clearIntentProtection,
-      });
-      /* v8 ignore start -- skip state update when poll result is ignored */
-      if (merged) {
-      /* v8 ignore stop -- end skip state update when poll result is ignored */
-        statusRef.current = merged;
-        setStatus(merged);
-      }
-    } catch {
-      /* ignore transient poll failures */
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, [clearIntentProtection, intentDeadlineRef]);
+    if (!mountedRef.current) return;
+    await refreshStatusNow();
+  }, []);
 
-  const clock = usePlaybackClockController({
-    ...extractClockInputs(status),
-    onSeekCommit: commitSeekWithToast,
-  });
-
-  usePlaybackStatusEvents({
-    mountedRef, statusRef, authoritativeRef, pollGenRef,
-    refreshStatus, clearIntentProtection, setStatus,
-  });
+  const clock = usePlaybackClockController({ ...extractClockInputs(status), onSeekCommit: commitSeekWithToast });
 
   return {
     status,

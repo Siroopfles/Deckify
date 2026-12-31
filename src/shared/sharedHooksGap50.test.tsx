@@ -290,6 +290,8 @@ describe("usePlaybackStatus", () => {
   });
 
   it("handles session_disconnected events and optimistic timer expiry before initial status", async () => {
+    const { setPlaybackStatus } = await import("../core/stores");
+    setPlaybackStatus(null);
     let resolveStatus: (s: StatusResponse) => void = () => {};
     mockGetStatus.mockImplementationOnce(
       () => new Promise<StatusResponse>((resolve) => { resolveStatus = resolve; }),
@@ -461,7 +463,8 @@ describe("useTriggerNavigation", () => {
         },
         { connected: false, index: 1, buttons: [] },
       ])
-      .mockImplementationOnce(() => { throw new Error("restricted CEF"); });
+      .mockImplementationOnce(() => { throw new Error("restricted CEF"); })
+      .mockReturnValue([{ connected: true, index: 0, buttons: [] }]);
     Object.defineProperty(navigator, "getGamepads", { configurable: true, value: getGamepads });
 
     const onTrigger = vi.fn();
@@ -472,6 +475,9 @@ describe("useTriggerNavigation", () => {
     rafBox.cb?.(16);
     expect(onTrigger).toHaveBeenCalledWith("L2");
     rafBox.cb?.(32);
+
+    // Ensure rAF is actively scheduled (connected gamepad) before unmount
+    window.dispatchEvent(new Event("gamepadconnected"));
 
     unmount();
     expect(globalThis.cancelAnimationFrame).toHaveBeenCalledWith(42);

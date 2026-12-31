@@ -176,9 +176,14 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
     // 3 of the 4 hanging promises unresolved and Promise.all below would
     // never settle (test timeout).
     const releases: Array<() => void> = [];
-    mockGetImage.mockImplementation(
-      () => new Promise((resolve) => { releases.push(() => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" })); }),
-    );
+    mockGetImage.mockImplementation((url: string) => {
+      if (url === "https://i.scdn.co/image/queued-abort") {
+        return Promise.resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" });
+      }
+      return new Promise((resolve) => {
+        releases.push(() => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" }));
+      });
+    });
     const hanging = [0, 1, 2, 3].map((i) =>
       fetchWithQueueAndCache(`https://i.scdn.co/image/hang-${i}`),
     );
@@ -191,6 +196,8 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
     expect(mockGetImage).toHaveBeenCalledTimes(4);
     releases.forEach((release) => release());
     await Promise.all(hanging);
+    // Flush microtasks so the un-cancelled shared queued-abort task drains activeCount to 0.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
   it("handles shared in-flight requests with and without AbortSignal", async () => {
@@ -214,6 +221,64 @@ describe("47-05 SH-05 imagePipeline guard + cancellation", () => {
     await expect(first).resolves.toBe(dataUrl);
     await expect(secondNoSignal).resolves.toBe(dataUrl);
     await expect(thirdWithSignal).resolves.toBe(dataUrl);
+    expect(mockGetImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not poison sibling callers when the first caller aborts while queued (54-03)", async () => {
+    const dataUrl = "data:image/jpeg;base64,UVVFVUVEX1NJQg==";
+    const releases: Array<() => void> = [];
+    mockGetImage.mockImplementation((url: string) => {
+      if (url === "https://i.scdn.co/image/queued-shared") {
+        return Promise.resolve({ ok: true, data_url: dataUrl });
+      }
+      return new Promise((resolve) => {
+        releases.push(() => resolve({ ok: true, data_url: "data:image/jpeg;base64,QQ==" }));
+      });
+    });
+
+    const hanging = [0, 1, 2, 3].map((i) =>
+      fetchWithQueueAndCache(`https://i.scdn.co/image/hang-q-${i}`),
+    );
+    const ctrlA = new AbortController();
+    const ctrlB = new AbortController();
+    const src = "https://i.scdn.co/image/queued-shared";
+    const callerA = fetchWithQueueAndCache(src, { signal: ctrlA.signal });
+    const callerB = fetchWithQueueAndCache(src, { signal: ctrlB.signal });
+
+    ctrlA.abort();
+    await expect(callerA).resolves.toBeNull();
+
+    releases.forEach((release) => release());
+    await Promise.all(hanging);
+    await expect(callerB).resolves.toBe(dataUrl);
+    expect(imgMemoryCache.get(src)).toBe(dataUrl);
+    expect(mockGetImage).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not poison sibling callers when the first caller aborts while in-flight (54-03)", async () => {
+    const dataUrl = "data:image/jpeg;base64,SU5GTElHSFRfU0lC";
+    let resolveReq: (val: { ok: boolean; data_url: string }) => void = () => {};
+    mockGetImage.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveReq = resolve; }),
+    );
+
+    const ctrlA = new AbortController();
+    const ctrlB = new AbortController();
+    const src = "https://i.scdn.co/image/inflight-shared";
+    const callerA = fetchWithQueueAndCache(src, { signal: ctrlA.signal });
+    const callerB = fetchWithQueueAndCache(src, { signal: ctrlB.signal });
+
+    ctrlA.abort();
+    await expect(callerA).resolves.toBeNull();
+
+    resolveReq({ ok: true, data_url: dataUrl });
+    await expect(callerB).resolves.toBe(dataUrl);
+    expect(imgMemoryCache.get(src)).toBe(dataUrl);
+    expect(mockGetImage).toHaveBeenCalledTimes(1);
+
+    // Cache hit persists across subsequent callers
+    const callerC = await fetchWithQueueAndCache(src);
+    expect(callerC).toBe(dataUrl);
     expect(mockGetImage).toHaveBeenCalledTimes(1);
   });
 });

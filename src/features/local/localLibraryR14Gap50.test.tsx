@@ -328,7 +328,11 @@ describe("R14 Gap50: LocalMusicTab, PlaylistPickerModal, ArtistsTab", () => {
       fireEvent.click(screen.getByTestId("local-action-close-btn"));
 
       // vgp_oncancel closes drill
-      act(() => { mockState.lastVgpCancel?.(); });
+      act(() => {
+        screen.getByTestId("local-drill-back-btn").dispatchEvent(
+          new Event("vgp_oncancel", { bubbles: true, cancelable: true }),
+        );
+      });
       expect(screen.queryByTestId("local-drill-back-btn")).toBeNull();
 
       // Filter artists -> drill into Unknown Artist -> onCancelButton closes drill

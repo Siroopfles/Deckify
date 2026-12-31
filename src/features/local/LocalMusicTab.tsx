@@ -6,6 +6,7 @@ import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, InteractiveRow, formatMs } from "../../shared/components/InteractiveRow";
+import { useVgpOnCancel } from "../../shared/hooks/useVgpOnCancel";
 import { COMPACT_BTN_STYLE } from "../settings/settingsCards";
 
 import { LocalTrackActionModal, emitToast, normalizeFolders } from "./LocalTrackList";
@@ -623,12 +624,13 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
     />
   );
 
+  const drillContainerRef = useRef<HTMLDivElement | null>(null);
   const canCancelDrill = Boolean(drillGroup && !actionTrack);
+  useVgpOnCancel(drillContainerRef, () => setDrillGroup(null), canCancelDrill);
   return (
-    <Focusable
+    <div ref={drillContainerRef} style={{ minHeight: "100%" }}><Focusable
       flow-children="column" onKeyDown={handleKeyDown}
       onCancelButton={canCancelDrill ? () => setDrillGroup(null) : undefined}
-      {...(canCancelDrill ? ({ vgp_oncancel: () => setDrillGroup(null) } as Record<string, unknown>) : {})}
       style={{ display: "flex", flexDirection: "column", gap: 8, padding: 16, paddingBottom: 64, minHeight: "100%", background: "var(--deckify-bg, #0E141B)" }}
     >
       <LocalHeaderControls
@@ -656,6 +658,6 @@ export const LocalMusicTab: FC<LocalMusicTabProps> = ({
           onRefreshMetadata={() => void runTrackAction(async () => { await rpcClient.refreshLocalTrackMetadata(actionTrack.path); await lib.loadLibrary(lib.query); })}
         />
       ) : null}
-    </Focusable>
+    </Focusable></div>
   );
 };

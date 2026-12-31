@@ -74,6 +74,16 @@ vi.mock("@decky/ui", () => ({
       {children as React.ReactNode}
     </div>
   ),
+  ModalRoot: ({ children, onCancel, closeModal }: Record<string, unknown>) => (
+    <div
+      data-testid="modal-root"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") ((onCancel ?? closeModal) as (() => void) | undefined)?.();
+      }}
+    >
+      {children as React.ReactNode}
+    </div>
+  ),
   Navigation: {
     NavigateBack: () => navigateBackMock(),
     CloseSideMenus: () => closeSideMenusMock(),

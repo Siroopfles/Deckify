@@ -53,3 +53,15 @@ export {
   setModalTvLayout,
   useModalNavStore,
 } from "./modalNavStore";
+
+export {
+  POLL_IDLE_MS,
+  POLL_PLAYING_MS,
+  acquireStatusSync,
+  refreshStatusNow,
+  resetStatusSyncForTest,
+  setStatusFetcher,
+  shouldAcceptStatusSeq,
+  subscribeStatusPollTick,
+  useStatusSync,
+} from "./statusSync";
