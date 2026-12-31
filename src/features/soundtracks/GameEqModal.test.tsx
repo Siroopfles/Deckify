@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 const mockPreviewEqBands = vi.fn();
 const mockClearEqPreview = vi.fn();
+const mockShowModal = vi.fn();
 
 vi.mock("@decky/api", () => ({
   callable: (name: string) => {
@@ -16,6 +17,7 @@ vi.mock("@decky/ui", async () => {
   const { createDeckyUiMock } = await import("../../test/deckyUiMock");
   return {
     ...createDeckyUiMock(),
+    showModal: (...args: unknown[]) => mockShowModal(...args),
     NavEntryPositionPreferences: {
       FIRST: 0,
       LAST: 1,
@@ -27,6 +29,8 @@ vi.mock("@decky/ui", async () => {
 });
 
 import { GameEqModal } from "./GameEqModal";
+import { SoundtracksTab } from "./SoundtracksTab";
+import { defaultProfile } from "./soundtrackUtils";
 import {
   EQ_BAND_LABELS,
   EQ_PRESET_CURVES,
@@ -252,5 +256,36 @@ describe("GameEqModal Component", () => {
     );
     fireEvent.click(container.querySelector('[aria-label="Increase 31 Hz"]') as HTMLElement);
     expect(onBandChange).toHaveBeenCalledWith(0, 1.5);
+  });
+
+  it("hides Deck Speakers preset when hasAcp5x is false and shows it when true (D-14)", () => {
+    const { unmount } = render(<GameEqModal gameName="Hades" hasAcp5x={false} onSave={vi.fn()} />);
+    expect(screen.queryByText("Deck Speakers")).toBeNull();
+    unmount();
+
+    render(<GameEqModal gameName="Hades" hasAcp5x={true} onSave={vi.fn()} />);
+    expect(screen.getByText("Deck Speakers")).toBeTruthy();
+  });
+
+  it("threads hasAcp5x from SoundtracksTab into GameEqModal", () => {
+    const game = { app_id: 1145360, name: "Hades", is_running: false };
+    render(
+      <SoundtracksTab
+        initialGames={[game]}
+        initialProfiles={{
+          "1145360": {
+            ...defaultProfile(game),
+            eq_preset: "custom",
+            eq_custom_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          },
+        }}
+        hasAcp5x={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Edit Game EQ/i }));
+    expect(mockShowModal).toHaveBeenCalledTimes(1);
+    const modalEl = mockShowModal.mock.calls[0][0] as { type: unknown; props: { hasAcp5x?: boolean } };
+    expect(modalEl.type).toBe(GameEqModal);
+    expect(modalEl.props.hasAcp5x).toBe(false);
   });
 });

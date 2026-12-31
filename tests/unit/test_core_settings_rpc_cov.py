@@ -237,3 +237,57 @@ async def test_settings_rpc_dir_helpers_and_missing_managers() -> None:
     assert (await sr.preview_profile_backup(bare, "a.json"))["ok"] is False
     assert (await sr.delete_profile_backup(bare, "a.json"))["ok"] is False
     assert (await sr.restore_profile_backup(bare, "a.json"))["ok"] is False
+
+
+async def test_get_status_audio_flags_and_deck_speakers_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sr, "get_playback_fsm", lambda _p: None)
+
+    # Empty sink list defaults has_acp5x=True and uses global audio_latency_offset_ms
+    plugin_default = _make_plugin({"eq_preset": "deck_speakers", "audio_latency_offset_ms": 120})
+    status_default = await sr.get_status(plugin_default)
+    assert status_default["has_acp5x"] is True
+    assert status_default["effective_latency_offset_ms"] == 120
+    assert status_default["settings"]["eq_preset"] == "deck_speakers"
+
+    # Steam Machine sinks (no acp5x) hide deck_speakers via silent fallback to flat without mutating saved setting
+    plugin_sm = _make_plugin({"eq_preset": "deck_speakers", "audio_latency_offset_ms": 50})
+    plugin_sm._dock_switcher = SimpleNamespace(
+        _last_sinks=[{"name": "alsa_output.pci-0000_0c_00.1.hdmi-stereo", "description": "HDMI"}],
+        _active_sink="bluez_output.AA_BB_CC_DD_EE_FF.1",
+        _status="idle",
+        get_status_dict=lambda: {
+            "status": "idle",
+            "active_sink": "bluez_output.AA_BB_CC_DD_EE_FF.1",
+            "active_sink_label": "Headphones",
+            "pre_dock_sink": None,
+            "manual_override": False,
+        },
+    )
+    bt_resolver = MagicMock(return_value=185)
+    plugin_sm._bt_profile_manager = SimpleNamespace(resolve_effective_latency_offset_ms=bt_resolver)
+
+    status_sm = await sr.get_status(plugin_sm)
+    assert status_sm["has_acp5x"] is False
+    assert status_sm["effective_latency_offset_ms"] == 185
+    assert status_sm["settings"]["eq_preset"] == "flat"
+    assert plugin_sm._settings["eq_preset"] == "deck_speakers"
+    bt_resolver.assert_called_once_with("bluez_output.AA_BB_CC_DD_EE_FF.1")
+
+    # Steam Deck sink containing acp5x keeps deck_speakers preset
+    plugin_deck = _make_plugin({"eq_preset": "deck_speakers"})
+    plugin_deck._dock_switcher = SimpleNamespace(
+        _last_sinks=[{"name": "alsa_output.pci-0000_04_00.5-platform-acp5x_mach.0.HiFi__hw_acp5x_1__sink"}],
+        _active_sink=None,
+        _status="idle",
+        get_status_dict=lambda: {
+            "status": "idle",
+            "active_sink": None,
+            "active_sink_label": "",
+            "pre_dock_sink": None,
+            "manual_override": False,
+        },
+    )
+    status_deck = await sr.get_status(plugin_deck)
+    assert status_deck["has_acp5x"] is True
+    assert status_deck["settings"]["eq_preset"] == "deck_speakers"
+    assert status_deck["effective_latency_offset_ms"] == 0

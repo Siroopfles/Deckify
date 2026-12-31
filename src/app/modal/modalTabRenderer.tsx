@@ -309,7 +309,7 @@ function renderBundleToolTabs(b: ModalBundle) {
     soundtracks: {
       runningAppId: st?.active_game_app_id ?? null, globalEqPreset: st?.settings?.eq_preset ?? "flat",
       globalEqCustomBands: st?.settings?.eq_custom_bands, globalDuckingPct: st?.settings?.ducking_proportional_pct ?? 50,
-      showToast: data.toast.showToast, onPickerOpenChange: core.drill.setPlaylistPickerOpen,
+      hasAcp5x: st?.has_acp5x, showToast: data.toast.showToast, onPickerOpenChange: core.drill.setPlaylistPickerOpen,
     },
     engine: buildEngineTabProps(b),
   });

@@ -32,6 +32,7 @@ export interface SoundtracksTabProps {
   globalEqPreset?: EqualizerPreset;
   globalEqCustomBands?: number[];
   globalDuckingPct?: number;
+  hasAcp5x?: boolean;
   showToast?: (msg: string) => void;
   onPickerOpenChange?: (open: boolean) => void;
 }
@@ -419,6 +420,7 @@ function useGameModalActions(opts: {
   setProfiles: Dispatch<SetStateAction<Record<string, SoundtrackProfile>>>;
   globalEqPreset: EqualizerPreset;
   globalEqCustomBands?: number[];
+  hasAcp5x?: boolean;
   scheduleSave: (appId: number, updated: SoundtrackProfile) => void;
   saveImmediate: (appId: number, updated: SoundtrackProfile) => Promise<{ ok: boolean; error?: string | null }>;
   showToast?: (msg: string) => void;
@@ -429,6 +431,7 @@ function useGameModalActions(opts: {
     setProfiles,
     globalEqPreset,
     globalEqCustomBands,
+    hasAcp5x,
     scheduleSave,
     saveImmediate,
     showToast,
@@ -467,6 +470,7 @@ function useGameModalActions(opts: {
           initialBands={profile.eq_custom_bands}
           seedBands={seedBands}
           isRunningGame={isRunning}
+          hasAcp5x={hasAcp5x}
           showToast={showToast}
           onClose={() => onPickerOpenChangeRef.current?.(false)}
           onSave={(bands: number[]) => {
@@ -485,6 +489,7 @@ function useGameModalActions(opts: {
       setProfiles,
       globalEqPreset,
       globalEqCustomBands,
+      hasAcp5x,
       saveImmediate,
       showToast,
       onPickerOpenChangeRef,
@@ -661,6 +666,7 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
   globalEqPreset = "flat",
   globalEqCustomBands,
   globalDuckingPct = 50,
+  hasAcp5x,
   showToast,
   onPickerOpenChange,
 }) => {
@@ -694,7 +700,7 @@ export const SoundtracksTab: FC<SoundtracksTabProps> = ({
   } = useProfileSaveActions({ setProfiles, setConfirmDeleteAppId, setCollapsedAppIds, showToast });
 
   const { openPlaylistPicker, openGameEqModal } = useGameModalActions({
-    profilesRef, setProfiles, globalEqPreset, globalEqCustomBands,
+    profilesRef, setProfiles, globalEqPreset, globalEqCustomBands, hasAcp5x,
     scheduleSave, saveImmediate, showToast, onPickerOpenChangeRef,
   });
 
