@@ -120,6 +120,8 @@ export interface StatusResponse {
   error_message?: string | null;
   binary_found?: boolean | null;
   last_event?: Record<string, unknown> | null;
+  has_acp5x?: boolean;
+  effective_latency_offset_ms?: number;
 }
 
 export interface PlaylistItem {
@@ -346,6 +348,7 @@ export interface FeaturesSettings {
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
   onboarding_completed?: boolean;
+  scopes_version?: number;
   wol_hosts?: Record<string, unknown>[];
   ha_enabled?: boolean;
   ha_webhook_url?: string;

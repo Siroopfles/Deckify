@@ -134,3 +134,5 @@ class StatusResponse:
     error_message: str | None = None
     binary_found: bool | None = None
     last_event: dict[str, Any] | None = None
+    has_acp5x: bool = True
+    effective_latency_offset_ms: int = 0

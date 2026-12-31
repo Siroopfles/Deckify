@@ -121,6 +121,8 @@ export const StatusResponseSchema = v.strictObject({
   error_message: v.optional(v.nullable(v.string())),
   binary_found: v.optional(v.nullable(v.boolean())),
   last_event: v.optional(v.nullable(v.record(v.string(), v.unknown()))),
+  has_acp5x: v.optional(v.boolean()),
+  effective_latency_offset_ms: v.optional(v.number()),
 });
 
 export const PlaylistItemSchema = v.looseObject({
@@ -347,6 +349,7 @@ export const FeaturesSettingsSchema = v.strictObject({
   cache_quota_mb: v.optional(v.pipe(v.number(), v.integer(), v.minValue(250), v.maxValue(1024), v.multipleOf(2))),
   stats_tracking_enabled: v.optional(v.boolean()),
   onboarding_completed: v.optional(v.boolean()),
+  scopes_version: v.optional(v.number()),
   wol_hosts: v.optional(v.array(v.record(v.string(), v.unknown()))),
   ha_enabled: v.optional(v.boolean()),
   ha_webhook_url: v.optional(v.string()),

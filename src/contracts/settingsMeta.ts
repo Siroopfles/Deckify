@@ -826,6 +826,11 @@ export const FEATURES_SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "onboarding_completed",
     "default": false
   },
+  "features.scopes_version": {
+    "section": "features",
+    "key": "scopes_version",
+    "default": 0
+  },
   "features.wol_hosts": {
     "section": "features",
     "key": "wol_hosts",

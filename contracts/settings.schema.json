@@ -501,6 +501,9 @@
         "onboarding_completed": {
           "type": "boolean"
         },
+        "scopes_version": {
+          "type": "integer"
+        },
         "wol_hosts": {
           "type": "array",
           "items": {

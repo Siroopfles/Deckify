@@ -429,6 +429,7 @@ export interface EngineSettings {
   cache_quota_mb?: number;
   stats_tracking_enabled?: boolean;
   onboarding_completed?: boolean;
+  scopes_version?: number;
   wol_hosts?: Record<string, unknown>[];
   ha_enabled?: boolean;
   ha_webhook_url?: string;

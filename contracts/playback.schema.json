@@ -749,6 +749,12 @@
               "type": "null"
             }
           ]
+        },
+        "has_acp5x": {
+          "type": "boolean"
+        },
+        "effective_latency_offset_ms": {
+          "type": "integer"
         }
       },
       "required": [

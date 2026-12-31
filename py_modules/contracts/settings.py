@@ -349,6 +349,7 @@ class FeaturesSettings:
     ] = 500
     stats_tracking_enabled: bool = True
     onboarding_completed: bool = False
+    scopes_version: int = 0
     wol_hosts: list[dict[str, Any]] = field(default_factory=list)
     ha_enabled: bool = False
     ha_webhook_url: str = ""

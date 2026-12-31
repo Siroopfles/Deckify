@@ -126,6 +126,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "cache_quota_mb": 500,
     "stats_tracking_enabled": True,
     "onboarding_completed": False,
+    "scopes_version": 0,
     "wol_hosts": [],
     "ha_enabled": False,
     "ha_webhook_url": "",
