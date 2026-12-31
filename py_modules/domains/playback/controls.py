@@ -159,18 +159,32 @@ async def control_playback(plugin, action: str, device_id: str = "") -> dict:
         await _exec(_spotify_api_request, endpoint, token, method, params)
         if action == "play":
             plugin._poll_play_state = "playing"
+            cutscene_detector = getattr(plugin, "_cutscene_detector", None)
+            if (
+                cutscene_detector is not None
+                and not getattr(cutscene_detector, "_in_cutscene_action", False)
+                and hasattr(cutscene_detector, "notify_manual_playback_change")
+            ):
+                cutscene_detector.notify_manual_playback_change(True)
         elif action == "pause":
             plugin._poll_play_state = "paused"
+            cutscene_detector = getattr(plugin, "_cutscene_detector", None)
+            if (
+                cutscene_detector is not None
+                and not getattr(cutscene_detector, "_in_cutscene_action", False)
+                and hasattr(cutscene_detector, "notify_manual_playback_change")
+            ):
+                cutscene_detector.notify_manual_playback_change(False)
             storage = getattr(plugin, "_storage", None) or get_active_storage()
             if storage is not None and hasattr(storage, "flush_all_coalesced"):
                 try:
-                    storage.flush_all_coalesced(reason="pause")
+                    await asyncio.to_thread(storage.flush_all_coalesced, reason="pause")
                 except Exception as exc:
                     decky.logger.debug("Pause coalesced flush failed: %s", exc)
             stats_tracker = getattr(plugin, "_stats_tracker", None)
             if stats_tracker is not None and hasattr(stats_tracker, "flush"):
                 try:
-                    stats_tracker.flush(reason="pause")
+                    await asyncio.to_thread(stats_tracker.flush, reason="pause")
                 except Exception as exc:
                     decky.logger.debug("Pause stats flush failed: %s", exc)
         elif action in ("next", "previous"):  # pragma: no branch -- exhaustive action_map
@@ -562,12 +576,13 @@ async def get_devices(plugin) -> dict:
         engine_running = plugin._is_engine_running() if hasattr(plugin, "_is_engine_running") else False
         power_gov = getattr(plugin, "_power_governor", None)
         engine_sleeping = bool(getattr(power_gov, "engine_sleeping", False))
+        hardware_label = await asyncio.to_thread(detect_host_hardware_label)
         return {
             "ok": True,
             "devices": devices,
             "local_device_name": local_device_name,
             "local_hostname": local_hostname,
-            "local_hardware_label": detect_host_hardware_label(),
+            "local_hardware_label": hardware_label,
             "audio_backend": audio_backend,
             "engine_running": engine_running,
             "engine_sleeping": engine_sleeping,

@@ -274,6 +274,14 @@ async def _apply_setting_side_effects(self: Any, key: str, value: Any, flags: _S
     if key == "tv_visualizer_enabled" and getattr(self, "_spectrum_analyzer", None):
         await self._spectrum_analyzer.evaluate_state()
 
+    if key == "cutscene_auto_pause_enabled":
+        detector = getattr(self, "_cutscene_detector", None)
+        if detector is not None:
+            if not value:
+                await detector.stop()
+            elif getattr(getattr(self, "_soundtrack_manager", None), "_active_game_app_id", None) is not None:
+                await detector.start(game_running=True)
+
     if flags.backend_changed:
         if getattr(self, "_spectrum_analyzer", None):
             await self._spectrum_analyzer.stop(reason="closed")
