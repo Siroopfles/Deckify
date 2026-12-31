@@ -89,15 +89,19 @@ def test_cutscene_helpers_and_terminate_proc() -> None:
     done_proc.terminate.assert_not_called()
 
     slow_proc = MagicMock()
+    slow_proc.returncode = None
     slow_proc.poll.return_value = None
     slow_proc.wait.side_effect = [subprocess.TimeoutExpired("parec", 0.05), 0]
-    det._terminate_proc(slow_proc)  # noqa: SLF001
+    with patch.object(cutscene, "_send_group_signal", return_value=False):
+        det._terminate_proc(slow_proc)  # noqa: SLF001
     slow_proc.kill.assert_called_once()
 
     gone_proc = MagicMock()
+    gone_proc.returncode = None
     gone_proc.poll.return_value = None
     gone_proc.terminate.side_effect = ProcessLookupError()
-    det._terminate_proc(gone_proc)  # noqa: SLF001
+    with patch.object(cutscene, "_send_group_signal", return_value=False):
+        det._terminate_proc(gone_proc)  # noqa: SLF001
 
 
 @pytest.mark.asyncio
@@ -107,8 +111,7 @@ async def test_cutscene_detector_start_trigger_release_duck_and_stop() -> None:
         _settings={"cutscene_auto_pause_enabled": False, "cutscene_action": "pause"},
         _poll_play_state="playing",
         _volume_fader=fader,
-        pause_playback=AsyncMock(),
-        resume_playback=AsyncMock(),
+        control_playback=AsyncMock(),
     )
     det = cutscene.CutsceneDetector(plugin)
 
@@ -123,9 +126,9 @@ async def test_cutscene_detector_start_trigger_release_duck_and_stop() -> None:
 
     # Trigger / release pause mode
     await det._on_trigger()  # noqa: SLF001
-    plugin.pause_playback.assert_awaited_once()
+    plugin.control_playback.assert_awaited_once_with("pause")
     await det._on_release()  # noqa: SLF001
-    plugin.resume_playback.assert_awaited_once()
+    plugin.control_playback.assert_awaited_with("play")
 
     # Manual playback change clears auto-resume ownership
     det._paused_by_cutscene = True

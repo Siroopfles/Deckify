@@ -21,7 +21,13 @@ from typing import Any
 
 from py_modules.core.decky_shim import decky
 from py_modules.core.process import _build_deck_command
-from py_modules.core.supervisor import spawn_supervised
+from py_modules.core.supervisor import (
+    _send_group_signal,
+    register_supervised_process,
+    spawn_supervised,
+    terminate_process_tree,
+    unregister_supervised_process,
+)
 
 PACTL_BIN = "/usr/bin/pactl"
 PAREC_BIN = "/usr/bin/parec"
@@ -60,6 +66,7 @@ _INSPECTED_PROPS: tuple[str, ...] = (
     "node.name",
 )
 _PID_PROP_RE = re.compile(r'^\s*application\.process\.id\s*=\s*"?(\d+)"?', re.MULTILINE)
+_CORKED_YES_RE = re.compile(r"^\s*Corked:\s*yes\b", re.MULTILINE | re.IGNORECASE)
 _PROP_REGEXES: tuple[re.Pattern[str], ...] = tuple(
     re.compile(_PROP_RE_TEMPLATE.format(key=re.escape(prop)), re.MULTILINE)
     for prop in _INSPECTED_PROPS
@@ -97,6 +104,9 @@ def resolve_game_sink_input_ids(
         start = match.end()
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(pactl_stdout)
         block = pactl_stdout[start:end]
+
+        if _CORKED_YES_RE.search(block):
+            continue
 
         pid_match = _PID_PROP_RE.search(block)
         if pid_match:
@@ -200,12 +210,13 @@ class CutsceneDetector:
 
     def __init__(self, plugin: Any) -> None:
         self.plugin = plugin
-        self._process: subprocess.Popen[bytes] | None = None
+        self._process: asyncio.subprocess.Process | subprocess.Popen[bytes] | None = None
         self._task: asyncio.Task[None] | None = None
         self._running: bool = False
         self._hysteresis = CutsceneHysteresis()
         self._paused_by_cutscene: bool = False
         self._ducked_by_cutscene: bool = False
+        self._in_cutscene_action: bool = False
 
     def _get_settings(self) -> dict[str, Any]:
         settings = getattr(self.plugin, "_settings", None)
@@ -226,9 +237,11 @@ class CutsceneDetector:
             "--latency-msec=60",
         ]
 
-    def _terminate_proc(self, proc: subprocess.Popen[bytes] | None) -> None:
-        """Terminate ``parec`` deterministically within <100ms (SIGTERM 50ms -> SIGKILL 40ms)."""
+    def _terminate_proc(self, proc: Any) -> None:
+        """Terminate ``parec`` process group deterministically within <100ms (SIGTERM 50ms -> SIGKILL 40ms)."""
         if proc is None:
+            return
+        if getattr(proc, "returncode", None) is not None:
             return
         if getattr(proc, "poll", None) is not None:
             try:
@@ -237,11 +250,13 @@ class CutsceneDetector:
             except Exception as _exc:
                 decky.logger.debug(f'[cutscene:231] suppressed error: {_exc}')
         try:
-            proc.terminate()
+            if not _send_group_signal(proc, 15):
+                proc.terminate()
             proc.wait(timeout=0.05)
         except (subprocess.TimeoutExpired, TimeoutError):
             try:
-                proc.kill()
+                if not _send_group_signal(proc, 9):
+                    proc.kill()
                 proc.wait(timeout=0.04)
             except Exception as _exc:
                 decky.logger.debug(f'[cutscene:240] suppressed error: {_exc}')
@@ -313,19 +328,19 @@ class CutsceneDetector:
                     await asyncio.sleep(1.0)
                     continue
 
+                active_id = ids[0]
                 try:
-                    cmd, env = _build_deck_command(self._build_parec_cmd(ids[0]))
+                    cmd, env = _build_deck_command(self._build_parec_cmd(active_id))
                 except (RuntimeError, ValueError):
                     logger.debug("cutscene: privilege drop unavailable; not spawning as root")
                     await asyncio.sleep(1.0)
                     continue
                 try:
-                    proc = subprocess.Popen(
-                        cmd,
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd,
                         env=env,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL,
-                        shell=False,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL,
                         start_new_session=True,
                     )
                 except Exception as exc:
@@ -334,9 +349,11 @@ class CutsceneDetector:
                     continue
 
                 self._process = proc
+                register_supervised_process(self, proc)
+                chunks_since_check = 0
                 try:
                     while self._running and proc.stdout is not None:
-                        chunk = await asyncio.to_thread(proc.stdout.read, WINDOW_BYTES)
+                        chunk = await proc.stdout.read(WINDOW_BYTES)
                         if not chunk:
                             break
                         if not self._running:
@@ -361,10 +378,17 @@ class CutsceneDetector:
                             await self._on_trigger()
                         elif event == "release":
                             await self._on_release()
+                        chunks_since_check += 1
+                        if chunks_since_check >= 10:
+                            chunks_since_check = 0
+                            current_ids = await self._query_game_sink_input_ids()
+                            if not current_ids or active_id not in current_ids:
+                                break
                 finally:
+                    unregister_supervised_process(self, proc)
                     if self._process is proc:
                         self._process = None
-                    await asyncio.to_thread(self._terminate_proc, proc)
+                    await terminate_process_tree(proc, timeout=0.05)
                     if getattr(self, "_ducked_by_cutscene", False):
                         self._ducked_by_cutscene = False
                         with contextlib.suppress(Exception):
@@ -386,22 +410,28 @@ class CutsceneDetector:
             await fader.set_duck_reason("cutscene", active)
 
     async def _call_plugin_pause(self) -> None:
-        for name in ("pause_playback", "pause"):
-            fn = getattr(self.plugin, name, None)
-            if callable(fn):
-                res = fn()
+        fn = getattr(self.plugin, "control_playback", None)
+        if callable(fn):
+            self._in_cutscene_action = True
+            try:
+                res = fn("pause")
                 if asyncio.iscoroutine(res):
                     await res
-                return
+            finally:
+                self._in_cutscene_action = False
+            return
 
     async def _call_plugin_resume(self) -> None:
-        for name in ("resume_playback", "play", "resume"):
-            fn = getattr(self.plugin, name, None)
-            if callable(fn):
-                res = fn()
+        fn = getattr(self.plugin, "control_playback", None)
+        if callable(fn):
+            self._in_cutscene_action = True
+            try:
+                res = fn("play")
                 if asyncio.iscoroutine(res):
                     await res
-                return
+            finally:
+                self._in_cutscene_action = False
+            return
 
     async def _on_trigger(self) -> None:
         settings = self._get_settings()
@@ -444,7 +474,8 @@ class CutsceneDetector:
         proc = self._process
         self._process = None
         if proc is not None:
-            await asyncio.to_thread(self._terminate_proc, proc)
+            unregister_supervised_process(self, proc)
+            await terminate_process_tree(proc, timeout=0.05)
 
         if self._ducked_by_cutscene:
             self._ducked_by_cutscene = False
@@ -455,5 +486,7 @@ class CutsceneDetector:
 
     def notify_manual_playback_change(self, is_playing: bool) -> None:
         """Clear auto-resume ownership when the user manually pauses or resumes."""
+        if self._in_cutscene_action:
+            return
         if self._paused_by_cutscene:
             self._paused_by_cutscene = False

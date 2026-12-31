@@ -128,6 +128,40 @@ Sink Input #24
         self.assertEqual(resolve_game_sink_input_ids(stdout), [24])
 
 
+    def test_skips_corked_yes_and_keeps_uncorked_streams(self) -> None:
+        multi_stream = """\
+Sink Input #101
+\tCorked: yes
+\tProperties:
+\t\tapplication.name = "Wwise Engine"
+\t\tapplication.process.binary = "game.exe"
+\t\tmedia.name = "Ambience"
+\t\tapplication.process.id = "5001"
+
+Sink Input #102
+\tCorked: no
+\tProperties:
+\t\tapplication.name = "FMOD Audio"
+\t\tapplication.process.binary = "game.exe"
+\t\tmedia.name = "Cutscene Bus"
+\t\tapplication.process.id = "5001"
+
+Sink Input #103
+\tProperties:
+\t\tapplication.name = "Proton Voice"
+\t\tapplication.process.binary = "game.exe"
+\t\tcorked: YES
+\t\tapplication.process.id = "5001"
+
+Sink Input #104
+\tProperties:
+\t\tapplication.name = "Proton SFX"
+\t\tapplication.process.binary = "game.exe"
+\t\tapplication.process.id = "5001"
+"""
+        self.assertEqual(resolve_game_sink_input_ids(multi_stream), [102, 104])
+
+
 class TestComputePcmDbfs(unittest.TestCase):
     def test_empty_and_single_byte_return_floor(self) -> None:
         self.assertEqual(compute_pcm_dbfs(b""), -120.0)
@@ -196,8 +230,7 @@ class _FakePlugin:
     def __init__(self, settings: dict | None = None, play_state: str = "playing") -> None:
         self._settings = settings if settings is not None else {}
         self._poll_play_state = play_state
-        self.pause_playback = AsyncMock()
-        self.resume_playback = AsyncMock()
+        self.control_playback = AsyncMock()
         self._volume_fader = MagicMock()
         self._volume_fader.set_ducking = AsyncMock()
 
@@ -266,9 +299,11 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
         plugin = _FakePlugin({})
         detector = CutsceneDetector(plugin)
         proc = MagicMock()
+        proc.returncode = None
         proc.poll.return_value = None
         proc.wait.side_effect = [subprocess.TimeoutExpired(cmd="parec", timeout=0.05), 0]
-        detector._terminate_proc(proc)
+        with patch("py_modules.features.cutscene._send_group_signal", return_value=False):
+            detector._terminate_proc(proc)
         proc.terminate.assert_called_once()
         proc.kill.assert_called_once()
         self.assertEqual(proc.wait.call_count, 2)
@@ -279,20 +314,31 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
 
         await detector._on_trigger()
         self.assertTrue(detector._paused_by_cutscene)
-        plugin.pause_playback.assert_awaited_once()
+        plugin.control_playback.assert_awaited_once_with("pause")
 
         await detector._on_release()
         self.assertFalse(detector._paused_by_cutscene)
-        plugin.resume_playback.assert_awaited_once()
+        plugin.control_playback.assert_awaited_with("play")
 
-        # Manual pause overrides auto-resume
-        plugin.resume_playback.reset_mock()
+        # Self-pause guard: notify_manual_playback_change during own control_playback does not clear ownership
+        plugin.control_playback.reset_mock()
+
+        async def _self_pause_side_effect(action: str) -> None:
+            if action == "pause":
+                detector.notify_manual_playback_change(False)
+
+        plugin.control_playback.side_effect = _self_pause_side_effect
         await detector._on_trigger()
         self.assertTrue(detector._paused_by_cutscene)
+        self.assertFalse(detector._in_cutscene_action)
+        plugin.control_playback.side_effect = None
+
+        # External manual pause overrides auto-resume
+        plugin.control_playback.reset_mock()
         detector.notify_manual_playback_change(False)
         self.assertFalse(detector._paused_by_cutscene)
         await detector._on_release()
-        plugin.resume_playback.assert_not_awaited()
+        plugin.control_playback.assert_not_awaited()
 
     async def test_pause_mode_noop_when_already_paused(self) -> None:
         plugin = _FakePlugin({"cutscene_action": "pause"}, play_state="paused")
@@ -300,7 +346,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
 
         await detector._on_trigger()
         self.assertFalse(detector._paused_by_cutscene)
-        plugin.pause_playback.assert_not_awaited()
+        plugin.control_playback.assert_not_awaited()
 
     async def test_duck_mode_sets_and_clears_cutscene_reason(self) -> None:
         plugin = _FakePlugin({"cutscene_action": "duck", "cutscene_duck_pct": 85})
@@ -322,20 +368,85 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
         detector._ducked_by_cutscene = True
         detector._hysteresis.active = True
         fake_proc = MagicMock()
+        fake_proc.returncode = None
         fake_proc.poll.return_value = None
+        fake_proc.wait.return_value = 0
         detector._process = fake_proc
         detector._task = asyncio.create_task(asyncio.Event().wait())
 
-        await detector.stop()
+        with patch("py_modules.features.cutscene.terminate_process_tree", new_callable=AsyncMock) as mock_term:
+            await detector.stop()
+            mock_term.assert_awaited_once_with(fake_proc, timeout=0.05)
 
         self.assertFalse(detector._running)
         self.assertFalse(detector._paused_by_cutscene)
         self.assertFalse(detector._ducked_by_cutscene)
         self.assertFalse(detector._hysteresis.active)
         self.assertIsNone(detector._process)
-        fake_proc.terminate.assert_called_once()
         plugin._volume_fader.set_ducking.assert_awaited_with(False, reason="cutscene")
-        plugin.resume_playback.assert_not_awaited()
+        plugin.control_playback.assert_not_awaited()
+
+    async def test_monitor_loop_async_reselects_next_uncorked_stream(self) -> None:
+        plugin = _FakePlugin({"cutscene_auto_pause_enabled": True, "cutscene_action": "pause"})
+        detector = CutsceneDetector(plugin)
+        detector._running = True
+
+        # Stream 102 is active initially, then corks/disappears leaving stream 104
+        query_seq = [[102, 104], [104], [104], []]
+        query_calls = 0
+
+        async def _fake_query() -> list[int]:
+            nonlocal query_calls
+            idx = min(query_calls, len(query_seq) - 1)
+            query_calls += 1
+            if query_calls >= 4:
+                detector._running = False
+            return query_seq[idx]
+
+        spawned_cmds: list[tuple[str, ...]] = []
+        silence = _make_pcm([0] * 1600)
+
+        def _make_fake_async_proc(chunks: list[bytes]) -> MagicMock:
+            proc = MagicMock()
+            proc.pid = 4242 + len(spawned_cmds)
+            proc.returncode = None
+            proc.stdout = MagicMock()
+            proc.stdout.read = AsyncMock(side_effect=chunks)
+            proc.wait = AsyncMock(return_value=0)
+            return proc
+
+        procs = [
+            _make_fake_async_proc([silence] * 10),
+            _make_fake_async_proc([b""]),
+        ]
+
+        async def _fake_create_subproc(*cmd: str, **kwargs: object) -> MagicMock:
+            assert kwargs.get("start_new_session") is True
+            spawned_cmds.append(cmd)
+            return procs[len(spawned_cmds) - 1]
+
+        with (
+            patch.object(detector, "_query_game_sink_input_ids", side_effect=_fake_query),
+            patch(
+                "py_modules.features.cutscene._build_deck_command",
+                side_effect=lambda c: (c, {}),
+            ),
+            patch(
+                "py_modules.features.cutscene.asyncio.create_subprocess_exec",
+                side_effect=_fake_create_subproc,
+            ),
+            patch("py_modules.features.cutscene.register_supervised_process") as mock_reg,
+            patch("py_modules.features.cutscene.unregister_supervised_process") as mock_unreg,
+            patch("py_modules.features.cutscene.terminate_process_tree", new_callable=AsyncMock) as mock_term,
+        ):
+            await detector._monitor_loop()
+
+        self.assertEqual(len(spawned_cmds), 2)
+        self.assertIn("--monitor-stream=102", spawned_cmds[0])
+        self.assertIn("--monitor-stream=104", spawned_cmds[1])
+        self.assertEqual(mock_reg.call_count, 2)
+        self.assertEqual(mock_unreg.call_count, 2)
+        self.assertEqual(mock_term.await_count, 2)
 
 
 if __name__ == "__main__":
