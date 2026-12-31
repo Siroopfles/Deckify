@@ -78,3 +78,33 @@ class TestDockWatchdogRecovery(unittest.IsolatedAsyncioTestCase):
 
         dock_sw.start.assert_called_once_with()
         m_warn.assert_not_called()
+
+    async def test_watchdog_restarts_dock_switcher_when_auto_switch_disabled(self):
+        plugin = main.Plugin()
+        plugin._settings = {"dock_auto_switch_enabled": False}
+        done_task = MagicMock()
+        done_task.done.return_value = True
+        dock_sw = MagicMock()
+        dock_sw._monitor_task = done_task
+        dock_sw.start = MagicMock(return_value=None)
+        plugin._dock_switcher = dock_sw
+        plugin._suspend_monitor = None
+        plugin._event_server = None
+
+        sleep_calls = 0
+
+        async def _fake_sleep(_secs):
+            nonlocal sleep_calls
+            sleep_calls += 1
+            if sleep_calls == 1:
+                return None
+            raise asyncio.CancelledError()
+
+        with (
+            patch.object(main.asyncio, "sleep", side_effect=_fake_sleep),
+            patch.object(main.decky.logger, "warning") as m_warn,
+        ):
+            await plugin._periodic_watchdog()
+
+        dock_sw.start.assert_called_once_with()
+        m_warn.assert_not_called()

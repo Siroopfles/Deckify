@@ -257,6 +257,42 @@ class TestBluetoothProfiles(unittest.IsolatedAsyncioTestCase):
         bt_mgr.on_sink_state_changed.side_effect = RuntimeError("boom")
         await switcher._handle_sink_transitions(sinks, "bluez_output.AA_BB_CC_DD_EE_FF.a2dp-sink", {})
 
+    async def test_audio_mixin_bt_rpcs_and_set_eq_preamp(self) -> None:
+        from py_modules.rpc.audio_mixin import AudioRpcMixin
+
+        class _Dummy(AudioRpcMixin):
+            def __init__(self) -> None:
+                self._settings: dict = {}
+                self._bt_profile_manager = BluetoothProfileManager(self)
+                self._equalizer_manager = None
+
+        dummy = _Dummy()
+        dummy._bt_profile_manager._active_prefix = "bluez_output.AA_BB_CC_DD_EE_FF"
+
+        with patch("py_modules.rpc.audio_mixin._save_settings"):
+            profiles_res = await dummy.get_bt_audio_profiles()
+            self.assertTrue(profiles_res["ok"])
+            self.assertEqual(profiles_res["active_bt_prefix"], "bluez_output.AA_BB_CC_DD_EE_FF")
+
+            bad_save = await dummy.save_bt_audio_profile("invalid_sink", {"name": "Bad"})
+            self.assertIs(bad_save.get("ok"), False)
+            self.assertIn("error", bad_save)
+
+            bad_cur = await dummy.save_current_bt_device_profile("invalid_sink", "Bad")
+            self.assertIs(bad_cur.get("ok"), False)
+            self.assertIn("error", bad_cur)
+
+            eq_mgr = AsyncMock()
+            eq_mgr.is_active = True
+            eq_mgr.apply_preamp = AsyncMock(return_value={"ok": True, "applied": True})
+            dummy._equalizer_manager = eq_mgr
+
+            preamp_res = await dummy.set_eq_preamp("manual", -3.0)
+            self.assertTrue(preamp_res["ok"])
+            self.assertEqual(preamp_res["eq_preamp_mode"], "manual")
+            self.assertEqual(preamp_res["eq_preamp_db"], -3.0)
+            eq_mgr.apply_preamp.assert_awaited_once_with()
+
 
 if __name__ == "__main__":
     unittest.main()

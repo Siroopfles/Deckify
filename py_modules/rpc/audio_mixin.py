@@ -113,10 +113,7 @@ class AudioRpcMixin:
         _save_settings(settings)
         eq_mgr = getattr(self, "_equalizer_manager", None)
         if eq_mgr is not None and eq_mgr.is_active:
-            preset = str(settings.get("eq_preset", "flat") or "flat")
-            custom_bands = settings.get("eq_custom_bands")
-            bands = eq_mgr._resolve_preset_bands(preset, custom_bands)
-            await eq_mgr._apply_pw_cli_params(bands)
+            await eq_mgr.apply_preamp()
         return {
             "ok": True,
             "eq_preamp_mode": norm_mode,
@@ -137,7 +134,7 @@ class AudioRpcMixin:
         return {
             "ok": True,
             "profiles": profiles,
-            "active_bt_prefix": getattr(mgr, "_active_bt_prefix", None),
+            "active_bt_prefix": getattr(mgr, "_active_prefix", None),
         }
 
     @rpc_safe
@@ -147,6 +144,8 @@ class AudioRpcMixin:
             saved = mgr.save_profile(sink_or_prefix, profile if isinstance(profile, dict) else {})
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
+        if isinstance(saved, dict) and saved.get("ok") is False:
+            return saved
         return {"ok": True, "profile": saved, "profiles": mgr.get_profiles()}
 
     @rpc_safe
@@ -161,6 +160,8 @@ class AudioRpcMixin:
             saved = mgr.save_current_device_as_profile(sink_name, display_name=display_name)
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
+        if isinstance(saved, dict) and saved.get("ok") is False:
+            return saved
         return {"ok": True, "profile": saved, "profiles": mgr.get_profiles()}
 
     @rpc_safe

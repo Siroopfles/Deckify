@@ -236,7 +236,7 @@ def _restart_failed(decky_mod: Any, attempts: dict[str, int], key: str, label: s
 
 async def _watchdog_tick(plugin: Any, decky_mod: Any, attempts: dict[str, int]) -> None:
     dock_sw = getattr(plugin, "_dock_switcher", None)
-    if dock_sw is not None and bool(plugin._settings.get("dock_auto_switch_enabled", False)):
+    if dock_sw is not None:
         dock_task = getattr(dock_sw, "_monitor_task", None)
         if dock_task is not None and dock_task.done():
             try:
