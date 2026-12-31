@@ -1,4 +1,4 @@
-import { FC, RefObject, useEffect, useRef, useState } from "react";
+import { FC, RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
@@ -31,7 +31,26 @@ export {
   parseTlyric,
 };
 
-function renderKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
+function renderKaraokeWords(
+  words: KlyricWord[],
+  effectivePosMs: number,
+  animationsSuspended = false,
+) {
+  if (animationsSuspended) {
+    return (
+      <span>
+        {words.map((word, idx) => (
+          <span
+            key={`${word.start_ms}-${word.text}-${idx}`}
+            data-testid="klyric-word"
+            style={{ color: "var(--deckify-accent, #1DB954)" }}
+          >
+            {word.text}
+          </span>
+        ))}
+      </span>
+    );
+  }
   return (
     <span>
       {words.map((word, idx) => {
@@ -92,6 +111,9 @@ export interface LyricsTabProps {
   syncedLyrics: SyncedLine[];
   plainLyrics?: string | null;
   plainRomanizedLines?: (string | null)[] | null;
+  klyricRaw?: string | null;
+  tlyricRaw?: string | null;
+  ecoActive?: boolean;
   currentLineIndex: number;
   activeLineRef?: RefObject<HTMLDivElement | null>;
   onSeekPlayback: (timeMs: number) => void;
@@ -277,6 +299,7 @@ interface LyricLineContentOptions {
   karaokeEnabled?: boolean;
   words?: KlyricWord[];
   effectivePosMs?: number;
+  animationsSuspended?: boolean;
   translationEnabled?: boolean;
   translation?: string | null;
 }
@@ -284,7 +307,7 @@ interface LyricLineContentOptions {
 function getLyricPrimaryNode(text: string, opts: LyricLineContentOptions) {
   if (opts.isCurrent && opts.karaokeEnabled && opts.words?.length) {
     /* v8 ignore start -- defensive default when effectivePosMs is omitted */
-    return renderKaraokeWords(opts.words, opts.effectivePosMs ?? 0);
+    return renderKaraokeWords(opts.words, opts.effectivePosMs ?? 0, Boolean(opts.animationsSuspended));
     /* v8 ignore stop -- end defensive default when effectivePosMs is omitted */
   }
   return text;
@@ -425,6 +448,9 @@ function renderLyricsHeader({
 
 interface SyncedLyricsListProps {
   syncedLyrics: SyncedLine[];
+  klyricRaw?: string | null;
+  tlyricRaw?: string | null;
+  ecoActive?: boolean;
   currentLineIndex: number;
   clockController?: unknown;
   activeLineRef?: RefObject<HTMLDivElement | null>;
@@ -437,34 +463,60 @@ interface SyncedLyricsListProps {
   translationEnabled?: boolean;
 }
 
+function resolveLineKaraokeAndTranslation(params: {
+  line: SyncedLine;
+  isCurrent: boolean;
+  karaokeEnabled: boolean;
+  translationEnabled: boolean;
+  parsedKlyricLines: KlyricLine[];
+  parsedTlyricLines: TlyricLine[];
+}) {
+  const { line, isCurrent, karaokeEnabled, translationEnabled, parsedKlyricLines, parsedTlyricLines } = params;
+  let words: KlyricWord[] | undefined;
+  if (isCurrent && karaokeEnabled) {
+    const inlineWords = readKlyricWords(line);
+    words = inlineWords.length > 0
+      ? inlineWords
+      : parsedKlyricLines.find((k) => Math.abs(k.timeMs - line.time_ms) <= 1500)?.words;
+  }
+  const inlineTranslation = translationEnabled ? readTranslationText(line) : null;
+  const translation = translationEnabled
+    ? (inlineTranslation ?? (parsedTlyricLines.length > 0 ? matchTlyricLine(parsedTlyricLines, line.time_ms) : null))
+    : null;
+  return { words, translation };
+}
+
+function computeActiveLyricLineIndex(
+  syncedLyrics: SyncedLine[],
+  currentLineIndex: number,
+  clockController: unknown,
+  effectivePosMs: number,
+): number {
+  if (!clockController || syncedLyrics.length === 0) return currentLineIndex;
+  let idx = -1;
+  for (let i = 0; i < syncedLyrics.length; i++) {
+    if (effectivePosMs >= syncedLyrics[i].time_ms) idx = i;
+    else break;
+  }
+  return idx;
+}
+
 const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
-  syncedLyrics,
-  currentLineIndex,
-  clockController,
-  activeLineRef,
-  onSeekPlayback,
-  trackOffsetMs,
-  sinkLatencyOffsetMs = 0,
-  romanizeEnabled,
-  romanizeDisplayStyle,
-  karaokeEnabled = true,
-  translationEnabled = false,
+  syncedLyrics, klyricRaw, tlyricRaw, ecoActive = false, currentLineIndex,
+  clockController, activeLineRef, onSeekPlayback, trackOffsetMs,
+  sinkLatencyOffsetMs = 0, romanizeEnabled, romanizeDisplayStyle,
+  karaokeEnabled = true, translationEnabled = false,
 }) => {
   const livePositionMs = useClockPosition(
     clockController as Pick<PlaybackClockController, "positionMs" | "subscribe"> | null | undefined,
     0,
   );
+  const parsedKlyricLines = useMemo(() => (klyricRaw ? parseKlyric(klyricRaw) : []), [klyricRaw]);
+  const parsedTlyricLines = useMemo(() => (tlyricRaw ? parseTlyric(tlyricRaw) : []), [tlyricRaw]);
+  const animationsSuspended = Boolean(ecoActive || (typeof document !== "undefined" && document.hidden));
   const clampedSinkLatency = Math.min(500, Math.max(-500, Number.isFinite(sinkLatencyOffsetMs) ? sinkLatencyOffsetMs : 0));
   const effectivePosMs = livePositionMs - trackOffsetMs - clampedSinkLatency;
-  let effectiveLineIndex = currentLineIndex;
-  if (clockController && syncedLyrics.length > 0) {
-    let idx = -1;
-    for (let i = 0; i < syncedLyrics.length; i++) {
-      if (effectivePosMs >= syncedLyrics[i].time_ms) idx = i;
-      else break;
-    }
-    effectiveLineIndex = idx;
-  }
+  const effectiveLineIndex = computeActiveLyricLineIndex(syncedLyrics, currentLineIndex, clockController, effectivePosMs);
 
   const localActiveRef = useRef<HTMLDivElement | null>(null);
   const resolvedRef = activeLineRef ?? localActiveRef;
@@ -472,16 +524,17 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
   useEffect(() => {
     const el = resolvedRef.current;
     if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView({ behavior: animationsSuspended ? "auto" : "smooth", block: "center" });
     }
-  }, [effectiveLineIndex, resolvedRef]);
+  }, [effectiveLineIndex, resolvedRef, animationsSuspended]);
 
   return (
     <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "24px 0" }}>
       {syncedLyrics.map((line, idx) => {
         const isCurrent = idx === effectiveLineIndex;
-        const words = isCurrent && karaokeEnabled ? readKlyricWords(line) : undefined;
-        const translation = translationEnabled ? readTranslationText(line) : null;
+        const { words, translation } = resolveLineKaraokeAndTranslation({
+          line, isCurrent, karaokeEnabled, translationEnabled, parsedKlyricLines, parsedTlyricLines,
+        });
         return (
           <div
             key={buildLyricLineKey(line.time_ms, line.text, idx)}
@@ -500,14 +553,9 @@ const SyncedLyricsList: FC<SyncedLyricsListProps> = ({
               }}
             >
               {renderLyricLineContent(line.text, line.romanized, {
-                romanizeEnabled,
-                displayStyle: romanizeDisplayStyle,
-                isCurrent,
-                karaokeEnabled,
-                words,
-                effectivePosMs,
-                translationEnabled,
-                translation,
+                romanizeEnabled, displayStyle: romanizeDisplayStyle, isCurrent,
+                karaokeEnabled, words, effectivePosMs, animationsSuspended,
+                translationEnabled, translation,
               })}
             </InteractiveRow>
           </div>
@@ -615,7 +663,7 @@ export const LyricsTab: FC<LyricsTabProps> = (props) => {
   const {
     trackName, clockController, artistName, lyricsSource, lyricsCached = false,
     handleNextLyricsSource, onSelectLyricsSource, loadingLyrics, syncedLyrics,
-    plainLyrics, plainRomanizedLines, currentLineIndex, activeLineRef,
+    plainLyrics, plainRomanizedLines, klyricRaw, tlyricRaw, ecoActive = false, currentLineIndex, activeLineRef,
     onSeekPlayback, trackOffsetMs = 0, sinkLatencyOffsetMs = 0,
     onNudgeOffset, onResetOffset, romanizeEnabled = false,
     romanizeDisplayStyle = "dual", onToggleRomanize,
@@ -647,7 +695,8 @@ export const LyricsTab: FC<LyricsTabProps> = (props) => {
       />
       {loadingLyrics ? <SkeletonLyrics /> : syncedLyrics.length > 0 ? (
         <SyncedLyricsList
-          syncedLyrics={syncedLyrics} currentLineIndex={currentLineIndex} clockController={clockController}
+          syncedLyrics={syncedLyrics} klyricRaw={klyricRaw} tlyricRaw={tlyricRaw} ecoActive={ecoActive}
+          currentLineIndex={currentLineIndex} clockController={clockController}
           activeLineRef={activeLineRef} onSeekPlayback={onSeekPlayback} trackOffsetMs={trackOffsetMs}
           sinkLatencyOffsetMs={sinkLatencyOffsetMs} romanizeEnabled={effectiveRomanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle} karaokeEnabled={toggles.effectiveKaraoke}

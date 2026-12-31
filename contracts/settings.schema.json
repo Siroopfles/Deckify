@@ -241,10 +241,16 @@
         "romanize_overlay_enabled": {
           "type": "boolean"
         },
+        "overlay_lyrics_translation_enabled": {
+          "type": "boolean"
+        },
         "lyrics_karaoke_enabled": {
           "type": "boolean"
         },
         "lyrics_translation_enabled": {
+          "type": "boolean"
+        },
+        "netease_enrichment_enabled": {
           "type": "boolean"
         },
         "audio_features_badges_enabled": {

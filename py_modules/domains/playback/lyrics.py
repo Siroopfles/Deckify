@@ -22,16 +22,28 @@ async def get_lyrics(
     force_refresh: bool = False,
 ) -> dict:
     """Fetch synchronized or plain lyrics using 5-tier waterfall with provider offset."""
-    _, ctx = resolve_plugin_ctx(plugin_or_ctx)
+    from py_modules.domains.library.offline import is_offline_or_travel_mode
+
+    plugin, ctx = resolve_plugin_ctx(plugin_or_ctx)
+    settings = getattr(ctx, "settings", None)
+    if not isinstance(settings, dict):
+        settings = getattr(plugin, "_settings", None)
+    enrichment_enabled = (
+        bool(settings.get("netease_enrichment_enabled", False)) if isinstance(settings, dict) else False
+    )
+    travel_mode = is_offline_or_travel_mode(plugin_or_ctx)
     try:
         res = await _exec(
-            _fetch_lyrics_sync,
-            track_name,
-            artist_name,
-            duration_sec,
-            provider_offset,
-            track_id,
-            bool(force_refresh),
+            lambda: _fetch_lyrics_sync(
+                track_name,
+                artist_name,
+                duration_sec,
+                provider_offset,
+                track_id,
+                bool(force_refresh),
+                netease_enrichment_enabled=enrichment_enabled,
+                travel_mode=travel_mode,
+            ),
             timeout=12,
         )
         if isinstance(res, dict) and not is_feature_enabled(ctx, "romanize"):

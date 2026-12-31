@@ -127,16 +127,17 @@ function renderSidebarNowPlaying(params: {
   track?: NonNullable<SidebarProps["status"]>["track"];
   artwork?: string | null;
   onFocusTrack?: (track: TrackItem | null) => void;
-  onOpenActions?: (track: TrackItem) => void;
   onSelectMode: (m: ViewMode) => void;
 }) {
-  const { track, artwork, onFocusTrack, onOpenActions, onSelectMode } = params;
+  const { track, artwork, onFocusTrack, onSelectMode } = params;
   if (!track?.name) return null;
   return (
     <InteractiveRow
+      data-testid="sidebar-mini-player"
+      aria-label={`Open Now Playing: ${track.name}`}
       onFocus={() => onFocusTrack?.(track as TrackItem)}
       onBlur={() => onFocusTrack?.(null)}
-      onClick={() => (onOpenActions ? onOpenActions(track as TrackItem) : onSelectMode("now_playing"))}
+      onClick={() => onSelectMode("now_playing")}
       style={{
         flexShrink: 0, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.05)",
         display: "flex", alignItems: "center", gap: 8,
@@ -165,7 +166,7 @@ export const Sidebar: FC<SidebarProps> = ({
   status,
   closeModal,
   onFocusTrack,
-  onOpenActions,
+  onOpenActions: _onOpenActions,
   featureStatuses,
 }) => {
   const { t } = useTranslation();
@@ -197,7 +198,7 @@ export const Sidebar: FC<SidebarProps> = ({
       </div>
 
       {renderSidebarNavMenu({ mode, onSelectMode, featureStatuses, t })}
-      {renderSidebarNowPlaying({ track, artwork, onFocusTrack, onOpenActions, onSelectMode })}
+      {renderSidebarNowPlaying({ track, artwork, onFocusTrack, onSelectMode })}
 
       {/* Pinned Back to Steam (B) Footer */}
       <InteractiveRow

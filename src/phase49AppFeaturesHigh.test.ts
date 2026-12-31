@@ -185,7 +185,7 @@ describe("Phase 49-05: QAM & Modal hardening (D-06, APP-11..19)", () => {
 describe("Phase 49-05: TvSplitView karaoke + romanization (D-12, APP-20..21)", () => {
   it("renders karaoke words and romanized line simultaneously using timestamp matching", () => {
     const src = readSource("src/app/tv/TvSplitView.tsx");
-    expect(src).toContain("renderTvKaraokeWords(words, effectivePosMs)");
+    expect(src).toContain("renderTvKaraokeWords(words, effectivePosMs, animationsSuspended)");
     expect(src).toContain('data-testid="tv-romanized-line"');
     expect(src).toContain("Math.abs(k.timeMs - line.time_ms) <= 1500");
     expect(src).toContain("useMemo(");

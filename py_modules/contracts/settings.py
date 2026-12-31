@@ -191,8 +191,10 @@ class OverlaySettings:
         FieldMeta(options=("dual", "romanized_only"), description="Romanized lyrics display style"),
     ] = "dual"
     romanize_overlay_enabled: bool = False
+    overlay_lyrics_translation_enabled: bool = False
     lyrics_karaoke_enabled: bool = True
     lyrics_translation_enabled: bool = False
+    netease_enrichment_enabled: bool = False
     audio_features_badges_enabled: bool = True
     audio_features_key_format: Annotated[
         Literal["standard", "camelot"],

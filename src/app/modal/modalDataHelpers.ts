@@ -74,6 +74,8 @@ export interface LyricsResponseShape {
   plain_lyrics?: string | null;
   romanized_lines?: SyncedLine[] | null;
   romanized_plain?: (string | null)[] | null;
+  klyric?: string | null;
+  tlyric?: string | null;
 }
 
 export interface LyricsSetters {
@@ -82,7 +84,22 @@ export interface LyricsSetters {
   setSyncedLyrics: (l: SyncedLine[]) => void;
   setPlainLyrics: (p: string | null) => void;
   setPlainRomanizedLines: (r: (string | null)[] | null) => void;
+  setKlyricRaw?: (k: string | null) => void;
+  setTlyricRaw?: (t: string | null) => void;
   showToast: (msg: string) => void;
+}
+
+function clearLyricsSetters(s: LyricsSetters): void {
+  s.setSyncedLyrics([]);
+  s.setPlainLyrics(null);
+  s.setPlainRomanizedLines(null);
+  s.setKlyricRaw?.(null);
+  s.setTlyricRaw?.(null);
+}
+
+function applyRawExtraLyrics(res: LyricsResponseShape, s: LyricsSetters): void {
+  s.setKlyricRaw?.(res.klyric || null);
+  s.setTlyricRaw?.(res.tlyric || null);
 }
 
 export function applyLyricsResponse(
@@ -91,12 +108,9 @@ export function applyLyricsResponse(
   s: LyricsSetters,
 ): void {
   if (!res.ok) {
-    if (keepExistingOnFailure) {
-      s.showToast("Offline or source unavailable — keeping cached lyrics.");
-    } else {
-      s.setSyncedLyrics([]);
-      s.setPlainLyrics(null);
-      s.setPlainRomanizedLines(null);
+    if (keepExistingOnFailure) s.showToast("Offline or source unavailable — keeping cached lyrics.");
+    else {
+      clearLyricsSetters(s);
       s.setLyricsCached(false);
     }
     return;
@@ -104,23 +118,20 @@ export function applyLyricsResponse(
   s.setLyricsSource(res.source || "Auto");
   s.setLyricsCached(Boolean(res.cached));
   if (res.synced_lyrics) {
-    const lines =
-      res.romanized_lines && res.romanized_lines.length > 0
-        ? res.romanized_lines
-        : parseLrc(res.synced_lyrics);
+    const lines = res.romanized_lines?.length ? res.romanized_lines : parseLrc(res.synced_lyrics);
     s.setSyncedLyrics(lines);
     s.setPlainLyrics(null);
     s.setPlainRomanizedLines(null);
+    applyRawExtraLyrics(res, s);
   } else if (res.plain_lyrics) {
     s.setPlainLyrics(res.plain_lyrics);
     s.setPlainRomanizedLines(res.romanized_plain ?? null);
     s.setSyncedLyrics([]);
+    applyRawExtraLyrics(res, s);
   } else if (keepExistingOnFailure) {
     s.showToast("Offline or source unavailable — keeping cached lyrics.");
   } else {
-    s.setSyncedLyrics([]);
-    s.setPlainLyrics(null);
-    s.setPlainRomanizedLines(null);
+    clearLyricsSetters(s);
   }
 }
 

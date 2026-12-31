@@ -1,8 +1,9 @@
-import { FC, useState } from "react";
+import { FC, useMemo, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { FaArrowLeft, FaPodcast } from "react-icons/fa";
 import { EpisodeFilter, EpisodeItem, OfflineDownloadItem, ShowItem } from "../../contracts/types";
 import { filterEpisodes, formatRemainingTime } from "../../shared/utils/playback";
+import { parsePodcastChapters } from "../playback/podcastChapters";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton, InteractiveRow, formatMs } from "../../shared/components/InteractiveRow";
 import {
@@ -91,6 +92,12 @@ export const EpisodeRow: FC<{
   const { showBar, pct, badge } = computeProgress(episode);
   const offlineInfo = getItemOfflineInfo(episode, offlineDownloads);
   const durationMs = episode.duration_ms ?? 0;
+  const episodeWithDesc = episode as EpisodeItem & { description?: string; html_description?: string };
+  const rawDescription = episodeWithDesc.description || episodeWithDesc.html_description || "";
+  const chapterCount = useMemo(
+    () => (rawDescription ? parsePodcastChapters(rawDescription, durationMs).length : 0),
+    [rawDescription, durationMs],
+  );
   const metaText = `${episode.show_name || ""}${durationMs > 0 ? `${episode.show_name ? " · " : ""}${formatMs(durationMs)}` : ""}`;
 
   return (
@@ -111,6 +118,23 @@ export const EpisodeRow: FC<{
         </div>
         <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metaText}</div>
       </div>
+      {chapterCount >= 2 && (
+        <span
+          data-testid="episode-chapters-badge"
+          style={{
+            fontSize: 10,
+            fontWeight: 700,
+            color: "var(--deckify-text-muted, #B8BCBF)",
+            background: "rgba(255,255,255,0.08)",
+            borderRadius: 999,
+            padding: "2px 7px",
+            flexShrink: 0,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {chapterCount} ch
+        </span>
+      )}
       <OfflineBadge state={offlineInfo.state} progress={offlineInfo.progress} />
       {badge && (
         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--deckify-accent, #1DB954)", flexShrink: 0 }}>

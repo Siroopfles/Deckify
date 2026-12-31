@@ -86,7 +86,8 @@ describe("Sidebar pinned Back to Steam (B) footer (RTL)", () => {
     expect(closeModal).toHaveBeenCalledTimes(1);
   });
 
-  it("renders Now Playing card as a focusable InteractiveRow wired to onFocusTrack and onOpenActions", () => {
+  it("navigates directly to now_playing when activating the mini-player while keeping onFocusTrack bound for Y", () => {
+    const onSelectMode = vi.fn();
     const onFocusTrack = vi.fn();
     const onOpenActions = vi.fn();
     const track = {
@@ -100,14 +101,16 @@ describe("Sidebar pinned Back to Steam (B) footer (RTL)", () => {
     render(
       <Sidebar
         mode="engine"
-        onSelectMode={vi.fn()}
+        onSelectMode={onSelectMode}
         status={{ is_playing: true, track } as any}
         onFocusTrack={onFocusTrack}
         onOpenActions={onOpenActions}
       />,
     );
 
-    const npRow = screen.getByText("Sidebar Song").closest("[data-decky-ui='Focusable']") as HTMLElement;
+    const npRow = screen.getByTestId("sidebar-mini-player");
+    expect(npRow.getAttribute("aria-label")).toContain("Now Playing");
+
     fireEvent.focus(npRow);
     expect(onFocusTrack).toHaveBeenCalledWith(track);
 
@@ -115,7 +118,8 @@ describe("Sidebar pinned Back to Steam (B) footer (RTL)", () => {
     expect(onFocusTrack).toHaveBeenCalledWith(null);
 
     fireEvent.click(npRow);
-    expect(onOpenActions).toHaveBeenCalledWith(track);
+    expect(onSelectMode).toHaveBeenCalledWith("now_playing");
+    expect(onOpenActions).not.toHaveBeenCalled();
   });
 
   it("renders Deck Wrapped under Library and invokes onSelectMode('stats') on click", () => {

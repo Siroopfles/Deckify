@@ -7,66 +7,17 @@ import { JamSessionStatus, StatusResponse, TrackItem, TrackMeta } from "../../co
 import { DeckifyPillButton, InteractiveRow, RoundBtn, focusHalo, formatMs } from "../../shared/components/InteractiveRow";
 import { PlaybackStatusPill, isDegradedFsmState } from "../../shared/components/PlaybackStatusPill";
 import { deriveFsmState } from "../../shared/hooks/usePlaybackStatus";
-import { type PlaybackClockController } from "../../shared/hooks/usePlaybackClock";
+import { type PlaybackClockController, useClockPosition } from "../../shared/hooks/usePlaybackClock";
 import { PLAYBACK_SPEED_OPTIONS } from "../../shared/utils/playback";
 
 import { AudioFeatureEntry, PodcastChapter, ProgressScrubBar, TransportRowProps } from "./NowPlayingTab";
+import {
+  getActiveChapterIndex,
+  getSmartNextChapterTarget,
+  getSmartPrevChapterTarget,
+} from "./podcastChapters";
 
-const CHAPTER_LINE_RE =
-  /(?:^|\n|\s)(?:\[|\()?((?:\d{1,2}:)?\d{1,2}:\d{2})(?:\]|\))?\s*[-–—:|•]?\s*([^\n]+)/g;
-
-function parseChapterTimestampMs(rawTs: string): number {
-  const parts = rawTs.split(":").map((p) => Number(p));
-  /* v8 ignore start -- defensive guard for non-finite or negative regex-parsed parts */
-  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return -1;
-  /* v8 ignore stop -- end defensive guard for non-finite or negative regex-parsed parts */
-  if (parts.length === 2) {
-    const [min, sec] = parts;
-    return sec < 60 ? (min * 60 + sec) * 1000 : -1;
-  }
-  /* v8 ignore start -- CHAPTER_LINE_RE only matches 2 or 3 colon-separated parts */
-  if (parts.length === 3) {
-  /* v8 ignore stop -- end CHAPTER_LINE_RE only matches 2 or 3 colon-separated parts */
-    const [hr, min, sec] = parts;
-    return min < 60 && sec < 60 ? (hr * 3600 + min * 60 + sec) * 1000 : -1;
-  }
-  /* v8 ignore start -- unreachable via CHAPTER_LINE_RE */
-  return -1;
-  /* v8 ignore stop -- end unreachable via CHAPTER_LINE_RE */
-}
-
-export function parsePodcastChapters(description: string, durationMs: number): PodcastChapter[] {
-  if (!description || typeof description !== "string") return [];
-  const chaptersByMs = new Map<number, PodcastChapter>();
-  CHAPTER_LINE_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = CHAPTER_LINE_RE.exec(description)) !== null) {
-    const rawTs = match[1];
-    /* v8 ignore start -- defensive nullish fallback on regex capture group */
-    const rawLabel = (match[2] ?? "").trim();
-    /* v8 ignore stop -- end defensive nullish fallback on regex capture group */
-    if (!rawLabel) continue;
-    const startMs = parseChapterTimestampMs(rawTs);
-    if (startMs < 0 || (durationMs > 0 && startMs >= durationMs)) continue;
-    if (!chaptersByMs.has(startMs)) {
-      chaptersByMs.set(startMs, { startMs, label: rawLabel, timestampLabel: rawTs });
-    }
-  }
-  const sorted = Array.from(chaptersByMs.values()).sort((a, b) => a.startMs - b.startMs);
-  return sorted.length >= 2 ? sorted : [];
-}
-
-function getActiveChapter(chapters: PodcastChapter[], positionMs: number): PodcastChapter | null {
-  /* v8 ignore start -- defensive guard when no chapters are present */
-  if (chapters.length === 0) return null;
-  /* v8 ignore stop -- end defensive guard when no chapters are present */
-  let active = chapters[0];
-  for (let i = 1; i < chapters.length; i++) {
-    if (positionMs >= chapters[i].startMs) active = chapters[i];
-    else break;
-  }
-  return active;
-}
+export { parsePodcastChapters } from "./podcastChapters";
 
 export function extractSpotifyTrackId(track?: TrackMeta | TrackItem | null): string | null {
   if (!track) return null;
@@ -162,7 +113,7 @@ export const AudioFeaturesBadgesRow: FC<{
 };
 
 const ChapterListRow: FC<{
-  chapter: PodcastChapter;
+  chapter: PodcastChapter & { durationMs?: number };
   isCurrent: boolean;
   onSeekPlayback?: (timeMs: number) => void;
 }> = ({ chapter, isCurrent, onSeekPlayback }) => (
@@ -203,19 +154,93 @@ const ChapterListRow: FC<{
     >
       {chapter.label}
     </span>
+    {typeof chapter.durationMs === "number" && chapter.durationMs > 0 && (
+      <span
+        data-testid="chapter-duration"
+        style={{
+          fontSize: 11,
+          fontVariantNumeric: "tabular-nums",
+          color: "var(--deckify-text-muted, #B8BCBF)",
+          flexShrink: 0,
+        }}
+      >
+        {formatMs(chapter.durationMs)}
+      </span>
+    )}
   </InteractiveRow>
 );
 
+const ChapterControlsRow: FC<{
+  chaptersCount: number;
+  expanded: boolean;
+  prevTarget: number | null;
+  nextTarget: number | null;
+  onToggleExpanded: () => void;
+  onSeekPlayback?: (timeMs: number) => void;
+}> = ({ chaptersCount, expanded, prevTarget, nextTarget, onToggleExpanded, onSeekPlayback }) => {
+  const { t } = useTranslation();
+  return (
+    <Focusable
+      flow-children="horizontal"
+      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap" }}
+    >
+      <DeckifyPillButton
+        data-testid="chapter-prev-btn"
+        aria-label="Previous chapter"
+        disabled={prevTarget === null}
+        onClick={() => prevTarget !== null && onSeekPlayback?.(prevTarget)}
+        style={{ minHeight: 36, width: "auto", padding: "6px 10px", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}
+      >
+        <FaStepBackward size={10} />
+        <span>Prev</span>
+      </DeckifyPillButton>
+      <DeckifyPillButton
+        data-testid="chapters-toggle-btn"
+        onClick={onToggleExpanded}
+        style={{
+          minHeight: 36,
+          width: "auto",
+          padding: "6px 14px",
+          fontSize: 12,
+          fontWeight: 600,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+        }}
+      >
+        <FaListUl size={11} />
+        <span>{t("chapters.toggleLabel", { count: chaptersCount })}</span>
+        {expanded ? <FaChevronUp size={10} /> : <FaChevronDown size={10} />}
+      </DeckifyPillButton>
+      <DeckifyPillButton
+        data-testid="chapter-next-btn"
+        aria-label="Next chapter"
+        disabled={nextTarget === null}
+        onClick={() => nextTarget !== null && onSeekPlayback?.(nextTarget)}
+        style={{ minHeight: 36, width: "auto", padding: "6px 10px", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}
+      >
+        <span>Next</span>
+        <FaStepForward size={10} />
+      </DeckifyPillButton>
+    </Focusable>
+  );
+};
+
 export const PodcastChaptersSection: FC<{
-  chapters: PodcastChapter[];
+  chapters: Array<PodcastChapter & { durationMs?: number }>;
   positionMs: number;
+  clockController?: PlaybackClockController | null;
   expanded: boolean;
   onToggleExpanded: () => void;
   onSeekPlayback?: (timeMs: number) => void;
-}> = ({ chapters, positionMs, expanded, onToggleExpanded, onSeekPlayback }) => {
+}> = ({ chapters, positionMs, clockController, expanded, onToggleExpanded, onSeekPlayback }) => {
   const { t } = useTranslation();
+  const livePositionMs = useClockPosition(clockController, positionMs);
   if (chapters.length < 2) return null;
-  const activeChapter = getActiveChapter(chapters, positionMs);
+  const activeIndex = getActiveChapterIndex(chapters, livePositionMs);
+  const activeChapter = activeIndex >= 0 ? chapters[activeIndex] : null;
+  const prevTarget = getSmartPrevChapterTarget(chapters, livePositionMs);
+  const nextTarget = getSmartNextChapterTarget(chapters, livePositionMs);
 
   return (
     <div style={{ width: "100%", marginBottom: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
@@ -237,24 +262,14 @@ export const PodcastChaptersSection: FC<{
           </span>
         </div>
       )}
-      <DeckifyPillButton
-        data-testid="chapters-toggle-btn"
-        onClick={onToggleExpanded}
-        style={{
-          minHeight: 36,
-          width: "auto",
-          padding: "6px 14px",
-          fontSize: 12,
-          fontWeight: 600,
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-        }}
-      >
-        <FaListUl size={11} />
-        <span>{t("chapters.toggleLabel", { count: chapters.length })}</span>
-        {expanded ? <FaChevronUp size={10} /> : <FaChevronDown size={10} />}
-      </DeckifyPillButton>
+      <ChapterControlsRow
+        chaptersCount={chapters.length}
+        expanded={expanded}
+        prevTarget={prevTarget}
+        nextTarget={nextTarget}
+        onToggleExpanded={onToggleExpanded}
+        onSeekPlayback={onSeekPlayback}
+      />
       {expanded && (
         <Focusable
           flow-children="column"

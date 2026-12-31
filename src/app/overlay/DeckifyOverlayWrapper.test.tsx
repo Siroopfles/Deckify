@@ -231,8 +231,9 @@ describe("DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression (RTL)", () =
     });
 
     expect(mockGetLyrics).toHaveBeenCalledTimes(1);
-    expect(mockGetLyrics).toHaveBeenCalledWith("Song A", "Artist A", 180000, 0, "trk1");
+    expect(mockGetLyrics).toHaveBeenCalledWith("Song A", "Artist A", 180, 0, "trk1");
     expect(lastOverlayProps?.lyricsEnabled).toBe(true);
+    expect(lastOverlayProps?.translationOverlayEnabled).toBe(false);
     expect(lastOverlayProps?.autoHideDurationMs).toBe(9000);
     expect(lastOverlayProps?.lyricsOffsetMs).toBe(200);
     expect(lastOverlayProps?.syncedLyrics).toEqual([{ time_ms: 1000, text: "Line one" }]);
@@ -617,6 +618,46 @@ describe("DeckifyOverlayWrapper Phase 10 Gating & Modal Suppression (RTL)", () =
       await flushMicrotasks();
     });
     expect(lastOverlayProps?.syncedLyrics).toEqual([{ time_ms: 1000, text: "Second song line" }]);
+
+    unmount();
+    plugin.onDismount?.();
+  });
+
+  it("matches tlyric translations onto syncedLyrics and passes translationOverlayEnabled", async () => {
+    mockGetLyrics.mockResolvedValue({
+      ok: true,
+      synced_lyrics: "[00:01.00]Bonjour",
+      tlyric: "[00:01.00]Hello",
+    });
+    await import("../../index");
+    const { routerHook } = await import("@decky/api");
+    const plugin = capturedPluginFactory!();
+    const WrapperComp = (routerHook.addGlobalComponent as any).mock.calls[0][1];
+
+    mockGetStatus.mockResolvedValue(
+      normalizeMockStatus({
+        track: { track_id: "trk-tr-1", name: "Translated Track", artist: "Artist", duration_ms: 180500 },
+        duration_ms: 180500,
+        is_playing: true,
+        settings: {
+          overlay_enabled: true,
+          overlay_lyrics_enabled: true,
+          overlay_lyrics_translation_enabled: true,
+        },
+      }),
+    );
+
+    const { unmount } = render(<WrapperComp />);
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+      await flushMicrotasks();
+    });
+
+    expect(mockGetLyrics).toHaveBeenLastCalledWith("Translated Track", "Artist", 181, 0, "trk-tr-1");
+    expect(lastOverlayProps?.translationOverlayEnabled).toBe(true);
+    expect(lastOverlayProps?.syncedLyrics).toEqual([
+      { time_ms: 1000, text: "Bonjour", translation: "Hello" },
+    ]);
 
     unmount();
     plugin.onDismount?.();

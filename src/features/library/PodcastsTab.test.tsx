@@ -249,3 +249,54 @@ describe("PodcastsTab Travel Mode filtering & offline badges (CDP-02)", () => {
     expect(screen.getByTestId("travel-mode-empty")).not.toBeNull();
   });
 });
+
+describe("PodcastsTab zero-API chapter preview badge (FEAT-06)", () => {
+  beforeEach(() => {
+    setUiLanguage("en");
+  });
+
+  it("shows chapter count badge only when >= 2 strict chapters are detected", () => {
+    const episodesWithChapters: Array<EpisodeItem & { description?: string; html_description?: string }> = [
+      {
+        ...mockEpisodes[2],
+        id: "ep_ch_plain",
+        name: "Chapters Plain",
+        uri: "spotify:episode:ep_ch_plain",
+        duration_ms: 600000,
+        description: "00:00 Intro\n01:30 Deep Dive\n05:00 Outro",
+      },
+      {
+        ...mockEpisodes[2],
+        id: "ep_ch_html",
+        name: "Chapters HTML",
+        uri: "spotify:episode:ep_ch_html",
+        duration_ms: 600000,
+        html_description: "<p>00:00 Start &amp; Welcome</p><p>02:00 Q&amp;A</p>",
+      },
+      {
+        ...mockEpisodes[2],
+        id: "ep_ch_none",
+        name: "No Chapters",
+        uri: "spotify:episode:ep_ch_none",
+        duration_ms: 600000,
+        description: "We recorded at 12:30 yesterday with no chapter list.",
+      },
+    ];
+
+    const { container } = render(
+      <PodcastsTab
+        savedShows={[]}
+        savedEpisodes={episodesWithChapters}
+        onPlayTrack={vi.fn()}
+      />,
+    );
+
+    const badges = container.querySelectorAll('[data-testid="episode-chapters-badge"]');
+    expect(badges).toHaveLength(2);
+    expect(badges[0].textContent).toBe("3 ch");
+    expect(badges[1].textContent).toBe("2 ch");
+
+    const rows = container.querySelectorAll('[data-deckify-list-item="true"]');
+    expect(rows[2].querySelector('[data-testid="episode-chapters-badge"]')).toBeNull();
+  });
+});

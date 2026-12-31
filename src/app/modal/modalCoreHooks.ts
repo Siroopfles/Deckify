@@ -383,6 +383,29 @@ function useModalLyricsOffsetHandlers(opts: {
   return { handleNudgeOffset, handleResetOffset };
 }
 
+function useLyricsToggleHandlers(opts: {
+  romanizeEnabled: boolean;
+  karaokeEnabled: boolean;
+  translationEnabled: boolean;
+  refreshStatus: () => void;
+  showToast: (msg: string) => void;
+}) {
+  const { romanizeEnabled, karaokeEnabled, translationEnabled, refreshStatus, showToast } = opts;
+  const handleToggleRomanize = useCallback(async () => {
+    try { await rpcClient.setSetting("romanize_lyrics_enabled", !romanizeEnabled); refreshStatus(); }
+    catch { showToast("Failed to update romanization setting."); }
+  }, [romanizeEnabled, refreshStatus, showToast]);
+  const handleToggleKaraoke = useCallback(async () => {
+    try { await rpcClient.setSetting("lyrics_karaoke_enabled", !karaokeEnabled); refreshStatus(); }
+    catch { showToast("Failed to update karaoke setting."); }
+  }, [karaokeEnabled, refreshStatus, showToast]);
+  const handleToggleTranslation = useCallback(async () => {
+    try { await rpcClient.setSetting("lyrics_translation_enabled", !translationEnabled); refreshStatus(); }
+    catch { showToast("Failed to update translation setting."); }
+  }, [translationEnabled, refreshStatus, showToast]);
+  return { handleToggleRomanize, handleToggleKaraoke, handleToggleTranslation };
+}
+
 export function useModalLyricsHandlers(opts: {
   mode: ViewMode;
   tvModeActive: boolean;
@@ -391,6 +414,8 @@ export function useModalLyricsHandlers(opts: {
   durationSec: number;
   activeTrackId: string;
   romanizeEnabled: boolean;
+  karaokeEnabled?: boolean;
+  translationEnabled?: boolean;
   lyricsOffset: number;
   hasLyricsRef: React.MutableRefObject<boolean>;
   trackOffsetMsRef: React.MutableRefObject<number>;
@@ -400,6 +425,8 @@ export function useModalLyricsHandlers(opts: {
   setSyncedLyrics: React.Dispatch<React.SetStateAction<SyncedLine[]>>;
   setPlainLyrics: React.Dispatch<React.SetStateAction<string | null>>;
   setPlainRomanizedLines: React.Dispatch<React.SetStateAction<(string | null)[] | null>>;
+  setKlyricRaw?: React.Dispatch<React.SetStateAction<string | null>>;
+  setTlyricRaw?: React.Dispatch<React.SetStateAction<string | null>>;
   setLyricsOffset: React.Dispatch<React.SetStateAction<number>>;
   setTrackOffsetMs: React.Dispatch<React.SetStateAction<number>>;
   showToast: (msg: string) => void;
@@ -407,20 +434,19 @@ export function useModalLyricsHandlers(opts: {
 }) {
   const {
     mode, tvModeActive, trackName, artistName, durationSec, activeTrackId,
-    romanizeEnabled, lyricsOffset, hasLyricsRef, trackOffsetMsRef,
+    romanizeEnabled, karaokeEnabled = true, translationEnabled = false,
+    lyricsOffset, hasLyricsRef, trackOffsetMsRef,
     setLoadingLyrics, setLyricsSource, setLyricsCached, setSyncedLyrics,
-    setPlainLyrics, setPlainRomanizedLines, setLyricsOffset, setTrackOffsetMs,
-    showToast, refreshStatus,
+    setPlainLyrics, setPlainRomanizedLines, setKlyricRaw, setTlyricRaw,
+    setLyricsOffset, setTrackOffsetMs, showToast, refreshStatus,
   } = opts;
-
   const lyricsSeqRef = useRef(0);
-
   const fetchLyrics = useCallback(async (offset = 0, forceRefresh = false) => {
     if (!trackName || !artistName) return;
     const seq = ++lyricsSeqRef.current;
     setLoadingLyrics(true);
     const keep = (forceRefresh || offset > 0) && hasLyricsRef.current;
-    const setters: LyricsSetters = { setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, showToast };
+    const setters: LyricsSetters = { setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, setKlyricRaw, setTlyricRaw, showToast };
     try {
       const res = await rpcClient.getLyrics(trackName, artistName, durationSec, offset, activeTrackId || "", forceRefresh);
       if (seq !== lyricsSeqRef.current) return;
@@ -431,21 +457,14 @@ export function useModalLyricsHandlers(opts: {
     } finally {
       if (seq === lyricsSeqRef.current) setLoadingLyrics(false);
     }
-  }, [trackName, artistName, durationSec, activeTrackId, hasLyricsRef, setLoadingLyrics, setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, showToast]);
-
+  }, [trackName, artistName, durationSec, activeTrackId, hasLyricsRef, setLoadingLyrics, setLyricsSource, setLyricsCached, setSyncedLyrics, setPlainLyrics, setPlainRomanizedLines, setKlyricRaw, setTlyricRaw, showToast]);
   useEffect(() => {
     if (mode !== "lyrics" && !tvModeActive) return;
     setLyricsOffset(0);
     fetchLyrics(0, false);
   }, [mode, tvModeActive, trackName, artistName, durationSec, romanizeEnabled, fetchLyrics, setLyricsOffset]);
-
-  const { handleNudgeOffset, handleResetOffset } = useModalLyricsOffsetHandlers({
-    activeTrackId, trackOffsetMsRef, setTrackOffsetMs, showToast,
-  });
-  const handleToggleRomanize = useCallback(async () => {
-    try { await rpcClient.setSetting("romanize_lyrics_enabled", !romanizeEnabled); refreshStatus(); }
-    catch { showToast("Failed to update romanization setting."); }
-  }, [romanizeEnabled, refreshStatus, showToast]);
+  const { handleNudgeOffset, handleResetOffset } = useModalLyricsOffsetHandlers({ activeTrackId, trackOffsetMsRef, setTrackOffsetMs, showToast });
+  const toggles = useLyricsToggleHandlers({ romanizeEnabled, karaokeEnabled, translationEnabled, refreshStatus, showToast });
   const handleNextLyricsSource = useCallback(() => {
     const nextOffset = (lyricsOffset + 1) % 5;
     setLyricsOffset(nextOffset);
@@ -457,8 +476,7 @@ export function useModalLyricsHandlers(opts: {
     fetchLyrics(offset, true);
     showToast(`Loading lyrics from ${label}...`);
   }, [setLyricsOffset, fetchLyrics, showToast]);
-
-  return { handleNudgeOffset, handleResetOffset, handleToggleRomanize, handleNextLyricsSource, handleSelectLyricsSource };
+  return { handleNudgeOffset, handleResetOffset, ...toggles, handleNextLyricsSource, handleSelectLyricsSource };
 }
 
 export function useModalAttachNav(

@@ -428,6 +428,11 @@ export const OVERLAY_SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "romanize_overlay_enabled",
     "default": false
   },
+  "overlay.overlay_lyrics_translation_enabled": {
+    "section": "overlay",
+    "key": "overlay_lyrics_translation_enabled",
+    "default": false
+  },
   "overlay.lyrics_karaoke_enabled": {
     "section": "overlay",
     "key": "lyrics_karaoke_enabled",
@@ -436,6 +441,11 @@ export const OVERLAY_SETTINGS_META: Record<string, SettingFieldMeta> = {
   "overlay.lyrics_translation_enabled": {
     "section": "overlay",
     "key": "lyrics_translation_enabled",
+    "default": false
+  },
+  "overlay.netease_enrichment_enabled": {
+    "section": "overlay",
+    "key": "netease_enrichment_enabled",
     "default": false
   },
   "overlay.audio_features_badges_enabled": {

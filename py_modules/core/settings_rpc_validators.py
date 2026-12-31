@@ -55,7 +55,9 @@ _STRICT_BOOL_SETTING_KEYS = frozenset({
     "canvas_enabled", "canvas_overlay_enabled", "cutscene_auto_pause_enabled",
     "device_name_customized", "ha_allow_non_local",
     "ha_enabled", "ha_privacy_redact", "lyrics_karaoke_enabled",
-    "lyrics_translation_enabled", "onboarding_completed", "safe_mode_active",
+    "lyrics_translation_enabled", "netease_enrichment_enabled",
+    "onboarding_completed", "overlay_lyrics_translation_enabled",
+    "safe_mode_active",
     "show_controller_hints", "travel_mode_enabled", "travel_mode_manual",
     "trigger_nav_enabled", "tv_mini_hud_always_visible", "voice_search_enabled",
 })

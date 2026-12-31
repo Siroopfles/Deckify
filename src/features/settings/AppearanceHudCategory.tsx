@@ -79,7 +79,10 @@ function buildAppearanceHudExtraEntries({
           badgesEnabled={readBoolSetting(ls, rs, "audio_features_badges_enabled", true)}
           keyFormat={readStrSetting(ls, rs, "audio_features_key_format", "standard") === "camelot" ? "camelot" : "standard"}
           externalFallback={readBoolSetting(ls, rs, "audio_features_external_fallback", false)}
+          karaokeDefault={readBoolSetting(ls, rs, "lyrics_karaoke_enabled", true)}
           translationDefault={readBoolSetting(ls, rs, "lyrics_translation_enabled", false)}
+          overlayTranslation={readBoolSetting(ls, rs, "overlay_lyrics_translation_enabled", false)}
+          neteaseEnrichment={readBoolSetting(ls, rs, "netease_enrichment_enabled", false)}
           onUpdateSetting={onPhase21}
         />
       ),
@@ -244,13 +247,65 @@ const SpotifyCanvasCard: FC<{
   );
 };
 
+const LyricsToggleGroup: FC<{
+  karaokeDefault: boolean;
+  translationDefault: boolean;
+  overlayTranslation: boolean;
+  neteaseEnrichment: boolean;
+  translationLabel: string;
+  onUpdateSetting: (key: string, val: unknown) => void;
+}> = ({
+  karaokeDefault,
+  translationDefault,
+  overlayTranslation,
+  neteaseEnrichment,
+  translationLabel,
+  onUpdateSetting,
+}) => (
+  <>
+    <ToggleField
+      label="Enable Karaoke Word Sync by Default"
+      checked={karaokeDefault}
+      onChange={(val) => onUpdateSetting("lyrics_karaoke_enabled", val)}
+    />
+    <ToggleField
+      label={translationLabel}
+      checked={translationDefault}
+      onChange={(val) => onUpdateSetting("lyrics_translation_enabled", val)}
+    />
+    <ToggleField
+      label="Show Translated Lyrics in Overlay HUD"
+      checked={overlayTranslation}
+      onChange={(val) => onUpdateSetting("overlay_lyrics_translation_enabled", val)}
+    />
+    <ToggleField
+      label="Enable NetEase Lyrics Enrichment (Karaoke & Translation)"
+      description="Opt-in fallback when LRCLIB lacks word-level or translated lyrics (±5s duration match, bypassed in Travel Mode)."
+      checked={neteaseEnrichment}
+      onChange={(val) => onUpdateSetting("netease_enrichment_enabled", val)}
+    />
+  </>
+);
+
 const AudioFeaturesLyricsCard: FC<{
   badgesEnabled: boolean;
   keyFormat: "standard" | "camelot";
   externalFallback: boolean;
+  karaokeDefault: boolean;
   translationDefault: boolean;
+  overlayTranslation: boolean;
+  neteaseEnrichment: boolean;
   onUpdateSetting: (key: string, val: unknown) => void;
-}> = ({ badgesEnabled, keyFormat, externalFallback, translationDefault, onUpdateSetting }) => {
+}> = ({
+  badgesEnabled,
+  keyFormat,
+  externalFallback,
+  karaokeDefault,
+  translationDefault,
+  overlayTranslation,
+  neteaseEnrichment,
+  onUpdateSetting,
+}) => {
   const { t } = useTranslation();
   return (
   <div data-testid="audio-features-lyrics-card" style={CARD_STYLE}>
@@ -301,10 +356,13 @@ const AudioFeaturesLyricsCard: FC<{
       checked={externalFallback}
       onChange={(val) => onUpdateSetting("audio_features_external_fallback", val)}
     />
-    <ToggleField
-      label={t("lyrics.translationDefaultLabel")}
-      checked={translationDefault}
-      onChange={(val) => onUpdateSetting("lyrics_translation_enabled", val)}
+    <LyricsToggleGroup
+      karaokeDefault={karaokeDefault}
+      translationDefault={translationDefault}
+      overlayTranslation={overlayTranslation}
+      neteaseEnrichment={neteaseEnrichment}
+      translationLabel={t("lyrics.translationDefaultLabel")}
+      onUpdateSetting={onUpdateSetting}
     />
   </div>
   );

@@ -141,10 +141,25 @@ const TV_LYRICS_PANE_STYLE: CSSProperties = {
   gap: 12,
 };
 
-function renderTvKaraokeWords(words: KlyricWord[], effectivePosMs: number) {
+function renderTvKaraokeWords(
+  words: KlyricWord[],
+  effectivePosMs: number,
+  animationsSuspended = false,
+) {
   return (
     <span>
       {words.map((word, idx) => {
+        if (animationsSuspended) {
+          return (
+            <span
+              key={`${word.start_ms}-${word.text}-${idx}`}
+              data-testid="tv-klyric-word"
+              style={{ color: "var(--deckify-accent, #1DB954)" }}
+            >
+              {word.text}
+            </span>
+          );
+        }
         const endMs = word.start_ms + Math.max(0, word.duration_ms);
         const isDone = effectivePosMs >= endMs;
         const isActive = effectivePosMs >= word.start_ms && effectivePosMs < endMs;
@@ -206,9 +221,10 @@ const TvSyncedLyricRow: FC<{
   romanizeEnabled: boolean;
   romanizeDisplayStyle: "dual" | "romanized_only";
   effectivePosMs: number;
+  animationsSuspended?: boolean;
 }> = ({
   line, isCurrent, activeLineRef, parsedKlyricLines, tlyricLines,
-  karaokeEnabled, translationEnabled, romanizeEnabled, romanizeDisplayStyle, effectivePosMs,
+  karaokeEnabled, translationEnabled, romanizeEnabled, romanizeDisplayStyle, effectivePosMs, animationsSuspended = false,
 }) => {
   const words = resolveRowKaraokeWords(line, isCurrent, karaokeEnabled, parsedKlyricLines);
   const showDualRomanized = Boolean(
@@ -231,7 +247,7 @@ const TvSyncedLyricRow: FC<{
     >
       {words.length > 0 ? (
         <>
-          {renderTvKaraokeWords(words, effectivePosMs)}
+          {renderTvKaraokeWords(words, effectivePosMs, animationsSuspended)}
           {showDualRomanized && (
             <div data-testid="tv-romanized-line" className="deckify-lyric-romanized" style={{ fontSize: "0.72em", fontWeight: 400, opacity: 0.78, lineHeight: 1.3, marginTop: 2 }}>
               {line.romanized}
@@ -257,7 +273,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
   klyricRaw,
   tlyricRaw,
   karaokeEnabled = true,
-  translationEnabled = true,
+  translationEnabled = false,
   loadingLyrics,
   currentLineIndex,
   currentPositionMs = 0,
@@ -306,6 +322,7 @@ const TvLyricsSection: FC<TvLyricsSectionProps> = ({
           tlyricLines={tlyricLines} karaokeEnabled={Boolean(karaokeEnabled)}
           translationEnabled={Boolean(translationEnabled)} romanizeEnabled={romanizeEnabled}
           romanizeDisplayStyle={romanizeDisplayStyle} effectivePosMs={effectivePosMs}
+          animationsSuspended={animationsSuspended}
         />
       ))}
       {plainLines.map((line, idx) => (

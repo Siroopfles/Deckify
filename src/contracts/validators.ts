@@ -287,8 +287,10 @@ export const OverlaySettingsSchema = v.strictObject({
   romanize_lyrics_enabled: v.optional(v.boolean()),
   romanize_display_style: v.optional(v.picklist(["dual", "romanized_only"])),
   romanize_overlay_enabled: v.optional(v.boolean()),
+  overlay_lyrics_translation_enabled: v.optional(v.boolean()),
   lyrics_karaoke_enabled: v.optional(v.boolean()),
   lyrics_translation_enabled: v.optional(v.boolean()),
+  netease_enrichment_enabled: v.optional(v.boolean()),
   audio_features_badges_enabled: v.optional(v.boolean()),
   audio_features_key_format: v.optional(v.picklist(["standard", "camelot"])),
   audio_features_external_fallback: v.optional(v.boolean()),
@@ -512,6 +514,9 @@ export const LyricsResultSchema = v.strictObject({
   cached: v.optional(v.nullable(v.boolean())),
   romanized_lines: v.optional(v.nullable(v.array(SyncedLineSchema))),
   romanized_plain: v.optional(v.nullable(v.array(v.nullable(v.string())))),
+  romalrc: v.optional(v.nullable(v.string())),
+  klyric: v.optional(v.nullable(v.string())),
+  tlyric: v.optional(v.nullable(v.string())),
   error: v.optional(v.nullable(v.string())),
 });
 

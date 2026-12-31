@@ -169,4 +169,85 @@ describe("LyricsTab", () => {
     rerender(<LyricsTab {...makeBaseProps({ travelModeEnabled: false })} />);
     expect(screen.queryByTestId("lyrics-offline-pill")).toBeNull();
   });
+
+  it("matches klyricRaw words onto active source line and tlyricRaw translations when inline fields are absent", () => {
+    const clockController = {
+      positionMs: 5250,
+      subscribe: vi.fn(() => () => {}),
+    };
+    render(
+      <LyricsTab
+        {...makeBaseProps({
+          syncedLyrics: [
+            { time_ms: 5000, text: "Hello world" },
+            { time_ms: 9000, text: "Goodbye world" },
+          ],
+          klyricRaw: "[5000,1000](0,500)Hello (500,500)world",
+          tlyricRaw: "[00:05.00]Bonjour le monde\n[00:09.00]Au revoir le monde",
+          karaokeEnabled: true,
+          translationEnabled: true,
+          clockController,
+        })}
+      />,
+    );
+
+    const words = screen.getAllByTestId("klyric-word");
+    expect(words).toHaveLength(2);
+    expect(words[0].style.backgroundImage).toContain("linear-gradient");
+
+    const translations = screen.getAllByTestId("tlyric-line");
+    expect(translations).toHaveLength(2);
+    expect(translations[0].textContent).toBe("Bonjour le monde");
+    expect(translations[1].textContent).toBe("Au revoir le monde");
+  });
+
+  it("suspends karaoke gradient fill and smooth scroll when ecoActive or document.hidden is true", () => {
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+    const clockController = {
+      positionMs: 5250,
+      subscribe: vi.fn(() => () => {}),
+    };
+
+    try {
+      const { rerender } = render(
+        <LyricsTab
+          {...makeBaseProps({
+            syncedLyrics: [{ time_ms: 5000, text: "Hello world" }],
+            klyricRaw: "[5000,1000](0,500)Hello (500,500)world",
+            karaokeEnabled: true,
+            ecoActive: true,
+            clockController,
+          })}
+        />,
+      );
+
+      let words = screen.getAllByTestId("klyric-word");
+      expect(words[0].style.backgroundImage).toBe("");
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+
+      scrollIntoViewMock.mockClear();
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      try {
+        rerender(
+          <LyricsTab
+            {...makeBaseProps({
+              syncedLyrics: [{ time_ms: 5000, text: "Hello world" }],
+              klyricRaw: "[5000,1000](0,500)Hello (500,500)world",
+              karaokeEnabled: true,
+              ecoActive: false,
+              clockController,
+            })}
+          />,
+        );
+        words = screen.getAllByTestId("klyric-word");
+        expect(words[0].style.backgroundImage).toBe("");
+      } finally {
+        Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      }
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

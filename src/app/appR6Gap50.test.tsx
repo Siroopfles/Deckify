@@ -690,6 +690,7 @@ describe("TvSplitView R6 gap coverage", () => {
         onExitTvMode={onExit}
         klyricRaw="[1000,2000](1000,1000)Hel(2000,1000)lo"
         tlyricRaw="[00:01.00]Bonjour"
+        translationEnabled={true}
         canvasUrl="https://canvaz.scdn.co/upload/video.mp4"
       />,
     );
@@ -736,6 +737,7 @@ describe("TvSplitView R6 gap coverage", () => {
         {...baseProps}
         clockController={clock}
         trackOffsetMs={0}
+        translationEnabled={true}
         syncedLyrics={[
           { time_ms: 1000, text: "First", romanized: "F-rom", translation: "F-tr" } as unknown as { time_ms: number; text: string },
           { time_ms: 2000, text: "Second", romanized: "S-rom", words: [{ start_ms: 2000, duration_ms: 1000, text: "Sec" }] } as unknown as { time_ms: number; text: string },

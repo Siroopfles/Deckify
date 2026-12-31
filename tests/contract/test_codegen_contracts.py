@@ -294,12 +294,13 @@ def test_status_response_optional_phase52_fields_and_lyrics_boundary() -> None:
     assert "has_acp5x: v.optional(v.boolean())," in status_block.group(0)
     assert "effective_latency_offset_ms: v.optional(v.number())," in status_block.group(0)
 
-    # D-13 scope boundary: klyric/tlyric are deferred to Phase 55
+    # Phase 55 (FEAT-03, D-02): klyric, tlyric, and romalrc are now part of LyricsResultSchema
     lyrics_block = re.search(
         r"export const LyricsResultSchema = v\.strictObject\(\{.*?\}\);",
         validators_src,
         re.DOTALL,
     )
     assert lyrics_block is not None, "LyricsResultSchema not found in validators.ts"
-    assert "klyric" not in lyrics_block.group(0)
-    assert "tlyric" not in lyrics_block.group(0)
+    assert "romalrc: v.optional(v.nullable(v.string()))," in lyrics_block.group(0)
+    assert "klyric: v.optional(v.nullable(v.string()))," in lyrics_block.group(0)
+    assert "tlyric: v.optional(v.nullable(v.string()))," in lyrics_block.group(0)

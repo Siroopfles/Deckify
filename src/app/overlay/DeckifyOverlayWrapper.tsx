@@ -5,6 +5,7 @@ import { DeckifyOverlay } from "./DeckifyOverlay";
 import { PocketModeOverlay } from "./PocketModeOverlay";
 import { SilentBanner } from "./SilentBanner";
 import { parseLrc } from "../../utils";
+import { matchTlyricLine, parseTlyric } from "../../features/playback/lyricsParsing";
 import { rpcClient } from "../../core/rpcClient";
 import { setStatusFetcher, usePlaybackStore, useSettingsStore, useStatusSync } from "../../core/stores";
 import {
@@ -260,6 +261,22 @@ function resolveDisplayMode(
   return "compact";
 }
 
+function parseOverlayLyricsResponse(
+  res: { ok?: boolean; romanized_lines?: SyncedLine[] | null; synced_lyrics?: string | null; tlyric?: string | null } | null | undefined,
+): SyncedLine[] {
+  if (!res?.ok) return [];
+  const parsed: SyncedLine[] = Array.isArray(res.romanized_lines) && res.romanized_lines.length > 0
+    ? res.romanized_lines
+    : res.synced_lyrics ? parseLrc(res.synced_lyrics) : [];
+  if (typeof res.tlyric !== "string" || !res.tlyric.trim()) return parsed;
+  const tlyricLines = parseTlyric(res.tlyric);
+  if (tlyricLines.length === 0) return parsed;
+  return parsed.map((line) => {
+    const matched = matchTlyricLine(tlyricLines, line.time_ms);
+    return matched ? ({ ...line, translation: matched } as SyncedLine) : line;
+  });
+}
+
 function useOverlayLyricsSync(
   overlayLyricsEnabled: boolean,
   track: TrackMeta | null,
@@ -325,14 +342,11 @@ function useOverlayLyricsSync(
 
     let mounted = true;
     const fetchKey = trackKey;
-    const dur = durationMs || track?.duration_ms || 0;
-    backendGetLyrics(trackTitle, trackArtist, dur, 0, trackId)
+    const durationSec = Math.round((durationMs || track?.duration_ms || 0) / 1000);
+    backendGetLyrics(trackTitle, trackArtist, durationSec, 0, trackId)
       .then((res) => {
         if (!mounted || currentTrackKeyRef.current !== fetchKey) return;
-        const parsed = res?.ok && Array.isArray(res?.romanized_lines) && res.romanized_lines.length > 0
-          ? res.romanized_lines
-          : res?.ok && res?.synced_lyrics ? parseLrc(res.synced_lyrics) : [];
-        setSyncedLyrics(parsed);
+        setSyncedLyrics(parseOverlayLyricsResponse(res));
         setLyricsLoaded(true);
       })
       .catch(() => {
@@ -371,6 +385,7 @@ function resolveOverlayConfig(settings: EngineSettings | null, modalOpen: boolea
     lyricsOffsetMs: settings?.overlay_lyrics_offset_ms ?? 0,
     romanizeOverlayEnabled: Boolean(settings?.romanize_overlay_enabled),
     romanizeDisplayStyle: settings?.romanize_display_style || ("dual" as const),
+    translationOverlayEnabled: Boolean(settings?.overlay_lyrics_translation_enabled),
   };
 }
 
@@ -477,6 +492,7 @@ export const DeckifyOverlayWrapper: FC = () => {
           sinkLatencyOffsetMs={effectiveLatencyOffsetMs}
           romanizeOverlayEnabled={cfg.romanizeOverlayEnabled}
           romanizeDisplayStyle={cfg.romanizeDisplayStyle}
+          translationOverlayEnabled={cfg.translationOverlayEnabled}
           syncedLyrics={syncedLyrics}
           lyricsLoaded={lyricsLoaded}
           onVisibilityChange={setOverlayVisible}

@@ -373,8 +373,10 @@ export interface EngineSettings {
   romanize_lyrics_enabled?: boolean;
   romanize_display_style?: "dual" | "romanized_only";
   romanize_overlay_enabled?: boolean;
+  overlay_lyrics_translation_enabled?: boolean;
   lyrics_karaoke_enabled?: boolean;
   lyrics_translation_enabled?: boolean;
+  netease_enrichment_enabled?: boolean;
   audio_features_badges_enabled?: boolean;
   audio_features_key_format?: "standard" | "camelot";
   audio_features_external_fallback?: boolean;

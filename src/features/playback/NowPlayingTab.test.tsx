@@ -331,8 +331,8 @@ describe("NowPlayingTab AI DJ, Jam, DJ interlude, TV Mode, actions & idle state"
   it("parses hh:mm:ss podcast chapter timestamps in parsePodcastChapters", () => {
     const chapters = parsePodcastChapters("0:00 Intro\n1:02:03 Deep Dive\n1:65:00 Invalid", 7200000);
     expect(chapters).toEqual([
-      { startMs: 0, label: "Intro", timestampLabel: "0:00" },
-      { startMs: 3723000, label: "Deep Dive", timestampLabel: "1:02:03" },
+      { startMs: 0, label: "Intro", timestampLabel: "0:00", durationMs: 3723000 },
+      { startMs: 3723000, label: "Deep Dive", timestampLabel: "1:02:03", durationMs: 3477000 },
     ]);
   });
 });

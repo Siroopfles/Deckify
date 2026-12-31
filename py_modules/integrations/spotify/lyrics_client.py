@@ -19,6 +19,10 @@ from py_modules.core.config import _API_SSL_CTX, DECK_HOME, SPOTIFY_CDP_PORT
 from py_modules.core.decky_shim import decky
 from py_modules.core.paths import resolve_safe_cache_path
 from py_modules.features.romanize import enrich_lyrics_lines
+from py_modules.integrations.spotify.lyrics_enrichment import (
+    enrich_lrclib_payload,
+    select_netease_song_id,
+)
 
 LYRICS_CACHE_DIR = os.path.join(DECK_HOME, ".cache", "deckify", "lyrics")
 MAX_LYRICS_BYTES = 2 * 1024 * 1024
@@ -493,7 +497,7 @@ def _impl__fetch_spotify_cdp_lyrics() -> dict | None:
 
 
 # 3. NetEase Cloud Music API
-def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
+def _impl__fetch_netease_lyrics(clean_title: str, artist: str, target_duration_sec: int = 0) -> dict | None:
     breaker = get_breaker("netease_api")
     if not breaker.allow_request():
         return None
@@ -509,7 +513,8 @@ def _impl__fetch_netease_lyrics(clean_title: str, artist: str) -> dict | None:
             data = json.loads(_read_bounded(resp, MAX_LYRICS_BYTES).decode("utf-8", errors="ignore"))
 
         songs = data.get("result", {}).get("songs", [])
-        if not songs or not (song_id := songs[0].get("id")):
+        song_id = select_netease_song_id(songs, target_duration_sec)
+        if not song_id:
             breaker.record_success()
             return None
 
@@ -588,6 +593,8 @@ def _fetch_lyrics_sync(
     track_id: str = "",
     force_refresh: bool = False,
     *args,
+    netease_enrichment_enabled: bool = False,
+    travel_mode: bool = False,
     **kwargs,
 ) -> dict:
     """Multi-source lyrics waterfall with 5 tiers, provider offset, and .lrc disk caching."""
@@ -697,14 +704,23 @@ def _fetch_lyrics_sync(
             plain = lrclib_item.get("plainLyrics")
             if not synced and not plain and lrclib_item.get("instrumental"):
                 plain = "♪ Instrumental ♪"
-            return _cache_and_return(
-                {
-                    "ok": True,
-                    "synced_lyrics": synced,
-                    "plain_lyrics": plain,
-                    "source": "LRCLIB",
-                }
+            payload = {
+                "ok": True,
+                "synced_lyrics": synced,
+                "plain_lyrics": plain,
+                "source": "LRCLIB",
+            }
+            payload = enrich_lrclib_payload(
+                payload,
+                clean_title,
+                a_name,
+                primary_artist,
+                dur_sec,
+                netease_enrichment_enabled=bool(netease_enrichment_enabled),
+                travel_mode=bool(travel_mode),
+                fetch_netease_fn=_call_client("_fetch_netease_lyrics", _default__fetch_netease_lyrics),
             )
+            return _cache_and_return(payload)
 
     # Step 3: NetEase Cloud Music
     if provider_offset <= 2:

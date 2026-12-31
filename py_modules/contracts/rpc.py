@@ -217,6 +217,9 @@ class LyricsResult:
     cached: bool | None = None
     romanized_lines: list[SyncedLine] | None = None
     romanized_plain: list[str | None] | None = None
+    romalrc: str | None = None
+    klyric: str | None = None
+    tlyric: str | None = None
     error: str | None = None
 
 

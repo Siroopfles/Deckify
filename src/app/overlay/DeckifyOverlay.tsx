@@ -1,5 +1,6 @@
 import { FC, useState, useEffect, useMemo, useRef } from "react";
 import { scheduleOverlayLyricTicks } from "./overlayLyricTimer";
+import { computeLyricDisplay } from "./overlayLyricDisplay";
 import { FaMusic, FaPlay, FaPause } from "react-icons/fa";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import {
@@ -49,6 +50,7 @@ export interface DeckifyOverlayProps {
   sinkLatencyOffsetMs?: number;
   romanizeOverlayEnabled?: boolean;
   romanizeDisplayStyle?: "dual" | "romanized_only";
+  translationOverlayEnabled?: boolean;
   syncedLyrics?: SyncedLine[];
   lyricsLoaded?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
@@ -222,57 +224,6 @@ function useOverlayActiveLyric(params: {
   return activeLineIndex;
 }
 
-function computeLyricDisplay(params: {
-  syncedLyrics: SyncedLine[];
-  lyricsLoaded: boolean;
-  activeLineIndex: number;
-  effectiveRomanizeOverlayEnabled: boolean;
-  romanizeDisplayStyle: "dual" | "romanized_only";
-}) {
-  const {
-    syncedLyrics,
-    lyricsLoaded,
-    activeLineIndex,
-    effectiveRomanizeOverlayEnabled,
-    romanizeDisplayStyle,
-  } = params;
-  if (syncedLyrics.length === 0 && lyricsLoaded) {
-    return {
-      displayLyricText: "No synced lyrics",
-      lyricDisplayKey: "no-synced-lyrics",
-      hasActiveLine: false,
-      activeRomanized: undefined as string | undefined,
-      showDualRomanized: false,
-      showSingleRomanized: false,
-    };
-  }
-  const activeLine =
-    lyricsLoaded && activeLineIndex >= 0 && activeLineIndex < syncedLyrics.length
-      ? syncedLyrics[activeLineIndex]
-      : undefined;
-  if (!activeLine) {
-    return {
-      displayLyricText: "♪ •••",
-      lyricDisplayKey: "placeholder",
-      hasActiveLine: false,
-      activeRomanized: undefined as string | undefined,
-      showDualRomanized: false,
-      showSingleRomanized: false,
-    };
-  }
-  const activeRomanized =
-    effectiveRomanizeOverlayEnabled && activeLine.romanized ? activeLine.romanized : undefined;
-  const isRomanizedOnly = romanizeDisplayStyle === "romanized_only";
-  return {
-    displayLyricText: activeRomanized && isRomanizedOnly ? activeRomanized : activeLine.text,
-    lyricDisplayKey: `line-${activeLineIndex}-${activeLine.time_ms}`,
-    hasActiveLine: true,
-    activeRomanized,
-    showDualRomanized: Boolean(activeRomanized && !isRomanizedOnly),
-    showSingleRomanized: Boolean(activeRomanized && isRomanizedOnly),
-  };
-}
-
 const OverlayCanvasVideo: FC<{
   src: string;
   size: number;
@@ -433,14 +384,48 @@ function renderOverlayTrackRow(params: {
   );
 }
 
-function getLyricRowMetrics(showDual: boolean, showSingle: boolean, isTvCorner: boolean): React.CSSProperties {
-  if (showDual) {
-    return { minHeight: isTvCorner ? 40 : 32, lineHeight: isTvCorner ? "20px" : "16px", fontSize: isTvCorner ? 14 : 12 };
-  }
-  if (showSingle) {
-    return { height: isTvCorner ? 24 : 20, lineHeight: isTvCorner ? "24px" : "20px", fontSize: isTvCorner ? 14 : 12 };
-  }
-  return { height: isTvCorner ? 22 : 18, lineHeight: isTvCorner ? "22px" : "18px", fontSize: isTvCorner ? 14 : 11 };
+const OVERLAY_LYRIC_ROW_METRICS = {
+  triple: { tv: { minHeight: 56, lineHeight: "20px", fontSize: 14 }, compact: { minHeight: 46, lineHeight: "16px", fontSize: 12 } },
+  double: { tv: { minHeight: 40, lineHeight: "20px", fontSize: 14 }, compact: { minHeight: 32, lineHeight: "16px", fontSize: 12 } },
+  singleRoman: { tv: { height: 24, lineHeight: "24px", fontSize: 14 }, compact: { height: 20, lineHeight: "20px", fontSize: 12 } },
+  base: { tv: { height: 22, lineHeight: "22px", fontSize: 14 }, compact: { height: 18, lineHeight: "18px", fontSize: 11 } },
+} as const;
+
+function getLyricRowMetrics(
+  showDual: boolean,
+  showSingle: boolean,
+  showTranslation: boolean,
+  isTvCorner: boolean,
+): React.CSSProperties {
+  const variant = showDual && showTranslation ? "triple" : showDual || showTranslation ? "double" : showSingle ? "singleRoman" : "base";
+  return OVERLAY_LYRIC_ROW_METRICS[variant][isTvCorner ? "tv" : "compact"];
+}
+
+function renderOverlaySubLine(params: {
+  key: string;
+  testId: string;
+  text: string;
+  isTvCorner: boolean;
+  extraStyle?: React.CSSProperties;
+}) {
+  const { key, testId, text, isTvCorner, extraStyle } = params;
+  return (
+    <span
+      key={key}
+      data-testid={testId}
+      style={{
+        display: "block",
+        fontSize: isTvCorner ? 13 : 12,
+        opacity: 0.72,
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        ...extraStyle,
+      }}
+    >
+      {text}
+    </span>
+  );
 }
 
 function renderOverlayLyricRow(params: {
@@ -451,21 +436,13 @@ function renderOverlayLyricRow(params: {
 }) {
   const { display, isPlaying, animationsSuspended, isTvCorner } = params;
   const {
-    displayLyricText,
-    lyricDisplayKey,
-    hasActiveLine,
-    activeRomanized,
-    showDualRomanized,
-    showSingleRomanized,
+    displayLyricText, lyricDisplayKey, hasActiveLine, activeRomanized,
+    showDualRomanized, showSingleRomanized, activeTranslation, showTranslation,
   } = display;
-  const rowMetrics = getLyricRowMetrics(showDualRomanized, showSingleRomanized, isTvCorner);
-
+  const rowMetrics = getLyricRowMetrics(showDualRomanized, showSingleRomanized, showTranslation, isTvCorner);
+  const fadeAnim = animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease";
   const lineStyle: React.CSSProperties = {
-    display: "block",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    animation: animationsSuspended ? "none" : "deckifyLyricFadeIn 200ms ease",
+    display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", animation: fadeAnim,
   };
 
   return (
@@ -473,42 +450,21 @@ function renderOverlayLyricRow(params: {
       data-testid="overlay-lyric-row"
       style={{
         ...rowMetrics,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-        paddingTop: 4,
-        marginTop: 4,
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        borderTop: "1px solid rgba(255, 255, 255, 0.08)", paddingTop: 4, marginTop: 4,
         opacity: isPlaying ? 1 : 0.5,
         transition: animationsSuspended ? "none" : "opacity 200ms ease",
         color: hasActiveLine ? "rgba(255, 255, 255, 0.90)" : "rgba(255, 255, 255, 0.55)",
       }}
     >
-      {showDualRomanized && activeRomanized
-        ? [
-            <span key={lyricDisplayKey} style={lineStyle}>
-              {displayLyricText}
-            </span>,
-            <span
-              key={`${lyricDisplayKey}-roma`}
-              data-testid="overlay-lyric-romanized"
-              style={{
-                display: "block",
-                fontSize: isTvCorner ? 13 : 12,
-                opacity: 0.72,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {activeRomanized}
-            </span>,
-          ]
-        : (
-            <span key={lyricDisplayKey} style={lineStyle}>
-              {displayLyricText}
-            </span>
-          )}
+      <span key={lyricDisplayKey} style={lineStyle}>{displayLyricText}</span>
+      {showDualRomanized && activeRomanized && renderOverlaySubLine({
+        key: `${lyricDisplayKey}-roma`, testId: "overlay-lyric-romanized", text: activeRomanized, isTvCorner,
+      })}
+      {showTranslation && activeTranslation && renderOverlaySubLine({
+        key: `${lyricDisplayKey}-tlyric`, testId: "overlay-lyric-translation", text: activeTranslation, isTvCorner,
+        extraStyle: { color: "var(--deckify-text-muted, #B8BCBF)", animation: fadeAnim },
+      })}
     </div>
   );
 }
@@ -702,6 +658,7 @@ const DEFAULT_OVERLAY_PROPS = {
   sinkLatencyOffsetMs: 0,
   romanizeOverlayEnabled: false,
   romanizeDisplayStyle: "dual" as const,
+  translationOverlayEnabled: false,
   syncedLyrics: [] as SyncedLine[],
   lyricsLoaded: false,
   displayMode: "compact" as "compact" | "tv-corner",
@@ -716,7 +673,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
     track, isPlaying, position, visible, autoHide, autoHideDurationMs,
     showProgress, positionMs, durationMs, lyricsEnabled, lyricsOffsetMs,
     trackLyricsOffsetMs, sinkLatencyOffsetMs, romanizeOverlayEnabled, romanizeDisplayStyle,
-    syncedLyrics, lyricsLoaded, onVisibilityChange, featureStatuses,
+    translationOverlayEnabled, syncedLyrics, lyricsLoaded, onVisibilityChange, featureStatuses,
     displayMode, alwaysVisible, canvasUrl, ecoActive,
   } = props;
   const isTvCorner = displayMode === "tv-corner";
@@ -756,6 +713,7 @@ export const DeckifyOverlay: FC<DeckifyOverlayProps> = (rawProps) => {
     activeLineIndex,
     effectiveRomanizeOverlayEnabled,
     romanizeDisplayStyle,
+    effectiveTranslationOverlayEnabled: Boolean(translationOverlayEnabled),
   });
   const posStyle = buildOverlayPosStyle({
     position,

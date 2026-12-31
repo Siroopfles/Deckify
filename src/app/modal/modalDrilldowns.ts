@@ -728,10 +728,13 @@ export function useModalLyricsTvRuntime(
   const lyrics = useModalLyricsHandlers({
     mode, tvModeActive: ui.tvModeActive, trackName: meta.trackName, artistName: meta.artistName,
     durationSec: meta.durationSec, activeTrackId: data.activeTrackId, romanizeEnabled: meta.romanizeEnabled,
+    karaokeEnabled: status?.settings?.lyrics_karaoke_enabled !== false,
+    translationEnabled: Boolean(status?.settings?.lyrics_translation_enabled),
     lyricsOffset: lyr.lyricsOffset, hasLyricsRef: lyr.hasLyricsRef, trackOffsetMsRef: lyr.trackOffsetMsRef,
     setLoadingLyrics: lyr.setLoadingLyrics, setLyricsSource: lyr.setLyricsSource,
     setLyricsCached: lyr.setLyricsCached, setSyncedLyrics: lyr.setSyncedLyrics,
     setPlainLyrics: lyr.setPlainLyrics, setPlainRomanizedLines: lyr.setPlainRomanizedLines,
+    setKlyricRaw: lyr.setKlyricRaw, setTlyricRaw: lyr.setTlyricRaw,
     setLyricsOffset: lyr.setLyricsOffset, setTrackOffsetMs: lyr.setTrackOffsetMs,
     showToast: data.toast.showToast, refreshStatus,
   });

@@ -119,6 +119,7 @@ vi.mock("../../shared/hooks/usePlaybackClock", () => ({
     scrubTo: vi.fn(),
     scrubDelta: vi.fn(),
   }),
+  useClockPosition: (_clock: unknown, fallbackMs = 0) => fallbackMs,
 }));
 
 vi.mock("../../shared/hooks/useFeatureStatuses", () => ({

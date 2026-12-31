@@ -118,10 +118,13 @@ function renderBundleTvSection(b: ModalBundle) {
     core.ui.pendingEngineSwitchDownload ||
     core.ui.showOnboarding,
   );
+  const karaokeEnabled = core.playback.status?.settings?.lyrics_karaoke_enabled !== false;
+  const translationEnabled = Boolean(core.playback.status?.settings?.lyrics_translation_enabled);
   return renderTvSplitSection({
     blocked, t: navRt.t, status: core.playback.status, currentPositionMs: core.playback.currentPositionMs,
     clockController: core.playback.clock, trackOffsetMs: core.lyr.trackOffsetMs, queueTracks: core.lib.queueTracks,
     syncedLyrics: core.lyr.syncedLyrics, plainLyrics: core.lyr.plainLyrics, plainRomanizedLines: core.lyr.plainRomanizedLines,
+    klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled,
     loadingLyrics: core.lyr.loadingLyrics, currentLineIndex: core.lyr.currentLineIndex,
     romanizeEnabled: lyrTv.romanizeEnabled, romanizeDisplayStyle: lyrTv.romanizeDisplayStyle,
     visualizerEnabled: lyrTv.tvVisualizerEnabled, visualizerStyle: lyrTv.tvVisualizerStyle,
@@ -137,6 +140,8 @@ function renderBundleTvSection(b: ModalBundle) {
 
 function renderBundleMediaTabs(b: ModalBundle) {
   const { core, data, lyrTv, act, navRt } = b;
+  const karaokeEnabled = core.playback.status?.settings?.lyrics_karaoke_enabled !== false;
+  const translationEnabled = Boolean(core.playback.status?.settings?.lyrics_translation_enabled);
   return renderModalMediaTabs(core.mode, {
     nowPlaying: {
       status: core.playback.status, currentPositionMs: core.playback.currentPositionMs, clockController: core.playback.clock,
@@ -144,7 +149,12 @@ function renderBundleMediaTabs(b: ModalBundle) {
       handleToggleRepeat: act.pbModes.handleToggleRepeat, handleToggleLike: act.pbModes.handleToggleLike,
       handleSeekDelta: act.pb.handleSeekDelta, handleVolumeDelta: act.pb.handleVolumeDelta,
       onSetShuffle: act.pbModes.handleSetShuffle, onSeekPlayback: act.pb.handleSeekPlayback,
-      onOpenActions: core.drill.setActionTrack, playbackSpeed: core.playback.status?.playback_speed ?? 1.0,
+      onOpenActions: core.drill.setActionTrack,
+      onOpenArtist: (id, name) => void data.artOpen.handleOpenArtist({ id, name: name || "" }),
+      onOpenAlbum: (id, name) => void data.colOpen.handleOpenAlbum({ id, name: name || "", artist: data.track?.artist || "", uri: `spotify:album:${id}` }),
+      onOpenPlaylist: (id, name) => void data.colOpen.handleOpenPlaylist({ id, name: name || "", uri: `spotify:playlist:${id}` }),
+      onOpenShow: (id, name) => void data.artOpen.handleOpenShow({ id, name: name || "", uri: `spotify:show:${id}` }),
+      playbackSpeed: core.playback.status?.playback_speed ?? 1.0,
       onSetPlaybackSpeed: data.colOpen.handleSetPlaybackSpeed, onPlayAiDj: data.colOpen.handlePlayAiDj,
       jamSession: core.ui.jamSession, onOpenJamModal: data.jam.handleOpenJamModal,
       onEndJam: data.jam.handleEndJam, onEnterTvMode: lyrTv.tv.handleEnterTvMode,
@@ -155,6 +165,8 @@ function renderBundleMediaTabs(b: ModalBundle) {
       lyricsCached: core.lyr.lyricsCached, handleNextLyricsSource: lyrTv.lyrics.handleNextLyricsSource,
       onSelectLyricsSource: lyrTv.lyrics.handleSelectLyricsSource, loadingLyrics: core.lyr.loadingLyrics,
       syncedLyrics: core.lyr.syncedLyrics, plainLyrics: core.lyr.plainLyrics, plainRomanizedLines: core.lyr.plainRomanizedLines,
+      klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled,
+      onToggleKaraoke: lyrTv.lyrics.handleToggleKaraoke, onToggleTranslation: lyrTv.lyrics.handleToggleTranslation,
       currentLineIndex: core.lyr.currentLineIndex, activeLineRef: core.lyr.activeLineRef,
       onSeekPlayback: act.pb.handleSeekPlayback, trackOffsetMs: core.lyr.trackOffsetMs,
       onNudgeOffset: lyrTv.lyrics.handleNudgeOffset, onResetOffset: lyrTv.lyrics.handleResetOffset,
@@ -640,6 +652,8 @@ function useModalLyricsState(currentPositionMs: number) {
   const [syncedLyrics, setSyncedLyrics] = useState<SyncedLine[]>([]);
   const [plainLyrics, setPlainLyrics] = useState<string | null>(null);
   const [plainRomanizedLines, setPlainRomanizedLines] = useState<(string | null)[] | null>(null);
+  const [klyricRaw, setKlyricRaw] = useState<string | null>(null);
+  const [tlyricRaw, setTlyricRaw] = useState<string | null>(null);
   const [lyricsSource, setLyricsSource] = useState<string | null>(null);
   const [lyricsCached, setLyricsCached] = useState(false);
   const [lyricsOffset, setLyricsOffset] = useState(0);
@@ -670,6 +684,8 @@ function useModalLyricsState(currentPositionMs: number) {
     syncedLyrics, setSyncedLyrics,
     plainLyrics, setPlainLyrics,
     plainRomanizedLines, setPlainRomanizedLines,
+    klyricRaw, setKlyricRaw,
+    tlyricRaw, setTlyricRaw,
     lyricsSource, setLyricsSource,
     lyricsCached, setLyricsCached,
     lyricsOffset, setLyricsOffset,

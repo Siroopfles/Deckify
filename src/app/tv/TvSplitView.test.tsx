@@ -307,14 +307,30 @@ describe("TvSplitView (RTL)", () => {
     expect(screen.getByTestId("mock-deckify-image")).toBeTruthy();
   });
 
-  it("renders NetEase klyric karaoke words and tlyric translation lines", () => {
-    render(
+  it("renders NetEase klyric karaoke words by default and tlyric translation lines only when opted in (D-02)", () => {
+    const { rerender } = render(
       <TvSplitView
         {...makeProps({
           syncedLyrics: [],
           plainLyrics: null,
           klyricRaw: "[1000,2000](0,500,0)Hel(500,500,0)lo\n[4000,2000](0,500,0)Wor(500,500,0)ld",
           tlyricRaw: "[00:01.00]Bonjour\n[00:04.00]Monde",
+          currentLineIndex: 0,
+          currentPositionMs: 1200,
+        })}
+      />,
+    );
+    expect(screen.getAllByTestId("tv-klyric-word")).toHaveLength(2);
+    expect(screen.queryAllByTestId("tv-tlyric-line")).toHaveLength(0);
+
+    rerender(
+      <TvSplitView
+        {...makeProps({
+          syncedLyrics: [],
+          plainLyrics: null,
+          klyricRaw: "[1000,2000](0,500,0)Hel(500,500,0)lo\n[4000,2000](0,500,0)Wor(500,500,0)ld",
+          tlyricRaw: "[00:01.00]Bonjour\n[00:04.00]Monde",
+          translationEnabled: true,
           currentLineIndex: 0,
           currentPositionMs: 1200,
         })}
@@ -327,6 +343,24 @@ describe("TvSplitView (RTL)", () => {
     expect(tlyricNodes).toHaveLength(2);
     expect(tlyricNodes[0].textContent).toBe("Bonjour");
     expect(tlyricNodes[1].textContent).toBe("Monde");
+  });
+
+  it("suspends per-word karaoke highlight in Eco mode when animationsSuspended is true", () => {
+    mockThemeState.animationsSuspended = true;
+    render(
+      <TvSplitView
+        {...makeProps({
+          syncedLyrics: [],
+          plainLyrics: null,
+          klyricRaw: "[1000,2000](0,500,0)Hel(500,500,0)lo",
+          currentLineIndex: 0,
+          currentPositionMs: 1000,
+        })}
+      />,
+    );
+    const words = screen.getAllByTestId("tv-klyric-word");
+    expect(words[0].style.color).toBe("var(--deckify-accent, #1DB954)");
+    expect(words[1].style.color).toBe("var(--deckify-accent, #1DB954)");
   });
 });
 

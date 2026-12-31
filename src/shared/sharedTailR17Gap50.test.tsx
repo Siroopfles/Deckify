@@ -633,7 +633,8 @@ describe("sharedTailR17Gap50", () => {
       const np = screen.getByText("Track 1").closest('[tabindex="0"]')!;
       fireEvent.focus(np); fireEvent.blur(np); fireEvent.click(np);
       expect(onFocusTrack).toHaveBeenCalledTimes(4);
-      expect(onOpenActions).toHaveBeenCalledTimes(1);
+      expect(onSelectMode).toHaveBeenCalledWith("now_playing");
+      expect(onOpenActions).not.toHaveBeenCalled();
       fireEvent.click(screen.getByText(/Back to Steam/i));
       expect(closeModal).toHaveBeenCalledTimes(1);
 

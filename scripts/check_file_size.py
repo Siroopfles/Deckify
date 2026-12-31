@@ -55,11 +55,11 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
     "tests/integration/test_cdp_bridge.py": (844, "Legacy py:test file above 800-line budget; shrink when touched."),
     "tests/unit/test_phase25_radio_search.py": (818, "Legacy py:test file above 800-line budget; shrink when touched."),
     "src/contracts/settingsMeta.ts": (
-        984,
+        994,
         "Auto-generated codegen output from scripts/codegen.py; do not split manually.",
     ),
     "src/contracts/types.ts": (
-        830,
+        832,
         "Auto-generated codegen output from scripts/codegen.py; do not split manually.",
     ),
     "src/core/pluginRuntime.test.tsx": (1884, "Legacy ts:test file above 800-line budget; shrink when touched."),

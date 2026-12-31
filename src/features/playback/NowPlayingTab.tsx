@@ -14,6 +14,7 @@ import { getScrubStepMs, useClockPosition, type PlaybackClockController } from "
 import { isSpokenContent } from "../../shared/utils/playback";
 
 import { AudioFeaturesBadgesRow, ConnectBanner, PodcastChaptersSection, VolumeBar, extractSpotifyTrackId, parsePodcastChapters, renderAiDjButton, renderAiDjIndicator, renderJamActionBar, renderNowPlayingProgress, renderSpokenSpeedDropdown, renderTransportRow, resolveIsLossless, useTrackAudioFeatures } from "./NowPlayingControlsLeaf";
+import { ContextJumpChips } from "./ContextJumpChips";
 
 export { parsePodcastChapters } from "./NowPlayingControlsLeaf";
 
@@ -47,6 +48,10 @@ export interface NowPlayingTabProps {
   onSetShuffle: (state: boolean) => void;
   onSeekPlayback?: (timeMs: number) => void;
   onOpenActions?: (track: TrackItem) => void;
+  onOpenArtist?: (artistId: string, name?: string) => void;
+  onOpenAlbum?: (albumId: string, name?: string) => void;
+  onOpenPlaylist?: (playlistId: string, name?: string) => void;
+  onOpenShow?: (showId: string, name?: string) => void;
   playbackSpeed?: number;
   onSetPlaybackSpeed?: (speed: number) => void;
   onPlayAiDj?: () => void;
@@ -600,6 +605,14 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
         />
       )}
       <NowPlayingTitleBlock name={vm.track?.name} artist={vm.track?.artist} hasBadge={Boolean(badgesEnabled && audioFeature)} />
+      <ContextJumpChips
+        status={status}
+        track={vm.track}
+        onOpenArtist={props.onOpenArtist}
+        onOpenAlbum={props.onOpenAlbum}
+        onOpenPlaylist={props.onOpenPlaylist}
+        onOpenShow={props.onOpenShow}
+      />
       {badgesEnabled && !vm.isSpoken && <AudioFeaturesBadgesRow feature={audioFeature} keyFormat={keyFormat} />}
       {renderNowPlayingProgress({
         track: vm.track, aiDjSpeaking: vm.aiDjSpeaking, currentPositionMs,
@@ -608,8 +621,10 @@ export const NowPlayingTab: FC<NowPlayingTabProps> = (props) => {
       })}
       {chapters.length >= 2 && (
         <PodcastChaptersSection
-          chapters={chapters} positionMs={currentPositionMs} expanded={chaptersExpanded}
-          onToggleExpanded={toggleChaptersExpanded} onSeekPlayback={props.onSeekPlayback}
+          chapters={chapters} positionMs={currentPositionMs}
+          clockController={clockController as PlaybackClockController | null | undefined}
+          expanded={chaptersExpanded} onToggleExpanded={toggleChaptersExpanded}
+          onSeekPlayback={props.onSeekPlayback}
         />
       )}
       {renderTransportRow({
