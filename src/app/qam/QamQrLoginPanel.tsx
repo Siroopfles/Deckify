@@ -181,26 +181,7 @@ export function useQamEventSubscriptions(h: QamSubscriptionHandlers): void {
   }, []);
 }
 
-export function isSafeQrLandingUrl(raw: unknown): boolean {
-  if (typeof raw !== "string" || raw.length === 0) return false;
-  // eslint-disable-next-line no-control-regex
-  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    return false;
-  }
-  if (parsed.username || parsed.password) return false;
-  if (parsed.protocol === "https:") return true;
-  if (
-    parsed.protocol === "http:" &&
-    (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
-  ) {
-    return true;
-  }
-  return false;
-}
+export { isSafeQrLandingUrl } from "../../shared/utils/oauthUrl";
 
 const OVERLAY_POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 
