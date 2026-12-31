@@ -21,14 +21,14 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 
 ### Silent Breakages & Audio/PipeWire Hardening (`AUDIO`)
 
-- [ ] **AUDIO-01**: All 22 missing `DEFAULT_SETTINGS` keys have strict validators in `settings_rpc_validators.py` (guarded by a completeness contract test), allowing cutscene, overlay auto-mute, karaoke/translation, audio-feature, normalisation, onboarding, and language settings to persist via `set_setting()`.
-- [ ] **AUDIO-02**: `CutsceneDetector` pauses/resumes via `control_playback("pause"|"play")`, respects manual pause (`notify_manual_playback_change`), toggles live mid-game, filters `Corked: yes` multi-stream game audio, and runs asynchronously via `asyncio.create_subprocess_exec` + `start_new_session=True` + `os.killpg` teardown.
-- [ ] **AUDIO-03**: `TaskSupervisor._resolve_supervisor()` recognizes both `_plugin` and `plugin`, and all long-lived child processes (`librespot`, `spotify_client`, `kwin_wayland`, `equalizer`, `cutscene`, `mpris-proxy`) register via `register_supervised_process()` for clean process-group reaping.
-- [ ] **AUDIO-04**: `LibrespotEventServer` restores UID-1000 `deck` ownership (`0o600` + `_chown_deck_socket()`) on every startup/watchdog restart; `set_pa_volume_percent()` uses the centralized allowlist + `_build_deck_command`; `VolumeFader` uses a consistent `100%` baseline (fixing the ~67% `effective_volume` bug).
-- [ ] **AUDIO-05**: `EqualizerManager` routes `spotify_client` into `deckify_eq_sink` on start/restart, acquires `_lock` in `set_eq_preamp` while preserving active game/BT bands, and restores BT profiles after `clear_preview()`.
-- [ ] **AUDIO-06**: `BluetoothProfileManager` RPCs read `_active_prefix` instead of `_active_bt_prefix` and propagate validation errors as `{ ok: false, error }`; `DockAudioSwitcher` watchdog stays active for sink-loss auto-pause and BT profiles even when `dock_auto_switch_enabled` is false.
+- [x] **AUDIO-01**: All 22 missing `DEFAULT_SETTINGS` keys have strict validators in `settings_rpc_validators.py` (guarded by a completeness contract test), allowing cutscene, overlay auto-mute, karaoke/translation, audio-feature, normalisation, onboarding, and language settings to persist via `set_setting()`.
+- [x] **AUDIO-02**: `CutsceneDetector` pauses/resumes via `control_playback("pause"|"play")`, respects manual pause (`notify_manual_playback_change`), toggles live mid-game, filters `Corked: yes` multi-stream game audio, and runs asynchronously via `asyncio.create_subprocess_exec` + `start_new_session=True` + `os.killpg` teardown.
+- [x] **AUDIO-03**: `TaskSupervisor._resolve_supervisor()` recognizes both `_plugin` and `plugin`, and all long-lived child processes (`librespot`, `spotify_client`, `kwin_wayland`, `equalizer`, `cutscene`, `mpris-proxy`) register via `register_supervised_process()` for clean process-group reaping.
+- [x] **AUDIO-04**: `LibrespotEventServer` restores UID-1000 `deck` ownership (`0o600` + `_chown_deck_socket()`) on every startup/watchdog restart; `set_pa_volume_percent()` uses the centralized allowlist + `_build_deck_command`; `VolumeFader` uses a consistent `100%` baseline (fixing the ~67% `effective_volume` bug).
+- [x] **AUDIO-05**: `EqualizerManager` routes `spotify_client` into `deckify_eq_sink` on start/restart, acquires `_lock` in `set_eq_preamp` while preserving active game/BT bands, and restores BT profiles after `clear_preview()`.
+- [x] **AUDIO-06**: `BluetoothProfileManager` RPCs read `_active_prefix` instead of `_active_bt_prefix` and propagate validation errors as `{ ok: false, error }`; `DockAudioSwitcher` watchdog stays active for sink-loss auto-pause and BT profiles even when `dock_auto_switch_enabled` is false.
 - [x] **AUDIO-07**: `StatusResponseSchema` (SSOT codegen) includes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` hides automatically on Steam Machine (including `GameEqModal`) and active BT latency propagates live.
-- [ ] **AUDIO-08**: Synchronous SQLite/disk operations and DMI reads move off the asyncio event loop; `podcasts.py`/`catalog.py` handle `SpotifyRateLimitError` cleanly within Dev Mode limits; NetEase gains its own `CircuitBreaker`; PipeWire sink-name regexes match across `engine.py` and `equalizer_config.py`.
+- [x] **AUDIO-08**: Synchronous SQLite/disk operations and DMI reads move off the asyncio event loop; `podcasts.py`/`catalog.py` handle `SpotifyRateLimitError` cleanly within Dev Mode limits; NetEase gains its own `CircuitBreaker`; PipeWire sink-name regexes match across `engine.py` and `equalizer_config.py`.
 
 ### Listening Features Completion & Upgrades (`FEAT`)
 
@@ -104,14 +104,14 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 | AUTH-06 | Phase 52 | Complete |
 | AUTH-07 | Phase 52 | Complete |
 | AUTH-08 | Phase 52 | Complete |
-| AUDIO-01 | Phase 53 | Pending |
-| AUDIO-02 | Phase 53 | Pending |
-| AUDIO-03 | Phase 53 | Pending |
-| AUDIO-04 | Phase 53 | Pending |
-| AUDIO-05 | Phase 53 | Pending |
-| AUDIO-06 | Phase 53 | Pending |
+| AUDIO-01 | Phase 53 | Complete |
+| AUDIO-02 | Phase 53 | Complete |
+| AUDIO-03 | Phase 53 | Complete |
+| AUDIO-04 | Phase 53 | Complete |
+| AUDIO-05 | Phase 53 | Complete |
+| AUDIO-06 | Phase 53 | Complete |
 | AUDIO-07 | Phase 52 | Complete |
-| AUDIO-08 | Phase 53 | Pending |
+| AUDIO-08 | Phase 53 | Complete |
 | FEAT-01 | Phase 55 | Pending |
 | FEAT-02 | Phase 55 | Pending |
 | FEAT-03 | Phase 55 | Pending |

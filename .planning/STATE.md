@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.9.0-beta.3
 milestone_name: Auth Persistence, Deep Audit Fixes & Full App UI/UX Revamp
-current_phase: 53
-current_phase_name: Backend Silent Breakages & Audio/PipeWire Hardening
+current_phase: 54
+current_phase_name: Frontend Core Consolidation, Controller UX & Modal Fixes
 status: planning
-stopped_at: Phase 53 context gathered
-last_updated: "2026-12-31T02:23:36.984Z"
+stopped_at: Phase 53 complete, ready to plan Phase 54
+last_updated: "2026-12-31T10:29:10.009Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 52 complete, transitioned to Phase 53
-state_head: e676c7f04a6b883c1d565bb36b636e074b69afc6
+last_activity_desc: Phase 53 complete, transitioned to Phase 54
+state_head: 61587878455d0e2e61b976f0bb883f94ed458161
 progress:
   total_phases: 7
-  completed_phases: 2
-  total_plans: 8
-  completed_plans: 8
-  percent: 29
+  completed_phases: 3
+  total_plans: 13
+  completed_plans: 13
+  percent: 43
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See: [.planning/PROJECT.md](file:///C:/Users/djdje/Deckify/.planning/PROJECT.md) (updated 2026-12-29)
 
 **Core value:** Rock-solid Spotify playback and responsive, reliable controller navigation on Steam Deck and Steam Machine without UI lag, broken images, or desynchronized playback states.
-**Current focus:** Phase 51 — CI Gate Recovery & Preemptive Backend Splits
+**Current focus:** Phase 53 — Backend Silent Breakages & Audio/PipeWire Hardening
 
 ## Current Position
 
-Phase: 53 — Backend Silent Breakages & Audio/PipeWire Hardening
+Phase: 54 — Frontend Core Consolidation, Controller UX & Modal Fixes
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-31 — Phase 52 complete, transitioned to Phase 53
+Last activity: 2026-12-31 — Phase 53 complete, transitioned to Phase 54
 
 
 ## Performance Metrics
@@ -65,6 +65,7 @@ Last activity: 2026-12-31 — Phase 52 complete, transitioned to Phase 53
 | 50.1.1 | 3 | - | - |
 | 51 | 3 | - | - |
 | 52 | 5 | - | - |
+| 53 | 5 | - | - |
 
 **Recent Trend:**
 - Last 5 plans (v0.7): 18m, 14m, 16m, 14m, 12m
@@ -263,7 +264,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-31T02:23:35.043Z
-Stopped at: Phase 53 context gathered
+Stopped at: Phase 53 complete, ready to plan Phase 54
 Resume file: .planning/phases/53-backend-silent-breakages-audio-pipewire-hardening/53-CONTEXT.md
 
 ## Operator Next Steps
