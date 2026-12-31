@@ -272,10 +272,10 @@ describe("Phase 49 Wave 1 Frontend Critical Fixes", () => {
   });
 
   describe("APP-05 / D-15: AccountsCard OAuth QR reuse", () => {
-    it("consumes startOAuth return value, opens QR modal with landing_url, and toasts errors", () => {
+    it("consumes startOAuth return value, opens shared OAuthQrModal with landing_url, and toasts errors", () => {
       const src = readRepoFile("src/features/settings/AccountsCard.tsx");
-      expect(src).toContain("QRCodeSVG");
-      expect(src).toContain("accounts-oauth-qr-modal");
+      expect(src).toContain("shared/components/OAuthQrModal");
+      expect(src).toContain("<OAuthQrModal");
       expect(src).toContain('const res = await rpcClient.startOAuth("qr", "add_account");');
       expect(src).toContain("setOauthQrUrl(landingUrl)");
       expect(src).toContain('showToast(String(res?.error || t("accounts.switchFailedToast")))');

@@ -289,12 +289,17 @@ describe("qamR12Gap50A", () => {
       });
       expect(mockRpc.switchProfile).not.toHaveBeenCalled();
 
-      // Add account option
+      // Add account option opens shared OAuthQrModal
       fireEvent.change(dropdown!, { target: { value: "__add_account__" } });
       await act(async () => {
         await flush();
       });
+      expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
       expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr", "add_account");
+      fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
+      await act(async () => {
+        await flush();
+      });
 
       // Successful switch
       mockRpc.switchProfile.mockResolvedValueOnce({ ok: true });

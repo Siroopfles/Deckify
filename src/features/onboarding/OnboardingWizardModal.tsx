@@ -5,6 +5,7 @@ import { FaCheck, FaHeadphones, FaMusic, FaSpotify, FaVolumeUp } from "react-ico
 import { rpcClient } from "../../core/rpcClient";
 import { SUPPORTED_LOCALES, SupportedLocale, useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { OAuthQrModal } from "../../shared/components/OAuthQrModal";
 import { OnboardingFooter } from "./OnboardingFooter";
 
 export interface OnboardingFlatpakStatus {
@@ -402,6 +403,36 @@ const OnboardingStepAudio: FC<{
   );
 };
 
+function useOnboardingActions(opts: {
+  dynamicGlow: boolean; setDynamicGlow: (v: boolean) => void;
+  engine: OnboardingEngine; setEngine: (v: OnboardingEngine) => void;
+  volume: number; setVolume: (v: number) => void;
+  audioQuality: OnboardingAudioQuality; setAudioQuality: (v: OnboardingAudioQuality) => void;
+  autoDucking: boolean; setAutoDucking: (v: boolean) => void;
+  setUiLanguage: (l: SupportedLocale) => void;
+  onStartLogin?: () => void | Promise<void>;
+  setLoginModalOpen: (v: boolean) => void;
+  showToast?: (msg: string) => void;
+}) {
+  return {
+    handleSelectLocale: (next: SupportedLocale) => { opts.setUiLanguage(next); void rpcClient.setSetting("ui_language", next).catch(() => undefined); },
+    handleToggleDynamicGlow: () => { const next = !opts.dynamicGlow; opts.setDynamicGlow(next); void rpcClient.setSetting("accent_theme", next ? "dynamic_album" : "spotify_green").catch(() => undefined); },
+    handleSelectEngine: (next: OnboardingEngine) => { opts.setEngine(next); void rpcClient.setSetting("audio_backend", next).catch(() => undefined); },
+    handleVolumeDelta: (delta: number) => { const next = clampVolumePercent(opts.volume + delta); opts.setVolume(next); void rpcClient.setVolume(next).catch(() => undefined); },
+    handleSelectQuality: (next: OnboardingAudioQuality) => { opts.setAudioQuality(next); void rpcClient.setSetting("audio_quality", next).catch(() => undefined); },
+    handleToggleDucking: () => { const next = !opts.autoDucking; opts.setAutoDucking(next); void rpcClient.setSetting("auto_ducking", next).catch(() => undefined); },
+    handleLoginClick: () => {
+      if (opts.onStartLogin) {
+        void Promise.resolve(opts.onStartLogin()).catch((err: unknown) => {
+          opts.showToast?.(err instanceof Error ? err.message : String(err));
+        });
+        return;
+      }
+      opts.setLoginModalOpen(true);
+    },
+  };
+}
+
 export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   isAuthenticated,
   initialEngine = "librespot",
@@ -424,15 +455,13 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
   const [audioQuality, setAudioQuality] = useState<OnboardingAudioQuality>(initialAudioQuality);
   const [autoDucking, setAutoDucking] = useState<boolean>(initialAutoDucking);
   const [saving, setSaving] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const flatpak = useOnboardingFlatpakInstaller(showToast, t);
-
-  const handleSelectLocale = (next: SupportedLocale) => { setUiLanguage(next); void rpcClient.setSetting("ui_language", next).catch(() => undefined); };
-  const handleToggleDynamicGlow = () => { const next = !dynamicGlow; setDynamicGlow(next); void rpcClient.setSetting("accent_theme", next ? "dynamic" : "spotify").catch(() => undefined); };
-  const handleSelectEngine = (next: OnboardingEngine) => { setEngine(next); void rpcClient.setSetting("audio_backend", next).catch(() => undefined); };
-  const handleVolumeDelta = (delta: number) => { const next = clampVolumePercent(volume + delta); setVolume(next); void rpcClient.setVolume(next).catch(() => undefined); };
-  const handleSelectQuality = (next: OnboardingAudioQuality) => { setAudioQuality(next); void rpcClient.setSetting("audio_quality", next).catch(() => undefined); };
-  const handleToggleDucking = () => { const next = !autoDucking; setAutoDucking(next); void rpcClient.setSetting("auto_ducking", next).catch(() => undefined); };
-  const handleLoginClick = () => { if (onStartLogin) void onStartLogin(); else void rpcClient.startOAuth("qr").catch(() => undefined); };
+  const actions = useOnboardingActions({
+    dynamicGlow, setDynamicGlow, engine, setEngine, volume, setVolume,
+    audioQuality, setAudioQuality, autoDucking, setAutoDucking,
+    setUiLanguage, onStartLogin, setLoginModalOpen, showToast,
+  });
 
   const handleSkip = async () => {
     /* v8 ignore start -- Skip button is disabled while saving */
@@ -466,10 +495,10 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
       <Focusable data-testid="onboarding-wizard-card" onCancelButton={onClose} style={{ width: "100%", maxWidth: 640, borderRadius: 16, background: "#161616", border: "1px solid rgba(255, 255, 255, 0.14)", boxShadow: "0 18px 48px rgba(0, 0, 0, 0.65)", padding: 22, color: "#FFFFFF", display: "flex", flexDirection: "column", gap: 16 }}>
         <OnboardingStepHeader step={step} />
         <div style={{ minHeight: 196, padding: 16, borderRadius: 12, background: "rgba(255, 255, 255, 0.04)", border: "1px solid rgba(255, 255, 255, 0.08)", display: "flex", flexDirection: "column", gap: 14 }}>
-          {step === 1 && <OnboardingStepLanguage locale={locale} dynamicGlow={dynamicGlow} onSelectLocale={handleSelectLocale} onToggleDynamicGlow={handleToggleDynamicGlow} />}
-          {step === 2 && <OnboardingStepLogin isAuthenticated={isAuthenticated} onLoginClick={handleLoginClick} />}
-          {step === 3 && <OnboardingStepEngine engine={engine} onSelectEngine={handleSelectEngine} flatpak={flatpak} />}
-          {step === 4 && <OnboardingStepAudio engine={engine} volume={volume} audioQuality={audioQuality} autoDucking={autoDucking} onVolumeDelta={handleVolumeDelta} onSelectQuality={handleSelectQuality} onToggleDucking={handleToggleDucking} />}
+          {step === 1 && <OnboardingStepLanguage locale={locale} dynamicGlow={dynamicGlow} onSelectLocale={actions.handleSelectLocale} onToggleDynamicGlow={actions.handleToggleDynamicGlow} />}
+          {step === 2 && <OnboardingStepLogin isAuthenticated={isAuthenticated} onLoginClick={actions.handleLoginClick} />}
+          {step === 3 && <OnboardingStepEngine engine={engine} onSelectEngine={actions.handleSelectEngine} flatpak={flatpak} />}
+          {step === 4 && <OnboardingStepAudio engine={engine} volume={volume} audioQuality={audioQuality} autoDucking={autoDucking} onVolumeDelta={actions.handleVolumeDelta} onSelectQuality={actions.handleSelectQuality} onToggleDucking={actions.handleToggleDucking} />}
         </div>
         <OnboardingFooter
           step={step} totalSteps={TOTAL_STEPS} saving={saving}
@@ -481,6 +510,9 @@ export const OnboardingWizardModal: FC<OnboardingWizardModalProps> = ({
           onFinish={() => void handleFinish()}
         />
       </Focusable>
+      {loginModalOpen && (
+        <OAuthQrModal open purpose="login" showToast={showToast} onClose={() => setLoginModalOpen(false)} onSuccess={() => { setLoginModalOpen(false); void onCompleted?.(); }} />
+      )}
     </div>
   );
 };

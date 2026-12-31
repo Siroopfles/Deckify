@@ -253,6 +253,7 @@ describe("QuickAccessMenu R4 gap closure", () => {
       await waitFor(() => expect(mockRpc.switchProfile).toHaveBeenCalledWith("p2"));
       fireEvent.change(sel, { target: { value: "__add_account__" } });
       await waitFor(() => expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr", "add_account"));
+      fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
     }
 
     // profiles_changed event

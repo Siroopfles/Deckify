@@ -29,6 +29,8 @@ vi.mock("../../core/rpcClient", () => ({
     setSetting: (...args: unknown[]) => mockSetSetting(...args),
     setVolume: (...args: unknown[]) => mockSetVolume(...args),
     startOAuth: (...args: unknown[]) => mockStartOAuth(...args),
+    getPendingClientId: vi.fn().mockResolvedValue({ ok: true, pending: false }),
+    getAuthStatus: vi.fn().mockResolvedValue({ authenticated: false, needs_reauth: false }),
     getSpotifyFlatpakStatus: (...args: unknown[]) => mockGetSpotifyFlatpakStatus(...args),
     startSpotifyFlatpakInstall: (...args: unknown[]) => mockStartSpotifyFlatpakInstall(...args),
     cancelSpotifyFlatpakInstall: (...args: unknown[]) => mockCancelSpotifyFlatpakInstall(...args),
@@ -125,7 +127,7 @@ describe("OnboardingWizardModal", () => {
     expect(mockSetSetting).toHaveBeenCalledWith("ui_language", "nl");
 
     fireEvent.click(screen.getByTestId("onboarding-dynamic-glow-toggle"));
-    expect(mockSetSetting).toHaveBeenCalledWith("accent_theme", "spotify");
+    expect(mockSetSetting).toHaveBeenCalledWith("accent_theme", "spotify_green");
 
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));
@@ -224,5 +226,18 @@ describe("OnboardingWizardModal", () => {
     unmount();
     expect(document.activeElement).toBe(prevBtn);
     prevBtn.remove();
+  });
+
+  it("opens shared OAuthQrModal when clicking login on Step 2 without onStartLogin (AUTH-06)", async () => {
+    mockStartOAuth.mockResolvedValueOnce({ ok: true, landing_url: "https://accounts.spotify.com/login" });
+    render(<OnboardingWizardModal {...makeProps({ isAuthenticated: false })} />);
+
+    fireEvent.click(screen.getByTestId("onboarding-next-btn"));
+    fireEvent.click(screen.getByTestId("onboarding-login-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("oauth-qr-modal")).not.toBeNull();
+    });
+    expect(mockStartOAuth).toHaveBeenCalledWith("qr", "login");
   });
 });

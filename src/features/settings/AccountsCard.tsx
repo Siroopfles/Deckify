@@ -9,11 +9,11 @@ import {
   FaTrash,
   FaUser,
 } from "react-icons/fa";
-import { QRCodeSVG } from "qrcode.react";
 import { rpcClient } from "../../core/rpcClient";
 import { useTranslation } from "../../i18n";
 import { DeckifyImage } from "../../shared/components/DeckifyImage";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
+import { OAuthQrModal } from "../../shared/components/OAuthQrModal";
 import { CARD_STYLE } from "./StorageDashboardCard";
 import { COMPACT_BTN_STYLE, useEscapeAndRestoreFocus } from "./settingsCards";
 
@@ -142,49 +142,6 @@ const RemoveAccountConfirmModal: FC<RemoveConfirmModalProps> = ({
           >
             {t("accounts.removeBtn")}
           </DeckifyPillButton>
-        </Focusable>
-      </Focusable>
-    </div>
-  );
-};
-
-interface OAuthQrModalProps {
-  landingUrl: string;
-  onClose: () => void;
-}
-
-function useQrModalCancel(modalRef: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
-  const onCloseRef = useRef(onClose);
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-  useEscapeAndRestoreFocus(modalRef, onClose);
-  useEffect(() => {
-    const el = modalRef.current;
-    const handleCancel = (e: Event) => {
-      e.preventDefault();
-      e.stopPropagation();
-      (e as unknown as { stopImmediatePropagation?: () => void }).stopImmediatePropagation?.();
-      onCloseRef.current();
-    };
-    el?.addEventListener?.("vgp_oncancel", handleCancel);
-    return () => { el?.removeEventListener?.("vgp_oncancel", handleCancel); };
-  }, [modalRef]);
-}
-
-const OAuthQrModal: FC<OAuthQrModalProps> = ({ landingUrl, onClose }) => {
-  const { t } = useTranslation();
-  const modalRef = useRef<HTMLDivElement | null>(null);
-  useQrModalCancel(modalRef, onClose);
-
-  return (
-    <div ref={modalRef} role="dialog" aria-modal="true" data-testid="accounts-oauth-qr-modal" style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.72)" }}>
-      <Focusable onCancelButton={onClose} style={{ width: 340, maxWidth: "90vw", borderRadius: 10, padding: 20, background: "var(--deckify-surface, #1C1C1C)", border: "1px solid var(--deckify-border, rgba(255,255,255,0.14))", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--deckify-accent, #1DB954)" }}>{t("accounts.addAccount")}</h3>
-        <div style={{ padding: 12, borderRadius: 8, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <QRCodeSVG value={landingUrl} size={180} />
-        </div>
-        <div data-testid="accounts-oauth-qr-url" style={{ fontSize: 11, opacity: 0.8, wordBreak: "break-all", textAlign: "center", maxWidth: "100%" }}>{landingUrl}</div>
-        <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "flex-end", width: "100%", gap: 8 }}>
-          <DeckifyPillButton data-testid="accounts-oauth-qr-close-btn" onClick={onClose} style={{ ...COMPACT_BTN_STYLE, borderRadius: 4 }}>{t("common.close")}</DeckifyPillButton>
         </Focusable>
       </Focusable>
     </div>
@@ -453,6 +410,19 @@ function useAccountsData(showToast: (msg: string) => void) {
   return { profiles, activeProfileId, maxProfiles, steamUsers, isSwitching, isBusy, setIsBusy, oauthQrUrl, setOauthQrUrl, loadData, handleSwitch, handleLinkSteamUser, startQrOAuthFlow };
 }
 
+const AccountsCardHeader: FC<{ count: number; title: string; countLabel: string }> = ({
+  count,
+  title,
+  countLabel,
+}) => (
+  <div data-count={count} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+    <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)" }}>{title}</h3>
+    <span data-testid="accounts-count-pill" style={{ fontSize: 12, fontWeight: 600, padding: "2px 8px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "var(--deckify-text-muted, #B8BCBF)", fontVariantNumeric: "tabular-nums" }}>
+      {countLabel}
+    </span>
+  </div>
+);
+
 export const AccountsCard: FC<AccountsCardProps> = ({
   showToast,
   onStartAddAccount,
@@ -501,12 +471,7 @@ export const AccountsCard: FC<AccountsCardProps> = ({
 
   return (
     <div data-testid="accounts-card" style={CARD_STYLE}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "var(--deckify-accent, #1DB954)" }}>{t("accounts.cardTitle")}</h3>
-        <span data-testid="accounts-count-pill" style={{ fontSize: 12, fontWeight: 600, padding: "2px 8px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "var(--deckify-text-muted, #B8BCBF)", fontVariantNumeric: "tabular-nums" }}>
-          {t("accounts.countPill", { count: data.profiles.length })}
-        </span>
-      </div>
+      <AccountsCardHeader count={data.profiles.length} title={t("accounts.cardTitle")} countLabel={t("accounts.countPill", { count: data.profiles.length })} />
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {data.profiles.map((profile) =>
           renderAccountProfileRow({
@@ -533,7 +498,7 @@ export const AccountsCard: FC<AccountsCardProps> = ({
         {atLimit ? <span data-testid="accounts-limit-hint" style={{ fontSize: 12, color: "var(--deckify-text-muted, #B8BCBF)" }}>{t("accounts.maxAccountsReached")}</span> : null}
       </Focusable>
       {removeTarget ? <RemoveAccountConfirmModal profileName={getProfileLabel(removeTarget)} isBusy={data.isBusy} onCancel={() => setRemoveTarget(null)} onConfirm={() => void handleConfirmRemove()} /> : null}
-      {data.oauthQrUrl ? <OAuthQrModal landingUrl={data.oauthQrUrl} onClose={() => data.setOauthQrUrl(null)} /> : null}
+      {data.oauthQrUrl ? <OAuthQrModal open purpose="add_account" initialLandingUrl={data.oauthQrUrl} title={t("accounts.addAccount")} showToast={showToast} onClose={() => data.setOauthQrUrl(null)} onSuccess={() => void data.loadData()} /> : null}
     </div>
   );
 };

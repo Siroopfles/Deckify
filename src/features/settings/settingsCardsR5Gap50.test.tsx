@@ -374,13 +374,13 @@ describe("settingsCardsR5Gap50", () => {
         expect(mockRpc.renameProfile).toHaveBeenCalledWith("p1", "Ace");
       });
 
-      // Open QR modal via add account button and close it
+      // Open shared OAuthQrModal via add account button and close it
       fireEvent.click(screen.getByTestId("accounts-add-btn"));
       await waitFor(() => {
-        expect(screen.getByTestId("accounts-oauth-qr-modal")).toBeTruthy();
+        expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
       });
-      fireEvent.click(screen.getByTestId("accounts-oauth-qr-close-btn"));
-      expect(screen.queryByTestId("accounts-oauth-qr-modal")).toBeNull();
+      fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
+      expect(screen.queryByTestId("oauth-qr-modal")).toBeNull();
 
       // Remove p2 via confirm modal
       fireEvent.click(screen.getByTestId("account-remove-btn-p2"));

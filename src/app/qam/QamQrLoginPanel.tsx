@@ -423,7 +423,7 @@ export interface PendingClientIdInfo {
 }
 
 interface QamAuthAndAlertsProps {
-  authenticated: boolean;
+  authenticated: boolean | null;
   needsReauth: boolean;
   qrUrl: string | null;
   onStartLogin: () => void;
@@ -560,7 +560,25 @@ export const QamAuthAndAlerts: FC<QamAuthAndAlertsProps> = ({
 
   return (
     <>
-      {(!authenticated || needsReauth) && (
+      {authenticated === null && (
+        <PanelSectionRow>
+          <div
+            data-testid="qam-auth-loading-skeleton"
+            aria-busy="true"
+            style={{
+              ...QAM_CARD_STYLE,
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              padding: "10px 12px",
+            }}
+          >
+            <div style={{ width: "55%", height: 10, borderRadius: 4, background: "rgba(255,255,255,0.12)" }} />
+            <div style={{ width: "85%", height: 10, borderRadius: 4, background: "rgba(255,255,255,0.08)" }} />
+          </div>
+        </PanelSectionRow>
+      )}
+      {authenticated !== null && (!authenticated || needsReauth) && (
         <>
           <PanelSectionRow>
             <div style={{ width: "100%", boxSizing: "border-box", padding: "6px 0", textAlign: "center" }}>

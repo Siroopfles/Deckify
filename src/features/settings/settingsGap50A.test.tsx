@@ -553,15 +553,15 @@ describe("AccountsCard branches", () => {
     fireEvent.click(screen.getByTestId("account-nickname-save-btn"));
     await waitFor(() => expect(mocks.renameProfile).toHaveBeenCalledWith("p1", "Alicia"));
 
-    // Reauth starts QR OAuth modal and closes on cancel/event
+    // Reauth starts shared OAuthQrModal and closes on cancel/event
     fireEvent.click(screen.getByTestId("account-reauth-btn-p1"));
-    await waitFor(() => expect(screen.getByTestId("accounts-oauth-qr-modal")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("accounts-oauth-qr-close-btn"));
-    await waitFor(() => expect(screen.queryByTestId("accounts-oauth-qr-modal")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
+    await waitFor(() => expect(screen.queryByTestId("oauth-qr-modal")).toBeNull());
 
     // profiles_changed event clears QR modal
     fireEvent.click(screen.getByTestId("account-reauth-btn-p1"));
-    await waitFor(() => expect(screen.getByTestId("accounts-oauth-qr-modal")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy());
     const cb = eventHandlers.get("profiles_changed");
     cb?.({ profiles: [], active_profile_id: "p2" });
 

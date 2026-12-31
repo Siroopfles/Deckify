@@ -696,19 +696,19 @@ describe("AccountsCard", () => {
       expect(mockRpc.renameProfile).toHaveBeenCalledWith("p1", "Alice Pro");
     });
 
-    // Add account triggers QR OAuth modal
+    // Add account triggers shared OAuthQrModal
     fireEvent.click(screen.getByTestId("accounts-add-btn"));
     await waitFor(() => {
-      expect(screen.getByTestId("accounts-oauth-qr-modal")).toBeTruthy();
+      expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
     });
-    expect(screen.getByTestId("accounts-oauth-qr-url").textContent).toBe("https://deckify.local/oauth");
+    expect(screen.getByTestId("oauth-qr-url").textContent).toBe("https://deckify.local/oauth");
 
     // Close QR modal via vgp_oncancel
-    const qrModal = screen.getByTestId("accounts-oauth-qr-modal");
+    const qrModal = screen.getByTestId("oauth-qr-modal");
     act(() => {
       qrModal.dispatchEvent(new Event("vgp_oncancel", { bubbles: true, cancelable: true }));
     });
-    expect(screen.queryByTestId("accounts-oauth-qr-modal")).toBeNull();
+    expect(screen.queryByTestId("oauth-qr-modal")).toBeNull();
 
     // Remove account modal: open -> cancel -> open -> confirm
     fireEvent.click(screen.getByTestId("account-remove-btn-p2"));

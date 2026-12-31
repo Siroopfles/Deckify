@@ -433,12 +433,13 @@ describe("OnboardingWizardModal R6 gap coverage", () => {
     fireEvent.click(screen.getByTestId("onboarding-locale-nl"));
     expect(mockRpc.setSetting).toHaveBeenCalledWith("ui_language", "nl");
     fireEvent.click(screen.getByTestId("onboarding-dynamic-glow-toggle"));
-    expect(mockRpc.setSetting).toHaveBeenCalledWith("accent_theme", "spotify");
+    expect(mockRpc.setSetting).toHaveBeenCalledWith("accent_theme", "spotify_green");
 
     // Step 2: login
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));
     fireEvent.click(screen.getByTestId("onboarding-login-btn"));
-    expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr");
+    expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr", "login");
+    fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
 
     // Step 3: engine + flatpak installer
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));

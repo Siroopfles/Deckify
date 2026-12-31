@@ -214,10 +214,12 @@ describe("OnboardingWizardModal R8 gap coverage", () => {
       fireEvent.click(screen.getByTestId("onboarding-login-btn"));
       expect(onStartLogin).toHaveBeenCalledTimes(1);
 
-      // Step 2: login without onStartLogin falls back to startOAuth("qr")
+      // Step 2: login without onStartLogin opens shared OAuthQrModal
       rerender(<OnboardingWizardModal isAuthenticated={false} onClose={onClose} />);
       fireEvent.click(screen.getByTestId("onboarding-login-btn"));
-      expect(mocks.startOAuth).toHaveBeenCalledWith("qr");
+      expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
+      expect(mocks.startOAuth).toHaveBeenCalledWith("qr", "login");
+      fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
 
       // Step 3 -> select librespot -> Step 4 -> volume down -> Back -> Step 3
       fireEvent.click(screen.getByTestId("onboarding-next-btn"));

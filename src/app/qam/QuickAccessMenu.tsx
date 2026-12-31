@@ -4,6 +4,7 @@ import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { usePlaybackClock } from "../../shared/hooks/usePlaybackClock";
 import { DeckifyPillButton, formatMs } from "../../shared/components/InteractiveRow";
 import { DeckifyErrorBoundary } from "../../shared/components/DeckifyErrorBoundary";
+import { OAuthQrModal } from "../../shared/components/OAuthQrModal";
 import { shouldAcceptSeq } from "../../shared/hooks/usePlaybackStatus";
 import { isSpokenContent } from "../../shared/utils/playback";
 import { getThemeCssVars, registerThemeDocument, useAccentTheme } from "../../core/themeBus";
@@ -135,9 +136,11 @@ function useQamState() {
   const [shuffleState, setShuffleState] = useState<boolean>(false);
   const [repeatState, setRepeatState] = useState<"off" | "context" | "track">("off");
   const [isLiked, setIsLiked] = useState<boolean>(false);
-  const [authenticated, setAuthenticated] = useState<boolean>(false);
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [needsReauth, setNeedsReauth] = useState<boolean>(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [addAccountModalOpen, setAddAccountModalOpen] = useState<boolean>(false);
+  const authExpiredToastShownRef = useRef<boolean>(false);
   const [pendingClientId, setPendingClientId] = useState<PendingClientIdInfo | null>(null);
   const pendingClientIdConfirmedRef = useRef<boolean>(false);
   const [isDucked, setIsDucked] = useState<boolean>(false);
@@ -175,7 +178,8 @@ function useQamState() {
     durationMs, setDurationMs, volume, setVolume, devices, setDevices,
     activeDeviceId, setActiveDeviceId, shuffleState, setShuffleState,
     repeatState, setRepeatState, isLiked, setIsLiked, authenticated, setAuthenticated,
-    needsReauth, setNeedsReauth, qrUrl, setQrUrl, pendingClientId, setPendingClientId,
+    needsReauth, setNeedsReauth, qrUrl, setQrUrl, addAccountModalOpen, setAddAccountModalOpen,
+    authExpiredToastShownRef, pendingClientId, setPendingClientId,
     pendingClientIdConfirmedRef, isDucked, setIsDucked,
     effectiveVolume, setEffectiveVolume, hasGameOverride, setHasGameOverride,
     activeGameAppId, setActiveGameAppId, contextUri, setContextUri,
@@ -216,9 +220,12 @@ async function syncQamAuthAndPending(st: QamState, mountedRef: { current: boolea
   if (auth) {
     st.setAuthenticated(auth.authenticated);
     st.setNeedsReauth(auth.needs_reauth);
-    if (auth.authenticated && !auth.needs_reauth && st.qrUrl) {
-      st.setQrUrl(null);
-      st.setPendingClientId(null);
+    if (auth.authenticated && !auth.needs_reauth) {
+      st.authExpiredToastShownRef.current = false;
+      if (st.qrUrl) {
+        st.setQrUrl(null);
+        st.setPendingClientId(null);
+      }
     }
   }
   // Gap-fix 47-02: lightweight pending check, only while the QR login
@@ -351,11 +358,12 @@ async function handleQamProfileSwitch(params: {
   setActiveProfileId: (id: string) => void;
   setIsSwitching: (b: boolean) => void;
   onSwitched: () => void;
+  onAddAccount: () => void;
   t: ReturnType<typeof useTranslation>["t"];
 }): Promise<void> {
-  const { targetId, activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, t } = params;
+  const { targetId, activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, onAddAccount, t } = params;
   if (targetId === "__add_account__") {
-    await rpcClient.startOAuth("qr", "add_account");
+    onAddAccount();
     return;
   }
   if (!targetId || targetId === activeProfileId) return;
@@ -378,7 +386,7 @@ async function handleQamProfileSwitch(params: {
   }
 }
 
-const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
+const QamProfileSwitcher: FC<{ onSwitched: () => void; onAddAccount: () => void }> = ({ onSwitched, onAddAccount }) => {
   const { t } = useTranslation();
   const [profiles, setProfiles] = useState<QamProfileEntry[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>("");
@@ -421,7 +429,7 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
       <PanelSectionRow>
         <DeckifyPillButton
           data-testid="qam-add-account-btn"
-          onClick={() => void rpcClient.startOAuth("qr", "add_account")}
+          onClick={onAddAccount}
           style={{ width: "100%", minHeight: 36, fontSize: 12, fontWeight: 600 }}
         >
           {t("accounts.addAccount")}
@@ -445,7 +453,7 @@ const QamProfileSwitcher: FC<{ onSwitched: () => void }> = ({ onSwitched }) => {
         rgOptions={options}
         selectedOption={activeProfileId}
         onChange={(opt) => void handleQamProfileSwitch({
-          targetId: String(opt.data ?? ""), activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, t,
+          targetId: String(opt.data ?? ""), activeProfileId, profiles, setActiveProfileId, setIsSwitching, onSwitched, onAddAccount, t,
         })}
       />
     </PanelSectionRow>
@@ -537,7 +545,7 @@ function renderQamSections({
   const hasQuarantinedFeature = featureStatuses.some((f) => Boolean(f.quarantined));
   return (
     <PanelSection title="Deckify">
-      <QamProfileSwitcher onSwitched={handleProfileSwitched} />
+      <QamProfileSwitcher onSwitched={handleProfileSwitched} onAddAccount={() => s.setAddAccountModalOpen(true)} />
       <QamStatusBanner
         fsmState={s.fsmState} fsmReason={s.fsmReason} deviceScope={s.deviceScope}
         remoteDeviceName={s.remoteDeviceName} activeBackend={s.settings.audio_backend || "librespot"}
@@ -621,6 +629,29 @@ export const QuickAccessMenu: FC = () => {
   }, [refreshStatus]);
   useQamEventSubscriptions({ ...s, dockToastEnabledRef, resilienceToastEnabledRef });
 
+  const { authExpiredToastShownRef, setAuthenticated, setNeedsReauth, setPendingClientId, setQrUrl } = s;
+  useEffect(() => {
+    const unsubComplete = addEventListener("oauth_complete", () => {
+      authExpiredToastShownRef.current = false;
+      setAuthenticated(true);
+      setNeedsReauth(false);
+      setQrUrl(null);
+      setPendingClientId(null);
+      void refreshStatus();
+    });
+    const unsubExpired = addEventListener("auth_expired", () => {
+      setAuthenticated(false);
+      if (!authExpiredToastShownRef.current) {
+        authExpiredToastShownRef.current = true;
+        toaster.toast({ title: "Deckify", body: "Sessie verlopen — log opnieuw in", duration: 4000 });
+      }
+    });
+    return () => {
+      removeEventListener("oauth_complete", unsubComplete);
+      removeEventListener("auth_expired", unsubExpired);
+    };
+  }, [refreshStatus, authExpiredToastShownRef, setAuthenticated, setNeedsReauth, setPendingClientId, setQrUrl]);
+
   const showActionError = useCallback((message?: string | null) => {
     toaster.toast({ title: "Deckify", body: `Action failed: ${message || "Request failed"}. Try again in a moment.`, duration: 3000 });
   }, []);
@@ -653,6 +684,17 @@ export const QuickAccessMenu: FC = () => {
           t,
         })}
       </DeckifyErrorBoundary>
+      {s.addAccountModalOpen && (
+        <OAuthQrModal
+          open
+          purpose="add_account"
+          onClose={() => s.setAddAccountModalOpen(false)}
+          onSuccess={() => {
+            s.authExpiredToastShownRef.current = false;
+            void refreshStatus();
+          }}
+        />
+      )}
     </div>
   );
 };

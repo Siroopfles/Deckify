@@ -181,13 +181,36 @@ describe("AccountsCard & StorageDashboardCard", () => {
     mockRpc.removeProfile.mockResolvedValue({ ok: true });
   });
 
-  it("enforces DeckifyImage, flow-children='horizontal', and zero autoFocus / raw img tags", () => {
+  it("enforces DeckifyImage, flow-children='horizontal', shared OAuthQrModal, and zero autoFocus / raw img tags", () => {
     const src = readFileSync(resolve(__dirname, "AccountsCard.tsx"), "utf-8");
     expect(src).toContain('flow-children="horizontal"');
     expect(src).not.toContain('flow-children="row"');
     expect(src).not.toMatch(/autoFocus\s*(=|\s*\/?>)/);
     expect(src).not.toMatch(/<img\b/);
     expect(src).toContain("DeckifyImage");
+    expect(src).toContain("shared/components/OAuthQrModal");
+    expect(src).not.toContain("accounts-oauth-qr-modal");
+  });
+
+  it("opens shared OAuthQrModal when clicking Add Account (AUTH-06)", async () => {
+    mockRpc.startOAuth.mockResolvedValueOnce({ ok: true, landing_url: "https://accounts.spotify.com/login" });
+    const { AccountsCard } = await import("./AccountsCard");
+    const showToast = vi.fn();
+    renderComponent(AccountsCard, { showToast });
+    for (const eff of effectCallbacks) eff();
+    await flush();
+
+    let tree = renderComponent(AccountsCard, { showToast });
+    const addBtn = findAll(tree, (v) => v.props["data-testid"] === "accounts-add-btn")[0];
+    expect(addBtn.props.disabled).toBe(false);
+    await (addBtn.props.onClick as () => Promise<void>)();
+    await flush();
+
+    expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr", "add_account");
+    tree = renderComponent(AccountsCard, { showToast });
+    const qrModal = findAll(tree, (v) => typeof v.type === "function" && v.type.name === "OAuthQrModal");
+    expect(qrModal.length).toBe(1);
+    expect(qrModal[0].props.initialLandingUrl).toBe("https://accounts.spotify.com/login");
   });
 
   it("renders profiles with DeckifyImage avatars, switches with toast, and handles 1:1 Steam link reassignment", async () => {

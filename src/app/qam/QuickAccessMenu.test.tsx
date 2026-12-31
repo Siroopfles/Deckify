@@ -365,4 +365,63 @@ describe("QuickAccessMenu & GameSessions AppLifetime (RTL)", () => {
 
     plugin.onDismount?.();
   });
+
+  it("shows loading skeleton while authenticated === null and never flashes QR prompt (AUTH-07)", async () => {
+    let resolveAuth!: (val: unknown) => void;
+    mockGetAuthStatus.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveAuth = resolve; }),
+    );
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+    const Content = plugin.content.type;
+
+    const { unmount } = render(<Content />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(screen.queryByTestId("qam-auth-loading-skeleton")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Show Login QR Code" })).toBeNull();
+
+    await act(async () => {
+      resolveAuth({ authenticated: true, needs_reauth: false });
+      await flushMicrotasks();
+    });
+    expect(screen.queryByTestId("qam-auth-loading-skeleton")).toBeNull();
+
+    unmount();
+    plugin.onDismount?.();
+  });
+
+  it("deduplicates auth_expired toast and restores authenticated state on oauth_complete (AUTH-07)", async () => {
+    await import("../../index");
+    const plugin = capturedPluginFactory!();
+    const Content = plugin.content.type;
+
+    const { unmount } = render(<Content />);
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    mockToasterToast.mockClear();
+
+    await act(async () => {
+      for (const cb of apiListeners.auth_expired ?? []) cb(undefined);
+      for (const cb of apiListeners.auth_expired ?? []) cb(undefined);
+      await flushMicrotasks();
+    });
+
+    expect(screen.queryByRole("button", { name: "Show Login QR Code" })).not.toBeNull();
+    const expiredToasts = mockToasterToast.mock.calls.filter(
+      (call) => call[0]?.body === "Sessie verlopen — log opnieuw in",
+    );
+    expect(expiredToasts).toHaveLength(1);
+
+    await act(async () => {
+      for (const cb of apiListeners.oauth_complete ?? []) cb(undefined);
+      await flushMicrotasks();
+    });
+    expect(screen.queryByRole("button", { name: "Show Login QR Code" })).toBeNull();
+
+    unmount();
+    plugin.onDismount?.();
+  });
 });

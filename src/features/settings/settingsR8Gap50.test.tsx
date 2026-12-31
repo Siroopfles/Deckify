@@ -237,12 +237,12 @@ describe("settingsR8Gap50", () => {
       fireEvent.change(pickerP2 as HTMLSelectElement, { target: { value: "76561198000000002" } });
       await waitFor(() => expect(showToast).toHaveBeenCalledWith("Link denied"));
 
-      // Reauth opens QR modal, closed by vgp_oncancel
+      // Reauth opens shared OAuthQrModal, closed by vgp_oncancel
       fireEvent.click(screen.getByTestId("account-reauth-btn-p1"));
-      await waitFor(() => expect(screen.getByTestId("accounts-oauth-qr-modal")).toBeTruthy());
-      const modal = screen.getByTestId("accounts-oauth-qr-modal");
+      await waitFor(() => expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy());
+      const modal = screen.getByTestId("oauth-qr-modal");
       modal.dispatchEvent(new Event("vgp_oncancel", { bubbles: false, cancelable: true }));
-      await waitFor(() => expect(screen.queryByTestId("accounts-oauth-qr-modal")).toBeNull());
+      await waitFor(() => expect(screen.queryByTestId("oauth-qr-modal")).toBeNull());
 
       // Reauth QR failure + throw
       mockRpc.startOAuth.mockResolvedValueOnce({ ok: false, error: "OAuth down" });

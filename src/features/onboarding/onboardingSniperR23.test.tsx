@@ -118,7 +118,7 @@ describe("OnboardingWizardModal sniper R23", () => {
     fireEvent.click(toggle);
 
     expect(toggle.textContent).toContain("ON");
-    expect(mockSetSetting).toHaveBeenCalledWith("accent_theme", "dynamic");
+    expect(mockSetSetting).toHaveBeenCalledWith("accent_theme", "dynamic_album");
   });
 
   it("swallows setSetting rejection when selecting engine on step 3", async () => {

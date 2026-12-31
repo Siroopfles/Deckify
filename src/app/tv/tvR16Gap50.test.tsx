@@ -631,11 +631,13 @@ describe("tvR16Gap50", () => {
       h.rpcMocks.setSetting.mockRejectedValueOnce(new Error("glow fail"));
       fireEvent.click(screen.getByTestId("onboarding-dynamic-glow-toggle"));
 
-      // Step 2: login fallback to startOAuth when onStartLogin omitted
+      // Step 2: login opens shared OAuthQrModal when onStartLogin omitted
       fireEvent.click(screen.getByTestId("onboarding-next-btn"));
       h.rpcMocks.startOAuth.mockRejectedValueOnce(new Error("oauth fail"));
       fireEvent.click(screen.getByTestId("onboarding-login-btn"));
-      expect(h.rpcMocks.startOAuth).toHaveBeenCalledWith("qr");
+      expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
+      expect(h.rpcMocks.startOAuth).toHaveBeenCalledWith("qr", "login");
+      fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
 
       // Step 3: flatpak installer events, install error branches, cancel
       fireEvent.click(screen.getByTestId("onboarding-next-btn"));

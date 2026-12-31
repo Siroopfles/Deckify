@@ -251,9 +251,11 @@ describe("OnboardingWizardModal R3 coverage", () => {
     fireEvent.click(screen.getByTestId("onboarding-dynamic-glow-toggle"));
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));
 
-    // Step 2: login via default startOAuth
+    // Step 2: login via shared OAuthQrModal
     fireEvent.click(screen.getByTestId("onboarding-login-btn"));
-    expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr");
+    expect(screen.getByTestId("oauth-qr-modal")).toBeTruthy();
+    expect(mockRpc.startOAuth).toHaveBeenCalledWith("qr", "login");
+    fireEvent.click(screen.getByTestId("oauth-qr-close-btn"));
     fireEvent.click(screen.getByTestId("onboarding-next-btn"));
 
     // Step 3: engine switch & flatpak installer

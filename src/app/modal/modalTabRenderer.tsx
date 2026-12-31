@@ -361,7 +361,7 @@ function renderOnboardingOverlay(b: ModalBundle) {
       key="onboarding-wizard-overlay"
       isAuthenticated={Boolean(core.playback.status?.authenticated)}
       initialEngine={(data.audioBackend === "spotify_client" ? "spotify_client" : "librespot") as OnboardingEngine}
-      initialDynamicGlow={settings?.accent_theme !== "spotify"}
+      initialDynamicGlow={settings?.accent_theme === "dynamic_album" || settings?.accent_theme === "dynamic"}
       initialVolume={typeof core.playback.status?.volume === "number" ? core.playback.status.volume : 70}
       initialAudioQuality={(settings?.audio_quality as OnboardingAudioQuality | undefined) ?? "320"}
       initialAutoDucking={settings?.auto_ducking !== false}
