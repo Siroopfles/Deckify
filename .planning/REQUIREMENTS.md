@@ -32,12 +32,12 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 
 ### Listening Features Completion & Upgrades (`FEAT`)
 
-- [ ] **FEAT-01**: User can jump from `NowPlayingTab` directly to Artist, Album, and active Playlist/Show context via separate D-pad focusable chips (on-demand fetch with zero hover prefetch, preserving `navigationHistoryRef` backstack).
-- [ ] **FEAT-02**: `Sidebar` mini-player provides direct, focus-safe context jump / navigation to Now Playing and its context while preserving `Y` for `TrackActionModal`.
-- [ ] **FEAT-03**: `LyricsResultSchema` (SSOT codegen) accepts `klyric` and `tlyric`; `modalDataHelpers.ts` and `modalTabRenderer.tsx` wire both fields and persisted karaoke/translation toggles into `LyricsTab` and `TvSplitView`.
-- [ ] **FEAT-04**: Active `klyric` line animates smoothly on the source line only (line-level fade for translation/romanization, rAF suspended in Eco/hidden state), and `DeckifyOverlay` supports an optional translation line via discrete `setTimeout` while passing `duration_sec` in seconds (not ms) to `get_lyrics`.
-- [ ] **FEAT-05**: Opt-in NetEase enrichment (cached in `.lrc` disk cache, guarded by `CircuitBreaker` and duration sanity check, skipped in Travel Mode) populates `klyric`/`tlyric` when LRCLIB returns synced lyrics without them.
-- [ ] **FEAT-06**: Podcast Chapters use a strict timestamp parser (no mid-sentence false positives), HTML tag/entity stripping on `html_description`, live `useClockPosition` active highlight, calculated durations, 3s-smart Prev/Next chapter skip, and zero-API chapter preview badges in `PodcastsTab`.
+- [x] **FEAT-01**: User can jump from `NowPlayingTab` directly to Artist, Album, and active Playlist/Show context via separate D-pad focusable chips (on-demand fetch with zero hover prefetch, preserving `navigationHistoryRef` backstack).
+- [x] **FEAT-02**: `Sidebar` mini-player provides direct, focus-safe context jump / navigation to Now Playing and its context while preserving `Y` for `TrackActionModal`.
+- [x] **FEAT-03**: `LyricsResultSchema` (SSOT codegen) accepts `klyric` and `tlyric`; `modalDataHelpers.ts` and `modalTabRenderer.tsx` wire both fields and persisted karaoke/translation toggles into `LyricsTab` and `TvSplitView`.
+- [x] **FEAT-04**: Active `klyric` line animates smoothly on the source line only (line-level fade for translation/romanization, rAF suspended in Eco/hidden state), and `DeckifyOverlay` supports an optional translation line via discrete `setTimeout` while passing `duration_sec` in seconds (not ms) to `get_lyrics`.
+- [x] **FEAT-05**: Opt-in NetEase enrichment (cached in `.lrc` disk cache, guarded by `CircuitBreaker` and duration sanity check, skipped in Travel Mode) populates `klyric`/`tlyric` when LRCLIB returns synced lyrics without them.
+- [x] **FEAT-06**: Podcast Chapters use a strict timestamp parser (no mid-sentence false positives), HTML tag/entity stripping on `html_description`, live `useClockPosition` active highlight, calculated durations, 3s-smart Prev/Next chapter skip, and zero-API chapter preview badges in `PodcastsTab`.
 
 ### Controller UX, Modals & Performance (`UX`)
 
@@ -112,12 +112,12 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 | AUDIO-06 | Phase 53 | Complete |
 | AUDIO-07 | Phase 52 | Complete |
 | AUDIO-08 | Phase 53 | Complete |
-| FEAT-01 | Phase 55 | Pending |
-| FEAT-02 | Phase 55 | Pending |
-| FEAT-03 | Phase 55 | Pending |
-| FEAT-04 | Phase 55 | Pending |
-| FEAT-05 | Phase 55 | Pending |
-| FEAT-06 | Phase 55 | Pending |
+| FEAT-01 | Phase 55 | Complete |
+| FEAT-02 | Phase 55 | Complete |
+| FEAT-03 | Phase 55 | Complete |
+| FEAT-04 | Phase 55 | Complete |
+| FEAT-05 | Phase 55 | Complete |
+| FEAT-06 | Phase 55 | Complete |
 | UX-01 | Phase 54 | Complete |
 | UX-02 | Phase 54 | Complete |
 | UX-03 | Phase 54 | Complete |
