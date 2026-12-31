@@ -432,6 +432,9 @@ class SettingsRpcMixin:
     async def _ensure_token(self) -> str | None:
         return await oauth_server._ensure_token(self)
 
+    async def _backfill_active_profile_metadata(self) -> dict[str, Any]:
+        return await oauth_server.backfill_active_profile_metadata(self)
+
     @rpc_safe
     async def get_locale(self, code: str) -> dict[str, Any]:
         """Return a bundled locale dictionary by strict allowlist code."""

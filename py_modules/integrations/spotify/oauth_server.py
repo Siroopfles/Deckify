@@ -382,13 +382,28 @@ async def _handle_oauth_callback(self, query: str, writer: asyncio.StreamWriter)
         await _complete_oauth_callback(self, code, verifier, writer)
 
 
+def _resolve_active_client_id(plugin: Any) -> str:
+    """Resolve spotify_client_id with active profile taking precedence over global settings."""
+    pm = getattr(plugin, "_profiles_manager", None)
+    if pm is not None:
+        try:
+            active_profile = pm.get_active_profile()
+        except Exception:
+            active_profile = None
+        if isinstance(active_profile, dict):
+            profile_cid = str(active_profile.get("spotify_client_id") or "").strip()
+            if profile_cid:
+                return profile_cid
+    return str(plugin._settings.get("spotify_client_id", "") or "").strip()
+
+
 async def _complete_oauth_callback(self, code: str, verifier: str, writer: asyncio.StreamWriter):
     try:
 
         purpose = getattr(self, "_oauth_purpose", "login")
         client_id = (
             (getattr(self, "_oauth_client_id", None) if purpose == "add_account" else None)
-            or self._settings.get("spotify_client_id", "")
+            or _resolve_active_client_id(self)
         ).strip()
         token_data = await _m("_exec", _exec)(_spotify_token_request, {
             "grant_type": "authorization_code",
@@ -423,7 +438,35 @@ async def _complete_oauth_callback(self, code: str, verifier: str, writer: async
         self._settings["refresh_token"] = self._refresh_token
         self._settings["token_expires_at"] = self._token_expires_at
         self._settings["scopes_version"] = CURRENT_SCOPES_VERSION
+        if client_id:
+            self._settings["spotify_client_id"] = client_id
         _m("_save_settings", _save_settings)(self._settings)
+
+        token_payload = {
+            "access_token": self._access_token,
+            "refresh_token": self._refresh_token,
+            "token_expires_at": self._token_expires_at,
+        }
+        pm = getattr(self, "_profiles_manager", None)
+        if pm is not None:
+            active_id = pm.get_active_profile_id()
+            target_pid = active_id or "default"
+            with contextlib.suppress(Exception):
+                pm.upsert_profile(
+                    profile_id=target_pid,
+                    tokens=token_payload,
+                    spotify_client_id=client_id,
+                    scopes_version=CURRENT_SCOPES_VERSION,
+                    make_active=True,
+                )
+            with contextlib.suppress(Exception):
+                await decky.emit(
+                    "profiles_changed",
+                    {
+                        "active_profile_id": pm.get_active_profile_id(),
+                        "profiles": pm.list_profiles(),
+                    },
+                )
 
         await self._send_html(writer, 200, _completion_page_html("Authorization Successful"))
         self._start_api_poll()
@@ -537,20 +580,18 @@ def _update_active_profile_tokens(plugin: Any, updates: dict[str, Any], action: 
 
 
 async def _ensure_token(self) -> str | None:
-    if not self._access_token:
-        return None
-    if _m("time", time).time() < self._token_expires_at:
+    if self._access_token and _m("time", time).time() < self._token_expires_at:
         return self._access_token
     if not self._refresh_token:
         return None
     async with _get_token_lifecycle_lock(self):
         # Double-check after acquiring lock — another coroutine may have refreshed
-        if _m("time", time).time() < self._token_expires_at:
+        if self._access_token and _m("time", time).time() < self._token_expires_at:
             return self._access_token
         if not self._refresh_token or _m("time", time).monotonic() < self._token_retry_at:
             return None
         try:
-            client_id = self._settings.get("spotify_client_id", "").strip()
+            client_id = _resolve_active_client_id(self)
             token_data = await _m("_exec", _exec)(_spotify_token_request, {
                 "grant_type": "refresh_token",
                 "refresh_token": self._refresh_token,
@@ -633,6 +674,17 @@ async def handle_active_steam_user(plugin: Any, steam_id64: str) -> dict[str, An
         get_fsm=get_playback_fsm,
         emit=decky.emit,
         get_lock=_get_token_lifecycle_lock,
+        decky_mod=decky,
+    )
+
+
+async def backfill_active_profile_metadata(plugin: Any) -> dict[str, Any]:
+    """One-shot /v1/me metadata backfill for legacy-migrated 'default' profile."""
+    return await _oauth_profiles.backfill_active_profile_metadata(
+        plugin,
+        m_fn=_m,
+        exec_fn=_exec,
+        api_request_fn=_spotify_api_request,
         decky_mod=decky,
     )
 

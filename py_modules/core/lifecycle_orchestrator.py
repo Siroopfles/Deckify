@@ -103,8 +103,9 @@ async def run_plugin_main(
     # Start all optional subsystems via FeatureRegistry with per-feature quarantine
     await plugin._feature_registry.start_all()
 
-    if plugin._access_token:
+    if plugin._access_token or plugin._refresh_token:
         plugin._start_api_poll()
+        _schedule_legacy_profile_backfill(plugin, decky_mod)
     await plugin._sync_native_spotify_folders()
     if plugin._settings.get("audio_backend") == "spotify_client":
         await plugin.start_spotify_client()
@@ -131,15 +132,23 @@ def _init_storage(plugin: Any, decky_mod: Any, settings_dir: str) -> None:
 
 def _init_profiles_and_local_media(plugin: Any, decky_mod: Any, settings_dir: str) -> None:
     plugin._profiles_manager = ProfileManager(settings_dir)
+    active_profile: dict[str, Any] | None = None
     try:
         plugin._profiles_manager.load_or_migrate(legacy_settings=plugin._settings)
         active_pid = plugin._profiles_manager.get_active_profile_id()
         if active_pid and getattr(plugin, "_storage", None) is not None:
             plugin._storage.set_active_profile_id(active_pid)
         active_tokens = plugin._profiles_manager.get_tokens(active_pid) if active_pid else {}
+        active_profile = plugin._profiles_manager.get_active_profile() if active_pid else None
     except Exception as exc:
         decky_mod.logger.warning("ProfileManager initialization failed: %s", exc)
         active_tokens = {}
+    if isinstance(active_profile, dict):
+        if "scopes_version" in active_profile and not isinstance(active_profile.get("scopes_version"), bool):
+            plugin._settings["scopes_version"] = int(active_profile.get("scopes_version") or 0)
+        profile_client_id = str(active_profile.get("spotify_client_id") or "").strip()
+        if profile_client_id:
+            plugin._settings["spotify_client_id"] = profile_client_id
     plugin._access_token = active_tokens.get("access_token") or plugin._settings.get("access_token")
     plugin._refresh_token = active_tokens.get("refresh_token") or plugin._settings.get("refresh_token")
     plugin._token_expires_at = active_tokens.get("token_expires_at") or plugin._settings.get("token_expires_at", 0)
@@ -150,6 +159,29 @@ def _init_profiles_and_local_media(plugin: Any, decky_mod: Any, settings_dir: st
     plugin._local_player = LocalPlayerManager(plugin)
     if getattr(plugin, "_ctx", None) is not None:
         plugin._ctx.services["local_player"] = plugin._local_player
+
+
+def _schedule_legacy_profile_backfill(plugin: Any, decky_mod: Any) -> None:
+    """Schedule one-shot /v1/me metadata backfill for legacy-migrated 'default' profiles."""
+    pm = getattr(plugin, "_profiles_manager", None)
+    backfill_fn = getattr(plugin, "_backfill_active_profile_metadata", None)
+    if pm is None or not callable(backfill_fn):
+        return
+    try:
+        active_profile = pm.get_active_profile()
+    except Exception as exc:
+        decky_mod.logger.debug("Legacy profile lookup failed: %s", exc)
+        return
+    if (
+        isinstance(active_profile, dict)
+        and active_profile.get("profile_id") == "default"
+        and not active_profile.get("spotify_user_id")
+    ):
+        supervisor = getattr(plugin, "_supervisor", None)
+        if supervisor is not None and hasattr(supervisor, "spawn"):
+            supervisor.spawn("legacy_profile_backfill", backfill_fn, restart=False)
+        else:
+            asyncio.create_task(backfill_fn())
 
 
 async def _restore_audio_state(

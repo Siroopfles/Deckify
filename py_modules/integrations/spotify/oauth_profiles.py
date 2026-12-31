@@ -217,8 +217,10 @@ async def switch_active_profile(
         plugin._token_retry_at = 0
         settings = getattr(plugin, "_settings", None)
         if isinstance(settings, dict):
+            if "scopes_version" in target_public and not isinstance(target_public.get("scopes_version"), bool):
+                settings["scopes_version"] = int(target_public.get("scopes_version") or 0)
             profile_client_id = str(
-                target_tokens.get("spotify_client_id") or target_public.get("spotify_client_id") or ""
+                target_public.get("spotify_client_id") or target_tokens.get("spotify_client_id") or ""
             ).strip()
             if profile_client_id:
                 settings["spotify_client_id"] = profile_client_id
@@ -293,3 +295,51 @@ async def handle_active_steam_user(
             emit=emit, get_lock=get_lock, decky_mod=decky_mod,
         )
     return {**res, "switched": bool(res.get("ok")), "steam_id64": clean_id}
+
+
+async def backfill_active_profile_metadata(
+    plugin: Any,
+    *,
+    m_fn: Callable[..., Any] | None = None,
+    exec_fn: Callable[..., Any] | None = None,
+    api_request_fn: Callable[..., Any] | None = None,
+    decky_mod: Any = None,
+) -> dict[str, Any]:
+    """Run a single /v1/me lookup to populate a legacy-migrated 'default' profile."""
+    _m = m_fn or _default_m
+    _exec_fn = exec_fn or _exec
+    _api_req = api_request_fn or _spotify_api_request
+    _decky = decky_mod or decky
+    pm = getattr(plugin, "_profiles_manager", None)
+    if pm is None:
+        return {"ok": False, "reason": "no_profiles_manager"}
+    active_profile = pm.get_active_profile()
+    if (
+        not isinstance(active_profile, dict)
+        or active_profile.get("profile_id") != "default"
+        or active_profile.get("spotify_user_id")
+    ):
+        return {"ok": True, "skipped": True}
+    ensure_token = getattr(plugin, "_ensure_token", None)
+    token = await ensure_token() if callable(ensure_token) else getattr(plugin, "_access_token", None)
+    if not token:
+        return {"ok": False, "reason": "no_token"}
+    try:
+        me = await _m("_exec", _exec_fn)(_m("_spotify_api_request", _api_req), "me", token, "GET")
+    except Exception as exc:
+        _decky.logger.debug("backfill_me_metadata /v1/me lookup skipped: %s", exc)
+        return {"ok": False, "reason": "me_lookup_failed"}
+    if not isinstance(me, dict) or not str(me.get("id") or "").strip():
+        return {"ok": False, "reason": "invalid_me_response"}
+    uid = str(me["id"]).strip()
+    display_name = str(me.get("display_name") or "").strip()
+    images = me.get("images") or []
+    avatar_url = (
+        str(images[0].get("url") or "").strip()
+        if isinstance(images, list) and images and isinstance(images[0], dict)
+        else ""
+    )
+    res = pm.backfill_me_metadata("default", uid, display_name=display_name, avatar_url=avatar_url)
+    if res.get("ok"):
+        _decky.logger.info("Backfilled Spotify /me metadata for legacy 'default' profile")
+    return res
