@@ -4,7 +4,7 @@
 
 | Version / Branch | Supported |
 | ---------------- | --------- |
-| `main` (`v0.8.0-beta.6` / milestone `v0.9.0-beta.2` / latest release) | Yes |
+| `main` (`v0.9.0-beta.3` / latest release) | Yes |
 | Older pre-release snapshots | No |
 
 ---

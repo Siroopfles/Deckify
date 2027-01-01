@@ -2,6 +2,44 @@
 
 All notable changes to Deckify (`Siroopfles/Deckify`) are documented in this file.
 
+## [0.9.0-beta.3] - 2027-01-01
+
+### Phase 51 — CI Gate Recovery & Preemptive Backend Splits
+
+- Upgraded `release.yml` to Node 22 with blocking CI gates and secret-gated Steam Machine canary checks (`116b4397`).
+- Deduplicated the pytest coverage ratchet to a single `--all --from-json` run (`07f056b5`).
+- Completed CI gate recovery and preemptive modular backend splits keeping modules under strict file-size limits.
+
+### Phase 52 — Contracts, Auth Persistence & Shared `OAuthQrModal`
+
+- Added `scopes_version`, `has_acp5x`, and `effective_latency_offset_ms` schema contracts and coverage (`8d05213c`, `2573e309`).
+- Synced `scopes_version`, `client_id`, and login persistence with `ProfileManager`, added `clear_tokens` helper, and fixed `factory_reset` token attributes (`99994e63`, `6bc570f5`).
+- Populated `has_acp5x` and `effective_latency_offset_ms` in `get_status()` and threaded `hasAcp5x` into `GameEqModal` (`fb29fdf7`, `fde9103c`).
+- Extracted `isSafeQrLandingUrl`, added shared `OAuthQrModal`, and wired auth events and `AccentThemeMode` (`f9ce4736`, `19c10248`).
+
+### Phase 53 — Backend Silent Breakages & Audio/PipeWire Hardening
+
+- Hardened `TaskSupervisor` resolution, signal logging, and process registration helpers; registered `librespot`, `mpris-proxy`, `kwin`, and `spotify_client` (`57e0069e`, `154ff33b`, `276a76bd`).
+- Enforced `0o600` permissions and fail-closed `deck` socket `chown` in `LibrespotEventServer` (`d3fcb45f`).
+- Hardened `set_pa_volume_percent` and fixed `VolumeFader` `100.0` baseline (`55a9cc12`).
+- Handled `SpotifyRateLimitError`, cached DMI reads, and unified `_SINK_NAME_RE` (`a6fa8cf1`).
+- Made `CutsceneDetector` async with Corked filtering, process-group teardown, live cutscene toggle, and off-loop storage/DMI calls (`11f16600`, `c9362f55`, `276a76bd`).
+- Fixed BT RPC `_active_prefix`, propagated errors, added BT `clear_preview` restore, locked `apply_preamp`, delegated `set_eq_preamp`, kept dock watchdog active, and supervised EQ processes (`8237b739`, `a01a7906`).
+
+### Phase 54 — Frontend Core Consolidation, Controller UX & Modal Fixes
+
+- Consolidated `statusSync`, `useVgpOnCancel`, `SteamMenuPositionPickerModal` (3x3 grid), `imagePipeline`, and idle rAF pause (`3547fef8`).
+- Unified overlay cancel/inert isolation, `FolderPickerModal` focus handling, and `NowPlayingTab`/drilldown guards (`320702de`).
+- Coalesced EQ/preamp writes, fixed `LatencyCalibrationModal` and focus UX, and migrated QAM/modal i18n across 9 locales (`5ce60723`).
+
+### Phase 55 — Playback & Content Features
+
+- Added context jump chips, Sidebar navigation, NetEase enrichment, `klyric`/`tlyric` lyrics support, overlay `duration_sec`, and strict Podcast Chapters handling (`e99df69a`).
+
+### Phase 56 — Full-App UI/UX Visual Revamp & Design-System Migration
+
+- Completed full-app visual revamp and semantic design-system token migration (`--deckify-surface-hover`, focus ring consistency, `DeckifyOverlay` passthrough) while keeping `dist/index.js <= 1.75 MB` (`87aef557`).
+
 ## [0.8.0-beta.6] - 2026-12-13
 
 ### Bug Fixes

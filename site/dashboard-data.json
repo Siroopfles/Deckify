@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repo": "Siroopfles/Deckify",
-  "version": "0.8.0-beta.6",
-  "generated_at": "2026-12-21T00:00:00Z",
+  "version": "0.9.0-beta.3",
+  "generated_at": "2027-01-01T00:00:00Z",
   "source": "repo-fallback",
   "status": {
     "stage": "beta",
@@ -16,7 +16,7 @@
     {
       "id": "version",
       "label": "Version",
-      "value": "v0.8.0-beta.6",
+      "value": "v0.9.0-beta.3",
       "status": "info",
       "url": "https://github.com/Siroopfles/Deckify/releases"
     },
@@ -43,6 +43,12 @@
     }
   ],
   "releases": [
+    {
+      "tag": "0.9.0-beta.3",
+      "date": "2027-01-01",
+      "name": "v0.9.0-beta.3",
+      "url": "https://github.com/Siroopfles/Deckify/releases/tag/v0.9.0-beta.3"
+    },
     {
       "tag": "0.8.0-beta.6",
       "date": "2026-12-13",
@@ -75,6 +81,18 @@
     }
   ],
   "changelog": [
+    {
+      "version": "0.9.0-beta.3",
+      "date": "2027-01-01",
+      "highlights": [
+        "CI gate recovery and preemptive modular backend splits under strict file-size limits (Phase 51).",
+        "Contract alignment, zero-relogin auth persistence, and consolidated shared OAuthQrModal (Phase 52).",
+        "Backend hardening for CutsceneDetector, TaskSupervisor, Bluetooth RPC, locked EQ/preamp, and off-loop storage/DMI (Phase 53).",
+        "Frontend consolidation (statusSync, useVgpOnCancel, 3x3 Steam menu picker, imagePipeline), modal/focus fixes, and 9-locale i18n (Phase 54).",
+        "Context jump chips, sidebar navigation, NetEase enrichment, klyric/tlyric lyrics, overlay duration_sec, and strict podcast chapters (Phase 55).",
+        "Full-app UI/UX visual revamp and semantic design-system token migration within 1.75 MB bundle budget (Phase 56)."
+      ]
+    },
     {
       "version": "0.8.0-beta.6",
       "date": "2026-12-13",
