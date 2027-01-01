@@ -631,7 +631,7 @@ class TestSessionBookmarkManager(unittest.IsolatedAsyncioTestCase):
             },
         }
         with patch.object(main.decky, "emit", new_callable=AsyncMock), \
-             patch("py_modules.core.process._exec_impl", AsyncMock(return_value=player_payload)):
+             patch("py_modules.core.process._exec_impl", AsyncMock(return_value=player_payload)):  # -- seam
             ok = await p._poll_playback()
         self.assertTrue(ok)
         self.assertEqual(p._active_device["id"], "phone1")

@@ -1205,7 +1205,9 @@ class TestVolumeCoverage38(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             volume,
             "_exec",
-            new=AsyncMock(return_value=SimpleNamespace(stdout='Sink Input #7\napplication.process.id = "42"\n')),
+            new=AsyncMock(
+                return_value=SimpleNamespace(returncode=0, stdout='Sink Input #7\napplication.process.id = "42"\n')
+            ),
         ):
             self.assertTrue(await volume.set_pa_volume_percent(plugin, 120))
         with patch.object(volume, "_exec", new=AsyncMock(side_effect=RuntimeError("pa"))):

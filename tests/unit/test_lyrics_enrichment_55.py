@@ -134,7 +134,7 @@ def test_fetch_netease_lyrics_respects_circuit_breaker_and_duration():
     breaker.reset()
     with (
         patch.object(breaker, "allow_request", return_value=False),
-        patch.object(lyrics_client, "_default__urlopen_no_redirect") as mock_open,
+        patch.object(lyrics_client, "_default__urlopen_no_redirect") as mock_open,  # -- mock internal seam
     ):
         assert lyrics_client._impl__fetch_netease_lyrics("Song", "Artist", 180) is None
         mock_open.assert_not_called()
@@ -155,7 +155,7 @@ def test_fetch_netease_lyrics_respects_circuit_breaker_and_duration():
         "romalrc": {"lyric": "[00:00.00]hi"},
     }
     responses = iter([_FakeResp(search_ok), _FakeResp(lyric_ok)])
-    with patch.object(lyrics_client, "_call_client", return_value=lambda _req, timeout=3.5: next(responses)):
+    with patch.object(lyrics_client, "_call_client", return_value=lambda _req, timeout=3.5: next(responses)):  # -- seam
         res = lyrics_client._impl__fetch_netease_lyrics("Song", "Artist", 180)
     assert res is not None
     assert res["klyric"] == "[0,200]hi"
@@ -174,7 +174,7 @@ def test_lrc_disk_cache_roundtrip_preserves_klyric_tlyric_romalrc():
             "romalrc": "[00:00.00]roma",
         }
         with (
-            patch.object(lyrics_client, "_lyrics_cache_dir", return_value=tmp),
+            patch.object(lyrics_client, "_lyrics_cache_dir", return_value=tmp),  # -- mock internal seam
             patch.dict(lyrics_client._LYRICS_CACHE, {}, clear=True),
         ):
             lyrics_client._put_cached_lyrics("track55test", payload, artist="Artist", title="Song")

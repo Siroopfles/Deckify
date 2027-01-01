@@ -271,6 +271,7 @@ def test_lifecycle_startup_skips_quarantine_when_bookmark_file_missing(tmp_path:
         _feature_registry=SimpleNamespace(_entries={}, start_all=AsyncMock()),
         _settings={"audio_quality": "320"},
         _access_token=None,
+        _refresh_token=None,
         _create_bookmark_manager=MagicMock(return_value=bm),
         _on_deck_sleep=AsyncMock(),
         _on_deck_resume=AsyncMock(),

@@ -13,8 +13,8 @@ from typing import Any
 
 try:
     import pwd
-except ImportError:  # pragma: no cover - non-POSIX platforms
-    pwd = None  # type: ignore[assignment]
+except ImportError:  # pragma: no cover -- non-POSIX platforms
+    pwd = None  # type: ignore[assignment] -- non-POSIX fallback
 
 from py_modules.core import config
 from py_modules.core.config import ONEVENT_SOCK_FILE
@@ -363,7 +363,12 @@ class LibrespotEventServer:
         )
 
     def get_poll_interval(self, plugin: Any = None) -> float:
-        """Return 20.0s when librespot + --onevent are healthy and local, 15.0s-20.0s on spotify_client or paused/idle, 3.0s only when actively playing on remote or unhealthy librespot."""  # noqa: E501
+        """Return adaptive poll interval in seconds.
+
+        Returns 20.0s when librespot + --onevent are healthy and local,
+        15.0s-20.0s on spotify_client or paused/idle, and 3.0s only when
+        actively playing on remote or unhealthy librespot.
+        """
         p = plugin or self._plugin
         settings = getattr(p, "_settings", None) or {}
         play_state = getattr(p, "_poll_play_state", None)

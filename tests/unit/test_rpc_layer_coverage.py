@@ -186,15 +186,14 @@ class TestAudioRpcMixin(unittest.IsolatedAsyncioTestCase):
         self.p._settings = "not-a-dict"
         eq_mgr = MagicMock()
         eq_mgr.is_active = True
-        eq_mgr._resolve_preset_bands.return_value = [0.0] * 10
-        eq_mgr._apply_pw_cli_params = AsyncMock()
+        eq_mgr.apply_preamp = AsyncMock()
         self.p._equalizer_manager = eq_mgr
         with patch.object(audio_mixin, "_save_settings") as m_save:  # -- rpc seam
             res = await self.p.set_eq_preamp("manual", 3.0)
         self.assertTrue(res["ok"])
         self.assertEqual(res["eq_preamp_mode"], "manual")
         m_save.assert_called_once()
-        eq_mgr._apply_pw_cli_params.assert_awaited_once()
+        eq_mgr.apply_preamp.assert_awaited_once()
 
         eq_mgr.is_active = False
         with patch.object(audio_mixin, "_save_settings"):  # -- rpc seam

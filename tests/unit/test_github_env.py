@@ -145,7 +145,8 @@ class TestGitHubEnvironment(unittest.TestCase):
             "pnpm run codegen:check",
             "pnpm run lint",
             "pnpm run typecheck",
-            "pnpm run test:all",
+            "vitest run --coverage",
+            "check_coverage_ratchet.py --all --from-json",
         ):
             self.assertIn(gate, txt)
             self.assertLess(txt.index(gate), txt.index("Assemble release archives"))

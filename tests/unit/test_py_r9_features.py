@@ -199,7 +199,9 @@ def test_cutscene_terminate_proc_without_poll_attr() -> None:
 
 def test_cutscene_monitor_loop_stdout_none_and_replaced_proc() -> None:
     det = cutscene_mod.CutsceneDetector(SimpleNamespace(_settings={"cutscene_auto_pause_enabled": True}))
-    fake_proc = SimpleNamespace(stdout=None, poll=lambda: 0, terminate=MagicMock(), wait=MagicMock(return_value=0))
+    fake_proc = SimpleNamespace(
+        stdout=None, pid=555, returncode=0, poll=lambda: 0, terminate=MagicMock(), wait=AsyncMock(return_value=0)
+    )
 
     async def _run() -> None:
         async def _fake_ids() -> list[int]:
@@ -210,7 +212,7 @@ def test_cutscene_monitor_loop_stdout_none_and_replaced_proc() -> None:
         with (
             patch.object(det, "_query_game_sink_input_ids", side_effect=_fake_ids),  # -- seam
             patch.object(cutscene_mod, "_build_deck_command", return_value=(["parec"], {})),  # -- seam
-            patch.object(cutscene_mod.subprocess, "Popen", return_value=fake_proc),
+            patch.object(cutscene_mod.asyncio, "create_subprocess_exec", new=AsyncMock(return_value=fake_proc)),
         ):
             await det._monitor_loop()
 
@@ -221,7 +223,7 @@ def test_cutscene_monitor_loop_non_release_event_and_cleared_process() -> None:
     det = cutscene_mod.CutsceneDetector(SimpleNamespace(_settings={"cutscene_auto_pause_enabled": True}))
     reads = [b"\x00" * cutscene_mod.WINDOW_BYTES, b""]
 
-    def _read(_size: int) -> bytes:
+    async def _read(_size: int) -> bytes:
         det._process = None
         if not reads:
             det._running = False
@@ -233,9 +235,11 @@ def test_cutscene_monitor_loop_non_release_event_and_cleared_process() -> None:
 
     fake_proc = SimpleNamespace(
         stdout=SimpleNamespace(read=_read),
+        pid=555,
+        returncode=0,
         poll=lambda: 0,
         terminate=MagicMock(),
-        wait=MagicMock(return_value=0),
+        wait=AsyncMock(return_value=0),
     )
 
     async def _run() -> None:
@@ -243,7 +247,7 @@ def test_cutscene_monitor_loop_non_release_event_and_cleared_process() -> None:
         with (
             patch.object(det, "_query_game_sink_input_ids", new=AsyncMock(return_value=[7])),  # -- seam
             patch.object(cutscene_mod, "_build_deck_command", return_value=(["parec"], {})),  # -- seam
-            patch.object(cutscene_mod.subprocess, "Popen", return_value=fake_proc),
+            patch.object(cutscene_mod.asyncio, "create_subprocess_exec", new=AsyncMock(return_value=fake_proc)),
             patch.object(det._hysteresis, "update", return_value=None),  # -- seam
         ):
             await det._monitor_loop()

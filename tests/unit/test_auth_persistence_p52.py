@@ -122,9 +122,9 @@ async def test_auth02_login_callback_updates_active_profile_and_emits_profiles_c
     token_resp = {"access_token": "new_at", "refresh_token": "new_rt", "expires_in": 3600}
 
     with (
-        patch.object(oauth_server, "_spotify_token_request", return_value=token_resp),
-        patch.object(oauth_server, "_save_settings"),
-        patch.object(oauth_server, "_schedule_oauth_stop"),
+        patch.object(oauth_server, "_spotify_token_request", return_value=token_resp),  # -- mock internal seam
+        patch.object(oauth_server, "_save_settings"),  # -- mock internal seam
+        patch.object(oauth_server, "_schedule_oauth_stop"),  # -- mock internal seam
         patch.object(oauth_server.decky, "emit", emit_mock),
     ):
         await oauth_server._complete_oauth_callback(plugin, "code123", "verifier123", writer)
@@ -170,8 +170,8 @@ async def test_auth03_ensure_token_prefers_active_profile_client_id(tmp_path: Pa
         return {"access_token": "refreshed_at", "refresh_token": "rt2", "expires_in": 3600}
 
     with (
-        patch.object(oauth_server, "_spotify_token_request", side_effect=_fake_token_request),
-        patch.object(oauth_server, "_save_settings"),
+        patch.object(oauth_server, "_spotify_token_request", side_effect=_fake_token_request),  # -- mock internal seam
+        patch.object(oauth_server, "_save_settings"),  # -- mock internal seam
     ):
         token = await oauth_server._ensure_token(plugin)
 
@@ -217,8 +217,8 @@ async def test_auth04_clear_tokens_on_revocation_logout_remove_last_and_factory_
     )
     with (
         patch.object(config, "TOKENS_FILE", str(legacy_tokens)),
-        patch.object(oauth_server, "_spotify_token_request", side_effect=http_err),
-        patch.object(oauth_server, "_save_settings"),
+        patch.object(oauth_server, "_spotify_token_request", side_effect=http_err),  # -- mock internal seam
+        patch.object(oauth_server, "_save_settings"),  # -- mock internal seam
         patch.object(oauth_server.decky, "emit", AsyncMock()),
     ):
         assert await oauth_server._ensure_token(plugin) is None
@@ -229,7 +229,7 @@ async def test_auth04_clear_tokens_on_revocation_logout_remove_last_and_factory_
     legacy_tokens.write_text(json.dumps({"access_token": "z_at", "refresh_token": "z_rt", "token_expires_at": 99999}))
     with (
         patch.object(config, "TOKENS_FILE", str(legacy_tokens)),
-        patch.object(oauth_server, "_save_settings"),
+        patch.object(oauth_server, "_save_settings"),  # -- mock internal seam
     ):
         res = await oauth_server._logout_spotify_locked(plugin)
     assert res["ok"] is True
@@ -295,7 +295,7 @@ async def test_auth05_missing_access_token_refreshes_and_backfill_runs_once(tmp_
             "_spotify_token_request",
             return_value={"access_token": "fresh_at", "expires_in": 3600},
         ),
-        patch.object(oauth_server, "_save_settings"),
+        patch.object(oauth_server, "_save_settings"),  # -- mock internal seam
     ):
         token = await oauth_server._ensure_token(plugin)
     assert token == "fresh_at"

@@ -269,7 +269,7 @@ class TestBluetoothProfiles(unittest.IsolatedAsyncioTestCase):
         dummy = _Dummy()
         dummy._bt_profile_manager._active_prefix = "bluez_output.AA_BB_CC_DD_EE_FF"
 
-        with patch("py_modules.rpc.audio_mixin._save_settings"):
+        with patch("py_modules.rpc.audio_mixin._save_settings"):  # -- mock internal seam
             profiles_res = await dummy.get_bt_audio_profiles()
             self.assertTrue(profiles_res["ok"])
             self.assertEqual(profiles_res["active_bt_prefix"], "bluez_output.AA_BB_CC_DD_EE_FF")

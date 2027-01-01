@@ -406,11 +406,22 @@ async def test_cutscene_start_cancel_and_running_false(monkeypatch):
     assert len(spawned) == 1
 
     # _monitor_loop stops cleanly when _running flips False mid-read -> line 343
-    fake_stdout = SimpleNamespace(read=lambda _n: (setattr(det, "_running", False) or b"\x00" * 64))
-    fake_proc = SimpleNamespace(stdout=fake_stdout, poll=lambda: None, terminate=MagicMock(), wait=MagicMock())
+    async def _read_and_stop(_n):
+        det._running = False
+        return b"\x00" * 64
+
+    fake_stdout = SimpleNamespace(read=_read_and_stop)
+    fake_proc = SimpleNamespace(
+        stdout=fake_stdout,
+        pid=555,
+        returncode=0,
+        poll=lambda: None,
+        terminate=MagicMock(),
+        wait=AsyncMock(return_value=0),
+    )
     det._query_game_sink_input_ids = AsyncMock(return_value=[42])
     monkeypatch.setattr(cutscene, "_build_deck_command", lambda cmd: (cmd, {}))
-    monkeypatch.setattr(cutscene.subprocess, "Popen", lambda *a, **k: fake_proc)
+    monkeypatch.setattr(cutscene.asyncio, "create_subprocess_exec", AsyncMock(return_value=fake_proc))
     await det._monitor_loop()
     assert det._running is False
 

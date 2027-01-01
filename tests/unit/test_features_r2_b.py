@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import io
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -228,6 +227,8 @@ def test_cutscene_detector_terminate_proc_errors():
 
     # Timeout on terminate, then kill raises
     p3 = MagicMock()
+    p3.returncode = None
+    p3.pid = -1
     p3.poll.return_value = None
     p3.wait.side_effect = subprocess.TimeoutExpired(cmd="parec", timeout=0.05)
     p3.kill.side_effect = RuntimeError("kill failed")
@@ -268,9 +269,19 @@ def test_cutscene_detector_monitor_loop_disabled_and_errors(monkeypatch):
     async def fake_query():
         return [7]
 
+    class _FakeStdout:
+        def __init__(self):
+            self._buf = b"\x00\x40" * 64
+
+        async def read(self, _n):
+            data, self._buf = self._buf, b""
+            return data
+
     class _FakeProc:
         def __init__(self):
-            self.stdout = io.BytesIO(b"\x00\x40" * 64)
+            self.stdout = _FakeStdout()
+            self.pid = 555
+            self.returncode = 0
 
         def poll(self):
             return 0
@@ -278,12 +289,15 @@ def test_cutscene_detector_monitor_loop_disabled_and_errors(monkeypatch):
         def terminate(self):
             return None
 
-        def wait(self, timeout=None):
+        async def wait(self):
             return 0
+
+    async def _fake_exec(*_a, **_k):
+        return _FakeProc()
 
     monkeypatch.setattr(det, "_query_game_sink_input_ids", fake_query)
     monkeypatch.setattr(cutscene_mod, "_build_deck_command", lambda args: (args, {}))
-    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: _FakeProc())
+    monkeypatch.setattr(cutscene_mod.asyncio, "create_subprocess_exec", _fake_exec)
     det._ducked_by_cutscene = True
 
     asyncio.run(det._monitor_loop())
@@ -296,18 +310,17 @@ def test_cutscene_detector_stop_handles_duck_and_pause_resume():
     paused = {"n": 0}
     resumed = {"n": 0}
 
-    async def pause():
-        paused["n"] += 1
-
-    async def resume():
-        resumed["n"] += 1
+    async def control_playback(action):
+        if action == "pause":
+            paused["n"] += 1
+        elif action == "play":
+            resumed["n"] += 1
 
     plugin = SimpleNamespace(
         _settings={"cutscene_action": "pause"},
         _poll_play_state="playing",
         _volume_fader=fader,
-        pause=pause,
-        resume=resume,
+        control_playback=control_playback,
     )
     det = CutsceneDetector(plugin)
 

@@ -147,7 +147,7 @@ def test_privacy_factory_reset_and_diagnostic_helpers(tmp_path: Path) -> None:
         _settings={},
         _access_token="tok",
         _refresh_token="ref",
-        _token_expires=999,
+        _token_expires_at=999,
         _profiles_manager=SimpleNamespace(_profiles={"a": {}}, _active_profile_id="a"),
     )
 
@@ -168,7 +168,7 @@ def test_privacy_factory_reset_and_diagnostic_helpers(tmp_path: Path) -> None:
             )
         )
     assert res["ok"] is True
-    assert plugin._token_expires == 0
+    assert plugin._token_expires_at == 0
     assert plugin._profiles_manager._profiles == {}
     assert plugin._profiles_manager._active_profile_id is None
 

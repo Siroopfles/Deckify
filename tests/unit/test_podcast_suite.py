@@ -268,13 +268,13 @@ class TestRateLimitAndDmiCache(unittest.IsolatedAsyncioTestCase):
         plugin = make_plugin("spotify_client")
         err = SpotifyRateLimitError("slow down", retry_after=30)
 
-        with patch.object(lib_podcasts, "_spotify_api_request", side_effect=err):
+        with patch.object(lib_podcasts, "_spotify_api_request", side_effect=err):  # -- mock internal seam
             res_show = await rpc_library.get_show_episodes(plugin, "show123")
         self.assertFalse(res_show.get("ok"))
         self.assertTrue(res_show.get("rate_limited"))
         self.assertIn("slow down", res_show.get("error", ""))
 
-        with patch.object(lib_catalog, "_spotify_api_request", side_effect=err):
+        with patch.object(lib_catalog, "_spotify_api_request", side_effect=err):  # -- mock internal seam
             res_album = await rpc_library.get_album_tracks(plugin, "album123")
             res_artist = await rpc_library.get_artist_albums(plugin, "artist123")
 
@@ -287,7 +287,7 @@ class TestRateLimitAndDmiCache(unittest.IsolatedAsyncioTestCase):
         orig = controls_liked._cached_host_hardware_label
         controls_liked._cached_host_hardware_label = None
         try:
-            with patch.object(controls_liked, "_read_dmi_attr", return_value="jupiter") as mock_dmi:
+            with patch.object(controls_liked, "_read_dmi_attr", return_value="jupiter") as mock_dmi:  # -- seam
                 first = controls_liked.detect_host_hardware_label(
                     read_power_supply_fn=lambda _: (True, None),
                 )
@@ -298,7 +298,7 @@ class TestRateLimitAndDmiCache(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(second, "Steam Deck")
             self.assertEqual(mock_dmi.call_count, 2)
 
-            with patch.object(controls_liked, "_read_dmi_attr", side_effect=["fremont", ""]):
+            with patch.object(controls_liked, "_read_dmi_attr", side_effect=["fremont", ""]):  # -- mock internal seam
                 custom = controls_liked.detect_host_hardware_label(
                     dmi_root="/tmp/custom-dmi",
                     sysfs_root="/tmp/custom-sysfs",

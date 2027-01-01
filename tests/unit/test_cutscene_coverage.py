@@ -92,7 +92,7 @@ def test_cutscene_helpers_and_terminate_proc() -> None:
     slow_proc.returncode = None
     slow_proc.poll.return_value = None
     slow_proc.wait.side_effect = [subprocess.TimeoutExpired("parec", 0.05), 0]
-    with patch.object(cutscene, "_send_group_signal", return_value=False):
+    with patch.object(cutscene, "_send_group_signal", return_value=False):  # -- mock internal seam
         det._terminate_proc(slow_proc)  # noqa: SLF001
     slow_proc.kill.assert_called_once()
 
@@ -100,7 +100,7 @@ def test_cutscene_helpers_and_terminate_proc() -> None:
     gone_proc.returncode = None
     gone_proc.poll.return_value = None
     gone_proc.terminate.side_effect = ProcessLookupError()
-    with patch.object(cutscene, "_send_group_signal", return_value=False):
+    with patch.object(cutscene, "_send_group_signal", return_value=False):  # -- mock internal seam
         det._terminate_proc(gone_proc)  # noqa: SLF001
 
 

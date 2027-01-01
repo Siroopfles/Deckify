@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import subprocess
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
@@ -418,8 +417,7 @@ async def test_cutscene_detector_branches(monkeypatch):
         _settings={"cutscene_auto_pause_enabled": True, "cutscene_action": "duck"},
         _process=SimpleNamespace(pid=0),
         _volume_fader=fader,
-        pause_playback=lambda: None,
-        resume_playback=AsyncMock(return_value=None),
+        control_playback=AsyncMock(return_value=None),
     )
     det = cutscene.CutsceneDetector(plugin)
 
@@ -442,10 +440,10 @@ async def test_cutscene_detector_branches(monkeypatch):
     await det._set_duck(False)
     fader2.set_duck_reason.assert_awaited_once_with("cutscene", False)
 
-    # _call_plugin_pause sync callable and _call_plugin_resume async callable.
+    # _call_plugin_pause / _call_plugin_resume dispatch through control_playback.
     await det._call_plugin_pause()
     await det._call_plugin_resume()
-    plugin.resume_playback.assert_awaited_once()
+    assert plugin.control_playback.await_args_list == [(("pause",),), (("play",),)]
 
     # start() returns False when parec missing, True when already running.
     monkeypatch.setattr(cutscene.os.path, "isfile", lambda _p: False)
@@ -497,18 +495,20 @@ async def test_cutscene_stop_unexpected_error_and_monitor_cleanup(monkeypatch):
     det._ducked_by_cutscene = True
     monkeypatch.setattr(det, "_query_game_sink_input_ids", AsyncMock(return_value=[77]))
     monkeypatch.setattr(cutscene, "_build_deck_command", lambda cmd: (cmd, {}))
-    def _eof_and_stop(_n):
+    async def _eof_and_stop(_n):
         det._running = False
         return b""
 
     fake_proc = SimpleNamespace(
         stdout=SimpleNamespace(read=_eof_and_stop),
+        pid=555,
+        returncode=0,
         poll=lambda: 0,
         terminate=lambda: None,
         kill=lambda: None,
-        wait=lambda timeout=0.05: 0,
+        wait=AsyncMock(return_value=0),
     )
-    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: fake_proc)
+    monkeypatch.setattr(cutscene.asyncio, "create_subprocess_exec", AsyncMock(return_value=fake_proc))
     await det._monitor_loop()
     assert det._ducked_by_cutscene is False
     fader.set_ducking.assert_awaited_once_with(False, reason="cutscene")

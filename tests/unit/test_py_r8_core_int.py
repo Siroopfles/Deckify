@@ -115,7 +115,7 @@ class TestCoreDeprecation:
 
 
 class TestLifecycleOrchestrator:
-    """Cover _watchdog_tick when dock switcher exists but dock_auto_switch_enabled is False."""
+    """Cover _watchdog_tick keeping dock switcher active for sink-loss/BT even when auto-switch is False (AUDIO-06)."""
 
     @pytest.mark.asyncio
     async def test_watchdog_tick_skips_disabled_dock_switcher(self) -> None:
@@ -130,7 +130,7 @@ class TestLifecycleOrchestrator:
         )
         attempts = {"dock": 0, "suspend": 0, "event_server": 0}
         await lifecycle_orchestrator._watchdog_tick(plugin, SimpleNamespace(logger=MagicMock()), attempts)
-        dock_sw.start.assert_not_called()
+        dock_sw.start.assert_called_once()
 
 
 class TestMprisWorkerManager:

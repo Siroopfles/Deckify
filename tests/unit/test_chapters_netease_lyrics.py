@@ -239,7 +239,7 @@ def test_netease_breaker_isolates_failures_from_spotify_and_lrclib() -> None:
             calls += 1
             raise OSError("netease down")
 
-        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=_fail_urlopen):
+        with patch("py_modules.integrations.spotify.client._urlopen_no_redirect", side_effect=_fail_urlopen):  # -- seam
             for _ in range(ne.failure_threshold):
                 assert _fetch_netease_lyrics("Song", "Artist") is None
             assert ne.state == "open"

@@ -304,7 +304,7 @@ async def test_monitor_process_suppresses_false_exit_on_stop_or_backend_switch(m
     emit = AsyncMock()
     err_log = MagicMock()
     monkeypatch.setattr(lc.decky, "emit", emit)
-    monkeypatch.setattr(lc.decky.logger, "error", err_log)
+    monkeypatch.setattr(lc.decky, "logger", MagicMock(error=err_log))
     monkeypatch.setattr(lc.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError()))
 
     # Intentional stop suppresses "exited unexpectedly"

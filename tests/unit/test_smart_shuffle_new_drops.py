@@ -280,6 +280,8 @@ def test_polling_records_play_history_on_track_change(tmp_path) -> None:
     }
 
     async def _fake_exec(fn, *args, **kwargs):
+        if "<lambda>" in getattr(fn, "__name__", ""):
+            fn(*args, **kwargs)
         return payload
 
     with (

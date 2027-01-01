@@ -169,8 +169,10 @@ def test_cutscene_and_spectrum_stop_bounded():
         plugin = SimpleNamespace(_settings={})
         detector = CutsceneDetector(plugin)
         mock_proc = MagicMock()
+        mock_proc.returncode = None
+        mock_proc.pid = -1
         mock_proc.poll.return_value = None
-        mock_proc.wait.return_value = 0
+        mock_proc.wait = AsyncMock(return_value=0)
         detector._process = mock_proc
         await detector.stop()
         mock_proc.terminate.assert_called_once()

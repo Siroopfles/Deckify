@@ -104,7 +104,7 @@ class TestCutsceneGaps:
         chunks = [loud, quiet, b""]
 
         class _FakeStdout:
-            def read(self, n):
+            async def read(self, n):
                 if not chunks:
                     return b""
                 data = chunks.pop(0)
@@ -116,6 +116,7 @@ class TestCutsceneGaps:
             def __init__(self, *args, **kwargs):
                 self.stdout = _FakeStdout()
                 self.pid = 555
+                self.returncode = 0
 
             def poll(self):
                 return 0
@@ -123,10 +124,13 @@ class TestCutsceneGaps:
             def terminate(self):
                 pass
 
-            def wait(self, timeout=None):
+            async def wait(self):
                 return 0
 
-        monkeypatch.setattr(cs_mod.subprocess, "Popen", _FakeProc)
+        async def _fake_exec(*args, **kwargs):
+            return _FakeProc()
+
+        monkeypatch.setattr(cs_mod.asyncio, "create_subprocess_exec", _fake_exec)
 
         async def _run():
             det._running = True
@@ -146,7 +150,10 @@ class TestCutsceneGaps:
             det._running = False
 
         monkeypatch.setattr(cs_mod.asyncio, "sleep", _stop_sleep)
-        monkeypatch.setattr(cs_mod.subprocess, "Popen", lambda *a, **kw: (_ for _ in ()).throw(OSError("no parec")))
+        async def _fail_exec(*a, **kw):
+            raise OSError("no parec")
+
+        monkeypatch.setattr(cs_mod.asyncio, "create_subprocess_exec", _fail_exec)
 
         async def _run():
             det._running = True

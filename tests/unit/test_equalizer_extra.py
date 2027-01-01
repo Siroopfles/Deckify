@@ -89,7 +89,7 @@ class TestEqualizerPriorityOverrides(unittest.IsolatedAsyncioTestCase):
             applied_bands.append(list(bands))
             return True
 
-        with patch.object(mgr, "_apply_pw_cli_params", side_effect=fake_pw_cli):
+        with patch.object(mgr, "_apply_pw_cli_params", side_effect=fake_pw_cli):  # -- mock internal seam
             # 1. Active bands take priority
             active = [1.0] * 10
             mgr._active_bands = active
@@ -151,13 +151,13 @@ class TestEqualizerPriorityOverrides(unittest.IsolatedAsyncioTestCase):
             fake_proc = MagicMock(pid=43210, poll=lambda: None)
             with (
                 patch("py_modules.features.equalizer.subprocess.Popen", return_value=fake_proc),
-                patch.object(mgr, "_wait_for_eq_sink", new=AsyncMock(return_value=True)),
-                patch.object(mgr, "_discover_node_id", new=AsyncMock(return_value=99)),
+                patch.object(mgr, "_wait_for_eq_sink", new=AsyncMock(return_value=True)),  # -- mock internal seam
+                patch.object(mgr, "_discover_node_id", new=AsyncMock(return_value=99)),  # -- mock internal seam
                 patch("py_modules.features.equalizer.register_supervised_process") as reg_mock,
                 patch("py_modules.features.equalizer.unregister_supervised_process") as unreg_mock,
                 patch("py_modules.features.equalizer.os.killpg"),
                 patch("py_modules.features.equalizer.os.getpgid", return_value=43210),
-                patch("py_modules.features.equalizer._exec", new=AsyncMock(return_value=0)),
+                patch("py_modules.features.equalizer._exec", new=AsyncMock(return_value=0)),  # -- mock internal seam
             ):
                 res = await mgr._start_process([0.0] * 10)
                 self.assertEqual(res, {"ok": True})

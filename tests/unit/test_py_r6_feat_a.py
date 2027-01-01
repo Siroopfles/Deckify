@@ -485,8 +485,7 @@ async def test_cutscene_monitor_loop_and_fader_helpers(monkeypatch):
             "cutscene_action": "duck",
         },
         _volume_fader=SimpleNamespace(set_duck_reason=lambda r, a: duck_calls.append((r, a))),
-        pause=lambda: pause_calls.append(1),
-        resume=lambda: resume_calls.append(1),
+        control_playback=lambda action: pause_calls.append(1) if action == "pause" else resume_calls.append(1),
     )
     det = cutscene.CutsceneDetector(plugin)
 
@@ -505,7 +504,7 @@ async def test_cutscene_monitor_loop_and_fader_helpers(monkeypatch):
     chunks = iter([loud_chunk, b""])
 
     class _FakeStdout:
-        def read(self, _n):
+        async def read(self, _n):
             chunk = next(chunks, b"")
             if not chunk:
                 det._running = False
@@ -513,11 +512,16 @@ async def test_cutscene_monitor_loop_and_fader_helpers(monkeypatch):
 
     class _FakePopen:
         stdout = _FakeStdout()
+        pid = 555
+        returncode = 0
 
         def poll(self):
             return None
 
-    monkeypatch.setattr(cutscene.subprocess, "Popen", lambda *_a, **_kw: _FakePopen())
+        async def wait(self):
+            return 0
+
+    monkeypatch.setattr(cutscene.asyncio, "create_subprocess_exec", AsyncMock(return_value=_FakePopen()))
 
     # Wrap _set_duck so sync set_duck_reason works and test cleanup path
     async def _sync_safe_duck(active: bool) -> None:
@@ -539,14 +543,19 @@ async def test_cutscene_monitor_loop_and_fader_helpers(monkeypatch):
     monkeypatch.setattr(det, "_query_game_sink_input_ids", _next_ids)
 
     class _FakeStdout2:
-        def read(self, _n):
+        async def read(self, _n):
             plugin._settings["cutscene_auto_pause_enabled"] = False
             return next(chunks2, b"")
 
     class _FakePopen2:
         stdout = _FakeStdout2()
+        pid = 556
+        returncode = 0
 
-    monkeypatch.setattr(cutscene.subprocess, "Popen", lambda *_a, **_kw: _FakePopen2())
+        async def wait(self):
+            return 0
+
+    monkeypatch.setattr(cutscene.asyncio, "create_subprocess_exec", AsyncMock(return_value=_FakePopen2()))
     det._running = True
     await det._monitor_loop()
     assert det._running is False

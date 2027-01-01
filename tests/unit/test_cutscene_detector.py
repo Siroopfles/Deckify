@@ -302,7 +302,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
         proc.returncode = None
         proc.poll.return_value = None
         proc.wait.side_effect = [subprocess.TimeoutExpired(cmd="parec", timeout=0.05), 0]
-        with patch("py_modules.features.cutscene._send_group_signal", return_value=False):
+        with patch("py_modules.features.cutscene._send_group_signal", return_value=False):  # -- mock internal seam
             detector._terminate_proc(proc)
         proc.terminate.assert_called_once()
         proc.kill.assert_called_once()
@@ -426,7 +426,7 @@ class TestCutsceneDetector(unittest.IsolatedAsyncioTestCase):
             return procs[len(spawned_cmds) - 1]
 
         with (
-            patch.object(detector, "_query_game_sink_input_ids", side_effect=_fake_query),
+            patch.object(detector, "_query_game_sink_input_ids", side_effect=_fake_query),  # -- mock internal seam
             patch(
                 "py_modules.features.cutscene._build_deck_command",
                 side_effect=lambda c: (c, {}),
