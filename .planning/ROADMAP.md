@@ -91,7 +91,7 @@
 - [x] **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration** - Unify design tokens, fix CSS Loader/focus-ring bugs, revamp all app surfaces within `<= 1.75 MB`, and verify overlay passthrough (completed 2027-01-01)
 - [x] **Phase 57: Release Hygiene, Version Sync & Live Steam Machine Verification** - Sync `0.9.0-beta.3` manifests/docs and pass live Steam Machine CDP & SSH verification across all changes (completed 2027-01-01)
 - [x] **Phase 58: Test Suite Green Recovery & Static Gate Hygiene** - Fix all failing/hanging `tests/unit` tests, logger mock leak, `check_test_theater.py`, and `ruff` compliance (completed 2027-01-01)
-- [ ] **Phase 59: Bundle Headroom & Build Optimization** - Reclaim headroom below the `1.75 MB` `dist/index.js` cap with zero new runtime dependencies
+- [x] **Phase 59: Bundle Headroom & Build Optimization** - Reclaim headroom below the `1.75 MB` `dist/index.js` cap with zero new runtime dependencies (completed 2027-01-01)
 - [ ] **Phase 60: Adaptive Translation Font Scaling for 10-Foot TV UI** - Ship persisted `lyrics_translation_scale` (`LYR-FUT-01`) across SSOT codegen, `SettingsTab`, `LyricsTab`, and `TvSplitView`
 
 ### Phase Details
@@ -213,7 +213,7 @@ Plans:
 | 56. Full-App UI/UX Visual Revamp & Design-System Migration | 5/5 | Complete    | 2027-01-01 |
 | 57. Release Hygiene, Version Sync & Live Steam Machine Verification | 2/2 | Complete    | 2027-01-01 |
 | 58. Test Suite Green Recovery & Static Gate Hygiene | 1/1 | Complete    | 2027-01-01 |
-| 59. Bundle Headroom & Build Optimization | 0/1 | Planned     | — |
+| 59. Bundle Headroom & Build Optimization | 1/1 | Complete    | 2027-01-01 |
 | 60. Adaptive Translation Font Scaling for 10-Foot TV UI | 0/1 | Planned     | — |
 
 ## Backlog & Future Milestones

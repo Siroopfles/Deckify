@@ -1,5 +1,9 @@
 import deckyPlugin from "@decky/rollup";
 
 export default deckyPlugin({
-  // Add your extra Rollup options here
-})
+  // Strip generated Rollup indentation without adding dependencies or breaking sourcemaps.
+  output: {
+    indent: false,
+    compact: true,
+  },
+});
