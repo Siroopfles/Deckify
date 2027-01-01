@@ -75,7 +75,7 @@ function renderDualLyricText(
   return (
     <div className="deckify-flex-col" style={{ gap: 4, minWidth: 0 }}>
       <span className="deckify-lyric-line">{text}</span>
-      <span className="deckify-lyric-translation" style={{ fontSize: "calc(18px * var(--deckify-scale, 1))", fontWeight: 400, opacity: 0.75, lineHeight: 1.4 }}>
+      <span className="deckify-lyric-translation" style={{ fontSize: "calc(18px * var(--deckify-scale, 1) * var(--deckify-tlyric-scale, 1))", fontWeight: 400, opacity: 0.75, lineHeight: 1.4 }}>
         {romanized}
       </span>
     </div>
@@ -245,7 +245,7 @@ const TvSyncedLyricRow: FC<{
         renderDualLyricText(line.text, line.romanized, romanizeEnabled, romanizeDisplayStyle)
       )}
       {translation && (
-        <div data-testid="tv-tlyric-line" className="deckify-lyric-translation" style={{ fontSize: "0.78em", fontWeight: 400, color: "var(--deckify-text-muted, rgba(255,255,255,0.62))", marginTop: 2 }}>
+        <div data-testid="tv-tlyric-line" className="deckify-lyric-translation" style={{ fontSize: "calc(0.78em * var(--deckify-tlyric-scale, 1))", fontWeight: 400, color: "var(--deckify-text-muted, rgba(255,255,255,0.62))", marginTop: 2 }}>
           {translation}
         </div>
       )}

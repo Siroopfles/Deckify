@@ -60,6 +60,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "overlay_lyrics_translation_enabled": False,
     "lyrics_karaoke_enabled": True,
     "lyrics_translation_enabled": False,
+    "lyrics_translation_scale": 1.0,
     "netease_enrichment_enabled": False,
     "audio_features_badges_enabled": True,
     "audio_features_key_format": "standard",

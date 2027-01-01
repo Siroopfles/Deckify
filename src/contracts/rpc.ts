@@ -289,6 +289,7 @@ export interface OverlaySettings {
   overlay_lyrics_translation_enabled?: boolean;
   lyrics_karaoke_enabled?: boolean;
   lyrics_translation_enabled?: boolean;
+  lyrics_translation_scale?: number;
   netease_enrichment_enabled?: boolean;
   audio_features_badges_enabled?: boolean;
   audio_features_key_format?: "standard" | "camelot";

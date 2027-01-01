@@ -194,6 +194,15 @@ class OverlaySettings:
     overlay_lyrics_translation_enabled: bool = False
     lyrics_karaoke_enabled: bool = True
     lyrics_translation_enabled: bool = False
+    lyrics_translation_scale: Annotated[
+        float,
+        FieldMeta(
+            min=0.75,
+            max=1.4,
+            step=0.05,
+            description="Translation font-size multiplier for lyrics and 10-foot TV UI",
+        ),
+    ] = 1.0
     netease_enrichment_enabled: bool = False
     audio_features_badges_enabled: bool = True
     audio_features_key_format: Annotated[

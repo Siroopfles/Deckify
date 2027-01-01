@@ -290,6 +290,7 @@ export const OverlaySettingsSchema = v.strictObject({
   overlay_lyrics_translation_enabled: v.optional(v.boolean()),
   lyrics_karaoke_enabled: v.optional(v.boolean()),
   lyrics_translation_enabled: v.optional(v.boolean()),
+  lyrics_translation_scale: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0.75), v.maxValue(1.4))),
   netease_enrichment_enabled: v.optional(v.boolean()),
   audio_features_badges_enabled: v.optional(v.boolean()),
   audio_features_key_format: v.optional(v.picklist(["standard", "camelot"])),

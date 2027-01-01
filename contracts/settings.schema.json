@@ -250,6 +250,9 @@
         "lyrics_translation_enabled": {
           "type": "boolean"
         },
+        "lyrics_translation_scale": {
+          "type": "number"
+        },
         "netease_enrichment_enabled": {
           "type": "boolean"
         },

@@ -282,7 +282,7 @@ function renderTranslationLine(translation: string, isCurrent?: boolean) {
       data-testid="tlyric-line"
       className="deckify-lyric-translation"
       style={{
-        fontSize: 12,
+        fontSize: "calc(12px * var(--deckify-tlyric-scale, 1))",
         fontWeight: 400,
         lineHeight: 1.4,
         opacity: isCurrent ? 0.95 : 0.65,

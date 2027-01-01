@@ -443,6 +443,15 @@ export const OVERLAY_SETTINGS_META: Record<string, SettingFieldMeta> = {
     "key": "lyrics_translation_enabled",
     "default": false
   },
+  "overlay.lyrics_translation_scale": {
+    "section": "overlay",
+    "key": "lyrics_translation_scale",
+    "default": 1.0,
+    "min": 0.75,
+    "max": 1.4,
+    "step": 0.05,
+    "description": "Translation font-size multiplier for lyrics and 10-foot TV UI"
+  },
   "overlay.netease_enrichment_enabled": {
     "section": "overlay",
     "key": "netease_enrichment_enabled",

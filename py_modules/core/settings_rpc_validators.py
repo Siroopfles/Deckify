@@ -91,6 +91,7 @@ _FLOAT_DURATION_KEYS = ("duck_fade_down_duration", "duck_fade_up_duration", "voi
 _FLOAT_RANGE_SETTINGS: dict[str, tuple[float, float]] = {
     "cutscene_threshold_db": (-48.0, -6.0),
     "eq_preamp_db": (-12.0, 6.0),
+    "lyrics_translation_scale": (0.75, 1.4),
     "soundtrack_launch_debounce": (0.5, 10.0),
     "soundtrack_exit_debounce": (0.5, 10.0),
 }

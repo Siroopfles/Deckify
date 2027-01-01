@@ -51,6 +51,7 @@ export const DECKIFY_TOKEN_CSS = `:root {
   --deckify-z-overlay: 9999;
   --deckify-z-banner: 10000;
   --deckify-scale: 1;
+  --deckify-tlyric-scale: 1;
 }
 
 @media (min-width: 1600px) {
