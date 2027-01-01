@@ -88,7 +88,7 @@
 - [x] **Phase 53: Backend Silent Breakages & Audio/PipeWire Hardening** - Restore missing settings validators, fix async CutsceneDetector, supervisor process-group reaping, socket permissions, and EQ/BT isolation (completed 2026-12-31)
 - [x] **Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes** - Consolidate polling onto shared stores, fix abort poisoning, systemic `vgp_oncancel`/`inert` modal isolation, and picker/calibration UX (completed 2026-12-31)
 - [x] **Phase 55: Playback & Content Features (Context Jump, Lyrics & Podcast Chapters)** - Ship clickable Context Jump, NetEase `klyric`/`tlyric` end-to-end, overlay duration fix, and upgraded Podcast Chapters (completed 2026-12-31)
-- [ ] **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration** - Unify design tokens, fix CSS Loader/focus-ring bugs, revamp all app surfaces within `<= 1.75 MB`, and verify overlay passthrough
+- [x] **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration** - Unify design tokens, fix CSS Loader/focus-ring bugs, revamp all app surfaces within `<= 1.75 MB`, and verify overlay passthrough (completed 2027-01-01)
 - [ ] **Phase 57: Release Hygiene, Version Sync & Live Steam Machine Verification** - Sync `0.9.0-beta.3` manifests/docs and pass live Steam Machine CDP & SSH verification across all changes
 
 ### Phase Details
@@ -207,7 +207,7 @@ Plans:
 | 53. Backend Silent Breakages & Audio/PipeWire Hardening | 5/5 | Complete    | 2026-12-31 |
 | 54. Frontend Core Consolidation, Controller UX & Modal Fixes | 5/5 | Complete    | 2026-12-31 |
 | 55. Playback & Content Features (Context Jump, Lyrics & Podcast Chapters) | 5/5 | Complete    | 2026-12-31 |
-| 56. Full-App UI/UX Visual Revamp & Design-System Migration | 0/TBD | Not started | - |
+| 56. Full-App UI/UX Visual Revamp & Design-System Migration | 5/5 | Complete    | 2027-01-01 |
 | 57. Release Hygiene, Version Sync & Live Steam Machine Verification | 0/TBD | Not started | - |
 
 ## Backlog & Future Milestones

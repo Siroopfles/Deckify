@@ -50,12 +50,12 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 
 ### Full-App UI/UX Visual Revamp (`UI`)
 
-- [ ] **UI-01**: Unified design-token system in `src/shared/theme/` + cleaned `src/core/styles.ts` (fixing `--deckify-surface-hover` / `--gpSystemLightGrey` collision and both double-wrapped `--deckify-focus-ring` sites), CSS Loader compatible, with `tabular-nums`, consistent spacing/radii/typography, and WCAG relative-luminance enforcement (`>= 4.5:1` text / `>= 3.0:1` UI) in `accentTheme.ts`.
-- [ ] **UI-02**: QAM visual & layout revamp (`999.1`): clean 2-row transport controls, promoted `"Open Deckify"` CTA even while playing, removal of `.blur()` on clicks, and crisp card layout inside ~300px sidebar width.
-- [ ] **UI-03**: Expanded Modal shell & `Sidebar` visual revamp with clear visual hierarchy, active tab indicators, high-contrast focus rings, and a refined Now Playing mini-widget.
-- [ ] **UI-04**: `NowPlayingTab`, `LyricsTab`, and `TvSplitView` (10-foot TV) visual revamp featuring clean album-art composition, integrated context chips, refined karaoke/translation typography, and responsive 1280x800 / 1080p / 4K layouts.
-- [ ] **UI-05**: Library, Search, Discovery, Queue, Local Music, Soundtracks, Devices, Stats, and Settings tabs (including `EqBandFaders` with larger touch/D-pad targets) visually aligned to the design system.
-- [ ] **UI-06**: `DeckifyOverlay` & all sub-modals visually refreshed, redundant `backdrop-filter: blur(12px)` over opaque `#0E141B` removed, computed `pointer-events: none` verified by test, and repeated inline styles migrated to `.deckify-*` classes so `dist/index.js <= 1.75 MB`.
+- [x] **UI-01**: Unified design-token system in `src/shared/theme/` + cleaned `src/core/styles.ts` (fixing `--deckify-surface-hover` / `--gpSystemLightGrey` collision and both double-wrapped `--deckify-focus-ring` sites), CSS Loader compatible, with `tabular-nums`, consistent spacing/radii/typography, and WCAG relative-luminance enforcement (`>= 4.5:1` text / `>= 3.0:1` UI) in `accentTheme.ts`.
+- [x] **UI-02**: QAM visual & layout revamp (`999.1`): clean 2-row transport controls, promoted `"Open Deckify"` CTA even while playing, removal of `.blur()` on clicks, and crisp card layout inside ~300px sidebar width.
+- [x] **UI-03**: Expanded Modal shell & `Sidebar` visual revamp with clear visual hierarchy, active tab indicators, high-contrast focus rings, and a refined Now Playing mini-widget.
+- [x] **UI-04**: `NowPlayingTab`, `LyricsTab`, and `TvSplitView` (10-foot TV) visual revamp featuring clean album-art composition, integrated context chips, refined karaoke/translation typography, and responsive 1280x800 / 1080p / 4K layouts.
+- [x] **UI-05**: Library, Search, Discovery, Queue, Local Music, Soundtracks, Devices, Stats, and Settings tabs (including `EqBandFaders` with larger touch/D-pad targets) visually aligned to the design system.
+- [x] **UI-06**: `DeckifyOverlay` & all sub-modals visually refreshed, redundant `backdrop-filter: blur(12px)` over opaque `#0E141B` removed, computed `pointer-events: none` verified by test, and repeated inline styles migrated to `.deckify-*` classes so `dist/index.js <= 1.75 MB`.
 
 ### CI Gates, File-Size & Release Hygiene (`CI`)
 
@@ -124,12 +124,12 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 | UX-04 | Phase 54 | Complete |
 | UX-05 | Phase 54 | Complete |
 | UX-06 | Phase 54 | Complete |
-| UI-01 | Phase 56 | Pending |
-| UI-02 | Phase 56 | Pending |
-| UI-03 | Phase 56 | Pending |
-| UI-04 | Phase 56 | Pending |
-| UI-05 | Phase 56 | Pending |
-| UI-06 | Phase 56 | Pending |
+| UI-01 | Phase 56 | Complete |
+| UI-02 | Phase 56 | Complete |
+| UI-03 | Phase 56 | Complete |
+| UI-04 | Phase 56 | Complete |
+| UI-05 | Phase 56 | Complete |
+| UI-06 | Phase 56 | Complete |
 | CI-01 | Phase 51 | Complete |
 | CI-02 | Phase 51 | Complete |
 | CI-03 | Phase 51 | Complete |
