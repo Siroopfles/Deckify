@@ -37,6 +37,26 @@
       "number": "57",
       "name": "Release Hygiene, Version Sync & Live Steam Machine Verification",
       "status": "complete"
+    },
+    {
+      "number": "58",
+      "name": "Test Suite Green Recovery & Static Gate Hygiene",
+      "status": "complete"
+    },
+    {
+      "number": "59",
+      "name": "Bundle Headroom & Build Optimization",
+      "status": "complete"
+    },
+    {
+      "number": "60",
+      "name": "Adaptive Translation Font Scaling for 10-Foot TV UI",
+      "status": "complete"
+    },
+    {
+      "number": "61",
+      "name": "Translation Font Size UI Slider & Live CSS Binding",
+      "status": "complete"
     }
   ],
   "next": {
@@ -44,5 +64,5 @@
     "label": "Start a new milestone",
     "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2027-01-01T03:38:34.885Z"
+  "updated_at": "2027-01-01T21:11:20.312Z"
 }
