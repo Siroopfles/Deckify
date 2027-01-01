@@ -1,7 +1,7 @@
 ---
 phase: 52-contracts-auth-persistence-shared-oauthqrmodal
-verified: 2026-12-31T21:28:35Z
-verified_head: 35a150c27b736f09bd0fea5014820231df144f5b
+verified: 2027-01-01T03:27:24Z
+verified_head: 58cd86295253ca497ea0ba24771fbe81902f3fd0
 status: passed
 score: 5/5 must-haves verified
 covered_files:
@@ -64,14 +64,14 @@ covered_files:
   - "tests/unit/test_core_settings_rpc_cov.py"
   - "tests/unit/test_privacy_reset.py"
   - "tests/unit/test_settings_v2_migration.py"
-covered_digest: "v4:sha256:9b305d00fb0f90561891d6a912cc2499b5b799b4be01cea4219e21d1623f420c"
+covered_digest: "v4:sha256:bb914389f032d63bec6ffeec51cecbb4021f6f258f4517dc495bd93e36da227a"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: passed
   previous_score: 5/5
-  previous_digest: "v4:sha256:28e20b883ce0bab52abe5828cb2241160ea29dc928bab6c4bd4d57cedf3621f0"
-  reason: "Phase 55 updated shared schema, generated contracts, file-size allowlist, and modalTabRenderer.tsx"
+  previous_digest: "v4:sha256:9b305d00fb0f90561891d6a912cc2499b5b799b4be01cea4219e21d1623f420c"
+  reason: "Phase 56 modified 4 covered frontend files (QamQrLoginPanel.tsx, QuickAccessMenu.test.tsx, QuickAccessMenu.tsx, SoundtracksTab.tsx)"
   gaps_closed: []
   gaps_remaining: []
   regressions: []
@@ -87,29 +87,23 @@ deferred:
 # Phase 52: Contracts, Auth Persistence & Shared OAuthQrModal Verification Report
 
 **Phase Goal:** Users remain reliably signed in across deploys, restarts, and profile switches through a single authoritative auth flow, shared OAuth QR login experience, and regenerated SSOT RPC contracts.
-**Verified:** 2026-12-31T21:28:35Z
-**Verified HEAD:** `35a150c27b736f09bd0fea5014820231df144f5b`
+**Verified:** 2027-01-01T03:27:24Z
+**Verified HEAD:** `58cd86295253ca497ea0ba24771fbe81902f3fd0`
 **Status:** passed
-**Re-verification:** Yes — re-verified after Phase 55 updated shared schema, generated contracts, `scripts/check_file_size.py`, `src/app/modal/modalTabRenderer.tsx`, and `tests/contract/test_codegen_contracts.py`
+**Re-verification:** Yes — re-verified after Phase 56 modified 4 covered frontend files (`src/app/qam/QamQrLoginPanel.tsx`, `src/app/qam/QuickAccessMenu.test.tsx`, `src/app/qam/QuickAccessMenu.tsx`, `src/features/soundtracks/SoundtracksTab.tsx`).
 
-## Re-Verification Diff Audit (vs `cb026566`)
+## Re-Verification Diff Audit (vs `35a150c2` / `9954f851`)
 
-Ten Phase 52 covered files changed between `cb026566` and `35a150c27b736f09bd0fea5014820231df144f5b`:
+Only 4 Phase 52 covered files changed between `35a150c27b736f09bd0fea5014820231df144f5b` and `58cd86295253ca497ea0ba24771fbe81902f3fd0` (`git diff --stat`: 4 files changed, 94 insertions(+), 81 deletions(-)):
 
-| File | Commit(s) | Change Summary | Impact on Phase 52 |
-|------|-----------|----------------|--------------------|
-| `contracts/settings.schema.json` | Phase 55 | Added `overlay_lyrics_translation_enabled` and `netease_enrichment_enabled` booleans. | None — `scopes_version`, `has_acp5x`, and `effective_latency_offset_ms` untouched. |
-| `py_modules/contracts/settings.py` | Phase 55 | Added `overlay_lyrics_translation_enabled` and `netease_enrichment_enabled` defaults (`False`) to `OverlaySettings`. | None — Phase 52 `SettingsV2` auth fields untouched. |
-| `py_modules/core/default_settings_gen.py` | Phase 55 | Regenerated defaults with `overlay_lyrics_translation_enabled: False` and `netease_enrichment_enabled: False`. | None — `codegen:check` passed (0 drifted files). |
-| `src/contracts/rpc.ts` | Phase 55 | Regenerated with new overlay settings fields and `romalrc`/`klyric`/`tlyric` on `LyricsResult`. | None — `StatusResponse` fields (`has_acp5x`, `effective_latency_offset_ms`) preserved. |
-| `src/contracts/settingsMeta.ts` | Phase 55 | Regenerated metadata entries for `overlay.overlay_lyrics_translation_enabled` and `overlay.netease_enrichment_enabled`. | None — `codegen:check` passed. |
-| `src/contracts/types.ts` | Phase 55 | Regenerated `EngineSettings` with the two new overlay booleans. | None — `AccentThemeMode` and auth types untouched. |
-| `src/contracts/validators.ts` | Phase 55 | Regenerated `OverlaySettingsSchema` and added `romalrc`, `klyric`, `tlyric` to `LyricsResultSchema`. | None — intentional Phase 55 addition (previously deferred by Phase 52 D-13); `StatusResponseSchema` unchanged. |
-| `scripts/check_file_size.py` | Phase 55 | Bumped generated allowlist limits for `src/contracts/settingsMeta.ts` (984→994) and `src/contracts/types.ts` (830→832). | None — `check_file_size.py` passed. |
-| `src/app/modal/modalTabRenderer.tsx` | Phase 55 | Added `karaokeEnabled`, `translationEnabled`, `klyricRaw`, `tlyricRaw`, and navigation handlers (`onOpenArtist`/`Album`/`Playlist`/`Show`). | None — `hasAcp5x` and `AccentThemeMode` logic untouched. |
-| `tests/contract/test_codegen_contracts.py` | Phase 55 | Updated `test_status_response_optional_phase52_fields_and_lyrics_boundary` to assert `romalrc`/`klyric`/`tlyric` now exist on `LyricsResultSchema`. | None — still asserts `has_acp5x` and `effective_latency_offset_ms` on `StatusResponseSchema`; 13/13 pytest passed. |
+| File | Change Summary | Impact on Phase 52 |
+|------|----------------|--------------------|
+| `src/app/qam/QamQrLoginPanel.tsx` | Replaced inline `QAM_CARD_STYLE` and flex/opacity styles with CSS utility classes (`deckify-qam-card`, `deckify-flex-col`, `deckify-flex-row`, `deckify-section-label`, `deckify-muted`) and theme tokens (`--deckify-border`, `--deckify-surface`, `--deckify-accent-text`, `--deckify-text`). | None — `PendingClientIdBanner`, `data-testid="qam-pending-client-id-banner"`, `data-testid="qam-auth-loading-skeleton"`, `aria-busy="true"`, `isSafeQrLandingUrl`, and `useQamEventSubscriptions` untouched. |
+| `src/app/qam/QuickAccessMenu.tsx` | Replaced inline card/flex/muted styles with CSS utility classes and theme tokens, added promoted `QamOpenDeckifyCta` (`data-testid="qam-open-deckify-cta"`), and removed redundant `<>...</>` fragment around `<QamSecondaryControls>`. | None — `isSafeQrLandingUrl` re-export, `authenticated: boolean | null` state, `oauth_complete` / `auth_expired` event handling, and `OAuthQrModal` wiring untouched. |
+| `src/app/qam/QuickAccessMenu.test.tsx` | Added 1 test: `"renders promoted Open Deckify CTA while playing and uses 2-row transport controls without blur()"`. | None — existing AUTH-07 loading skeleton & `auth_expired`/`oauth_complete` tests untouched; 10/10 passed. |
+| `src/features/soundtracks/SoundtracksTab.tsx` | Replaced inline flex/badge/truncate/muted styles with CSS utility classes (`deckify-flex-between`, `deckify-flex-row`, `deckify-badge`, `deckify-truncate`, `deckify-muted`) and theme tokens in `renderTabHeader`, `renderGameBadges`, and `renderGameHeader`. | None — `hasAcp5x` threading to `GameEqModal` untouched. |
 
-Auth backend files (`py_modules/core/config.py`, `lifecycle_orchestrator.py`, `privacy.py`, `settings_rpc.py`, `oauth_profiles.py`, `oauth_server.py`, `settings_mixin.py`) and shared auth UI files (`OAuthQrModal.tsx`, `QuickAccessMenu.tsx`, `AccountsCard.tsx`, `OnboardingWizardModal.tsx`) had zero changes between `cb026566` and `35a150c2`.
+All backend auth files, contract schemas/generated files, `OAuthQrModal.tsx`, `AccountsCard.tsx`, and `OnboardingWizardModal.tsx` had zero changes since `35a150c27b736f09bd0fea5014820231df144f5b`.
 
 ## Goal Achievement
 
@@ -117,11 +111,11 @@ Auth backend files (`py_modules/core/config.py`, `lifecycle_orchestrator.py`, `p
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Deploying/restarting keeps user logged in: `scopes_version` persists in `SettingsV2` synced with `ProfileManager`, `purpose="login"` updates `profiles/<active>/tokens.json` and emits `profiles_changed`, and per-profile `spotify_client_id` restores cleanly on startup and profile switch. | ✓ VERIFIED | Backend auth files untouched since `cb026566`; `tests/unit/test_auth_persistence_p52.py` passed within 13/13 pytest run. |
-| 2 | Logout, `invalid_grant`/`invalid_client`, or removing last profile clears legacy `tokens.json` and active profile tokens via `clear_tokens()`; `factory_reset` clears `_token_expires_at` and `_token_retry_at`; legacy `default` profiles backfill metadata without duplicates and refresh valid `_refresh_token` entries when `_access_token` is missing. | ✓ VERIFIED | Backend auth/privacy files untouched since `cb026566`; `tests/unit/test_auth_persistence_p52.py` passed within 13/13 pytest run. |
-| 3 | QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal`, and `AccountsCard` all launch the single shared `OAuthQrModal` enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`). | ✓ VERIFIED | Shared auth UI files untouched since `cb026566`; `src/shared/components/OAuthQrModal.test.tsx` passed (5/5). |
-| 4 | On mount/reload UI shows loading state (`authenticated === null`) rather than flashing unauthenticated QR prompt, reacts live to `oauth_complete` and `auth_expired` events, and `OnboardingWizardModal` reads/writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`). | ✓ VERIFIED | `QuickAccessMenu.tsx` and `OnboardingWizardModal.tsx` untouched since `cb026566`; `src/app/qam/QuickAccessMenu.test.tsx` passed (9/9). |
-| 5 | `StatusResponseSchema` regenerated via `scripts/codegen.py` exposes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` auto-hides on Steam Machine (including `GameEqModal`) and active BT latency propagates live without `v.strictObject` failures. | ✓ VERIFIED | `codegen:check` passed (0 drifted files); `tests/contract/test_codegen_contracts.py` passed within 13/13 pytest run; `modalTabRenderer.tsx` diff preserved `hasAcp5x` threading. |
+| 1 | Deploying/restarting keeps user logged in: `scopes_version` persists in `SettingsV2` synced with `ProfileManager`, `purpose="login"` updates `profiles/<active>/tokens.json` and emits `profiles_changed`, and per-profile `spotify_client_id` restores cleanly on startup and profile switch. | ✓ VERIFIED | Backend auth files untouched since `35a150c2` (previously verified with `tests/unit/test_auth_persistence_p52.py` passing). |
+| 2 | Logout, `invalid_grant`/`invalid_client`, or removing last profile clears legacy `tokens.json` and active profile tokens via `clear_tokens()`; `factory_reset` clears `_token_expires_at` and `_token_retry_at`; legacy `default` profiles backfill metadata without duplicates and refresh valid `_refresh_token` entries when `_access_token` is missing. | ✓ VERIFIED | Backend auth/privacy files untouched since `35a150c2` (previously verified with `tests/unit/test_auth_persistence_p52.py` passing). |
+| 3 | QAM (`__add_account__` & `qam-add-account-btn`), `OnboardingWizardModal`, and `AccountsCard` all launch the single shared `OAuthQrModal` enforcing `isSafeQrLandingUrl`, `pending_client_id` confirmation, `.catch()` handling, and error toasts (`APP-05`). | ✓ VERIFIED | `OAuthQrModal.tsx`, `AccountsCard.tsx`, `OnboardingWizardModal.tsx` untouched; `QamQrLoginPanel.tsx` diff is CSS-only; `src/shared/components/OAuthQrModal.test.tsx` passed (5/5). |
+| 4 | On mount/reload UI shows loading state (`authenticated === null`) rather than flashing unauthenticated QR prompt, reacts live to `oauth_complete` and `auth_expired` events, and `OnboardingWizardModal` reads/writes valid `AccentThemeMode` enum values (`"dynamic_album"` / `"spotify_green"` / `"steamos_blue"`). | ✓ VERIFIED | `QuickAccessMenu.tsx` and `QamQrLoginPanel.tsx` diffs are CSS/CTA-only; `src/app/qam/QuickAccessMenu.test.tsx` passed (10/10), including both AUTH-07 tests. |
+| 5 | `StatusResponseSchema` regenerated via `scripts/codegen.py` exposes `has_acp5x` and `effective_latency_offset_ms`, so `Deck Speakers` auto-hides on Steam Machine (including `GameEqModal`) and active BT latency propagates live without `v.strictObject` failures. | ✓ VERIFIED | Contracts and `modalTabRenderer.tsx` untouched; `SoundtracksTab.tsx` diff is CSS-only; `pnpm run codegen:check` passed (0 drifted files). |
 
 **Score:** 5/5 truths verified (0 present, behavior-unverified)
 
@@ -129,24 +123,23 @@ Auth backend files (`py_modules/core/config.py`, `lifecycle_orchestrator.py`, `p
 
 | Check | Status | Evidence |
 |-------|--------|----------|
-| `StatusResponseSchema` still exposes optional `has_acp5x` & `effective_latency_offset_ms` | ✓ VERIFIED | Verified by `tests/contract/test_codegen_contracts.py` (passed). |
-| Phase 52 D-13 boundary (`klyric`/`tlyric`) intentionally superseded by Phase 55 | ✓ VERIFIED | Phase 55 added `romalrc`/`klyric`/`tlyric` to `LyricsResultSchema` and updated `test_codegen_contracts.py` comment & assertions. |
-| `isSafeQrLandingUrl` still re-exported from `QamQrLoginPanel.tsx` | ✓ VERIFIED | Unchanged since `cb026566`. |
-| `hasAcp5x` flows `modalTabRenderer.tsx` → `SoundtracksTab.tsx` → `GameEqModal.tsx` | ✓ VERIFIED | `modalTabRenderer.tsx` diff did not alter `hasAcp5x` threading. |
+| `StatusResponseSchema` still exposes optional `has_acp5x` & `effective_latency_offset_ms` | ✓ VERIFIED | Contracts untouched since `35a150c2`; `pnpm run codegen:check` passed (0 drifted files). |
+| `isSafeQrLandingUrl` still re-exported from `QamQrLoginPanel.tsx` via `QuickAccessMenu.tsx` | ✓ VERIFIED | Diff did not touch exports in either file. |
+| `hasAcp5x` flows `modalTabRenderer.tsx` → `SoundtracksTab.tsx` → `GameEqModal.tsx` | ✓ VERIFIED | `SoundtracksTab.tsx` diff only altered JSX `className`/`style` in header/badge helpers. |
+| `PendingClientIdBanner` & `qam-auth-loading-skeleton` preserved | ✓ VERIFIED | Both `data-testid`s and `aria-busy="true"` remain intact in `QamQrLoginPanel.tsx`. |
 
 ### Advisory (New Scope, Unevidenced)
 
 None.
 
-### Repository Checks & Test Runs (Re-Verification at `35a150c2`)
+### Repository Checks & Test Runs (Re-Verification at `58cd8629`)
 
 | Command | Result | Status |
 |---------|--------|--------|
+| `npx vitest run src/app/qam/QuickAccessMenu.test.tsx src/shared/components/OAuthQrModal.test.tsx` | `Test Files 2 passed (2), Tests 15 passed (15)` (10 `QuickAccessMenu`, 5 `OAuthQrModal`) | ✓ PASS |
 | `pnpm run codegen:check` | `Contract check passed (0 drifted files).` | ✓ PASS |
 | `python3 scripts/check_file_size.py` | `File-size budget check passed.` | ✓ PASS |
 | `python3 scripts/check_import_layering.py` | `Import-layering check passed.` | ✓ PASS |
-| `python3 -m pytest tests/contract/test_codegen_contracts.py tests/unit/test_auth_persistence_p52.py -q` | `13 passed in 7.40s` | ✓ PASS |
-| `npx vitest run src/app/qam/QuickAccessMenu.test.tsx src/shared/components/OAuthQrModal.test.tsx` | `Test Files 2 passed (2), Tests 14 passed (14)` | ✓ PASS |
 
 ### Requirements Coverage
 
@@ -158,13 +151,13 @@ None.
 | AUTH-04 | 52-02 | ✓ SATISFIED | `clear_tokens()` wired into logout, revocation, last-profile removal; `factory_reset` resets timers (unchanged) |
 | AUTH-05 | 52-02 | ✓ SATISFIED | `backfill_active_profile_metadata()` + refresh when `_access_token` missing (unchanged) |
 | AUTH-06 | 52-04, 52-05 | ✓ SATISFIED | Shared `OAuthQrModal` with `useVgpOnCancel`; `OAuthQrModal.test.tsx` 5/5 passed |
-| AUTH-07 | 52-05 | ✓ SATISFIED | `authenticated: boolean | null` + `oauth_complete` & deduplicated localized `auth_expired`; `QuickAccessMenu.test.tsx` 9/9 passed |
+| AUTH-07 | 52-05 | ✓ SATISFIED | `authenticated: boolean | null` + `oauth_complete` & deduplicated localized `auth_expired`; `QuickAccessMenu.test.tsx` 10/10 passed |
 | AUTH-08 | 52-05 | ✓ SATISFIED | Valid `AccentThemeMode` enum write in `OnboardingWizardModal.tsx` (unchanged) |
-| AUDIO-07 | 52-01, 52-03 | ✓ SATISFIED | `has_acp5x` & `effective_latency_offset_ms` in `StatusResponseSchema`; `codegen:check` 0 drift; `test_codegen_contracts.py` passed |
+| AUDIO-07 | 52-01, 52-03 | ✓ SATISFIED | `has_acp5x` & `effective_latency_offset_ms` in `StatusResponseSchema`; `codegen:check` 0 drift |
 
 ### Anti-Patterns Found
 
-None. No `TBD`, `FIXME`, or `XXX` debt markers introduced in Phase 52 covered files.
+None. No `TBD`, `FIXME`, or `XXX` debt markers introduced in the 4 modified files.
 
 ### Deferred Items (Scheduled for Later Phases)
 
@@ -175,9 +168,9 @@ None. No `TBD`, `FIXME`, or `XXX` debt markers introduced in Phase 52 covered fi
 
 ### Gaps Summary
 
-No gaps or regressions found. Phase 55's schema/contract additions (`overlay_lyrics_translation_enabled`, `netease_enrichment_enabled`, and the scheduled `romalrc`/`klyric`/`tlyric` fields on `LyricsResultSchema`), generated file-size allowlist bumps, and `modalTabRenderer.tsx` edits preserve all 5 Phase 52 must-haves. All focused checks and tests passed at `35a150c27b736f09bd0fea5014820231df144f5b`.
+No gaps or regressions found. Phase 56's CSS utility/token refactors, promoted `QamOpenDeckifyCta`, redundant fragment removal, and new `QuickAccessMenu.test.tsx` test preserve all 5 Phase 52 must-haves. All focused checks and tests passed at `58cd86295253ca497ea0ba24771fbe81902f3fd0`.
 
 ---
 
-_Verified: 2026-12-31T21:28:35Z_
+_Verified: 2027-01-01T03:27:24Z_
 _Verifier: the agent (gsd-verifier)_
