@@ -32,6 +32,34 @@ vi.mock("@decky/ui", () => ({
       />
     </label>
   ),
+  SliderField: ({
+    label,
+    value,
+    min,
+    max,
+    step,
+    onChange,
+  }: {
+    label: string;
+    value: number;
+    min?: number;
+    max?: number;
+    step?: number;
+    onChange: (val: number) => void;
+  }) => (
+    <label>
+      <span>{label}</span>
+      <input
+        type="range"
+        aria-label={label}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </label>
+  ),
   DialogButton: ({ children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...rest}>{children}</button>
   ),

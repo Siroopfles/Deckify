@@ -1,5 +1,5 @@
 import { FC } from "react";
-import { Focusable, ToggleField } from "@decky/ui";
+import { Focusable, SliderField, ToggleField } from "@decky/ui";
 import { useTranslation } from "../../i18n";
 import { DeckifyPillButton } from "../../shared/components/InteractiveRow";
 import { CARD_STYLE } from "./StorageDashboardCard";
@@ -81,6 +81,7 @@ function buildAppearanceHudExtraEntries({
           externalFallback={readBoolSetting(ls, rs, "audio_features_external_fallback", false)}
           karaokeDefault={readBoolSetting(ls, rs, "lyrics_karaoke_enabled", true)}
           translationDefault={readBoolSetting(ls, rs, "lyrics_translation_enabled", false)}
+          translationScale={readNumSetting(ls, rs, "lyrics_translation_scale", 1.0)}
           overlayTranslation={readBoolSetting(ls, rs, "overlay_lyrics_translation_enabled", false)}
           neteaseEnrichment={readBoolSetting(ls, rs, "netease_enrichment_enabled", false)}
           onUpdateSetting={onPhase21}
@@ -250,6 +251,7 @@ const SpotifyCanvasCard: FC<{
 const LyricsToggleGroup: FC<{
   karaokeDefault: boolean;
   translationDefault: boolean;
+  translationScale: number;
   overlayTranslation: boolean;
   neteaseEnrichment: boolean;
   translationLabel: string;
@@ -257,6 +259,7 @@ const LyricsToggleGroup: FC<{
 }> = ({
   karaokeDefault,
   translationDefault,
+  translationScale,
   overlayTranslation,
   neteaseEnrichment,
   translationLabel,
@@ -272,6 +275,17 @@ const LyricsToggleGroup: FC<{
       label={translationLabel}
       checked={translationDefault}
       onChange={(val) => onUpdateSetting("lyrics_translation_enabled", val)}
+    />
+    <SliderField
+      label="Translation Font Size"
+      description="Scale translated lyrics for handheld or 10-foot TV reading."
+      value={Math.max(0.75, Math.min(1.4, Number.isFinite(translationScale) ? translationScale : 1.0))}
+      min={0.75}
+      max={1.4}
+      step={0.05}
+      showValue
+      valueSuffix="x"
+      onChange={(val) => onUpdateSetting("lyrics_translation_scale", Math.round(val * 20) / 20)}
     />
     <ToggleField
       label="Show Translated Lyrics in Overlay HUD"
@@ -293,6 +307,7 @@ const AudioFeaturesLyricsCard: FC<{
   externalFallback: boolean;
   karaokeDefault: boolean;
   translationDefault: boolean;
+  translationScale: number;
   overlayTranslation: boolean;
   neteaseEnrichment: boolean;
   onUpdateSetting: (key: string, val: unknown) => void;
@@ -302,6 +317,7 @@ const AudioFeaturesLyricsCard: FC<{
   externalFallback,
   karaokeDefault,
   translationDefault,
+  translationScale,
   overlayTranslation,
   neteaseEnrichment,
   onUpdateSetting,
@@ -359,6 +375,7 @@ const AudioFeaturesLyricsCard: FC<{
     <LyricsToggleGroup
       karaokeDefault={karaokeDefault}
       translationDefault={translationDefault}
+      translationScale={translationScale}
       overlayTranslation={overlayTranslation}
       neteaseEnrichment={neteaseEnrichment}
       translationLabel={t("lyrics.translationDefaultLabel")}

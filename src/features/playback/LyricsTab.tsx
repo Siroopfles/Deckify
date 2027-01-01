@@ -1,4 +1,4 @@
-import { FC, RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FC, RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
 import { FaLanguage, FaMicrophone, FaMinus, FaPlus, FaSyncAlt, FaUndo } from "react-icons/fa";
 import { isAbortError, withAbortSignal } from "../../core/coalesce";
@@ -126,6 +126,7 @@ export interface LyricsTabProps {
   onToggleRomanize?: () => void;
   karaokeEnabled?: boolean;
   translationEnabled?: boolean;
+  translationScale?: number;
   onToggleKaraoke?: () => void;
   onToggleTranslation?: () => void;
   travelModeEnabled?: boolean;
@@ -148,6 +149,7 @@ interface LyricsNudgeToolbarProps {
   onToggleRomanize?: () => void;
   karaokeEnabled?: boolean;
   translationEnabled?: boolean;
+  translationScale?: number;
   onToggleKaraoke?: () => void;
   onToggleTranslation?: () => void;
 }
@@ -662,8 +664,12 @@ export const LyricsTab: FC<LyricsTabProps> = (props) => {
     onNudgeOffset, onResetOffset, romanizeEnabled = false,
     romanizeDisplayStyle = "dual", onToggleRomanize,
     karaokeEnabled: karaokeEnabledProp, translationEnabled: translationEnabledProp,
+    translationScale = 1.0,
     onToggleKaraoke, onToggleTranslation, travelModeEnabled = false, featureStatuses,
   } = props;
+  const clampedTlyricScale = Number.isFinite(translationScale)
+    ? Math.max(0.75, Math.min(1.4, translationScale))
+    : 1.0;
   const toggles = useLyricsToggleState({
     karaokeEnabledProp, translationEnabledProp, onToggleKaraoke, onToggleTranslation,
   });
@@ -677,7 +683,10 @@ export const LyricsTab: FC<LyricsTabProps> = (props) => {
   const romanizeModuleActive = isFeatureActive(featureStatuses, "romanize");
   const effectiveRomanizeEnabled = romanizeEnabled && romanizeModuleActive;
   return (
-    <div className="deckify-flex-col" style={{ height: "100%" }}>
+    <div
+      className="deckify-flex-col"
+      style={{ height: "100%", "--deckify-tlyric-scale": String(clampedTlyricScale) } as CSSProperties}
+    >
       {renderLyricsHeader({ trackName, artistName, lyricsSource, lyricsCached, travelModeEnabled, handleNextLyricsSource: safeNextLyricsSource })}
       {renderLyricsSourcesBar(lyricsSource, safeSelectLyricsSource)}
       <LyricsNudgeToolbar

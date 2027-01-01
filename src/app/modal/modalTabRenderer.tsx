@@ -106,6 +106,11 @@ interface ModalBundle {
   navRt: ReturnType<typeof useModalNavRuntime>;
 }
 
+function readTranslationScale(settings: { lyrics_translation_scale?: unknown } | undefined): number {
+  const raw = Number(settings?.lyrics_translation_scale ?? 1.0);
+  return Number.isFinite(raw) ? Math.max(0.75, Math.min(1.4, raw)) : 1.0;
+}
+
 function renderBundleTvSection(b: ModalBundle) {
   const { core, data, lyrTv, act, navRt } = b;
   const blocked = Boolean(
@@ -120,11 +125,12 @@ function renderBundleTvSection(b: ModalBundle) {
   );
   const karaokeEnabled = core.playback.status?.settings?.lyrics_karaoke_enabled !== false;
   const translationEnabled = Boolean(core.playback.status?.settings?.lyrics_translation_enabled);
+  const translationScale = readTranslationScale(core.playback.status?.settings);
   return renderTvSplitSection({
     blocked, t: navRt.t, status: core.playback.status, currentPositionMs: core.playback.currentPositionMs,
     clockController: core.playback.clock, trackOffsetMs: core.lyr.trackOffsetMs, queueTracks: core.lib.queueTracks,
     syncedLyrics: core.lyr.syncedLyrics, plainLyrics: core.lyr.plainLyrics, plainRomanizedLines: core.lyr.plainRomanizedLines,
-    klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled,
+    klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled, translationScale,
     loadingLyrics: core.lyr.loadingLyrics, currentLineIndex: core.lyr.currentLineIndex,
     romanizeEnabled: lyrTv.romanizeEnabled, romanizeDisplayStyle: lyrTv.romanizeDisplayStyle,
     visualizerEnabled: lyrTv.tvVisualizerEnabled, visualizerStyle: lyrTv.tvVisualizerStyle,
@@ -142,6 +148,7 @@ function renderBundleMediaTabs(b: ModalBundle) {
   const { core, data, lyrTv, act, navRt } = b;
   const karaokeEnabled = core.playback.status?.settings?.lyrics_karaoke_enabled !== false;
   const translationEnabled = Boolean(core.playback.status?.settings?.lyrics_translation_enabled);
+  const translationScale = readTranslationScale(core.playback.status?.settings);
   return renderModalMediaTabs(core.mode, {
     nowPlaying: {
       status: core.playback.status, currentPositionMs: core.playback.currentPositionMs, clockController: core.playback.clock,
@@ -165,7 +172,7 @@ function renderBundleMediaTabs(b: ModalBundle) {
       lyricsCached: core.lyr.lyricsCached, handleNextLyricsSource: lyrTv.lyrics.handleNextLyricsSource,
       onSelectLyricsSource: lyrTv.lyrics.handleSelectLyricsSource, loadingLyrics: core.lyr.loadingLyrics,
       syncedLyrics: core.lyr.syncedLyrics, plainLyrics: core.lyr.plainLyrics, plainRomanizedLines: core.lyr.plainRomanizedLines,
-      klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled,
+      klyricRaw: core.lyr.klyricRaw, tlyricRaw: core.lyr.tlyricRaw, karaokeEnabled, translationEnabled, translationScale,
       onToggleKaraoke: lyrTv.lyrics.handleToggleKaraoke, onToggleTranslation: lyrTv.lyrics.handleToggleTranslation,
       currentLineIndex: core.lyr.currentLineIndex, activeLineRef: core.lyr.activeLineRef,
       onSeekPlayback: act.pb.handleSeekPlayback, trackOffsetMs: core.lyr.trackOffsetMs,

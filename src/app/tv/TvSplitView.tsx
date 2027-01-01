@@ -40,6 +40,7 @@ export interface TvSplitViewProps {
   tlyricRaw?: string | null;
   karaokeEnabled?: boolean;
   translationEnabled?: boolean;
+  translationScale?: number;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   romanizeEnabled: boolean;
@@ -90,6 +91,7 @@ interface TvLyricsSectionProps {
   tlyricRaw?: string | null;
   karaokeEnabled?: boolean;
   translationEnabled?: boolean;
+  translationScale?: number;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   currentPositionMs?: number;
@@ -334,6 +336,7 @@ interface TvRightPaneProps {
   tlyricRaw?: string | null;
   karaokeEnabled?: boolean;
   translationEnabled?: boolean;
+  translationScale?: number;
   loadingLyrics?: boolean;
   currentLineIndex: number;
   currentPositionMs?: number;
@@ -425,7 +428,7 @@ function useTvCanvas(
 export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const {
     status, currentPositionMs, clockController, trackOffsetMs, queueTracks, syncedLyrics, plainLyrics,
-    plainRomanizedLines, klyricRaw, tlyricRaw, karaokeEnabled, translationEnabled, loadingLyrics = false, currentLineIndex,
+    plainRomanizedLines, klyricRaw, tlyricRaw, karaokeEnabled, translationEnabled, translationScale = 1.0, loadingLyrics = false, currentLineIndex,
     romanizeEnabled, romanizeDisplayStyle = "dual", visualizerEnabled,
     visualizerStyle, burnInGuardEnabled, jamSession, onControl, onToggleLike,
     onSeek, onSeekDelta, onPlayQueueItem, onToggleRomanize, onToggleVisualizer,
@@ -440,6 +443,7 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
   const { isIdleDimmed, resetIdleTimer } = useBurnInGuard(burnInGuardEnabled);
   const { t } = useTranslation();
   const { resolvedCanvasUrl, onCanvasError } = useTvCanvas(status, canvasEnabled, canvasUrlProp, animationsSuspended);
+  const clampedTlyricScale = Number.isFinite(translationScale) ? Math.max(0.75, Math.min(1.4, translationScale)) : 1.0;
 
   return (
     <div
@@ -454,11 +458,12 @@ export const TvSplitView: FC<TvSplitViewProps> = (props) => {
       onFocus={resetIdleTimer}
       style={{
         ...getSemanticThemeVars(),
+        "--deckify-tlyric-scale": String(clampedTlyricScale),
         width: "100%", fontSize: "calc(16px * var(--deckify-scale, 1))",
         padding: "calc(24px * var(--deckify-scale, 1))", boxSizing: "border-box",
         gap: "calc(24px * var(--deckify-scale, 1))", opacity: burnInGuardEnabled && isIdleDimmed ? 0.72 : 1,
         transition: "opacity 800ms ease", overflow: "hidden",
-      }}
+      } as React.CSSProperties}
     >
       <DeckifyErrorBoundary mode="card" label="TV Split View" tryAgainLabel={t("common.tryAgain")} errorMessage={t("common.errorLoadSection")}>
         <TvTopBar

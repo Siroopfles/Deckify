@@ -93,6 +93,7 @@
 - [x] **Phase 58: Test Suite Green Recovery & Static Gate Hygiene** - Fix all failing/hanging `tests/unit` tests, logger mock leak, `check_test_theater.py`, and `ruff` compliance (completed 2027-01-01)
 - [x] **Phase 59: Bundle Headroom & Build Optimization** - Reclaim headroom below the `1.75 MB` `dist/index.js` cap with zero new runtime dependencies (completed 2027-01-01)
 - [x] **Phase 60: Adaptive Translation Font Scaling for 10-Foot TV UI** - Ship persisted `lyrics_translation_scale` (`LYR-FUT-01`) across SSOT codegen, `SettingsTab`, `LyricsTab`, and `TvSplitView` (completed 2027-01-01)
+- [x] **Phase 61: Translation Font Size UI Slider & Live CSS Binding** - Expose `lyrics_translation_scale` `SliderField` in `AppearanceHudCategory` and bind `--deckify-tlyric-scale` live in `LyricsTab` and `TvSplitView` (completed 2027-01-01)
 
 ### Phase Details
 
@@ -215,6 +216,7 @@ Plans:
 | 58. Test Suite Green Recovery & Static Gate Hygiene | 1/1 | Complete    | 2027-01-01 |
 | 59. Bundle Headroom & Build Optimization | 1/1 | Complete    | 2027-01-01 |
 | 60. Adaptive Translation Font Scaling for 10-Foot TV UI | 1/1 | Complete    | 2027-01-01 |
+| 61. Translation Font Size UI Slider & Live CSS Binding | 1/1 | Complete    | 2027-01-01 |
 
 ## Backlog & Future Milestones
 
