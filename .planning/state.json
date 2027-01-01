@@ -36,13 +36,13 @@
     {
       "number": "57",
       "name": "Release Hygiene, Version Sync & Live Steam Machine Verification",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 57)",
-    "reason": "Phase 7 of 7 — needs a plan"
+    "command": "/gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2027-01-01T00:25:58.607Z"
+  "updated_at": "2027-01-01T03:38:34.885Z"
 }

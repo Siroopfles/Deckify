@@ -62,9 +62,9 @@ Requirements committed to `v0.9.0-beta.3`. Each requirement maps to exactly one 
 - [x] **CI-01**: Split `py_modules/domains/audio/lifecycle.py` (804L) into `spotify_client_lifecycle.py` plus preemptive one-way splits for `settings_rpc_groups.py` (`settings_rpc_validators.py`) and `oauth_server.py` (`oauth_profiles.py`); `check_file_size.py` and `check_import_layering.py` pass with zero new SCC cycles.
 - [x] **CI-02**: Relocate `check_test_parity.py`'s baseline JSON to a durable path outside `.planning/phases/` and fix all 9 live `ruff` errors.
 - [x] **CI-03**: Deduplicate `ci.yml` pytest coverage from 8x to 1x (`--all --from-json`); align `release.yml` to Node 22, full verification gates, and gated SSH canary handling.
-- [ ] **CI-04**: Sync all version manifests and documentation to `0.9.0-beta.3` / `0.9.0b3` (`package.json`, `pyproject.toml`, `README*.md`, `CHANGELOG.md`, `site/`, `SECURITY.md`, `docs/COMPATIBILITY.md`).
+- [x] **CI-04**: Sync all version manifests and documentation to `0.9.0-beta.3` / `0.9.0b3` (`package.json`, `pyproject.toml`, `README*.md`, `CHANGELOG.md`, `site/`, `SECURITY.md`, `docs/COMPATIBILITY.md`).
 - [x] **CI-05**: Clean up the 3 stale todos in `.planning/todos/pending/` and remove the stale `fuzz.test.ts` console-log allowlist entry in `scripts/check_test_theater.py`.
-- [ ] **CI-06**: Pass live Steam Machine CDP & SSH verification covering `v0.9.0-beta.3` changes (zero-relogin auth persistence across deploy/restart, shared `OAuthQrModal`, `deck:deck 0o600` event socket, zero orphan PIDs, `ModalRoot` / 3x3 grid / computed focus rings, overlay `pointer-events: none`, and modular CDP suite green).
+- [x] **CI-06**: Pass live Steam Machine CDP & SSH verification covering `v0.9.0-beta.3` changes (zero-relogin auth persistence across deploy/restart, shared `OAuthQrModal`, `deck:deck 0o600` event socket, zero orphan PIDs, `ModalRoot` / 3x3 grid / computed focus rings, overlay `pointer-events: none`, and modular CDP suite green).
 
 ## Future Requirements (v1.0 RC / v1.x)
 
@@ -133,9 +133,9 @@ Explicit exclusions & anti-features for `v0.9.0-beta.3`:
 | CI-01 | Phase 51 | Complete |
 | CI-02 | Phase 51 | Complete |
 | CI-03 | Phase 51 | Complete |
-| CI-04 | Phase 57 | Pending |
+| CI-04 | Phase 57 | Complete |
 | CI-05 | Phase 51 | Complete |
-| CI-06 | Phase 57 | Pending |
+| CI-06 | Phase 57 | Complete |
 
 **Coverage:**
 - v0.9.0-beta.3 requirements: 40 total (`AUTH` 8, `AUDIO` 8, `FEAT` 6, `UX` 6, `UI` 6, `CI` 6)

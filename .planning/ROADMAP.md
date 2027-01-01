@@ -89,7 +89,7 @@
 - [x] **Phase 54: Frontend Core Consolidation, Controller UX & Modal Fixes** - Consolidate polling onto shared stores, fix abort poisoning, systemic `vgp_oncancel`/`inert` modal isolation, and picker/calibration UX (completed 2026-12-31)
 - [x] **Phase 55: Playback & Content Features (Context Jump, Lyrics & Podcast Chapters)** - Ship clickable Context Jump, NetEase `klyric`/`tlyric` end-to-end, overlay duration fix, and upgraded Podcast Chapters (completed 2026-12-31)
 - [x] **Phase 56: Full-App UI/UX Visual Revamp & Design-System Migration** - Unify design tokens, fix CSS Loader/focus-ring bugs, revamp all app surfaces within `<= 1.75 MB`, and verify overlay passthrough (completed 2027-01-01)
-- [ ] **Phase 57: Release Hygiene, Version Sync & Live Steam Machine Verification** - Sync `0.9.0-beta.3` manifests/docs and pass live Steam Machine CDP & SSH verification across all changes
+- [x] **Phase 57: Release Hygiene, Version Sync & Live Steam Machine Verification** - Sync `0.9.0-beta.3` manifests/docs and pass live Steam Machine CDP & SSH verification across all changes (completed 2027-01-01)
 
 ### Phase Details
 
@@ -208,7 +208,7 @@ Plans:
 | 54. Frontend Core Consolidation, Controller UX & Modal Fixes | 5/5 | Complete    | 2026-12-31 |
 | 55. Playback & Content Features (Context Jump, Lyrics & Podcast Chapters) | 5/5 | Complete    | 2026-12-31 |
 | 56. Full-App UI/UX Visual Revamp & Design-System Migration | 5/5 | Complete    | 2027-01-01 |
-| 57. Release Hygiene, Version Sync & Live Steam Machine Verification | 0/TBD | Not started | - |
+| 57. Release Hygiene, Version Sync & Live Steam Machine Verification | 2/2 | Complete    | 2027-01-01 |
 
 ## Backlog & Future Milestones
 
